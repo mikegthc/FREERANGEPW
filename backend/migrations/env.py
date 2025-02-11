@@ -6,10 +6,12 @@ from logging.config import fileConfig
 from alembic import context
 
 # Add the src directory to the Python path
-sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
 from app.core.config import settings
 from app.core.db.database import Base
+from app.models.user import User  # noqa
+from app.models.tier import Tier  # noqa
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
