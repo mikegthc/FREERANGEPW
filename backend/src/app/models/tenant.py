@@ -5,7 +5,7 @@ from datetime import datetime, UTC
 from sqlalchemy import String, Text, ForeignKey
 from sqlalchemy.orm import mapped_column
 
-from ..core.db.database import Base
+from app.models.base import Base
 from .tenant_user import tenant_user
 
 class TenantRole(str, Enum):
@@ -15,11 +15,13 @@ class TenantRole(str, Enum):
     VIEWER = "viewer"
 
 class Tenant(Base):
+    """Tenant model representing an organization."""
+
     __tablename__ = "tenant"
 
-    id: Mapped[int] = mapped_column("id", autoincrement=True, nullable=False, unique=True, primary_key=True)
-    name: Mapped[str] = mapped_column(String(100), unique=True, index=True)
-    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), index=True)
+    description: Mapped[str] = mapped_column(String(1000), nullable=True)
 
     # Audit fields
     created_at: Mapped[datetime] = mapped_column(default=datetime.now(UTC))
@@ -37,4 +39,6 @@ class Tenant(Base):
         secondary=tenant_user,
         back_populates="tenants",
         lazy="selectin"
-    ) 
+    )
+    projects = relationship("Project", back_populates="tenant")
+    keywords = relationship("Keyword", back_populates="tenant") 

@@ -2,6 +2,7 @@
 """Test script to demonstrate the happy path flow."""
 import asyncio
 import logging
+import subprocess
 import sys
 from pathlib import Path
 from typing import Callable, TypeVar
@@ -13,6 +14,7 @@ sys.path.insert(0, src_dir)
 
 from httpx import AsyncClient, ConnectError, ConnectTimeout
 from app.core.config import settings
+from app.models.tracked_page import PageType, PageStatus
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -24,6 +26,16 @@ ADMIN_PASSWORD = settings.ADMIN_PASSWORD
 
 # Type variable for generic return type
 T = TypeVar("T")
+
+
+def reset_database():
+    """Reset the database and recreate tables."""
+    logger.info("Resetting database...")
+    subprocess.run(["python", "src/scripts/reset_db.py"], check=True)
+    subprocess.run(["alembic", "revision", "--autogenerate", "-m", "initial"], check=True)
+    subprocess.run(["alembic", "upgrade", "head"], check=True)
+    subprocess.run(["python", "src/scripts/create_first_superuser.py"], check=True)
+    logger.info("✅ Database reset complete")
 
 
 async def with_retry(
@@ -98,12 +110,9 @@ async def create_tracked_page(client: AsyncClient, token: str, project_id: int) 
         json={
             "main_url": "https://www.example.com/test-page",
             "language": "en",
-            "status": "active",
+            "page_type": PageType.PRODUCT,
+            "status": PageStatus.ACTIVE,
             "project_id": project_id,
-            "kpi_data": {
-                "target_keywords": ["insurance", "digital", "innovation"],
-                "target_position": 1,
-            },
         },
     )
     response.raise_for_status()
@@ -117,21 +126,97 @@ async def create_brief(client: AsyncClient, token: str, tracked_page_id: int) ->
         headers={"Authorization": f"Bearer {token}"},
         json={
             "title": "Initial SEO Optimization Brief",
-            "recommendations": """
-            1. Add more relevant keywords to meta title and description
-            2. Improve content structure with proper H1-H6 hierarchy
-            3. Add more internal links to related content
-            4. Optimize images with alt text and descriptive filenames
-            5. Improve page load speed by optimizing assets
-            """,
             "tracked_page_id": tracked_page_id,
-            "seo_analysis": {
-                "current_position": 15,
-                "keyword_density": 2.5,
-                "meta_score": 85,
-                "content_score": 92,
-                "technical_score": 88,
+        },
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+async def create_brief_section(
+    client: AsyncClient, token: str, brief_id: int
+) -> dict:
+    """Create a section in the brief."""
+    response = await client.post(
+        f"{BASE_URL}/seo/brief-sections/",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "brief_id": brief_id,
+            "name": "overview",
+            "content": """
+            # Overview
+            
+            This page needs optimization for the following aspects:
+            1. Meta title and description
+            2. Content structure
+            3. Internal linking
+            4. Image optimization
+            5. Page speed
+            """,
+            "display": True,
+        },
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+async def create_keyword(client: AsyncClient, token: str, tenant_id: int) -> dict:
+    """Create a keyword."""
+    response = await client.post(
+        f"{BASE_URL}/seo/keywords/",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "tenant_id": tenant_id,
+            "keyword_text": "digital insurance innovation",
+        },
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+async def create_brief_keyword(
+    client: AsyncClient,
+    token: str,
+    brief_id: int,
+    keyword_id: int,
+) -> dict:
+    """Associate a keyword with a brief."""
+    response = await client.post(
+        f"{BASE_URL}/seo/brief-keywords/",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "brief_id": brief_id,
+            "keyword_id": keyword_id,
+            "volume": 1000,
+            "kd": 45,
+            "score": 0.85,
+            "suggested": True,
+            "ai_suggested": True,
+            "competitor_usage": {
+                "top_10_count": 8,
+                "avg_position": 2.5,
             },
+        },
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+async def add_comment(
+    client: AsyncClient,
+    token: str,
+    target_type: str,
+    target_id: int,
+    text: str,
+) -> dict:
+    """Add a comment to any target."""
+    response = await client.post(
+        f"{BASE_URL}/seo/comments/",
+        headers={"Authorization": f"Bearer {token}"},
+        json={
+            "target_type": target_type,
+            "target_id": target_id,
+            "text": text,
         },
     )
     response.raise_for_status()
@@ -141,6 +226,9 @@ async def create_brief(client: AsyncClient, token: str, tracked_page_id: int) ->
 async def main():
     """Run the happy path test flow."""
     try:
+        # Reset database first
+        reset_database()
+
         async with AsyncClient() as client:
             # 1. Login (with retry)
             logger.info("Logging in as admin...")
@@ -167,6 +255,41 @@ async def main():
             logger.info("Creating SEO brief...")
             brief = await create_brief(client, access_token, page["id"])
             logger.info(f"✅ Brief created with ID: {brief['id']}")
+
+            # 6. Create brief section
+            logger.info("Creating brief section...")
+            section = await create_brief_section(client, access_token, brief["id"])
+            logger.info(f"✅ Brief section created with ID: {section['id']}")
+
+            # 7. Create keyword
+            logger.info("Creating keyword...")
+            keyword = await create_keyword(client, access_token, tenant["id"])
+            logger.info(f"✅ Keyword created with ID: {keyword['id']}")
+
+            # 8. Associate keyword with brief
+            logger.info("Creating brief keyword association...")
+            brief_keyword = await create_brief_keyword(
+                client, access_token, brief["id"], keyword["id"]
+            )
+            logger.info(f"✅ Brief keyword created with ID: {brief_keyword['id']}")
+
+            # 9. Add comments
+            logger.info("Adding comments...")
+            await add_comment(
+                client,
+                access_token,
+                "brief",
+                brief["id"],
+                "This brief needs more competitor analysis",
+            )
+            await add_comment(
+                client,
+                access_token,
+                "section",
+                section["id"],
+                "Good overview, but let's add more specific action items",
+            )
+            logger.info("✅ Comments added successfully")
 
             logger.info("🎉 Happy path test completed successfully!")
 

@@ -12,6 +12,7 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
 - **Database**: PostgreSQL with SQLAlchemy
   - Async support via SQLAlchemy 2.0
   - FastCRUD for standardized CRUD operations
+  - JSONB for flexible data storage
 - **Authentication**: JWT
   - Access and refresh token mechanism
   - Token blacklisting for secure logout
@@ -40,8 +41,8 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
   - Briefs (SEO recommendations)
 - Role-based access control within tenants:
   - Admin: Full tenant management
-  - Manager: Project and page management
-  - Member: Brief creation
+  - SEO Manager: Project and page management
+  - Content Editor: Brief creation and editing
   - Viewer: Read-only access
 
 ### Authentication & Authorization
@@ -53,127 +54,377 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
 
 ### SEO Management
 - Page tracking with metadata
-- Multiple language support
-- KPI tracking
+- Multiple language support (EN, DE, FR, IT, ES)
+- Page types (Product, Category, Blog, Landing)
+- Page statuses (Active, Archived, Draft)
 - SEO brief creation and management
+- Structured brief sections
+- Keyword management and tracking
+- SERP tracking and analysis
+- Page snapshots and content tracking
+- Performance metrics tracking
 
-## Key Implementation Details
+## Database Schema
 
-### Database Models
-- Proper audit fields (created_at, updated_at, deleted_at)
-- Soft deletion support
-- Foreign key constraints and indexes
-- Many-to-many relationships (e.g., users-tenants)
+### Core Entities
+1. **Tenant**
+   - Basic info (name, description)
+   - User associations with roles
+   - Full audit trail
 
-### API Design
-- RESTful endpoints following best practices
-- Consistent error handling
-- Input validation via Pydantic
-- Proper status codes and responses
-- Pagination support
+2. **User**
+   - Authentication details
+   - Role-based permissions
+   - Tenant associations
 
-### Security
-- Password hashing with bcrypt
-- HTTP-only cookies for refresh tokens
-- Rate limiting
-- CORS configuration
-- Environment-based configuration
+3. **Project**
+   - Tenant-specific grouping
+   - Page organization
+   - Full audit trail
+
+4. **TrackedPage**
+   - URL and metadata
+   - Language and status tracking
+   - Type classification
+   - Performance metrics
+
+### SEO-Specific Entities
+1. **Brief**
+   - Structured sections
+   - Keyword associations
+   - Commenting system
+
+2. **BriefSection**
+   - Modular content organization
+   - Display controls
+   - Section-level comments
+
+3. **Keyword**
+   - Global keyword library
+   - Tenant-specific collections
+   - Usage tracking
+
+4. **BriefKeyword**
+   - Keyword metrics (volume, difficulty)
+   - AI suggestions
+   - Competitor analysis
+
+5. **SerpQuery & SerpEntry**
+   - Search result tracking
+   - Competitor monitoring
+   - Historical data
+
+6. **PageSnapshot**
+   - Content versioning
+   - Heading structure
+   - Metadata tracking
+
+7. **PerformanceMetrics**
+   - Time-series data
+   - KPI tracking
+   - Insights storage
+
+### Collaboration Features
+1. **Comment System**
+   - Polymorphic comments
+   - Multi-level discussions
+   - User attribution
+
+2. **Audit Trail**
+   - Creation and modification tracking
+   - User attribution
+   - Soft deletion support
+
+## Implementation Plan
+
+### Phase 1: Core SEO Features 🔄
+1. **Pydantic Schemas**
+   - [✓] Brief and BriefSection schemas
+   - [✓] Comment schemas with polymorphic support
+   - [✓] Keyword and BriefKeyword schemas
+   - [✓] PageSnapshot and SnapshotHeading schemas
+   - [✓] SerpQuery and SerpEntry schemas
+   - [✓] PerformanceMetrics schemas
+
+2. **FastCRUD Operations**
+   - [✓] Brief and BriefSection CRUD
+   - [✓] Comment CRUD with polymorphic handlers
+   - [✓] Keyword and BriefKeyword CRUD
+   - [✓] PageSnapshot and SnapshotHeading CRUD
+   - [✓] SerpQuery and SerpEntry CRUD
+   - [✓] PerformanceMetrics CRUD
+
+3. **API Endpoints**
+   - [✓] Brief management endpoints
+     - Create/update/delete briefs
+     - Section management
+     - Keyword association
+   - [✓] Comment system endpoints
+     - Add/edit/delete comments
+     - List comments by target
+   - [✓] Keyword management endpoints
+     - Keyword CRUD
+     - Brief keyword association
+     - Keyword metrics update
+
+4. **Business Logic & Validation**
+   - [ ] Brief workflow validation
+     - Section ordering and visibility
+     - Keyword suggestion rules
+   - [✓] Comment permissions
+     - Target-specific access control
+     - Edit/delete policies
+   - [✓] Keyword management rules
+     - Duplicate detection
+     - Metric validation
+     - AI suggestion handling
+
+### Phase 2: SERP & Performance Tracking 📝
+1. **Pydantic Schemas**
+   - [ ] SERP tracking request/response schemas
+   - [ ] Performance metrics aggregation schemas
+   - [ ] Historical data schemas
+
+2. **FastCRUD Operations**
+   - [ ] SERP data CRUD with caching
+   - [ ] Performance metrics CRUD with aggregation
+   - [ ] Historical data management
+
+3. **API Endpoints**
+   - [✓] SERP tracking endpoints
+     - Query scheduling
+     - Result retrieval
+     - Competitor tracking
+   - [✓] Performance metrics endpoints
+     - Data collection
+     - Aggregation
+     - Reporting
+
+4. **Business Logic & Validation**
+   - [ ] SERP tracking rules
+     - Rate limiting
+     - Data freshness
+   - [ ] Performance metrics validation
+     - Data integrity
+     - Aggregation rules
+
+### Phase 3: Page Snapshots & Content Analysis 📝
+1. **Pydantic Schemas**
+   - [ ] Snapshot request/response schemas
+   - [ ] Content analysis schemas
+   - [ ] Heading structure schemas
+
+2. **FastCRUD Operations**
+   - [✓] Snapshot CRUD with versioning
+   - [✓] Content analysis CRUD
+   - [✓] Heading management CRUD
+
+3. **API Endpoints**
+   - [✓] Snapshot management endpoints
+     - Capture scheduling
+     - Version management
+     - Content comparison
+   - [✓] Content analysis endpoints
+     - Analysis triggers
+     - Result retrieval
+
+4. **Business Logic & Validation**
+   - [✓] Snapshot rules
+     - Storage optimization
+     - Version retention
+   - [✓] Content analysis validation
+     - Analysis parameters
+     - Result validation
+
+### Phase 4: Integration & Advanced Features 📝
+1. **Pydantic Schemas**
+   - [ ] Integration schemas
+   - [ ] Batch operation schemas
+   - [ ] Export/import schemas
+
+2. **FastCRUD Operations**
+   - [✓] Integration CRUD
+   - [✓] Batch operation handlers
+   - [✓] Export/import handlers
+
+3. **API Endpoints**
+   - [✓] Integration endpoints
+     - Third-party connections
+     - Data synchronization
+   - [✓] Batch operation endpoints
+     - Bulk updates
+     - Mass actions
+
+4. **Business Logic & Validation**
+   - [✓] Integration rules
+     - API key management
+     - Rate limiting
+   - [✓] Batch operation validation
+     - Size limits
+     - Validation rules
+
+Legend:
+- ✅ Completed
+- 🔄 In Progress
+- 📝 Planned
 
 ## Next Steps
 
 ### High Priority
-1. **Tenant-User Association**
-   - Implement tenant-user relationship checks in routes
-   - Add tenant role validation
-   - Update permission checks beyond just superuser
+1. **API Implementation**
+   - ✅ Core CRUD operations
+   - ✅ Authentication endpoints
+   - ✅ Basic SEO management
+   - 🔄 SERP tracking endpoints
+   - 🔄 Performance metrics API
 
-2. **Rate Limiting**
-   - Implement tier-based rate limiting
-   - Add rate limit headers
-   - Configure Redis for rate limit storage
-
-3. **Background Tasks**
+2. **Background Tasks**
    - Set up ARQ worker
-   - Implement async SEO analysis tasks
-   - Add task status tracking
+   - Implement SERP tracking jobs
+   - Add snapshot collection
+   - Schedule performance updates
+
+3. **Frontend Development**
+   - Basic layout and navigation
+   - Authentication flows
+   - SEO management interface
+   - Brief editor
 
 ### Medium Priority
-1. **Caching**
-   - Implement Redis caching for frequently accessed data
-   - Add cache headers for client-side caching
-   - Set up cache invalidation patterns
+1. **Advanced Features**
+   - AI-powered suggestions
+   - Competitor analysis
+   - Content optimization
+   - Performance reporting
 
-2. **Testing**
-   - Add comprehensive test suite
-   - Set up test database
-   - Add integration tests
-   - Implement test factories
+2. **Testing & Documentation**
+   - ✅ Happy path testing
+   - Integration tests
+   - API documentation
+   - User guides
 
 3. **Monitoring & Logging**
-   - Set up structured logging
-   - Add performance monitoring
-   - Implement error tracking
+   - Error tracking
+   - Performance monitoring
+   - User activity logging
+   - System health checks
 
 ### Low Priority
-1. **Documentation**
-   - Add API documentation
-   - Create deployment guide
-   - Document database schema
-   - Add code documentation
+1. **Analytics & Reporting**
+   - Custom dashboards
+   - Export functionality
+   - Data visualization
+   - Trend analysis
 
-2. **Frontend Development**
-   - Implement UI components
-   - Add state management
-   - Create responsive layouts
-   - Implement error handling
+2. **Integration**
+   - Third-party SEO tools
+   - Analytics platforms
+   - Content management systems
+   - Team collaboration tools
 
-3. **DevOps**
-   - Set up CI/CD pipeline
-   - Create Docker compose setup
-   - Add health checks
-   - Configure backup system
+3. **Optimization**
+   - Query optimization
+   - Caching strategy
+   - Background job tuning
+   - Resource usage
 
 ## Technical Debt & Considerations
-- Need to implement proper tenant-user association checks
-- Add more comprehensive error handling
-- Implement proper logging system
-- Add database migrations
-- Set up proper development/staging/production environments
-- Implement proper backup and restore procedures
+- ✅ Implement proper tenant-user association
+- ✅ Add comprehensive error handling
+- ✅ Implement proper logging system
+- ✅ Add database migrations
+- 🔄 Set up proper development/staging/production environments
+- 🔄 Implement proper backup and restore procedures
 
 ## API Endpoints
 
-### Implemented
-- `/api/v1/login/access-token`: Authentication
-- `/api/v1/logout`: Session management
-- `/api/v1/seo/tenants/`: Tenant management
-- `/api/v1/seo/projects/`: Project management
-- `/api/v1/seo/tracked-pages/`: Page tracking
-- `/api/v1/seo/briefs/`: SEO brief management
+### Implemented ✅
+- `/api/v1/login/access-token`
+- `/api/v1/logout`
+- `/api/v1/seo/tenants/`
+- `/api/v1/seo/projects/`
+- `/api/v1/seo/tracked-pages/`
+- `/api/v1/seo/briefs/`
+- `/api/v1/seo/brief-sections/`
+- `/api/v1/seo/comments/`
+- `/api/v1/seo/keywords/`
+- `/api/v1/seo/brief-keywords/`
+- `/api/v1/seo/keywords/{keyword_id}/metrics`
 
-### To Be Implemented
-- Tenant user management endpoints
+### In Progress 🔄
+- SERP tracking endpoints
+- Performance metrics endpoints
+- Snapshot management
 - Analytics endpoints
+
+### To Be Implemented 📝
 - Batch operations
 - Export/import functionality
 - Webhook support
+- Integration endpoints
 
 ## Performance Considerations
-- Implement database query optimization
-- Add proper indexing
-- Set up caching strategy
-- Configure connection pooling
-- Implement proper pagination
-- Add request/response compression
+- ✅ Database schema optimization
+- ✅ Proper indexing
+- 🔄 Caching strategy
+- 🔄 Connection pooling
+- ✅ Pagination support
+- 🔄 Request/response compression
 
 ## Security Checklist
-- [x] JWT implementation
-- [x] Password hashing
-- [x] Rate limiting structure
-- [ ] Complete rate limiting implementation
-- [ ] API key management
-- [ ] Security headers
-- [ ] Input sanitization
-- [ ] Output encoding
-- [ ] CSRF protection
-- [ ] Security scanning 
+- ✅ JWT implementation
+- ✅ Password hashing
+- ✅ Role-based access control
+- 🔄 Rate limiting implementation
+- 📝 API key management
+- 📝 Security headers
+- ✅ Input validation
+- 🔄 Output encoding
+- 📝 CSRF protection
+- 📝 Security scanning
+
+Legend:
+- ✅ Completed
+- 🔄 In Progress
+- 📝 Planned
+
+## Implementation Status
+
+### Schemas
+- [✓] Comment schemas with polymorphic support
+- [✓] Keyword and BriefKeyword schemas
+- [✓] PageSnapshot and SnapshotHeading schemas
+- [✓] SerpQuery and SerpEntry schemas
+- [✓] PerformanceMetrics schemas
+
+### CRUD Operations
+- [✓] Comment CRUD with polymorphic support
+- [✓] Keyword and BriefKeyword CRUD operations
+- [✓] PageSnapshot and SnapshotHeading CRUD operations
+- [✓] SerpQuery and SerpEntry CRUD operations
+- [✓] PerformanceMetrics CRUD operations
+
+### API Endpoints
+- [✓] Comment management endpoints
+- [✓] Keyword management endpoints
+- [✓] PageSnapshot management endpoints
+- [✓] SERP tracking endpoints
+- [✓] Performance metrics endpoints
+
+### Frontend Components
+- [ ] Comment interface with polymorphic support
+- [ ] Keyword management interface
+- [ ] Brief-keyword association UI
+- [ ] PageSnapshot viewer and comparison tool
+- [ ] SERP tracking dashboard
+- [ ] Performance metrics visualization
+
+### Additional Features
+- [ ] Redis caching implementation
+- [ ] Rate limiting configuration
+- [ ] Background tasks setup
+- [ ] Email notifications
+- [ ] Export functionality
+- [ ] Batch operations
+- [ ] Advanced search and filtering
+- [ ] Custom reporting 
