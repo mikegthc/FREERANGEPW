@@ -1,32 +1,29 @@
-from enum import Enum
-from typing import List
-from sqlalchemy.orm import Mapped, relationship
-from datetime import datetime, UTC
-from sqlalchemy import String, Text, ForeignKey
-from sqlalchemy.orm import mapped_column
+from datetime import UTC, datetime
+from typing import List, TYPE_CHECKING
 
-from app.models.base import Base
+from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from ..core.db.database import Base
 from .tenant_user import tenant_user
 
-class TenantRole(str, Enum):
-    ADMIN = "admin"
-    MANAGER = "manager"
-    MEMBER = "member"
-    VIEWER = "viewer"
+if TYPE_CHECKING:
+    from .user import User
+    from .seo import Project
+
 
 class Tenant(Base):
-    """Tenant model representing an organization."""
-
+    """Represents an Operating Entity (OE) within Allianz"""
     __tablename__ = "tenant"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(255), index=True)
-    description: Mapped[str] = mapped_column(String(1000), nullable=True)
+    id: Mapped[int] = mapped_column("id", autoincrement=True, nullable=False, unique=True, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True, index=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     # Audit fields
-    created_at: Mapped[datetime] = mapped_column(default=datetime.now(UTC))
-    updated_at: Mapped[datetime | None] = mapped_column(default=None)
-    deleted_at: Mapped[datetime | None] = mapped_column(default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.now(UTC))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     is_deleted: Mapped[bool] = mapped_column(default=False, index=True)
 
     # User references
@@ -34,11 +31,11 @@ class Tenant(Base):
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
 
     # Relationships
+    projects: Mapped[List["Project"]] = relationship(back_populates="tenant", cascade="all, delete-orphan")
     users: Mapped[List["User"]] = relationship(
         "User",
         secondary=tenant_user,
         back_populates="tenants",
-        lazy="selectin"
+        lazy="selectin"  # Eager loading for better performance
     )
-    projects = relationship("Project", back_populates="tenant")
     keywords = relationship("Keyword", back_populates="tenant") 

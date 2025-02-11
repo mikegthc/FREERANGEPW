@@ -133,12 +133,17 @@ TEST_KEYWORDS = [
     }
 ]
 
-def reset_database():
+async def reset_database():
     """Reset the database and recreate tables."""
     logger.info("Resetting database...")
+    
+    # Reset database using async operations
     subprocess.run(["python", "src/scripts/reset_db.py"], check=True)
-    subprocess.run(["alembic", "revision", "--autogenerate", "-m", "initial"], check=True)
+    
+    # Run migrations using async-compatible commands
     subprocess.run(["alembic", "upgrade", "head"], check=True)
+    
+    # Create superuser using async script
     subprocess.run(["python", "src/scripts/create_first_superuser.py"], check=True)
     logger.info("✅ Database reset complete")
 
@@ -343,7 +348,7 @@ async def main():
     """Run the happy path test flow."""
     try:
         # Reset database first
-        reset_database()
+        await reset_database()
 
         async with AsyncClient() as client:
             # 1. Login (with retry)

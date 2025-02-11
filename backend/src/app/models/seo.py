@@ -7,7 +7,10 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.db.database import Base
-from .user import tenant_user
+from .tenant_user import tenant_user
+from .tenant import Tenant  # Import the Tenant model
+from .comment import Comment  # noqa
+from .user import User  # noqa
 
 
 class LanguageEnum(str, Enum):
@@ -34,34 +37,6 @@ class TenantRole(str, Enum):
     MANAGER = "manager"  # Can manage projects and pages
     MEMBER = "member"  # Can view and create briefs
     VIEWER = "viewer"  # Read-only access
-
-
-class Tenant(Base):
-    """Represents an Operating Entity (OE) within Allianz"""
-    __tablename__ = "tenant"
-
-    id: Mapped[int] = mapped_column("id", autoincrement=True, nullable=False, unique=True, primary_key=True)
-    name: Mapped[str] = mapped_column(String(100), unique=True, index=True)
-    description: Mapped[str | None] = mapped_column(Text, nullable=True)
-
-    # Audit fields
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.now(UTC))
-    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    is_deleted: Mapped[bool] = mapped_column(default=False, index=True)
-
-    # User references
-    created_by_id: Mapped[int] = mapped_column(ForeignKey("user.id"), index=True)
-    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
-
-    # Relationships
-    projects: Mapped[List["Project"]] = relationship(back_populates="tenant", cascade="all, delete-orphan")
-    users: Mapped[List["User"]] = relationship(
-        "User",
-        secondary=tenant_user,
-        back_populates="tenants",
-        lazy="selectin"  # Eager loading for better performance
-    )
 
 
 class Project(Base):
@@ -129,11 +104,6 @@ class Brief(Base):
     tracked_page = relationship("TrackedPage", back_populates="briefs")
     sections = relationship("BriefSection", back_populates="brief")
     keywords = relationship("BriefKeyword", back_populates="brief")
-    comments = relationship(
-        "Comment",
-        primaryjoin="and_(Comment.target_type=='brief', Comment.target_id==Brief.id)",
-        back_populates="brief",
-    )
 
 
 class BriefSection(Base):
@@ -149,45 +119,6 @@ class BriefSection(Base):
 
     # Relationships
     brief = relationship("Brief", back_populates="sections")
-    comments = relationship(
-        "Comment",
-        primaryjoin="and_(Comment.target_type=='section', "
-        "Comment.target_id==BriefSection.id)",
-        back_populates="section",
-    )
-
-
-class Comment(Base):
-    """Polymorphic comment model."""
-
-    __tablename__ = "comment"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("user.id"), index=True)
-    target_type: Mapped[str] = mapped_column(String(50))  # 'brief', 'section', etc.
-    target_id: Mapped[int] = mapped_column(Integer, index=True)
-    text: Mapped[str] = mapped_column(Text)
-
-    # Relationships
-    user = relationship("User", back_populates="comments")
-    brief = relationship(
-        "Brief",
-        primaryjoin="and_(Comment.target_type=='brief', "
-        "Comment.target_id==Brief.id)",
-        back_populates="comments",
-    )
-    section = relationship(
-        "BriefSection",
-        primaryjoin="and_(Comment.target_type=='section', "
-        "Comment.target_id==BriefSection.id)",
-        back_populates="comments",
-    )
-    tracked_page = relationship(
-        "TrackedPage",
-        primaryjoin="and_(Comment.target_type=='tracked_page', "
-        "Comment.target_id==TrackedPage.id)",
-        back_populates="comments",
-    )
 
 
 class SerpQuery(Base):
