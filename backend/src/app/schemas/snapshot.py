@@ -18,7 +18,7 @@ class PageSnapshotBase(BaseModel):
     url: str = Field(..., min_length=1, max_length=2048)
     content_hash: str = Field(..., min_length=64, max_length=64)  # SHA-256
     raw_html: Optional[str] = None
-    metadata: Dict[str, Any] = Field(default_factory=dict)
+    page_metadata: Dict[str, Any] = Field(default_factory=dict)
     scraped_at: datetime
 
 
@@ -30,7 +30,9 @@ class SnapshotHeadingCreate(SnapshotHeadingBase):
 
 class PageSnapshotCreate(PageSnapshotBase):
     """Schema for creating a page snapshot."""
-    pass
+    tracked_page_id: Optional[int] = None
+    raw_html: Optional[str] = None
+    page_metadata: Optional[Dict[str, Any]] = None
 
 
 # Update Schemas
@@ -115,4 +117,11 @@ class PageSnapshotComparisonResponse(BaseModel):
 
     class Config:
         """Pydantic config."""
-        from_attributes = True 
+        from_attributes = True
+
+
+class SnapshotDiff(BaseModel):
+    """Schema for snapshot comparison results."""
+    content_diff: str
+    page_metadata_diff: Dict[str, Any]
+    heading_changes: List[HeadingChange] 

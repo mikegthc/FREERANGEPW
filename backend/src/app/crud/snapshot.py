@@ -100,10 +100,10 @@ class PageSnapshotCRUD(FastCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
         if not base or not compare:
             raise HTTPException(status_code=404, detail="Snapshot not found")
 
-        # Compare metadata and content
+        # Compare page_metadata and content
         diff = {
             "content_diff": self._compare_content(base, compare),
-            "metadata_diff": self._compare_metadata(base, compare),
+            "page_metadata_diff": self._compare_page_metadata(base, compare),
             "heading_changes": self._compare_headings(base, compare),
         }
 
@@ -114,10 +114,26 @@ class PageSnapshotCRUD(FastCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
         # Implement content comparison logic
         return {}
 
-    def _compare_metadata(self, base: PageSnapshot, compare: PageSnapshot) -> Dict[str, Any]:
-        """Compare metadata between two snapshots."""
-        # Implement metadata comparison logic
-        return {}
+    def _compare_page_metadata(self, base: PageSnapshot, compare: PageSnapshot) -> Dict[str, Any]:
+        """Compare page_metadata between two snapshots."""
+        # Implement page_metadata comparison logic
+        base_meta = base.page_metadata or {}
+        compare_meta = compare.page_metadata or {}
+        
+        changes = {}
+        all_keys = set(base_meta.keys()) | set(compare_meta.keys())
+        
+        for key in all_keys:
+            base_value = base_meta.get(key)
+            compare_value = compare_meta.get(key)
+            
+            if base_value != compare_value:
+                changes[key] = {
+                    "old": base_value,
+                    "new": compare_value
+                }
+        
+        return changes
 
     def _compare_headings(self, base: PageSnapshot, compare: PageSnapshot) -> Dict[str, Any]:
         """Compare headings between two snapshots."""

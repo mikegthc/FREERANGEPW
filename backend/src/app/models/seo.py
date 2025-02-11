@@ -236,7 +236,7 @@ class PageSnapshot(Base):
     url: Mapped[str] = mapped_column(String(2048))
     content_hash: Mapped[str] = mapped_column(String(64))  # SHA-256
     raw_html: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    metadata: Mapped[Dict[str, Any]] = mapped_column(JSONB)
+    page_metadata: Mapped[Dict[str, Any]] = mapped_column(JSONB)
     scraped_at: Mapped[datetime] = mapped_column()
 
     # Relationships

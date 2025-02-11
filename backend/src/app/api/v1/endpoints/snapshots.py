@@ -16,6 +16,7 @@ from app.schemas.snapshot import (
     SnapshotHeadingResponse,
     SnapshotHeadingListResponse,
     PageSnapshotComparisonResponse,
+    SnapshotDiff,
 )
 
 router = APIRouter()
@@ -84,25 +85,22 @@ async def get_snapshot(
     return snapshot_obj
 
 
-@router.get("/snapshots/{snapshot_id}/compare/{compare_id}", response_model=PageSnapshotComparisonResponse)
+@router.get("/{snapshot_id}/compare/{compare_id}", response_model=SnapshotDiff)
 async def compare_snapshots(
-    *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
     snapshot_id: int,
     compare_id: int,
-) -> Any:
-    """Compare two snapshots."""
-    base, compare, diff = await page_snapshot.compare_snapshots(
-        db=db, base_id=snapshot_id, compare_id=compare_id
-    )
-    return {
-        "base_snapshot": base,
-        "compare_snapshot": compare,
-        "content_diff": diff["content_diff"],
-        "metadata_diff": diff["metadata_diff"],
-        "heading_changes": diff["heading_changes"],
-    }
+    snapshot_crud: SnapshotCRUD = Depends(get_snapshot_crud),
+) -> Dict[str, Any]:
+    """Compare two snapshots and return the differences."""
+    try:
+        diff = await snapshot_crud.compare_snapshots(snapshot_id, compare_id)
+        return {
+            "content_diff": diff["content_diff"],
+            "page_metadata_diff": diff["page_metadata_diff"],
+            "heading_changes": diff["heading_changes"],
+        }
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.put("/snapshots/{snapshot_id}", response_model=PageSnapshotResponse)
