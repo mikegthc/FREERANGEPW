@@ -1,5 +1,6 @@
 from sqlalchemy import String, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from typing import List
 
 from app.models.base import Base
 
@@ -15,6 +16,6 @@ class Project(Base):
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenant.id"), index=True)
 
     # Relationships
-    tenant = relationship("Tenant", back_populates="projects")
-    tracked_pages = relationship("TrackedPage", back_populates="project")
-    serp_queries = relationship("SerpQuery", back_populates="project") 
+    tenant: Mapped["Tenant"] = relationship(back_populates="projects")
+    tracked_pages: Mapped[List["TrackedPage"]] = relationship(back_populates="project")
+    serp_queries: Mapped[List["SerpQuery"]] = relationship(back_populates="project") 

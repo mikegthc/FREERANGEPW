@@ -11,6 +11,7 @@ from .tenant_user import tenant_user
 from .tenant import Tenant  # Import the Tenant model
 from .comment import Comment  # noqa
 from .user import User  # noqa
+from .project import Project  # Import the Project model
 
 
 class LanguageEnum(str, Enum):
@@ -31,36 +32,20 @@ class PageStatusEnum(str, Enum):
     ARCHIVED = "archived"
 
 
+class PageTypeEnum(str, Enum):
+    """Type options for tracked pages"""
+    PRODUCT = "product"
+    CATEGORY = "category"
+    BLOG = "blog"
+    LANDING = "landing"
+
+
 class TenantRole(str, Enum):
     """User roles within a tenant"""
     ADMIN = "admin"  # Can manage tenant settings, projects, and users
     MANAGER = "manager"  # Can manage projects and pages
     MEMBER = "member"  # Can view and create briefs
     VIEWER = "viewer"  # Read-only access
-
-
-class Project(Base):
-    """Groups related pages within a tenant"""
-    __tablename__ = "project"
-
-    id: Mapped[int] = mapped_column("id", autoincrement=True, nullable=False, unique=True, primary_key=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenant.id"), index=True)
-    name: Mapped[str] = mapped_column(String(100))
-    description: Mapped[str | None] = mapped_column(Text, nullable=True)
-
-    # Audit fields
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.now(UTC))
-    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    is_deleted: Mapped[bool] = mapped_column(default=False, index=True)
-
-    # User references
-    created_by_id: Mapped[int] = mapped_column(ForeignKey("user.id"), index=True)
-    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
-
-    # Relationships
-    tenant: Mapped["Tenant"] = relationship(back_populates="projects")
-    tracked_pages: Mapped[List["TrackedPage"]] = relationship(back_populates="project", cascade="all, delete-orphan")
 
 
 class TrackedPage(Base):
@@ -89,6 +74,7 @@ class TrackedPage(Base):
     # Relationships
     project: Mapped["Project"] = relationship(back_populates="tracked_pages")
     briefs: Mapped[List["Brief"]] = relationship(back_populates="tracked_page", cascade="all, delete-orphan")
+    comments: Mapped[List["Comment"]] = relationship(back_populates="tracked_page", cascade="all, delete-orphan")
 
 
 class Brief(Base):
@@ -100,10 +86,17 @@ class Brief(Base):
     tracked_page_id: Mapped[int] = mapped_column(ForeignKey("tracked_page.id"), index=True)
     title: Mapped[str] = mapped_column(String(255))
 
+    # Audit fields
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.now(UTC))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    is_deleted: Mapped[bool] = mapped_column(default=False, index=True)
+
     # Relationships
     tracked_page = relationship("TrackedPage", back_populates="briefs")
     sections = relationship("BriefSection", back_populates="brief")
     keywords = relationship("BriefKeyword", back_populates="brief")
+    comments = relationship("Comment", back_populates="brief")
 
 
 class BriefSection(Base):
@@ -117,8 +110,15 @@ class BriefSection(Base):
     content: Mapped[str] = mapped_column(Text)
     display: Mapped[bool] = mapped_column(default=True)
 
+    # Audit fields
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.now(UTC))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    is_deleted: Mapped[bool] = mapped_column(default=False, index=True)
+
     # Relationships
     brief = relationship("Brief", back_populates="sections")
+    comments = relationship("Comment", back_populates="section")
 
 
 class SerpQuery(Base):

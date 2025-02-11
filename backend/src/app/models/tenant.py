@@ -1,15 +1,11 @@
 from datetime import UTC, datetime
-from typing import List, TYPE_CHECKING
+from typing import List
 
 from sqlalchemy import DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.db.database import Base
 from .tenant_user import tenant_user
-
-if TYPE_CHECKING:
-    from .user import User
-    from .seo import Project
 
 
 class Tenant(Base):
@@ -31,11 +27,8 @@ class Tenant(Base):
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
 
     # Relationships
-    projects: Mapped[List["Project"]] = relationship(back_populates="tenant", cascade="all, delete-orphan")
-    users: Mapped[List["User"]] = relationship(
-        "User",
-        secondary=tenant_user,
-        back_populates="tenants",
-        lazy="selectin"  # Eager loading for better performance
-    )
+    projects = relationship("Project", back_populates="tenant", cascade="all, delete-orphan")
+    users = relationship("User", secondary=tenant_user, back_populates="tenants")
+    created_by = relationship("User", foreign_keys=[created_by_id])
+    updated_by = relationship("User", foreign_keys=[updated_by_id])
     keywords = relationship("Keyword", back_populates="tenant") 

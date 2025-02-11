@@ -17,6 +17,7 @@ from app.core.db.database import Base
 from app.models.user import User  # noqa
 from app.models.tenant_user import tenant_user  # noqa
 from app.models.comment import Comment  # noqa
+from app.models.serp_query import SerpQuery  # noqa
 from app.models.seo import (  # noqa
     Tenant,
     Project,
