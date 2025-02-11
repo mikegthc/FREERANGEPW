@@ -1,34 +1,27 @@
-from fastapi import APIRouter, Depends, Response, Cookie
-from jose import JWTError
+from datetime import datetime, UTC
+
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import Optional
 
-from ...core.db.database import async_get_db
-from ...core.exceptions.http_exceptions import UnauthorizedException
-from ...core.security import blacklist_tokens, oauth2_scheme
+from ...core.db.database import get_db
+from ...crud import crud_token_blacklist
 
-router = APIRouter(tags=["login"])
+router = APIRouter(tags=["logout"])
 
 
 @router.post("/logout")
 async def logout(
-    response: Response,
-    access_token: str = Depends(oauth2_scheme),
-    refresh_token: Optional[str] = Cookie(None, alias="refresh_token"),
-    db: AsyncSession = Depends(async_get_db)
+    request: Request,
+    db: AsyncSession = Depends(get_db)
 ) -> dict[str, str]:
-    try:
-        if not refresh_token:
-            raise UnauthorizedException("Refresh token not found")
-            
-        await blacklist_tokens(
-            access_token=access_token,
-            refresh_token=refresh_token,
-            db=db
+    """Logout user by blacklisting their tokens."""
+    # Extract token from Authorization header
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        token = auth_header.replace("Bearer ", "")
+        await crud_token_blacklist.create(
+            db=db,
+            token=token,
+            expires_at=datetime.now(UTC)
         )
-        response.delete_cookie(key="refresh_token")
-
-        return {"message": "Logged out successfully"}
-
-    except JWTError:
-        raise UnauthorizedException("Invalid token.")
+    return {"message": "Successfully logged out"}

@@ -1,119 +1,78 @@
-from typing import Annotated, Any
+from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, Request
-from fastcrud.paginated import PaginatedListResponse, compute_offset, paginated_response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...api.dependencies import get_current_superuser
-from ...core.db.database import async_get_db
-from ...core.exceptions.http_exceptions import DuplicateValueException, NotFoundException
+from ...core.db.database import get_db
 from ...crud.crud_rate_limit import crud_rate_limits
 from ...crud.crud_tier import crud_tiers
-from ...schemas.rate_limit import RateLimitCreate, RateLimitCreateInternal, RateLimitRead, RateLimitUpdate
+from ...schemas.rate_limit import RateLimitCreate, RateLimitUpdate
 
-router = APIRouter(tags=["rate_limits"])
-
-
-@router.post("/tier/{tier_name}/rate_limit", dependencies=[Depends(get_current_superuser)], status_code=201)
-async def write_rate_limit(
-    request: Request, tier_name: str, rate_limit: RateLimitCreate, db: Annotated[AsyncSession, Depends(async_get_db)]
-) -> RateLimitRead:
-    db_tier = await crud_tiers.get(db=db, name=tier_name)
-    if not db_tier:
-        raise NotFoundException("Tier not found")
-
-    rate_limit_internal_dict = rate_limit.model_dump()
-    rate_limit_internal_dict["tier_id"] = db_tier["id"]
-
-    db_rate_limit = await crud_rate_limits.exists(db=db, name=rate_limit_internal_dict["name"])
-    if db_rate_limit:
-        raise DuplicateValueException("Rate Limit Name not available")
-
-    rate_limit_internal = RateLimitCreateInternal(**rate_limit_internal_dict)
-    created_rate_limit: RateLimitRead = await crud_rate_limits.create(db=db, object=rate_limit_internal)
-    return created_rate_limit
+router = APIRouter(tags=["rate-limits"])
 
 
-@router.get("/tier/{tier_name}/rate_limits", response_model=PaginatedListResponse[RateLimitRead])
+@router.post("/tiers/{tier_name}/rate-limits")
+async def create_rate_limit(
+    request: Request, tier_name: str, rate_limit: RateLimitCreate, db: Annotated[AsyncSession, Depends(get_db)]
+) -> dict:
+    """Create a new rate limit for a tier."""
+    tier = await crud_tiers.get_by_name(db=db, name=tier_name)
+    rate_limit_data = rate_limit.model_dump()
+    rate_limit_data["tier_id"] = tier["id"]
+    return await crud_rate_limits.create(db=db, obj_in=rate_limit_data)
+
+
+@router.get("/tiers/{tier_name}/rate-limits", response_model=List[dict])
 async def read_rate_limits(
     request: Request,
     tier_name: str,
-    db: Annotated[AsyncSession, Depends(async_get_db)],
+    db: Annotated[AsyncSession, Depends(get_db)],
     page: int = 1,
     items_per_page: int = 10,
-) -> dict:
-    db_tier = await crud_tiers.get(db=db, name=tier_name)
-    if not db_tier:
-        raise NotFoundException("Tier not found")
-
-    rate_limits_data = await crud_rate_limits.get_multi(
-        db=db,
-        offset=compute_offset(page, items_per_page),
-        limit=items_per_page,
-        schema_to_select=RateLimitRead,
-        tier_id=db_tier["id"],
+) -> List[dict]:
+    """Get all rate limits for a tier."""
+    tier = await crud_tiers.get_by_name(db=db, name=tier_name)
+    skip = (page - 1) * items_per_page
+    return await crud_rate_limits.get_by_tier(
+        db=db, tier_id=tier["id"], skip=skip, limit=items_per_page
     )
 
-    response: dict[str, Any] = paginated_response(crud_data=rate_limits_data, page=page, items_per_page=items_per_page)
-    return response
 
-
-@router.get("/tier/{tier_name}/rate_limit/{id}", response_model=RateLimitRead)
+@router.get("/tiers/{tier_name}/rate-limits/{id}")
 async def read_rate_limit(
-    request: Request, tier_name: str, id: int, db: Annotated[AsyncSession, Depends(async_get_db)]
+    request: Request, tier_name: str, id: int, db: Annotated[AsyncSession, Depends(get_db)]
 ) -> dict:
-    db_tier = await crud_tiers.get(db=db, name=tier_name)
-    if not db_tier:
-        raise NotFoundException("Tier not found")
-
-    db_rate_limit: dict | None = await crud_rate_limits.get(
-        db=db, schema_to_select=RateLimitRead, tier_id=db_tier["id"], id=id
-    )
-    if db_rate_limit is None:
-        raise NotFoundException("Rate Limit not found")
-
-    return db_rate_limit
+    """Get a rate limit by ID."""
+    tier = await crud_tiers.get_by_name(db=db, name=tier_name)
+    return await crud_rate_limits.get_by_tier_and_id(db=db, tier_id=tier["id"], id=id)
 
 
-@router.patch("/tier/{tier_name}/rate_limit/{id}", dependencies=[Depends(get_current_superuser)])
-async def patch_rate_limit(
+@router.put("/tiers/{tier_name}/rate-limits/{id}")
+async def update_rate_limit(
     request: Request,
     tier_name: str,
     id: int,
-    values: RateLimitUpdate,
-    db: Annotated[AsyncSession, Depends(async_get_db)],
+    rate_limit: RateLimitUpdate,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """Update a rate limit."""
+    tier = await crud_tiers.get_by_name(db=db, name=tier_name)
+    db_rate_limit = await crud_rate_limits.get_by_tier_and_id(
+        db=db, tier_id=tier["id"], id=id
+    )
+    return await crud_rate_limits.update(
+        db=db, db_obj=db_rate_limit, obj_in=rate_limit
+    )
+
+
+@router.delete("/tiers/{tier_name}/rate-limits/{id}")
+async def delete_rate_limit(
+    request: Request, tier_name: str, id: int, db: Annotated[AsyncSession, Depends(get_db)]
 ) -> dict[str, str]:
-    db_tier = await crud_tiers.get(db=db, name=tier_name)
-    if db_tier is None:
-        raise NotFoundException("Tier not found")
-
-    db_rate_limit = await crud_rate_limits.get(db=db, schema_to_select=RateLimitRead, tier_id=db_tier["id"], id=id)
-    if db_rate_limit is None:
-        raise NotFoundException("Rate Limit not found")
-
-    db_rate_limit_path = await crud_rate_limits.exists(db=db, tier_id=db_tier["id"], path=values.path)
-    if db_rate_limit_path:
-        raise DuplicateValueException("There is already a rate limit for this path")
-
-    await crud_rate_limits.exists(db=db)
-    if db_rate_limit_path:
-        raise DuplicateValueException("There is already a rate limit with this name")
-
-    await crud_rate_limits.update(db=db, object=values, id=db_rate_limit["id"])
-    return {"message": "Rate Limit updated"}
-
-
-@router.delete("/tier/{tier_name}/rate_limit/{id}", dependencies=[Depends(get_current_superuser)])
-async def erase_rate_limit(
-    request: Request, tier_name: str, id: int, db: Annotated[AsyncSession, Depends(async_get_db)]
-) -> dict[str, str]:
-    db_tier = await crud_tiers.get(db=db, name=tier_name)
-    if not db_tier:
-        raise NotFoundException("Tier not found")
-
-    db_rate_limit = await crud_rate_limits.get(db=db, schema_to_select=RateLimitRead, tier_id=db_tier["id"], id=id)
-    if db_rate_limit is None:
-        raise NotFoundException("Rate Limit not found")
-
+    """Delete a rate limit."""
+    tier = await crud_tiers.get_by_name(db=db, name=tier_name)
+    db_rate_limit = await crud_rate_limits.get_by_tier_and_id(
+        db=db, tier_id=tier["id"], id=id
+    )
     await crud_rate_limits.delete(db=db, id=db_rate_limit["id"])
-    return {"message": "Rate Limit deleted"}
+    return {"message": "Rate limit deleted successfully"}

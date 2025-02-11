@@ -2,7 +2,7 @@ from enum import Enum
 from datetime import datetime, UTC
 from sqlalchemy import Table, Column, Integer, String, ForeignKey, DateTime, Enum as SQLEnum
 
-from app.core.db.database import Base
+from ..core.db.database import Base
 
 class TenantRole(str, Enum):
     ADMIN = "admin"

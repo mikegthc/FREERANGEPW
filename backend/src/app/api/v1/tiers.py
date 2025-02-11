@@ -1,70 +1,50 @@
-from typing import Annotated, Any
+from typing import Annotated, List
 
 from fastapi import APIRouter, Depends, Request
-from fastcrud.paginated import PaginatedListResponse, compute_offset, paginated_response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...api.dependencies import get_current_superuser
-from ...core.db.database import async_get_db
-from ...core.exceptions.http_exceptions import DuplicateValueException, NotFoundException
+from ...core.db.database import get_db
 from ...crud.crud_tier import crud_tiers
-from ...schemas.tier import TierCreate, TierCreateInternal, TierRead, TierUpdate
+from ...schemas.tier import TierCreate, TierUpdate
 
 router = APIRouter(tags=["tiers"])
 
 
-@router.post("/tier", dependencies=[Depends(get_current_superuser)], status_code=201)
-async def write_tier(
-    request: Request, tier: TierCreate, db: Annotated[AsyncSession, Depends(async_get_db)]
-) -> TierRead:
-    tier_internal_dict = tier.model_dump()
-    db_tier = await crud_tiers.exists(db=db, name=tier_internal_dict["name"])
-    if db_tier:
-        raise DuplicateValueException("Tier Name not available")
-
-    tier_internal = TierCreateInternal(**tier_internal_dict)
-    created_tier: TierRead = await crud_tiers.create(db=db, object=tier_internal)
-    return created_tier
-
-
-@router.get("/tiers", response_model=PaginatedListResponse[TierRead])
-async def read_tiers(
-    request: Request, db: Annotated[AsyncSession, Depends(async_get_db)], page: int = 1, items_per_page: int = 10
+@router.post("/")
+async def create_tier(
+    request: Request, tier: TierCreate, db: Annotated[AsyncSession, Depends(get_db)]
 ) -> dict:
-    tiers_data = await crud_tiers.get_multi(
-        db=db, offset=compute_offset(page, items_per_page), limit=items_per_page, schema_to_select=TierRead
-    )
-
-    response: dict[str, Any] = paginated_response(crud_data=tiers_data, page=page, items_per_page=items_per_page)
-    return response
+    """Create a new tier."""
+    return await crud_tiers.create(db=db, obj_in=tier)
 
 
-@router.get("/tier/{name}", response_model=TierRead)
-async def read_tier(request: Request, name: str, db: Annotated[AsyncSession, Depends(async_get_db)]) -> dict:
-    db_tier: TierRead | None = await crud_tiers.get(db=db, schema_to_select=TierRead, name=name)
-    if db_tier is None:
-        raise NotFoundException("Tier not found")
-
-    return db_tier
-
-
-@router.patch("/tier/{name}", dependencies=[Depends(get_current_superuser)])
-async def patch_tier(
-    request: Request, values: TierUpdate, name: str, db: Annotated[AsyncSession, Depends(async_get_db)]
-) -> dict[str, str]:
-    db_tier = await crud_tiers.get(db=db, schema_to_select=TierRead, name=name)
-    if db_tier is None:
-        raise NotFoundException("Tier not found")
-
-    await crud_tiers.update(db=db, object=values, name=name)
-    return {"message": "Tier updated"}
+@router.get("/", response_model=List[dict])
+async def read_tiers(
+    request: Request, db: Annotated[AsyncSession, Depends(get_db)], page: int = 1, items_per_page: int = 10
+) -> List[dict]:
+    """Get all tiers."""
+    skip = (page - 1) * items_per_page
+    return await crud_tiers.get_multi(db=db, skip=skip, limit=items_per_page)
 
 
-@router.delete("/tier/{name}", dependencies=[Depends(get_current_superuser)])
-async def erase_tier(request: Request, name: str, db: Annotated[AsyncSession, Depends(async_get_db)]) -> dict[str, str]:
-    db_tier = await crud_tiers.get(db=db, schema_to_select=TierRead, name=name)
-    if db_tier is None:
-        raise NotFoundException("Tier not found")
+@router.get("/{name}")
+async def read_tier(request: Request, name: str, db: Annotated[AsyncSession, Depends(get_db)]) -> dict:
+    """Get a tier by name."""
+    return await crud_tiers.get_by_name(db=db, name=name)
 
-    await crud_tiers.delete(db=db, name=name)
-    return {"message": "Tier deleted"}
+
+@router.put("/{name}")
+async def update_tier(
+    request: Request, values: TierUpdate, name: str, db: Annotated[AsyncSession, Depends(get_db)]
+) -> dict:
+    """Update a tier."""
+    tier = await crud_tiers.get_by_name(db=db, name=name)
+    return await crud_tiers.update(db=db, db_obj=tier, obj_in=values)
+
+
+@router.delete("/{name}")
+async def erase_tier(request: Request, name: str, db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, str]:
+    """Delete a tier."""
+    tier = await crud_tiers.get_by_name(db=db, name=name)
+    await crud_tiers.delete(db=db, id=tier["id"])
+    return {"message": f"Tier {name} deleted successfully"}

@@ -5,8 +5,8 @@ from datetime import datetime, UTC
 from sqlalchemy import String
 from sqlalchemy.orm import mapped_column
 
-from app.core.db.database import Base
-from app.models.tenant_user import tenant_user
+from ..core.db.database import Base
+from .tenant_user import tenant_user
 
 class TenantRole(str, Enum):
     ADMIN = "admin"

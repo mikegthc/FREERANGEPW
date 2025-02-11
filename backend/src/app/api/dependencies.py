@@ -1,17 +1,16 @@
 from typing import Annotated, Any
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.config import settings
-from ..core.db.database import async_get_db
-from ..core.exceptions.http_exceptions import ForbiddenException, RateLimitException, UnauthorizedException
+from ..core.db.database import get_db
+from ..core.exceptions.http_exceptions import ForbiddenException, RateLimitException
 from ..core.logger import logging
-from ..core.security import TokenType, oauth2_scheme, verify_token
+from ..core.security import TokenType, verify_token
 from ..core.utils.rate_limit import rate_limiter
-from ..crud.crud_rate_limit import crud_rate_limits
-from ..crud.crud_tier import crud_tiers
-from ..crud.crud_users import crud_users
+from ..crud import crud_rate_limits, crud_tiers, crud_users
 from ..models.user import User
 from ..schemas.rate_limit import sanitize_path
 
@@ -20,61 +19,67 @@ logger = logging.getLogger(__name__)
 DEFAULT_LIMIT = settings.DEFAULT_RATE_LIMIT_LIMIT
 DEFAULT_PERIOD = settings.DEFAULT_RATE_LIMIT_PERIOD
 
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/login/access-token")
+
 
 async def get_current_user(
-    token: Annotated[str, Depends(oauth2_scheme)], db: Annotated[AsyncSession, Depends(async_get_db)]
-) -> dict[str, Any] | None:
+    token: Annotated[str, Depends(oauth2_scheme)], db: Annotated[AsyncSession, Depends(get_db)]
+) -> User:
+    """Get current user from token."""
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
     token_data = await verify_token(token, TokenType.ACCESS, db)
-    if token_data is None:
-        raise UnauthorizedException("User not authenticated.")
+    if not token_data:
+        raise credentials_exception
 
-    if "@" in token_data.username_or_email:
-        user: dict | None = await crud_users.get(db=db, email=token_data.username_or_email, is_deleted=False)
-    else:
-        user = await crud_users.get(db=db, username=token_data.username_or_email, is_deleted=False)
+    user = await crud_users.get_by_email(db=db, email=token_data.username_or_email)
+    if not user:
+        user = await crud_users.get_by_username(db=db, username=token_data.username_or_email)
+        if not user:
+            raise credentials_exception
 
-    if user:
-        return user
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="Inactive user")
+    return user
 
-    raise UnauthorizedException("User not authenticated.")
 
-
-async def get_optional_user(request: Request, db: AsyncSession = Depends(async_get_db)) -> dict | None:
-    token = request.headers.get("Authorization")
-    if not token:
-        return None
-
+async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db)) -> dict | None:
+    """Get current user from token if available."""
     try:
-        token_type, _, token_value = token.partition(" ")
-        if token_type.lower() != "bearer" or not token_value:
+        token = request.headers.get("Authorization", "").replace("Bearer ", "")
+        if not token:
             return None
 
-        token_data = await verify_token(token_value, TokenType.ACCESS, db)
-        if token_data is None:
+        token_data = await verify_token(token, TokenType.ACCESS, db)
+        if not token_data:
             return None
 
-        return await get_current_user(token_value, db=db)
+        user = await crud_users.get_by_email(db=db, email=token_data.username_or_email)
+        if not user:
+            user = await crud_users.get_by_username(db=db, username=token_data.username_or_email)
+            if not user or not user.is_active:
+                return None
 
-    except HTTPException as http_exc:
-        if http_exc.status_code != 401:
-            logger.error(f"Unexpected HTTPException in get_optional_user: {http_exc.detail}")
-        return None
-
-    except Exception as exc:
-        logger.error(f"Unexpected error in get_optional_user: {exc}")
+        return user
+    except Exception:
         return None
 
 
 async def get_current_superuser(current_user: Annotated[dict, Depends(get_current_user)]) -> dict:
+    """Get current superuser."""
     if not current_user["is_superuser"]:
         raise ForbiddenException("You do not have enough privileges.")
-
     return current_user
 
 
 async def rate_limiter_dependency(
-    request: Request, db: Annotated[AsyncSession, Depends(async_get_db)], user: User | None = Depends(get_optional_user)
+    request: Request, db: Annotated[AsyncSession, Depends(get_db)], user: User | None = Depends(get_optional_user)
 ) -> None:
+    """Rate limiter dependency."""
     if hasattr(request.app.state, "initialization_complete"):
         await request.app.state.initialization_complete.wait()
 
@@ -102,3 +107,12 @@ async def rate_limiter_dependency(
     is_limited = await rate_limiter.is_rate_limited(db=db, user_id=user_id, path=path, limit=limit, period=period)
     if is_limited:
         raise RateLimitException("Rate limit exceeded.")
+
+
+async def get_rate_limit_key(
+    request: Request, db: Annotated[AsyncSession, Depends(get_db)], user: User | None = Depends(get_optional_user)
+) -> str:
+    """Get rate limit key based on user tier or IP."""
+    if user:
+        return f"user:{user.id}"
+    return f"ip:{request.client.host}"

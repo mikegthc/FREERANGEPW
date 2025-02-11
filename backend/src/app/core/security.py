@@ -25,17 +25,25 @@ class TokenType(str, Enum):
     ACCESS = "access"
     REFRESH = "refresh"
 
-async def verify_password(plain_password: str, hashed_password: str) -> bool:
-    correct_password: bool = bcrypt.checkpw(plain_password.encode(), hashed_password.encode())
-    return correct_password
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    """Verify a password against a hash using bcrypt."""
+    return bcrypt.checkpw(
+        plain_password.encode(),
+        hashed_password.encode()
+    )
 
 
 def get_password_hash(password: str) -> str:
-    hashed_password: str = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-    return hashed_password
+    """Hash a password using bcrypt."""
+    return bcrypt.hashpw(
+        password.encode(),
+        bcrypt.gensalt()
+    ).decode()
 
 
 async def authenticate_user(username_or_email: str, password: str, db: AsyncSession) -> dict[str, Any] | Literal[False]:
+    """Authenticate a user by username/email and password."""
     if "@" in username_or_email:
         db_user: dict | None = await crud_users.get(db=db, email=username_or_email, is_deleted=False)
     else:
@@ -44,32 +52,40 @@ async def authenticate_user(username_or_email: str, password: str, db: AsyncSess
     if not db_user:
         return False
 
-    elif not await verify_password(password, db_user["hashed_password"]):
+    if not verify_password(password, db_user["hashed_password"]):
         return False
 
     return db_user
 
 
-async def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = None) -> str:
-    to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.now(UTC).replace(tzinfo=None) + expires_delta
-    else:
-        expire = datetime.now(UTC).replace(tzinfo=None) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire, "token_type": TokenType.ACCESS})
-    encoded_jwt: str = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+def create_token(subject: Any, expires_delta: timedelta, token_type: TokenType) -> str:
+    """Create a JWT token."""
+    expire = datetime.now(UTC) + expires_delta
+    to_encode = {
+        "exp": expire,
+        "sub": str(subject),
+        "type": token_type.value
+    }
+    encoded_jwt = jwt.encode(
+        to_encode,
+        SECRET_KEY,
+        algorithm=ALGORITHM
+    )
     return encoded_jwt
 
 
-async def create_refresh_token(data: dict[str, Any], expires_delta: timedelta | None = None) -> str:
-    to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.now(UTC).replace(tzinfo=None) + expires_delta
-    else:
-        expire = datetime.now(UTC).replace(tzinfo=None) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
-    to_encode.update({"exp": expire, "token_type": TokenType.REFRESH})
-    encoded_jwt: str = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
+def create_access_token(subject: Any, expires_delta: timedelta | None = None) -> str:
+    """Create an access token."""
+    if expires_delta is None:
+        expires_delta = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    return create_token(subject, expires_delta, TokenType.ACCESS)
+
+
+def create_refresh_token(subject: Any, expires_delta: timedelta | None = None) -> str:
+    """Create a refresh token."""
+    if expires_delta is None:
+        expires_delta = timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    return create_token(subject, expires_delta, TokenType.REFRESH)
 
 
 async def verify_token(token: str, expected_token_type: TokenType, db: AsyncSession) -> TokenData | None:
@@ -130,7 +146,9 @@ async def blacklist_tokens(access_token: str, refresh_token: str, db: AsyncSessi
             )
         )
 
+
 async def blacklist_token(token: str, db: AsyncSession) -> None:
+    """Blacklist a single token."""
     payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     expires_at = datetime.fromtimestamp(payload.get("exp"))
     await crud_token_blacklist.create(

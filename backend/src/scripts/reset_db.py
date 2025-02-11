@@ -12,7 +12,7 @@ sys.path.insert(0, src_dir)
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db.database import async_get_db, async_engine
+from app.core.db.database import get_db, async_engine
 
 
 async def reset_database():

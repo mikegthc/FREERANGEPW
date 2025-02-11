@@ -1,8 +1,8 @@
 from typing import List
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.db.database import Base
-from app.models.tenant_user import tenant_user
+from ..core.db.database import Base
+from .tenant_user import tenant_user
 
 
 class User(Base):
