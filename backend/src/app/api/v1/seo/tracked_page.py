@@ -17,7 +17,7 @@ async def create_tracked_page(
     *,
     db: AsyncSession = Depends(get_db),
     page_in: TrackedPageCreate,
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> TrackedPageInDB:
     """
     Create new tracked page.
@@ -28,7 +28,7 @@ async def create_tracked_page(
         raise HTTPException(status_code=404, detail="Project not found")
     
     # Only superusers or users explicitly associated with the tenant can create pages
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
@@ -43,7 +43,7 @@ async def create_tracked_page(
     return await tracked_page.create(
         db,
         obj_in=page_in,
-        created_by_id=current_user.id
+        created_by_id=current_user["id"]
     )
 
 
@@ -53,7 +53,7 @@ async def read_project_pages(
     db: AsyncSession = Depends(get_db),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> List[TrackedPageInDB]:
     """
     Retrieve tracked pages for a specific project.
@@ -64,7 +64,7 @@ async def read_project_pages(
         raise HTTPException(status_code=404, detail="Project not found")
     
     # Only superusers or users explicitly associated with the tenant can view pages
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
@@ -75,7 +75,7 @@ async def read_project_pages(
 async def read_tracked_page(
     page_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> TrackedPageWithBriefs:
     """
     Get tracked page by ID.
@@ -85,7 +85,7 @@ async def read_tracked_page(
         raise HTTPException(status_code=404, detail="Tracked page not found")
     
     # Only superusers or users explicitly associated with the tenant can view pages
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
@@ -98,7 +98,7 @@ async def update_tracked_page(
     db: AsyncSession = Depends(get_db),
     page_id: int,
     page_in: TrackedPageUpdate,
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> TrackedPageInDB:
     """
     Update a tracked page.
@@ -108,7 +108,7 @@ async def update_tracked_page(
         raise HTTPException(status_code=404, detail="Tracked page not found")
     
     # Only superusers or users explicitly associated with the tenant can update pages
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
@@ -125,7 +125,7 @@ async def update_tracked_page(
         db,
         db_obj=db_page,
         obj_in=page_in,
-        updated_by_id=current_user.id
+        updated_by_id=current_user["id"]
     )
 
 
@@ -134,7 +134,7 @@ async def delete_tracked_page(
     *,
     db: AsyncSession = Depends(get_db),
     page_id: int,
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> TrackedPageInDB:
     """
     Delete a tracked page.
@@ -144,7 +144,7 @@ async def delete_tracked_page(
         raise HTTPException(status_code=404, detail="Tracked page not found")
     
     # Only superusers or users explicitly associated with the tenant can delete pages
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     

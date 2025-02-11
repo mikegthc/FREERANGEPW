@@ -13,6 +13,7 @@ from ..core.utils.rate_limit import rate_limiter
 from ..crud import crud_rate_limits, crud_tiers, crud_users
 from ..models.user import User
 from ..schemas.rate_limit import sanitize_path
+from ..schemas.user import UserRead
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +25,7 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/login/access-token")
 
 async def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)], db: Annotated[AsyncSession, Depends(get_db)]
-) -> User:
+) -> dict:
     """Get current user from token."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -36,13 +37,11 @@ async def get_current_user(
     if not token_data:
         raise credentials_exception
 
-    user = await crud_users.get_by_email(db=db, email=token_data.username_or_email)
+    user = await crud_users.get(db=db, schema_to_select=UserRead, id=int(token_data.user_id))
     if not user:
-        user = await crud_users.get_by_username(db=db, username=token_data.username_or_email)
-        if not user:
-            raise credentials_exception
+        raise credentials_exception
 
-    if not user.is_active:
+    if not user["is_active"]:
         raise HTTPException(status_code=400, detail="Inactive user")
     return user
 
@@ -58,11 +57,9 @@ async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db)
         if not token_data:
             return None
 
-        user = await crud_users.get_by_email(db=db, email=token_data.username_or_email)
-        if not user:
-            user = await crud_users.get_by_username(db=db, username=token_data.username_or_email)
-            if not user or not user.is_active:
-                return None
+        user = await crud_users.get(db=db, schema_to_select=UserRead, id=int(token_data.user_id))
+        if not user or not user["is_active"]:
+            return None
 
         return user
     except Exception:

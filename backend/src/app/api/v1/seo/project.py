@@ -7,7 +7,7 @@ from ....api.dependencies import get_current_user
 from ....core.db.database import get_db
 from ....crud import project, tenant
 from ....models import User
-from ....schemas.seo import ProjectCreate, ProjectInDB, ProjectUpdate, ProjectWithPages
+from ....schemas.seo import ProjectCreate, ProjectCreateDB, ProjectInDB, ProjectUpdate, ProjectWithPages
 
 router = APIRouter()
 
@@ -17,7 +17,7 @@ async def create_project(
     *,
     db: AsyncSession = Depends(get_db),
     project_in: ProjectCreate,
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> ProjectInDB:
     """
     Create new project.
@@ -28,14 +28,21 @@ async def create_project(
         raise HTTPException(status_code=404, detail="Tenant not found")
     
     # Only superusers or users explicitly associated with the tenant can create projects
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
+    # Create project with current user as creator
+    project_db = ProjectCreateDB(
+        name=project_in.name,
+        description=project_in.description,
+        tenant_id=project_in.tenant_id,
+        created_by_id=current_user["id"]
+    )
+    
     return await project.create(
         db,
-        obj_in=project_in,
-        created_by_id=current_user.id
+        object=project_db
     )
 
 
@@ -45,7 +52,7 @@ async def read_tenant_projects(
     db: AsyncSession = Depends(get_db),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> List[ProjectInDB]:
     """
     Retrieve projects for a specific tenant.
@@ -56,7 +63,7 @@ async def read_tenant_projects(
         raise HTTPException(status_code=404, detail="Tenant not found")
     
     # Only superusers or users explicitly associated with the tenant can view projects
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
@@ -67,7 +74,7 @@ async def read_tenant_projects(
 async def read_project(
     project_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> ProjectWithPages:
     """
     Get project by ID.
@@ -77,7 +84,7 @@ async def read_project(
         raise HTTPException(status_code=404, detail="Project not found")
     
     # Only superusers or users explicitly associated with the tenant can view projects
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
@@ -90,7 +97,7 @@ async def update_project(
     db: AsyncSession = Depends(get_db),
     project_id: int,
     project_in: ProjectUpdate,
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> ProjectInDB:
     """
     Update a project.
@@ -100,15 +107,18 @@ async def update_project(
         raise HTTPException(status_code=404, detail="Project not found")
     
     # Only superusers or users explicitly associated with the tenant can update projects
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
+    
+    # Update project with current user as updater
+    project_in_dict = project_in.model_dump()
+    project_in_dict["updated_by_id"] = current_user["id"]
     
     return await project.update(
         db,
         db_obj=db_project,
-        obj_in=project_in,
-        updated_by_id=current_user.id
+        object=project_in_dict
     )
 
 
@@ -117,7 +127,7 @@ async def delete_project(
     *,
     db: AsyncSession = Depends(get_db),
     project_id: int,
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> ProjectInDB:
     """
     Delete a project.
@@ -127,7 +137,7 @@ async def delete_project(
         raise HTTPException(status_code=404, detail="Project not found")
     
     # Only superusers or users explicitly associated with the tenant can delete projects
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     

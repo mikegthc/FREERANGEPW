@@ -31,11 +31,23 @@ class BriefBase(BaseModel):
 
 # Create schemas
 class TenantCreate(TenantBase):
+    """Schema for creating a tenant through the API"""
     pass
+
+
+class TenantCreateDB(TenantBase):
+    """Schema for creating a tenant in the database"""
+    created_by_id: int
 
 
 class ProjectCreate(ProjectBase):
     tenant_id: int
+
+
+class ProjectCreateDB(ProjectBase):
+    """Schema for creating a project in the database"""
+    tenant_id: int
+    created_by_id: int
 
 
 class TrackedPageCreate(TrackedPageBase):

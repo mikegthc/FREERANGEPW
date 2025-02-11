@@ -5,6 +5,7 @@ import logging
 import sys
 from pathlib import Path
 from typing import Callable, TypeVar
+from datetime import datetime
 
 # Add src directory to Python path
 src_dir = str(Path(__file__).parent.parent)
@@ -60,12 +61,14 @@ async def login(client: AsyncClient) -> dict:
 
 async def create_tenant(client: AsyncClient, token: str) -> dict:
     """Create a new tenant."""
+    unique_name = f"Test Tenant {datetime.now().strftime('%Y%m%d_%H%M%S')}"
+    
     response = await client.post(
         f"{BASE_URL}/seo/tenants/",
         headers={"Authorization": f"Bearer {token}"},
         json={
-            "name": "Test Tenant",
-            "description": "A test tenant for our happy path flow",
+            "name": unique_name,
+            "description": "A test tenant for our happy path flow"
         },
     )
     response.raise_for_status()

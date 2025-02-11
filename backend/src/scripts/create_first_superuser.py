@@ -9,7 +9,7 @@ src_dir = str(Path(__file__).parent.parent)
 sys.path.insert(0, src_dir)
 
 from app.core.config import settings
-from app.core.security import get_password_hash
+from app.core.auth.password import get_password_hash
 from app.core.db.database import local_session
 from app.crud.crud_users import crud_users
 from app.schemas.user import UserCreateInternal, UserUpdate
@@ -26,8 +26,8 @@ async def create_first_superuser() -> None:
             user = await crud_users.get_by_email(db=db, email=settings.ADMIN_EMAIL)
             if user:
                 # Update existing user
-                update_data = {"is_superuser": True}
-                await crud_users.update(db=db, id=user.id, object=update_data)
+                update_data = UserUpdate(is_superuser=True)
+                user = await crud_users.update(db=db, db_obj=user, obj_in=update_data)
                 logger.info(f"User {user.email} updated to superuser")
             else:
                 # Create new user

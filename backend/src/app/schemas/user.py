@@ -27,6 +27,8 @@ class UserRead(BaseModel):
     email: Annotated[EmailStr, Field(examples=["user.userson@example.com"])]
     profile_image_url: str
     tier_id: int | None
+    is_active: bool
+    is_superuser: bool
 
 
 class UserCreate(UserBase):
@@ -37,6 +39,8 @@ class UserCreate(UserBase):
 
 class UserCreateInternal(UserBase):
     hashed_password: str
+    is_superuser: bool = False
+    is_active: bool = True
 
 
 class UserUpdate(BaseModel):

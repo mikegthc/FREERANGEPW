@@ -1,6 +1,6 @@
 import uuid as uuid_pkg
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Optional
 
 from pydantic import BaseModel, Field, field_serializer
 
@@ -22,17 +22,15 @@ class TimestampSchema(BaseModel):
 
     @field_serializer("created_at")
     def serialize_dt(self, created_at: datetime | None, _info: Any) -> str | None:
-        if created_at is not None:
-            return created_at.isoformat()
-
-        return None
+        if created_at is None:
+            return None
+        return created_at.isoformat()
 
     @field_serializer("updated_at")
     def serialize_updated_at(self, updated_at: datetime | None, _info: Any) -> str | None:
-        if updated_at is not None:
-            return updated_at.isoformat()
-
-        return None
+        if updated_at is None:
+            return None
+        return updated_at.isoformat()
 
 
 class PersistentDeletion(BaseModel):
@@ -41,10 +39,9 @@ class PersistentDeletion(BaseModel):
 
     @field_serializer("deleted_at")
     def serialize_dates(self, deleted_at: datetime | None, _info: Any) -> str | None:
-        if deleted_at is not None:
-            return deleted_at.isoformat()
-
-        return None
+        if deleted_at is None:
+            return None
+        return deleted_at.isoformat()
 
 
 # -------------- token --------------
@@ -54,7 +51,7 @@ class Token(BaseModel):
 
 
 class TokenData(BaseModel):
-    username_or_email: str
+    user_id: str
 
 
 class TokenBlacklistBase(BaseModel):
@@ -68,3 +65,8 @@ class TokenBlacklistCreate(TokenBlacklistBase):
 
 class TokenBlacklistUpdate(TokenBlacklistBase):
     pass
+
+
+class TokenBlacklistInDB(TokenBlacklistCreate):
+    id: int
+    created_at: datetime

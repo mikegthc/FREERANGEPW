@@ -1,16 +1,14 @@
 from enum import Enum
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Optional
 
-import bcrypt
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..crud.crud_users import crud_users
 from .config import settings
-from .db.crud_token_blacklist import crud_token_blacklist
 from .schemas import TokenBlacklistCreate, TokenData
+from ..crud import crud_token_blacklist
 
 
 SECRET_KEY = settings.SECRET_KEY
@@ -18,44 +16,12 @@ ALGORITHM = settings.ALGORITHM
 ACCESS_TOKEN_EXPIRE_MINUTES = settings.ACCESS_TOKEN_EXPIRE_MINUTES
 REFRESH_TOKEN_EXPIRE_DAYS = settings.REFRESH_TOKEN_EXPIRE_DAYS
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/login")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/login/access-token")
 
 
 class TokenType(str, Enum):
     ACCESS = "access"
     REFRESH = "refresh"
-
-
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify a password against a hash using bcrypt."""
-    return bcrypt.checkpw(
-        plain_password.encode(),
-        hashed_password.encode()
-    )
-
-
-def get_password_hash(password: str) -> str:
-    """Hash a password using bcrypt."""
-    return bcrypt.hashpw(
-        password.encode(),
-        bcrypt.gensalt()
-    ).decode()
-
-
-async def authenticate_user(username_or_email: str, password: str, db: AsyncSession) -> dict[str, Any] | Literal[False]:
-    """Authenticate a user by username/email and password."""
-    if "@" in username_or_email:
-        db_user: dict | None = await crud_users.get(db=db, email=username_or_email, is_deleted=False)
-    else:
-        db_user = await crud_users.get(db=db, username=username_or_email, is_deleted=False)
-
-    if not db_user:
-        return False
-
-    if not verify_password(password, db_user["hashed_password"]):
-        return False
-
-    return db_user
 
 
 def create_token(subject: Any, expires_delta: timedelta, token_type: TokenType) -> str:
@@ -88,73 +54,44 @@ def create_refresh_token(subject: Any, expires_delta: timedelta | None = None) -
     return create_token(subject, expires_delta, TokenType.REFRESH)
 
 
-async def verify_token(token: str, expected_token_type: TokenType, db: AsyncSession) -> TokenData | None:
-    """Verify a JWT token and return TokenData if valid.
-
-    Parameters
-    ----------
-    token: str
-        The JWT token to be verified.
-    expected_token_type: TokenType
-        The expected type of token (access or refresh)
-    db: AsyncSession
-        Database session for performing database operations.
-
-    Returns
-    -------
-    TokenData | None
-        TokenData instance if the token is valid, None otherwise.
-    """
-    is_blacklisted = await crud_token_blacklist.exists(db, token=token)
-    if is_blacklisted:
-        return None
-
+async def verify_token(token: str, token_type: TokenType, db: AsyncSession) -> Optional[TokenData]:
+    """Verify a JWT token."""
     try:
+        # Check if token is blacklisted
+        is_blacklisted = await crud_token_blacklist.is_blacklisted(db=db, token=token)
+        if is_blacklisted:
+            return None
+
+        # Decode and verify token
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        username_or_email: str = payload.get("sub")
-        token_type: str = payload.get("token_type")
         
-        if username_or_email is None or token_type != expected_token_type:
+        # Verify token type
+        if payload.get("type") != token_type.value:
             return None
             
-        return TokenData(username_or_email=username_or_email)
-
+        # Extract user ID from subject
+        user_id: str = payload.get("sub")
+        if user_id is None:
+            return None
+            
+        return TokenData(user_id=user_id)
     except JWTError:
         return None
 
 
-async def blacklist_tokens(access_token: str, refresh_token: str, db: AsyncSession) -> None:
-    """Blacklist both access and refresh tokens.
-
-    Parameters
-    ----------
-    access_token: str
-        The access token to blacklist
-    refresh_token: str
-        The refresh token to blacklist
-    db: AsyncSession
-        Database session for performing database operations.
-    """
-    for token in [access_token, refresh_token]:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        expires_at = datetime.fromtimestamp(payload.get("exp"))
-        await crud_token_blacklist.create(
-            db, 
-            object=TokenBlacklistCreate(
-                token=token,
-                expires_at=expires_at
-            )
-        )
-
-
 async def blacklist_token(token: str, db: AsyncSession) -> None:
-    """Blacklist a single token."""
-    payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-    expires_at = datetime.fromtimestamp(payload.get("exp"))
-    await crud_token_blacklist.create(
-        db, 
-        object=TokenBlacklistCreate(
+    """Blacklist a token by adding it to the blacklist database."""
+    try:
+        # Decode token to get expiration
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        expires_at = datetime.fromtimestamp(payload["exp"], UTC)
+        
+        # Add token to blacklist
+        await crud_token_blacklist.create(
+            db=db,
             token=token,
             expires_at=expires_at
         )
-    )
+    except JWTError:
+        # If token is invalid, we don't need to blacklist it
+        pass

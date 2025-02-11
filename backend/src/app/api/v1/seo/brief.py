@@ -17,7 +17,7 @@ async def create_brief(
     *,
     db: AsyncSession = Depends(get_db),
     brief_in: BriefCreate,
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> BriefInDB:
     """
     Create new SEO brief.
@@ -28,14 +28,14 @@ async def create_brief(
         raise HTTPException(status_code=404, detail="Tracked page not found")
     
     # Only superusers or users explicitly associated with the tenant can create briefs
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
     return await brief.create(
         db,
         obj_in=brief_in,
-        created_by_id=current_user.id
+        created_by_id=current_user["id"]
     )
 
 
@@ -45,7 +45,7 @@ async def read_page_briefs(
     db: AsyncSession = Depends(get_db),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> List[BriefInDB]:
     """
     Retrieve briefs for a specific tracked page.
@@ -56,7 +56,7 @@ async def read_page_briefs(
         raise HTTPException(status_code=404, detail="Tracked page not found")
     
     # Only superusers or users explicitly associated with the tenant can view briefs
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
@@ -67,7 +67,7 @@ async def read_page_briefs(
 async def read_brief(
     brief_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> BriefWithPage:
     """
     Get brief by ID.
@@ -77,7 +77,7 @@ async def read_brief(
         raise HTTPException(status_code=404, detail="Brief not found")
     
     # Only superusers or users explicitly associated with the tenant can view briefs
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
@@ -90,7 +90,7 @@ async def update_brief(
     db: AsyncSession = Depends(get_db),
     brief_id: int,
     brief_in: BriefUpdate,
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> BriefInDB:
     """
     Update a brief.
@@ -100,7 +100,7 @@ async def update_brief(
         raise HTTPException(status_code=404, detail="Brief not found")
     
     # Only superusers or users explicitly associated with the tenant can update briefs
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
@@ -108,7 +108,7 @@ async def update_brief(
         db,
         db_obj=db_brief,
         obj_in=brief_in,
-        updated_by_id=current_user.id
+        updated_by_id=current_user["id"]
     )
 
 
@@ -117,7 +117,7 @@ async def delete_brief(
     *,
     db: AsyncSession = Depends(get_db),
     brief_id: int,
-    current_user: User = Depends(get_current_user)
+    current_user: dict = Depends(get_current_user)
 ) -> BriefInDB:
     """
     Delete a brief.
@@ -127,7 +127,7 @@ async def delete_brief(
         raise HTTPException(status_code=404, detail="Brief not found")
     
     # Only superusers or users explicitly associated with the tenant can delete briefs
-    if not current_user.is_superuser:
+    if not current_user["is_superuser"]:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
