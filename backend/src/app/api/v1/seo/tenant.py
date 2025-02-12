@@ -18,14 +18,14 @@ async def create_tenant(
     *,
     db: AsyncSession = Depends(get_db),
     tenant_in: TenantCreate,
-    current_user: dict = Depends(get_current_user)
+    current_user: User = Depends(get_current_user)
 ) -> TenantInDB:
     """
     Create new tenant.
     Requires admin privileges.
     """
     try:
-        if not current_user["is_superuser"]:
+        if not current_user.is_superuser:
             raise HTTPException(status_code=403, detail="Not enough permissions")
         
         # Check if tenant with this name already exists
@@ -37,13 +37,13 @@ async def create_tenant(
         tenant_db = TenantCreateDB(
             name=tenant_in.name,
             description=tenant_in.description,
-            created_by_id=current_user["id"]
+            created_by_id=current_user.id
         )
         
         return await tenant.create(
             db,
             obj_in=tenant_db,
-            user_id=current_user["id"]
+            user_id=current_user.id
         )
     except HTTPException as e:
         raise e
@@ -60,7 +60,7 @@ async def read_tenants(
     db: AsyncSession = Depends(get_db),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
-    current_user: dict = Depends(get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> List[TenantInDB]:
     """
     Retrieve tenants.
@@ -73,7 +73,7 @@ async def read_tenant(
     *,
     db: AsyncSession = Depends(get_db),
     tenant_id: int,
-    current_user: dict = Depends(get_current_user)
+    current_user: User = Depends(get_current_user)
 ) -> TenantWithProjects:
     """
     Get tenant by ID.
@@ -90,13 +90,13 @@ async def update_tenant(
     db: AsyncSession = Depends(get_db),
     tenant_id: int,
     tenant_in: TenantUpdate,
-    current_user: dict = Depends(get_current_user)
+    current_user: User = Depends(get_current_user)
 ) -> TenantInDB:
     """
     Update a tenant.
     Requires admin privileges.
     """
-    if not current_user["is_superuser"]:
+    if not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
     db_tenant = await tenant.get(db, id=tenant_id)
@@ -107,7 +107,7 @@ async def update_tenant(
         db,
         db_obj=db_tenant,
         obj_in=tenant_in,
-        updated_by_id=current_user["id"]
+        updated_by_id=current_user.id
     )
 
 
@@ -116,13 +116,13 @@ async def delete_tenant(
     *,
     db: AsyncSession = Depends(get_db),
     tenant_id: int,
-    current_user: dict = Depends(get_current_user)
+    current_user: User = Depends(get_current_user)
 ) -> TenantInDB:
     """
     Delete a tenant.
     Requires admin privileges.
     """
-    if not current_user["is_superuser"]:
+    if not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
     db_tenant = await tenant.get(db, id=tenant_id)

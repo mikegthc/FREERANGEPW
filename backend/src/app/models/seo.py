@@ -194,6 +194,12 @@ class Keyword(AuditableMixin):
     )
     keyword_text: Mapped[str] = mapped_column(String(500))
     language: Mapped[str] = mapped_column(String(5))  # Using LanguageEnum values
+    volume: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    kd: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # Keyword Difficulty
+    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    suggested: Mapped[bool] = mapped_column(default=False)
+    ai_suggested: Mapped[bool] = mapped_column(default=False)
+    competitor_usage: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)
 
     # Relationships
     tenant = relationship("Tenant", back_populates="keywords")

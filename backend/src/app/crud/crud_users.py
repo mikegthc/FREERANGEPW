@@ -31,7 +31,7 @@ class UserCRUD(AuditableCRUD[User, UserCreateInternal, UserUpdate]):
         result = await db.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def authenticate(self, db: AsyncSession, *, email: str, password: str) -> dict[str, Any] | Literal[False]:
+    async def authenticate(self, db: AsyncSession, *, email: str, password: str) -> User | Literal[False]:
         """Authenticate a user by email and password."""
         user = await self.get_by_email(db=db, email=email)
         if not user:

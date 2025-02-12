@@ -25,7 +25,7 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/login/access-token")
 
 async def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)], db: Annotated[AsyncSession, Depends(get_db)]
-) -> dict:
+) -> User:
     """Get current user from token."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -33,20 +33,35 @@ async def get_current_user(
         headers={"WWW-Authenticate": "Bearer"},
     )
 
-    token_data = await verify_token(token, TokenType.ACCESS, db)
-    if not token_data:
+    try:
+        token_data = await verify_token(token, TokenType.ACCESS, db)
+        if not token_data:
+            logger.error("Token verification failed")
+            raise credentials_exception
+
+        user = await crud_users.get(db=db, id=int(token_data.user_id))
+        if not user:
+            logger.error(f"User not found for token_data.user_id: {token_data.user_id}")
+            raise credentials_exception
+
+        if not hasattr(user, 'is_active'):
+            logger.error(f"User {user.id} missing is_active attribute")
+            raise credentials_exception
+
+        if not user.is_active:
+            logger.error(f"User {user.id} is inactive")
+            raise HTTPException(status_code=400, detail="Inactive user")
+
+        return user
+    except ValueError as e:
+        logger.error(f"Value error in get_current_user: {str(e)}")
+        raise credentials_exception
+    except Exception as e:
+        logger.error(f"Unexpected error in get_current_user: {str(e)}")
         raise credentials_exception
 
-    user = await crud_users.get(db=db, schema_to_select=UserRead, id=int(token_data.user_id))
-    if not user:
-        raise credentials_exception
 
-    if not user["is_active"]:
-        raise HTTPException(status_code=400, detail="Inactive user")
-    return user
-
-
-async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db)) -> dict | None:
+async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db)) -> User | None:
     """Get current user from token if available."""
     try:
         token = request.headers.get("Authorization", "").replace("Bearer ", "")
@@ -57,8 +72,8 @@ async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db)
         if not token_data:
             return None
 
-        user = await crud_users.get(db=db, schema_to_select=UserRead, id=int(token_data.user_id))
-        if not user or not user["is_active"]:
+        user = await crud_users.get(db=db, id=int(token_data.user_id))
+        if not user or not user.is_active:
             return None
 
         return user
@@ -66,9 +81,9 @@ async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db)
         return None
 
 
-async def get_current_superuser(current_user: Annotated[dict, Depends(get_current_user)]) -> dict:
+async def get_current_superuser(current_user: Annotated[User, Depends(get_current_user)]) -> User:
     """Get current superuser."""
-    if not current_user["is_superuser"]:
+    if not current_user.is_superuser:
         raise ForbiddenException("You do not have enough privileges.")
     return current_user
 
@@ -82,8 +97,8 @@ async def rate_limiter_dependency(
 
     path = sanitize_path(request.url.path)
     if user:
-        user_id = user["id"]
-        tier = await crud_tiers.get(db, id=user["tier_id"])
+        user_id = user.id
+        tier = await crud_tiers.get(db, id=user.tier_id)
         if tier:
             rate_limit = await crud_rate_limits.get(db=db, tier_id=tier["id"], path=path)
             if rate_limit:

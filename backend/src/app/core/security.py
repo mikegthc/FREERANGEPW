@@ -1,6 +1,7 @@
 from enum import Enum
 from datetime import UTC, datetime, timedelta
 from typing import Any, Optional
+import logging
 
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
@@ -60,6 +61,7 @@ async def verify_token(token: str, token_type: TokenType, db: AsyncSession) -> O
         # Check if token is blacklisted
         is_blacklisted = await crud_token_blacklist.is_blacklisted(db=db, token=token)
         if is_blacklisted:
+            logging.warning("Token is blacklisted")
             return None
 
         # Decode and verify token
@@ -67,15 +69,28 @@ async def verify_token(token: str, token_type: TokenType, db: AsyncSession) -> O
         
         # Verify token type
         if payload.get("type") != token_type.value:
+            logging.warning(f"Invalid token type: {payload.get('type')} != {token_type.value}")
             return None
             
         # Extract user ID from subject
         user_id: str = payload.get("sub")
         if user_id is None:
+            logging.warning("Token missing user_id in subject")
+            return None
+            
+        # Validate user_id format
+        try:
+            int(user_id)  # Ensure user_id is a valid integer
+        except ValueError:
+            logging.warning(f"Invalid user_id format: {user_id}")
             return None
             
         return TokenData(user_id=user_id)
-    except JWTError:
+    except JWTError as e:
+        logging.error(f"JWT verification failed: {str(e)}")
+        return None
+    except Exception as e:
+        logging.error(f"Unexpected error during token verification: {str(e)}")
         return None
 
 

@@ -329,9 +329,10 @@ async def create_brief_section(client: AsyncClient, token: str, section_data: di
 async def create_keyword(client: AsyncClient, token: str, keyword_data: dict) -> dict:
     """Create a keyword."""
     response = await client.post(
-        f"{BASE_URL}/seo/keywords/",
+        f"{BASE_URL}/seo/keywords",
         headers={"Authorization": f"Bearer {token}"},
         json=keyword_data,
+        follow_redirects=True
     )
     response.raise_for_status()
     keyword = response.json()

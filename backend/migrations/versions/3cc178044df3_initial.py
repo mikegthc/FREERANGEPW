@@ -1,8 +1,8 @@
 """initial
 
-Revision ID: 344083ddc2a5
+Revision ID: 3cc178044df3
 Revises: 
-Create Date: 2025-02-12 16:16:11.513727
+Create Date: 2025-02-12 18:44:55.837092
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = '344083ddc2a5'
+revision: str = '3cc178044df3'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -90,6 +90,12 @@ def upgrade() -> None:
     sa.Column('tenant_id', sa.Integer(), nullable=True),
     sa.Column('keyword_text', sa.String(length=500), nullable=False),
     sa.Column('language', sa.String(length=5), nullable=False),
+    sa.Column('volume', sa.Integer(), nullable=True),
+    sa.Column('kd', sa.Integer(), nullable=True),
+    sa.Column('score', sa.Float(), nullable=True),
+    sa.Column('suggested', sa.Boolean(), nullable=False),
+    sa.Column('ai_suggested', sa.Boolean(), nullable=False),
+    sa.Column('competitor_usage', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
     sa.Column('is_deleted', sa.Boolean(), nullable=False),
     sa.Column('deleted_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('created_by_id', sa.Integer(), nullable=True),
