@@ -4,18 +4,24 @@ import asyncio
 import logging
 import os
 import subprocess
+import sys
 from datetime import datetime
+from pathlib import Path
 from typing import List, Callable, TypeVar
+
+# Add src directory to Python path
+src_path = str(Path(__file__).parent.parent)
+sys.path.insert(0, src_path)
 
 from httpx import AsyncClient, ConnectError, ConnectTimeout
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
-from app.core.db.database import local_session
-from app.crud.crud_users import crud_users
-from app.models import Project, Tenant, User
-from app.models.seo import (
+from src.app.core.config import settings
+from src.app.core.db.database import local_session
+from src.app.crud.crud_users import crud_users
+from src.app.models import Project, Tenant, User
+from src.app.models.seo import (
     PageTypeEnum,
     PageStatusEnum,
     LanguageEnum,
@@ -25,7 +31,7 @@ from app.models.seo import (
     Keyword,
     BriefKeyword
 )
-from app.schemas.user import UserCreate
+from src.app.schemas.user import UserCreate
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -170,13 +176,19 @@ async def reset_database():
     logger.info("Resetting database...")
     
     # Reset database using async operations
-    subprocess.run(["python", "src/scripts/reset_db.py"], check=True)
+    subprocess.run(["poetry", "run", "python", "src/scripts/reset_db.py"], check=True)
     
-    # Run migrations using async-compatible commands
-    subprocess.run(["alembic", "upgrade", "head"], check=True)
+    # Generate initial migration after reset
+    subprocess.run(["poetry", "run", "alembic", "revision", "--autogenerate", "-m", "initial"], check=True)
+    
+    # Apply migrations
+    subprocess.run(["poetry", "run", "alembic", "upgrade", "head"], check=True)
+    
+    # Wait a moment to ensure all migrations are complete
+    await asyncio.sleep(1)
     
     # Create superuser using async script
-    subprocess.run(["python", "src/scripts/create_first_superuser.py"], check=True)
+    subprocess.run(["poetry", "run", "python", "src/scripts/create_first_superuser.py"], check=True)
     logger.info("✅ Database reset complete")
 
 async def with_retry(
@@ -358,12 +370,13 @@ async def create_brief_keyword(
 async def verify_audit_trail(client: AsyncClient, token: str, entity_type: str, entity_id: int) -> bool:
     """Verify that audit trail exists for an entity."""
     response = await client.get(
-        f"{BASE_URL}/audit/",
+        f"{BASE_URL}/audit",
         headers={"Authorization": f"Bearer {token}"},
         params={
             "entity_type": entity_type,
             "entity_id": entity_id,
         },
+        follow_redirects=True
     )
     response.raise_for_status()
     audit_entries = response.json()

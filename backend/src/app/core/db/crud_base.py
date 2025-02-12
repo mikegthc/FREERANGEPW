@@ -8,8 +8,8 @@ from sqlalchemy import select, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql import Select
 
-from ..models.audit import EntityAudit, AuditAction
-from ..core.db.database import Base
+from ...models.audit import EntityAudit, AuditAction
+from .database import Base
 
 ModelType = TypeVar("ModelType", bound=Base)
 CreateSchemaType = TypeVar("CreateSchemaType", bound=BaseModel)
@@ -79,9 +79,13 @@ class AuditableCRUD(FastCRUD[ModelType, CreateSchemaType, UpdateSchemaType, int,
         result = await db.execute(query)
         return len(result.scalars().all())
 
-    async def create(self, db: AsyncSession, *, obj_in: CreateSchemaType, user_id: int) -> ModelType:
+    async def create(self, db: AsyncSession, *, obj_in: CreateSchemaType | dict, user_id: int) -> ModelType:
         """Create a new object with audit trail."""
-        obj_in_data = obj_in.model_dump()
+        if isinstance(obj_in, dict):
+            obj_in_data = obj_in
+        else:
+            obj_in_data = obj_in.model_dump()
+            
         db_obj = self.model(**obj_in_data)
         db_obj.created_at = datetime.now()
         db_obj.updated_at = datetime.now()
@@ -93,7 +97,8 @@ class AuditableCRUD(FastCRUD[ModelType, CreateSchemaType, UpdateSchemaType, int,
             entity_type=self.model.__name__,
             entity_id=db_obj.id,
             user_id=user_id,
-            action=AuditAction.CREATED
+            action=AuditAction.CREATED,
+            created_at=datetime.now()
         )
         db.add(audit)
         await db.commit()
@@ -119,7 +124,8 @@ class AuditableCRUD(FastCRUD[ModelType, CreateSchemaType, UpdateSchemaType, int,
             entity_type=self.model.__name__,
             entity_id=db_obj.id,
             user_id=user_id,
-            action=AuditAction.UPDATED
+            action=AuditAction.UPDATED,
+            created_at=datetime.now()
         )
         db.add(audit)
         await db.commit()
@@ -143,7 +149,8 @@ class AuditableCRUD(FastCRUD[ModelType, CreateSchemaType, UpdateSchemaType, int,
             entity_type=self.model.__name__,
             entity_id=obj.id,
             user_id=user_id,
-            action=AuditAction.DELETED
+            action=AuditAction.DELETED,
+            created_at=datetime.now()
         )
         db.add(audit)
         await db.commit()
@@ -167,7 +174,8 @@ class AuditableCRUD(FastCRUD[ModelType, CreateSchemaType, UpdateSchemaType, int,
             entity_type=self.model.__name__,
             entity_id=obj.id,
             user_id=user_id,
-            action="restored"  # Custom action
+            action="restored",  # Custom action
+            created_at=datetime.now()
         )
         db.add(audit)
         await db.commit()

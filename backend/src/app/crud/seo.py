@@ -87,15 +87,24 @@ class TrackedPageCRUD(AuditableCRUD[TrackedPage, TrackedPageCreate, TrackedPageU
         result = await db.execute(stmt)
         return result.scalar_one_or_none()
     
-    async def create(self, db: AsyncSession, *, obj_in: TrackedPageCreate, user_id: int) -> TrackedPage:
+    async def create(self, db: AsyncSession, *, obj_in: TrackedPageCreate | dict, user_id: int) -> TrackedPage:
         """Create a new tracked page"""
-        obj_in_data = obj_in.model_dump()
+        if isinstance(obj_in, dict):
+            obj_in_data = obj_in
+        else:
+            obj_in_data = obj_in.model_dump()
+            
         # Convert HttpUrl to string
-        obj_in_data["main_url"] = str(obj_in_data["main_url"])
-        # Convert Enum values to strings
-        obj_in_data["language"] = obj_in_data["language"].value
-        obj_in_data["status"] = obj_in_data["status"].value
-        obj_in_data["page_type"] = obj_in_data["page_type"].value
+        if "main_url" in obj_in_data:
+            obj_in_data["main_url"] = str(obj_in_data["main_url"])
+            
+        # Convert Enum values to strings if they are enums
+        if "language" in obj_in_data and hasattr(obj_in_data["language"], "value"):
+            obj_in_data["language"] = obj_in_data["language"].value
+        if "status" in obj_in_data and hasattr(obj_in_data["status"], "value"):
+            obj_in_data["status"] = obj_in_data["status"].value
+        if "page_type" in obj_in_data and hasattr(obj_in_data["page_type"], "value"):
+            obj_in_data["page_type"] = obj_in_data["page_type"].value
         
         # Create using parent method
         return await super().create(db=db, obj_in=obj_in_data, user_id=user_id)

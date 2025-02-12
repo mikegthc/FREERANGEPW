@@ -43,7 +43,7 @@ async def create_tracked_page(
     return await tracked_page.create(
         db,
         obj_in=page_in,
-        created_by_id=current_user["id"]
+        user_id=current_user["id"]
     )
 
 
@@ -125,7 +125,7 @@ async def update_tracked_page(
         db,
         db_obj=db_page,
         obj_in=page_in,
-        updated_by_id=current_user["id"]
+        user_id=current_user["id"]
     )
 
 
@@ -148,4 +148,4 @@ async def delete_tracked_page(
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
-    return await tracked_page.delete(db, id=page_id) 
+    return await tracked_page.delete(db, id=page_id, user_id=current_user["id"]) 

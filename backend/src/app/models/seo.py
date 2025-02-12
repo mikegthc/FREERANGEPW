@@ -6,7 +6,7 @@ from sqlalchemy import DateTime, ForeignKey, String, Text, JSON, Integer, Float
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..core.db.database import Base, AuditableMixin
+from ..core.db.database import AuditableMixin
 from .tenant_user import tenant_user
 from .tenant import Tenant  # Import the Tenant model
 from .comment import Comment  # noqa
@@ -48,7 +48,7 @@ class TenantRole(str, Enum):
     VIEWER = "viewer"  # Read-only access
 
 
-class TrackedPage(Base, AuditableMixin):
+class TrackedPage(AuditableMixin):
     """Individual pages being tracked for SEO optimization"""
     __tablename__ = "tracked_page"
 
@@ -70,7 +70,7 @@ class TrackedPage(Base, AuditableMixin):
     performance_metrics: Mapped[List["PerformanceMetrics"]] = relationship(back_populates="tracked_page", cascade="all, delete-orphan")
 
 
-class Brief(Base, AuditableMixin):
+class Brief(AuditableMixin):
     """SEO Brief model."""
 
     __tablename__ = "brief"
@@ -97,7 +97,7 @@ class Brief(Base, AuditableMixin):
     assigned_to = relationship("User", foreign_keys=[assigned_to_id])
 
 
-class BriefSection(Base, AuditableMixin):
+class BriefSection(AuditableMixin):
     """Section within a SEO Brief."""
 
     __tablename__ = "brief_section"
@@ -113,7 +113,7 @@ class BriefSection(Base, AuditableMixin):
     comments = relationship("Comment", back_populates="section")
 
 
-class SerpQuery(Base, AuditableMixin):
+class SerpQuery(AuditableMixin):
     """SERP query record."""
 
     __tablename__ = "serp_query"
@@ -131,7 +131,7 @@ class SerpQuery(Base, AuditableMixin):
     entries = relationship("SerpEntry", back_populates="query", cascade="all, delete-orphan")
 
 
-class SerpEntry(Base, AuditableMixin):
+class SerpEntry(AuditableMixin):
     """Individual SERP result."""
 
     __tablename__ = "serp_entry"
@@ -147,7 +147,7 @@ class SerpEntry(Base, AuditableMixin):
     query = relationship("SerpQuery", back_populates="entries")
 
 
-class PageSnapshot(Base, AuditableMixin):
+class PageSnapshot(AuditableMixin):
     """Snapshot of a page's content at a point in time."""
 
     __tablename__ = "page_snapshot"
@@ -167,7 +167,7 @@ class PageSnapshot(Base, AuditableMixin):
     headings = relationship("SnapshotHeading", back_populates="snapshot", cascade="all, delete-orphan")
 
 
-class SnapshotHeading(Base, AuditableMixin):
+class SnapshotHeading(AuditableMixin):
     """Heading within a page snapshot."""
 
     __tablename__ = "snapshot_heading"
@@ -183,7 +183,7 @@ class SnapshotHeading(Base, AuditableMixin):
     placements = relationship("Placement", back_populates="heading")
 
 
-class Keyword(Base, AuditableMixin):
+class Keyword(AuditableMixin):
     """Global keyword library."""
 
     __tablename__ = "keyword"
@@ -200,7 +200,7 @@ class Keyword(Base, AuditableMixin):
     brief_keywords = relationship("BriefKeyword", back_populates="keyword")
 
 
-class BriefKeyword(Base, AuditableMixin):
+class BriefKeyword(AuditableMixin):
     """Keywords associated with a brief."""
 
     __tablename__ = "brief_keyword"
@@ -221,7 +221,7 @@ class BriefKeyword(Base, AuditableMixin):
     placements = relationship("Placement", back_populates="brief_keyword")
 
 
-class Placement(Base, AuditableMixin):
+class Placement(AuditableMixin):
     """Keyword placement suggestion."""
 
     __tablename__ = "placement"
@@ -240,7 +240,7 @@ class Placement(Base, AuditableMixin):
     heading = relationship("SnapshotHeading", back_populates="placements")
 
 
-class PerformanceMetrics(Base, AuditableMixin):
+class PerformanceMetrics(AuditableMixin):
     """Performance metrics for a tracked page."""
 
     __tablename__ = "performance_metrics"

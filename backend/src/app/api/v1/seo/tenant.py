@@ -43,11 +43,17 @@ async def create_tenant(
         
         return await tenant.create(
             db,
-            object=tenant_db
+            obj_in=tenant_db,
+            user_id=current_user["id"]
         )
+    except HTTPException as e:
+        raise e
     except Exception as e:
         logger.error(f"Error creating tenant: {str(e)}")
-        raise
+        raise HTTPException(
+            status_code=500,
+            detail=f"An error occurred while creating the tenant: {str(e)}"
+        )
 
 
 @router.get("/", response_model=List[TenantInDB])

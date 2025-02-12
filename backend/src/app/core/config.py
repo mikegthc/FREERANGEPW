@@ -1,5 +1,7 @@
 import os
+import json
 from enum import Enum
+from typing import List
 
 from pydantic_settings import BaseSettings
 from starlette.config import Config
@@ -9,6 +11,15 @@ env_path = os.path.join(current_file_dir, "..", "..", "..", ".env")
 config = Config(env_path)
 
 
+def get_cors_origins() -> List[str]:
+    """Get CORS origins from environment variable."""
+    origins = config("BACKEND_CORS_ORIGINS", default='["http://localhost:8000", "http://localhost:3000"]')
+    try:
+        return json.loads(origins)
+    except json.JSONDecodeError:
+        return ["http://localhost:8000", "http://localhost:3000"]
+
+
 class AppSettings(BaseSettings):
     APP_NAME: str = config("APP_NAME", default="FastAPI app")
     APP_DESCRIPTION: str | None = config("APP_DESCRIPTION", default=None)
@@ -16,6 +27,7 @@ class AppSettings(BaseSettings):
     LICENSE_NAME: str | None = config("LICENSE", default=None)
     CONTACT_NAME: str | None = config("CONTACT_NAME", default=None)
     CONTACT_EMAIL: str | None = config("CONTACT_EMAIL", default=None)
+    BACKEND_CORS_ORIGINS: List[str] = get_cors_origins()
 
     model_config = {"extra": "allow"}
 

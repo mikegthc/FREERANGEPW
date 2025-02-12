@@ -13,11 +13,13 @@ from alembic import context
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
 # Import all models to ensure they are registered with SQLAlchemy
-from app.core.db.database import Base
-from app.models.tenant import Tenant  # noqa
-from app.models.user import User  # noqa
-from app.models.tenant_user import tenant_user  # noqa
-from app.models.seo import (  # noqa
+from src.app.core.db.database import Base
+from src.app.models.tenant import Tenant  # noqa
+from src.app.models.user import User  # noqa
+from src.app.models.tenant_user import tenant_user  # noqa
+from src.app.core.db.token_blacklist import TokenBlacklist  # noqa
+from src.app.models.audit import EntityAudit  # noqa
+from src.app.models.seo import (  # noqa
     TrackedPage,
     Brief,
     BriefSection,
@@ -31,27 +33,7 @@ from app.models.seo import (  # noqa
     PerformanceMetrics
 )
 
-from app.core.config import settings
-
-# this is the Alembic Config object, which provides
-# access to the values within the .ini file in use.
-config = context.config
-
-# Interpret the config file for Python logging.
-# This line sets up loggers basically.
-if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
-
-# add your model's MetaData object here
-# for 'autogenerate' support
-# from myapp import mymodel
-# target_metadata = mymodel.Base.metadata
-target_metadata = Base.metadata
-
-# other values from the config, defined by the needs of env.py,
-# can be acquired:
-# my_important_option = config.get_main_option("my_important_option")
-# ... etc.
+from src.app.core.config import settings
 
 def get_url():
     """Get database URL from settings."""
@@ -61,6 +43,22 @@ def get_url():
     port = settings.POSTGRES_PORT
     db = settings.POSTGRES_DB
     return f"postgresql://{user}:{password}@{server}:{port}/{db}"
+
+# this is the Alembic Config object, which provides
+# access to the values within the .ini file in use.
+config = context.config
+
+# Set the database URL in the config
+config.set_main_option("sqlalchemy.url", get_url())
+
+# Interpret the config file for Python logging.
+# This line sets up loggers basically.
+if config.config_file_name is not None:
+    fileConfig(config.config_file_name)
+
+# add your model's MetaData object here
+# for 'autogenerate' support
+target_metadata = Base.metadata
 
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode.

@@ -1,4 +1,5 @@
 from typing import Any, Literal, Optional
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -48,9 +49,23 @@ class UserCRUD(AuditableCRUD[User, UserCreateInternal, UserUpdate]):
         """Create a new superuser."""
         obj_in_data = obj_in.model_dump()
         obj_in_data["is_superuser"] = True
-        obj_in_data["role"] = "admin"
+        obj_in_data["role"] = "ADMIN"
+        obj_in_data["is_active"] = True
+        now = datetime.now()
+        obj_in_data["created_at"] = now
+        obj_in_data["updated_at"] = now
+        obj_in_data["is_deleted"] = False
+        obj_in_data["deleted_at"] = None
+        
+        # Create a temporary user object to get its ID
         db_obj = self.model(**obj_in_data)
         db.add(db_obj)
+        await db.flush()  # Get the ID without committing
+        
+        # Set the created_by_id and updated_by_id to the user's own ID
+        db_obj.created_by_id = db_obj.id
+        db_obj.updated_by_id = db_obj.id
+        
         await db.commit()
         await db.refresh(db_obj)
         return db_obj

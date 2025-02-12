@@ -47,12 +47,14 @@ class SystemGeneratedBase(Base):
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
-class AuditableMixin:
+class AuditableMixin(Base):
     """Mixin for models that need audit trail."""
     __abstract__ = True
 
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
     deleted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("user.id"), nullable=True)
+    updated_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("user.id"), nullable=True)
 
     def record_audit(self, session, user_id: int, action: str):
         """Record an audit entry for this entity."""

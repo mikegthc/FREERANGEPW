@@ -42,7 +42,8 @@ async def create_project(
     
     return await project.create(
         db,
-        object=project_db
+        obj_in=project_db,
+        user_id=current_user["id"]
     )
 
 
@@ -118,7 +119,8 @@ async def update_project(
     return await project.update(
         db,
         db_obj=db_project,
-        object=project_in_dict
+        obj_in=project_in_dict,
+        user_id=current_user["id"]
     )
 
 
@@ -141,4 +143,4 @@ async def delete_project(
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
-    return await project.delete(db, id=project_id) 
+    return await project.delete(db, id=project_id, user_id=current_user["id"]) 

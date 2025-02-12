@@ -1,5 +1,29 @@
-from .api import router
-from .core.config import settings
-from .core.setup import create_application
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-app = create_application(router=router, settings=settings)
+from src.app.api import router
+from src.app.core.config import settings
+
+app = FastAPI(
+    title=settings.APP_NAME,
+    description=settings.APP_DESCRIPTION,
+    version=settings.APP_VERSION,
+    license_info={
+        "name": settings.LICENSE_NAME,
+    },
+    contact={
+        "name": settings.CONTACT_NAME,
+        "email": settings.CONTACT_EMAIL,
+    },
+)
+
+# Set all CORS enabled origins
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.BACKEND_CORS_ORIGINS,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(router)

@@ -4,7 +4,7 @@ from enum import Enum
 from sqlalchemy import DateTime, Enum as SQLEnum, String, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..core.db.database import Base, AuditableMixin
+from ..core.db.database import AuditableMixin
 from .tenant_user import tenant_user
 
 
@@ -15,7 +15,7 @@ class UserRole(str, Enum):
     VIEWER = "viewer"
 
 
-class User(Base, AuditableMixin):
+class User(AuditableMixin):
     """User model."""
 
     __tablename__ = "user"
@@ -41,7 +41,9 @@ class User(Base, AuditableMixin):
 
     # Relationships
     tenants = relationship("Tenant", secondary=tenant_user, back_populates="users")
-    comments = relationship("Comment", back_populates="user")
+    authored_comments = relationship("Comment", foreign_keys="[Comment.user_id]", back_populates="author")
+    created_comments = relationship("Comment", foreign_keys="[Comment.created_by_id]", back_populates="created_by")
+    updated_comments = relationship("Comment", foreign_keys="[Comment.updated_by_id]", back_populates="updated_by")
     assigned_briefs = relationship("Brief", foreign_keys="Brief.assigned_to_id", back_populates="assigned_to")
     audit_entries = relationship("EntityAudit", back_populates="user")
 
