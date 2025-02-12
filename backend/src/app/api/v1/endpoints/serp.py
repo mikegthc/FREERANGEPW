@@ -3,10 +3,10 @@ from typing import Any, Dict, List
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import deps
-from app.crud.serp import serp_query, serp_entry
-from app.models.user import User
-from app.schemas.serp import (
+from src.app.core.dependencies import get_db, get_current_user
+from src.app.crud.serp import serp_query, serp_entry
+from src.app.models.user import User
+from src.app.schemas.serp import (
     SerpQueryCreate,
     SerpQueryUpdate,
     SerpQueryResponse,
@@ -25,8 +25,8 @@ router = APIRouter()
 @router.post("/serp-queries", response_model=SerpQueryResponse)
 async def create_serp_query(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     query_in: SerpQueryCreate,
 ) -> Any:
     """Create new SERP query."""
@@ -39,8 +39,8 @@ async def create_serp_query(
 @router.get("/serp-queries", response_model=SerpQueryListResponse)
 async def list_serp_queries(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     project_id: int = Query(None),
     query_text: str = Query(None),
     skip: int = Query(0, ge=0),
@@ -74,8 +74,8 @@ async def list_serp_queries(
 @router.get("/serp-queries/{query_id}", response_model=SerpQueryResponse)
 async def get_serp_query(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     query_id: int,
 ) -> Any:
     """Get SERP query by ID."""
@@ -88,8 +88,8 @@ async def get_serp_query(
 @router.get("/serp-queries/historical/{query_text}", response_model=SerpHistoricalDataResponse)
 async def get_historical_data(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     query_text: str,
     timeframe: str = Query("1m", regex="^(1d|1w|1m|3m|6m|1y)$"),
 ) -> Any:
@@ -102,8 +102,8 @@ async def get_historical_data(
 @router.put("/serp-queries/{query_id}", response_model=SerpQueryResponse)
 async def update_serp_query(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     query_id: int,
     query_in: SerpQueryUpdate,
 ) -> Any:
@@ -123,8 +123,8 @@ async def update_serp_query(
 @router.delete("/serp-queries/{query_id}")
 async def delete_serp_query(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     query_id: int,
 ) -> Any:
     """Delete SERP query."""
@@ -139,8 +139,8 @@ async def delete_serp_query(
 @router.post("/serp-entries", response_model=SerpEntryResponse)
 async def create_serp_entry(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     entry_in: SerpEntryCreate,
 ) -> Any:
     """Create new SERP entry."""
@@ -153,8 +153,8 @@ async def create_serp_entry(
 @router.get("/serp-queries/{query_id}/entries", response_model=SerpEntryListResponse)
 async def list_serp_entries(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     query_id: int,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
@@ -179,8 +179,8 @@ async def list_serp_entries(
 @router.get("/serp-entries/domain/{domain}", response_model=SerpCompetitorAnalysisResponse)
 async def get_competitor_analysis(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     domain: str,
 ) -> Any:
     """Get competitor analysis for a domain."""
@@ -190,8 +190,8 @@ async def get_competitor_analysis(
 @router.put("/serp-entries/{entry_id}", response_model=SerpEntryResponse)
 async def update_serp_entry(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     entry_id: int,
     entry_in: SerpEntryUpdate,
 ) -> Any:
@@ -211,8 +211,8 @@ async def update_serp_entry(
 @router.delete("/serp-entries/{entry_id}")
 async def delete_serp_entry(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     entry_id: int,
 ) -> Any:
     """Delete SERP entry."""

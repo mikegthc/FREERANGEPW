@@ -4,14 +4,13 @@ from fastapi import APIRouter, Depends, Request, HTTPException
 from fastcrud.paginated import PaginatedListResponse, compute_offset, paginated_response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...api.dependencies import get_current_superuser, get_current_user
-from ...core.db.database import get_db
-from ...core.exceptions.http_exceptions import ForbiddenException, NotFoundException
-from ...core.utils.cache import cache
-from ...crud.crud_posts import crud_posts
-from ...crud.crud_users import crud_users
-from ...schemas.post import PostCreate, PostCreateInternal, PostRead, PostUpdate
-from ...schemas.user import UserRead
+from src.app.core.dependencies import get_current_superuser, get_current_user, get_db
+from src.app.core.exceptions.http_exceptions import ForbiddenException, NotFoundException
+from src.app.core.utils.cache import cache
+from src.app.crud.crud_posts import crud_posts
+from src.app.crud.crud_users import crud_users
+from src.app.schemas.post import PostCreate, PostCreateInternal, PostRead, PostUpdate
+from src.app.schemas.user import UserRead
 
 router = APIRouter(tags=["posts"])
 

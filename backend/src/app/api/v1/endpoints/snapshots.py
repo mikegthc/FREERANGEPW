@@ -3,10 +3,10 @@ from typing import Any, List, Dict
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import deps
-from app.crud.snapshot import page_snapshot, snapshot_heading
-from app.models.user import User
-from app.schemas.snapshot import (
+from src.app.core.dependencies import get_db, get_current_user
+from src.app.crud.snapshot import page_snapshot, snapshot_heading
+from src.app.models.user import User
+from src.app.schemas.snapshot import (
     PageSnapshotCreate,
     PageSnapshotUpdate,
     PageSnapshotResponse,
@@ -25,8 +25,8 @@ router = APIRouter()
 @router.post("/snapshots", response_model=PageSnapshotResponse)
 async def create_snapshot(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     snapshot_in: PageSnapshotCreate,
 ) -> Any:
     """Create new page snapshot."""
@@ -39,8 +39,8 @@ async def create_snapshot(
 @router.get("/snapshots", response_model=PageSnapshotListResponse)
 async def list_snapshots(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     tracked_page_id: int = Query(None),
     url: str = Query(None),
     skip: int = Query(0, ge=0),
@@ -74,8 +74,8 @@ async def list_snapshots(
 @router.get("/snapshots/{snapshot_id}", response_model=PageSnapshotResponse)
 async def get_snapshot(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     snapshot_id: int,
 ) -> Any:
     """Get snapshot by ID."""
@@ -106,8 +106,8 @@ async def compare_snapshots(
 @router.put("/snapshots/{snapshot_id}", response_model=PageSnapshotResponse)
 async def update_snapshot(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     snapshot_id: int,
     snapshot_in: PageSnapshotUpdate,
 ) -> Any:
@@ -127,8 +127,8 @@ async def update_snapshot(
 @router.delete("/snapshots/{snapshot_id}")
 async def delete_snapshot(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     snapshot_id: int,
 ) -> Any:
     """Delete snapshot."""
@@ -143,8 +143,8 @@ async def delete_snapshot(
 @router.post("/snapshot-headings", response_model=SnapshotHeadingResponse)
 async def create_snapshot_heading(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     heading_in: SnapshotHeadingCreate,
 ) -> Any:
     """Create new snapshot heading."""
@@ -157,8 +157,8 @@ async def create_snapshot_heading(
 @router.get("/snapshots/{snapshot_id}/headings", response_model=SnapshotHeadingListResponse)
 async def list_snapshot_headings(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     snapshot_id: int,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
@@ -183,8 +183,8 @@ async def list_snapshot_headings(
 @router.put("/snapshot-headings/{heading_id}", response_model=SnapshotHeadingResponse)
 async def update_snapshot_heading(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     heading_id: int,
     heading_in: SnapshotHeadingUpdate,
 ) -> Any:
@@ -204,8 +204,8 @@ async def update_snapshot_heading(
 @router.delete("/snapshot-headings/{heading_id}")
 async def delete_snapshot_heading(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     heading_id: int,
 ) -> Any:
     """Delete snapshot heading."""
@@ -219,8 +219,8 @@ async def delete_snapshot_heading(
 @router.put("/snapshots/{snapshot_id}/reorder-headings", response_model=List[SnapshotHeadingResponse])
 async def reorder_snapshot_headings(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     snapshot_id: int,
     heading_orders: List[Dict[str, int]],
 ) -> Any:

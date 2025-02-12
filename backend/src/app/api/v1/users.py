@@ -4,17 +4,16 @@ from fastapi import APIRouter, Depends, Request, status
 from fastcrud.paginated import PaginatedListResponse, compute_offset, paginated_response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...api.dependencies import get_current_superuser, get_current_user
-from ...core.auth.password import get_password_hash
-from ...core.db.database import get_db
-from ...core.exceptions.http_exceptions import DuplicateValueException, ForbiddenException, NotFoundException
-from ...core.security import blacklist_token, oauth2_scheme
-from ...crud.crud_rate_limit import crud_rate_limits
-from ...crud.crud_tier import crud_tiers
-from ...crud import crud_users
-from ...models.tier import Tier
-from ...schemas.tier import TierRead
-from ...schemas.user import UserCreate, UserCreateInternal, UserRead, UserTierUpdate, UserUpdate
+from src.app.core.dependencies import get_current_superuser, get_current_user, get_db
+from src.app.core.auth.password import get_password_hash
+from src.app.core.exceptions.http_exceptions import DuplicateValueException, ForbiddenException, NotFoundException
+from src.app.core.security import blacklist_token, oauth2_scheme
+from src.app.crud.crud_rate_limit import crud_rate_limits
+from src.app.crud.crud_tier import crud_tiers
+from src.app.crud import crud_users
+from src.app.models.tier import Tier
+from src.app.schemas.tier import TierRead
+from src.app.schemas.user import UserCreate, UserCreateInternal, UserRead, UserTierUpdate, UserUpdate
 
 router = APIRouter(tags=["users"])
 

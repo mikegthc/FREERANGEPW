@@ -6,17 +6,18 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from app.models.brief import Brief
-from app.models.keyword import Keyword, BriefKeyword
-from app.schemas.keyword import (
+from src.app.models.seo import Brief, Keyword, BriefKeyword
+from src.app.schemas.keyword import (
     KeywordCreate,
     KeywordUpdate,
+    KeywordResponse,
     BriefKeywordCreate,
     BriefKeywordUpdate,
+    BriefKeywordResponse,
 )
 
 
-class KeywordCRUD(FastCRUD[Keyword, KeywordCreate, KeywordUpdate]):
+class KeywordCRUD(FastCRUD[Keyword, KeywordCreate, KeywordUpdate, KeywordResponse, dict, dict]):
     """CRUD operations for Keyword model."""
 
     async def create_with_owner(
@@ -99,7 +100,7 @@ class KeywordCRUD(FastCRUD[Keyword, KeywordCreate, KeywordUpdate]):
         }
 
 
-class BriefKeywordCRUD(FastCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUpdate]):
+class BriefKeywordCRUD(FastCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUpdate, BriefKeywordResponse, dict, dict]):
     """CRUD operations for BriefKeyword model."""
 
     async def create_with_owner(

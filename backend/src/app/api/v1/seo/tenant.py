@@ -4,11 +4,10 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ....api.dependencies import get_current_user
-from ....core.db.database import get_db
-from ....crud import tenant
-from ....models import User
-from ....schemas.seo import TenantCreate, TenantCreateDB, TenantInDB, TenantUpdate, TenantWithProjects
+from src.app.core.dependencies import get_current_user, get_db
+from src.app.crud import tenant
+from src.app.models import User
+from src.app.schemas.seo import TenantCreate, TenantCreateDB, TenantInDB, TenantUpdate, TenantWithProjects
 
 router = APIRouter()
 logger = logging.getLogger(__name__)

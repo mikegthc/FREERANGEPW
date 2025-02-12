@@ -3,10 +3,10 @@ from typing import List, Optional, Dict, Any, Tuple
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import deps
-from app.crud.keyword import keyword, brief_keyword
-from app.models.user import User
-from app.schemas.keyword import (
+from src.app.core.dependencies import get_current_user, get_db
+from src.app.crud.keyword import keyword, brief_keyword
+from src.app.models.user import User
+from src.app.schemas.keyword import (
     KeywordCreate,
     KeywordUpdate,
     KeywordResponse,
@@ -23,8 +23,8 @@ router = APIRouter()
 @router.post("/keywords", response_model=KeywordResponse)
 async def create_keyword(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     keyword_in: KeywordCreate,
 ) -> Any:
     """Create new keyword."""
@@ -37,8 +37,8 @@ async def create_keyword(
 @router.get("/keywords", response_model=KeywordListResponse)
 async def list_keywords(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
 ) -> Any:
@@ -65,8 +65,8 @@ async def list_keywords(
 @router.get("/keywords/{keyword_id}", response_model=KeywordResponse)
 async def get_keyword(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     keyword_id: int,
 ) -> Any:
     """Get keyword by ID."""
@@ -81,8 +81,8 @@ async def get_keyword(
 @router.get("/keywords/{keyword_id}/metrics", response_model=Dict[str, Any])
 async def get_keyword_metrics(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     keyword_id: int,
 ) -> Any:
     """Get keyword metrics."""
@@ -95,8 +95,8 @@ async def get_keyword_metrics(
 @router.put("/keywords/{keyword_id}", response_model=KeywordResponse)
 async def update_keyword(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     keyword_id: int,
     keyword_in: KeywordUpdate,
 ) -> Any:
@@ -118,8 +118,8 @@ async def update_keyword(
 @router.delete("/keywords/{keyword_id}")
 async def delete_keyword(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     keyword_id: int,
 ) -> Any:
     """Delete keyword."""
@@ -136,8 +136,8 @@ async def delete_keyword(
 @router.post("/brief-keywords", response_model=BriefKeywordResponse)
 async def create_brief_keyword(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     brief_keyword_in: BriefKeywordCreate,
 ) -> Any:
     """Create new brief keyword association."""
@@ -150,8 +150,8 @@ async def create_brief_keyword(
 @router.get("/briefs/{brief_id}/keywords", response_model=BriefKeywordListResponse)
 async def list_brief_keywords(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     brief_id: int,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
@@ -179,8 +179,8 @@ async def list_brief_keywords(
 @router.get("/brief-keywords/{brief_keyword_id}", response_model=BriefKeywordResponse)
 async def get_brief_keyword(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     brief_keyword_id: int,
 ) -> Any:
     """Get brief keyword by ID."""
@@ -193,8 +193,8 @@ async def get_brief_keyword(
 @router.put("/brief-keywords/{brief_keyword_id}", response_model=BriefKeywordResponse)
 async def update_brief_keyword(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     brief_keyword_id: int,
     brief_keyword_in: BriefKeywordUpdate,
 ) -> Any:
@@ -214,8 +214,8 @@ async def update_brief_keyword(
 @router.delete("/brief-keywords/{brief_keyword_id}")
 async def delete_brief_keyword(
     *,
-    db: AsyncSession = Depends(deps.get_db),
-    current_user: User = Depends(deps.get_current_user),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
     brief_keyword_id: int,
 ) -> Any:
     """Delete brief keyword."""

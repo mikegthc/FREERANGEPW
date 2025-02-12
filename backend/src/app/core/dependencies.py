@@ -4,12 +4,12 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.config import settings
-from ..core.db.database import get_db
-from ..core.exceptions.http_exceptions import ForbiddenException, RateLimitException
-from ..core.logger import logging
-from ..core.security import TokenType, verify_token
-from ..core.utils.rate_limit import rate_limiter
+from .config import settings
+from .db.database import get_db
+from .exceptions.http_exceptions import ForbiddenException, RateLimitException
+from .logger import logging
+from .security import TokenType, verify_token
+from .utils.rate_limit import rate_limiter
 from ..crud import crud_rate_limits, crud_tiers, crud_users
 from ..models.user import User
 from ..schemas.rate_limit import sanitize_path
@@ -112,4 +112,4 @@ async def get_rate_limit_key(
     """Get rate limit key based on user tier or IP."""
     if user:
         return f"user:{user.id}"
-    return f"ip:{request.client.host}"
+    return f"ip:{request.client.host}" 

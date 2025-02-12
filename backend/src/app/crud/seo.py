@@ -106,6 +106,10 @@ class TrackedPageCRUD(AuditableCRUD[TrackedPage, TrackedPageCreate, TrackedPageU
         if "page_type" in obj_in_data and hasattr(obj_in_data["page_type"], "value"):
             obj_in_data["page_type"] = obj_in_data["page_type"].value
         
+        # Set created_by_id and updated_by_id
+        obj_in_data["created_by_id"] = user_id
+        obj_in_data["updated_by_id"] = user_id
+        
         # Create using parent method
         return await super().create(db=db, obj_in=obj_in_data, user_id=user_id)
 

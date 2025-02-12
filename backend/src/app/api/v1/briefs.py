@@ -3,10 +3,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api import deps
-from app.crud.brief import brief, brief_section
-from app.models.user import User
-from app.schemas.brief import (
+from src.app.core.dependencies import get_db, get_current_user
+from src.app.crud.brief import brief, brief_section
+from src.app.models.user import User
+from src.app.schemas.brief import (
     BriefCreate,
     BriefUpdate,
     BriefResponse,
@@ -23,9 +23,9 @@ router = APIRouter()
 @router.post("/briefs/", response_model=BriefResponse)
 async def create_brief(
     *,
-    db: AsyncSession = Depends(deps.get_db),
+    db: AsyncSession = Depends(get_db),
     brief_in: BriefCreate,
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> Any:
     """Create new brief."""
     brief_obj = await brief.create_with_owner(
@@ -36,10 +36,10 @@ async def create_brief(
 
 @router.get("/briefs/", response_model=BriefListResponse)
 async def list_briefs(
-    db: AsyncSession = Depends(deps.get_db),
+    db: AsyncSession = Depends(get_db),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> Any:
     """Retrieve briefs."""
     briefs = await brief.get_multi_by_owner(
@@ -58,9 +58,9 @@ async def list_briefs(
 @router.get("/briefs/{brief_id}", response_model=BriefResponse)
 async def get_brief(
     *,
-    db: AsyncSession = Depends(deps.get_db),
+    db: AsyncSession = Depends(get_db),
     brief_id: int,
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> Any:
     """Get brief by ID."""
     brief_obj = await brief.get(db=db, id=brief_id)
@@ -72,10 +72,10 @@ async def get_brief(
 @router.put("/briefs/{brief_id}", response_model=BriefResponse)
 async def update_brief(
     *,
-    db: AsyncSession = Depends(deps.get_db),
+    db: AsyncSession = Depends(get_db),
     brief_id: int,
     brief_in: BriefUpdate,
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> Any:
     """Update brief."""
     brief_obj = await brief.get(db=db, id=brief_id)
@@ -95,9 +95,9 @@ async def update_brief(
 @router.delete("/briefs/{brief_id}")
 async def delete_brief(
     *,
-    db: AsyncSession = Depends(deps.get_db),
+    db: AsyncSession = Depends(get_db),
     brief_id: int,
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> Any:
     """Delete brief."""
     brief_obj = await brief.get(db=db, id=brief_id)
@@ -113,9 +113,9 @@ async def delete_brief(
 @router.post("/brief-sections/", response_model=BriefSectionResponse)
 async def create_brief_section(
     *,
-    db: AsyncSession = Depends(deps.get_db),
+    db: AsyncSession = Depends(get_db),
     section_in: BriefSectionCreate,
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> Any:
     """Create new brief section."""
     section = await brief_section.create_with_owner(
@@ -126,11 +126,11 @@ async def create_brief_section(
 
 @router.get("/brief-sections/", response_model=BriefSectionListResponse)
 async def list_brief_sections(
-    db: AsyncSession = Depends(deps.get_db),
+    db: AsyncSession = Depends(get_db),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
     brief_id: int = Query(None),
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> Any:
     """Retrieve brief sections."""
     if brief_id:
@@ -154,9 +154,9 @@ async def list_brief_sections(
 @router.get("/brief-sections/{section_id}", response_model=BriefSectionResponse)
 async def get_brief_section(
     *,
-    db: AsyncSession = Depends(deps.get_db),
+    db: AsyncSession = Depends(get_db),
     section_id: int,
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> Any:
     """Get brief section by ID."""
     section = await brief_section.get(db=db, id=section_id)
@@ -168,10 +168,10 @@ async def get_brief_section(
 @router.put("/brief-sections/{section_id}", response_model=BriefSectionResponse)
 async def update_brief_section(
     *,
-    db: AsyncSession = Depends(deps.get_db),
+    db: AsyncSession = Depends(get_db),
     section_id: int,
     section_in: BriefSectionUpdate,
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> Any:
     """Update brief section."""
     section = await brief_section.get(db=db, id=section_id)
@@ -191,9 +191,9 @@ async def update_brief_section(
 @router.delete("/brief-sections/{section_id}")
 async def delete_brief_section(
     *,
-    db: AsyncSession = Depends(deps.get_db),
+    db: AsyncSession = Depends(get_db),
     section_id: int,
-    current_user: User = Depends(deps.get_current_user),
+    current_user: User = Depends(get_current_user),
 ) -> Any:
     """Delete brief section."""
     section = await brief_section.get(db=db, id=section_id)
