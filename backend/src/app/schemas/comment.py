@@ -4,6 +4,8 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
+from ..core.schemas import AuditableSchema
+
 
 class CommentTargetType(str, Enum):
     """Enum for comment target types."""
@@ -14,21 +16,23 @@ class CommentTargetType(str, Enum):
 
 # Base Schema
 class CommentBase(BaseModel):
-    """Base schema for comments."""
+    """Base schema for comment data."""
     text: str = Field(..., min_length=1)
-    target_type: CommentTargetType
-    target_id: int
+    brief_id: Optional[int] = None
+    section_id: Optional[int] = None
+    tracked_page_id: Optional[int] = None
+    user_id: int
 
 
 # Create Schema
 class CommentCreate(CommentBase):
-    """Schema for creating a comment."""
+    """Schema for creating a new comment."""
     pass
 
 
 # Update Schema
 class CommentUpdate(BaseModel):
-    """Schema for updating a comment."""
+    """Schema for updating an existing comment."""
     text: Optional[str] = Field(None, min_length=1)
 
 
@@ -96,4 +100,9 @@ class TrackedPageWithCommentsResponse(BaseModel):
 
     class Config:
         """Pydantic config."""
-        from_attributes = True 
+        from_attributes = True
+
+
+class CommentInDB(CommentBase, AuditableSchema):
+    """Schema for comment data from database."""
+    pass 

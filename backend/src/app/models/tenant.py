@@ -1,14 +1,14 @@
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import List
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import DateTime, String, Text, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..core.db.database import Base
+from ..core.db.database import Base, AuditableMixin
 from .tenant_user import tenant_user
 
 
-class Tenant(Base):
+class Tenant(Base, AuditableMixin):
     """Represents an Operating Entity (OE) within Allianz"""
     __tablename__ = "tenant"
 
@@ -16,19 +16,15 @@ class Tenant(Base):
     name: Mapped[str] = mapped_column(String(100), unique=True, index=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    # Audit fields
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.now(UTC))
-    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    is_deleted: Mapped[bool] = mapped_column(default=False, index=True)
-
-    # User references
-    created_by_id: Mapped[int] = mapped_column(ForeignKey("user.id"), index=True)
-    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
+    # Soft deletion
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    
+    # Timestamps
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     # Relationships
-    projects = relationship("Project", back_populates="tenant", cascade="all, delete-orphan")
     users = relationship("User", secondary=tenant_user, back_populates="tenants")
-    created_by = relationship("User", foreign_keys=[created_by_id])
-    updated_by = relationship("User", foreign_keys=[updated_by_id])
-    keywords = relationship("Keyword", back_populates="tenant") 
+    keywords = relationship("Keyword", back_populates="tenant")
+    projects = relationship("Project", back_populates="tenant") 

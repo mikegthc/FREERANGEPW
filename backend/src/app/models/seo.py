@@ -6,7 +6,7 @@ from sqlalchemy import DateTime, ForeignKey, String, Text, JSON, Integer, Float
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..core.db.database import Base
+from ..core.db.database import Base, AuditableMixin
 from .tenant_user import tenant_user
 from .tenant import Tenant  # Import the Tenant model
 from .comment import Comment  # noqa
@@ -48,7 +48,7 @@ class TenantRole(str, Enum):
     VIEWER = "viewer"  # Read-only access
 
 
-class TrackedPage(Base):
+class TrackedPage(Base, AuditableMixin):
     """Individual pages being tracked for SEO optimization"""
     __tablename__ = "tracked_page"
 
@@ -57,27 +57,20 @@ class TrackedPage(Base):
     main_url: Mapped[str] = mapped_column(String(2048), index=True)  # Max URL length
     language: Mapped[str] = mapped_column(String(5))  # Using LanguageEnum values
     status: Mapped[str] = mapped_column(String(20), default=PageStatusEnum.DRAFT.value)
+    page_type: Mapped[str] = mapped_column(String(20), default=PageTypeEnum.LANDING.value)
     
     # KPI metrics stored as JSON for flexibility
     kpi_data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
-
-    # Audit fields
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.now(UTC))
-    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    is_deleted: Mapped[bool] = mapped_column(default=False, index=True)
-
-    # User references
-    created_by_id: Mapped[int] = mapped_column(ForeignKey("user.id"), index=True)
-    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
 
     # Relationships
     project: Mapped["Project"] = relationship(back_populates="tracked_pages")
     briefs: Mapped[List["Brief"]] = relationship(back_populates="tracked_page", cascade="all, delete-orphan")
     comments: Mapped[List["Comment"]] = relationship(back_populates="tracked_page", cascade="all, delete-orphan")
+    snapshots: Mapped[List["PageSnapshot"]] = relationship(back_populates="tracked_page", cascade="all, delete-orphan")
+    performance_metrics: Mapped[List["PerformanceMetrics"]] = relationship(back_populates="tracked_page", cascade="all, delete-orphan")
 
 
-class Brief(Base):
+class Brief(Base, AuditableMixin):
     """SEO Brief model."""
 
     __tablename__ = "brief"
@@ -85,21 +78,26 @@ class Brief(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     tracked_page_id: Mapped[int] = mapped_column(ForeignKey("tracked_page.id"), index=True)
     title: Mapped[str] = mapped_column(String(255))
-
-    # Audit fields
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.now(UTC))
-    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    is_deleted: Mapped[bool] = mapped_column(default=False, index=True)
+    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, in_progress, completed, archived
+    priority: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # 1 (highest) to 5 (lowest)
+    due_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    
+    # Metadata
+    brief_metadata: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)  # For flexible extension
+    
+    # User references
+    assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("user.id"), nullable=True, index=True)
 
     # Relationships
     tracked_page = relationship("TrackedPage", back_populates="briefs")
-    sections = relationship("BriefSection", back_populates="brief")
-    keywords = relationship("BriefKeyword", back_populates="brief")
-    comments = relationship("Comment", back_populates="brief")
+    sections = relationship("BriefSection", back_populates="brief", cascade="all, delete-orphan")
+    keywords = relationship("BriefKeyword", back_populates="brief", cascade="all, delete-orphan")
+    comments = relationship("Comment", back_populates="brief", cascade="all, delete-orphan")
+    assigned_to = relationship("User", foreign_keys=[assigned_to_id])
 
 
-class BriefSection(Base):
+class BriefSection(Base, AuditableMixin):
     """Section within a SEO Brief."""
 
     __tablename__ = "brief_section"
@@ -110,18 +108,12 @@ class BriefSection(Base):
     content: Mapped[str] = mapped_column(Text)
     display: Mapped[bool] = mapped_column(default=True)
 
-    # Audit fields
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.now(UTC))
-    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    is_deleted: Mapped[bool] = mapped_column(default=False, index=True)
-
     # Relationships
     brief = relationship("Brief", back_populates="sections")
     comments = relationship("Comment", back_populates="section")
 
 
-class SerpQuery(Base):
+class SerpQuery(Base, AuditableMixin):
     """SERP query record."""
 
     __tablename__ = "serp_query"
@@ -132,14 +124,14 @@ class SerpQuery(Base):
     query: Mapped[str] = mapped_column(String(500))
     location: Mapped[str] = mapped_column(String(100))
     competitor_count: Mapped[int] = mapped_column(Integer)
-    scraped_at: Mapped[datetime] = mapped_column()
+    scraped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     # Relationships
     project = relationship("Project", back_populates="serp_queries")
-    entries = relationship("SerpEntry", back_populates="query")
+    entries = relationship("SerpEntry", back_populates="query", cascade="all, delete-orphan")
 
 
-class SerpEntry(Base):
+class SerpEntry(Base, AuditableMixin):
     """Individual SERP result."""
 
     __tablename__ = "serp_entry"
@@ -155,7 +147,7 @@ class SerpEntry(Base):
     query = relationship("SerpQuery", back_populates="entries")
 
 
-class PageSnapshot(Base):
+class PageSnapshot(Base, AuditableMixin):
     """Snapshot of a page's content at a point in time."""
 
     __tablename__ = "page_snapshot"
@@ -168,14 +160,14 @@ class PageSnapshot(Base):
     content_hash: Mapped[str] = mapped_column(String(64))  # SHA-256
     raw_html: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     page_metadata: Mapped[Dict[str, Any]] = mapped_column(JSONB)
-    scraped_at: Mapped[datetime] = mapped_column()
+    scraped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     # Relationships
     tracked_page = relationship("TrackedPage", back_populates="snapshots")
-    headings = relationship("SnapshotHeading", back_populates="snapshot")
+    headings = relationship("SnapshotHeading", back_populates="snapshot", cascade="all, delete-orphan")
 
 
-class SnapshotHeading(Base):
+class SnapshotHeading(Base, AuditableMixin):
     """Heading within a page snapshot."""
 
     __tablename__ = "snapshot_heading"
@@ -191,7 +183,7 @@ class SnapshotHeading(Base):
     placements = relationship("Placement", back_populates="heading")
 
 
-class Keyword(Base):
+class Keyword(Base, AuditableMixin):
     """Global keyword library."""
 
     __tablename__ = "keyword"
@@ -201,13 +193,14 @@ class Keyword(Base):
         ForeignKey("tenant.id"), nullable=True, index=True
     )
     keyword_text: Mapped[str] = mapped_column(String(500))
+    language: Mapped[str] = mapped_column(String(5))  # Using LanguageEnum values
 
     # Relationships
     tenant = relationship("Tenant", back_populates="keywords")
     brief_keywords = relationship("BriefKeyword", back_populates="keyword")
 
 
-class BriefKeyword(Base):
+class BriefKeyword(Base, AuditableMixin):
     """Keywords associated with a brief."""
 
     __tablename__ = "brief_keyword"
@@ -228,7 +221,7 @@ class BriefKeyword(Base):
     placements = relationship("Placement", back_populates="brief_keyword")
 
 
-class Placement(Base):
+class Placement(Base, AuditableMixin):
     """Keyword placement suggestion."""
 
     __tablename__ = "placement"
@@ -247,7 +240,7 @@ class Placement(Base):
     heading = relationship("SnapshotHeading", back_populates="placements")
 
 
-class PerformanceMetrics(Base):
+class PerformanceMetrics(Base, AuditableMixin):
     """Performance metrics for a tracked page."""
 
     __tablename__ = "performance_metrics"
@@ -256,10 +249,11 @@ class PerformanceMetrics(Base):
     tracked_page_id: Mapped[int] = mapped_column(
         ForeignKey("tracked_page.id"), index=True
     )
-    timeframe_start: Mapped[datetime] = mapped_column()
-    timeframe_end: Mapped[datetime] = mapped_column()
-    metrics: Mapped[Dict[str, Any]] = mapped_column(JSONB)
+    timeframe_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    timeframe_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    metrics: Mapped[Dict[str, Any]] = mapped_column(JSONB)  # Store analytics data in JSON format
     insights: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source: Mapped[str] = mapped_column(String(50))  # e.g., "google_analytics", "gsc", "custom"
 
     # Relationships
     tracked_page = relationship("TrackedPage", back_populates="performance_metrics") 

@@ -17,6 +17,8 @@ class AppSettings(BaseSettings):
     CONTACT_NAME: str | None = config("CONTACT_NAME", default=None)
     CONTACT_EMAIL: str | None = config("CONTACT_EMAIL", default=None)
 
+    model_config = {"extra": "allow"}
+
 
 class CryptSettings(BaseSettings):
     SECRET_KEY: str = config("SECRET_KEY")
@@ -24,15 +26,19 @@ class CryptSettings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = config("ACCESS_TOKEN_EXPIRE_MINUTES", default=30)
     REFRESH_TOKEN_EXPIRE_DAYS: int = config("REFRESH_TOKEN_EXPIRE_DAYS", default=7)
 
+    model_config = {"extra": "allow"}
+
 
 class DatabaseSettings(BaseSettings):
-    pass
+    model_config = {"extra": "allow"}
 
 
 class SQLiteSettings(DatabaseSettings):
     SQLITE_URI: str = config("SQLITE_URI", default="./sql_app.db")
     SQLITE_SYNC_PREFIX: str = config("SQLITE_SYNC_PREFIX", default="sqlite:///")
     SQLITE_ASYNC_PREFIX: str = config("SQLITE_ASYNC_PREFIX", default="sqlite+aiosqlite:///")
+
+    model_config = {"extra": "allow"}
 
 
 class MySQLSettings(DatabaseSettings):
@@ -46,6 +52,8 @@ class MySQLSettings(DatabaseSettings):
     MYSQL_ASYNC_PREFIX: str = config("MYSQL_ASYNC_PREFIX", default="mysql+aiomysql://")
     MYSQL_URL: str = config("MYSQL_URL", default=None)
 
+    model_config = {"extra": "allow"}
+
 
 class PostgresSettings(DatabaseSettings):
     POSTGRES_USER: str = config("POSTGRES_USER", default="postgres")
@@ -58,6 +66,8 @@ class PostgresSettings(DatabaseSettings):
     POSTGRES_URI: str = f"{POSTGRES_USER}:{POSTGRES_PASSWORD}@{POSTGRES_SERVER}:{POSTGRES_PORT}/{POSTGRES_DB}"
     POSTGRES_URL: str | None = config("POSTGRES_URL", default=None)
 
+    model_config = {"extra": "allow"}
+
 
 class FirstUserSettings(BaseSettings):
     ADMIN_NAME: str = config("ADMIN_NAME", default="admin")
@@ -65,9 +75,11 @@ class FirstUserSettings(BaseSettings):
     ADMIN_USERNAME: str = config("ADMIN_USERNAME", default="admin")
     ADMIN_PASSWORD: str = config("ADMIN_PASSWORD", default="!Ch4ng3Th1sP4ssW0rd!")
 
+    model_config = {"extra": "allow"}
+
 
 class TestSettings(BaseSettings):
-    ...
+    model_config = {"extra": "allow"}
 
 
 class RedisCacheSettings(BaseSettings):
@@ -75,14 +87,20 @@ class RedisCacheSettings(BaseSettings):
     REDIS_CACHE_PORT: int = config("REDIS_CACHE_PORT", default=6379)
     REDIS_CACHE_URL: str = f"redis://{REDIS_CACHE_HOST}:{REDIS_CACHE_PORT}"
 
+    model_config = {"extra": "allow"}
+
 
 class ClientSideCacheSettings(BaseSettings):
     CLIENT_CACHE_MAX_AGE: int = config("CLIENT_CACHE_MAX_AGE", default=60)
+
+    model_config = {"extra": "allow"}
 
 
 class RedisQueueSettings(BaseSettings):
     REDIS_QUEUE_HOST: str = config("REDIS_QUEUE_HOST", default="localhost")
     REDIS_QUEUE_PORT: int = config("REDIS_QUEUE_PORT", default=6379)
+
+    model_config = {"extra": "allow"}
 
 
 class RedisRateLimiterSettings(BaseSettings):
@@ -90,10 +108,14 @@ class RedisRateLimiterSettings(BaseSettings):
     REDIS_RATE_LIMIT_PORT: int = config("REDIS_RATE_LIMIT_PORT", default=6379)
     REDIS_RATE_LIMIT_URL: str = f"redis://{REDIS_RATE_LIMIT_HOST}:{REDIS_RATE_LIMIT_PORT}"
 
+    model_config = {"extra": "allow"}
+
 
 class DefaultRateLimitSettings(BaseSettings):
     DEFAULT_RATE_LIMIT_LIMIT: int = config("DEFAULT_RATE_LIMIT_LIMIT", default=10)
     DEFAULT_RATE_LIMIT_PERIOD: int = config("DEFAULT_RATE_LIMIT_PERIOD", default=3600)
+
+    model_config = {"extra": "allow"}
 
 
 class EnvironmentOption(Enum):
@@ -104,6 +126,8 @@ class EnvironmentOption(Enum):
 
 class EnvironmentSettings(BaseSettings):
     ENVIRONMENT: EnvironmentOption = config("ENVIRONMENT", default="local")
+
+    model_config = {"extra": "allow"}
 
 
 class Settings(
@@ -119,7 +143,7 @@ class Settings(
     DefaultRateLimitSettings,
     EnvironmentSettings,
 ):
-    pass
+    model_config = {"extra": "allow"}
 
 
 settings = Settings()

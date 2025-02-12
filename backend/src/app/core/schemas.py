@@ -1,6 +1,6 @@
 import uuid as uuid_pkg
 from datetime import UTC, datetime
-from typing import Any, Optional
+from typing import Any, Optional, List
 
 from pydantic import BaseModel, Field, field_serializer
 
@@ -70,3 +70,39 @@ class TokenBlacklistUpdate(TokenBlacklistBase):
 class TokenBlacklistInDB(TokenBlacklistCreate):
     id: int
     created_at: datetime
+
+
+class AuditableSchema(TimestampSchema, PersistentDeletion):
+    """Base schema for auditable entities."""
+    id: int | None = None
+    
+    class Config:
+        from_attributes = True
+
+
+# -------------- pagination --------------
+class PaginatedResponse(BaseModel):
+    """Base schema for paginated responses."""
+    items: List[Any]
+    total: int
+    page: int
+    size: int
+    pages: int
+
+    @classmethod
+    def create(
+        cls,
+        items: List[Any],
+        total: int,
+        page: int,
+        size: int,
+    ) -> "PaginatedResponse":
+        """Create a paginated response."""
+        pages = (total + size - 1) // size if size > 0 else 0
+        return cls(
+            items=items,
+            total=total,
+            page=page,
+            size=size,
+            pages=pages
+        )

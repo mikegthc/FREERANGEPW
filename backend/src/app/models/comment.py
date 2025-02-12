@@ -1,30 +1,23 @@
-from datetime import UTC, datetime
+from datetime import datetime
+from typing import Optional
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..core.db.database import Base
+from ..core.db.database import Base, AuditableMixin
 
 
-class Comment(Base):
-    """Comment model with polymorphic associations."""
+class Comment(Base, AuditableMixin):
+    """Comment model for briefs, sections, and tracked pages."""
 
     __tablename__ = "comment"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("user.id"), index=True)
     text: Mapped[str] = mapped_column(Text)
-
-    # Polymorphic target fields
-    brief_id: Mapped[int | None] = mapped_column(ForeignKey("brief.id"), nullable=True, index=True)
-    section_id: Mapped[int | None] = mapped_column(ForeignKey("brief_section.id"), nullable=True, index=True)
-    tracked_page_id: Mapped[int | None] = mapped_column(ForeignKey("tracked_page.id"), nullable=True, index=True)
-
-    # Audit fields
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.now(UTC))
-    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
-    is_deleted: Mapped[bool] = mapped_column(default=False, index=True)
+    brief_id: Mapped[Optional[int]] = mapped_column(ForeignKey("brief.id"), nullable=True, index=True)
+    section_id: Mapped[Optional[int]] = mapped_column(ForeignKey("brief_section.id"), nullable=True, index=True)
+    tracked_page_id: Mapped[Optional[int]] = mapped_column(ForeignKey("tracked_page.id"), nullable=True, index=True)
 
     # Relationships
     user = relationship("User", back_populates="comments")

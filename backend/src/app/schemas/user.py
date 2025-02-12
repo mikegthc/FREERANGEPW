@@ -1,66 +1,65 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, List, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from ..core.schemas import PersistentDeletion, TimestampSchema, UUIDSchema
+from ..core.schemas import AuditableSchema
+from ..models.user import UserRole
 
 
 class UserBase(BaseModel):
+    """Base schema for user data."""
     name: Annotated[str, Field(min_length=2, max_length=30, examples=["User Userson"])]
     username: Annotated[str, Field(min_length=2, max_length=20, pattern=r"^[a-z0-9]+$", examples=["userson"])]
     email: Annotated[EmailStr, Field(examples=["user.userson@example.com"])]
-
-
-class User(TimestampSchema, UserBase, UUIDSchema, PersistentDeletion):
-    profile_image_url: Annotated[str, Field(default="https://www.profileimageurl.com")]
-    hashed_password: str
+    first_name: str = Field(..., min_length=1, max_length=100)
+    last_name: str = Field(..., min_length=1, max_length=100)
+    is_active: bool = True
     is_superuser: bool = False
-    tier_id: int | None = None
-
-
-class UserRead(BaseModel):
-    id: int
-
-    name: Annotated[str, Field(min_length=2, max_length=30, examples=["User Userson"])]
-    username: Annotated[str, Field(min_length=2, max_length=20, pattern=r"^[a-z0-9]+$", examples=["userson"])]
-    email: Annotated[EmailStr, Field(examples=["user.userson@example.com"])]
-    profile_image_url: str
-    tier_id: int | None
-    is_active: bool
-    is_superuser: bool
+    role: UserRole = UserRole.VIEWER
 
 
 class UserCreate(UserBase):
+    """Schema for creating a new user."""
     model_config = ConfigDict(extra="forbid")
-
     password: Annotated[str, Field(pattern=r"^.{8,}|[0-9]+|[A-Z]+|[a-z]+|[^a-zA-Z0-9]+$", examples=["Str1ngst!"])]
 
 
 class UserCreateInternal(UserBase):
+    """Schema for internal user creation."""
     hashed_password: str
-    is_superuser: bool = False
-    is_active: bool = True
 
 
 class UserUpdate(BaseModel):
+    """Schema for updating an existing user."""
     model_config = ConfigDict(extra="forbid")
-
-    name: Annotated[str | None, Field(min_length=2, max_length=30, examples=["User Userberg"], default=None)]
-    username: Annotated[
-        str | None, Field(min_length=2, max_length=20, pattern=r"^[a-z0-9]+$", examples=["userberg"], default=None)
-    ]
-    email: Annotated[EmailStr | None, Field(examples=["user.userberg@example.com"], default=None)]
-    profile_image_url: Annotated[
-        str | None,
-        Field(
-            pattern=r"^(https?|ftp)://[^\s/$.?#].[^\s]*$", examples=["https://www.profileimageurl.com"], default=None
-        ),
-    ]
+    name: Optional[str] = Field(None, min_length=2, max_length=30)
+    username: Optional[str] = Field(None, min_length=2, max_length=20, pattern=r"^[a-z0-9]+$")
+    email: Optional[EmailStr] = None
+    first_name: Optional[str] = Field(None, min_length=1, max_length=100)
+    last_name: Optional[str] = Field(None, min_length=1, max_length=100)
+    is_active: Optional[bool] = None
+    role: Optional[UserRole] = None
 
 
-class UserUpdateInternal(UserUpdate):
-    updated_at: datetime
+class UserInDB(UserBase, AuditableSchema):
+    """Schema for user data from database."""
+    hashed_password: str
+
+
+class UserRead(BaseModel):
+    """Schema for reading user data."""
+    id: int
+    name: str
+    username: str
+    email: EmailStr
+    first_name: str
+    last_name: str
+    is_active: bool
+    is_superuser: bool
+    role: UserRole
+    created_at: datetime
+    updated_at: Optional[datetime] = None
 
 
 class UserTierUpdate(BaseModel):

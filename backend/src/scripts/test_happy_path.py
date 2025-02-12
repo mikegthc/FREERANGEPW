@@ -2,19 +2,30 @@
 """Test script to demonstrate the happy path flow."""
 import asyncio
 import logging
+import os
 import subprocess
-import sys
-from pathlib import Path
-from typing import Callable, TypeVar, List
 from datetime import datetime
-
-# Add src directory to Python path
-src_dir = str(Path(__file__).parent.parent)
-sys.path.insert(0, src_dir)
+from typing import List, Callable, TypeVar
 
 from httpx import AsyncClient, ConnectError, ConnectTimeout
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.core.config import settings
-from app.models.tracked_page import PageType, PageStatus
+from app.core.db.database import local_session
+from app.crud.crud_users import crud_users
+from app.models import Project, Tenant, User
+from app.models.seo import (
+    PageTypeEnum,
+    PageStatusEnum,
+    LanguageEnum,
+    TrackedPage,
+    Brief,
+    BriefSection,
+    Keyword,
+    BriefKeyword
+)
+from app.schemas.user import UserCreate
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -23,9 +34,6 @@ logger = logging.getLogger(__name__)
 BASE_URL = "http://localhost:8000/api/v1"
 ADMIN_EMAIL = settings.ADMIN_EMAIL
 ADMIN_PASSWORD = settings.ADMIN_PASSWORD
-
-# Type variable for generic return type
-T = TypeVar("T")
 
 # Test Data
 TEST_TENANTS = [
@@ -42,36 +50,48 @@ TEST_TENANTS = [
 TEST_PROJECTS = [
     {
         "name": "Insurance Products",
-        "description": "Main insurance product pages optimization"
+        "description": "Main insurance product pages optimization",
+        "tenant_id": None  # Will be set during test
     },
     {
         "name": "Insurance Blog",
-        "description": "Insurance industry insights and articles"
+        "description": "Insurance industry insights and articles",
+        "tenant_id": None  # Will be set during test
     }
 ]
 
 TEST_PAGES = [
     {
         "main_url": "https://example.com/car-insurance",
-        "language": "en",
-        "page_type": PageType.PRODUCT,
-        "status": PageStatus.ACTIVE,
-        "meta_title": "Car Insurance | Digital Insurance Co",
-        "meta_description": "Get the best car insurance quotes online. Comprehensive coverage at competitive rates."
+        "language": LanguageEnum.EN,
+        "page_type": PageTypeEnum.PRODUCT,
+        "status": PageStatusEnum.ACTIVE,
+        "kpi_data": {
+            "meta_title": "Car Insurance | Digital Insurance Co",
+            "meta_description": "Get the best car insurance quotes online. Comprehensive coverage at competitive rates."
+        },
+        "project_id": None  # Will be set during test
     },
     {
         "main_url": "https://example.com/home-insurance",
-        "language": "en",
-        "page_type": PageType.PRODUCT,
-        "status": PageStatus.ACTIVE,
-        "meta_title": "Home Insurance | Digital Insurance Co",
-        "meta_description": "Protect your home with our comprehensive insurance coverage. Get a quote today."
+        "language": LanguageEnum.EN,
+        "page_type": PageTypeEnum.PRODUCT,
+        "status": PageStatusEnum.ACTIVE,
+        "kpi_data": {
+            "meta_title": "Home Insurance | Digital Insurance Co",
+            "meta_description": "Protect your home with our comprehensive insurance coverage. Get a quote today."
+        },
+        "project_id": None  # Will be set during test
     }
 ]
 
 TEST_BRIEFS = [
     {
         "title": "Car Insurance Page Optimization",
+        "description": "Comprehensive SEO optimization plan for car insurance page",
+        "status": "draft",
+        "priority": 1,
+        "tracked_page_id": None,  # Will be set during test
         "sections": [
             {
                 "name": "overview",
@@ -121,17 +141,29 @@ TEST_BRIEFS = [
 TEST_KEYWORDS = [
     {
         "keyword_text": "car insurance quotes online",
+        "language": LanguageEnum.EN,
         "volume": 110000,
         "kd": 67,
-        "cpc": 15.50
+        "competitor_usage": {
+            "top_10_count": 8,
+            "avg_position": 2.5
+        },
+        "tenant_id": None  # Will be set during test
     },
     {
         "keyword_text": "cheap car insurance",
+        "language": LanguageEnum.EN,
         "volume": 90000,
         "kd": 72,
-        "cpc": 18.20
+        "competitor_usage": {
+            "top_10_count": 9,
+            "avg_position": 1.8
+        },
+        "tenant_id": None  # Will be set during test
     }
 ]
+
+T = TypeVar('T')
 
 async def reset_database():
     """Reset the database and recreate tables."""
@@ -212,16 +244,12 @@ async def create_tenant(client: AsyncClient, token: str, tenant_data: dict) -> d
     
     return tenant
 
-async def create_project(client: AsyncClient, token: str, tenant_id: int, project_data: dict) -> dict:
+async def create_project(client: AsyncClient, token: str, project_data: dict) -> dict:
     """Create a new project."""
     response = await client.post(
         f"{BASE_URL}/seo/projects/",
         headers={"Authorization": f"Bearer {token}"},
-        json={
-            "name": project_data["name"],
-            "description": project_data["description"],
-            "tenant_id": tenant_id,
-        },
+        json=project_data,
     )
     response.raise_for_status()
     project = response.json()
@@ -232,15 +260,12 @@ async def create_project(client: AsyncClient, token: str, tenant_id: int, projec
     
     return project
 
-async def create_tracked_page(client: AsyncClient, token: str, project_id: int, page_data: dict) -> dict:
+async def create_tracked_page(client: AsyncClient, token: str, page_data: dict) -> dict:
     """Create a new tracked page."""
     response = await client.post(
         f"{BASE_URL}/seo/tracked-pages/",
         headers={"Authorization": f"Bearer {token}"},
-        json={
-            **page_data,
-            "project_id": project_id,
-        },
+        json=page_data,
     )
     response.raise_for_status()
     page = response.json()
@@ -251,16 +276,13 @@ async def create_tracked_page(client: AsyncClient, token: str, project_id: int, 
     
     return page
 
-async def create_brief(client: AsyncClient, token: str, tracked_page_id: int, brief_data: dict) -> dict:
+async def create_brief(client: AsyncClient, token: str, brief_data: dict) -> dict:
     """Create a new SEO brief with sections."""
     # Create the brief
     response = await client.post(
         f"{BASE_URL}/seo/briefs/",
         headers={"Authorization": f"Bearer {token}"},
-        json={
-            "title": brief_data["title"],
-            "tracked_page_id": tracked_page_id,
-        },
+        json=brief_data,
     )
     response.raise_for_status()
     brief = response.json()
@@ -271,21 +293,17 @@ async def create_brief(client: AsyncClient, token: str, tracked_page_id: int, br
     
     # Create sections
     for section in brief_data["sections"]:
-        await create_brief_section(client, token, brief["id"], section)
+        section["brief_id"] = brief["id"]
+        await create_brief_section(client, token, section)
     
     return brief
 
-async def create_brief_section(
-    client: AsyncClient, token: str, brief_id: int, section_data: dict
-) -> dict:
+async def create_brief_section(client: AsyncClient, token: str, section_data: dict) -> dict:
     """Create a section in the brief."""
     response = await client.post(
         f"{BASE_URL}/seo/brief-sections/",
         headers={"Authorization": f"Bearer {token}"},
-        json={
-            "brief_id": brief_id,
-            **section_data,
-        },
+        json=section_data,
     )
     response.raise_for_status()
     section = response.json()
@@ -296,15 +314,12 @@ async def create_brief_section(
     
     return section
 
-async def create_keyword(client: AsyncClient, token: str, tenant_id: int, keyword_data: dict) -> dict:
+async def create_keyword(client: AsyncClient, token: str, keyword_data: dict) -> dict:
     """Create a keyword."""
     response = await client.post(
         f"{BASE_URL}/seo/keywords/",
         headers={"Authorization": f"Bearer {token}"},
-        json={
-            "tenant_id": tenant_id,
-            **keyword_data,
-        },
+        json=keyword_data,
     )
     response.raise_for_status()
     keyword = response.json()
@@ -320,8 +335,7 @@ async def create_brief_keyword(
     token: str,
     brief_id: int,
     keyword_id: int,
-    volume: int,
-    kd: float,
+    keyword_data: dict,
 ) -> dict:
     """Associate a keyword with a brief."""
     response = await client.post(
@@ -330,19 +344,30 @@ async def create_brief_keyword(
         json={
             "brief_id": brief_id,
             "keyword_id": keyword_id,
-            "volume": volume,
-            "kd": kd,
+            "volume": keyword_data["volume"],
+            "kd": keyword_data["kd"],
             "score": 0.85,
             "suggested": True,
             "ai_suggested": True,
-            "competitor_usage": {
-                "top_10_count": 8,
-                "avg_position": 2.5,
-            },
+            "competitor_usage": keyword_data["competitor_usage"],
         },
     )
     response.raise_for_status()
     return response.json()
+
+async def verify_audit_trail(client: AsyncClient, token: str, entity_type: str, entity_id: int) -> bool:
+    """Verify that audit trail exists for an entity."""
+    response = await client.get(
+        f"{BASE_URL}/audit/",
+        headers={"Authorization": f"Bearer {token}"},
+        params={
+            "entity_type": entity_type,
+            "entity_id": entity_id,
+        },
+    )
+    response.raise_for_status()
+    audit_entries = response.json()
+    return len(audit_entries) > 0
 
 async def main():
     """Run the happy path test flow."""
@@ -362,47 +387,75 @@ async def main():
             tenant = await create_tenant(client, access_token, TEST_TENANTS[0])
             logger.info(f"✅ Tenant created with ID: {tenant['id']}")
 
+            # Verify audit trail
+            if not await verify_audit_trail(client, access_token, "Tenant", tenant["id"]):
+                raise RuntimeError(f"No audit trail found for tenant {tenant['id']}")
+
             # 3. Create projects
             logger.info("Creating projects...")
             projects = []
             for project_data in TEST_PROJECTS:
-                project = await create_project(client, access_token, tenant["id"], project_data)
+                project_data["tenant_id"] = tenant["id"]
+                project = await create_project(client, access_token, project_data)
                 projects.append(project)
                 logger.info(f"✅ Project created with ID: {project['id']}")
+
+                # Verify audit trail
+                if not await verify_audit_trail(client, access_token, "Project", project["id"]):
+                    raise RuntimeError(f"No audit trail found for project {project['id']}")
 
             # 4. Create tracked pages
             logger.info("Creating tracked pages...")
             pages = []
             for page_data in TEST_PAGES:
-                page = await create_tracked_page(client, access_token, projects[0]["id"], page_data)
+                page_data["project_id"] = projects[0]["id"]
+                page = await create_tracked_page(client, access_token, page_data)
                 pages.append(page)
                 logger.info(f"✅ Tracked page created with ID: {page['id']}")
+
+                # Verify audit trail
+                if not await verify_audit_trail(client, access_token, "TrackedPage", page["id"]):
+                    raise RuntimeError(f"No audit trail found for tracked page {page['id']}")
 
             # 5. Create keywords
             logger.info("Creating keywords...")
             keywords = []
             for keyword_data in TEST_KEYWORDS:
-                keyword = await create_keyword(client, access_token, tenant["id"], keyword_data)
+                keyword_data["tenant_id"] = tenant["id"]
+                keyword = await create_keyword(client, access_token, keyword_data)
                 keywords.append(keyword)
                 logger.info(f"✅ Keyword created with ID: {keyword['id']}")
 
+                # Verify audit trail
+                if not await verify_audit_trail(client, access_token, "Keyword", keyword["id"]):
+                    raise RuntimeError(f"No audit trail found for keyword {keyword['id']}")
+
             # 6. Create brief with sections
             logger.info("Creating brief with sections...")
-            brief = await create_brief(client, access_token, pages[0]["id"], TEST_BRIEFS[0])
+            brief_data = TEST_BRIEFS[0]
+            brief_data["tracked_page_id"] = pages[0]["id"]
+            brief = await create_brief(client, access_token, brief_data)
             logger.info(f"✅ Brief created with ID: {brief['id']}")
+
+            # Verify audit trail
+            if not await verify_audit_trail(client, access_token, "Brief", brief["id"]):
+                raise RuntimeError(f"No audit trail found for brief {brief['id']}")
 
             # 7. Associate keywords with brief
             logger.info("Creating brief keyword associations...")
-            for keyword in keywords:
+            for keyword, keyword_data in zip(keywords, TEST_KEYWORDS):
                 brief_keyword = await create_brief_keyword(
                     client,
                     access_token,
                     brief["id"],
                     keyword["id"],
-                    keyword["volume"],
-                    keyword["kd"]
+                    keyword_data
                 )
                 logger.info(f"✅ Brief keyword created with ID: {brief_keyword['id']}")
+
+                # Verify audit trail
+                if not await verify_audit_trail(client, access_token, "BriefKeyword", brief_keyword["id"]):
+                    raise RuntimeError(f"No audit trail found for brief keyword {brief_keyword['id']}")
 
             logger.info("🎉 Happy path test completed successfully!")
 

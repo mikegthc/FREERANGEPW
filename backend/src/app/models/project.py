@@ -1,21 +1,33 @@
-from sqlalchemy import String, ForeignKey
+from datetime import UTC, datetime
+
+from sqlalchemy import DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from typing import List
 
-from app.models.base import Base
-
+from ..core.db.database import Base
 
 class Project(Base):
-    """Project model for grouping tracked pages."""
-
+    """Represents a project within a tenant"""
     __tablename__ = "project"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(255))
-    description: Mapped[str] = mapped_column(String(1000), nullable=True)
+    id: Mapped[int] = mapped_column("id", autoincrement=True, nullable=False, unique=True, primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), unique=True, index=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    # Audit fields
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.now(UTC))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    is_deleted: Mapped[bool] = mapped_column(default=False, index=True)
+
+    # User references
+    created_by_id: Mapped[int] = mapped_column(ForeignKey("user.id"), index=True)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("user.id"), nullable=True)
+
+    # Tenant reference
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenant.id"), index=True)
 
     # Relationships
-    tenant: Mapped["Tenant"] = relationship(back_populates="projects")
-    tracked_pages: Mapped[List["TrackedPage"]] = relationship(back_populates="project")
-    serp_queries: Mapped[List["SerpQuery"]] = relationship(back_populates="project") 
+    created_by = relationship("User", foreign_keys=[created_by_id])
+    updated_by = relationship("User", foreign_keys=[updated_by_id])
+    tracked_pages = relationship("TrackedPage", back_populates="project")
+    serp_queries = relationship("SerpQuery", back_populates="project") 
