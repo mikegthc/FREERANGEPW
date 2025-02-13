@@ -8,7 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.db.database import Base
 from .enums import TenantRole, PageType, PageStatus, LanguageEnum
-from .tenant_user import tenant_user
+from .tenant_user import TenantUser
 from .tenant import Tenant  # Import the Tenant model
 from .project import Project  # Import the Project model
 from .tracked_page import TrackedPage  # Import the TrackedPage model
@@ -20,7 +20,7 @@ class Brief(Base):
     __tablename__ = "brief"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("project.id"), index=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, in_progress, completed, archived
@@ -211,4 +211,4 @@ class PerformanceMetrics(Base):
     source: Mapped[str] = mapped_column(String(50))  # e.g., "google_analytics", "gsc", "custom"
 
     # Relationships
-    tracked_page = relationship("TrackedPage", back_populates="performance_metrics") 
+    tracked_page = relationship("TrackedPage", back_populates="performance_metrics")

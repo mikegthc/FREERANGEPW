@@ -1,0 +1,19 @@
+from sqlalchemy import Column, Integer, String, Boolean, JSON, Float
+from sqlalchemy.orm import relationship
+from app.core.db.base_model import Base
+
+class Keyword(Base):
+    __tablename__ = "keywords"
+    id = Column(Integer, primary_key=True, index=True)
+    keyword_text = Column(String, nullable=False)
+    language = Column(String, nullable=False)
+    volume = Column(Integer, nullable=True)
+    kd = Column(Integer, nullable=True)
+    score = Column(Float, nullable=True)
+    suggested = Column(Boolean, default=False)
+    ai_suggested = Column(Boolean, default=False)
+    competitor_usage = Column(JSON, nullable=True)
+    source = Column(String, nullable=False)
+
+    # Relationship to Brief for which this keyword is the focus
+    briefs_as_focus = relationship("Brief", back_populates="focus_keyword")

@@ -1,18 +1,13 @@
-from datetime import UTC, datetime
+from sqlalchemy import Column, Integer, String, ForeignKey
+from sqlalchemy.orm import relationship
+from ..core.db.base_model import Base
 
-from sqlalchemy import Column, DateTime, Enum as SQLEnum, ForeignKey, Integer, Table
-from sqlalchemy.sql import func
+class TenantUser(Base):
+    __tablename__ = "tenant_users"
+    user_id = Column(Integer, ForeignKey("users.id"), primary_key=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), primary_key=True)
+    role = Column(String, nullable=False)
 
-from ..core.db.database import Base
-from .enums import TenantRole
-
-
-tenant_user = Table(
-    "tenant_user",
-    Base.metadata,
-    Column("user_id", Integer, ForeignKey("user.id"), primary_key=True),
-    Column("tenant_id", Integer, ForeignKey("tenant.id"), primary_key=True),
-    Column("role", SQLEnum(TenantRole), default=TenantRole.MEMBER),
-    Column("created_at", DateTime(timezone=True), server_default=func.now()),
-    Column("updated_at", DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
-) 
+    # Relationships
+    user = relationship("User", back_populates="tenants")
+    tenant = relationship("Tenant", back_populates="users")

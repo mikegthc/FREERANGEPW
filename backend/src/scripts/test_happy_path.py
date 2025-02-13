@@ -25,13 +25,9 @@ from src.app.models.enums import (
     PageStatus,
     LanguageEnum,
 )
-from src.app.models.seo import (
-    TrackedPage,
-    Brief,
-    BriefSection,
-    Keyword,
-    BriefKeyword
-)
+from src.app.models.tracked_page import TrackedPage
+from src.app.models.brief import Brief, BriefKeyword
+from src.app.models.keyword import Keyword
 from src.app.schemas.user import UserCreate
 
 logging.basicConfig(level=logging.INFO)
@@ -103,50 +99,7 @@ TEST_BRIEFS = [
         "status": "draft",
         "priority": 1,
         "project_id": None,  # Will be set during test
-    }
-]
-
-TEST_BRIEF_SECTIONS = [
-    {
-        "name": "overview",
-        "content": """
-        # Car Insurance Page Optimization Brief
-        
-        ## Current Performance
-        - Current Position: #8 for main keyword
-        - CTR: 2.3%
-        - Bounce Rate: 65%
-        
-        ## Optimization Goals
-        1. Improve ranking for "car insurance quotes online"
-        2. Increase CTR to 4%
-        3. Reduce bounce rate to 45%
-        
-        ## Key Recommendations
-        1. Update meta title and description
-        2. Add customer testimonials
-        3. Improve page load speed
-        4. Add more relevant internal links
-        5. Optimize for featured snippets
-        """,
-        "display": True
-    },
-    {
-        "name": "competitive_analysis",
-        "content": """
-        # Competitive Analysis
-        
-        ## Top Competitors
-        1. BigInsure.com
-        2. QuickInsurance.net
-        3. SafeDrive.com
-        
-        ## Key Differentiators to Highlight
-        1. 24/7 claims processing
-        2. Mobile app integration
-        3. Pay-per-mile options
-        """,
-        "display": True
+        "focus_keyword_id": None  # Will be set after keyword creation
     }
 ]
 
@@ -319,11 +272,7 @@ async def create_tracked_page(client: AsyncClient, token: dict, page_data: dict)
     return page
 
 async def create_brief(client: AsyncClient, token: dict, brief_data: dict) -> dict:
-    """Create a new SEO brief with sections."""
-    # Extract sections from brief data
-    sections = brief_data.pop("sections", [])
-
-    # Create brief
+    """Create a new SEO brief."""
     response = await client.post(
         f"{BASE_URL}/seo/briefs/",
         headers={
@@ -335,35 +284,11 @@ async def create_brief(client: AsyncClient, token: dict, brief_data: dict) -> di
     response.raise_for_status()
     brief = response.json()
 
-    # Create sections
-    for section_data in sections:
-        section_data["brief_id"] = brief["id"]
-        await create_brief_section(client, token, section_data)
-
     # Verify brief was created
     if not await verify_entity(client, token, "seo/briefs", brief["id"]):
         raise RuntimeError(f"Failed to verify brief {brief['id']}")
 
     return brief
-
-async def create_brief_section(client: AsyncClient, token: dict, section_data: dict) -> dict:
-    """Create a section in the brief."""
-    response = await client.post(
-        f"{BASE_URL}/seo/brief-sections/",
-        headers={
-            "Authorization": f"Bearer {token['access_token']}",
-            "Content-Type": "application/json"
-        },
-        json=section_data,
-    )
-    response.raise_for_status()
-    section = response.json()
-    
-    # Verify section was created
-    if not await verify_entity(client, token, "seo/brief-sections", section["id"]):
-        raise RuntimeError(f"Failed to verify brief section {section['id']}")
-    
-    return section
 
 async def create_keyword(client: AsyncClient, token: dict, keyword_data: dict) -> dict:
     """Create a keyword."""
@@ -466,21 +391,25 @@ async def main():
                 tracked_pages.append(tracked_page)
                 logger.info(f"✅ Tracked page created with ID: {tracked_page['id']}")
 
-            # Create brief with sections
-            logger.info("Creating brief with sections...")
+            # Create keywords
+            logger.info("Creating keywords...")
+            keywords = []
+            for keyword_data in TEST_KEYWORDS:
+                keyword = await create_keyword(client, auth_data, keyword_data)
+                keywords.append(keyword)
+                logger.info(f"✅ Keyword created with ID: {keyword['id']}")
+
+            # Update brief test data with focus_keyword_id from first created keyword and project_id
             brief_data = TEST_BRIEFS[0]
             brief_data["project_id"] = projects[0]["id"]
+            brief_data["focus_keyword_id"] = keywords[0]["id"]
+
+            # Create brief
+            logger.info("Creating brief...")
             brief = await create_brief(client, auth_data, brief_data)
-
-            # Create sections for the brief
-            for section_data in TEST_BRIEF_SECTIONS:
-                section_data["brief_id"] = brief["id"]
-                section = await create_brief_section(client, auth_data, section_data)
-                logger.info(f"✅ Brief section created with ID: {section['id']}")
-
             logger.info(f"✅ Brief created with ID: {brief['id']}")
 
-            # Update only the first tracked page to associate with brief
+            # Associate first tracked page with brief
             logger.info("Associating tracked page with brief...")
             tracked_page = tracked_pages[0]  # Only use the first tracked page
             response = await client.put(
@@ -493,14 +422,6 @@ async def main():
             )
             response.raise_for_status()
             logger.info(f"✅ Updated tracked page {tracked_page['id']} with brief {brief['id']}")
-
-            # Create keywords
-            logger.info("Creating keywords...")
-            keywords = []
-            for keyword_data in TEST_KEYWORDS:
-                keyword = await create_keyword(client, auth_data, keyword_data)
-                keywords.append(keyword)
-                logger.info(f"✅ Keyword created with ID: {keyword['id']}")
 
             # Associate keywords with brief
             logger.info("Associating keywords with brief...")
@@ -531,4 +452,4 @@ async def main():
         raise e
 
 if __name__ == "__main__":
-    asyncio.run(main()) 
+    asyncio.run(main())

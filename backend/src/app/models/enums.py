@@ -1,44 +1,32 @@
 from enum import Enum
 
-
-class UserRole(str, Enum):
-    """User roles in the system"""
+class UserRole(Enum):
     ADMIN = "admin"
-    MANAGER = "manager"
+    EDITOR = "editor"
+    VIEWER = "viewer"
+
+class TenantRole(Enum):
+    ADMIN = "admin"
     MEMBER = "member"
     VIEWER = "viewer"
 
-
-class TenantRole(str, Enum):
-    """User roles within a tenant"""
-    ADMIN = "admin"  # Can manage tenant settings, projects, and users
-    MANAGER = "manager"  # Can manage projects and pages
-    MEMBER = "member"  # Can view and create briefs
-    VIEWER = "viewer"  # Read-only access
-
-
-class PageType(str, Enum):
-    """Type options for tracked pages"""
+class PageType(Enum):
     PRODUCT = "product"
-    CATEGORY = "category"
-    BLOG = "blog"
+    ARTICLE = "article"
     LANDING = "landing"
-    OTHER = "other"
+    # Add other page types as needed
 
-
-class PageStatus(str, Enum):
-    """Status options for tracked pages"""
+class PageStatus(Enum):
     ACTIVE = "active"
     INACTIVE = "inactive"
-    DRAFT = "draft"
     ARCHIVED = "archived"
+    DRAFT = "draft"
+    # Add other status values as needed
 
-
-class LanguageEnum(str, Enum):
-    """ISO 639-1 language codes for commonly used languages"""
+class LanguageEnum(Enum):
     EN = "en"
-    DE = "de"
     FR = "fr"
-    IT = "it"
     ES = "es"
-    # Add more as needed
+    # Add other languages as needed
+
+__all__ = ["UserRole", "TenantRole", "PageType", "PageStatus", "LanguageEnum"]

@@ -1,6 +1,7 @@
 """TrackedPage schemas."""
 from typing import Optional, Dict
 from pydantic import BaseModel, Field
+from datetime import datetime
 
 from src.app.models.enums import PageType, PageStatus, LanguageEnum
 from src.app.schemas.base import BaseSchema
@@ -30,11 +31,30 @@ class TrackedPageUpdate(TrackedPageBase):
     brief_id: Optional[int] = None
 
 
-class TrackedPageRead(BaseSchema, TrackedPageBase):
+class TrackedPageOut(BaseSchema, TrackedPageBase):
     """Schema for reading a tracked page."""
     id: int
 
 
-class TrackedPageResponse(TrackedPageRead):
+class TrackedPageResponse(TrackedPageOut):
     """Schema for tracked page response."""
     pass
+
+
+class PageSnapshotBase(BaseModel):
+    """Base schema for page snapshot."""
+    scraped_at: datetime
+    raw_html: str
+    page_metadata: Optional[Dict] = None
+    content_hash: str
+
+
+class PageSnapshotCreate(PageSnapshotBase):
+    """Schema for creating a page snapshot."""
+    pass
+
+
+class PageSnapshotOut(BaseSchema, PageSnapshotBase):
+    """Schema for reading a page snapshot."""
+    id: int
+    tracked_page_id: int

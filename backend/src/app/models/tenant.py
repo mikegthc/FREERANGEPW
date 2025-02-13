@@ -1,19 +1,19 @@
-from sqlalchemy import String
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Column, Integer, String, Boolean
+from sqlalchemy.orm import relationship
+from ..core.db.base_model import Base
 
-from ..core.db.database import Base
-
+# Remove existing 'tenants' table if already registered to avoid redefinition errors
+if "tenants" in Base.metadata.tables:
+    del Base.metadata.tables["tenants"]
 
 class Tenant(Base):
-    """Tenant model."""
-
-    __tablename__ = "tenant"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(255), nullable=False)
-    domain: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    __tablename__ = "tenants"
+    __table_args__ = {"extend_existing": True}
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, nullable=False)
+    domain = Column(String, nullable=False)
+    is_deleted = Column(Boolean, default=False)
 
     # Relationships
-    users = relationship("User", secondary="tenant_user", back_populates="tenants")
-    projects = relationship("Project", back_populates="tenant")
-    tracked_pages = relationship("TrackedPage", back_populates="tenant")
+    users = relationship("TenantUser", back_populates="tenant", cascade="all, delete-orphan")
+    projects = relationship("Project", back_populates="tenant", cascade="all, delete-orphan")

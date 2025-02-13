@@ -1,36 +1,32 @@
-"""TrackedPage model."""
-from sqlalchemy import String, ForeignKey, Enum as SQLAlchemyEnum, JSON, Text
-from sqlalchemy.orm import Mapped, mapped_column, relationship
-from typing import Dict, List, Optional
-
-from ..core.db.database import Base
+from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, JSON, Enum, DateTime
+from sqlalchemy.orm import relationship
+from ..core.db.base_model import Base
 from .enums import PageType, PageStatus
 
-
 class TrackedPage(Base):
-    """TrackedPage model for monitoring URLs."""
-
-    __tablename__ = "tracked_page"
-    __table_args__ = {'extend_existing': True}
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    brief_id: Mapped[Optional[int]] = mapped_column(ForeignKey("brief.id"), index=True, nullable=True)
-    main_url: Mapped[str] = mapped_column(String(2048), index=True)
-    language: Mapped[str] = mapped_column(String(10))  # e.g., 'en', 'de'
-    page_type: Mapped[PageType] = mapped_column(SQLAlchemyEnum(PageType))
-    status: Mapped[PageStatus] = mapped_column(
-        SQLAlchemyEnum(PageStatus), default=PageStatus.DRAFT
-    )
-    kpi_data: Mapped[Dict | None] = mapped_column(JSON, nullable=True)
-    created_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("user.id"), nullable=True)
-    updated_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("user.id"), nullable=True)
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    description: Mapped[str] = mapped_column(Text, nullable=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenant.id"), nullable=False)
+    __tablename__ = "tracked_pages"
+    id = Column(Integer, primary_key=True, index=True)
+    brief_id = Column(Integer, ForeignKey("briefs.id"), nullable=False)
+    main_url = Column(String, nullable=False)
+    language = Column(String, nullable=False)
+    page_type = Column(Enum(PageType), nullable=False)
+    status = Column(Enum(PageStatus), nullable=False)
+    kpi_data = Column(JSON, nullable=True)
+    title = Column(String, nullable=False)
+    description = Column(String, nullable=True)
+    is_deleted = Column(Boolean, default=False)
 
     # Relationships
-    brief = relationship("Brief", back_populates="tracked_page")
-    snapshots: Mapped[List["PageSnapshot"]] = relationship(back_populates="tracked_page", cascade="all, delete-orphan")
-    performance_metrics: Mapped[List["PerformanceMetrics"]] = relationship(back_populates="tracked_page", cascade="all, delete-orphan")
-    tenant = relationship("Tenant", back_populates="tracked_pages")
-    placements = relationship("Placement", back_populates="tracked_page")
+    brief = relationship("Brief", back_populates="tracked_pages")
+    snapshots = relationship("PageSnapshot", back_populates="tracked_page", cascade="all, delete-orphan")
+
+class PageSnapshot(Base):
+    __tablename__ = "page_snapshots"
+    id = Column(Integer, primary_key=True, index=True)
+    tracked_page_id = Column(Integer, ForeignKey("tracked_pages.id"), nullable=False)
+    scraped_at = Column(DateTime, nullable=False)
+    raw_html = Column(String, nullable=False)
+    page_metadata = Column(JSON, nullable=True)
+    content_hash = Column(String, nullable=False)
+
+    tracked_page = relationship("TrackedPage", back_populates="snapshots")

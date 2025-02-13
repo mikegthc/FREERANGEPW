@@ -5,7 +5,7 @@ from sqlalchemy import DateTime, Enum as SQLEnum, String, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.db.base_model import Base
-from .tenant_user import tenant_user
+from .tenant_user import TenantUser
 from .enums import UserRole
 
 

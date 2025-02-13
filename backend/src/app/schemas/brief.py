@@ -57,7 +57,7 @@ class BriefSectionRead(BriefSectionBase, BaseSchema):
     brief_id: int
 
 
-class BriefRead(BriefBase, BaseSchema):
+class BriefOut(BriefBase, BaseSchema):
     """Schema for reading a brief."""
     id: int
     sections: List[BriefSectionRead]
@@ -78,7 +78,7 @@ class BriefSectionResponse(BriefSectionBase):
         from_attributes = True
 
 
-class BriefResponse(BriefRead):
+class BriefResponse(BriefOut):
     """Schema for brief response."""
     sections: List[BriefSectionResponse] = []
 

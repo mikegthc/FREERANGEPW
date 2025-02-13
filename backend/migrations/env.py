@@ -16,7 +16,7 @@ from app.core.db.base_model import Base
 from app.models.user import User  # noqa
 from app.models.tenant import Tenant  # noqa
 from app.models.project import Project  # noqa
-from app.models.tenant_user import tenant_user  # noqa
+from app.models.tenant_user import TenantUser  # noqa
 from app.models.tracked_page import TrackedPage  # noqa
 from app.models.seo import (  # noqa
     Brief,
