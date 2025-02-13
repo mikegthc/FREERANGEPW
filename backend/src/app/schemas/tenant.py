@@ -4,6 +4,7 @@ from typing import Optional
 class TenantBase(BaseModel):
     name: str
     domain: str
+    description: Optional[str] = None
 
 class TenantCreate(TenantBase):
     pass

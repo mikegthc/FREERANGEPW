@@ -17,7 +17,7 @@ class TrackedPage(Base):
     is_deleted = Column(Boolean, default=False)
 
     # Relationships
-    brief = relationship("Brief", back_populates="tracked_pages")
+    brief = relationship("app.models.seo.Brief", back_populates="tracked_pages")
     snapshots = relationship("PageSnapshot", back_populates="tracked_page", cascade="all, delete-orphan")
     performance_metrics = relationship("PerformanceMetrics", back_populates="tracked_page")
     placements = relationship("Placement", back_populates="tracked_page")

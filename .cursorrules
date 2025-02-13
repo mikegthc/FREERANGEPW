@@ -3,7 +3,7 @@
 /backend is the backend folder
 /docs is the documentation folder
 
-ask about database structures before writing code changing them!
+if there are issues with db, ask about database structures before writing code changing them! never change the db without asking!
 
 we're using fastapi, fastcrud, sqlalchemy, arq, redis, jwt, pytest, ruff, flake8, black, pre-commit for backend
 we're using nuxtjs, tailwindcss, shadcn/ui for frontend

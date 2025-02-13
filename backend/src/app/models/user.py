@@ -39,7 +39,7 @@ class User(Base):
     # Relationships
     tenant_users = relationship("TenantUser", back_populates="user")
     tenants = association_proxy("tenant_users", "tenant")
-    assigned_briefs = relationship("Brief", foreign_keys="Brief.assigned_to_id", back_populates="assigned_to")
+    assigned_briefs = relationship("app.models.seo.Brief", foreign_keys="app.models.seo.Brief.assigned_to_id", back_populates="assigned_to")
 
     def __repr__(self) -> str:
         """String representation."""

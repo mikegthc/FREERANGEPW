@@ -26,7 +26,7 @@ from src.app.models.enums import (
     LanguageEnum,
 )
 from src.app.models.tracked_page import TrackedPage
-from src.app.models.brief import Brief, BriefKeyword
+from src.app.models.seo import Brief, BriefKeyword
 from src.app.models.keyword import Keyword
 from src.app.schemas.user import UserCreate
 

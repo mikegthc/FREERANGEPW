@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Boolean
+from sqlalchemy import Column, Integer, String, Boolean, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy.ext.associationproxy import association_proxy
 from ..core.db.base_model import Base
@@ -13,6 +13,7 @@ class Tenant(Base):
     id = Column(Integer, primary_key=True, index=True)
     name = Column(String, nullable=False)
     domain = Column(String, nullable=False)
+    description = Column(Text, nullable=True)
     is_deleted = Column(Boolean, default=False)
 
     # Relationships

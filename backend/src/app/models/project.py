@@ -12,4 +12,4 @@ class Project(Base):
 
     # Relationships
     tenant = relationship("Tenant", back_populates="projects")
-    briefs = relationship("Brief", back_populates="project", cascade="all, delete-orphan")
+    briefs = relationship("app.models.seo.Brief", back_populates="project", cascade="all, delete-orphan")

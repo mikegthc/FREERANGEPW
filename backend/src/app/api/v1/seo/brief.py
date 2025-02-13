@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
 from sqlalchemy.orm import Session
 from app.core.db.database import get_db
-from app.models.brief import Brief
+from app.models.seo import Brief
 from app.schemas.brief import BriefCreate, BriefOut, BriefUpdate
 
 router = APIRouter(prefix="/seo/briefs", tags=["Briefs"])

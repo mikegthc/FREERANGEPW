@@ -16,4 +16,4 @@ class Keyword(Base):
     source = Column(String, nullable=False)
 
     # Relationship to Brief for which this keyword is the focus
-    briefs_as_focus = relationship("Brief", back_populates="focus_keyword")
+    briefs_as_focus = relationship("app.models.seo.Brief", back_populates="focus_keyword")
