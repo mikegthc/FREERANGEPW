@@ -1,5 +1,6 @@
 from sqlalchemy import Column, Integer, String, Boolean
 from sqlalchemy.orm import relationship
+from sqlalchemy.ext.associationproxy import association_proxy
 from ..core.db.base_model import Base
 
 # Remove existing 'tenants' table if already registered to avoid redefinition errors
@@ -15,5 +16,6 @@ class Tenant(Base):
     is_deleted = Column(Boolean, default=False)
 
     # Relationships
-    users = relationship("TenantUser", back_populates="tenant", cascade="all, delete-orphan")
+    tenant_users = relationship("TenantUser", back_populates="tenant", cascade="all, delete-orphan")
+    users = association_proxy("tenant_users", "user")
     projects = relationship("Project", back_populates="tenant", cascade="all, delete-orphan")

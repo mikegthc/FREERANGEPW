@@ -17,4 +17,5 @@ class TenantOut(TenantBase):
     is_deleted: bool
 
     class Config:
-        orm_mode = True
+        """Pydantic config."""
+        from_attributes = True

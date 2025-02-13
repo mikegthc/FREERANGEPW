@@ -3,6 +3,7 @@ from typing import List
 
 from sqlalchemy import DateTime, Enum as SQLEnum, String, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.ext.associationproxy import association_proxy
 
 from ..core.db.base_model import Base
 from typing import TYPE_CHECKING
@@ -36,7 +37,8 @@ class User(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     # Relationships
-    tenants = relationship("Tenant", secondary="tenant_user", back_populates="users")
+    tenant_users = relationship("TenantUser", back_populates="user")
+    tenants = association_proxy("tenant_users", "tenant")
     assigned_briefs = relationship("Brief", foreign_keys="Brief.assigned_to_id", back_populates="assigned_to")
 
     def __repr__(self) -> str:

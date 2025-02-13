@@ -18,4 +18,5 @@ class ProjectOut(ProjectBase):
     is_deleted: bool
 
     class Config:
-        orm_mode = True
+        """Pydantic config."""
+        from_attributes = True

@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
 from sqlalchemy.orm import Session
 from app.core.db.database import get_db
-from app.models.tracked_page import TrackedPage, PageSnapshot
+from app.models.tracked_page import TrackedPage
+from app.models.seo import PageSnapshot
 from app.schemas.tracked_page import TrackedPageCreate, TrackedPageOut, TrackedPageUpdate, PageSnapshotCreate, PageSnapshotOut
 
 router = APIRouter(prefix="/seo", tags=["Tracked Pages"])

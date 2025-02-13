@@ -13,5 +13,5 @@ class TenantUser(Base):
     role = Column(String, nullable=False)
 
     # Relationships
-    user = relationship("User", back_populates="tenants")
-    tenant = relationship("Tenant", back_populates="users")
+    user = relationship("User", back_populates="tenant_users")
+    tenant = relationship("Tenant", back_populates="tenant_users")
