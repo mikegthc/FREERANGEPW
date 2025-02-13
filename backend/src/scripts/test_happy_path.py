@@ -274,7 +274,11 @@ async def create_tracked_page(client: AsyncClient, token: dict, page_data: dict)
         },
         json=prepared_data,
     )
-    response.raise_for_status()
+    try:
+        response.raise_for_status()
+    except Exception as e:
+        logger.error(f"Error creating tracked page, response: {response.text}")
+        raise e
     page = response.json()
     
     # Verify page was created
