@@ -31,11 +31,11 @@ class Brief(Base):
     brief_metadata: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)  # For flexible extension
     
     # User references
-    assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("user.id"), nullable=True, index=True)
+    assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
 
     # Relationships
     project = relationship("Project", back_populates="briefs")
-    tracked_page = relationship("TrackedPage", back_populates="brief")
+    tracked_pages = relationship("TrackedPage", back_populates="brief")
     sections = relationship("BriefSection", back_populates="brief")
     keywords = relationship("BriefKeyword", back_populates="brief")
     assigned_to = relationship("User", foreign_keys=[assigned_to_id])
@@ -96,7 +96,7 @@ class PageSnapshot(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     tracked_page_id: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("tracked_page.id"), nullable=True, index=True
+        ForeignKey("tracked_pages.id"), nullable=True, index=True
     )
     url: Mapped[str] = mapped_column(String(2048), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -182,7 +182,7 @@ class Placement(Base):
         ForeignKey("snapshot_heading.id"), index=True
     )
     manual: Mapped[bool] = mapped_column(default=False)
-    tracked_page_id: Mapped[int] = mapped_column(ForeignKey("tracked_page.id"), nullable=False)
+    tracked_page_id: Mapped[int] = mapped_column(ForeignKey("tracked_pages.id"), nullable=False)
     keyword_id: Mapped[int] = mapped_column(ForeignKey("keyword.id"), nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
@@ -200,7 +200,7 @@ class PerformanceMetrics(Base):
     __tablename__ = "performance_metrics"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tracked_page_id: Mapped[int] = mapped_column(ForeignKey("tracked_page.id"), nullable=False)
+    tracked_page_id: Mapped[int] = mapped_column(ForeignKey("tracked_pages.id"), nullable=False)
     date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     impressions: Mapped[int] = mapped_column(Integer, nullable=False)
     clicks: Mapped[int] = mapped_column(Integer, nullable=False)

@@ -6,7 +6,7 @@ from .enums import PageType, PageStatus
 class TrackedPage(Base):
     __tablename__ = "tracked_pages"
     id = Column(Integer, primary_key=True, index=True)
-    brief_id = Column(Integer, ForeignKey("briefs.id"), nullable=False)
+    brief_id = Column(Integer, ForeignKey("brief.id"), nullable=False)
     main_url = Column(String, nullable=False)
     language = Column(String, nullable=False)
     page_type = Column(Enum(PageType), nullable=False)
@@ -19,14 +19,5 @@ class TrackedPage(Base):
     # Relationships
     brief = relationship("Brief", back_populates="tracked_pages")
     snapshots = relationship("PageSnapshot", back_populates="tracked_page", cascade="all, delete-orphan")
-
-class PageSnapshot(Base):
-    __tablename__ = "page_snapshots"
-    id = Column(Integer, primary_key=True, index=True)
-    tracked_page_id = Column(Integer, ForeignKey("tracked_pages.id"), nullable=False)
-    scraped_at = Column(DateTime, nullable=False)
-    raw_html = Column(String, nullable=False)
-    page_metadata = Column(JSON, nullable=True)
-    content_hash = Column(String, nullable=False)
-
-    tracked_page = relationship("TrackedPage", back_populates="snapshots")
+    performance_metrics = relationship("PerformanceMetrics", back_populates="tracked_page")
+    placements = relationship("Placement", back_populates="tracked_page")

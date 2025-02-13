@@ -5,14 +5,16 @@ from sqlalchemy import DateTime, Enum as SQLEnum, String, Boolean
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.db.base_model import Base
-from .tenant_user import TenantUser
+from typing import TYPE_CHECKING
+if TYPE_CHECKING:
+    from .tenant_user import TenantUser
 from .enums import UserRole
 
 
 class User(Base):
     """User model."""
 
-    __tablename__ = "user"
+    __tablename__ = "users"
 
     id: Mapped[int] = mapped_column("id", autoincrement=True, nullable=False, unique=True, primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)

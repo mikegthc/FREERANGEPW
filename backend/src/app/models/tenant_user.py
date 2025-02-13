@@ -1,6 +1,10 @@
 from sqlalchemy import Column, Integer, String, ForeignKey
 from sqlalchemy.orm import relationship
 from ..core.db.base_model import Base
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .user import User
 
 class TenantUser(Base):
     __tablename__ = "tenant_users"
