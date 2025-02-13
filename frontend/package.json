@@ -1,0 +1,51 @@
+{
+  "name": "nuxt-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "nuxt build",
+    "dev": "nuxt dev",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "@nuxtjs/color-mode": "^3.5.2",
+    "@pinia/nuxt": "^0.9.0",
+    "@radix-icons/vue": "^1.0.0",
+    "@tanstack/vue-table": "^8.20.5",
+    "@types/quill": "^2.0.14",
+    "@vee-validate/zod": "^4.14.4",
+    "@vueuse/core": "^12.3.0",
+    "chart.js": "^4.4.6",
+    "lucide-vue-next": "^0.469.0",
+    "marked": "^15.0.6",
+    "nuxt": "^3.13.2",
+    "pinia": "^2.2.6",
+    "quill": "^2.0.3",
+    "shadcn-nuxt": "^0.11.3",
+    "turndown": "^7.2.0",
+    "vee-validate": "^4.14.4",
+    "vue": "latest",
+    "vue-chartjs": "^5.3.2",
+    "vue-router": "latest",
+    "vue-showdown": "^4.2.0",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@nuxtjs/tailwindcss": "^6.12.2",
+    "@tailwindcss/typography": "^0.5.15",
+    "@types/turndown": "^5.0.5",
+    "class-variance-authority": "^0.7.0",
+    "clsx": "^2.1.1",
+    "nuxt-anchorscroll": "^1.0.3",
+    "radix-vue": "^1.9.7",
+    "sass-embedded": "^1.80.4",
+    "tailwind-merge": "^2.5.4",
+    "tailwindcss-animate": "^1.0.7",
+    "typescript": "^5.6.3"
+  },
+  "overrides": {
+    "vue": "latest"
+  }
+}

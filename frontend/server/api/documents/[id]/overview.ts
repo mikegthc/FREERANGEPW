@@ -1,0 +1,34 @@
+export default defineEventHandler(async (event) => {
+  const runtimeConfig = useRuntimeConfig()
+
+  const id = event.context.params?.id
+  // let token = getCookie(event, 'token') || 0
+
+  const apiUrl = runtimeConfig.API_URL + `/documents/${id}/overview`
+
+  try {
+    const response = await fetch(apiUrl, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json'
+        // Authorization: `Bearer ${token}`
+      }
+    })
+    if (response.ok) {
+      return response
+    } else {
+      return new Response(
+        JSON.stringify({
+          detail:
+            'We’re having trouble retrieving overview data right now. Please try again later.'
+        }),
+        {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' }
+        }
+      )
+    }
+  } catch (error) {
+    console.error('Error:', error)
+  }
+})
