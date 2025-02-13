@@ -1,24 +1,18 @@
+"""Main application module."""
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import router
-from src.app.core.config import settings
-from src.app.core.admin import setup_admin
+from app.core.config import settings
+from app.core.setup import setup_app
 
 app = FastAPI(
     title=settings.APP_NAME,
     description=settings.APP_DESCRIPTION,
     version=settings.APP_VERSION,
-    license_info={
-        "name": settings.LICENSE_NAME,
-    },
-    contact={
-        "name": settings.CONTACT_NAME,
-        "email": settings.CONTACT_EMAIL,
-    },
 )
 
-# Set all CORS enabled origins
+# Set up CORS
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.BACKEND_CORS_ORIGINS,
@@ -27,7 +21,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Set up admin interface
-admin = setup_admin(app)
+# Set up application
+setup_app(app)
 
-app.include_router(router)
+# Include API router with version prefix
+app.include_router(router, prefix="/api/v1")

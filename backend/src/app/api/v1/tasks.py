@@ -4,7 +4,7 @@ from arq.jobs import Job as ArqJob
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.app.core.dependencies import get_db
+from src.app.core.db.database import get_db
 from src.app.core.utils import queue
 from src.app.schemas.job import Job
 

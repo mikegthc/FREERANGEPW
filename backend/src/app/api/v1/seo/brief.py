@@ -5,7 +5,7 @@ from sqlalchemy import select
 from src.app.core.db.database import get_db
 from src.app.models.seo import Brief
 from src.app.schemas.brief import BriefCreate, BriefResponse, BriefUpdate
-from src.app.core.dependencies import get_current_user
+from src.app.api.dependencies import get_current_user
 from src.app.models.user import User
 from src.app.crud.brief import BriefCRUD
 
