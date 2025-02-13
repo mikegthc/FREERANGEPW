@@ -1,11 +1,11 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, Boolean, DateTime, Text, JSON, Float
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, Mapped, mapped_column
 from app.core.db.base_model import Base
 
 class SerpQuery(Base):
     __tablename__ = "serp_queries"
-    id = Column(Integer, primary_key=True, index=True)
-    brief_id = Column(Integer, ForeignKey("briefs.id"), nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    brief_id: Mapped[int] = mapped_column(Integer, ForeignKey("briefs.id"), nullable=False)
     query = Column(String, nullable=False)
     location = Column(String, nullable=False)
     language = Column(String, nullable=False)

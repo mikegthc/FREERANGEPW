@@ -6,7 +6,7 @@ from sqlalchemy import DateTime, ForeignKey, String, Text, JSON, Integer, Float,
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..core.db.database import Base
+from ..core.db.base_model import Base
 from .enums import TenantRole, PageType, PageStatus, LanguageEnum
 from .tenant_user import TenantUser
 from .tenant import Tenant  # Import the Tenant model
@@ -19,13 +19,13 @@ class Brief(Base):
 
     __tablename__ = "brief"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, in_progress, completed, archived
     priority: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # 1 (highest) to 5 (lowest)
     due_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    focus_keyword: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     
     # Metadata
     brief_metadata: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)  # For flexible extension
@@ -47,7 +47,6 @@ class BriefSection(Base):
 
     __tablename__ = "brief_section"
 
-    id: Mapped[int] = mapped_column(primary_key=True)
     brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
     name: Mapped[str] = mapped_column(String(100))
     content: Mapped[str] = mapped_column(Text)

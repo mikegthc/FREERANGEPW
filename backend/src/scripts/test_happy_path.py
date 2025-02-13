@@ -99,7 +99,7 @@ TEST_BRIEFS = [
         "status": "draft",
         "priority": 1,
         "project_id": None,  # Will be set during test
-        "focus_keyword_id": None  # Will be set after keyword creation
+        "focus_keyword": "car insurance quotes online"  # Using the first keyword text
     }
 ]
 
@@ -290,7 +290,7 @@ async def create_tracked_page(client: AsyncClient, token: dict, page_data: dict)
 async def create_brief(client: AsyncClient, token: dict, brief_data: dict) -> dict:
     """Create a new SEO brief."""
     response = await client.post(
-        f"{BASE_URL}/seo/briefs/",
+        f"{BASE_URL}/seo/briefs",
         headers={
             "Authorization": f"Bearer {token['access_token']}",
             "Content-Type": "application/json"
@@ -415,10 +415,9 @@ async def main():
                 keywords.append(keyword)
                 logger.info(f"✅ Keyword created with ID: {keyword['id']}")
 
-            # Update brief test data with focus_keyword_id from first created keyword and project_id
+            # Update brief test data with project_id
             brief_data = TEST_BRIEFS[0]
             brief_data["project_id"] = projects[0]["id"]
-            brief_data["focus_keyword_id"] = keywords[0]["id"]
 
             # Create brief
             logger.info("Creating brief...")

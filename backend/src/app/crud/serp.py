@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from fastcrud import FastCRUD
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, Session
 
 from app.models.project import Project
 from app.models.serp import SerpQuery, SerpEntry
@@ -100,6 +100,9 @@ class SerpQueryCRUD(FastCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
             "trends": trends,
             "competitor_analysis": competitor_analysis,
         }
+
+    def get_by_brief(self, db: Session, brief_id: int) -> List[SerpQuery]:
+        return db.query(self.model).filter(self.model.brief_id == brief_id).all()
 
 
 class SerpEntryCRUD(FastCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 
 from pydantic import BaseModel, Field
 
@@ -22,7 +22,10 @@ class BriefBase(BaseModel):
     status: str = "draft"
     priority: int | None = None
     assigned_to_id: int | None = None
-    tenant_id: int
+    focus_keyword: str | None = None
+    brief_metadata: Dict[str, Any] | None = None
+    due_date: datetime | None = None
+    is_deleted: bool = False
 
 
 # Create Schemas

@@ -21,3 +21,4 @@ class Tenant(Base):
     users = association_proxy("tenant_users", "user")
     projects = relationship("Project", back_populates="tenant", cascade="all, delete-orphan")
     tracked_pages = relationship("TrackedPage", back_populates="tenant", cascade="all, delete-orphan")
+    # briefs relationship removed as it's now accessed through projects

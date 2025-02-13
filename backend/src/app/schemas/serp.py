@@ -126,3 +126,10 @@ class SerpCompetitorAnalysisResponse(BaseModel):
     class Config:
         """Pydantic config."""
         from_attributes = True
+
+
+class SerpQueryInDB(SerpQueryBase):
+    id: int
+
+    class Config:
+        orm_mode = True

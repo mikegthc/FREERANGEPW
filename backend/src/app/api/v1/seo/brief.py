@@ -1,35 +1,37 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
 from sqlalchemy.orm import Session
-from app.core.db.database import get_db
-from app.models.seo import Brief
-from app.schemas.brief import BriefCreate, BriefOut, BriefUpdate
+from src.app.core.db.database import get_db
+from src.app.models.seo import Brief
+from src.app.schemas.brief import BriefCreate, BriefResponse, BriefUpdate
 
-router = APIRouter(prefix="/seo/briefs", tags=["Briefs"])
+router = APIRouter(tags=["Briefs"])
 
-@router.get("", response_model=List[BriefOut])
+@router.get("", response_model=List[BriefResponse])
 def get_briefs(db: Session = Depends(get_db)):
     briefs = db.query(Brief).filter(Brief.is_deleted == False).all()
     return briefs
 
-@router.post("", response_model=BriefOut, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=BriefResponse, status_code=status.HTTP_201_CREATED)
 def create_brief(brief: BriefCreate, db: Session = Depends(get_db)):
     new_brief = Brief(
         project_id=brief.project_id,
-        focus_keyword_id=brief.focus_keyword_id,
         title=brief.title,
+        description=brief.description,
         status=brief.status,
         priority=brief.priority,
         due_date=brief.due_date,
+        focus_keyword=brief.focus_keyword,
         brief_metadata=brief.brief_metadata,
-        is_deleted=False
+        is_deleted=brief.is_deleted,
+        sections=[]
     )
     db.add(new_brief)
     db.commit()
     db.refresh(new_brief)
     return new_brief
 
-@router.put("/{brief_id}", response_model=BriefOut)
+@router.put("/{brief_id}", response_model=BriefResponse)
 def update_brief(brief_id: int, brief: BriefUpdate, db: Session = Depends(get_db)):
     db_brief = db.query(Brief).filter(Brief.id == brief_id, Brief.is_deleted == False).first()
     if not db_brief:
@@ -44,8 +46,8 @@ def update_brief(brief_id: int, brief: BriefUpdate, db: Session = Depends(get_db
         db_brief.due_date = brief.due_date
     if brief.brief_metadata is not None:
         db_brief.brief_metadata = brief.brief_metadata
-    if brief.focus_keyword_id is not None:
-        db_brief.focus_keyword_id = brief.focus_keyword_id
+    if brief.focus_keyword is not None:
+        db_brief.focus_keyword = brief.focus_keyword
     db.commit()
     db.refresh(db_brief)
     return db_brief
