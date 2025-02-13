@@ -11,22 +11,26 @@ class TenantRole(Enum):
     VIEWER = "viewer"
 
 class PageType(Enum):
-    PRODUCT = "product"
-    ARTICLE = "article"
-    LANDING = "landing"
+    PRODUCT = "PRODUCT"
+    ARTICLE = "ARTICLE"
+    LANDING = "LANDING"
+    CATEGORY = "CATEGORY"
+    BLOG = "BLOG"
     # Add other page types as needed
 
 class PageStatus(Enum):
-    ACTIVE = "active"
-    INACTIVE = "inactive"
-    ARCHIVED = "archived"
-    DRAFT = "draft"
+    ACTIVE = "ACTIVE"
+    INACTIVE = "INACTIVE"
+    ARCHIVED = "ARCHIVED"
+    DRAFT = "DRAFT"
     # Add other status values as needed
 
 class LanguageEnum(Enum):
-    EN = "en"
-    FR = "fr"
-    ES = "es"
+    EN = "EN"
+    FR = "FR"
+    ES = "ES"
+    DE = "DE"
+    IT = "IT"
     # Add other languages as needed
 
 __all__ = ["UserRole", "TenantRole", "PageType", "PageStatus", "LanguageEnum"]

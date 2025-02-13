@@ -13,7 +13,7 @@ class Keyword(Base):
     suggested = Column(Boolean, default=False)
     ai_suggested = Column(Boolean, default=False)
     competitor_usage = Column(JSON, nullable=True)
-    source = Column(String, nullable=False)
+    source = Column(String, nullable=False, default="internal")
 
     # Relationship to Brief for which this keyword is the focus
     briefs_as_focus = relationship("app.models.seo.Brief", back_populates="focus_keyword")

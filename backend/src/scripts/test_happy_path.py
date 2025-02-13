@@ -68,9 +68,9 @@ TEST_PROJECTS = [
 TEST_PAGES = [
     {
         "main_url": "https://example.com/product1",
-        "language": LanguageEnum.EN,
-        "page_type": PageType.PRODUCT,
-        "status": PageStatus.ACTIVE,
+        "language": "EN",
+        "page_type": "PRODUCT",
+        "status": "ACTIVE",
         "title": "Product 1",
         "description": "This is product 1",
         "kpi_data": {
@@ -80,9 +80,9 @@ TEST_PAGES = [
     },
     {
         "main_url": "https://example.com/product2",
-        "language": LanguageEnum.FR,
-        "page_type": PageType.PRODUCT,
-        "status": PageStatus.ACTIVE,
+        "language": "FR",
+        "page_type": "PRODUCT",
+        "status": "ACTIVE",
         "title": "Product 2",
         "description": "This is product 2",
         "kpi_data": {
@@ -106,7 +106,7 @@ TEST_BRIEFS = [
 TEST_KEYWORDS = [
     {
         "keyword_text": "car insurance quotes online",
-        "language": "en",
+        "language": "EN",
         "volume": 110000,
         "kd": 67,
         "competitor_usage": {
@@ -116,7 +116,7 @@ TEST_KEYWORDS = [
     },
     {
         "keyword_text": "cheap car insurance",
-        "language": "en",
+        "language": "EN",
         "volume": 90000,
         "kd": 72,
         "competitor_usage": {

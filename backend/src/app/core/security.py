@@ -1,5 +1,5 @@
 from enum import Enum
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 import logging
 
@@ -26,7 +26,7 @@ class TokenType(str, Enum):
 
 def create_token(subject: Any, expires_delta: timedelta, token_type: TokenType) -> str:
     """Create a JWT token."""
-    expire = datetime.now(UTC) + expires_delta
+    expire = datetime.now(timezone.utc) + expires_delta
     to_encode = {
         "exp": expire,
         "sub": str(subject),

@@ -55,7 +55,6 @@ class UserCRUD(BaseCRUD[User, UserCreateInternal, UserUpdate]):
         obj_in_data["created_at"] = now
         obj_in_data["updated_at"] = now
         obj_in_data["is_deleted"] = False
-        obj_in_data["deleted_at"] = None
         
         # Create a temporary user object to get its ID
         db_obj = self.model(**obj_in_data)

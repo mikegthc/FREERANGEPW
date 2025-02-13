@@ -1,5 +1,6 @@
 """TrackedPage schemas."""
 from typing import Optional, Dict
+from enum import Enum
 from pydantic import BaseModel, Field
 from datetime import datetime
 
@@ -11,13 +12,31 @@ class TrackedPageBase(BaseModel):
     """Base schema for tracked page."""
     tenant_id: int
     main_url: str = Field(..., min_length=1, max_length=255)
-    language: LanguageEnum
-    page_type: PageType
-    status: PageStatus = PageStatus.ACTIVE
+    language: str | LanguageEnum
+    page_type: str | PageType
+    status: str | PageStatus = PageStatus.ACTIVE
     kpi_data: Optional[Dict] = None
     brief_id: Optional[int] = None
     title: Optional[str] = None
     description: Optional[str] = None
+
+    @property
+    def language_value(self) -> str:
+        if isinstance(self.language, str):
+            return self.language
+        return self.language.value
+
+    @property
+    def page_type_value(self) -> str:
+        if isinstance(self.page_type, str):
+            return self.page_type
+        return self.page_type.value
+
+    @property
+    def status_value(self) -> str:
+        if isinstance(self.status, str):
+            return self.status
+        return self.status.value
 
 
 class TrackedPageCreate(TrackedPageBase):

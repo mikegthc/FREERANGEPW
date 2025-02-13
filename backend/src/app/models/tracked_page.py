@@ -3,19 +3,20 @@ from sqlalchemy.orm import relationship
 from ..core.db.base_model import Base
 from .enums import PageType, PageStatus, LanguageEnum
 
+
 class TrackedPage(Base):
     __tablename__ = "tracked_pages"
     id = Column(Integer, primary_key=True, index=True)
-    tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False)
-    brief_id = Column(Integer, ForeignKey("brief.id"), nullable=True)
-    main_url = Column(String, nullable=False)
-    language = Column(SQLAlchemyEnum(LanguageEnum), nullable=False)
-    page_type = Column(SQLAlchemyEnum(PageType), nullable=False)
-    status = Column(SQLAlchemyEnum(PageStatus), nullable=False)
+    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    brief_id = Column(Integer, ForeignKey("brief.id", ondelete="SET NULL"), nullable=True)
+    main_url = Column(String(255), nullable=False)
+    language = Column(String(2), nullable=False)  # Store as string value
+    page_type = Column(String(10), nullable=False)  # Store as string value
+    status = Column(String(10), nullable=False)  # Store as string value
     kpi_data = Column(JSON, nullable=True)
-    title = Column(String, nullable=True)
-    description = Column(String, nullable=True)
-    is_deleted = Column(Boolean, default=False)
+    title = Column(String(255), nullable=True)
+    description = Column(String(1000), nullable=True)
+    is_deleted = Column(Boolean, default=False, nullable=False)
 
     # Relationships
     tenant = relationship("app.models.tenant.Tenant", back_populates="tracked_pages")

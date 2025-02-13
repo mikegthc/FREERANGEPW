@@ -22,7 +22,7 @@ sync_engine = create_engine(
 
 # Create session factories
 async_session = sessionmaker(
-    engine, class_=AsyncSession, expire_on_commit=False
+    engine, class_=AsyncSession, expire_on_commit=False, autoflush=False, future=True
 )
 
 local_session = sessionmaker(
@@ -33,7 +33,4 @@ local_session = sessionmaker(
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """Get database session."""
     async with async_session() as session:
-        try:
-            yield session
-        finally:
-            await session.close()
+        yield session

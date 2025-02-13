@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     # Contact Info
     CONTACT_NAME: str = "Digital Loop"
     CONTACT_EMAIL: str = "info@digitalloop.ai"
+    ADMIN_EMAIL: str = "admin@example.com"
+    ADMIN_PASSWORD: str = "admin"
 
     # BACKEND_CORS_ORIGINS is a comma-separated list of origins
     # e.g: "http://localhost,http://localhost:4200,http://localhost:3000"
