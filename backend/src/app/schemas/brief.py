@@ -81,9 +81,23 @@ class BriefSectionResponse(BriefSectionBase):
         from_attributes = True
 
 
-class BriefResponse(BriefOut):
+class BriefResponse(BaseModel):
     """Schema for brief response."""
-    sections: List[BriefSectionResponse] = []
+    id: int
+    project_id: int
+    title: str
+    description: str | None = None
+    status: str = "draft"
+    priority: int | None = None
+    assigned_to_id: int | None = None
+    focus_keyword: str | None = None
+    brief_metadata: Dict[str, Any] | None = None
+    due_date: datetime | None = None
+    is_deleted: bool = False
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: int
+    updated_by_id: int | None = None
 
     class Config:
         """Pydantic config."""

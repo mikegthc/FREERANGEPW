@@ -129,18 +129,67 @@ TEST_KEYWORDS = [
 T = TypeVar('T')
 
 async def reset_database():
-    """Reset the database and recreate tables."""
-    logger.info("Resetting database...")
+    """Clean all tables in the database."""
+    logger.info("Cleaning database tables...")
     
     try:
-        # Reset database using the improved reset script
-        subprocess.run(["poetry", "run", "python", "src/scripts/reset_db.py"], check=True)
+        # Import models to ensure they are registered with SQLAlchemy
+        from src.app.models import (
+            User,
+            Tenant,
+            Project,
+            TrackedPage,
+            Brief,
+            BriefSection,
+            Keyword,
+            BriefKeyword,
+            PageSnapshot,
+            PerformanceMetrics,
+            SerpQuery,
+            SerpEntry,
+            SnapshotHeading,
+            Placement,
+        )
+        from src.app.models.tenant_user import TenantUser
         
+        session = local_session()
+        try:
+            # Delete data from tables in reverse order of dependencies
+            tables_to_clean = [
+                "serp_entry",
+                "serp_query",
+                "performance_metrics",
+                "placement",
+                "snapshot_heading",
+                "page_snapshot",
+                "brief_keyword",
+                "keyword",
+                "brief_section",
+                "tracked_pages",
+                "brief",
+                "projects",
+                "tenant_users",
+                "tenants",
+                "users"
+            ]
+            
+            for table in tables_to_clean:
+                try:
+                    session.execute(text(f"TRUNCATE TABLE {table} CASCADE"))
+                    logger.info(f"✅ Cleaned table: {table}")
+                except Exception as e:
+                    logger.warning(f"⚠️ Could not clean table {table}: {str(e)}")
+                    continue
+            
+            session.commit()
+        finally:
+            session.close()
+            
         # Create superuser using async script
         subprocess.run(["poetry", "run", "python", "src/scripts/create_first_superuser.py"], check=True)
-        logger.info("✅ Database reset complete")
-    except subprocess.CalledProcessError as e:
-        logger.error(f"Error during database reset: {e}")
+        logger.info("✅ Database cleaned successfully")
+    except Exception as e:
+        logger.error(f"Error cleaning database: {e}")
         raise
 
 async def wait_for_api_server(max_retries: int = 5, delay: float = 1.0) -> None:
@@ -335,7 +384,7 @@ async def create_brief_keyword(
 ) -> dict:
     """Associate a keyword with a brief."""
     response = await client.post(
-        f"{BASE_URL}/seo/brief-keywords/",
+        f"{BASE_URL}/seo/brief-keywords",
         headers={
             "Authorization": f"Bearer {token['access_token']}",
             "Content-Type": "application/json"

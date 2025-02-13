@@ -6,7 +6,7 @@ from sqlalchemy import DateTime, ForeignKey, String, Text, JSON, Integer, Float,
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from ..core.db.base_model import Base
+from ..core.db.base_model import UserTrackedBase, Base
 from .enums import TenantRole, PageType, PageStatus, LanguageEnum
 from .tenant_user import TenantUser
 from .tenant import Tenant  # Import the Tenant model
@@ -14,7 +14,7 @@ from .project import Project  # Import the Project model
 from .tracked_page import TrackedPage  # Import the TrackedPage model
 
 
-class Brief(Base):
+class Brief(UserTrackedBase):
     """SEO Brief model."""
 
     __tablename__ = "brief"

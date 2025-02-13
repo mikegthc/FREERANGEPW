@@ -35,7 +35,7 @@ class CompetitorPage(Base):
     url = Column(String, nullable=False)
     domain = Column(String, nullable=False)
     is_active = Column(Boolean, default=True)
-    metadata = Column(JSON, nullable=True)
+    page_metadata = Column(JSON, nullable=True)
     
     # Relationships
     serp_entries = relationship("SerpEntry", back_populates="competitor_page")
