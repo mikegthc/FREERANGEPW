@@ -148,7 +148,7 @@ class UserAdmin(ModelView, model=User):
         User.is_active,
         User.is_superuser,
         User.role,
-        'tenant_users',  # Changed from 'tenants' to 'tenant_users'
+        'tenant_users',
         'assigned_briefs_count',
     ]
     column_searchable_list = [User.email, User.username, User.name]
@@ -163,17 +163,60 @@ class UserAdmin(ModelView, model=User):
     ]
     column_default_sort = ("id", True)
     column_formatters = {
-        'tenant_users': lambda m, a: ", ".join([f"{tu.tenant.name} ({tu.tenant.domain})" for tu in (m.tenant_users or [])]) or "-",
+        'tenant_users': lambda m, a: "\n".join([
+            f"• {tu.tenant.name} ({tu.tenant.domain}) - {tu.user.role.value}"
+            for tu in (m.tenant_users or [])
+        ]) or "-",
         'assigned_briefs_count': lambda m, a: str(len(m.assigned_briefs)) if hasattr(m, 'assigned_briefs') and m.assigned_briefs else "0",
+        'assigned_briefs': lambda m, a: "\n".join([
+            f"• {brief.title} ({brief.status})"
+            for brief in (m.assigned_briefs or [])
+        ]) or "-",
         User.role: lambda m, a: m.role.value if m.role else "-",
-        User.is_active: lambda m, a: "✅" if m.is_active else "❌",
-        User.is_superuser: lambda m, a: "✅" if m.is_superuser else "❌",
+        User.is_active: lambda m, a: "✅ Active" if m.is_active else "❌ Inactive",
+        User.is_superuser: lambda m, a: "✅ Admin" if m.is_superuser else "❌ Regular User",
+        User.is_deleted: lambda m, a: "Yes" if m.is_deleted else "No",
+        User.deleted_at: lambda m, a: m.deleted_at.strftime("%Y-%m-%d %H:%M:%S") if m.deleted_at else "-",
+        User.created_at: lambda m, a: m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-",
+        User.updated_at: lambda m, a: m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-",
     }
     column_labels = {
+        User.email: "Email",
+        User.username: "Username",
+        User.name: "Full Name",
+        User.first_name: "First Name",
+        User.last_name: "Last Name",
         User.is_active: "Active",
         User.is_superuser: "Admin",
+        User.role: "Role",
         'tenant_users': "Tenants",
         'assigned_briefs_count': "Briefs",
+    }
+    form_excluded_columns = [
+        'hashed_password',
+        'is_deleted',
+        'deleted_at',
+        'created_at',
+        'updated_at',
+        'tenant_users',
+        'assigned_briefs',
+    ]
+    form_widget_args = {
+        'email': {
+            'placeholder': 'user@example.com'
+        },
+        'username': {
+            'placeholder': 'username'
+        },
+        'name': {
+            'placeholder': 'Full Name'
+        },
+        'first_name': {
+            'placeholder': 'First Name'
+        },
+        'last_name': {
+            'placeholder': 'Last Name'
+        }
     }
     can_create = True
     can_edit = True
@@ -202,7 +245,7 @@ class TenantAdmin(ModelView, model=Tenant):
         Tenant.name,
         Tenant.domain,
         Tenant.description,
-        'tenant_users',  # Changed from 'users' to 'tenant_users'
+        'tenant_users',
         'projects_count',
         'tracked_pages_count'
     ]
@@ -212,16 +255,53 @@ class TenantAdmin(ModelView, model=Tenant):
         Tenant.name,
         Tenant.domain,
     ]
+    
+    form_excluded_columns = [
+        'is_deleted',
+        'tenant_users',
+        'projects',
+        'tracked_pages',
+    ]
+    
+    form_widget_args = {
+        'name': {
+            'placeholder': 'Tenant Name'
+        },
+        'domain': {
+            'placeholder': 'example.com'
+        },
+        'description': {
+            'placeholder': 'Brief description of the tenant'
+        }
+    }
+    
     column_formatters = {
-        'tenant_users': lambda m, a: ", ".join([f"{tu.user.email} ({tu.user.role.value})" for tu in (m.tenant_users or [])]) or "-",
+        'tenant_users': lambda m, a: "\n".join([
+            f"• {tu.user.email} ({tu.user.role.value})"
+            for tu in (m.tenant_users or [])
+        ]) or "-",
+        'projects': lambda m, a: "\n".join([
+            f"• {project.name}"
+            for project in (m.projects or [])
+        ]) or "-",
+        'tracked_pages': lambda m, a: "\n".join([
+            f"• {page.main_url} ({page.status})"
+            for page in (m.tracked_pages or [])
+        ]) or "-",
         'projects_count': lambda m, a: str(len(m.projects)) if hasattr(m, 'projects') and m.projects else "0",
         'tracked_pages_count': lambda m, a: str(len(m.tracked_pages)) if hasattr(m, 'tracked_pages') and m.tracked_pages else "0",
+        Tenant.is_deleted: lambda m, a: "Yes" if m.is_deleted else "No",
     }
+    
     column_labels = {
+        Tenant.name: "Name",
+        Tenant.domain: "Domain",
+        Tenant.description: "Description",
         'tenant_users': "Users",
         'projects_count': "Projects",
         'tracked_pages_count': "Pages",
     }
+    
     can_create = True
     can_edit = True
     can_delete = True
@@ -243,37 +323,56 @@ class ProjectAdmin(ModelView, model=Project):
     Displays project information including:
     - Basic project details (name, description)
     - Associated tenant
-    - Count of tracked pages
+    - Count of briefs
     """
     column_list = [
         Project.id,
         Project.name,
         Project.description,
-        'tenant',  # Show tenant name
-        'tracked_pages',  # Show tracked pages count
-        'briefs',  # Show briefs count
+        'tenant',
+        'briefs',
     ]
     column_searchable_list = [Project.name, Project.description]
     column_sortable_list = [
         Project.id,
         Project.name,
-        Project.description,
     ]
-    column_formatters = {
-        'tenant': lambda m, a: m.tenant.name if m.tenant else "-",
-        'tracked_pages': lambda m, a: str(len(m.tracked_pages)) if hasattr(m, 'tracked_pages') else "0",
-        'briefs': lambda m, a: str(len(m.briefs)) if m.briefs else "0",
+    
+    form_excluded_columns = [
+        'briefs',
+    ]
+    
+    form_widget_args = {
+        'name': {
+            'placeholder': 'Project Name'
+        },
+        'description': {
+            'placeholder': 'Project description'
+        }
     }
+    
+    column_formatters = {
+        'tenant': lambda m, a: f"{m.tenant.name} ({m.tenant.domain})" if m.tenant else "-",
+        'briefs': lambda m, a: "\n".join([
+            f"• {brief.title} ({brief.status})"
+            for brief in (m.briefs or [])
+        ]) if hasattr(m, 'briefs') and m.briefs else "-",
+    }
+    
+    column_labels = {
+        Project.name: "Name",
+        Project.description: "Description",
+        'tenant': "Tenant",
+        'briefs': "Briefs",
+    }
+    
     can_create = True
     can_edit = True
     can_delete = True
     can_view_details = True
 
     def list_query(self, request: Request):
-        """Override list_query to eagerly load relationships.
-        
-        This prevents N+1 query issues when displaying tenant names and page counts.
-        """
+        """Override list_query to eagerly load relationships."""
         query = super().list_query(request)
         return query.options(
             selectinload(Project.tenant),
@@ -297,10 +396,10 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
         TrackedPage.language,
         TrackedPage.page_type,
         TrackedPage.status,
-        'tenant',  # Show tenant name
-        'brief',  # Show brief title
-        'snapshots',  # Show snapshots count
-        'performance_metrics',  # Show metrics count
+        'tenant',
+        'brief',
+        'snapshots',
+        'performance_metrics',
     ]
     column_searchable_list = [
         TrackedPage.main_url,
@@ -315,30 +414,56 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
         TrackedPage.page_type,
         TrackedPage.status,
     ]
+    
+    form_excluded_columns = [
+        'snapshots',
+        'performance_metrics',
+    ]
+    
+    form_widget_args = {
+        'main_url': {
+            'placeholder': 'https://example.com/page'
+        },
+        'title': {
+            'placeholder': 'Page Title'
+        }
+    }
+    
     column_formatters = {
-        'tenant': lambda m, a: m.tenant.name if m.tenant else "-",
-        'brief': lambda m, a: m.brief.title if m.brief else "-",
-        'snapshots': lambda m, a: str(len(m.snapshots)) if m.snapshots else "0",
-        'performance_metrics': lambda m, a: str(len(m.performance_metrics)) if m.performance_metrics else "0",
+        'tenant': lambda m, a: f"{m.tenant.name} ({m.tenant.domain})" if m.tenant else "-",
+        'brief': lambda m, a: f"{m.brief.title} ({m.brief.status})" if m.brief else "-",
+        'snapshots': lambda m, a: "\n".join([
+            f"• {snapshot.scraped_at.strftime('%Y-%m-%d %H:%M:%S')}"
+            for snapshot in (m.snapshots or [])
+        ]) if m.snapshots else "-",
+        'performance_metrics': lambda m, a: "\n".join([
+            f"• {metric.timeframe_start.strftime('%Y-%m-%d')} to {metric.timeframe_end.strftime('%Y-%m-%d')}"
+            for metric in (m.performance_metrics or [])
+        ]) if m.performance_metrics else "-",
         TrackedPage.language: lambda m, a: m.language.upper() if m.language else "-",
         TrackedPage.page_type: lambda m, a: m.page_type.title() if m.page_type else "-",
         TrackedPage.status: lambda m, a: f'<span class="badge bg-{m.status.lower()}">{m.status.title()}</span>' if m.status else "-",
     }
+    
     column_labels = {
         TrackedPage.main_url: "URL",
+        TrackedPage.title: "Title",
+        TrackedPage.language: "Language",
         TrackedPage.page_type: "Type",
+        TrackedPage.status: "Status",
+        'tenant': "Tenant",
+        'brief': "Brief",
+        'snapshots': "Snapshots",
         'performance_metrics': "Metrics",
     }
+    
     can_create = True
     can_edit = True
     can_delete = True
     can_view_details = True
 
     def list_query(self, request: Request):
-        """Override list_query to eagerly load relationships.
-        
-        This prevents N+1 query issues when displaying related data and counts.
-        """
+        """Override list_query to eagerly load relationships."""
         query = super().list_query(request)
         return query.options(
             selectinload(TrackedPage.tenant),
@@ -364,10 +489,10 @@ class BriefAdmin(ModelView, model=Brief):
         Brief.priority,
         Brief.due_date,
         Brief.focus_keyword,
-        'tracked_pages',  # Show tracked pages
-        'assigned_to',  # Show assigned user
-        'sections',  # Show sections count
-        'keywords',  # Show keywords count
+        'tracked_pages',
+        'assigned_to',
+        'sections',
+        'keywords',
     ]
     column_searchable_list = [
         Brief.title,
@@ -381,37 +506,74 @@ class BriefAdmin(ModelView, model=Brief):
         Brief.status,
         Brief.priority,
         Brief.due_date,
-        Brief.focus_keyword,
     ]
+    
+    form_excluded_columns = [
+        'sections',
+        'keywords',
+        'created_at',
+        'updated_at',
+    ]
+    
+    form_widget_args = {
+        'title': {
+            'placeholder': 'Brief Title'
+        },
+        'description': {
+            'placeholder': 'Brief description'
+        },
+        'focus_keyword': {
+            'placeholder': 'Main keyword to focus on'
+        }
+    }
+    
     column_formatters = {
-        'tracked_pages': lambda m, a: ", ".join([p.main_url for p in m.tracked_pages]) if m.tracked_pages else "-",
-        'assigned_to': lambda m, a: m.assigned_to.email if m.assigned_to else "-",
-        'sections': lambda m, a: str(len(m.sections)) if m.sections else "0",
-        'keywords': lambda m, a: str(len(m.keywords)) if m.keywords else "0",
+        'tracked_pages': lambda m, a: "\n".join([
+            f"• {page.main_url} ({page.status})"
+            for page in (m.tracked_pages or [])
+        ]) if m.tracked_pages else "-",
+        'assigned_to': lambda m, a: f"{m.assigned_to.email} ({m.assigned_to.role.value})" if m.assigned_to else "-",
+        'sections': lambda m, a: "\n".join([
+            f"• {section.name} ({'✅' if section.display else '❌'})"
+            for section in (m.sections or [])
+        ]) if m.sections else "-",
+        'keywords': lambda m, a: "\n".join([
+            f"• {keyword.keyword.keyword_text}"
+            for keyword in (m.keywords or [])
+        ]) if m.keywords else "-",
         Brief.status: lambda m, a: f'<span class="badge bg-{m.status.lower()}">{m.status.title()}</span>' if m.status else "-",
         Brief.priority: lambda m, a: f'{"⭐" * (6 - m.priority)}' if m.priority else "❓",
+        Brief.created_at: lambda m, a: m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-",
+        Brief.updated_at: lambda m, a: m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-",
+        Brief.due_date: lambda m, a: m.due_date.strftime("%Y-%m-%d") if m.due_date else "-",
     }
+    
     column_labels = {
+        Brief.title: "Title",
+        Brief.description: "Description",
+        Brief.status: "Status",
+        Brief.priority: "Priority",
+        Brief.due_date: "Due Date",
         Brief.focus_keyword: "Focus Keyword",
         'tracked_pages': "Pages",
         'assigned_to': "Owner",
+        'sections': "Sections",
+        'keywords': "Keywords",
     }
+    
     can_create = True
     can_edit = True
     can_delete = True
     can_view_details = True
 
     def list_query(self, request: Request):
-        """Override list_query to eagerly load relationships.
-        
-        This prevents N+1 query issues when displaying related data and counts.
-        """
+        """Override list_query to eagerly load relationships."""
         query = super().list_query(request)
         return query.options(
             selectinload(Brief.tracked_pages),
             selectinload(Brief.assigned_to),
             selectinload(Brief.sections),
-            selectinload(Brief.keywords)
+            selectinload(Brief.keywords).selectinload(Brief.keywords.property.mapper.class_.keyword)
         )
 
 
@@ -428,7 +590,7 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
         BriefSection.name,
         BriefSection.content,
         BriefSection.display,
-        'brief',  # Show brief title
+        'brief',
     ]
     column_searchable_list = [
         BriefSection.name,
@@ -439,25 +601,43 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
         BriefSection.name,
         BriefSection.display,
     ]
-    column_formatters = {
-        'brief': lambda m, a: m.brief.title if m.brief else "-",
-        BriefSection.content: lambda m, a: f"{m.content[:100]}..." if m.content else "-",  # Truncate long content
-        BriefSection.display: lambda m, a: "✅" if m.display else "❌",  # Show checkmark or X
+    
+    form_excluded_columns = [
+        'created_at',
+        'updated_at',
+    ]
+    
+    form_widget_args = {
+        'name': {
+            'placeholder': 'Section Name'
+        },
+        'content': {
+            'placeholder': 'Section content'
+        }
     }
+    
+    column_formatters = {
+        'brief': lambda m, a: f"{m.brief.title} ({m.brief.status})" if m.brief else "-",
+        BriefSection.content: lambda m, a: f"{m.content[:100]}..." if m.content else "-",
+        BriefSection.display: lambda m, a: "✅ Visible" if m.display else "❌ Hidden",
+        BriefSection.created_at: lambda m, a: m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-",
+        BriefSection.updated_at: lambda m, a: m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-",
+    }
+    
     column_labels = {
         BriefSection.name: "Section Name",
+        BriefSection.content: "Content",
         BriefSection.display: "Visible",
+        'brief': "Brief",
     }
+    
     can_create = True
     can_edit = True
     can_delete = True
     can_view_details = True
 
     def list_query(self, request: Request):
-        """Override list_query to eagerly load relationships.
-        
-        This prevents N+1 query issues when displaying brief titles.
-        """
+        """Override list_query to eagerly load relationships."""
         query = super().list_query(request)
         return query.options(
             selectinload(BriefSection.brief)
