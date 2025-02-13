@@ -67,27 +67,27 @@ TEST_PROJECTS = [
 
 TEST_PAGES = [
     {
-        "main_url": "https://example.com/car-insurance",
+        "main_url": "https://example.com/product1",
         "language": LanguageEnum.EN,
         "page_type": PageType.PRODUCT,
         "status": PageStatus.ACTIVE,
-        "title": "Car Insurance",
-        "description": "Get the best car insurance quotes online.",
+        "title": "Product 1",
+        "description": "This is product 1",
         "kpi_data": {
-            "meta_title": "Car Insurance | Digital Insurance Co",
-            "meta_description": "Get the best car insurance quotes online. Comprehensive coverage at competitive rates."
+            "traffic": 1000,
+            "conversion_rate": 2.5
         }
     },
     {
-        "main_url": "https://example.com/home-insurance",
-        "language": LanguageEnum.EN,
+        "main_url": "https://example.com/product2",
+        "language": LanguageEnum.FR,
         "page_type": PageType.PRODUCT,
         "status": PageStatus.ACTIVE,
-        "title": "Home Insurance",
-        "description": "Protect your home with our comprehensive insurance coverage.",
+        "title": "Product 2",
+        "description": "This is product 2",
         "kpi_data": {
-            "meta_title": "Home Insurance | Digital Insurance Co",
-            "meta_description": "Protect your home with our comprehensive insurance coverage. Get a quote today."
+            "traffic": 2000,
+            "conversion_rate": 3.0
         }
     }
 ]
@@ -106,7 +106,7 @@ TEST_BRIEFS = [
 TEST_KEYWORDS = [
     {
         "keyword_text": "car insurance quotes online",
-        "language": LanguageEnum.EN,
+        "language": "en",
         "volume": 110000,
         "kd": 67,
         "competitor_usage": {
@@ -116,7 +116,7 @@ TEST_KEYWORDS = [
     },
     {
         "keyword_text": "cheap car insurance",
-        "language": LanguageEnum.EN,
+        "language": "en",
         "volume": 90000,
         "kd": 72,
         "competitor_usage": {
@@ -252,15 +252,27 @@ async def create_project(client: AsyncClient, token: dict, project_data: dict) -
     
     return project
 
+def prepare_page_data(page_data: dict) -> dict:
+    """Convert enum values to strings for API requests."""
+    data = page_data.copy()
+    if isinstance(data.get('language'), LanguageEnum):
+        data['language'] = data['language'].value
+    if isinstance(data.get('page_type'), PageType):
+        data['page_type'] = data['page_type'].value
+    if isinstance(data.get('status'), PageStatus):
+        data['status'] = data['status'].value
+    return data
+
 async def create_tracked_page(client: AsyncClient, token: dict, page_data: dict) -> dict:
     """Create a new tracked page."""
+    prepared_data = prepare_page_data(page_data)
     response = await client.post(
         f"{BASE_URL}/seo/tracked-pages/",
         headers={
             "Authorization": f"Bearer {token['access_token']}",
             "Content-Type": "application/json"
         },
-        json=page_data,
+        json=prepared_data,
     )
     response.raise_for_status()
     page = response.json()

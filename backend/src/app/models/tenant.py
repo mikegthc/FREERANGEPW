@@ -20,3 +20,4 @@ class Tenant(Base):
     tenant_users = relationship("TenantUser", back_populates="tenant", cascade="all, delete-orphan")
     users = association_proxy("tenant_users", "user")
     projects = relationship("Project", back_populates="tenant", cascade="all, delete-orphan")
+    tracked_pages = relationship("TrackedPage", back_populates="tenant", cascade="all, delete-orphan")

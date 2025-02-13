@@ -9,12 +9,15 @@ from src.app.schemas.base import BaseSchema
 
 class TrackedPageBase(BaseModel):
     """Base schema for tracked page."""
+    tenant_id: int
     main_url: str = Field(..., min_length=1, max_length=255)
     language: LanguageEnum
     page_type: PageType
     status: PageStatus = PageStatus.ACTIVE
     kpi_data: Optional[Dict] = None
     brief_id: Optional[int] = None
+    title: Optional[str] = None
+    description: Optional[str] = None
 
 
 class TrackedPageCreate(TrackedPageBase):
@@ -24,6 +27,7 @@ class TrackedPageCreate(TrackedPageBase):
 
 class TrackedPageUpdate(TrackedPageBase):
     """Schema for updating a tracked page."""
+    tenant_id: Optional[int] = None
     main_url: Optional[str] = None
     language: Optional[LanguageEnum] = None
     page_type: Optional[PageType] = None
