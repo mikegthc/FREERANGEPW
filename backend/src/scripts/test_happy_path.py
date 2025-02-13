@@ -2,7 +2,6 @@
 """Test script to demonstrate the happy path flow."""
 import asyncio
 import logging
-import os
 import subprocess
 import sys
 from datetime import datetime
@@ -10,8 +9,8 @@ from pathlib import Path
 from typing import List, Callable, TypeVar
 
 # Add src directory to Python path
-src_path = str(Path(__file__).parent.parent)
-sys.path.insert(0, src_path)
+src_dir = str(Path(__file__).parent.parent)
+sys.path.insert(0, src_dir)
 
 from httpx import AsyncClient, ConnectError, ConnectTimeout
 from sqlalchemy import text
@@ -47,11 +46,13 @@ ADMIN_PASSWORD = settings.ADMIN_PASSWORD
 TEST_TENANTS = [
     {
         "name": "Digital Insurance Co",
-        "description": "Insurance company focusing on digital transformation"
+        "description": "Insurance company focusing on digital transformation",
+        "domain": "digitalinsurance.example.com"
     },
     {
         "name": "TechRetail Solutions",
-        "description": "E-commerce technology solutions provider"
+        "description": "E-commerce technology solutions provider",
+        "domain": "techretail.example.com"
     }
 ]
 
@@ -74,6 +75,8 @@ TEST_PAGES = [
         "language": LanguageEnum.EN,
         "page_type": PageType.PRODUCT,
         "status": PageStatus.ACTIVE,
+        "title": "Car Insurance",
+        "description": "Get the best car insurance quotes online.",
         "kpi_data": {
             "meta_title": "Car Insurance | Digital Insurance Co",
             "meta_description": "Get the best car insurance quotes online. Comprehensive coverage at competitive rates."
@@ -84,6 +87,8 @@ TEST_PAGES = [
         "language": LanguageEnum.EN,
         "page_type": PageType.PRODUCT,
         "status": PageStatus.ACTIVE,
+        "title": "Home Insurance",
+        "description": "Protect your home with our comprehensive insurance coverage.",
         "kpi_data": {
             "meta_title": "Home Insurance | Digital Insurance Co",
             "meta_description": "Protect your home with our comprehensive insurance coverage. Get a quote today."
@@ -174,21 +179,35 @@ async def reset_database():
     """Reset the database and recreate tables."""
     logger.info("Resetting database...")
     
-    # Reset database using async operations
-    subprocess.run(["poetry", "run", "python", "src/scripts/reset_db.py"], check=True)
+    try:
+        # Reset database using the improved reset script
+        subprocess.run(["poetry", "run", "python", "src/scripts/reset_db.py"], check=True)
+        
+        # Create superuser using async script
+        subprocess.run(["poetry", "run", "python", "src/scripts/create_first_superuser.py"], check=True)
+        logger.info("✅ Database reset complete")
+    except subprocess.CalledProcessError as e:
+        logger.error(f"Error during database reset: {e}")
+        raise
+
+async def wait_for_api_server(max_retries: int = 5, delay: float = 1.0) -> None:
+    """Wait for the API server to be ready."""
+    logger.info("Waiting for API server...")
     
-    # Generate initial migration after reset
-    subprocess.run(["poetry", "run", "alembic", "revision", "--autogenerate", "-m", "initial"], check=True)
-    
-    # Apply migrations
-    subprocess.run(["poetry", "run", "alembic", "upgrade", "head"], check=True)
-    
-    # Wait a moment to ensure all migrations are complete
-    await asyncio.sleep(1)
-    
-    # Create superuser using async script
-    subprocess.run(["poetry", "run", "python", "src/scripts/create_first_superuser.py"], check=True)
-    logger.info("✅ Database reset complete")
+    async with AsyncClient() as client:
+        for i in range(max_retries):
+            try:
+                response = await client.get("http://localhost:8000/api/v1/health")
+                if response.status_code == 200:
+                    logger.info("✅ API server is ready")
+                    return
+            except Exception:
+                if i == max_retries - 1:
+                    logger.error("Failed to connect to API server")
+                    raise
+                wait = delay * (2 ** i)  # exponential backoff
+                logger.warning(f"API server not ready, retrying in {wait:.1f}s...")
+                await asyncio.sleep(wait)
 
 async def with_retry(
     func: Callable[..., T],
@@ -248,7 +267,8 @@ async def create_tenant(client: AsyncClient, token: dict, tenant_data: dict) -> 
         },
         json={
             "name": unique_name,
-            "description": tenant_data["description"]
+            "description": tenant_data["description"],
+            "domain": tenant_data["domain"]
         },
     )
     response.raise_for_status()
@@ -408,6 +428,9 @@ async def main():
     try:
         # Reset database and create initial superuser
         await reset_database()
+        
+        # Wait for API server to be ready
+        await wait_for_api_server()
 
         # Create httpx client
         async with AsyncClient(base_url=BASE_URL) as client:
@@ -438,6 +461,7 @@ async def main():
             logger.info("Creating tracked pages...")
             tracked_pages = []
             for page_data in TEST_PAGES:
+                page_data["tenant_id"] = tenant["id"]  # Add tenant_id to page data
                 tracked_page = await create_tracked_page(client, auth_data, page_data)
                 tracked_pages.append(tracked_page)
                 logger.info(f"✅ Tracked page created with ID: {tracked_page['id']}")

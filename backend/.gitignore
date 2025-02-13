@@ -165,3 +165,12 @@ cython_debug/
 .DS_Store
 
 .ruff_cache
+
+# hide fastapi migrations
+migrations/
+
+# hide alembic migrations
+alembic/versions/
+
+# hide alembic migrations
+alembic/versions/
