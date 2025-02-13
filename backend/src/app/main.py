@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import router
 from src.app.core.config import settings
+from src.app.core.admin import setup_admin
 
 app = FastAPI(
     title=settings.APP_NAME,
@@ -25,5 +26,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Set up admin interface
+admin = setup_admin(app)
 
 app.include_router(router)

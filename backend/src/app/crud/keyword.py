@@ -1,7 +1,6 @@
 from typing import List, Optional, Dict, Any, Tuple
 
 from fastapi import HTTPException
-from fastcrud import FastCRUD
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -15,9 +14,10 @@ from src.app.schemas.keyword import (
     BriefKeywordUpdate,
     BriefKeywordResponse,
 )
+from src.app.core.db.crud_base import BaseCRUD
 
 
-class KeywordCRUD(FastCRUD[Keyword, KeywordCreate, KeywordUpdate, KeywordResponse, dict, dict]):
+class KeywordCRUD(BaseCRUD[Keyword, KeywordCreate, KeywordUpdate]):
     """CRUD operations for Keyword model."""
 
     async def create_with_owner(
@@ -81,7 +81,7 @@ class KeywordCRUD(FastCRUD[Keyword, KeywordCreate, KeywordUpdate, KeywordRespons
         }
 
 
-class BriefKeywordCRUD(FastCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUpdate, BriefKeywordResponse, dict, dict]):
+class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUpdate]):
     """CRUD operations for BriefKeyword model."""
 
     async def create_with_owner(

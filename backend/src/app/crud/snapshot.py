@@ -1,7 +1,6 @@
 from typing import List, Optional, Dict, Any, Tuple
 
 from fastapi import HTTPException
-from fastcrud import FastCRUD
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -14,9 +13,10 @@ from app.schemas.snapshot import (
     SnapshotHeadingCreate,
     SnapshotHeadingUpdate,
 )
+from src.app.core.db.crud_base import BaseCRUD
 
 
-class PageSnapshotCRUD(FastCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUpdate]):
+class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUpdate]):
     """CRUD operations for PageSnapshot model."""
 
     async def create_with_owner(
@@ -47,14 +47,12 @@ class PageSnapshotCRUD(FastCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
         """Get snapshots by tracked page ID."""
         query = (
             select(self.model)
-            .options(joinedload(self.model.headings))
             .filter(self.model.tracked_page_id == tracked_page_id)
-            .order_by(self.model.scraped_at.desc())
             .offset(skip)
             .limit(limit)
         )
         result = await db.execute(query)
-        return result.unique().scalars().all()
+        return result.scalars().all()
 
     async def get_by_url(
         self,
@@ -67,28 +65,29 @@ class PageSnapshotCRUD(FastCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
         """Get snapshots by URL."""
         query = (
             select(self.model)
-            .options(joinedload(self.model.headings))
             .filter(self.model.url == url)
             .order_by(self.model.scraped_at.desc())
             .offset(skip)
             .limit(limit)
         )
         result = await db.execute(query)
-        return result.unique().scalars().all()
+        return result.scalars().all()
 
     async def get_latest_by_tracked_page(
-        self, db: AsyncSession, *, tracked_page_id: int
+        self,
+        db: AsyncSession,
+        *,
+        tracked_page_id: int
     ) -> Optional[PageSnapshot]:
-        """Get latest snapshot for a tracked page."""
+        """Get latest snapshot by tracked page ID."""
         query = (
             select(self.model)
-            .options(joinedload(self.model.headings))
             .filter(self.model.tracked_page_id == tracked_page_id)
-            .order_by(self.model.scraped_at.desc())
+            .order_by(self.model.created_at.desc())
             .limit(1)
         )
         result = await db.execute(query)
-        return result.unique().scalar_one_or_none()
+        return result.scalar_one_or_none()
 
     async def compare_snapshots(
         self, db: AsyncSession, *, base_id: int, compare_id: int
@@ -141,7 +140,7 @@ class PageSnapshotCRUD(FastCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
         return {}
 
 
-class SnapshotHeadingCRUD(FastCRUD[SnapshotHeading, SnapshotHeadingCreate, SnapshotHeadingUpdate]):
+class SnapshotHeadingCRUD(BaseCRUD[SnapshotHeading, SnapshotHeadingCreate, SnapshotHeadingUpdate]):
     """CRUD operations for SnapshotHeading model."""
 
     async def create_with_owner(
@@ -200,5 +199,5 @@ class SnapshotHeadingCRUD(FastCRUD[SnapshotHeading, SnapshotHeadingCreate, Snaps
         return list(heading_map.values())
 
 
-page_snapshot = PageSnapshotCRUD(PageSnapshot)
+snapshot = PageSnapshotCRUD(PageSnapshot)
 snapshot_heading = SnapshotHeadingCRUD(SnapshotHeading) 
