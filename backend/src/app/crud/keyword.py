@@ -24,14 +24,14 @@ class KeywordCRUD(FastCRUD[Keyword, KeywordCreate, KeywordUpdate, KeywordRespons
         self, db: AsyncSession, *, obj_in: KeywordCreate, owner_id: int
     ) -> Keyword:
         """Create a new keyword with owner."""
-        # Check for duplicate keyword in the same tenant
-        existing = await self.get_by_text_and_tenant(
-            db, keyword_text=obj_in.keyword_text, tenant_id=obj_in.tenant_id
+        # Check for duplicate keyword
+        existing = await self.get_by_text(
+            db, keyword_text=obj_in.keyword_text
         )
         if existing:
             raise HTTPException(
                 status_code=400,
-                detail="Keyword already exists for this tenant",
+                detail="Keyword already exists",
             )
 
         obj_in_data = obj_in.model_dump()
@@ -41,34 +41,15 @@ class KeywordCRUD(FastCRUD[Keyword, KeywordCreate, KeywordUpdate, KeywordRespons
         await db.refresh(db_obj)
         return db_obj
 
-    async def get_by_text_and_tenant(
-        self, db: AsyncSession, *, keyword_text: str, tenant_id: Optional[int]
+    async def get_by_text(
+        self, db: AsyncSession, *, keyword_text: str
     ) -> Optional[Keyword]:
-        """Get keyword by text and tenant ID."""
+        """Get keyword by text."""
         query = select(self.model).filter(
             self.model.keyword_text == keyword_text,
-            self.model.tenant_id == tenant_id,
         )
         result = await db.execute(query)
         return result.scalar_one_or_none()
-
-    async def get_multi_by_tenant(
-        self,
-        db: AsyncSession,
-        *,
-        tenant_id: int,
-        skip: int = 0,
-        limit: int = 100
-    ) -> List[Keyword]:
-        """Get keywords by tenant ID."""
-        query = (
-            select(self.model)
-            .filter(self.model.tenant_id == tenant_id)
-            .offset(skip)
-            .limit(limit)
-        )
-        result = await db.execute(query)
-        return result.scalars().all()
 
     async def get_with_metrics(
         self, db: AsyncSession, *, keyword_id: int

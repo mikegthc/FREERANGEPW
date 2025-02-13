@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field, field_validator
 class KeywordBase(BaseModel):
     """Base schema for keywords."""
     keyword_text: str = Field(..., min_length=1, max_length=500)
-    tenant_id: int = Field(...)
     language: str = Field(..., min_length=2, max_length=5)
     volume: Optional[int] = Field(None, ge=0)
     kd: Optional[int] = Field(None, ge=0, le=100)
@@ -91,7 +90,6 @@ class BriefKeywordCreate(BriefKeywordBase):
 class KeywordUpdate(BaseModel):
     """Schema for updating a keyword."""
     keyword_text: Optional[str] = Field(None, min_length=1, max_length=500)
-    tenant_id: Optional[int] = None
     language: Optional[str] = Field(None, min_length=2, max_length=5)
     volume: Optional[int] = Field(None, ge=0)
     kd: Optional[int] = Field(None, ge=0, le=100)
@@ -235,4 +233,4 @@ class KeywordSuggestionResponse(BaseModel):
 
     class Config:
         """Pydantic config."""
-        from_attributes = True 
+        from_attributes = True

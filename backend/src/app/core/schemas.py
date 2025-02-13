@@ -45,26 +45,33 @@ class PersistentDeletion(BaseModel):
 
 
 # -------------- token --------------
+class Token(BaseModel):
+    """Token schema."""
+
+    access_token: str
+    token_type: str
+
+
 class TokenData(BaseModel):
+    """Token data schema."""
+
     user_id: str
+    exp: Optional[datetime] = None
+    type: Optional[str] = None
 
 
-class TokenBlacklistBase(BaseModel):
-    token: str
-    expires_at: datetime
+class TokenPayload(BaseModel):
+    """Token payload schema."""
+
+    sub: Optional[int] = None
+    exp: datetime
+    type: str
 
 
-class TokenBlacklistCreate(TokenBlacklistBase):
-    pass
+class Msg(BaseModel):
+    """Message schema."""
 
-
-class TokenBlacklistUpdate(TokenBlacklistBase):
-    pass
-
-
-class TokenBlacklistInDB(TokenBlacklistCreate):
-    id: int
-    created_at: datetime
+    msg: str
 
 
 class AuditableSchema(TimestampSchema, PersistentDeletion):

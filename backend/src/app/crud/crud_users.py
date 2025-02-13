@@ -5,30 +5,30 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.auth.password import verify_password
-from ..core.db.crud_base import AuditableCRUD
+from ..core.db.crud_base import BaseCRUD
 from ..models.user import User
 from ..schemas.user import UserCreateInternal, UserUpdate
 
 
-class UserCRUD(AuditableCRUD[User, UserCreateInternal, UserUpdate]):
-    """CRUD operations for User model with audit trail."""
+class UserCRUD(BaseCRUD[User, UserCreateInternal, UserUpdate]):
+    """CRUD for user model."""
 
     async def get_by_email(self, db: AsyncSession, *, email: str) -> Optional[User]:
-        """Get a user by email"""
-        stmt = select(self.model).where(
+        """Get user by email."""
+        query = select(self.model).where(
             self.model.email == email,
             self.model.is_deleted.is_(False)
         )
-        result = await db.execute(stmt)
+        result = await db.execute(query)
         return result.scalar_one_or_none()
 
     async def get_by_username(self, db: AsyncSession, *, username: str) -> Optional[User]:
-        """Get a user by username"""
-        stmt = select(self.model).where(
+        """Get user by username."""
+        query = select(self.model).where(
             self.model.username == username,
             self.model.is_deleted.is_(False)
         )
-        result = await db.execute(stmt)
+        result = await db.execute(query)
         return result.scalar_one_or_none()
 
     async def authenticate(self, db: AsyncSession, *, email: str, password: str) -> User | Literal[False]:
@@ -71,4 +71,4 @@ class UserCRUD(AuditableCRUD[User, UserCreateInternal, UserUpdate]):
         return db_obj
 
 
-crud_users = UserCRUD(model=User)
+crud_users = UserCRUD(User)

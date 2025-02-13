@@ -11,7 +11,7 @@ sys.path.insert(0, src_dir)
 
 from src.app.core.config import settings
 from src.app.core.auth.password import get_password_hash
-from src.app.core.db.database import local_session
+from src.app.core.db.database import async_session
 from src.app.crud.crud_users import crud_users
 from src.app.schemas.user import UserCreateInternal, UserUpdate
 
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 async def create_first_superuser() -> None:
     """Create first superuser."""
     try:
-        async with local_session() as db:
+        async with async_session() as db:
             # Check if user exists
             user = await crud_users.get_by_email(db=db, email=settings.ADMIN_EMAIL)
             if user:

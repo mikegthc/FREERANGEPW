@@ -3,7 +3,7 @@ from typing import Dict, List, Optional
 from pydantic import BaseModel, Field, HttpUrl
 
 from ..core.schemas import AuditableSchema
-from ..models.seo import LanguageEnum, PageStatusEnum, PageTypeEnum
+from ..models.enums import LanguageEnum, PageStatus, PageType
 
 
 # Base schemas (for creating/updating)
@@ -23,10 +23,10 @@ class TrackedPageBase(BaseModel):
     """Base schema for tracked page data."""
     main_url: HttpUrl
     language: LanguageEnum
-    status: PageStatusEnum = PageStatusEnum.DRAFT
-    page_type: PageTypeEnum = PageTypeEnum.LANDING
+    status: PageStatus = PageStatus.DRAFT
+    page_type: PageType = PageType.LANDING
     kpi_data: Optional[Dict] = None
-    project_id: int
+    brief_id: Optional[int] = None
 
 
 class BriefBase(BaseModel):
@@ -37,7 +37,7 @@ class BriefBase(BaseModel):
     priority: Optional[int] = None  # 1 (highest) to 5 (lowest)
     due_date: Optional[datetime] = None
     brief_metadata: Optional[Dict] = None
-    tracked_page_id: int
+    project_id: int
     assigned_to_id: Optional[int] = None
 
 
@@ -88,9 +88,10 @@ class TrackedPageUpdate(BaseModel):
     """Schema for updating an existing tracked page."""
     main_url: Optional[HttpUrl] = None
     language: Optional[LanguageEnum] = None
-    status: Optional[PageStatusEnum] = None
-    page_type: Optional[PageTypeEnum] = None
+    status: Optional[PageStatus] = None
+    page_type: Optional[PageType] = None
     kpi_data: Optional[Dict] = None
+    brief_id: Optional[int] = None
 
 
 class BriefUpdate(BaseModel):
@@ -134,7 +135,6 @@ class ProjectInDB(ProjectBase, AuditableSchema):
 class TrackedPageInDB(TrackedPageBase, AuditableSchema):
     """Schema for tracked page data from database."""
     id: int
-    project_id: int
     created_at: datetime
     updated_at: Optional[datetime] = None
     created_by_id: int
@@ -175,4 +175,4 @@ class ProjectWithPages(ProjectInDB):
 
 
 class TenantWithProjects(TenantInDB):
-    projects: List[ProjectInDB] = [] 
+    projects: List[ProjectInDB] = []

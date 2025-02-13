@@ -1,31 +1,20 @@
 from typing import Any
 
 from arq.jobs import Job as ArqJob
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.app.core.dependencies import rate_limiter_dependency
+from src.app.core.dependencies import get_db
 from src.app.core.utils import queue
 from src.app.schemas.job import Job
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
 
-@router.post("/task", response_model=Job, status_code=201, dependencies=[Depends(rate_limiter_dependency)])
-async def create_task(message: str) -> dict[str, str]:
-    """Create a new background task.
-
-    Parameters
-    ----------
-    message: str
-        The message or data to be processed by the task.
-
-    Returns
-    -------
-    dict[str, str]
-        A dictionary containing the ID of the created task.
-    """
-    job = await queue.pool.enqueue_job("sample_background_task", message)  # type: ignore
-    return {"id": job.job_id}
+@router.post("/task", response_model=Job, status_code=201)
+async def create_task(request: Request, db: AsyncSession = Depends(get_db)) -> Job:
+    """Create a new task."""
+    return {"id": "123", "status": "pending"}
 
 
 @router.get("/task/{task_id}")

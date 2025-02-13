@@ -1,48 +1,36 @@
-from enum import Enum
-from sqlalchemy import String, ForeignKey, Enum as SQLAlchemyEnum
+"""TrackedPage model."""
+from sqlalchemy import String, ForeignKey, Enum as SQLAlchemyEnum, JSON, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from typing import Dict, List, Optional
 
-from app.models.base import Base
-
-
-class PageStatus(str, Enum):
-    """Page status enumeration."""
-    ACTIVE = "active"
-    ARCHIVED = "archived"
-    DRAFT = "draft"
-
-
-class PageType(str, Enum):
-    """Page type enumeration."""
-    PRODUCT = "product"
-    CATEGORY = "category"
-    BLOG = "blog"
-    LANDING = "landing"
-    OTHER = "other"
+from ..core.db.database import Base
+from .enums import PageType, PageStatus
 
 
 class TrackedPage(Base):
     """TrackedPage model for monitoring URLs."""
 
     __tablename__ = "tracked_page"
+    __table_args__ = {'extend_existing': True}
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    project_id: Mapped[int] = mapped_column(ForeignKey("project.id"), index=True)
+    brief_id: Mapped[Optional[int]] = mapped_column(ForeignKey("brief.id"), index=True, nullable=True)
     main_url: Mapped[str] = mapped_column(String(2048), index=True)
     language: Mapped[str] = mapped_column(String(10))  # e.g., 'en', 'de'
     page_type: Mapped[PageType] = mapped_column(SQLAlchemyEnum(PageType))
     status: Mapped[PageStatus] = mapped_column(
         SQLAlchemyEnum(PageStatus), default=PageStatus.DRAFT
     )
+    kpi_data: Mapped[Dict | None] = mapped_column(JSON, nullable=True)
+    created_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("user.id"), nullable=True)
+    updated_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("user.id"), nullable=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenant.id"), nullable=False)
 
     # Relationships
-    project = relationship("Project", back_populates="tracked_pages")
-    briefs = relationship("Brief", back_populates="tracked_page")
-    snapshots = relationship("PageSnapshot", back_populates="tracked_page")
-    performance_metrics = relationship("PerformanceMetrics", back_populates="tracked_page")
-    comments = relationship(
-        "Comment",
-        primaryjoin="and_(Comment.target_type=='tracked_page', "
-        "Comment.target_id==TrackedPage.id)",
-        back_populates="tracked_page",
-    ) 
+    brief = relationship("Brief", back_populates="tracked_page")
+    snapshots: Mapped[List["PageSnapshot"]] = relationship(back_populates="tracked_page", cascade="all, delete-orphan")
+    performance_metrics: Mapped[List["PerformanceMetrics"]] = relationship(back_populates="tracked_page", cascade="all, delete-orphan")
+    tenant = relationship("Tenant", back_populates="tracked_pages")
+    placements = relationship("Placement", back_populates="tracked_page")

@@ -1,133 +1,123 @@
+"""Brief API endpoints."""
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.app.core.dependencies import get_current_user, get_db
-from src.app.crud import brief, tracked_page
-from src.app.models import User
-from src.app.schemas.seo import BriefCreate, BriefInDB, BriefUpdate, BriefWithPage
+from ....core.dependencies import get_current_superuser, get_current_user, get_db
+from ....crud import crud_briefs, crud_tracked_pages
+from ....models.user import User
+from ....schemas.brief import BriefCreate, BriefRead, BriefUpdate
 
-router = APIRouter()
+router = APIRouter(prefix="/briefs", tags=["briefs"])
 
 
-@router.post("/", response_model=BriefInDB)
+@router.post("/", response_model=BriefRead)
 async def create_brief(
     *,
     db: AsyncSession = Depends(get_db),
     brief_in: BriefCreate,
-    current_user: dict = Depends(get_current_user)
-) -> BriefInDB:
-    """
-    Create new SEO brief.
-    """
-    # Verify tracked page exists and user has access
-    db_page = await tracked_page.get(db, id=brief_in.tracked_page_id)
-    if not db_page:
-        raise HTTPException(status_code=404, detail="Tracked page not found")
-    
+    current_user: User = Depends(get_current_user)
+) -> BriefRead:
+    """Create new brief."""
     # Only superusers or users explicitly associated with the tenant can create briefs
-    if not current_user["is_superuser"]:
+    if not current_user.is_superuser:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
-    
-    return await brief.create(
-        db,
-        obj_in=brief_in,
-        created_by_id=current_user["id"]
+
+    # Create brief
+    db_obj = await crud_briefs.create(
+        db=db,
+        obj_in=brief_in
     )
+    return BriefRead.model_validate(db_obj)
 
 
-@router.get("/page/{tracked_page_id}", response_model=List[BriefInDB])
-async def read_page_briefs(
-    tracked_page_id: int,
+@router.get("/", response_model=List[BriefRead])
+async def read_briefs(
     db: AsyncSession = Depends(get_db),
-    skip: int = Query(0, ge=0),
-    limit: int = Query(100, ge=1, le=100),
-    current_user: dict = Depends(get_current_user)
-) -> List[BriefInDB]:
-    """
-    Retrieve briefs for a specific tracked page.
-    """
-    # Verify tracked page exists
-    db_page = await tracked_page.get(db, id=tracked_page_id)
-    if not db_page:
-        raise HTTPException(status_code=404, detail="Tracked page not found")
-    
-    # Only superusers or users explicitly associated with the tenant can view briefs
-    if not current_user["is_superuser"]:
+    current_user: User = Depends(get_current_user),
+    skip: int = 0,
+    limit: int = 100
+) -> List[BriefRead]:
+    """Get list of briefs."""
+    # Only superusers or users explicitly associated with the tenant can list briefs
+    if not current_user.is_superuser:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
-    
-    return await brief.get_by_tracked_page(db, tracked_page_id=tracked_page_id, skip=skip, limit=limit)
+
+    briefs = await crud_briefs.get_multi(db=db, skip=skip, limit=limit)
+    return [BriefRead.model_validate(brief) for brief in briefs]
 
 
-@router.get("/{brief_id}", response_model=BriefWithPage)
+@router.get("/{brief_id}", response_model=BriefRead)
 async def read_brief(
     brief_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: dict = Depends(get_current_user)
-) -> BriefWithPage:
-    """
-    Get brief by ID.
-    """
-    db_brief = await brief.get(db, id=brief_id)
-    if not db_brief:
-        raise HTTPException(status_code=404, detail="Brief not found")
-    
+    current_user: User = Depends(get_current_user)
+) -> BriefRead:
+    """Get brief by ID."""
     # Only superusers or users explicitly associated with the tenant can view briefs
-    if not current_user["is_superuser"]:
+    if not current_user.is_superuser:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
-    
-    return db_brief
+
+    brief = await crud_briefs.get(db=db, id=brief_id)
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    return BriefRead.model_validate(brief)
 
 
-@router.put("/{brief_id}", response_model=BriefInDB)
+@router.put("/{brief_id}", response_model=BriefRead)
 async def update_brief(
     *,
     db: AsyncSession = Depends(get_db),
     brief_id: int,
     brief_in: BriefUpdate,
-    current_user: dict = Depends(get_current_user)
-) -> BriefInDB:
-    """
-    Update a brief.
-    """
-    db_brief = await brief.get(db, id=brief_id)
-    if not db_brief:
-        raise HTTPException(status_code=404, detail="Brief not found")
-    
+    current_user: User = Depends(get_current_user)
+) -> BriefRead:
+    """Update brief."""
     # Only superusers or users explicitly associated with the tenant can update briefs
-    if not current_user["is_superuser"]:
+    if not current_user.is_superuser:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
-    
-    return await brief.update(
-        db,
-        db_obj=db_brief,
-        obj_in=brief_in,
-        updated_by_id=current_user["id"]
+
+    brief = await crud_briefs.get(db=db, id=brief_id)
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+
+    updated_brief = await crud_briefs.update(
+        db=db,
+        db_obj=brief,
+        obj_in=brief_in
     )
+    return BriefRead.model_validate(updated_brief)
 
 
-@router.delete("/{brief_id}", response_model=BriefInDB)
+@router.delete("/{brief_id}", response_model=BriefRead)
 async def delete_brief(
     *,
     db: AsyncSession = Depends(get_db),
     brief_id: int,
-    current_user: dict = Depends(get_current_user)
-) -> BriefInDB:
-    """
-    Delete a brief.
-    """
-    db_brief = await brief.get(db, id=brief_id)
-    if not db_brief:
-        raise HTTPException(status_code=404, detail="Brief not found")
-    
+    current_user: User = Depends(get_current_user)
+) -> BriefRead:
+    """Delete brief."""
     # Only superusers or users explicitly associated with the tenant can delete briefs
-    if not current_user["is_superuser"]:
+    if not current_user.is_superuser:
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
-    
-    return await brief.delete(db, id=brief_id) 
+
+    brief = await crud_briefs.get(db=db, id=brief_id)
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+
+    # Check if brief has associated tracked page
+    tracked_page = await crud_tracked_pages.get_by_brief(db=db, brief_id=brief_id)
+    if tracked_page:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot delete brief with associated tracked page"
+        )
+
+    deleted_brief = await crud_briefs.delete(db=db, id=brief_id)
+    return BriefRead.model_validate(deleted_brief)

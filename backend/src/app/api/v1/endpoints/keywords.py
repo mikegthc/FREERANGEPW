@@ -28,6 +28,10 @@ async def create_keyword(
     keyword_in: KeywordCreate,
 ) -> Any:
     """Create new keyword."""
+    # Only superusers can create keywords
+    if not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
     keyword_obj = await keyword.create_with_owner(
         db=db, obj_in=keyword_in, owner_id=current_user.id
     )
@@ -42,17 +46,13 @@ async def list_keywords(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
 ) -> Any:
-    """List keywords for current tenant."""
-    keywords = await keyword.get_multi_by_tenant(
+    """List all keywords."""
+    keywords = await keyword.get_multi(
         db=db,
-        tenant_id=current_user.tenant_id,
         skip=skip,
         limit=limit,
     )
-    total = await keyword.count(
-        db=db,
-        filters=[keyword.model.tenant_id == current_user.tenant_id],
-    )
+    total = await keyword.count(db=db)
     return {
         "total": total,
         "items": keywords,
@@ -73,8 +73,6 @@ async def get_keyword(
     keyword_obj = await keyword.get(db=db, id=keyword_id)
     if not keyword_obj:
         raise HTTPException(status_code=404, detail="Keyword not found")
-    if keyword_obj.tenant_id != current_user.tenant_id:
-        raise HTTPException(status_code=403, detail="Not enough permissions")
     return keyword_obj
 
 
@@ -87,8 +85,6 @@ async def get_keyword_metrics(
 ) -> Any:
     """Get keyword metrics."""
     keyword_obj, metrics = await keyword.get_with_metrics(db=db, keyword_id=keyword_id)
-    if keyword_obj.tenant_id != current_user.tenant_id:
-        raise HTTPException(status_code=403, detail="Not enough permissions")
     return metrics
 
 
@@ -101,11 +97,14 @@ async def update_keyword(
     keyword_in: KeywordUpdate,
 ) -> Any:
     """Update keyword."""
+    # Only superusers can update keywords
+    if not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
     keyword_obj = await keyword.get(db=db, id=keyword_id)
     if not keyword_obj:
         raise HTTPException(status_code=404, detail="Keyword not found")
-    if keyword_obj.tenant_id != current_user.tenant_id:
-        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
     keyword_obj = await keyword.update(
         db=db,
         db_obj=keyword_obj,
@@ -123,11 +122,14 @@ async def delete_keyword(
     keyword_id: int,
 ) -> Any:
     """Delete keyword."""
+    # Only superusers can delete keywords
+    if not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
     keyword_obj = await keyword.get(db=db, id=keyword_id)
     if not keyword_obj:
         raise HTTPException(status_code=404, detail="Keyword not found")
-    if keyword_obj.tenant_id != current_user.tenant_id:
-        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
     await keyword.delete(db=db, id=keyword_id)
     return {"status": "success"}
 
@@ -141,6 +143,11 @@ async def create_brief_keyword(
     brief_keyword_in: BriefKeywordCreate,
 ) -> Any:
     """Create new brief keyword association."""
+    # Only superusers or users explicitly associated with the tenant can create brief keywords
+    if not current_user.is_superuser:
+        # TODO: Add tenant-user association check here
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
     brief_keyword_obj = await brief_keyword.create_with_owner(
         db=db, obj_in=brief_keyword_in, owner_id=current_user.id
     )
@@ -157,6 +164,11 @@ async def list_brief_keywords(
     limit: int = Query(100, ge=1, le=100),
 ) -> Any:
     """List keywords for a brief."""
+    # Only superusers or users explicitly associated with the tenant can list brief keywords
+    if not current_user.is_superuser:
+        # TODO: Add tenant-user association check here
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
     brief_keywords = await brief_keyword.get_by_brief(
         db=db,
         brief_id=brief_id,
@@ -187,6 +199,12 @@ async def get_brief_keyword(
     brief_keyword_obj = await brief_keyword.get(db=db, id=brief_keyword_id)
     if not brief_keyword_obj:
         raise HTTPException(status_code=404, detail="Brief keyword not found")
+    
+    # Only superusers or users explicitly associated with the tenant can view brief keywords
+    if not current_user.is_superuser:
+        # TODO: Add tenant-user association check here
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
     return brief_keyword_obj
 
 
@@ -202,6 +220,12 @@ async def update_brief_keyword(
     brief_keyword_obj = await brief_keyword.get(db=db, id=brief_keyword_id)
     if not brief_keyword_obj:
         raise HTTPException(status_code=404, detail="Brief keyword not found")
+    
+    # Only superusers or users explicitly associated with the tenant can update brief keywords
+    if not current_user.is_superuser:
+        # TODO: Add tenant-user association check here
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
     brief_keyword_obj = await brief_keyword.update(
         db=db,
         db_obj=brief_keyword_obj,
@@ -222,5 +246,11 @@ async def delete_brief_keyword(
     brief_keyword_obj = await brief_keyword.get(db=db, id=brief_keyword_id)
     if not brief_keyword_obj:
         raise HTTPException(status_code=404, detail="Brief keyword not found")
+    
+    # Only superusers or users explicitly associated with the tenant can delete brief keywords
+    if not current_user.is_superuser:
+        # TODO: Add tenant-user association check here
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
     await brief_keyword.delete(db=db, id=brief_keyword_id)
-    return {"status": "success"} 
+    return {"status": "success"}

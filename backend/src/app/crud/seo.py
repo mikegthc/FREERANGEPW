@@ -1,11 +1,15 @@
+"""CRUD operations for SEO models."""
 from typing import Optional, List
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.db.crud_base import AuditableCRUD
-from ..models.seo import Tenant, Project, TrackedPage, Brief, TenantRole
-from ..models.tenant_user import tenant_user
+from ..core.db.crud_base import BaseCRUD
+from ..models.tenant import Tenant
+from ..models.seo import (
+    Brief, Project, TrackedPage,
+    Keyword, BriefKeyword
+)
 from ..schemas.seo import (
     TenantCreateDB, TenantUpdate,
     ProjectCreate, ProjectUpdate,
@@ -14,126 +18,107 @@ from ..schemas.seo import (
 )
 
 
-class TenantCRUD(AuditableCRUD[Tenant, TenantCreateDB, TenantUpdate]):
-    """CRUD operations for Tenant model with audit trail."""
+class TenantCRUD(BaseCRUD[Tenant, TenantCreateDB, TenantUpdate]):
+    """CRUD for tenant model."""
 
     async def get_by_name(self, db: AsyncSession, *, name: str) -> Optional[Tenant]:
-        """Get a tenant by its name"""
-        stmt = select(self.model).where(
+        """Get tenant by name."""
+        query = select(self.model).where(
             self.model.name == name,
             self.model.is_deleted.is_(False)
         )
-        result = await db.execute(stmt)
+        result = await db.execute(query)
         return result.scalar_one_or_none()
-    
-    async def create(self, db: AsyncSession, *, obj_in: TenantCreateDB, user_id: int) -> Tenant:
-        """Create a new tenant and add creator as admin"""
-        # Create tenant using parent method
-        db_obj = await super().create(db=db, obj_in=obj_in, user_id=user_id)
-        
-        # Add creator as admin
-        stmt = tenant_user.insert().values(
-            user_id=user_id,
-            tenant_id=db_obj.id,
-            role=TenantRole.ADMIN
+
+    async def get_by_domain(self, db: AsyncSession, *, domain: str) -> Optional[Tenant]:
+        """Get tenant by domain."""
+        query = select(self.model).where(
+            self.model.domain == domain,
+            self.model.is_deleted.is_(False)
         )
-        await db.execute(stmt)
-        await db.commit()
-        
-        return db_obj
+        result = await db.execute(query)
+        return result.scalar_one_or_none()
 
 
-class ProjectCRUD(AuditableCRUD[Project, ProjectCreate, ProjectUpdate]):
-    """CRUD operations for Project model with audit trail."""
+class ProjectCRUD(BaseCRUD[Project, ProjectCreate, ProjectUpdate]):
+    """CRUD for project model."""
 
-    async def get_by_tenant(self, db: AsyncSession, *, tenant_id: int, skip: int = 0, limit: int = 100) -> List[Project]:
-        """Get all projects for a tenant"""
-        stmt = (
-            select(self.model)
-            .where(
-                self.model.tenant_id == tenant_id,
-                self.model.is_deleted.is_(False)
-            )
-            .offset(skip)
-            .limit(limit)
-        )
-        result = await db.execute(stmt)
+    async def get_by_tenant(
+        self,
+        db: AsyncSession,
+        *,
+        tenant_id: int,
+        skip: int = 0,
+        limit: int = 100
+    ):
+        """Get projects by tenant."""
+        query = select(self.model).where(
+            self.model.tenant_id == tenant_id,
+            self.model.is_deleted.is_(False)
+        ).offset(skip).limit(limit)
+        result = await db.execute(query)
         return result.scalars().all()
 
 
-class TrackedPageCRUD(AuditableCRUD[TrackedPage, TrackedPageCreate, TrackedPageUpdate]):
-    """CRUD operations for TrackedPage model with audit trail."""
-
-    async def get_by_project(self, db: AsyncSession, *, project_id: int, skip: int = 0, limit: int = 100) -> List[TrackedPage]:
-        """Get all tracked pages for a project"""
-        stmt = (
-            select(self.model)
-            .where(
-                self.model.project_id == project_id,
-                self.model.is_deleted.is_(False)
-            )
-            .offset(skip)
-            .limit(limit)
-        )
-        result = await db.execute(stmt)
-        return result.scalars().all()
+class TrackedPageCRUD(BaseCRUD[TrackedPage, TrackedPageCreate, TrackedPageUpdate]):
+    """CRUD for tracked page model."""
 
     async def get_by_url(self, db: AsyncSession, *, url: str) -> Optional[TrackedPage]:
-        """Get a tracked page by its URL"""
-        stmt = select(self.model).where(
+        """Get tracked page by URL."""
+        query = select(self.model).where(
             self.model.main_url == url,
             self.model.is_deleted.is_(False)
         )
-        result = await db.execute(stmt)
+        result = await db.execute(query)
         return result.scalar_one_or_none()
-    
-    async def create(self, db: AsyncSession, *, obj_in: TrackedPageCreate | dict, user_id: int) -> TrackedPage:
-        """Create a new tracked page"""
-        if isinstance(obj_in, dict):
-            obj_in_data = obj_in
-        else:
-            obj_in_data = obj_in.model_dump()
-            
-        # Convert HttpUrl to string
-        if "main_url" in obj_in_data:
-            obj_in_data["main_url"] = str(obj_in_data["main_url"])
-            
-        # Convert Enum values to strings if they are enums
-        if "language" in obj_in_data and hasattr(obj_in_data["language"], "value"):
-            obj_in_data["language"] = obj_in_data["language"].value
-        if "status" in obj_in_data and hasattr(obj_in_data["status"], "value"):
-            obj_in_data["status"] = obj_in_data["status"].value
-        if "page_type" in obj_in_data and hasattr(obj_in_data["page_type"], "value"):
-            obj_in_data["page_type"] = obj_in_data["page_type"].value
-        
-        # Set created_by_id and updated_by_id
-        obj_in_data["created_by_id"] = user_id
-        obj_in_data["updated_by_id"] = user_id
-        
-        # Create using parent method
-        return await super().create(db=db, obj_in=obj_in_data, user_id=user_id)
 
-
-class BriefCRUD(AuditableCRUD[Brief, BriefCreate, BriefUpdate]):
-    """CRUD operations for Brief model with audit trail."""
-
-    async def get_by_tracked_page(self, db: AsyncSession, *, tracked_page_id: int, skip: int = 0, limit: int = 100) -> List[Brief]:
-        """Get all briefs for a tracked page"""
-        stmt = (
-            select(self.model)
-            .where(
-                self.model.tracked_page_id == tracked_page_id,
-                self.model.is_deleted.is_(False)
-            )
-            .offset(skip)
-            .limit(limit)
+    async def get_by_brief(self, db: AsyncSession, *, brief_id: int) -> Optional[TrackedPage]:
+        """Get tracked page by brief ID."""
+        query = select(self.model).where(
+            self.model.brief_id == brief_id,
+            self.model.is_deleted.is_(False)
         )
-        result = await db.execute(stmt)
+        result = await db.execute(query)
+        return result.scalar_one_or_none()
+
+    async def get_by_tenant(
+        self,
+        db: AsyncSession,
+        *,
+        tenant_id: int,
+        skip: int = 0,
+        limit: int = 100
+    ):
+        """Get tracked pages by tenant."""
+        query = select(self.model).where(
+            self.model.tenant_id == tenant_id,
+            self.model.is_deleted.is_(False)
+        ).offset(skip).limit(limit)
+        result = await db.execute(query)
         return result.scalars().all()
 
 
-# Create CRUD instances
-tenant = TenantCRUD(model=Tenant)
-project = ProjectCRUD(model=Project)
-tracked_page = TrackedPageCRUD(model=TrackedPage)
-brief = BriefCRUD(model=Brief) 
+class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
+    """CRUD for brief model."""
+
+    async def get_by_project(
+        self,
+        db: AsyncSession,
+        *,
+        project_id: int,
+        skip: int = 0,
+        limit: int = 100
+    ):
+        """Get briefs by project."""
+        query = select(self.model).where(
+            self.model.project_id == project_id,
+            self.model.is_deleted.is_(False)
+        ).offset(skip).limit(limit)
+        result = await db.execute(query)
+        return result.scalars().all()
+
+
+crud_tenants = TenantCRUD(Tenant)
+crud_projects = ProjectCRUD(Project)
+crud_tracked_pages = TrackedPageCRUD(TrackedPage)
+crud_briefs = BriefCRUD(Brief) 

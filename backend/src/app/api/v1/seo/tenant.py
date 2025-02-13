@@ -4,12 +4,12 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.app.core.dependencies import get_current_user, get_db
-from src.app.crud import tenant
-from src.app.models import User
+from src.app.core.dependencies import get_current_superuser, get_current_user, get_db
+from src.app.crud import crud_tenants
+from src.app.models.user import User
 from src.app.schemas.seo import TenantCreate, TenantCreateDB, TenantInDB, TenantUpdate, TenantWithProjects
 
-router = APIRouter()
+router = APIRouter(prefix="/tenants", tags=["tenants"])
 logger = logging.getLogger(__name__)
 
 
@@ -18,7 +18,7 @@ async def create_tenant(
     *,
     db: AsyncSession = Depends(get_db),
     tenant_in: TenantCreate,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_superuser)
 ) -> TenantInDB:
     """
     Create new tenant.
@@ -29,7 +29,7 @@ async def create_tenant(
             raise HTTPException(status_code=403, detail="Not enough permissions")
         
         # Check if tenant with this name already exists
-        db_tenant = await tenant.get_by_name(db, name=tenant_in.name)
+        db_tenant = await crud_tenants.get_by_name(db, name=tenant_in.name)
         if db_tenant:
             raise HTTPException(status_code=400, detail="Tenant with this name already exists")
         
@@ -40,7 +40,7 @@ async def create_tenant(
             created_by_id=current_user.id
         )
         
-        return await tenant.create(
+        return await crud_tenants.create(
             db,
             obj_in=tenant_db,
             user_id=current_user.id
@@ -65,7 +65,7 @@ async def read_tenants(
     """
     Retrieve tenants.
     """
-    return await tenant.get_multi(db, skip=skip, limit=limit)
+    return await crud_tenants.get_multi(db, skip=skip, limit=limit)
 
 
 @router.get("/{tenant_id}", response_model=TenantWithProjects)
@@ -78,7 +78,7 @@ async def read_tenant(
     """
     Get tenant by ID.
     """
-    db_tenant = await tenant.get(db, id=tenant_id)
+    db_tenant = await crud_tenants.get(db, id=tenant_id)
     if not db_tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
     return db_tenant
@@ -90,7 +90,7 @@ async def update_tenant(
     db: AsyncSession = Depends(get_db),
     tenant_id: int,
     tenant_in: TenantUpdate,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_superuser)
 ) -> TenantInDB:
     """
     Update a tenant.
@@ -99,11 +99,11 @@ async def update_tenant(
     if not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
-    db_tenant = await tenant.get(db, id=tenant_id)
+    db_tenant = await crud_tenants.get(db, id=tenant_id)
     if not db_tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
     
-    return await tenant.update(
+    return await crud_tenants.update(
         db,
         db_obj=db_tenant,
         obj_in=tenant_in,
@@ -116,7 +116,7 @@ async def delete_tenant(
     *,
     db: AsyncSession = Depends(get_db),
     tenant_id: int,
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(get_current_superuser)
 ) -> TenantInDB:
     """
     Delete a tenant.
@@ -125,8 +125,8 @@ async def delete_tenant(
     if not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
-    db_tenant = await tenant.get(db, id=tenant_id)
+    db_tenant = await crud_tenants.get(db, id=tenant_id)
     if not db_tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
     
-    return await tenant.delete(db, id=tenant_id) 
+    return await crud_tenants.delete(db, id=tenant_id) 

@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,12 +39,18 @@ async def list_briefs(
     db: AsyncSession = Depends(get_db),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
+    project_id: Optional[int] = Query(None),
     current_user: User = Depends(get_current_user),
 ) -> Any:
     """Retrieve briefs."""
-    briefs = await brief.get_multi_by_owner(
-        db=db, owner_id=current_user.id, skip=skip, limit=limit
-    )
+    if project_id is not None:
+        briefs = await brief.get_by_project(
+            db=db, project_id=project_id, skip=skip, limit=limit
+        )
+    else:
+        briefs = await brief.get_multi_by_owner(
+            db=db, owner_id=current_user.id, skip=skip, limit=limit
+        )
     total = await brief.count(db=db)
     return {
         "items": briefs,

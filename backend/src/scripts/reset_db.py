@@ -1,31 +1,37 @@
 #!/usr/bin/env python3
+"""Reset database script."""
 import asyncio
+import logging
 import os
 import sys
 import shutil
 from pathlib import Path
 
 # Add src directory to Python path
-src_dir = str(Path(__file__).parent.parent)
-sys.path.insert(0, src_dir)
+src_path = str(Path(__file__).parent.parent)
+sys.path.insert(0, src_path)
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db.database import get_db, async_engine
+from src.app.core.db.database import engine, Base
+
+logger = logging.getLogger(__name__)
 
 
-async def reset_database():
-    """Drop all tables and recreate them"""
-    print("Dropping all tables...")
-    async with async_engine.begin() as conn:
-        # Drop all tables
-        await conn.execute(text('DROP SCHEMA public CASCADE;'))
-        await conn.execute(text('CREATE SCHEMA public;'))
-        await conn.execute(text('GRANT ALL ON SCHEMA public TO postgres;'))
-        await conn.execute(text('GRANT ALL ON SCHEMA public TO public;'))
-
-    print("All tables dropped successfully!")
+async def reset_database() -> None:
+    """Reset database."""
+    try:
+        async with engine.begin() as conn:
+            # Drop all tables
+            await conn.run_sync(Base.metadata.drop_all)
+            
+            # Create all tables
+            await conn.run_sync(Base.metadata.create_all)
+            
+        logger.info("Database reset complete.")
+    except Exception as e:
+        logger.error(f"Error resetting database: {e}")
+        raise
 
 
 def reset_migrations():

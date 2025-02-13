@@ -8,8 +8,7 @@ from jose import JWTError, jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .config import settings
-from .schemas import TokenBlacklistCreate, TokenData
-from ..crud import crud_token_blacklist
+from .schemas import TokenData
 
 
 SECRET_KEY = settings.SECRET_KEY
@@ -58,12 +57,6 @@ def create_refresh_token(subject: Any, expires_delta: timedelta | None = None) -
 async def verify_token(token: str, token_type: TokenType, db: AsyncSession) -> Optional[TokenData]:
     """Verify a JWT token."""
     try:
-        # Check if token is blacklisted
-        is_blacklisted = await crud_token_blacklist.is_blacklisted(db=db, token=token)
-        if is_blacklisted:
-            logging.warning("Token is blacklisted")
-            return None
-
         # Decode and verify token
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         
@@ -85,6 +78,7 @@ async def verify_token(token: str, token_type: TokenType, db: AsyncSession) -> O
             logging.warning(f"Invalid user_id format: {user_id}")
             return None
             
+        # Create and return TokenData object
         return TokenData(user_id=user_id)
     except JWTError as e:
         logging.error(f"JWT verification failed: {str(e)}")
@@ -92,21 +86,3 @@ async def verify_token(token: str, token_type: TokenType, db: AsyncSession) -> O
     except Exception as e:
         logging.error(f"Unexpected error during token verification: {str(e)}")
         return None
-
-
-async def blacklist_token(token: str, db: AsyncSession) -> None:
-    """Blacklist a token by adding it to the blacklist database."""
-    try:
-        # Decode token to get expiration
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        expires_at = datetime.fromtimestamp(payload["exp"], UTC)
-        
-        # Add token to blacklist
-        await crud_token_blacklist.create(
-            db=db,
-            token=token,
-            expires_at=expires_at
-        )
-    except JWTError:
-        # If token is invalid, we don't need to blacklist it
-        pass

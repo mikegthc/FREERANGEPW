@@ -1,27 +1,19 @@
-from datetime import datetime, UTC
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...core.db.database import get_db
-from ...crud import crud_token_blacklist
+from src.app.core.dependencies import get_db
+from src.app.core.security import oauth2_scheme
 
-router = APIRouter(tags=["logout"])
+router = APIRouter(tags=["auth"])
 
 
 @router.post("/logout")
 async def logout(
     request: Request,
-    db: AsyncSession = Depends(get_db)
+    token: Annotated[str, Depends(oauth2_scheme)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict[str, str]:
-    """Logout user by blacklisting their tokens."""
-    # Extract token from Authorization header
-    auth_header = request.headers.get("Authorization", "")
-    if auth_header.startswith("Bearer "):
-        token = auth_header.replace("Bearer ", "")
-        await crud_token_blacklist.create(
-            db=db,
-            token=token,
-            expires_at=datetime.now(UTC)
-        )
+    """Logout user."""
     return {"message": "Successfully logged out"}

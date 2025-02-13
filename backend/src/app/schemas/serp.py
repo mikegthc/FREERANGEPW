@@ -14,13 +14,9 @@ class SerpEntryBase(BaseModel):
 
 
 class SerpQueryBase(BaseModel):
-    """Base schema for SERP queries."""
-    project_id: int
-    search_engine: str = Field(..., min_length=1, max_length=50)
-    query: str = Field(..., min_length=1, max_length=500)
-    location: str = Field(..., min_length=1, max_length=100)
-    competitor_count: int = Field(..., ge=0)
-    scraped_at: datetime
+    """Base schema for SERP query."""
+    query: str = Field(..., min_length=1, max_length=255)
+    brief_id: int
 
 
 # Create Schemas
@@ -43,12 +39,9 @@ class SerpEntryUpdate(BaseModel):
     snippet: Optional[str] = Field(None, min_length=1)
 
 
-class SerpQueryUpdate(BaseModel):
+class SerpQueryUpdate(SerpQueryBase):
     """Schema for updating a SERP query."""
-    search_engine: Optional[str] = Field(None, min_length=1, max_length=50)
-    query: Optional[str] = Field(None, min_length=1, max_length=500)
-    location: Optional[str] = Field(None, min_length=1, max_length=100)
-    competitor_count: Optional[int] = Field(None, ge=0)
+    pass
 
 
 # Response Schemas
@@ -132,4 +125,4 @@ class SerpCompetitorAnalysisResponse(BaseModel):
 
     class Config:
         """Pydantic config."""
-        from_attributes = True 
+        from_attributes = True

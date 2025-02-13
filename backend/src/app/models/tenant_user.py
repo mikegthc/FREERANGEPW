@@ -1,17 +1,10 @@
 from datetime import UTC, datetime
-from enum import Enum
 
 from sqlalchemy import Column, DateTime, Enum as SQLEnum, ForeignKey, Integer, Table
 from sqlalchemy.sql import func
 
 from ..core.db.database import Base
-
-
-class TenantRole(str, Enum):
-    ADMIN = "admin"
-    MANAGER = "manager"
-    MEMBER = "member"
-    VIEWER = "viewer"
+from .enums import TenantRole
 
 
 tenant_user = Table(

@@ -1,9 +1,12 @@
 from datetime import UTC, datetime
+from typing import List
 
 from sqlalchemy import DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.db.database import Base
+from .tracked_page import TrackedPage
+
 
 class Project(Base):
     """Represents a project within a tenant"""
@@ -29,5 +32,5 @@ class Project(Base):
     # Relationships
     created_by = relationship("User", foreign_keys=[created_by_id])
     updated_by = relationship("User", foreign_keys=[updated_by_id])
-    tracked_pages = relationship("TrackedPage", back_populates="project")
-    serp_queries = relationship("SerpQuery", back_populates="project") 
+    tenant = relationship("Tenant", back_populates="projects")
+    briefs = relationship("Brief", back_populates="project")

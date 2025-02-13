@@ -3,6 +3,8 @@ from typing import List, Optional
 
 from pydantic import BaseModel, Field
 
+from src.app.schemas.base import BaseSchema
+
 
 # Base Schemas
 class BriefSectionBase(BaseModel):
@@ -13,9 +15,14 @@ class BriefSectionBase(BaseModel):
 
 
 class BriefBase(BaseModel):
-    """Base schema for briefs."""
+    """Base schema for brief."""
     title: str = Field(..., min_length=1, max_length=255)
-    tracked_page_id: int
+    project_id: int
+    description: str | None = None
+    status: str = "draft"
+    priority: int | None = None
+    assigned_to_id: int | None = None
+    tenant_id: int
 
 
 # Create Schemas
@@ -37,10 +44,23 @@ class BriefSectionUpdate(BaseModel):
     display: Optional[bool] = None
 
 
-class BriefUpdate(BaseModel):
+class BriefUpdate(BriefBase):
     """Schema for updating a brief."""
-    title: Optional[str] = Field(None, min_length=1, max_length=255)
-    tracked_page_id: Optional[int] = None
+    title: Optional[str] = None
+    project_id: Optional[int] = None
+
+
+# Read Schemas
+class BriefSectionRead(BriefSectionBase, BaseSchema):
+    """Schema for reading a brief section."""
+    id: int
+    brief_id: int
+
+
+class BriefRead(BriefBase, BaseSchema):
+    """Schema for reading a brief."""
+    id: int
+    sections: List[BriefSectionRead]
 
 
 # Response Schemas
@@ -58,13 +78,8 @@ class BriefSectionResponse(BriefSectionBase):
         from_attributes = True
 
 
-class BriefResponse(BriefBase):
-    """Schema for brief responses."""
-    id: int
-    created_at: datetime
-    updated_at: datetime
-    created_by_id: Optional[int]
-    updated_by_id: Optional[int]
+class BriefResponse(BriefRead):
+    """Schema for brief response."""
     sections: List[BriefSectionResponse] = []
 
     class Config:
@@ -96,4 +111,4 @@ class BriefSectionListResponse(BaseModel):
 
     class Config:
         """Pydantic config."""
-        from_attributes = True 
+        from_attributes = True
