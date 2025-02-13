@@ -9,9 +9,18 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     """Application settings."""
 
-    PROJECT_NAME: str = "AI Marketing Suite"
-    VERSION: str = "0.1.0"
+    # Application Info
+    APP_NAME: str = "AI Marketing Suite"
+    APP_VERSION: str = "0.1.0"
+    APP_DESCRIPTION: str = "AI-powered marketing suite for content optimization and SEO"
     API_V1_STR: str = "/api/v1"
+
+    # License Info
+    LICENSE_NAME: str = "MIT"
+
+    # Contact Info
+    CONTACT_NAME: str = "Digital Loop"
+    CONTACT_EMAIL: str = "info@digitalloop.ai"
 
     # BACKEND_CORS_ORIGINS is a comma-separated list of origins
     # e.g: "http://localhost,http://localhost:4200,http://localhost:3000"
