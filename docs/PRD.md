@@ -92,37 +92,46 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
 1. **Brief**
    - Structured sections
    - Keyword associations
-   - Commenting system
+   - Full audit trail
+   - User tracking for document ownership
+   - Main document that requires full tracking
 
 2. **BriefSection**
    - Modular content organization
    - Display controls
    - Section-level comments
+   - No user tracking needed (associated with Brief)
 
 3. **Keyword**
    - Global keyword library
    - Tenant-specific collections
    - Usage tracking
+   - No user tracking needed (global resource)
 
 4. **BriefKeyword**
+   - Association between Brief and Keyword
    - Keyword metrics (volume, difficulty)
    - AI suggestions
    - Competitor analysis
+   - No user tracking needed (inherits context from Brief)
 
 5. **SerpQuery & SerpEntry**
    - Search result tracking
    - Competitor monitoring
    - Historical data
+   - No user tracking needed (system-generated data)
 
 6. **PageSnapshot**
    - Content versioning
    - Heading structure
    - Metadata tracking
+   - No user tracking needed (system-generated data)
 
 7. **PerformanceMetrics**
    - Time-series data
    - KPI tracking
    - Insights storage
+   - No user tracking needed (system-generated data)
 
 ### Collaboration Features
 1. **Comment System**

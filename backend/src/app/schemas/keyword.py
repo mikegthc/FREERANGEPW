@@ -174,8 +174,8 @@ class BriefKeywordResponse(BriefKeywordBase):
     id: int
     created_at: datetime
     updated_at: datetime
-    created_by_id: Optional[int]
-    updated_by_id: Optional[int]
+    created_by_id: Optional[int] = None
+    updated_by_id: Optional[int] = None
     keyword: KeywordResponse
 
     class Config:

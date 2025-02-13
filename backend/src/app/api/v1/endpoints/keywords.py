@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.app.core.dependencies import get_current_user, get_db
 from src.app.crud.keyword import keyword, brief_keyword
 from src.app.models.user import User
+from src.app.models.seo import Brief, Keyword, BriefKeyword
 from src.app.schemas.keyword import (
     KeywordCreate,
     KeywordUpdate,
@@ -148,10 +149,42 @@ async def create_brief_keyword(
         # TODO: Add tenant-user association check here
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
-    brief_keyword_obj = await brief_keyword.create_with_owner(
-        db=db, obj_in=brief_keyword_in, owner_id=current_user.id
+    # Check if brief exists
+    brief = await db.get(Brief, brief_keyword_in.brief_id)
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+
+    # Check if keyword exists
+    keyword = await db.get(Keyword, brief_keyword_in.keyword_id)
+    if not keyword:
+        raise HTTPException(status_code=404, detail="Keyword not found")
+
+    # Check for duplicate keyword in the same brief
+    existing = await brief_keyword.get_by_brief_and_keyword(
+        db, brief_id=brief_keyword_in.brief_id, keyword_id=brief_keyword_in.keyword_id
     )
-    return brief_keyword_obj
+    if existing:
+        raise HTTPException(
+            status_code=400,
+            detail="Keyword already associated with this brief",
+        )
+
+    obj_in_data = brief_keyword_in.model_dump()
+    db_obj = BriefKeyword(**obj_in_data)
+    
+    # Since we removed user tracking, set these to None explicitly for the response model
+    db_obj.created_by_id = None
+    db_obj.updated_by_id = None
+    
+    # Add and commit to get the ID
+    db.add(db_obj)
+    await db.commit()
+    await db.refresh(db_obj)
+    
+    # Manually set the keyword relationship since we already have it
+    db_obj.keyword = keyword
+    
+    return db_obj
 
 
 @router.get("/briefs/{brief_id}/keywords", response_model=BriefKeywordListResponse)

@@ -47,6 +47,7 @@ class BriefSection(Base):
 
     __tablename__ = "brief_section"
 
+    id: Mapped[int] = mapped_column(primary_key=True)
     brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
     name: Mapped[str] = mapped_column(String(100))
     content: Mapped[str] = mapped_column(Text)

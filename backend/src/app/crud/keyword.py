@@ -87,7 +87,7 @@ class BriefKeywordCRUD(FastCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
     async def create_with_owner(
         self, db: AsyncSession, *, obj_in: BriefKeywordCreate, owner_id: int
     ) -> BriefKeyword:
-        """Create a new brief keyword with owner."""
+        """Create a new brief keyword."""
         # Check if brief exists
         brief = await db.get(Brief, obj_in.brief_id)
         if not brief:
@@ -109,7 +109,7 @@ class BriefKeywordCRUD(FastCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
             )
 
         obj_in_data = obj_in.model_dump()
-        db_obj = self.model(**obj_in_data, created_by_id=owner_id)
+        db_obj = self.model(**obj_in_data)
         db.add(db_obj)
         await db.commit()
         await db.refresh(db_obj)
