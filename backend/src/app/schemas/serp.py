@@ -17,6 +17,9 @@ class SerpQueryBase(BaseModel):
     """Base schema for SERP query."""
     query: str = Field(..., min_length=1, max_length=255)
     brief_id: int
+    location: str = Field(..., min_length=1, max_length=255)  # e.g., "US", "UK", etc.
+    language: str = Field(..., min_length=2, max_length=5)  # e.g., "en", "fr", etc.
+    device: str = Field(..., min_length=1, max_length=50)  # e.g., "desktop", "mobile", etc.
 
 
 # Create Schemas
@@ -51,8 +54,6 @@ class SerpEntryResponse(SerpEntryBase):
     serp_query_id: int
     created_at: datetime
     updated_at: datetime
-    created_by_id: Optional[int]
-    updated_by_id: Optional[int]
 
     class Config:
         """Pydantic config."""
@@ -64,8 +65,6 @@ class SerpQueryResponse(SerpQueryBase):
     id: int
     created_at: datetime
     updated_at: datetime
-    created_by_id: Optional[int]
-    updated_by_id: Optional[int]
     entries: List[SerpEntryResponse] = []
 
     class Config:

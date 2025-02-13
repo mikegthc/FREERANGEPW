@@ -1,24 +1,28 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, Boolean, DateTime, Text, JSON, Float
 from sqlalchemy.orm import relationship, Mapped, mapped_column
-from app.core.db.base_model import Base
+from ..core.db.base_model import Base
 
 class SerpQuery(Base):
-    __tablename__ = "serp_queries"
+    __tablename__ = "serp_query"
+    __table_args__ = {'extend_existing': True}
+    
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    brief_id: Mapped[int] = mapped_column(Integer, ForeignKey("briefs.id"), nullable=False)
+    brief_id: Mapped[int] = mapped_column(Integer, ForeignKey("brief.id"), nullable=False)
     query = Column(String, nullable=False)
     location = Column(String, nullable=False)
     language = Column(String, nullable=False)
     device = Column(String, nullable=False)
     
     # Relationships
-    brief = relationship("Brief", back_populates="serp_queries")
+    brief = relationship("Brief", back_populates="serp_queries", foreign_keys=[brief_id])
     serp_entries = relationship("SerpEntry", back_populates="serp_query", cascade="all, delete-orphan")
 
 class SerpEntry(Base):
-    __tablename__ = "serp_entries"
+    __tablename__ = "serp_entry"
+    __table_args__ = {'extend_existing': True}
+    
     id = Column(Integer, primary_key=True, index=True)
-    serp_query_id = Column(Integer, ForeignKey("serp_queries.id"), nullable=False)
+    serp_query_id = Column(Integer, ForeignKey("serp_query.id"), nullable=False)
     competitor_page_id = Column(Integer, ForeignKey("competitor_pages.id"), nullable=True)
     rank = Column(Integer, nullable=False)
     url = Column(String, nullable=False)
@@ -31,6 +35,8 @@ class SerpEntry(Base):
 
 class CompetitorPage(Base):
     __tablename__ = "competitor_pages"
+    __table_args__ = {'extend_existing': True}
+    
     id = Column(Integer, primary_key=True, index=True)
     url = Column(String, nullable=False)
     domain = Column(String, nullable=False)
@@ -43,6 +49,8 @@ class CompetitorPage(Base):
 
 class CompetitorSnapshot(Base):
     __tablename__ = "competitor_snapshots"
+    __table_args__ = {'extend_existing': True}
+    
     id = Column(Integer, primary_key=True, index=True)
     competitor_page_id = Column(Integer, ForeignKey("competitor_pages.id"), nullable=False)
     scraped_at = Column(DateTime, nullable=False)
@@ -57,6 +65,8 @@ class CompetitorSnapshot(Base):
 
 class CompetitorHeading(Base):
     __tablename__ = "competitor_headings"
+    __table_args__ = {'extend_existing': True}
+    
     id = Column(Integer, primary_key=True, index=True)
     competitor_snapshot_id = Column(Integer, ForeignKey("competitor_snapshots.id"), nullable=False)
     level = Column(Integer, nullable=False)
@@ -68,6 +78,8 @@ class CompetitorHeading(Base):
 
 class CompetitorSnapshotKeyword(Base):
     __tablename__ = "competitor_snapshot_keywords"
+    __table_args__ = {'extend_existing': True}
+    
     id = Column(Integer, primary_key=True, index=True)
     competitor_snapshot_id = Column(Integer, ForeignKey("competitor_snapshots.id"), nullable=False)
     keyword_id = Column(Integer, ForeignKey("keywords.id"), nullable=False)

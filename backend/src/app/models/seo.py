@@ -57,38 +57,6 @@ class BriefSection(Base):
     brief = relationship("Brief", back_populates="sections")
 
 
-class SerpQuery(Base):
-    """SERP Query model."""
-    __tablename__ = "serp_query"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    query: Mapped[str] = mapped_column(String(255), nullable=False)
-    location: Mapped[str] = mapped_column(String(255), nullable=True)
-    language: Mapped[str] = mapped_column(String(10), nullable=True)
-    device: Mapped[str] = mapped_column(String(50), nullable=True)
-    brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
-
-    # Relationships
-    brief = relationship("Brief", back_populates="serp_queries")
-    entries = relationship("SerpEntry", back_populates="query")
-
-
-class SerpEntry(Base):
-    """Individual SERP result."""
-
-    __tablename__ = "serp_entry"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    serp_query_id: Mapped[int] = mapped_column(ForeignKey("serp_query.id"), index=True)
-    rank: Mapped[int] = mapped_column(Integer)
-    url: Mapped[str] = mapped_column(String(2048), nullable=False)
-    domain: Mapped[str] = mapped_column(String(255))
-    snippet: Mapped[str] = mapped_column(Text)
-
-    # Relationships
-    query = relationship("SerpQuery", back_populates="entries")
-
-
 class PageSnapshot(Base):
     """Snapshot of a page's content at a point in time."""
 

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
+from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from app.core.db.database import get_db
@@ -18,14 +19,18 @@ async def get_tenants(db: AsyncSession = Depends(get_db)):
 
 @router.post("/", response_model=TenantOut, status_code=status.HTTP_201_CREATED)
 async def create_tenant(tenant: TenantCreate, db: AsyncSession = Depends(get_db)):
+    now = datetime.now()
     new_tenant = Tenant(
         name=tenant.name,
         domain=tenant.domain,
         description=tenant.description,
-        is_deleted=False
+        is_deleted=False,
+        created_at=now,
+        updated_at=now
     )
     try:
         db.add(new_tenant)
+        await db.flush()
         await db.commit()
         await db.refresh(new_tenant)
         return new_tenant
@@ -59,7 +64,10 @@ async def update_tenant(tenant_id: int, tenant: TenantUpdate, db: AsyncSession =
         db_tenant.name = tenant.name
     if tenant.domain is not None:
         db_tenant.domain = tenant.domain
+    if tenant.description is not None:
+        db_tenant.description = tenant.description
     
+    db_tenant.updated_at = datetime.now()
     await db.commit()
     await db.refresh(db_tenant)
     return db_tenant
@@ -74,5 +82,6 @@ async def delete_tenant(tenant_id: int, db: AsyncSession = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Tenant not found")
     
     db_tenant.is_deleted = True
+    db_tenant.updated_at = datetime.now()
     await db.commit()
     return

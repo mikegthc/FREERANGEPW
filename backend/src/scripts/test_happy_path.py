@@ -406,7 +406,7 @@ async def create_brief_keyword(
 async def create_serp_query(client: AsyncClient, auth_data: dict, query_data: dict) -> dict:
     """Create a SERP query."""
     response = await client.post(
-        "/api/v1/seo/serp-queries/",
+        f"{BASE_URL}/seo/serp_queries",
         headers={"Authorization": f"Bearer {auth_data['access_token']}"},
         json=query_data,
     )
@@ -506,7 +506,10 @@ async def main():
             # Create SERP query
             query_data = {
                 "query": "best seo practices",
-                "brief_id": brief["id"]
+                "brief_id": brief["id"],
+                "location": "US",
+                "language": "en",
+                "device": "desktop"
             }
             query = await create_serp_query(client, auth_data, query_data)
             logger.info(f"✅ SERP query created with ID: {query['id']}")
