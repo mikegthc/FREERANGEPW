@@ -156,6 +156,38 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - ✅ Insights storage
    - ✅ No user tracking needed (system-generated data)
 
+### Competitor Analysis Flow ✅
+1. **Process Flow**
+   - ✅ Brief Creation triggers SERP search
+   - ✅ SERP results populate CompetitorPage entries
+   - ✅ CompetitorPage entries trigger content scraping
+   - ✅ Content scraping results stored in CompetitorSnapshot
+   - ✅ Progress tracking via polling endpoints
+
+2. **CompetitorSnapshot**
+   - ✅ Links to CompetitorPage
+   - ✅ Stores HTML and Markdown content
+   - ✅ Tracks scraping status and errors
+   - ✅ Timestamps for content freshness
+   - ✅ Error messages for failed scrapes
+
+3. **Scraping Configuration**
+   - ✅ Firecrawl API integration
+   - ✅ Mock API mode for testing/development
+   - ✅ Asynchronous processing
+   - ✅ Error logging and continuation
+   - ✅ Progress tracking
+
+4. **Implementation Details**
+   - ✅ Environment-based configuration
+     - FIRECRAWL_API_KEY for API access
+     - MOCK_API flag for development
+   - ✅ ARQ background tasks
+     - serp_api_search for competitor discovery
+     - competitor_page_scrape for content extraction
+   - ✅ Polling mechanism for progress tracking
+   - ✅ Error handling with continuation
+
 ### Collaboration Features 🔄
 1. **Comment System**
    - 🔄 Polymorphic comments
@@ -216,17 +248,23 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - [✅] SERP tracking request/response schemas
    - [✅] Performance metrics aggregation schemas
    - [✅] Historical data schemas
+   - [✅] CompetitorSnapshot schemas
 
 2. **FastCRUD Operations**
    - [✅] SERP data CRUD with caching
    - [✅] Performance metrics CRUD with aggregation
    - [✅] Historical data management
+   - [✅] CompetitorSnapshot CRUD
 
 3. **API Endpoints**
    - [✅] SERP tracking endpoints
      - ✅ Query scheduling
      - ✅ Result retrieval
      - ✅ Competitor tracking
+   - [✅] Competitor content endpoints
+     - ✅ Content scraping triggers
+     - ✅ Progress polling
+     - ✅ Snapshot management
    - [✅] Performance metrics endpoints
      - ✅ Data collection
      - ✅ Aggregation
@@ -236,6 +274,10 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - [✅] SERP tracking rules
      - ✅ Rate limiting
      - ✅ Data freshness
+   - [✅] Competitor scraping rules
+     - ✅ Mock API support
+     - ✅ Error handling
+     - ✅ Progress tracking
    - [✅] Performance metrics validation
      - ✅ Data integrity
      - ✅ Aggregation rules
@@ -438,6 +480,7 @@ Legend:
 - ✅ Clean up duplicate endpoints
 - ✅ Standardize API locations
 - ✅ Implement SERP tracking
+- ✅ Implement competitor content scraping
 - 🔄 Set up proper development/staging/production environments
 - 🔄 Implement proper backup and restore procedures
 - 🔄 Add frontend authentication integration

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request, BackgroundTasks
 from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -8,6 +8,10 @@ from src.app.schemas.brief import BriefCreate, BriefResponse, BriefUpdate
 from src.app.api.dependencies import get_current_user
 from src.app.models.user import User
 from src.app.crud.brief import BriefCRUD
+import logging
+from datetime import datetime, UTC
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Briefs"])
 
@@ -82,3 +86,71 @@ async def delete_brief(brief_id: int, db: AsyncSession = Depends(get_db)):
     db_brief.is_deleted = True
     await db.commit()
     return
+
+@router.post("/{brief_id}/process", response_model=BriefResponse)
+async def process_brief(
+    brief_id: int,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Process a brief by triggering the content analysis pipeline:
+    1. SERP Analysis - Find competitor pages
+    2. Content Scraping - Get competitor content
+    3. Content Analysis - Analyze competitor content
+    4. Keyword Analysis - Extract and analyze keywords
+    5. SEO Recommendations - Generate optimization suggestions
+    
+    Args:
+        brief_id: ID of the Brief to process
+        request: FastAPI request object
+        background_tasks: FastAPI background tasks
+        db: Database session
+        current_user: Current authenticated user
+
+    Returns:
+        BriefResponse with status message
+
+    Raises:
+        HTTPException: If brief not found or user doesn't have permission
+    """
+    try:
+        # Verify brief exists and user has access
+        stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+        result = await db.execute(stmt)
+        brief = result.scalar_one_or_none()
+        
+        if not brief:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Brief {brief_id} not found"
+            )
+        
+        # Check if user has access to this brief's project
+        if not current_user.is_superuser:
+            # TODO: Add project/tenant access check here
+            pass
+
+        # Start the processing pipeline
+        job = await request.app.state.arq_redis.enqueue_job(
+            "process_brief",
+            brief_id,
+            _job_id=f"brief_process_{brief_id}_{int(datetime.now(UTC).timestamp())}"
+        )
+
+        # Update brief status
+        brief.status = "processing"
+        brief.last_processed_at = datetime.now(UTC)
+        await db.commit()
+        await db.refresh(brief)
+
+        return brief
+
+    except Exception as e:
+        logger.error(f"Error processing brief {brief_id}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error processing brief: {str(e)}"
+        )

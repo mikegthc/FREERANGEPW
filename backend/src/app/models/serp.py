@@ -55,10 +55,16 @@ class CompetitorSnapshot(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     competitor_page_id = Column(Integer, ForeignKey("competitor_pages.id"), nullable=False)
-    scraped_at = Column(DateTime, nullable=False)
+    scraped_at = Column(DateTime(timezone=True), nullable=False)
     raw_html = Column(Text, nullable=False)
+    markdown_content = Column(Text, nullable=True)
     page_metadata = Column(JSON, nullable=True)
     content_hash = Column(String, nullable=False)
+    status = Column(String, nullable=False, default="pending")
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False)
+    is_deleted = Column(Boolean, default=False)
     
     # Relationships
     competitor_page = relationship("CompetitorPage", back_populates="snapshots")

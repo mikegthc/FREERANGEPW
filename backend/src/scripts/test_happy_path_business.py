@@ -16,7 +16,7 @@ from arq.connections import RedisSettings, create_pool
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
 from src.app.models.seo import Brief
-from src.app.models.serp import SerpQuery, SerpEntry, CompetitorPage
+from src.app.models.serp import SerpQuery, SerpEntry, CompetitorPage, CompetitorSnapshot
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -66,7 +66,7 @@ TEST_BRIEF = {
 async def login(client: AsyncClient) -> dict:
     """Login as admin user."""
     response = await client.post(
-        f"{BASE_URL}/login",
+        f"{BASE_URL}/login/",  # Note the trailing slash
         json={
             "email": settings.ADMIN_EMAIL,
             "password": settings.ADMIN_PASSWORD
@@ -149,16 +149,20 @@ async def create_brief(client: AsyncClient, token: dict, brief_data: dict) -> di
     return brief
 
 async def trigger_serp_search(client: AsyncClient, token: dict, brief_id: int) -> dict:
-    """Trigger a SERP search for a brief."""
+    """[DEPRECATED] Use process_brief instead."""
+    logger.warning("Using deprecated function. Please use process_brief instead.")
+    return await process_brief(client, token, brief_id)
+
+async def process_brief(client: AsyncClient, token: dict, brief_id: int) -> dict:
+    """Process a brief through the content analysis pipeline."""
     response = await client.post(
-        f"{BASE_URL}/seo/serp/",
-        headers={"Authorization": f"Bearer {token['access_token']}"},
-        params={"brief_id": brief_id}
+        f"{BASE_URL}/seo/briefs/{brief_id}/process",
+        headers={"Authorization": f"Bearer {token['access_token']}"}
     )
     response.raise_for_status()
     return response.json()
 
-async def wait_for_serp_results(brief_id: int, timeout: int = 60) -> bool:
+async def wait_for_serp_results(brief_id: int, timeout: int = 60) -> tuple[bool, list[int]]:
     """Wait for SERP results to be available in the database."""
     async with async_session() as session:
         start_time = asyncio.get_event_loop().time()
@@ -175,10 +179,13 @@ async def wait_for_serp_results(brief_id: int, timeout: int = 60) -> bool:
                 entries = result.scalars().all()
                 if entries:
                     logger.info(f"Found {len(entries)} SERP entries for brief {brief_id}")
-                    # Log some details about the entries
+                    # Log some details about the entries and collect competitor page IDs
+                    competitor_page_ids = []
                     for i, entry in enumerate(entries[:5], 1):  # Show first 5 entries
                         logger.info(f"Entry {i}: Rank {entry.rank} - {entry.domain}")
-                    return True
+                        if entry.competitor_page_id:
+                            competitor_page_ids.append(entry.competitor_page_id)
+                    return True, competitor_page_ids
                 else:
                     logger.warning(f"SERP query exists but no entries found for brief {brief_id}")
             else:
@@ -187,6 +194,37 @@ async def wait_for_serp_results(brief_id: int, timeout: int = 60) -> bool:
             await asyncio.sleep(2)  # Wait before checking again
             
         logger.error(f"Timeout waiting for SERP results for brief {brief_id}")
+        return False, []
+
+async def wait_for_competitor_scraping(competitor_page_ids: list[int], timeout: int = 60) -> bool:
+    """Wait for competitor page scraping to complete."""
+    async with async_session() as session:
+        start_time = asyncio.get_event_loop().time()
+        while (asyncio.get_event_loop().time() - start_time) < timeout:
+            # Check if we have snapshots for all competitor pages
+            all_completed = True
+            for comp_id in competitor_page_ids:
+                stmt = select(CompetitorSnapshot).where(
+                    CompetitorSnapshot.competitor_page_id == comp_id
+                )
+                result = await session.execute(stmt)
+                snapshot = result.scalar_one_or_none()
+                
+                if not snapshot:
+                    all_completed = False
+                    logger.debug(f"No snapshot yet for competitor page {comp_id}")
+                    break
+                elif snapshot.status == "error":
+                    logger.warning(f"Scraping failed for competitor page {comp_id}: {snapshot.error_message}")
+                else:
+                    logger.info(f"Snapshot completed for competitor page {comp_id}")
+            
+            if all_completed:
+                return True
+            
+            await asyncio.sleep(2)  # Wait before checking again
+        
+        logger.error(f"Timeout waiting for competitor page scraping")
         return False
 
 async def main():
@@ -238,17 +276,25 @@ async def main():
             response.raise_for_status()
             logger.info(f"✅ Associated tracked page {page['id']} with brief {brief['id']}")
 
-            # Trigger SERP search
-            logger.info("Triggering SERP search...")
-            serp_result = await trigger_serp_search(client, auth_data, brief["id"])
-            logger.info(f"✅ SERP search queued with job ID: {serp_result['job_id']}")
+            # Process brief
+            logger.info("Processing brief...")
+            brief_result = await process_brief(client, auth_data, brief["id"])
+            logger.info(f"✅ Brief processing started with status: {brief_result['status']}")
 
-            # Wait for SERP results
+            # Wait for SERP results and get competitor page IDs
             logger.info("Waiting for SERP results...")
-            if await wait_for_serp_results(brief["id"]):
-                logger.info("✅ SERP results successfully processed")
-            else:
+            serp_success, competitor_page_ids = await wait_for_serp_results(brief["id"])
+            if not serp_success:
                 logger.error("❌ Failed to get SERP results in time")
+                return
+            logger.info("✅ SERP results successfully processed")
+
+            # Wait for competitor page scraping to complete
+            logger.info("Waiting for competitor page scraping to complete...")
+            if await wait_for_competitor_scraping(competitor_page_ids):
+                logger.info("✅ All competitor pages successfully scraped")
+            else:
+                logger.error("❌ Failed to scrape all competitor pages in time")
 
     except Exception as e:
         logger.error(f"Error in business flow test: {str(e)}")

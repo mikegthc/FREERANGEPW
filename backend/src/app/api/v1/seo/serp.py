@@ -1,19 +1,28 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, Depends, HTTPException, status, Request, BackgroundTasks
+from fastapi.routing import APIRoute, deprecated
 from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
-from app.core.db.database import get_db
-from app.models.serp import SerpQuery, SerpEntry, CompetitorPage
-from app.schemas.serp import (
+from datetime import datetime, UTC
+import logging
+import asyncio
+
+from src.app.core.db.database import get_db
+from src.app.models.serp import SerpQuery, SerpEntry, CompetitorPage, CompetitorSnapshot
+from src.app.models.seo import Brief
+from src.app.models.user import User
+from src.app.api.dependencies import get_current_user
+from src.app.schemas.serp import (
     SerpQueryCreate,
     SerpQueryResponse,
     SerpEntryCreate,
     SerpEntryResponse,
+    SerpSearchResponse,
+    SerpSearchRequest,
+    SerpSearchStatus,
 )
-from app.schemas.competitor import CompetitorPageCreate, CompetitorPageOut, CompetitorPageUpdate
-from pydantic import BaseModel
-import logging
+from src.app.schemas.competitor import CompetitorPageCreate, CompetitorPageOut, CompetitorPageUpdate
 
 logger = logging.getLogger(__name__)
 
@@ -143,20 +152,86 @@ async def update_competitor_page(page_id: int, page_data: CompetitorPageUpdate, 
     await db.refresh(db_page)
     return db_page
 
-class SerpSearchResponse(BaseModel):
-    job_id: str
-    message: str
-
-@router.post("/", response_model=SerpSearchResponse)
-async def trigger_serp_search(brief_id: int, request: Request):
+@router.post("/", response_model=SerpSearchResponse, deprecated=True)
+async def trigger_serp_search(
+    brief_id: int,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
+    [DEPRECATED] Use /briefs/{brief_id}/process instead.
+    This endpoint will be removed in the next major version.
+    
     Trigger a SERPAPI search for the given Brief ID.
-    The ARQ task uses the Brief's focus keyword, country, and language to search via SERPAPI.
-    Returns the ARQ job id for tracking.
     """
+    logger.warning("Using deprecated SERP endpoint. Please use /briefs/{brief_id}/process instead")
     try:
-        # Assuming your FastAPI app state holds a connected ARQ redis client under "arq_redis"
-        job = await request.app.state.arq_redis.enqueue_job("serp_api_search", brief_id)
-        return SerpSearchResponse(job_id=job.job_id, message="SERP search queued")
+        # Verify brief exists and user has access
+        stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+        result = await db.execute(stmt)
+        brief = result.scalar_one_or_none()
+        
+        if not brief:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Brief {brief_id} not found"
+            )
+        
+        # Check if user has access to this brief's project
+        if not current_user.is_superuser:
+            # TODO: Add project/tenant access check here
+            pass
+
+        # Start the processing pipeline
+        job = await request.app.state.arq_redis.enqueue_job(
+            "process_brief",  # Use the new process_brief function instead
+            brief_id,
+            _job_id=f"brief_process_{brief_id}_{int(datetime.now(UTC).timestamp())}"
+        )
+
+        return SerpSearchResponse(
+            job_id=job.job_id,
+            message="SERP search queued (deprecated endpoint)",
+            status=SerpSearchStatus.PENDING
+        )
+
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Error triggering SERP search for brief {brief_id}: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error triggering SERP search: {str(e)}"
+        )
+
+async def schedule_competitor_scraping(redis, brief_id: int):
+    """Schedule competitor page scraping after SERP results are in."""
+    try:
+        # Wait for SERP results (up to 60 seconds)
+        for _ in range(30):  # 30 * 2 seconds = 60 seconds total
+            async with async_session() as session:
+                # Check for SERP entries
+                stmt = (
+                    select(SerpEntry)
+                    .join(SerpQuery)
+                    .where(SerpQuery.brief_id == brief_id)
+                )
+                result = await session.execute(stmt)
+                entries = result.scalars().all()
+                
+                if entries:
+                    # Found entries, schedule scraping for each competitor page
+                    for entry in entries:
+                        if entry.competitor_page_id:
+                            await redis.enqueue_job(
+                                'competitor_page_scrape',
+                                entry.competitor_page_id,
+                                _job_id=f"scrape_{entry.competitor_page_id}_{int(datetime.now(UTC).timestamp())}"
+                            )
+                    return
+            
+            await asyncio.sleep(2)  # Wait 2 seconds before checking again
+            
+    except Exception as e:
+        logger.error(f"Error scheduling competitor scraping for brief {brief_id}: {str(e)}")
+        # Don't raise exception since this is a background task

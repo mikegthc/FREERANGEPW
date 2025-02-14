@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Dict, List, Optional, Any
+from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -23,14 +24,23 @@ class SerpQueryBase(BaseModel):
 
 
 # Create Schemas
-class SerpEntryCreate(SerpEntryBase):
+class SerpEntryCreate(BaseModel):
     """Schema for creating a SERP entry."""
     serp_query_id: int
+    competitor_page_id: Optional[int] = None
+    rank: int
+    url: str
+    domain: str
+    snippet: Optional[str] = None
 
 
-class SerpQueryCreate(SerpQueryBase):
+class SerpQueryCreate(BaseModel):
     """Schema for creating a SERP query."""
-    pass
+    brief_id: int
+    query: str
+    location: str
+    language: str
+    device: str = "desktop"
 
 
 # Update Schemas
@@ -52,35 +62,31 @@ class SerpEntryResponse(BaseModel):
     """Schema for SERP entry responses."""
     id: int
     serp_query_id: int
-    competitor_page_id: Optional[int] = None
-    rank: int = Field(..., ge=1)
-    url: str = Field(..., min_length=1, max_length=2048)
-    domain: str = Field(..., min_length=1, max_length=255)
-    snippet: Optional[str] = None
-    created_at: datetime
-    updated_at: datetime
+    competitor_page_id: Optional[int]
+    rank: int
+    url: str
+    domain: str
+    snippet: Optional[str]
+    created_at: Optional[str] = None
 
     class Config:
         """Pydantic config."""
         from_attributes = True
-        json_encoders = {
-            datetime: lambda v: v.isoformat()
-        }
 
 
-class SerpQueryResponse(SerpQueryBase):
+class SerpQueryResponse(BaseModel):
     """Schema for SERP query responses."""
     id: int
-    created_at: datetime
-    updated_at: datetime
-    serp_entries: List[SerpEntryResponse] = []
+    brief_id: int
+    query: str
+    location: str
+    language: str
+    device: str
+    created_at: Optional[str] = None
 
     class Config:
         """Pydantic config."""
         from_attributes = True
-        json_encoders = {
-            datetime: lambda v: v.isoformat()
-        }
 
 
 # List Response Schemas
@@ -143,3 +149,48 @@ class SerpQueryInDB(SerpQueryBase):
 
     class Config:
         orm_mode = True
+
+
+class SerpSearchStatus(str, Enum):
+    """Status of a SERP search operation."""
+    PENDING = "pending"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class SerpSearchRequest(BaseModel):
+    """Request model for SERP search."""
+    brief_id: int = Field(..., description="ID of the Brief to search for")
+
+
+class SerpSearchResponse(BaseModel):
+    """Response model for SERP search."""
+    job_id: str = Field(..., description="ARQ job ID for tracking")
+    message: str = Field(..., description="Status message")
+    status: SerpSearchStatus = Field(..., description="Current status of the search")
+
+
+class CompetitorSnapshotCreate(BaseModel):
+    """Create model for competitor snapshot."""
+    competitor_page_id: int
+    raw_html: str
+    markdown_content: str
+    content_hash: str
+    status: str
+    error_message: Optional[str] = None
+
+
+class CompetitorSnapshotResponse(BaseModel):
+    """Response model for competitor snapshot."""
+    id: int
+    competitor_page_id: int
+    scraped_at: str
+    raw_html: str
+    markdown_content: str
+    content_hash: str
+    status: str
+    error_message: Optional[str]
+    created_at: Optional[str] = None
+
+    class Config:
+        from_attributes = True

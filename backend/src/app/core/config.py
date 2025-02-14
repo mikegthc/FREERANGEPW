@@ -4,15 +4,15 @@ from typing import Any, Dict, List, Optional, Union
 
 from pydantic import AnyHttpUrl, PostgresDsn, validator
 from pydantic_settings import BaseSettings
+import secrets
 
 
 class Settings(BaseSettings):
     """Application settings."""
 
     # Application Info
-    APP_NAME: str = "AI Marketing Suite"
-    APP_VERSION: str = "0.1.0"
-    APP_DESCRIPTION: str = "AI-powered marketing suite for content optimization and SEO"
+    PROJECT_NAME: str = "AI Marketing Suite"
+    VERSION: str = "0.1.0"
     API_V1_STR: str = "/api/v1"
 
     # License Info
@@ -26,7 +26,7 @@ class Settings(BaseSettings):
 
     # BACKEND_CORS_ORIGINS is a comma-separated list of origins
     # e.g: "http://localhost,http://localhost:4200,http://localhost:3000"
-    BACKEND_CORS_ORIGINS: List[AnyHttpUrl] = []
+    BACKEND_CORS_ORIGINS: List[str] = []
 
     @validator("BACKEND_CORS_ORIGINS", pre=True)
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> Union[List[str], str]:
@@ -42,7 +42,8 @@ class Settings(BaseSettings):
     POSTGRES_USER: str = "postgres"
     POSTGRES_PASSWORD: str = "postgres"
     POSTGRES_DB: str = "ai_marketing_suite"
-    SQLALCHEMY_DATABASE_URI: Optional[PostgresDsn] = None
+    POSTGRES_PORT: int = 5432
+    SQLALCHEMY_DATABASE_URI: Optional[str] = None
     DB_ECHO_LOG: bool = False
 
     @validator("SQLALCHEMY_DATABASE_URI", pre=True)
@@ -50,40 +51,38 @@ class Settings(BaseSettings):
         """Assemble database connection URI."""
         if isinstance(v, str):
             return v
-        
-        # Add port to the connection if specified
-        port = values.get("POSTGRES_PORT")
-        host = values.get("POSTGRES_SERVER")
-        if port:
-            host = f"{host}:{port}"
-            
-        url = PostgresDsn.build(
+
+        return PostgresDsn.build(
             scheme="postgresql+asyncpg",
             username=values.get("POSTGRES_USER"),
             password=values.get("POSTGRES_PASSWORD"),
-            host=host,
-            path=values.get("POSTGRES_DB") or "",  # Remove the leading slash
-        )
-        print(f"Database URL: {url}")
-        return url
+            host=values.get("POSTGRES_SERVER", ""),
+            port=values.get("POSTGRES_PORT", 5432),
+            path=values.get('POSTGRES_DB', ''),  # Remove leading slash
+        ).unicode_string()
 
     # JWT
-    SECRET_KEY: str = "your-secret-key"
+    SECRET_KEY: str = secrets.token_urlsafe(32)
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
 
     # Redis
-    REDIS_HOST: str = "localhost"
-    REDIS_PORT: int = 6379
+    REDIS_QUEUE_HOST: str = "localhost"
+    REDIS_QUEUE_PORT: int = 6379
     REDIS_DB: int = 0
     REDIS_PASSWORD: Optional[str] = None
+
+    # External APIs
+    SERPAPI_KEY: str = ""
+    FIRECRAWL_API_KEY: str = ""
+    MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
 
     class Config:
         """Pydantic config."""
 
         case_sensitive = True
-        env_file = ".env"
+        env_file = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), ".env")
         extra = "allow"  # Allow extra fields from environment
 
 

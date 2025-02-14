@@ -1,7 +1,10 @@
 """API v1 router."""
 from fastapi import APIRouter
 
-# Import all routers
+# Create the main v1 router
+router = APIRouter()
+
+# Import all routers after creating the main router
 from src.app.api.v1.login import router as login_router
 from src.app.api.v1.logout import router as logout_router
 from src.app.api.v1.users import router as users_router
@@ -13,9 +16,6 @@ from src.app.api.v1.seo.tenant import router as tenant_router
 from src.app.api.v1.seo.tracked_page import router as tracked_page_router
 from src.app.api.v1.endpoints.keywords import router as keywords_router
 from src.app.api.v1.endpoints.brief_keywords import router as brief_keywords_router
-
-# Create the main v1 router
-router = APIRouter()
 
 # Include all sub-routers with trailing slashes in prefixes
 router.include_router(login_router, prefix="/login", tags=["auth"])
