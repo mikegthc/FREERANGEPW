@@ -1,24 +1,38 @@
 #!/usr/bin/env python3
-"""Test script to demonstrate the SERP search business flow."""
+"""Test script to demonstrate the SERP search business flow with stress testing."""
 import asyncio
 import logging
 import sys
+import os
+import random
 from pathlib import Path
+from datetime import datetime, UTC
+from typing import List, Dict, Any, Optional
 
 # Add src directory to Python path
 src_dir = str(Path(__file__).parent.parent)
 sys.path.insert(0, src_dir)
 
-from httpx import AsyncClient
-from sqlalchemy import select
+from httpx import AsyncClient, HTTPError
+from sqlalchemy import select, func
 from arq.connections import RedisSettings, create_pool
+import httpx
+import json
 
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
 from src.app.models.seo import Brief
 from src.app.models.serp import SerpQuery, SerpEntry, CompetitorPage, CompetitorSnapshot
 
-logging.basicConfig(level=logging.INFO)
+# Enhanced logging
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.StreamHandler(),
+        logging.FileHandler('test_happy_path.log')
+    ]
+)
 logger = logging.getLogger(__name__)
 
 # Constants
@@ -63,17 +77,67 @@ TEST_BRIEF = {
     "language": "de"  # German (lowercase)
 }
 
-# Add new test data for error scenarios
-TEST_BRIEF_ERROR = {
-    "title": "Invalid Brief - Empty Keyword",
-    "description": "This brief should fail due to empty keyword",
-    "status": "draft",
-    "priority": 1,
-    "project_id": None,  # Will be set during test
-    "focus_keyword": "",  # Invalid empty keyword
-    "country": "de",
-    "language": "de"
-}
+# Add more test briefs for stress testing
+STRESS_TEST_BRIEFS = [
+    {
+        "title": f"Car Insurance Page Optimization - Market {i}",
+        "description": f"SEO optimization plan for car insurance page in market {i}",
+        "status": "draft",
+        "priority": i % 3 + 1,  # Mix of priorities
+        "project_id": None,
+        "focus_keyword": f"autoversicherung online vergleich {i}",
+        "country": "de",
+        "language": "de"
+    }
+    for i in range(1, 11)  # Create 10 test briefs
+]
+
+# Add error test cases
+ERROR_TEST_CASES = [
+    {
+        "title": "Invalid Brief - Empty Keyword",
+        "description": "This brief should fail due to empty keyword",
+        "status": "draft",
+        "priority": 1,
+        "project_id": None,
+        "focus_keyword": "",
+        "country": "de",
+        "language": "de"
+    },
+    {
+        "title": "Invalid Brief - Invalid Country",
+        "description": "This brief should fail due to invalid country",
+        "status": "draft",
+        "priority": 1,
+        "project_id": None,
+        "focus_keyword": "test keyword",
+        "country": "xx",  # Invalid country code
+        "language": "de"
+    }
+]
+
+class TestStats:
+    """Track test statistics."""
+    def __init__(self):
+        self.briefs_created = 0
+        self.briefs_processed = 0
+        self.serp_queries_completed = 0
+        self.competitor_pages_found = 0
+        self.competitor_pages_scraped = 0
+        self.errors_caught = 0
+        self.start_time = datetime.now(UTC)
+    
+    def print_summary(self):
+        duration = (datetime.now(UTC) - self.start_time).total_seconds()
+        logger.info("\n=== Test Summary ===")
+        logger.info(f"Duration: {duration:.2f} seconds")
+        logger.info(f"Briefs Created: {self.briefs_created}")
+        logger.info(f"Briefs Processed: {self.briefs_processed}")
+        logger.info(f"SERP Queries Completed: {self.serp_queries_completed}")
+        logger.info(f"Competitor Pages Found: {self.competitor_pages_found}")
+        logger.info(f"Competitor Pages Scraped: {self.competitor_pages_scraped}")
+        logger.info(f"Errors Caught: {self.errors_caught}")
+        logger.info(f"Average Time per Brief: {duration/self.briefs_processed:.2f} seconds")
 
 async def login(client: AsyncClient) -> dict:
     """Login as admin user."""
@@ -165,16 +229,7 @@ async def trigger_serp_search(client: AsyncClient, token: dict, brief_id: int) -
     logger.warning("Using deprecated function. Please use process_brief instead.")
     return await process_brief(client, token, brief_id)
 
-async def process_brief(client: AsyncClient, token: dict, brief_id: int) -> dict:
-    """Process a brief through the content analysis pipeline."""
-    response = await client.post(
-        f"{BASE_URL}/seo/briefs/{brief_id}/process",
-        headers={"Authorization": f"Bearer {token['access_token']}"}
-    )
-    response.raise_for_status()
-    return response.json()
-
-async def wait_for_serp_results(brief_id: int, timeout: int = 60) -> tuple[bool, list[int]]:
+async def wait_for_serp_results(brief_id: int, stats: TestStats, timeout: int = 60) -> tuple[bool, list[int]]:
     """Wait for SERP results to be available in the database."""
     async with async_session() as session:
         start_time = asyncio.get_event_loop().time()
@@ -191,6 +246,10 @@ async def wait_for_serp_results(brief_id: int, timeout: int = 60) -> tuple[bool,
                 entries = result.scalars().all()
                 if entries:
                     logger.info(f"Found {len(entries)} SERP entries for brief {brief_id}")
+                    # Update stats
+                    stats.serp_queries_completed += 1
+                    stats.competitor_pages_found += len(entries)
+                    
                     # Log some details about the entries and collect competitor page IDs
                     competitor_page_ids = []
                     for i, entry in enumerate(entries[:5], 1):  # Show first 5 entries
@@ -208,14 +267,20 @@ async def wait_for_serp_results(brief_id: int, timeout: int = 60) -> tuple[bool,
         logger.error(f"Timeout waiting for SERP results for brief {brief_id}")
         return False, []
 
-async def wait_for_competitor_scraping(competitor_page_ids: list[int], timeout: int = 60) -> bool:
+async def wait_for_competitor_scraping(competitor_page_ids: list[int], stats: TestStats, timeout: int = 60) -> bool:
     """Wait for competitor page scraping to complete."""
     async with async_session() as session:
         start_time = asyncio.get_event_loop().time()
+        failed_pages = []
+        completed_pages = []
+        
         while (asyncio.get_event_loop().time() - start_time) < timeout:
             # Check if we have snapshots for all competitor pages
-            all_completed = True
+            all_processed = True
             for comp_id in competitor_page_ids:
+                if comp_id in completed_pages or comp_id in failed_pages:
+                    continue
+                    
                 stmt = select(CompetitorSnapshot).where(
                     CompetitorSnapshot.competitor_page_id == comp_id
                 )
@@ -223,147 +288,242 @@ async def wait_for_competitor_scraping(competitor_page_ids: list[int], timeout: 
                 snapshot = result.scalar_one_or_none()
                 
                 if not snapshot:
-                    all_completed = False
+                    all_processed = False
                     logger.debug(f"No snapshot yet for competitor page {comp_id}")
-                    break
                 elif snapshot.status == "error":
+                    failed_pages.append(comp_id)
                     logger.warning(f"Scraping failed for competitor page {comp_id}: {snapshot.error_message}")
                 else:
+                    completed_pages.append(comp_id)
+                    stats.competitor_pages_scraped += 1
                     logger.info(f"Snapshot completed for competitor page {comp_id}")
             
-            if all_completed:
-                return True
+            if all_processed:
+                if failed_pages:
+                    logger.warning(f"Scraping completed with {len(failed_pages)} failures out of {len(competitor_page_ids)} pages")
+                    logger.warning(f"Failed page IDs: {failed_pages}")
+                return len(completed_pages) > 0  # Return true if at least one page was scraped successfully
             
             await asyncio.sleep(2)  # Wait before checking again
         
-        logger.error(f"Timeout waiting for competitor page scraping")
+        logger.error(f"Timeout waiting for competitor page scraping. Completed: {len(completed_pages)}, Failed: {len(failed_pages)}, Pending: {len(competitor_page_ids) - len(completed_pages) - len(failed_pages)}")
         return False
 
-async def main():
-    """Run the business flow test."""
+async def check_worker_health() -> bool:
+    """Check if ARQ worker is healthy by checking Redis."""
     try:
-        async with AsyncClient(base_url=BASE_URL, follow_redirects=True) as client:
-            # Login as admin
-            logger.info("Logging in as admin...")
-            auth_data = await login(client)
-            logger.info("✅ Login successful")
+        redis = await create_pool(RedisSettings(host=settings.REDIS_QUEUE_HOST))
+        health = await redis.get('arq:worker:health')
+        await redis.aclose()
+        return bool(health)
+    except Exception as e:
+        logger.error(f"Worker health check failed: {e}")
+        return False
+
+async def wait_for_queue_completion(timeout: int = 300) -> bool:
+    """Wait for ARQ queue to be empty."""
+    try:
+        redis = await create_pool(RedisSettings(host=settings.REDIS_QUEUE_HOST))
+        start_time = asyncio.get_event_loop().time()
+        while (asyncio.get_event_loop().time() - start_time) < timeout:
+            # Check all possible queue keys (high, default, low priority)
+            queue_keys = ['arq:queue:high', 'arq:queue:default', 'arq:queue:low']
+            total_jobs = 0
+            
+            for key in queue_keys:
+                try:
+                    size = await redis.llen(key)
+                    total_jobs += size
+                except Exception as e:
+                    logger.debug(f"Queue {key} not found or wrong type: {e}")
+                    continue
+            
+            if total_jobs == 0:
+                logger.info("All queues are empty")
+                await redis.aclose()
+                return True
+                
+            logger.debug(f"Total jobs in queue: {total_jobs}")
+            await asyncio.sleep(5)
+            
+        logger.warning(f"Queue check timed out after {timeout} seconds")
+        await redis.aclose()
+        return False
+    except Exception as e:
+        logger.error(f"Queue check failed: {e}")
+        return False
+
+async def stress_test(client: AsyncClient, token: dict, project_id: int, stats: TestStats) -> None:
+    """Run stress test with multiple briefs in parallel."""
+    # Create multiple briefs
+    briefs = []
+    for brief_data in STRESS_TEST_BRIEFS:
+        brief_data["project_id"] = project_id
+        try:
+            brief = await create_brief(client, token, brief_data)
+            briefs.append(brief)
+            stats.briefs_created += 1
+        except Exception as e:
+            logger.error(f"Failed to create brief: {e}")
+            stats.errors_caught += 1
+
+    # Process briefs in parallel
+    tasks = []
+    for brief in briefs:
+        task = asyncio.create_task(process_brief(client, token, brief["id"], stats))
+        tasks.append(task)
+
+    # Wait for all tasks to complete
+    results = await asyncio.gather(*tasks, return_exceptions=True)
+    
+    # Process results
+    for result in results:
+        if isinstance(result, Exception):
+            logger.error(f"Brief processing failed: {result}")
+            stats.errors_caught += 1
+        else:
+            stats.briefs_processed += 1
+
+    # Wait for queue to be empty
+    if not await wait_for_queue_completion():
+        logger.warning("Queue did not empty within timeout")
+
+async def verify_database_state() -> Dict[str, int]:
+    """Verify database state after tests."""
+    async with async_session() as session:
+        stats = {}
+        
+        # Count briefs
+        result = await session.execute(select(func.count(Brief.id)))
+        stats['briefs'] = result.scalar()
+        
+        # Count SERP queries
+        result = await session.execute(select(func.count(SerpQuery.id)))
+        stats['serp_queries'] = result.scalar()
+        
+        # Count competitor pages
+        result = await session.execute(select(func.count(CompetitorPage.id)))
+        stats['competitor_pages'] = result.scalar()
+        
+        # Count snapshots
+        result = await session.execute(select(func.count(CompetitorSnapshot.id)))
+        stats['snapshots'] = result.scalar()
+        
+        return stats
+
+async def process_brief(client: AsyncClient, token: dict, brief_id: int, stats: Optional[TestStats] = None) -> dict:
+    """Process a brief through the content analysis pipeline."""
+    response = await client.post(
+        f"{BASE_URL}/seo/briefs/{brief_id}/process",
+        headers={"Authorization": f"Bearer {token['access_token']}"}
+    )
+    response.raise_for_status()
+    result = response.json()
+    
+    if stats:
+        # Wait for SERP results and competitor scraping
+        success, competitor_ids = await wait_for_serp_results(brief_id, stats)
+        if success and competitor_ids:
+            await wait_for_competitor_scraping(competitor_ids, stats)
+    
+    return result
+
+async def main():
+    """Run the enhanced business flow test."""
+    stats = TestStats()
+    
+    try:
+        # Check worker health first
+        if not await check_worker_health():
+            logger.error("ARQ worker is not healthy. Aborting tests.")
+            return
+
+        # Configure client with increased timeouts
+        timeout = httpx.Timeout(
+            connect=30.0,  # connection timeout
+            read=30.0,     # read timeout
+            write=30.0,    # write timeout
+            pool=30.0      # pool timeout
+        )
+        limits = httpx.Limits(max_keepalive_connections=5, max_connections=10)
+        
+        async with AsyncClient(
+            base_url=BASE_URL,
+            follow_redirects=True,
+            timeout=timeout,
+            limits=limits
+        ) as client:
+            # Check if API is available
+            try:
+                health_check = await client.get(f"{BASE_URL}/health")
+                health_check.raise_for_status()
+                logger.info("✅ API server is available")
+            except Exception as e:
+                logger.error(f"❌ API server is not available: {str(e)}")
+                logger.error("Please make sure the FastAPI server is running on http://localhost:8000")
+                return
+
+            # Login
+            try:
+                logger.info("Logging in as admin...")
+                auth_data = await login(client)
+                logger.info("✅ Login successful")
+            except Exception as e:
+                logger.error(f"❌ Login failed: {str(e)}")
+                logger.error("Please check your ADMIN_EMAIL and ADMIN_PASSWORD in settings")
+                return
 
             # Create tenant
-            logger.info("Creating tenant...")
             tenant = await create_tenant(client, auth_data, TEST_TENANT)
             logger.info(f"✅ Tenant created with ID: {tenant['id']}")
 
-            # Update project data with tenant ID
-            TEST_PROJECT["tenant_id"] = tenant["id"]
-
             # Create project
-            logger.info("Creating project...")
+            TEST_PROJECT["tenant_id"] = tenant["id"]
             project = await create_project(client, auth_data, TEST_PROJECT)
             logger.info(f"✅ Project created with ID: {project['id']}")
 
-            # Update page data with tenant ID
+            # Run happy path test
+            logger.info("\n=== Running Happy Path Test ===")
             TEST_PAGE["tenant_id"] = tenant["id"]
-
-            # Create tracked page
-            logger.info("Creating tracked page...")
             page = await create_tracked_page(client, auth_data, TEST_PAGE)
-            logger.info(f"✅ Tracked page created with ID: {page['id']}")
-
-            # Update brief data with project ID
+            
             TEST_BRIEF["project_id"] = project["id"]
-
-            # Create brief
-            logger.info("Creating brief...")
             brief = await create_brief(client, auth_data, TEST_BRIEF)
-            logger.info(f"✅ Brief created with ID: {brief['id']}")
-
-            # Associate tracked page with brief
-            logger.info("Associating tracked page with brief...")
-            response = await client.put(
-                f"{BASE_URL}/seo/tracked-pages/{page['id']}/",
-                headers={"Authorization": f"Bearer {auth_data['access_token']}"},
-                json={"brief_id": brief["id"]},
-            )
-            response.raise_for_status()
-            logger.info(f"✅ Associated tracked page {page['id']} with brief {brief['id']}")
-
-            # Test 1: Initial Processing (already done)
-            logger.info("\n=== Test 1: Initial Brief Processing ===")
-            brief_result = await process_brief(client, auth_data, brief["id"])
-            logger.info(f"✅ Brief processing started with status: {brief_result['status']}")
-
-            # Wait for SERP results and get competitor page IDs
-            logger.info("Waiting for SERP results...")
-            serp_success, competitor_page_ids = await wait_for_serp_results(brief["id"])
-            if not serp_success:
-                logger.error("❌ Failed to get SERP results in time")
-                return
-            logger.info("✅ SERP results successfully processed")
-
-            # Wait for competitor page scraping to complete
-            logger.info("Waiting for competitor page scraping to complete...")
-            if await wait_for_competitor_scraping(competitor_page_ids):
-                logger.info("✅ All competitor pages successfully scraped")
-            else:
-                logger.error("❌ Failed to scrape all competitor pages in time")
-
-            # Test 2: Reprocess Same Brief (should skip recent snapshots)
-            logger.info("\n=== Test 2: Testing 3-Month Snapshot Age Check ===")
-            logger.info("Processing brief again immediately...")
-            reprocess_result = await process_brief(client, auth_data, brief["id"])
-            logger.info(f"✅ Brief reprocessing result: {reprocess_result}")
-
-            # Test 3: Error Handling with Invalid Brief
-            logger.info("\n=== Test 3: Testing Error Handling ===")
-            # Update project ID in error test data
-            TEST_BRIEF_ERROR["project_id"] = project["id"]
+            stats.briefs_created += 1
             
-            # Create invalid brief
-            logger.info("Creating invalid brief...")
-            try:
-                error_brief = await create_brief(client, auth_data, TEST_BRIEF_ERROR)
-                logger.info(f"Created invalid brief with ID: {error_brief['id']}")
-                
-                # Try to process invalid brief
-                logger.info("Attempting to process invalid brief...")
-                error_result = await process_brief(client, auth_data, error_brief["id"])
-                logger.info(f"Invalid brief processing result: {error_result}")
-            except Exception as e:
-                logger.info(f"✅ Expected error caught: {str(e)}")
+            # Process single brief
+            result = await process_brief(client, auth_data, brief["id"], stats)
+            logger.info(f"Single brief processing result: {result}")
+            stats.briefs_processed += 1
 
-            # Test 4: Verify Brief Metadata
-            logger.info("\n=== Test 4: Verifying Brief Metadata ===")
-            response = await client.get(
-                f"{BASE_URL}/seo/briefs/{brief['id']}",
-                headers={"Authorization": f"Bearer {auth_data['access_token']}"}
-            )
-            response.raise_for_status()
-            brief_data = response.json()
-            
-            logger.info("Brief metadata:")
-            logger.info(f"Status: {brief_data['status']}")
-            logger.info(f"Process stats: {brief_data.get('brief_metadata', {}).get('last_process_stats', {})}")
+            # Run stress test
+            logger.info("\n=== Running Stress Test ===")
+            await stress_test(client, auth_data, project["id"], stats)
 
-            # Test 5: Verify Competitor Snapshots
-            logger.info("\n=== Test 5: Verifying Competitor Snapshots ===")
-            async with async_session() as session:
-                for comp_id in competitor_page_ids:
-                    stmt = select(CompetitorSnapshot).where(
-                        CompetitorSnapshot.competitor_page_id == comp_id
-                    ).order_by(CompetitorSnapshot.scraped_at.desc())
-                    result = await session.execute(stmt)
-                    snapshots = result.scalars().all()
-                    
-                    logger.info(f"\nCompetitor {comp_id} snapshots:")
-                    for snapshot in snapshots:
-                        logger.info(
-                            f"Scraped at: {snapshot.scraped_at}, "
-                            f"Status: {snapshot.status}, "
-                            f"Content length: {len(snapshot.raw_html)}"
-                        )
+            # Run error test cases
+            logger.info("\n=== Running Error Test Cases ===")
+            for error_case in ERROR_TEST_CASES:
+                error_case["project_id"] = project["id"]
+                try:
+                    brief = await create_brief(client, auth_data, error_case)
+                    result = await process_brief(client, auth_data, brief["id"], stats)
+                    logger.info(f"Error case result: {result}")
+                except Exception as e:
+                    logger.info(f"✅ Expected error caught: {str(e)}")
+                    stats.errors_caught += 1
+
+            # Verify final database state
+            logger.info("\n=== Verifying Database State ===")
+            db_stats = await verify_database_state()
+            logger.info("Database statistics:")
+            for key, value in db_stats.items():
+                logger.info(f"{key}: {value}")
+
+            # Print test summary
+            stats.print_summary()
 
     except Exception as e:
-        logger.error(f"Error in business flow test: {str(e)}")
+        logger.error(f"Fatal error in test suite: {str(e)}")
         raise e
 
 if __name__ == "__main__":

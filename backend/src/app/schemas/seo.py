@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Dict, List, Optional
-from pydantic import BaseModel, Field, HttpUrl
-from pydantic.validators import validator
+from typing import Dict, List, Optional, Any
+from enum import Enum
+from pydantic import BaseModel, Field, field_validator, HttpUrl
 
 from ..core.schemas import AuditableSchema
 from ..models.enums import LanguageEnum, PageStatus, PageType
@@ -42,14 +42,16 @@ class BriefBase(BaseModel):
     assigned_to_id: Optional[int] = None
     focus_keyword: str = Field(..., min_length=1)
 
-    @validator('focus_keyword')
-    def keyword_not_empty(cls, v):
+    @field_validator('focus_keyword')
+    @classmethod
+    def keyword_not_empty(cls, v: str) -> str:
         if not v or not v.strip():
             raise ValueError('focus_keyword cannot be empty')
         return v.strip()
 
-    @validator('priority')
-    def validate_priority(cls, v):
+    @field_validator('priority')
+    @classmethod
+    def validate_priority(cls, v: Optional[int]) -> Optional[int]:
         if v is not None and not (1 <= v <= 5):
             raise ValueError('priority must be between 1 and 5')
         return v
@@ -190,3 +192,8 @@ class ProjectWithPages(ProjectInDB):
 
 class TenantWithProjects(TenantInDB):
     projects: List[ProjectInDB] = []
+
+
+class CountryCode(str, Enum):
+    """ISO 3166-1 alpha-2 country codes."""
+    # ... existing code ...

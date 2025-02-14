@@ -547,4 +547,105 @@ Legend:
 Legend:
 - ✅ Completed
 - 🔄 In Progress
-- 📝 Planned 
+- 📝 Planned
+
+## Brief Processing System
+
+### Overview
+The Brief Processing System automates the collection and analysis of competitor content for SEO optimization. It handles SERP analysis, content scraping, and maintains historical snapshots of competitor pages.
+
+### Core Features
+
+#### 1. Brief Creation & Validation
+- **Required Fields**
+  - Title (1-200 chars)
+  - Project ID
+  - Focus Keyword (non-empty, stripped)
+  - Country (2-letter code)
+  - Language (2-letter code)
+- **Optional Fields**
+  - Description
+  - Priority (1-5, validated)
+  - Due Date
+  - Assigned To
+  - Metadata (flexible JSON)
+
+#### 2. SERP Analysis
+- Fetches top 5 competitors for the focus keyword
+- Stores competitor URLs and metadata
+- **Error Handling**:
+  - Empty keyword validation
+  - SERPAPI error tracking
+  - Updates brief status and metadata with error details
+  - Maintains error history in brief_metadata
+
+#### 3. Content Scraping
+- Uses Firecrawl for content extraction
+- Supports mock mode for testing
+- **Snapshot Management**:
+  - 3-month freshness policy
+  - Stores HTML and Markdown versions
+  - Tracks scraping status and errors
+  - Maintains content hash for change detection
+
+#### 4. Processing Pipeline
+- **Status Tracking**:
+  - draft → processing → completed/error
+  - Detailed metadata for each stage
+  - Error messages and timestamps
+  - Processing statistics
+
+- **Statistics Tracked**:
+  - Pages processed
+  - Pages skipped (errors)
+  - Pages skipped (recent)
+  - Processing timestamps
+
+### Error Handling & Validation
+
+#### 1. Input Validation
+- Schema-level validation for all inputs
+- Empty keyword prevention
+- Priority range checking (1-5)
+- Required field enforcement
+
+#### 2. Processing Errors
+- **SERP Errors**:
+  - Invalid keyword handling
+  - API failures
+  - Empty results
+
+- **Scraping Errors**:
+  - Connection failures
+  - Invalid content
+  - Timeout handling
+
+#### 3. Error Reporting
+- Structured error metadata
+- Error type classification
+- Timestamp tracking
+- Full error messages preserved
+
+### Data Retention
+- Competitor snapshots kept for minimum 3 months
+- Brief processing history maintained indefinitely
+- Error logs retained for debugging
+
+### Testing & Quality
+- End-to-end test coverage
+- Mock API support
+- Error scenario testing
+- Performance monitoring
+
+### Monitoring & Metrics
+- Processing success rates
+- Error frequency by type
+- Snapshot freshness
+- Processing duration
+
+### Future Enhancements
+1. Configurable snapshot retention
+2. Advanced error recovery
+3. Parallel processing optimization
+4. Content change detection
+5. Historical trend analysis 

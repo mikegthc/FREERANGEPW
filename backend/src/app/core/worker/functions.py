@@ -2,14 +2,18 @@ import asyncio
 import logging
 from urllib.parse import urlparse
 from datetime import datetime, UTC, timedelta
-from typing import Optional
+from typing import Optional, Dict, Any
 import json
+import httpx
 
 import uvloop
-from arq.worker import Worker
+from arq.worker import Worker, Retry
+from arq.connections import RedisSettings, create_pool
 from serpapi import GoogleSearch
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import SQLAlchemyError
+from pydantic import BaseModel, Field, field_validator
 
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
@@ -22,6 +26,49 @@ asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
 
+# Constants for retries and timeouts
+MAX_RETRIES = 3
+RETRY_DELAY = 10  # seconds
+HTTP_TIMEOUT = 30.0  # seconds
+DB_TRANSACTION_TIMEOUT = 10.0  # seconds
+
+class NetworkError(Exception):
+    """Custom exception for network-related errors."""
+    pass
+
+class DatabaseError(Exception):
+    """Custom exception for database-related errors."""
+    pass
+
+class SerpApiRequest(BaseModel):
+    """Pydantic model for SERP API requests."""
+    query: str = Field(..., min_length=1, max_length=255)
+    gl: str = Field(..., min_length=2, max_length=2)  # Country code
+    hl: str = Field(..., min_length=2, max_length=5)  # Language code
+    google_domain: str = Field(..., pattern=r'^google\.[a-z]{2,3}$')
+    num_results: int = Field(default=5, ge=1, le=100)
+    
+    @field_validator('gl')
+    @classmethod
+    def validate_country(cls, v: str) -> str:
+        return v.upper()
+    
+    @field_validator('hl')
+    @classmethod
+    def validate_language(cls, v: str) -> str:
+        return v.lower()
+    
+    def to_params(self) -> Dict[str, Any]:
+        """Convert to SERP API parameters."""
+        return {
+            "q": self.query,
+            "gl": self.gl,
+            "hl": self.hl,
+            "api_key": settings.SERPAPI_KEY,
+            "engine": "google",
+            "google_domain": self.google_domain,
+            "num": self.num_results
+        }
 
 # -------- background tasks --------
 async def sample_background_task(ctx: Worker, name: str) -> str:
@@ -33,9 +80,21 @@ async def sample_background_task(ctx: Worker, name: str) -> str:
 async def startup(ctx: Worker) -> None:
     """Initialize worker context with shared resources."""
     logging.info("Worker Started")
-    # Create a shared httpx client for the worker
-    from httpx import AsyncClient
-    ctx['http_client'] = AsyncClient()
+    
+    # Create a shared httpx client for the worker with timeout
+    timeout = httpx.Timeout(timeout=HTTP_TIMEOUT)
+    limits = httpx.Limits(max_keepalive_connections=5, max_connections=10)
+    ctx['http_client'] = httpx.AsyncClient(timeout=timeout, limits=limits)
+    
+    # Initialize Redis connection using ARQ's built-in functionality
+    redis_settings = RedisSettings(
+        host=settings.REDIS_QUEUE_HOST,
+        port=settings.REDIS_QUEUE_PORT,
+        password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None
+    )
+    ctx['redis'] = await create_pool(redis_settings)
+    
+    ctx['logger'] = logging.getLogger(__name__)
 
 
 async def shutdown(ctx: Worker) -> None:
@@ -43,6 +102,8 @@ async def shutdown(ctx: Worker) -> None:
     logging.info("Worker shutting down")
     if 'http_client' in ctx:
         await ctx['http_client'].aclose()
+    if 'redis' in ctx:
+        await ctx['redis'].aclose()
     logging.info("Worker end")
 
 
@@ -63,107 +124,143 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
     
     Returns:
         str: Success/error message
+    
+    Raises:
+        Retry: When a retryable error occurs
+        Exception: For non-retryable errors
     """
     logger = ctx.get("logger", logging.getLogger(__name__))
+    http_client = ctx['http_client']
     
     try:
         async with async_session() as session:
-            async with session.begin():  # Use transaction context
-                # Retrieve the brief using the provided brief_id
+            async with session.begin():
                 brief = await session.get(Brief, brief_id)
                 if not brief:
-                    error_msg = f"Brief with id {brief_id} not found"
-                    logger.error(error_msg)
-                    return error_msg
+                    raise ValueError(f"Brief with id {brief_id} not found")
+
+                # Validate all required brief fields
+                validation_errors = []
+                if not brief.focus_keyword or not brief.focus_keyword.strip():
+                    validation_errors.append("focus_keyword is empty")
+                if not brief.country:
+                    validation_errors.append("country is not set")
+                if not brief.language:
+                    validation_errors.append("language is not set")
                 
-                # Build parameters for SERPAPI call
-                params = {
-                    "q": brief.focus_keyword,
-                    "gl": brief.country.value.upper(),
-                    "hl": brief.language.value.lower(),
-                    "api_key": settings.SERPAPI_KEY,
-                    "engine": "google",
-                    "google_domain": f"google.{brief.country.value.lower()}",
-                    "num": 5
-                }
+                if validation_errors:
+                    error_msg = f"Brief {brief_id} validation failed: {', '.join(validation_errors)}"
+                    logger.error(error_msg)
+                    raise ValueError(error_msg)
 
-                logger.info(f"About to execute SERPAPI search with params: {params}")
-                search = GoogleSearch(params)
-                results = search.get_dict()
-                # logger.info(f"SERPAPI raw response: {results}")
+                # Create and validate SERP API request
+                serp_request = SerpApiRequest(
+                    query=brief.focus_keyword,
+                    gl=brief.country.value,
+                    hl=brief.language.value,
+                    google_domain=f"google.{brief.country.value.lower()}",
+                    num_results=5
+                )
 
-                # Validate SERPAPI response
+                # Use async HTTP client for SERP API call
+                try:
+                    response = await http_client.get(
+                        'https://serpapi.com/search',
+                        params=serp_request.to_params(),
+                        timeout=HTTP_TIMEOUT,
+                        follow_redirects=True
+                    )
+                    response.raise_for_status()
+                    content = await response.aread()
+                    results = json.loads(content.decode())
+
+                except httpx.HTTPStatusError as e:
+                    error_msg = f"SERPAPI HTTP error {e.response.status_code}: {str(e)}"
+                    logger.error(error_msg)
+                    if e.response.status_code == 429:  # Too Many Requests
+                        raise Retry(defer=RETRY_DELAY * 2)  # Double the retry delay for rate limits
+                    elif e.response.status_code >= 500:  # Server errors
+                        raise Retry(defer=RETRY_DELAY)
+                    else:
+                        raise Exception(error_msg)
+                        
+                except httpx.RequestError as e:
+                    logger.error(f"Network error during SERP API call: {str(e)}")
+                    raise Retry(defer=RETRY_DELAY)
+
                 if "error" in results:
                     error_msg = f"SERPAPI error: {results['error']}"
                     logger.error(error_msg)
-                    return error_msg
+                    if "quota" in results['error'].lower():
+                        # Don't retry quota errors
+                        raise Exception(error_msg)
+                    raise Retry(defer=RETRY_DELAY)
 
                 organic_results = results.get("organic_results", [])
                 if not organic_results:
-                    error_msg = f"No organic results found for brief {brief_id}"
-                    logger.warning(error_msg)
-                    return error_msg
+                    return f"No organic results found for brief {brief_id}"
 
-                logger.info(f"Found {len(organic_results)} organic results for brief {brief_id}")
-
-                # Create a new SerpQuery record
-                serp_query = SerpQuery(
-                    brief_id=brief_id,
-                    query=brief.focus_keyword,
-                    location=brief.country.value,
-                    language=brief.language.value,
-                    device="desktop"
-                )
-                session.add(serp_query)
-                await session.flush()  # Get the ID without committing
-
-                # Process organic search results
-                entries_created = 0
-                for i, result in enumerate(organic_results, start=1):
-                    competitor_url = result.get("link")
-                    if not competitor_url:
-                        logger.warning(f"No URL found for result {i}, skipping...")
-                        continue
-
-                    # Look up or create CompetitorPage
-                    stmt = select(CompetitorPage).where(CompetitorPage.url == competitor_url)
-                    result_competitor = await session.execute(stmt)
-                    competitor = result_competitor.scalar_one_or_none()
-                    if not competitor:
-                        competitor = CompetitorPage(
-                            url=competitor_url,
-                            domain=extract_domain(competitor_url),
-                            is_active=True,
-                            page_metadata={
-                                "title": result.get("title", ""),
-                                "snippet": result.get("snippet", ""),
-                                "position": i
-                            }
-                        )
-                        session.add(competitor)
-                        await session.flush()  # Get the ID without committing
-
-                    # Create a SerpEntry
-                    serp_entry = SerpEntry(
-                        serp_query_id=serp_query.id,
-                        competitor_page_id=competitor.id,
-                        rank=i,
-                        url=competitor_url,
-                        domain=competitor.domain,
-                        snippet=result.get("snippet") or None
+                # Create records within transaction
+                try:
+                    serp_query = SerpQuery(
+                        brief_id=brief_id,
+                        query=brief.focus_keyword,
+                        location=brief.country.value,
+                        language=brief.language.value,
+                        device="desktop"
                     )
-                    session.add(serp_entry)
-                    entries_created += 1
+                    session.add(serp_query)
+                    await session.flush()
 
-                # Transaction will be committed here
-                success_msg = f"SERP search completed for Brief ID: {brief_id}. Created {entries_created} entries."
-                logger.info(success_msg)
-                return success_msg
+                    entries_created = 0
+                    for i, result in enumerate(organic_results, start=1):
+                        competitor_url = result.get("link")
+                        if not competitor_url:
+                            continue
+
+                        # Efficient competitor lookup/creation
+                        competitor = await session.execute(
+                            select(CompetitorPage).where(CompetitorPage.url == competitor_url)
+                        )
+                        competitor = competitor.scalar_one_or_none()
+                        
+                        if not competitor:
+                            competitor = CompetitorPage(
+                                url=competitor_url,
+                                domain=extract_domain(competitor_url),
+                                is_active=True,
+                                page_metadata={
+                                    "title": result.get("title", ""),
+                                    "snippet": result.get("snippet", ""),
+                                    "position": i
+                                }
+                            )
+                            session.add(competitor)
+                            await session.flush()
+
+                        serp_entry = SerpEntry(
+                            serp_query_id=serp_query.id,
+                            competitor_page_id=competitor.id,
+                            rank=i,
+                            url=competitor_url,
+                            domain=competitor.domain,
+                            snippet=result.get("snippet") or None
+                        )
+                        session.add(serp_entry)
+                        entries_created += 1
+
+                    await session.commit()
+                    return f"SERP search completed for Brief ID: {brief_id}. Created {entries_created} entries."
+
+                except SQLAlchemyError as e:
+                    logger.error(f"Database error in SERP search: {str(e)}")
+                    raise Retry(defer=RETRY_DELAY)
 
     except Exception as e:
-        error_msg = f"Error in SERP search for Brief ID {brief_id}: {str(e)}"
-        logger.error(error_msg)
-        return error_msg
+        if isinstance(e, Retry):
+            raise
+        logger.error(f"Error in SERP search for Brief ID {brief_id}: {str(e)}")
+        raise
 
 
 async def check_snapshot_age(
@@ -211,218 +308,99 @@ async def check_snapshot_age(
 async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
     """
     ARQ task to scrape a competitor page using Firecrawl.
-    If MOCK_API is True, generates mock content instead of calling Firecrawl.
-    Only scrapes if no successful snapshot exists within last 3 months.
+    Implements retries and proper error handling.
     """
     logger = ctx.get("logger", logging.getLogger(__name__))
+    http_client = ctx['http_client']
     
     try:
         async with async_session() as session:
             async with session.begin():
-                # Get the competitor page
                 competitor_page = await session.get(CompetitorPage, competitor_page_id)
                 if not competitor_page:
-                    error_msg = f"CompetitorPage with id {competitor_page_id} not found"
-                    logger.error(error_msg)
-                    return error_msg
+                    raise ValueError(f"CompetitorPage with id {competitor_page_id} not found")
 
-                # Check snapshot age
                 should_skip, _ = await check_snapshot_age(competitor_page_id, session, logger)
                 if should_skip:
                     return f"Skipping competitor page {competitor_page_id} - recent snapshot exists"
 
-                # Use Firecrawl service to get content
-                firecrawl = FirecrawlService()
-                result = firecrawl.scrape_url(competitor_page.url)
-                
-                now = datetime.now(UTC)  # Get timestamp once
-                
-                if result:
-                    logger.info(f"Successfully scraped content for {competitor_page.url}")
+                # Use Firecrawl service with retries
+                try:
+                    firecrawl = FirecrawlService()
+                    result = firecrawl.scrape_url(competitor_page.url)
+                    
+                    if not result or not result.get('html'):
+                        raise NetworkError("Empty response from Firecrawl")
+                    
+                    now = datetime.now(UTC)
                     snapshot = CompetitorSnapshot(
                         competitor_page_id=competitor_page_id,
                         scraped_at=now,
-                        raw_html=result.get('html', ''),
+                        raw_html=result['html'],
                         markdown_content=result.get('markdown', ''),
-                        content_hash=str(hash(result.get('html', ''))),
+                        content_hash=str(hash(result['html'])),
                         status="completed",
                         error_message=None,
                         created_at=now,
-                        updated_at=now,
-                        is_deleted=False
+                        updated_at=now
                     )
-                else:
-                    error_msg = f"Failed to scrape content for {competitor_page.url}"
-                    logger.error(error_msg)
-                    snapshot = CompetitorSnapshot(
-                        competitor_page_id=competitor_page_id,
-                        scraped_at=now,
-                        raw_html="",
-                        markdown_content="",
-                        content_hash="",
-                        status="error",
-                        error_message=error_msg,
-                        created_at=now,
-                        updated_at=now,
-                        is_deleted=False
-                    )
-                
-                session.add(snapshot)
-                # Transaction will be committed here
-                
-                success_msg = f"Successfully processed competitor page {competitor_page_id}"
-                logger.info(success_msg)
-                return success_msg
+                    session.add(snapshot)
+                    await session.commit()
+                    
+                    return f"Successfully scraped and stored content for competitor page {competitor_page_id}"
+                    
+                except (httpx.HTTPError, NetworkError) as e:
+                    logger.error(f"Network error during scraping: {str(e)}")
+                    raise Retry(defer=RETRY_DELAY)
+                except Exception as e:
+                    logger.error(f"Unexpected error during scraping: {str(e)}")
+                    raise
 
     except Exception as e:
-        error_msg = f"Error processing competitor page {competitor_page_id}: {str(e)}"
-        logger.error(error_msg)
-        return error_msg
+        if isinstance(e, Retry):
+            raise
+        logger.error(f"Error in competitor page scrape for ID {competitor_page_id}: {str(e)}")
+        raise
 
 
 async def process_brief(ctx: Worker, brief_id: int) -> str:
     """
-    ARQ task to process a brief through the entire content analysis pipeline.
-    Only scrapes competitor pages that don't have content newer than 3 months.
+    Main orchestrator function that processes a brief by:
+    1. Running SERP search
+    2. Scraping competitor pages found
+    
+    Implements proper error handling and retries.
     """
     logger = ctx.get("logger", logging.getLogger(__name__))
     
     try:
+        # First run SERP search
+        serp_result = await serp_api_search(ctx, brief_id)
+        logger.info(f"SERP search result: {serp_result}")
+        
+        # Get competitor pages from the SERP results
         async with async_session() as session:
-            async with session.begin():
-                # Get the brief
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    error_msg = f"Brief with id {brief_id} not found"
-                    logger.error(error_msg)
-                    return error_msg
-
-                # Step 1: SERP Analysis
-                logger.info(f"Starting SERP analysis for brief {brief_id}")
-                serp_result = await serp_api_search(ctx, brief_id)
-                if "error" in serp_result.lower():
-                    # Update brief status in a new session since we're in a transaction
-                    async with async_session() as error_session:
-                        async with error_session.begin():
-                            brief = await error_session.get(Brief, brief_id)
-                            if brief:
-                                brief.status = "error"
-                                brief.error_message = serp_result
-                                # Add error to metadata
-                                current_metadata = brief.brief_metadata if brief.brief_metadata is not None else {}
-                                if isinstance(current_metadata, str):
-                                    current_metadata = json.loads(current_metadata)
-                                elif not isinstance(current_metadata, dict):
-                                    current_metadata = {}
-                                
-                                current_metadata.update({
-                                    "last_error": {
-                                        "message": serp_result,
-                                        "timestamp": datetime.now(UTC).isoformat(),
-                                        "type": "serp_error"
-                                    }
-                                })
-                                brief.brief_metadata = current_metadata
-                    return serp_result
-
-                # Step 2: Content Scraping
-                # Get competitor pages from SERP results that don't have content yet
-                stmt = (
-                    select(SerpEntry)
-                    .join(SerpQuery)
-                    .where(SerpQuery.brief_id == brief_id)
-                    .order_by(SerpEntry.rank)
-                )
-                result = await session.execute(stmt)
-                serp_entries = result.scalars().all()
-
-                # Process each competitor page
-                pages_processed = 0
-                pages_skipped = 0
-                pages_recent = 0
-                for entry in serp_entries:
-                    if entry.competitor_page_id:
-                        # Check snapshot age
-                        should_skip, _ = await check_snapshot_age(
-                            entry.competitor_page_id, 
-                            session, 
-                            logger
-                        )
-                        if should_skip:
-                            pages_recent += 1
-                            continue
-                        
-                        logger.info(f"Scraping competitor page {entry.competitor_page_id}")
-                        scrape_result = await competitor_page_scrape(ctx, entry.competitor_page_id)
-                        if "error" in scrape_result.lower():
-                            logger.warning(f"Error scraping competitor page {entry.competitor_page_id}: {scrape_result}")
-                            pages_skipped += 1
-                        else:
-                            pages_processed += 1
-
-                logger.info(
-                    f"Content scraping complete. "
-                    f"Processed: {pages_processed}, "
-                    f"Skipped (errors): {pages_skipped}, "
-                    f"Skipped (recent): {pages_recent}"
-                )
-
-                # Update brief status and metadata
-                brief.status = "completed"
-                brief.completed_at = datetime.now(UTC)
-                
-                # Safely handle metadata
-                current_metadata = brief.brief_metadata if brief.brief_metadata is not None else {}
-                if isinstance(current_metadata, str):
-                    current_metadata = json.loads(current_metadata)
-                elif not isinstance(current_metadata, dict):
-                    current_metadata = {}
-                
-                # Update with new metadata
-                current_metadata.update({
-                    "last_process_stats": {
-                        "pages_processed": pages_processed,
-                        "pages_skipped_errors": pages_skipped,
-                        "pages_skipped_recent": pages_recent,
-                        "processed_at": datetime.now(UTC).isoformat()
-                    }
-                })
-                brief.brief_metadata = current_metadata
-                
-                success_msg = (
-                    f"Successfully processed brief {brief_id}. "
-                    f"Processed: {pages_processed}, "
-                    f"Skipped (errors): {pages_skipped}, "
-                    f"Skipped (recent): {pages_recent}"
-                )
-                logger.info(success_msg)
-                return success_msg
-
+            stmt = select(CompetitorPage).join(
+                SerpEntry
+            ).join(
+                SerpQuery
+            ).where(
+                SerpQuery.brief_id == brief_id
+            )
+            result = await session.execute(stmt)
+            competitor_pages = result.scalars().all()
+            
+            # Queue competitor page scraping
+            for competitor_page in competitor_pages:
+                try:
+                    await competitor_page_scrape(ctx, competitor_page.id)
+                except Exception as e:
+                    logger.error(f"Error scraping competitor page {competitor_page.id}: {str(e)}")
+                    # Continue with other pages even if one fails
+                    continue
+            
+            return f"Processed brief {brief_id}: SERP search complete, scraped {len(competitor_pages)} competitor pages"
+            
     except Exception as e:
-        error_msg = f"Error processing brief {brief_id}: {str(e)}"
-        logger.error(error_msg)
-        
-        # Update brief status with error details
-        async with async_session() as session:
-            async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if brief:
-                    brief.status = "error"
-                    brief.error_message = error_msg
-                    
-                    # Safely handle metadata for error case
-                    current_metadata = brief.brief_metadata if brief.brief_metadata is not None else {}
-                    if isinstance(current_metadata, str):
-                        current_metadata = json.loads(current_metadata)
-                    elif not isinstance(current_metadata, dict):
-                        current_metadata = {}
-                    
-                    current_metadata.update({
-                        "last_error": {
-                            "message": str(e),
-                            "timestamp": datetime.now(UTC).isoformat()
-                        }
-                    })
-                    brief.brief_metadata = current_metadata
-        
-        return error_msg
+        logger.error(f"Error processing brief {brief_id}: {str(e)}")
+        raise

@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Dict, List, Optional, Any
 from enum import Enum
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, ConfigDict
 
 
 # Base Schemas
@@ -69,9 +69,7 @@ class SerpEntryResponse(BaseModel):
     snippet: Optional[str]
     created_at: Optional[str] = None
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SerpQueryResponse(BaseModel):
@@ -84,9 +82,7 @@ class SerpQueryResponse(BaseModel):
     device: str
     created_at: Optional[str] = None
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # List Response Schemas
@@ -98,9 +94,7 @@ class SerpEntryListResponse(BaseModel):
     size: int
     pages: int
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SerpQueryListResponse(BaseModel):
@@ -111,9 +105,7 @@ class SerpQueryListResponse(BaseModel):
     size: int
     pages: int
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # Additional Response Schemas
@@ -125,9 +117,7 @@ class SerpHistoricalDataResponse(BaseModel):
     trends: Dict[str, Any]
     competitor_analysis: Dict[str, Any]
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SerpCompetitorAnalysisResponse(BaseModel):
@@ -139,16 +129,13 @@ class SerpCompetitorAnalysisResponse(BaseModel):
     ranking_distribution: Dict[str, int]
     trending_keywords: List[Dict[str, Any]]
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SerpQueryInDB(SerpQueryBase):
     id: int
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SerpSearchStatus(str, Enum):
@@ -192,5 +179,4 @@ class CompetitorSnapshotResponse(BaseModel):
     error_message: Optional[str]
     created_at: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
