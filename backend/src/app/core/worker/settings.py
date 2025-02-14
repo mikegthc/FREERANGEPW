@@ -65,8 +65,10 @@ class WorkerSettings:
     
     # Concurrency and timeout settings
     max_jobs: int = 20  # Maximum concurrent tasks
+    queue_read_limit: int = 40  # 2 * max_jobs for balanced queue reading
     job_timeout: int = 300  # 5 minutes max per task
     keep_result: int = 3600  # 1 hour result retention
+    job_completion_wait: int = 30  # 30 seconds to let tasks finish on shutdown
     
     # Queue management
     burst: bool = False  # Keep worker running continuously
@@ -117,8 +119,10 @@ CONFIG: Dict[str, Any] = {
     "on_shutdown": shutdown,
     "handle_signals": True,
     "max_jobs": 20,
+    "queue_read_limit": 40,
     "job_timeout": 300,
     "keep_result": 3600,
+    "job_completion_wait": 30,
     "burst": False,
     "allow_abort_jobs": True,
     "poll_delay": 0.5,

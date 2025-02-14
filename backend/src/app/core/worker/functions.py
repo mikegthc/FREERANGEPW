@@ -311,60 +311,88 @@ async def check_snapshot_age(
 
 async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
     """
-    ARQ task to scrape a competitor page using Firecrawl.
-    Implements retries and proper error handling.
+    ARQ task to scrape and analyze a competitor's page.
+    Uses FirecrawlService for content scraping and analysis.
+    
+    Args:
+        ctx: ARQ worker context
+        competitor_page_id: ID of the CompetitorPage to process
+    
+    Returns:
+        str: Success/error message
     """
     logger = ctx.get("logger", logging.getLogger(__name__))
-    http_client = ctx['http_client']
+    process_pool = ctx['process_pool']
     
     try:
         async with async_session() as session:
             async with session.begin():
+                # Check if page exists and needs updating
+                needs_update, existing_snapshot = await check_snapshot_age(
+                    competitor_page_id, session, logger
+                )
+                
+                if not needs_update:
+                    return f"Competitor page {competitor_page_id} snapshot is still fresh"
+                
                 competitor_page = await session.get(CompetitorPage, competitor_page_id)
                 if not competitor_page:
                     raise ValueError(f"CompetitorPage with id {competitor_page_id} not found")
-
-                should_skip, _ = await check_snapshot_age(competitor_page_id, session, logger)
-                if should_skip:
-                    return f"Skipping competitor page {competitor_page_id} - recent snapshot exists"
-
-                # Use Firecrawl service with retries
+                
+                # Use Firecrawl service to scrape the page
+                firecrawl_service = FirecrawlService()
                 try:
-                    firecrawl = FirecrawlService()
-                    result = firecrawl.scrape_url(competitor_page.url)
+                    # Scrape the page (now async)
+                    result = await firecrawl_service.scrape_url(competitor_page.url)
                     
-                    if not result or not result.get('html'):
-                        raise NetworkError("Empty response from Firecrawl")
+                    if not result or not result.get('success'):
+                        error_msg = result.get('error', 'Unknown error') if result else 'No result from scraper'
+                        raise Exception(f"Failed to scrape {competitor_page.url}: {error_msg}")
                     
-                    now = datetime.now(UTC)
+                    data = result.get('data', {})
+                    if not data:
+                        raise Exception(f"No content received for {competitor_page.url}")
+                    
+                    # Update competitor page metadata if available
+                    metadata = data.get('metadata', {})
+                    if metadata:
+                        competitor_page.page_metadata = {
+                            "title": metadata.get('title'),
+                            "description": metadata.get('description'),
+                            "language": metadata.get('language'),
+                            "status_code": metadata.get('statusCode'),
+                            "last_crawl": metadata.get('crawlTimestamp') or datetime.now(UTC).isoformat()
+                        }
+                        competitor_page.is_active = metadata.get('statusCode', 200) < 400
+                    
+                    # Create snapshot with scraped data
                     snapshot = CompetitorSnapshot(
                         competitor_page_id=competitor_page_id,
-                        scraped_at=now,
-                        raw_html=result['html'],
-                        markdown_content=result.get('markdown', ''),
-                        content_hash=str(hash(result['html'])),
+                        snapshot_date=datetime.now(UTC),
+                        raw_html=data.get('rawHtml', ''),
+                        markdown_content=data.get('markdown', ''),
+                        content_hash=str(hash(data.get('rawHtml', ''))),
                         status="completed",
                         error_message=None,
-                        created_at=now,
-                        updated_at=now
+                        snapshot_metadata={
+                            "links": data.get('links', []),
+                            "warnings": data.get('warning'),
+                            "llm_extraction": data.get('llm_extraction'),
+                            "screenshot": data.get('screenshot'),
+                            "additional_screenshots": data.get('actions', {}).get('screenshots', [])
+                        }
                     )
                     session.add(snapshot)
-                    await session.commit()
                     
-                    return f"Successfully scraped and stored content for competitor page {competitor_page_id}"
+                    return f"Successfully created snapshot for competitor page {competitor_page_id}"
                     
-                except (httpx.HTTPError, NetworkError) as e:
-                    logger.error(f"Network error during scraping: {str(e)}")
-                    raise Retry(defer=RETRY_DELAY)
                 except Exception as e:
-                    logger.error(f"Unexpected error during scraping: {str(e)}")
-                    raise
-
-    except Exception as e:
-        if isinstance(e, Retry):
-            raise
-        logger.error(f"Error in competitor page scrape for ID {competitor_page_id}: {str(e)}")
-        raise
+                    logger.error(f"Error scraping {competitor_page.url}: {str(e)}")
+                    raise Retry(defer=RETRY_DELAY)
+                
+    except SQLAlchemyError as e:
+        logger.error(f"Database error in competitor_page_scrape: {str(e)}")
+        raise DatabaseError(f"Database error: {str(e)}")
 
 
 async def process_brief(ctx: Worker, brief_id: int) -> str:

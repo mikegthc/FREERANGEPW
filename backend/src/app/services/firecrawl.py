@@ -2,12 +2,13 @@
 import logging
 from datetime import datetime, UTC
 from typing import Optional, Dict, Any
-
-from firecrawl.firecrawl import FirecrawlApp
+import httpx
 
 from src.app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+FIRECRAWL_API_URL = "https://api.firecrawl.dev/v1/scrape"
 
 class FirecrawlService:
     """Service for handling Firecrawl operations."""
@@ -21,18 +22,23 @@ class FirecrawlService:
         """
         self.api_key = api_key
         self.mock = mock
-        if not self.mock:
-            self.app = FirecrawlApp(api_key=self.api_key)
+        self.headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json"
+        }
 
-    def _get_mock_content(self, url: str) -> Dict[str, str]:
+    def _get_mock_content(self, url: str) -> Dict[str, Any]:
         """Generate mock content for testing.
         
         Args:
             url: URL to mock scrape
             
         Returns:
-            Dict containing HTML and markdown content
+            Dict matching Firecrawl API response format
         """
+        timestamp = datetime.now(UTC).isoformat()
+        domain = url.split('/')[2]
+        
         mock_content = f"""
         <html>
             <head><title>Mock page for {url}</title></head>
@@ -40,6 +46,13 @@ class FirecrawlService:
                 <h1>Mock content for {url}</h1>
                 <p>This is mock content for testing purposes.</p>
                 <p>Original URL: {url}</p>
+                <div class="metadata">
+                    <p>Mock scrape timestamp: {timestamp}</p>
+                </div>
+                <nav>
+                    <a href="https://{domain}/about">About</a>
+                    <a href="https://{domain}/contact">Contact</a>
+                </nav>
             </body>
         </html>
         """
@@ -50,40 +63,92 @@ class FirecrawlService:
         This is mock content for testing purposes.
         
         Original URL: {url}
+        
+        *Mock scrape timestamp: {timestamp}*
         """
         
         return {
             'success': True,
             'data': {
+                'markdown': mock_markdown,
                 'html': mock_content,
-                'markdown': mock_markdown
+                'rawHtml': mock_content,
+                'screenshot': None,  # Mock doesn't generate screenshots
+                'links': [
+                    f"https://{domain}/about",
+                    f"https://{domain}/contact"
+                ],
+                'actions': {
+                    'screenshots': []
+                },
+                'metadata': {
+                    'title': f"Mock page for {url}",
+                    'description': "This is a mock page for testing purposes",
+                    'language': "en",
+                    'sourceURL': url,
+                    'crawlTimestamp': timestamp,
+                    'statusCode': 200,
+                    'error': None
+                },
+                'llm_extraction': None,
+                'warning': None
             }
         }
 
-    def scrape_url(self, url: str) -> Optional[Dict[str, str]]:
-        """Scrape a URL using Firecrawl."""
+    async def scrape_url(self, url: str) -> Optional[Dict[str, Any]]:
+        """Scrape a URL using Firecrawl API.
+        
+        Args:
+            url: The URL to scrape
+            
+        Returns:
+            Optional[Dict[str, Any]]: Dictionary matching Firecrawl API response format
+        """
         try:
             logger.info(f"{'Mock ' if self.mock else ''}scraping URL: {url}")
             
             if self.mock:
-                # Generate mock content
-                mock_result = self._get_mock_content(url)
-                if not mock_result.get('success'):
-                    raise Exception(f"Mock scraping failed for {url}")
-                data = mock_result.get('data', {})
-            else:
-                # Real scraping
-                response = self.app.scrape(url)
-                if not response.get('success'):
-                    raise Exception(f"Scraping failed for {url}")
-                data = response.get('data', {})
+                return self._get_mock_content(url)
+            
+            # Real API call
+            async with httpx.AsyncClient() as client:
+                response = await client.post(
+                    FIRECRAWL_API_URL,
+                    headers=self.headers,
+                    json={
+                        "url": url,
+                        "formats": ["markdown", "html", "rawHtml", "links"],
+                        "onlyMainContent": True,
+                        "blockAds": True,
+                        "timeout": 30000  # 30 seconds
+                    },
+                    timeout=35.0  # Give slightly more time than the scrape timeout
+                )
+                
+                response.raise_for_status()
+                result = response.json()
+                
+                if not result.get('success'):
+                    return {
+                        'success': False,
+                        'error': result.get('error', f"Scraping failed for {url}"),
+                        'data': None
+                    }
+                
+                return result
 
+        except httpx.HTTPStatusError as e:
+            logger.error(f"❌ HTTP error scraping {url}: {str(e)}")
             return {
-                'html': data.get('html', ''),
-                'markdown': data.get('markdown', '')
+                'success': False,
+                'error': f"HTTP error {e.response.status_code}: {str(e)}",
+                'data': None
             }
-
         except Exception as e:
             logger.error(f"❌ Error scraping {url}: {str(e)}")
             logger.error("Full traceback:", exc_info=True)
-            return None 
+            return {
+                'success': False,
+                'error': str(e),
+                'data': None
+            } 
