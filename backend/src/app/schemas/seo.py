@@ -40,14 +40,33 @@ class BriefBase(BaseModel):
     brief_metadata: Optional[Dict] = None
     project_id: int
     assigned_to_id: Optional[int] = None
-    focus_keyword: str = Field(..., min_length=1)
+    focus_keyword: str = Field(..., min_length=1, max_length=255, description="Main keyword to optimize for")
+    country: str = Field(..., min_length=2, max_length=2, description="ISO 3166-1 alpha-2 country code")
+    language: str = Field(..., min_length=2, max_length=5, description="ISO 639-1 language code")
 
     @field_validator('focus_keyword')
     @classmethod
     def keyword_not_empty(cls, v: str) -> str:
-        if not v or not v.strip():
+        v = v.strip()
+        if not v:
             raise ValueError('focus_keyword cannot be empty')
-        return v.strip()
+        return v
+
+    @field_validator('country')
+    @classmethod
+    def validate_country(cls, v: str) -> str:
+        v = v.strip().upper()
+        if len(v) != 2:
+            raise ValueError('country must be a valid ISO 3166-1 alpha-2 code')
+        return v
+
+    @field_validator('language')
+    @classmethod
+    def validate_language(cls, v: str) -> str:
+        v = v.strip().lower()
+        if len(v) < 2:
+            raise ValueError('language must be a valid ISO 639-1 code')
+        return v
 
     @field_validator('priority')
     @classmethod

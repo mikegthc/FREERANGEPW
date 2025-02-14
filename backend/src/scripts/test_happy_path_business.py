@@ -232,8 +232,22 @@ async def trigger_serp_search(client: AsyncClient, token: dict, brief_id: int) -
 async def wait_for_serp_results(brief_id: int, stats: TestStats, timeout: int = 60) -> tuple[bool, list[int]]:
     """Wait for SERP results to be available in the database."""
     async with async_session() as session:
+        # First check if brief has failed
+        brief = await session.get(Brief, brief_id)
+        if brief and brief.status == "failed":
+            logger.warning(f"Brief {brief_id} failed: {brief.brief_metadata.get('error', 'Unknown error')}")
+            stats.errors_caught += 1
+            return False, []
+
         start_time = asyncio.get_event_loop().time()
         while (asyncio.get_event_loop().time() - start_time) < timeout:
+            # Check brief status first
+            brief = await session.get(Brief, brief_id)
+            if brief and brief.status == "failed":
+                logger.warning(f"Brief {brief_id} failed: {brief.brief_metadata.get('error', 'Unknown error')}")
+                stats.errors_caught += 1
+                return False, []
+
             # Check if we have SERP entries for this brief
             stmt = select(SerpQuery).where(SerpQuery.brief_id == brief_id)
             result = await session.execute(stmt)
@@ -262,7 +276,7 @@ async def wait_for_serp_results(brief_id: int, stats: TestStats, timeout: int = 
             else:
                 logger.debug(f"No SERP query found yet for brief {brief_id}, waiting...")
             
-            await asyncio.sleep(2)  # Wait before checking again
+            await asyncio.sleep(0.1)  # Check more frequently
             
         logger.error(f"Timeout waiting for SERP results for brief {brief_id}")
         return False, []
@@ -421,10 +435,30 @@ async def process_brief(client: AsyncClient, token: dict, brief_id: int, stats: 
     result = response.json()
     
     if stats:
-        # Wait for SERP results and competitor scraping
-        success, competitor_ids = await wait_for_serp_results(brief_id, stats)
-        if success and competitor_ids:
-            await wait_for_competitor_scraping(competitor_ids, stats)
+        # Check brief status immediately after process call
+        async with async_session() as session:
+            brief = await session.get(Brief, brief_id)
+            if brief and brief.status == "failed":
+                logger.info(f"Brief {brief_id} failed immediately: {brief.brief_metadata.get('error', 'Unknown error')}")
+                stats.errors_caught += 1
+                return result
+
+        # Wait for brief status to be updated if not failed immediately
+        async with async_session() as session:
+            start_time = asyncio.get_event_loop().time()
+            while (asyncio.get_event_loop().time() - start_time) < 10:  # 10 second timeout
+                brief = await session.get(Brief, brief_id)
+                if brief and brief.status == "failed":
+                    logger.info(f"Brief {brief_id} failed: {brief.brief_metadata.get('error', 'Unknown error')}")
+                    stats.errors_caught += 1
+                    return result
+                elif brief and brief.status == "completed":
+                    # Wait for SERP results and competitor scraping
+                    success, competitor_ids = await wait_for_serp_results(brief_id, stats)
+                    if success and competitor_ids:
+                        await wait_for_competitor_scraping(competitor_ids, stats)
+                    return result
+                await asyncio.sleep(0.1)  # Check frequently
     
     return result
 
@@ -505,12 +539,35 @@ async def main():
             for error_case in ERROR_TEST_CASES:
                 error_case["project_id"] = project["id"]
                 try:
+                    # Try to create the brief
                     brief = await create_brief(client, auth_data, error_case)
-                    result = await process_brief(client, auth_data, brief["id"], stats)
-                    logger.info(f"Error case result: {result}")
+                    logger.info(f"Created brief with ID {brief['id']} for error case: {error_case['title']}")
+                    
+                    # If creation succeeds, try to process it
+                    try:
+                        result = await process_brief(client, auth_data, brief["id"], stats)
+                        logger.info(f"Error case processing result: {result}")
+                        
+                        # Check if the brief was marked as failed
+                        async with async_session() as session:
+                            brief_check = await session.get(Brief, brief["id"])
+                            if brief_check and brief_check.status == "failed":
+                                logger.info(f"✅ Brief {brief['id']} failed as expected: {brief_check.brief_metadata.get('error', 'Unknown error')}")
+                                stats.errors_caught += 1
+                            else:
+                                logger.warning(f"❌ Brief {brief['id']} did not fail as expected")
+                    except Exception as e:
+                        logger.info(f"✅ Expected processing error caught: {str(e)}")
+                        stats.errors_caught += 1
+                except HTTPError as e:
+                    if e.response.status_code == 422:
+                        logger.info(f"✅ Expected validation error caught at API level: {str(e)}")
+                        stats.errors_caught += 1
+                    else:
+                        raise
                 except Exception as e:
-                    logger.info(f"✅ Expected error caught: {str(e)}")
-                    stats.errors_caught += 1
+                    logger.error(f"Unexpected error in error test case: {str(e)}")
+                    raise
 
             # Verify final database state
             logger.info("\n=== Verifying Database State ===")

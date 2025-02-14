@@ -40,6 +40,10 @@ class DatabaseError(Exception):
     """Custom exception for database-related errors."""
     pass
 
+class ValidationError(Exception):
+    """Custom exception for validation-related errors."""
+    pass
+
 class SerpApiRequest(BaseModel):
     """Pydantic model for SERP API requests."""
     query: str = Field(..., min_length=1, max_length=255)
@@ -150,8 +154,8 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                 
                 if validation_errors:
                     error_msg = f"Brief {brief_id} validation failed: {', '.join(validation_errors)}"
-                    logger.error(error_msg)
-                    raise ValueError(error_msg)
+                    logger.warning(error_msg)  # Changed from error to warning for validation issues
+                    raise ValidationError(error_msg)
 
                 # Create and validate SERP API request
                 serp_request = SerpApiRequest(
@@ -375,8 +379,23 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
     
     try:
         # First run SERP search
-        serp_result = await serp_api_search(ctx, brief_id)
-        logger.info(f"SERP search result: {serp_result}")
+        try:
+            serp_result = await serp_api_search(ctx, brief_id)
+            logger.info(f"SERP search result: {serp_result}")
+        except ValidationError as e:
+            # Update brief status to failed
+            async with async_session() as session:
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if brief:
+                        brief.status = "failed"
+                        brief.brief_metadata = {
+                            "error": str(e),
+                            "error_type": "validation_error",
+                            "failed_at": datetime.now(UTC).isoformat()
+                        }
+                        await session.commit()
+            return f"Brief {brief_id} cannot be processed: {str(e)}"
         
         # Get competitor pages from the SERP results
         async with async_session() as session:
