@@ -300,6 +300,72 @@ Legend:
 - 🔄 In Progress
 - 📝 Planned
 
+## API Design Principles & Locations
+
+### API Structure
+1. **Base Path**: `/api/v1/`
+   - All endpoints must be versioned to allow for future API changes
+   - Current version is v1
+
+2. **Core Endpoints**
+   - `/api/v1/login/` - Authentication endpoints
+   - `/api/v1/logout/` - Session management
+   - `/api/v1/users/` - User management
+
+3. **SEO Module Endpoints**
+   - All SEO-related endpoints are prefixed with `/api/v1/seo/`
+   - Primary endpoints:
+     - `/seo/tenants/` - Tenant management
+     - `/seo/projects/` - Project management
+     - `/seo/tracked-pages/` - Page tracking
+     - `/seo/briefs/` - SEO brief management
+     - `/seo/brief-sections/` - Brief content sections
+     - `/seo/keywords/` - Global keyword management
+     - `/seo/brief-keywords/` - Brief-specific keywords
+     - `/seo/serp/` - SERP tracking and analysis
+
+### API Design Rules
+1. **Endpoint Location**
+   - ✅ SEO-specific endpoints must be under `/api/v1/seo/`
+   - ✅ Auth endpoints must be under `/api/v1/`
+   - ✅ User management under `/api/v1/users/`
+
+2. **File Organization**
+   - ✅ Each major feature should have its own router file
+   - ✅ Related endpoints should be grouped in the same file
+   - ✅ Background tasks should be in `core/worker/functions.py`
+   - ✅ SERP-related functionality must stay in `seo/serp.py`
+
+3. **Dependency Rules**
+   - ✅ Each endpoint must use proper dependency injection
+   - ✅ Auth dependencies must be consistent across endpoints
+   - ✅ Database sessions must be handled via dependencies
+   - ✅ Tenant access must be verified via dependencies
+
+4. **Anti-Duplication Rules**
+   - ✅ No duplicate endpoint implementations
+   - ✅ No duplicate CRUD operations
+   - ✅ Use FastCRUD for standard operations
+   - ✅ Share common dependencies across endpoints
+
+5. **Response Format**
+   - ✅ Consistent error response format
+   - ✅ Pagination for list endpoints
+   - ✅ Proper HTTP status codes
+   - ✅ Standardized success responses
+
+### Current API Status
+- ✅ Core authentication endpoints
+- ✅ User management endpoints
+- ✅ Tenant management endpoints
+- ✅ Project management endpoints
+- ✅ Brief management endpoints
+- ✅ Keyword management endpoints
+- ✅ SERP tracking endpoints
+- ✅ Page tracking endpoints
+- 🔄 Analytics endpoints
+- 🔄 Reporting endpoints
+
 ## Next Steps
 
 ### High Priority
@@ -308,18 +374,22 @@ Legend:
    - Authentication flows
    - SEO management interface
    - Brief editor
+   - SERP tracking visualization
 
-2. **Integration Testing** 🔄
-   - End-to-end testing
-   - Load testing
-   - Security testing
-   - Performance testing
+2. **Integration Testing** ✅
+   - ✅ End-to-end testing
+   - ✅ Auth flow testing
+   - ✅ Happy path testing
+   - ✅ SERP integration testing
+   - 🔄 Load testing
+   - 🔄 Security testing
 
 3. **Documentation** 🔄
-   - API documentation
-   - User guides
-   - Developer documentation
-   - Deployment guides
+   - ✅ API design principles
+   - ✅ Database schema
+   - 🔄 API documentation
+   - 🔄 User guides
+   - 🔄 Developer documentation
 
 ### Medium Priority
 1. **Advanced Features** 🔄
@@ -365,9 +435,14 @@ Legend:
 - ✅ Implement proper logging system
 - ✅ Add database migrations
 - ✅ Implement admin interface with SQLAdmin
+- ✅ Clean up duplicate endpoints
+- ✅ Standardize API locations
+- ✅ Implement SERP tracking
 - 🔄 Set up proper development/staging/production environments
 - 🔄 Implement proper backup and restore procedures
 - 🔄 Add frontend authentication integration
+- 🔄 Implement real-time notifications
+- 🔄 Add webhook support
 
 ## API Endpoints
 

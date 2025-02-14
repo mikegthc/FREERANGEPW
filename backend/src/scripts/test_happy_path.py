@@ -24,6 +24,7 @@ from src.app.models.enums import (
     PageType,
     PageStatus,
     LanguageEnum,
+    CountryEnum,
 )
 from src.app.models.tracked_page import TrackedPage
 from src.app.models.seo import Brief, BriefKeyword
@@ -100,8 +101,8 @@ TEST_BRIEFS = [
         "priority": 1,
         "project_id": None,  # Will be set during test
         "focus_keyword": "car insurance quotes online",  # Using the first keyword text
-        "country": "US",  # Country code for SERPAPI search
-        "language": "en"  # Language for SERPAPI search and keyword generation
+        "country": CountryEnum.DE.value,  # Using Germany as our test country
+        "language": LanguageEnum.DE.value  # Using German as our test language
     }
 ]
 
