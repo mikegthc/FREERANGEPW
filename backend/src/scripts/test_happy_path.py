@@ -99,7 +99,9 @@ TEST_BRIEFS = [
         "status": "draft",
         "priority": 1,
         "project_id": None,  # Will be set during test
-        "focus_keyword": "car insurance quotes online"  # Using the first keyword text
+        "focus_keyword": "car insurance quotes online",  # Using the first keyword text
+        "country": "US",  # Country code for SERPAPI search
+        "language": "en"  # Language for SERPAPI search and keyword generation
     }
 ]
 
@@ -231,15 +233,13 @@ async def with_retry(
     raise RuntimeError("Should not reach here")
 
 async def login(client: AsyncClient) -> dict:
-    """Login and get access token."""
+    """Login as admin user."""
     response = await client.post(
-        f"{BASE_URL}/login/access-token",
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        data={
-            "grant_type": "password",
-            "username": ADMIN_EMAIL,
-            "password": ADMIN_PASSWORD,
-        },
+        f"{BASE_URL}/login/",  # Use the JSON-based login endpoint
+        json={
+            "email": settings.ADMIN_EMAIL,
+            "password": settings.ADMIN_PASSWORD
+        }
     )
     response.raise_for_status()
     return response.json()
@@ -413,6 +413,16 @@ async def create_serp_query(client: AsyncClient, auth_data: dict, query_data: di
     response.raise_for_status()
     return response.json()
 
+async def trigger_serp_search(client: AsyncClient, token: dict, brief_id: int) -> dict:
+    """Trigger a SERP search for a brief."""
+    response = await client.post(
+        f"{BASE_URL}/seo/serp/",
+        headers={"Authorization": f"Bearer {token['access_token']}"},
+        json={"brief_id": brief_id}
+    )
+    response.raise_for_status()
+    return response.json()
+
 async def main():
     """Run the happy path test flow."""
     try:
@@ -513,6 +523,11 @@ async def main():
             }
             query = await create_serp_query(client, auth_data, query_data)
             logger.info(f"✅ SERP query created with ID: {query['id']}")
+
+            # Trigger SERP search
+            logger.info("Triggering SERP search...")
+            serp_result = await trigger_serp_search(client, auth_data, brief["id"])
+            logger.info(f"✅ SERP search queued with job ID: {serp_result['job_id']}")
 
     except Exception as e:
         logger.error(f"Error in happy path test: {str(e)}")

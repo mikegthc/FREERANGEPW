@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Request
 from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -11,6 +11,7 @@ from app.schemas.serp import (
     SerpEntryResponse,
 )
 from app.schemas.competitor import CompetitorPageCreate, CompetitorPageOut, CompetitorPageUpdate
+from pydantic import BaseModel
 
 router = APIRouter(tags=["SERP & Competitors"])
 
@@ -101,3 +102,21 @@ async def update_competitor_page(page_id: int, page_data: CompetitorPageUpdate, 
     await db.commit()
     await db.refresh(db_page)
     return db_page
+
+class SerpSearchResponse(BaseModel):
+    job_id: str
+    message: str
+
+@router.post("/", response_model=SerpSearchResponse)
+async def trigger_serp_search(brief_id: int, request: Request):
+    """
+    Trigger a SERPAPI search for the given Brief ID.
+    The ARQ task uses the Brief's focus keyword, country, and language to search via SERPAPI.
+    Returns the ARQ job id for tracking.
+    """
+    try:
+        # Assuming your FastAPI app state holds a connected ARQ redis client under "arq_redis"
+        job = await request.app.state.arq_redis.enqueue_job("serp_api_search", brief_id)
+        return SerpSearchResponse(job_id=job.job_id, message="SERP search queued")
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, Boolean, DateTime, Text, JSON, Float
 from sqlalchemy.orm import relationship, Mapped, mapped_column
 from ..core.db.base_model import Base
+from typing import Optional, Dict, Any
 
 class SerpQuery(Base):
     __tablename__ = "serp_query"
@@ -34,14 +35,15 @@ class SerpEntry(Base):
     competitor_page = relationship("CompetitorPage", back_populates="serp_entries")
 
 class CompetitorPage(Base):
+    """Model for competitor pages found in SERP results."""
+
     __tablename__ = "competitor_pages"
-    __table_args__ = {'extend_existing': True}
-    
-    id = Column(Integer, primary_key=True, index=True)
-    url = Column(String, nullable=False)
-    domain = Column(String, nullable=False)
-    is_active = Column(Boolean, default=True)
-    page_metadata = Column(JSON, nullable=True)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    url: Mapped[str] = mapped_column(String(2048), unique=True, index=True)
+    domain: Mapped[str] = mapped_column(String(255), index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    page_metadata: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
     
     # Relationships
     serp_entries = relationship("SerpEntry", back_populates="competitor_page")

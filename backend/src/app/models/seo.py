@@ -33,6 +33,10 @@ class Brief(UserTrackedBase):
     # User references
     assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
 
+    # New fields for SERPAPI searches
+    country: Mapped[Optional[str]] = mapped_column(String(2), nullable=False)   # Country for the SERPAPI search context
+    language: Mapped[Optional[str]] = mapped_column(String(5), nullable=False)    # Language for the SERPAPI search (also used for keyword generation)
+
     # Relationships
     project = relationship("Project", back_populates="briefs")
     tracked_pages = relationship("TrackedPage", back_populates="brief")

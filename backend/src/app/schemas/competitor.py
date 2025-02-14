@@ -1,15 +1,15 @@
 from datetime import datetime
 from typing import Dict, Any, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl
 
 
 class CompetitorPageBase(BaseModel):
     """Base schema for competitor pages."""
-    url: str = Field(..., min_length=1, max_length=2048)
-    domain: str = Field(..., min_length=1, max_length=255)
-    is_active: bool = Field(default=True)
-    page_metadata: Optional[Dict[str, Any]] = Field(default=None, alias="metadata")
+    url: HttpUrl
+    domain: str
+    is_active: bool = True
+    metadata: Optional[Dict[str, Any]] = None
 
 
 class CompetitorPageCreate(CompetitorPageBase):
@@ -19,19 +19,16 @@ class CompetitorPageCreate(CompetitorPageBase):
 
 class CompetitorPageUpdate(BaseModel):
     """Schema for updating a competitor page."""
-    url: Optional[str] = Field(None, min_length=1, max_length=2048)
-    domain: Optional[str] = Field(None, min_length=1, max_length=255)
+    url: Optional[HttpUrl] = None
+    domain: Optional[str] = None
     is_active: Optional[bool] = None
-    page_metadata: Optional[Dict[str, Any]] = Field(None, alias="metadata")
+    metadata: Optional[Dict[str, Any]] = None
 
 
 class CompetitorPageOut(CompetitorPageBase):
-    """Schema for competitor page responses."""
+    """Schema for reading a competitor page."""
     id: int
-    created_at: datetime
-    updated_at: datetime
 
     class Config:
         """Pydantic config."""
-        from_attributes = True
-        populate_by_name = True 
+        from_attributes = True 

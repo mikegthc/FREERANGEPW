@@ -39,6 +39,10 @@ black = "^24.1.1"
 pre-commit = "^3.6.1"
 sqladmin = "^0.20.1"
 itsdangerous = "^2.2.0"
+requests = "^2.32.3"
+charset-normalizer = "^3.4.1"
+urllib3 = "^2.3.0"
+google-search-results = "^2.4.2"
 
 
 [build-system]

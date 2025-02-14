@@ -23,6 +23,8 @@ class BriefBase(BaseModel):
     priority: int | None = None
     assigned_to_id: int | None = None
     focus_keyword: str | None = None
+    country: str
+    language: str
     brief_metadata: Dict[str, Any] | None = None
     due_date: datetime | None = None
     is_deleted: bool = False
@@ -91,6 +93,8 @@ class BriefResponse(BaseModel):
     priority: int | None = None
     assigned_to_id: int | None = None
     focus_keyword: str | None = None
+    country: str
+    language: str
     brief_metadata: Dict[str, Any] | None = None
     due_date: datetime | None = None
     is_deleted: bool = False
