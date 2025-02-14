@@ -286,11 +286,13 @@ async def check_snapshot_age(
             CompetitorSnapshot.competitor_page_id == competitor_page_id,
             CompetitorSnapshot.status == "completed",
             CompetitorSnapshot.raw_html != "",  # Ensure we got actual content
+            CompetitorSnapshot.is_deleted == False  # Add this to ensure we don't get deleted snapshots
         )
         .order_by(CompetitorSnapshot.scraped_at.desc())
+        .limit(1)  # Ensure we only get the most recent one
     )
     result = await session.execute(stmt)
-    existing_snapshot = result.scalar_one_or_none()
+    existing_snapshot = result.scalar()  # Use scalar() instead of scalar_one_or_none()
     
     if existing_snapshot:
         age = datetime.now(UTC) - existing_snapshot.scraped_at
@@ -366,21 +368,24 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                         competitor_page.is_active = metadata.get('statusCode', 200) < 400
                     
                     # Create snapshot with scraped data
+                    now = datetime.now(UTC)
                     snapshot = CompetitorSnapshot(
                         competitor_page_id=competitor_page_id,
-                        snapshot_date=datetime.now(UTC),
+                        scraped_at=now,
                         raw_html=data.get('rawHtml', ''),
                         markdown_content=data.get('markdown', ''),
                         content_hash=str(hash(data.get('rawHtml', ''))),
                         status="completed",
                         error_message=None,
-                        snapshot_metadata={
+                        page_metadata={
                             "links": data.get('links', []),
                             "warnings": data.get('warning'),
                             "llm_extraction": data.get('llm_extraction'),
                             "screenshot": data.get('screenshot'),
                             "additional_screenshots": data.get('actions', {}).get('screenshots', [])
-                        }
+                        },
+                        created_at=now,
+                        updated_at=now
                     )
                     session.add(snapshot)
                     
