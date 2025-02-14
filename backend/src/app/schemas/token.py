@@ -1,8 +1,13 @@
 from pydantic import BaseModel
+from typing import Optional
+
+from .user import UserBase
 
 
 class Token(BaseModel):
-    """Token schema."""
+    """Token schema with additional fields for frontend compatibility."""
     access_token: str
-    refresh_token: str
-    token_type: str 
+    refresh_token: Optional[str] = None  # Optional since we'll use HTTP-only cookie
+    token_type: str
+    expires_in: int  # Seconds until token expires
+    user: UserBase  # Include basic user info in response 

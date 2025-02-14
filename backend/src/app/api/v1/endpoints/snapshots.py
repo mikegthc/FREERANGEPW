@@ -3,7 +3,8 @@ from typing import Any, List, Dict
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.app.core.dependencies import get_db, get_current_user
+from src.app.core.db.database import get_db
+from src.app.api.dependencies import get_current_user
 from src.app.crud.snapshot import page_snapshot, snapshot_heading
 from src.app.models.user import User
 from src.app.schemas.snapshot import (

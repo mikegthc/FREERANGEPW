@@ -2,7 +2,6 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
-from fastcrud import FastCRUD
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
@@ -13,9 +12,10 @@ from app.schemas.metrics import (
     PerformanceMetricsCreate,
     PerformanceMetricsUpdate,
 )
+from src.app.core.db.crud_base import BaseCRUD
 
 
-class PerformanceMetricsCRUD(FastCRUD[PerformanceMetrics, PerformanceMetricsCreate, PerformanceMetricsUpdate]):
+class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCreate, PerformanceMetricsUpdate]):
     """CRUD operations for PerformanceMetrics model."""
 
     async def create_with_owner(
@@ -46,12 +46,27 @@ class PerformanceMetricsCRUD(FastCRUD[PerformanceMetrics, PerformanceMetricsCrea
         query = (
             select(self.model)
             .filter(self.model.tracked_page_id == tracked_page_id)
-            .order_by(self.model.timeframe_start.desc())
             .offset(skip)
             .limit(limit)
         )
         result = await db.execute(query)
         return result.scalars().all()
+
+    async def get_latest_by_tracked_page(
+        self,
+        db: AsyncSession,
+        *,
+        tracked_page_id: int
+    ) -> Optional[PerformanceMetrics]:
+        """Get latest metrics by tracked page ID."""
+        query = (
+            select(self.model)
+            .filter(self.model.tracked_page_id == tracked_page_id)
+            .order_by(self.model.created_at.desc())
+            .limit(1)
+        )
+        result = await db.execute(query)
+        return result.scalar_one_or_none()
 
     async def get_by_timeframe(
         self,
@@ -244,4 +259,4 @@ class PerformanceMetricsCRUD(FastCRUD[PerformanceMetrics, PerformanceMetricsCrea
         return "; ".join(insights) if insights else None
 
 
-performance_metrics = PerformanceMetricsCRUD(PerformanceMetrics) 
+metrics = PerformanceMetricsCRUD(PerformanceMetrics) 
