@@ -2,11 +2,14 @@ import asyncio
 import logging
 from urllib.parse import urlparse
 from datetime import datetime, UTC, timedelta
+from typing import Optional
+import json
 
 import uvloop
 from arq.worker import Worker
 from serpapi import GoogleSearch
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
@@ -163,11 +166,53 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
         return error_msg
 
 
+async def check_snapshot_age(
+    competitor_page_id: int,
+    session: AsyncSession,
+    logger: logging.Logger
+) -> tuple[bool, Optional[CompetitorSnapshot]]:
+    """
+    Check if a competitor page has a recent snapshot (less than 3 months old).
+    
+    Returns:
+        Tuple of (should_skip: bool, existing_snapshot: Optional[CompetitorSnapshot])
+        should_skip is True if there's a recent snapshot (< 3 months old)
+    """
+    # Check if we already have a successful snapshot
+    stmt = (
+        select(CompetitorSnapshot)
+        .where(
+            CompetitorSnapshot.competitor_page_id == competitor_page_id,
+            CompetitorSnapshot.status == "completed",
+            CompetitorSnapshot.raw_html != "",  # Ensure we got actual content
+        )
+        .order_by(CompetitorSnapshot.scraped_at.desc())
+    )
+    result = await session.execute(stmt)
+    existing_snapshot = result.scalar_one_or_none()
+    
+    if existing_snapshot:
+        age = datetime.now(UTC) - existing_snapshot.scraped_at
+        if age < timedelta(days=90):
+            logger.info(
+                f"Skipping competitor page {competitor_page_id} - "
+                f"last scrape {age.days} days ago is less than 3 months"
+            )
+            return True, existing_snapshot
+        else:
+            logger.info(
+                f"Re-scraping competitor page {competitor_page_id} - "
+                f"last scrape {age.days} days ago"
+            )
+    
+    return False, existing_snapshot
+
+
 async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
     """
     ARQ task to scrape a competitor page using Firecrawl.
     If MOCK_API is True, generates mock content instead of calling Firecrawl.
-    Only scrapes if no successful snapshot exists.
+    Only scrapes if no successful snapshot exists within last 3 months.
     """
     logger = ctx.get("logger", logging.getLogger(__name__))
     
@@ -181,52 +226,45 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                     logger.error(error_msg)
                     return error_msg
 
-                # Check if we already have a successful snapshot
-                stmt = (
-                    select(CompetitorSnapshot)
-                    .where(
-                        CompetitorSnapshot.competitor_page_id == competitor_page_id,
-                        CompetitorSnapshot.status == "completed",
-                        CompetitorSnapshot.raw_html != "",  # Ensure we got actual content
-                    )
-                    .order_by(CompetitorSnapshot.scraped_at.desc())
-                )
-                result = await session.execute(stmt)
-                existing_snapshot = result.scalar_one_or_none()
-                
-                if existing_snapshot:
-                    age = datetime.now(UTC) - existing_snapshot.scraped_at
-                    if age < timedelta(days=90):
-                        success_msg = f"Skipping competitor page {competitor_page_id} — last scrape {age.days} days ago is less than 3 months."
-                        logger.info(success_msg)
-                        return success_msg
+                # Check snapshot age
+                should_skip, _ = await check_snapshot_age(competitor_page_id, session, logger)
+                if should_skip:
+                    return f"Skipping competitor page {competitor_page_id} - recent snapshot exists"
 
                 # Use Firecrawl service to get content
                 firecrawl = FirecrawlService()
                 result = firecrawl.scrape_url(competitor_page.url)
                 
+                now = datetime.now(UTC)  # Get timestamp once
+                
                 if result:
                     logger.info(f"Successfully scraped content for {competitor_page.url}")
                     snapshot = CompetitorSnapshot(
                         competitor_page_id=competitor_page_id,
-                        scraped_at=datetime.now(UTC),
+                        scraped_at=now,
                         raw_html=result.get('html', ''),
                         markdown_content=result.get('markdown', ''),
                         content_hash=str(hash(result.get('html', ''))),
                         status="completed",
-                        error_message=None
+                        error_message=None,
+                        created_at=now,
+                        updated_at=now,
+                        is_deleted=False
                     )
                 else:
                     error_msg = f"Failed to scrape content for {competitor_page.url}"
                     logger.error(error_msg)
                     snapshot = CompetitorSnapshot(
                         competitor_page_id=competitor_page_id,
-                        scraped_at=datetime.now(UTC),
+                        scraped_at=now,
                         raw_html="",
                         markdown_content="",
                         content_hash="",
                         status="error",
-                        error_message=error_msg
+                        error_message=error_msg,
+                        created_at=now,
+                        updated_at=now,
+                        is_deleted=False
                     )
                 
                 session.add(snapshot)
@@ -245,7 +283,7 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
 async def process_brief(ctx: Worker, brief_id: int) -> str:
     """
     ARQ task to process a brief through the entire content analysis pipeline.
-    Only scrapes competitor pages that don't have content yet.
+    Only scrapes competitor pages that don't have content newer than 3 months.
     """
     logger = ctx.get("logger", logging.getLogger(__name__))
     
@@ -263,8 +301,12 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 logger.info(f"Starting SERP analysis for brief {brief_id}")
                 serp_result = await serp_api_search(ctx, brief_id)
                 if "error" in serp_result.lower():
-                    brief.status = "error"
-                    brief.error_message = serp_result
+                    async with async_session() as session:
+                        async with session.begin():
+                            brief = await session.get(Brief, brief_id)
+                            if brief:
+                                brief.status = "error"  # Make sure this gets set
+                                brief.error_message = serp_result
                     return serp_result
 
                 # Step 2: Content Scraping
@@ -281,39 +323,62 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 # Process each competitor page
                 pages_processed = 0
                 pages_skipped = 0
+                pages_recent = 0
                 for entry in serp_entries:
                     if entry.competitor_page_id:
-                        # Check if we already have a successful snapshot
-                        snapshot_stmt = (
-                            select(CompetitorSnapshot)
-                            .where(
-                                CompetitorSnapshot.competitor_page_id == entry.competitor_page_id,
-                                CompetitorSnapshot.status == "completed",
-                                CompetitorSnapshot.raw_html != "",
-                            )
-                            .order_by(CompetitorSnapshot.scraped_at.desc())
+                        # Check snapshot age
+                        should_skip, _ = await check_snapshot_age(
+                            entry.competitor_page_id, 
+                            session, 
+                            logger
                         )
-                        snapshot_result = await session.execute(snapshot_stmt)
-                        existing_snapshot = snapshot_result.scalar_one_or_none()
-                        
-                        if existing_snapshot:
-                            logger.info(f"Skipping competitor page {entry.competitor_page_id} - already has content")
-                            pages_skipped += 1
+                        if should_skip:
+                            pages_recent += 1
                             continue
-                            
+                        
                         logger.info(f"Scraping competitor page {entry.competitor_page_id}")
                         scrape_result = await competitor_page_scrape(ctx, entry.competitor_page_id)
-                        pages_processed += 1
                         if "error" in scrape_result.lower():
                             logger.warning(f"Error scraping competitor page {entry.competitor_page_id}: {scrape_result}")
+                            pages_skipped += 1
+                        else:
+                            pages_processed += 1
 
-                logger.info(f"Content scraping complete. Processed: {pages_processed}, Skipped: {pages_skipped}")
+                logger.info(
+                    f"Content scraping complete. "
+                    f"Processed: {pages_processed}, "
+                    f"Skipped (errors): {pages_skipped}, "
+                    f"Skipped (recent): {pages_recent}"
+                )
 
-                # Update brief status
+                # Update brief status and metadata
                 brief.status = "completed"
                 brief.completed_at = datetime.now(UTC)
                 
-                success_msg = f"Successfully processed brief {brief_id}"
+                # Safely handle metadata
+                current_metadata = brief.brief_metadata if brief.brief_metadata is not None else {}
+                if isinstance(current_metadata, str):
+                    current_metadata = json.loads(current_metadata)
+                elif not isinstance(current_metadata, dict):
+                    current_metadata = {}
+                
+                # Update with new metadata
+                current_metadata.update({
+                    "last_process_stats": {
+                        "pages_processed": pages_processed,
+                        "pages_skipped_errors": pages_skipped,
+                        "pages_skipped_recent": pages_recent,
+                        "processed_at": datetime.now(UTC).isoformat()
+                    }
+                })
+                brief.brief_metadata = current_metadata
+                
+                success_msg = (
+                    f"Successfully processed brief {brief_id}. "
+                    f"Processed: {pages_processed}, "
+                    f"Skipped (errors): {pages_skipped}, "
+                    f"Skipped (recent): {pages_recent}"
+                )
                 logger.info(success_msg)
                 return success_msg
 
@@ -321,12 +386,27 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
         error_msg = f"Error processing brief {brief_id}: {str(e)}"
         logger.error(error_msg)
         
-        # Update brief status
+        # Update brief status with error details
         async with async_session() as session:
             async with session.begin():
                 brief = await session.get(Brief, brief_id)
                 if brief:
                     brief.status = "error"
                     brief.error_message = error_msg
+                    
+                    # Safely handle metadata for error case
+                    current_metadata = brief.brief_metadata if brief.brief_metadata is not None else {}
+                    if isinstance(current_metadata, str):
+                        current_metadata = json.loads(current_metadata)
+                    elif not isinstance(current_metadata, dict):
+                        current_metadata = {}
+                    
+                    current_metadata.update({
+                        "last_error": {
+                            "message": str(e),
+                            "timestamp": datetime.now(UTC).isoformat()
+                        }
+                    })
+                    brief.brief_metadata = current_metadata
         
         return error_msg

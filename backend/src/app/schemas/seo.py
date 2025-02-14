@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Dict, List, Optional
 from pydantic import BaseModel, Field, HttpUrl
+from pydantic.validators import validator
 
 from ..core.schemas import AuditableSchema
 from ..models.enums import LanguageEnum, PageStatus, PageType
@@ -70,7 +71,13 @@ class TrackedPageCreate(TrackedPageBase):
 
 class BriefCreate(BriefBase):
     """Schema for creating a new brief."""
-    pass
+    focus_keyword: str
+
+    @validator('focus_keyword')
+    def keyword_not_empty(cls, v):
+        if not v.strip():
+            raise ValueError('focus_keyword cannot be empty')
+        return v.strip()
 
 
 # Update schemas

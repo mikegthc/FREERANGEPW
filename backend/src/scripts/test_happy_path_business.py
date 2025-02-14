@@ -63,6 +63,18 @@ TEST_BRIEF = {
     "language": "de"  # German (lowercase)
 }
 
+# Add new test data for error scenarios
+TEST_BRIEF_ERROR = {
+    "title": "Invalid Brief - Empty Keyword",
+    "description": "This brief should fail due to empty keyword",
+    "status": "draft",
+    "priority": 1,
+    "project_id": None,  # Will be set during test
+    "focus_keyword": "",  # Invalid empty keyword
+    "country": "de",
+    "language": "de"
+}
+
 async def login(client: AsyncClient) -> dict:
     """Login as admin user."""
     response = await client.post(
@@ -230,7 +242,6 @@ async def wait_for_competitor_scraping(competitor_page_ids: list[int], timeout: 
 async def main():
     """Run the business flow test."""
     try:
-        # Create httpx client
         async with AsyncClient(base_url=BASE_URL, follow_redirects=True) as client:
             # Login as admin
             logger.info("Logging in as admin...")
@@ -276,8 +287,8 @@ async def main():
             response.raise_for_status()
             logger.info(f"✅ Associated tracked page {page['id']} with brief {brief['id']}")
 
-            # Process brief
-            logger.info("Processing brief...")
+            # Test 1: Initial Processing (already done)
+            logger.info("\n=== Test 1: Initial Brief Processing ===")
             brief_result = await process_brief(client, auth_data, brief["id"])
             logger.info(f"✅ Brief processing started with status: {brief_result['status']}")
 
@@ -295,6 +306,61 @@ async def main():
                 logger.info("✅ All competitor pages successfully scraped")
             else:
                 logger.error("❌ Failed to scrape all competitor pages in time")
+
+            # Test 2: Reprocess Same Brief (should skip recent snapshots)
+            logger.info("\n=== Test 2: Testing 3-Month Snapshot Age Check ===")
+            logger.info("Processing brief again immediately...")
+            reprocess_result = await process_brief(client, auth_data, brief["id"])
+            logger.info(f"✅ Brief reprocessing result: {reprocess_result}")
+
+            # Test 3: Error Handling with Invalid Brief
+            logger.info("\n=== Test 3: Testing Error Handling ===")
+            # Update project ID in error test data
+            TEST_BRIEF_ERROR["project_id"] = project["id"]
+            
+            # Create invalid brief
+            logger.info("Creating invalid brief...")
+            try:
+                error_brief = await create_brief(client, auth_data, TEST_BRIEF_ERROR)
+                logger.info(f"Created invalid brief with ID: {error_brief['id']}")
+                
+                # Try to process invalid brief
+                logger.info("Attempting to process invalid brief...")
+                error_result = await process_brief(client, auth_data, error_brief["id"])
+                logger.info(f"Invalid brief processing result: {error_result}")
+            except Exception as e:
+                logger.info(f"✅ Expected error caught: {str(e)}")
+
+            # Test 4: Verify Brief Metadata
+            logger.info("\n=== Test 4: Verifying Brief Metadata ===")
+            response = await client.get(
+                f"{BASE_URL}/seo/briefs/{brief['id']}",
+                headers={"Authorization": f"Bearer {auth_data['access_token']}"}
+            )
+            response.raise_for_status()
+            brief_data = response.json()
+            
+            logger.info("Brief metadata:")
+            logger.info(f"Status: {brief_data['status']}")
+            logger.info(f"Process stats: {brief_data.get('brief_metadata', {}).get('last_process_stats', {})}")
+
+            # Test 5: Verify Competitor Snapshots
+            logger.info("\n=== Test 5: Verifying Competitor Snapshots ===")
+            async with async_session() as session:
+                for comp_id in competitor_page_ids:
+                    stmt = select(CompetitorSnapshot).where(
+                        CompetitorSnapshot.competitor_page_id == comp_id
+                    ).order_by(CompetitorSnapshot.scraped_at.desc())
+                    result = await session.execute(stmt)
+                    snapshots = result.scalars().all()
+                    
+                    logger.info(f"\nCompetitor {comp_id} snapshots:")
+                    for snapshot in snapshots:
+                        logger.info(
+                            f"Scraped at: {snapshot.scraped_at}, "
+                            f"Status: {snapshot.status}, "
+                            f"Content length: {len(snapshot.raw_html)}"
+                        )
 
     except Exception as e:
         logger.error(f"Error in business flow test: {str(e)}")
