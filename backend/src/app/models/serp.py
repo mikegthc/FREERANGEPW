@@ -84,9 +84,9 @@ class CompetitorSnapshotKeyword(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     competitor_snapshot_id = Column(Integer, ForeignKey("competitor_snapshots.id"), nullable=False)
-    keyword_id = Column(Integer, ForeignKey("keywords.id"), nullable=False)
+    keyword_id = Column(Integer, ForeignKey("keyword.id"), nullable=False)
     coverage_score = Column(Float, nullable=False)
     
     # Relationships
     competitor_snapshot = relationship("CompetitorSnapshot", back_populates="snapshot_keywords")
-    # Optional: relationship("Keyword") can be added if needed
+    keyword = relationship("Keyword", backref="competitor_snapshots")

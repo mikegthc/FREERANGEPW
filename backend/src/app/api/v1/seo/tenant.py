@@ -9,7 +9,7 @@ from app.schemas.tenant import TenantCreate, TenantOut, TenantUpdate
 
 router = APIRouter(tags=["Tenants"])
 
-@router.get("/", response_model=List[TenantOut])
+@router.get("", response_model=List[TenantOut])
 async def get_tenants(db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Tenant).where(Tenant.is_deleted == False)
@@ -17,7 +17,7 @@ async def get_tenants(db: AsyncSession = Depends(get_db)):
     tenants = result.scalars().all()
     return tenants
 
-@router.post("/", response_model=TenantOut, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=TenantOut, status_code=status.HTTP_201_CREATED)
 async def create_tenant(tenant: TenantCreate, db: AsyncSession = Depends(get_db)):
     now = datetime.now()
     new_tenant = Tenant(

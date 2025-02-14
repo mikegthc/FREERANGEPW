@@ -13,6 +13,7 @@ app = FastAPI(
     description=settings.APP_DESCRIPTION,
     version=settings.APP_VERSION,
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    trailing_slash=True
 )
 
 # Set up CORS

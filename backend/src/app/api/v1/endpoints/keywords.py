@@ -22,7 +22,7 @@ from src.app.schemas.keyword import (
 router = APIRouter()
 
 
-@router.post("/keywords", response_model=KeywordResponse)
+@router.post("/", response_model=KeywordResponse)
 async def create_keyword(
     *,
     db: AsyncSession = Depends(get_db),
@@ -40,7 +40,7 @@ async def create_keyword(
     return keyword_obj
 
 
-@router.get("/keywords", response_model=KeywordListResponse)
+@router.get("/", response_model=KeywordListResponse)
 async def list_keywords(
     *,
     db: AsyncSession = Depends(get_db),
@@ -64,7 +64,7 @@ async def list_keywords(
     }
 
 
-@router.get("/keywords/{keyword_id}", response_model=KeywordResponse)
+@router.get("/{keyword_id}", response_model=KeywordResponse)
 async def get_keyword(
     *,
     db: AsyncSession = Depends(get_db),
