@@ -301,12 +301,28 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 logger.info(f"Starting SERP analysis for brief {brief_id}")
                 serp_result = await serp_api_search(ctx, brief_id)
                 if "error" in serp_result.lower():
-                    async with async_session() as session:
-                        async with session.begin():
-                            brief = await session.get(Brief, brief_id)
+                    # Update brief status in a new session since we're in a transaction
+                    async with async_session() as error_session:
+                        async with error_session.begin():
+                            brief = await error_session.get(Brief, brief_id)
                             if brief:
-                                brief.status = "error"  # Make sure this gets set
+                                brief.status = "error"
                                 brief.error_message = serp_result
+                                # Add error to metadata
+                                current_metadata = brief.brief_metadata if brief.brief_metadata is not None else {}
+                                if isinstance(current_metadata, str):
+                                    current_metadata = json.loads(current_metadata)
+                                elif not isinstance(current_metadata, dict):
+                                    current_metadata = {}
+                                
+                                current_metadata.update({
+                                    "last_error": {
+                                        "message": serp_result,
+                                        "timestamp": datetime.now(UTC).isoformat(),
+                                        "type": "serp_error"
+                                    }
+                                })
+                                brief.brief_metadata = current_metadata
                     return serp_result
 
                 # Step 2: Content Scraping

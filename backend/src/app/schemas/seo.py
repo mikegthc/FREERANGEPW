@@ -40,6 +40,19 @@ class BriefBase(BaseModel):
     brief_metadata: Optional[Dict] = None
     project_id: int
     assigned_to_id: Optional[int] = None
+    focus_keyword: str = Field(..., min_length=1)
+
+    @validator('focus_keyword')
+    def keyword_not_empty(cls, v):
+        if not v or not v.strip():
+            raise ValueError('focus_keyword cannot be empty')
+        return v.strip()
+
+    @validator('priority')
+    def validate_priority(cls, v):
+        if v is not None and not (1 <= v <= 5):
+            raise ValueError('priority must be between 1 and 5')
+        return v
 
 
 # Create schemas
@@ -71,13 +84,7 @@ class TrackedPageCreate(TrackedPageBase):
 
 class BriefCreate(BriefBase):
     """Schema for creating a new brief."""
-    focus_keyword: str
-
-    @validator('focus_keyword')
-    def keyword_not_empty(cls, v):
-        if not v.strip():
-            raise ValueError('focus_keyword cannot be empty')
-        return v.strip()
+    pass
 
 
 # Update schemas
