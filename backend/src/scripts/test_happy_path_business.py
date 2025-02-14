@@ -59,8 +59,8 @@ TEST_BRIEF = {
     "priority": 1,
     "project_id": None,  # Will be set during test
     "focus_keyword": "autoversicherung online vergleich",  # German keyword for "car insurance comparison online"
-    "country": "DE",  # Germany
-    "language": "de"  # German
+    "country": "de",  # Germany (lowercase)
+    "language": "de"  # German (lowercase)
 }
 
 async def login(client: AsyncClient) -> dict:
