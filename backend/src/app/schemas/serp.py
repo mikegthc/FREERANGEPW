@@ -10,7 +10,7 @@ class SerpEntryBase(BaseModel):
     rank: int = Field(..., ge=1)
     url: str = Field(..., min_length=1, max_length=2048)
     domain: str = Field(..., min_length=1, max_length=255)
-    snippet: str = Field(..., min_length=1)
+    snippet: Optional[str] = Field(None, min_length=1)
 
 
 class SerpQueryBase(BaseModel):
@@ -48,16 +48,24 @@ class SerpQueryUpdate(SerpQueryBase):
 
 
 # Response Schemas
-class SerpEntryResponse(SerpEntryBase):
+class SerpEntryResponse(BaseModel):
     """Schema for SERP entry responses."""
     id: int
     serp_query_id: int
+    competitor_page_id: Optional[int] = None
+    rank: int = Field(..., ge=1)
+    url: str = Field(..., min_length=1, max_length=2048)
+    domain: str = Field(..., min_length=1, max_length=255)
+    snippet: Optional[str] = None
     created_at: datetime
     updated_at: datetime
 
     class Config:
         """Pydantic config."""
         from_attributes = True
+        json_encoders = {
+            datetime: lambda v: v.isoformat()
+        }
 
 
 class SerpQueryResponse(SerpQueryBase):
@@ -65,11 +73,14 @@ class SerpQueryResponse(SerpQueryBase):
     id: int
     created_at: datetime
     updated_at: datetime
-    entries: List[SerpEntryResponse] = []
+    serp_entries: List[SerpEntryResponse] = []
 
     class Config:
         """Pydantic config."""
         from_attributes = True
+        json_encoders = {
+            datetime: lambda v: v.isoformat()
+        }
 
 
 # List Response Schemas

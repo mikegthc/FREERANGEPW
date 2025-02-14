@@ -75,15 +75,13 @@ async def serp_api_search(ctx, brief_id: int) -> str:
                 "api_key": settings.SERPAPI_KEY,
                 "engine": "google",              # Specify the search engine
                 "google_domain": f"google.{brief.country.value.lower()}",  # Use country-specific domain
-                "num": 100                       # Get maximum results
+                "num": 5                       # Get maximum results
             }
 
-            logger.info(f"Executing SERPAPI search for brief {brief_id} with keyword: {brief.focus_keyword}")
-            logger.info(f"Search params: {params}")
-
-            # Execute the search
+            logger.info(f"About to execute SERPAPI search with params: {params}")
             search = GoogleSearch(params)
             results = search.get_dict()
+            logger.info(f"SERPAPI raw response: {results}")
 
             # Validate SERPAPI response
             if "error" in results:
@@ -145,7 +143,7 @@ async def serp_api_search(ctx, brief_id: int) -> str:
                     rank=i,
                     url=competitor_url,
                     domain=competitor.domain,
-                    snippet=result.get("snippet", "")
+                    snippet=result.get("snippet") or None  # Convert empty string to None
                 )
                 session.add(serp_entry)
                 entries_created += 1

@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request
 from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from app.core.db.database import get_db
 from app.models.serp import SerpQuery, SerpEntry, CompetitorPage
 from app.schemas.serp import (
@@ -12,12 +13,21 @@ from app.schemas.serp import (
 )
 from app.schemas.competitor import CompetitorPageCreate, CompetitorPageOut, CompetitorPageUpdate
 from pydantic import BaseModel
+import logging
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["SERP & Competitors"])
 
 @router.get("/serp_queries", response_model=List[SerpQueryResponse])
 async def get_serp_queries(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(SerpQuery))
+    """Get all SERP queries with their entries."""
+    stmt = (
+        select(SerpQuery)
+        .options(selectinload(SerpQuery.serp_entries))
+        .order_by(SerpQuery.created_at.desc())
+    )
+    result = await db.execute(stmt)
     return result.scalars().all()
 
 @router.post("/serp_queries", response_model=SerpQueryResponse, status_code=status.HTTP_201_CREATED)
@@ -36,10 +46,40 @@ async def create_serp_query(query_data: SerpQueryCreate, db: AsyncSession = Depe
 
 @router.get("/serp_queries/{query_id}/entries", response_model=List[SerpEntryResponse])
 async def get_serp_entries(query_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(SerpEntry).filter(SerpEntry.serp_query_id == query_id)
-    )
-    return result.scalars().all()
+    """Get all entries for a specific SERP query."""
+    try:
+        # First verify the query exists
+        stmt = select(SerpQuery).where(SerpQuery.id == query_id)
+        result = await db.execute(stmt)
+        query = result.scalar_one_or_none()
+        if not query:
+            raise HTTPException(status_code=404, detail="SERP Query not found")
+        
+        # Get entries with proper relationship loading
+        stmt = (
+            select(SerpEntry)
+            .where(SerpEntry.serp_query_id == query_id)
+            .options(
+                selectinload(SerpEntry.competitor_page),
+                selectinload(SerpEntry.serp_query)
+            )
+            .order_by(SerpEntry.rank)
+        )
+        result = await db.execute(stmt)
+        entries = result.unique().scalars().all()
+        
+        # Log the entries for debugging
+        logger.info(f"Found {len(entries)} entries for SERP query {query_id}")
+        for entry in entries:
+            logger.debug(f"Entry {entry.id}: rank={entry.rank}, url={entry.url}, snippet={entry.snippet}")
+        
+        return entries
+    except Exception as e:
+        logger.error(f"Error getting SERP entries for query {query_id}: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error getting SERP entries: {str(e)}"
+        )
 
 @router.post("/serp_queries/{query_id}/entries", response_model=SerpEntryResponse, status_code=status.HTTP_201_CREATED)
 async def create_serp_entry(query_id: int, entry_data: SerpEntryCreate, db: AsyncSession = Depends(get_db)):
