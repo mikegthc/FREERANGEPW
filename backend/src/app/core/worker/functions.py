@@ -163,7 +163,7 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                     gl=brief.country.value,
                     hl=brief.language.value,
                     google_domain=f"google.{brief.country.value.lower()}",
-                    num_results=5
+                    num_results=2
                 )
 
                 # Use async HTTP client for SERP API call
@@ -294,21 +294,25 @@ async def check_snapshot_age(
     result = await session.execute(stmt)
     existing_snapshot = result.scalar()  # Use scalar() instead of scalar_one_or_none()
     
-    if existing_snapshot:
-        age = datetime.now(UTC) - existing_snapshot.scraped_at
-        if age < timedelta(days=90):
-            logger.info(
-                f"Skipping competitor page {competitor_page_id} - "
-                f"last scrape {age.days} days ago is less than 3 months"
-            )
-            return True, existing_snapshot
-        else:
-            logger.info(
-                f"Re-scraping competitor page {competitor_page_id} - "
-                f"last scrape {age.days} days ago"
-            )
+    # Always scrape if no snapshot exists
+    if not existing_snapshot:
+        logger.info(f"No existing snapshot for competitor page {competitor_page_id} - scraping")
+        return False, None
     
-    return False, existing_snapshot
+    # Check age of existing snapshot
+    age = datetime.now(UTC) - existing_snapshot.scraped_at
+    if age < timedelta(days=90):
+        logger.info(
+            f"Skipping competitor page {competitor_page_id} - "
+            f"last scrape {age.days} days ago is less than 3 months"
+        )
+        return True, existing_snapshot
+    else:
+        logger.info(
+            f"Re-scraping competitor page {competitor_page_id} - "
+            f"last scrape {age.days} days ago"
+        )
+        return False, existing_snapshot
 
 
 async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
@@ -324,17 +328,17 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
         str: Success/error message
     """
     logger = ctx.get("logger", logging.getLogger(__name__))
-    process_pool = ctx['process_pool']
     
     try:
         async with async_session() as session:
             async with session.begin():
                 # Check if page exists and needs updating
-                needs_update, existing_snapshot = await check_snapshot_age(
+                should_skip, existing_snapshot = await check_snapshot_age(
                     competitor_page_id, session, logger
                 )
                 
-                if not needs_update:
+                if should_skip:
+                    logger.info(f"Skipping competitor page {competitor_page_id} - snapshot is still fresh")
                     return f"Competitor page {competitor_page_id} snapshot is still fresh"
                 
                 competitor_page = await session.get(CompetitorPage, competitor_page_id)
@@ -345,6 +349,7 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                 firecrawl_service = FirecrawlService()
                 try:
                     # Scrape the page (now async)
+                    logger.info(f"Starting scrape for competitor page {competitor_page_id} ({competitor_page.url})")
                     result = await firecrawl_service.scrape_url(competitor_page.url)
                     
                     if not result or not result.get('success'):
@@ -388,6 +393,7 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                         updated_at=now
                     )
                     session.add(snapshot)
+                    logger.info(f"Successfully created snapshot for competitor page {competitor_page_id}")
                     
                     return f"Successfully created snapshot for competitor page {competitor_page_id}"
                     
@@ -409,6 +415,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
     Implements proper error handling and retries.
     """
     logger = ctx.get("logger", logging.getLogger(__name__))
+    redis = ctx.get('redis')
     
     try:
         # First run SERP search
@@ -442,17 +449,49 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
             result = await session.execute(stmt)
             competitor_pages = result.scalars().all()
             
-            # Queue competitor page scraping
+            # Queue competitor page scraping tasks
+            tasks_queued = 0
             for competitor_page in competitor_pages:
                 try:
-                    await competitor_page_scrape(ctx, competitor_page.id)
+                    # Queue the scraping task
+                    await redis.enqueue_job(
+                        'competitor_page_scrape',
+                        competitor_page.id,
+                        _queue_name='arq:queue'
+                    )
+                    tasks_queued += 1
+                    logger.info(f"Queued scraping task for competitor page {competitor_page.id}")
                 except Exception as e:
-                    logger.error(f"Error scraping competitor page {competitor_page.id}: {str(e)}")
-                    # Continue with other pages even if one fails
+                    logger.error(f"Error queueing scraping task for competitor page {competitor_page.id}: {str(e)}")
                     continue
             
-            return f"Processed brief {brief_id}: SERP search complete, scraped {len(competitor_pages)} competitor pages"
+            logger.info(f"Queued {tasks_queued} scraping tasks for brief {brief_id}")
+            
+            # Update brief status to completed after queuing all tasks
+            brief = await session.get(Brief, brief_id)
+            if brief:
+                brief.status = "completed"
+                brief.brief_metadata = {
+                    "serp_results": len(competitor_pages),
+                    "tasks_queued": tasks_queued,
+                    "completed_at": datetime.now(UTC).isoformat()
+                }
+                await session.commit()
+            
+            return f"Processed brief {brief_id}: SERP search complete, queued {tasks_queued} scraping tasks"
             
     except Exception as e:
         logger.error(f"Error processing brief {brief_id}: {str(e)}")
+        # Update brief status to failed on any other error
+        async with async_session() as session:
+            async with session.begin():
+                brief = await session.get(Brief, brief_id)
+                if brief:
+                    brief.status = "failed"
+                    brief.brief_metadata = {
+                        "error": str(e),
+                        "error_type": "processing_error",
+                        "failed_at": datetime.now(UTC).isoformat()
+                    }
+                    await session.commit()
         raise

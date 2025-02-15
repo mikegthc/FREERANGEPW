@@ -3,9 +3,9 @@ from typing import List
 from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from app.core.db.database import get_db
-from app.models.tenant import Tenant
-from app.schemas.tenant import TenantCreate, TenantOut, TenantUpdate
+from src.app.core.db.database import get_db
+from src.app.models.tenant import Tenant
+from src.app.schemas.tenant import TenantCreate, TenantOut, TenantUpdate
 
 router = APIRouter(tags=["Tenants"])
 

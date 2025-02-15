@@ -2,9 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from app.core.db.database import get_db
-from app.models.project import Project
-from app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
+from src.app.core.db.database import get_db
+from src.app.models.project import Project
+from src.app.schemas.project import ProjectCreate, ProjectOut, ProjectUpdate
 
 router = APIRouter(tags=["Projects"])
 

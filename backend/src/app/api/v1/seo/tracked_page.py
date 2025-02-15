@@ -2,10 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from app.core.db.database import get_db
-from app.models.tracked_page import TrackedPage
-from app.models.seo import PageSnapshot
-from app.schemas.tracked_page import TrackedPageCreate, TrackedPageOut, TrackedPageUpdate, PageSnapshotCreate, PageSnapshotOut
+from src.app.core.db.database import get_db
+from src.app.models.tracked_page import TrackedPage
+from src.app.models.seo import PageSnapshot
+from src.app.schemas.tracked_page import TrackedPageCreate, TrackedPageOut, TrackedPageUpdate, PageSnapshotCreate, PageSnapshotOut
 
 router = APIRouter()
 
