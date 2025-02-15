@@ -648,4 +648,70 @@ The Brief Processing System automates the collection and analysis of competitor 
 2. Advanced error recovery
 3. Parallel processing optimization
 4. Content change detection
-5. Historical trend analysis 
+5. Historical trend analysis
+
+## 8. Background Tasks (ARQ)
+- name: "Async Tasks with ARQ"
+    description: >
+      - Keep long-running, resource-intensive tasks off the request/response cycle. 
+      - Define tasks in `core/worker/functions.py` and list them in `core/worker/settings.py`.
+      - Spin up an ARQ worker as a separate service or container to process the tasks.
+
+### ARQ Implementation Details
+
+#### 1. Task Processing Architecture
+- **Non-blocking Execution**: Using ARQ v0.26.1 with Redis for high-performance job queues
+- **Parallel Processing**: Multiple jobs run simultaneously using asyncio Task pools
+- **Task Isolation**: Each task runs in its own context to prevent memory leaks
+- **Resource Management**: Connection pools for HTTP and database connections
+
+#### 2. Core Tasks
+- **SERP Analysis**:
+  - Asynchronous SERP API calls
+  - Parallel processing of search results
+  - Automatic retry on API failures
+  
+- **Content Scraping**:
+  - Parallel scraping of competitor pages
+  - Concurrent snapshot creation
+  - Automatic rate limiting and retry logic
+
+#### 3. Performance Characteristics
+- **Concurrency**: Up to hundreds of simultaneous tasks
+- **Processing Speed**: ~5-10 seconds per competitor page
+- **Resource Usage**: 
+  - Optimized memory usage through connection pooling
+  - Redis-based job queue for persistence
+  - Automatic cleanup of completed jobs
+
+#### 4. Error Handling & Resilience
+- **Automatic Retries**: Failed tasks retry with exponential backoff
+- **Error Tracking**: Detailed error logging in task metadata
+- **Transaction Safety**: Database operations wrapped in transactions
+- **State Recovery**: Automatic recovery of interrupted tasks
+
+#### 5. Monitoring & Observability
+- **Task Status**: Real-time status tracking via Redis
+- **Performance Metrics**: 
+  - Processing time per task
+  - Queue length monitoring
+  - Error rate tracking
+- **Health Checks**: Automatic worker health monitoring
+
+#### 6. Configuration
+```python
+# Worker Settings
+REDIS_SETTINGS = RedisSettings(
+    host=settings.REDIS_HOST,
+    port=settings.REDIS_PORT,
+    database=settings.REDIS_DB
+)
+
+WORKER_SETTINGS = {
+    'redis_settings': REDIS_SETTINGS,
+    'max_jobs': 100,  # Maximum concurrent jobs
+    'job_timeout': 300,  # 5 minutes
+    'keep_result': 24 * 60 * 60,  # 24 hours
+    'health_check_interval': 30,  # 30 seconds
+}
+``` 
