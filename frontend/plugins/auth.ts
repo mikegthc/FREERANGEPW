@@ -4,34 +4,62 @@ export default defineNuxtPlugin((nuxtApp) => {
       auth: {
         login: async (email: string, password: string) => {
           try {
-            const response: any = await $fetch('/api/login/', {
+            const config = useRuntimeConfig()
+            const response: { access_token: string } = await $fetch(`${config.public.API_URL}/login/access-token`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: { email, password }
+              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+              body: new URLSearchParams({
+                username: email,  // backend expects username
+                password: password
+              }),
+              credentials: 'include'  // important for cookies
             })
 
-            const { access_token } = response
+            // Store access token in memory
+            const authStore = useAuthStore()
+            authStore.setAccessToken(response.access_token)
 
-            // Save the token in a cookie
-            const authToken = useCookie('auth_token', {
-              secure: true,
-              expires: new Date(Date.now() + 1000 * 60 * 60 * 24), // 24 hours
-              sameSite: 'strict'
-            })
-            authToken.value = access_token
-
-            return response.data
+            return response
           } catch (error) {
             console.error('Login error:', error)
             throw error
           }
         },
 
-        logout: () => {
-          const authToken = useCookie('auth_token')
-          authToken.value = null // Remove the cookie
+        refreshToken: async () => {
+          try {
+            const config = useRuntimeConfig()
+            const response: { access_token: string } = await $fetch(`${config.public.API_URL}/login/refresh-token`, {
+              method: 'POST',
+              credentials: 'include'  // important for cookies
+            })
 
-          navigateTo('/login')
+            // Store new access token in memory
+            const authStore = useAuthStore()
+            authStore.setAccessToken(response.access_token)
+            return true
+          } catch (error) {
+            console.error('Token refresh error:', error)
+            return false
+          }
+        },
+
+        logout: async () => {
+          try {
+            const config = useRuntimeConfig()
+            // Call backend logout to blacklist tokens
+            await $fetch(`${config.public.API_URL}/logout`, {
+              method: 'POST',
+              credentials: 'include'
+            })
+          } catch (error) {
+            console.error('Logout error:', error)
+          } finally {
+            // Clear local auth state regardless of API call success
+            const authStore = useAuthStore()
+            authStore.clearAuth()
+            navigateTo('/login')
+          }
         }
       }
     }

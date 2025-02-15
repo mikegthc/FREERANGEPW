@@ -29,7 +29,9 @@ export default defineNuxtConfig({
   },
 
   runtimeConfig: {
-    API_URL: process.env.API_URL
+    public: {
+      API_URL: process.env.API_URL
+    }
   },
   devtools: { enabled: true },
   compatibilityDate: '2024-04-03'
