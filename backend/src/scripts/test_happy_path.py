@@ -24,6 +24,7 @@ from src.app.models.enums import (
     PageType,
     PageStatus,
     LanguageEnum,
+    CountryEnum,
 )
 from src.app.models.tracked_page import TrackedPage
 from src.app.models.seo import Brief, BriefKeyword
@@ -99,7 +100,9 @@ TEST_BRIEFS = [
         "status": "draft",
         "priority": 1,
         "project_id": None,  # Will be set during test
-        "focus_keyword": "car insurance quotes online"  # Using the first keyword text
+        "focus_keyword": "car insurance quotes online",  # Using the first keyword text
+        "country": CountryEnum.DE.value,  # Using Germany as our test country
+        "language": LanguageEnum.DE.value  # Using German as our test language
     }
 ]
 
@@ -231,15 +234,13 @@ async def with_retry(
     raise RuntimeError("Should not reach here")
 
 async def login(client: AsyncClient) -> dict:
-    """Login and get access token."""
+    """Login as admin user."""
     response = await client.post(
-        f"{BASE_URL}/login/access-token",
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        data={
-            "grant_type": "password",
-            "username": ADMIN_EMAIL,
-            "password": ADMIN_PASSWORD,
-        },
+        f"{BASE_URL}/login",  # Removed trailing slash
+        json={
+            "email": settings.ADMIN_EMAIL,
+            "password": settings.ADMIN_PASSWORD
+        }
     )
     response.raise_for_status()
     return response.json()
@@ -248,7 +249,7 @@ async def verify_entity(client: AsyncClient, token: dict, endpoint: str, entity_
     """Verify that an entity exists and is accessible."""
     try:
         response = await client.get(
-            f"{BASE_URL}/{endpoint}/{entity_id}",
+            f"{BASE_URL}/{endpoint}/{entity_id}",  # No trailing slash
             headers={"Authorization": f"Bearer {token['access_token']}"}
         )
         response.raise_for_status()
@@ -259,19 +260,10 @@ async def verify_entity(client: AsyncClient, token: dict, endpoint: str, entity_
 
 async def create_tenant(client: AsyncClient, token: dict, tenant_data: dict) -> dict:
     """Create a new tenant."""
-    unique_name = f"{tenant_data['name']} {datetime.now().strftime('%Y%m%d_%H%M%S')}"
-    
     response = await client.post(
-        f"{BASE_URL}/seo/tenants/",
-        headers={
-            "Authorization": f"Bearer {token['access_token']}",
-            "Content-Type": "application/json"
-        },
-        json={
-            "name": unique_name,
-            "description": tenant_data["description"],
-            "domain": tenant_data["domain"]
-        },
+        f"{BASE_URL}/seo/tenants",  # Removed trailing slash
+        headers={"Authorization": f"Bearer {token['access_token']}"},
+        json=tenant_data,
     )
     response.raise_for_status()
     tenant = response.json()
@@ -285,11 +277,8 @@ async def create_tenant(client: AsyncClient, token: dict, tenant_data: dict) -> 
 async def create_project(client: AsyncClient, token: dict, project_data: dict) -> dict:
     """Create a new project."""
     response = await client.post(
-        f"{BASE_URL}/seo/projects/",
-        headers={
-            "Authorization": f"Bearer {token['access_token']}",
-            "Content-Type": "application/json"
-        },
+        f"{BASE_URL}/seo/projects",  # Removed trailing slash
+        headers={"Authorization": f"Bearer {token['access_token']}"},
         json=project_data,
     )
     response.raise_for_status()
@@ -316,7 +305,7 @@ async def create_tracked_page(client: AsyncClient, token: dict, page_data: dict)
     """Create a new tracked page."""
     prepared_data = prepare_page_data(page_data)
     response = await client.post(
-        f"{BASE_URL}/seo/tracked-pages/",
+        f"{BASE_URL}/seo/tracked-pages",  # Removed trailing slash
         headers={
             "Authorization": f"Bearer {token['access_token']}",
             "Content-Type": "application/json"
@@ -339,7 +328,7 @@ async def create_tracked_page(client: AsyncClient, token: dict, page_data: dict)
 async def create_brief(client: AsyncClient, token: dict, brief_data: dict) -> dict:
     """Create a new SEO brief."""
     response = await client.post(
-        f"{BASE_URL}/seo/briefs",
+        f"{BASE_URL}/seo/briefs",  # Removed trailing slash
         headers={
             "Authorization": f"Bearer {token['access_token']}",
             "Content-Type": "application/json"
@@ -358,13 +347,9 @@ async def create_brief(client: AsyncClient, token: dict, brief_data: dict) -> di
 async def create_keyword(client: AsyncClient, token: dict, keyword_data: dict) -> dict:
     """Create a keyword."""
     response = await client.post(
-        f"{BASE_URL}/seo/keywords",
-        headers={
-            "Authorization": f"Bearer {token['access_token']}",
-            "Content-Type": "application/json"
-        },
+        f"{BASE_URL}/seo/keywords/",
+        headers={"Authorization": f"Bearer {token['access_token']}"},
         json=keyword_data,
-        follow_redirects=True
     )
     response.raise_for_status()
     keyword = response.json()
@@ -377,27 +362,24 @@ async def create_keyword(client: AsyncClient, token: dict, keyword_data: dict) -
 
 async def create_brief_keyword(
     client: AsyncClient,
-    token: dict,
+    auth_data: dict,
     brief_id: int,
     keyword_id: int,
-    keyword_data: dict,
+    metrics: dict
 ) -> dict:
-    """Associate a keyword with a brief."""
+    """Create a brief-keyword association."""
     response = await client.post(
-        f"{BASE_URL}/seo/brief-keywords",
+        f"{BASE_URL}/seo/brief-keywords/",  # Add trailing slash
         headers={
-            "Authorization": f"Bearer {token['access_token']}",
+            "Authorization": f"Bearer {auth_data['access_token']}",
             "Content-Type": "application/json"
         },
         json={
             "brief_id": brief_id,
             "keyword_id": keyword_id,
-            "volume": keyword_data["volume"],
-            "kd": keyword_data["kd"],
-            "score": 0.85,
-            "suggested": True,
-            "ai_suggested": True,
-            "competitor_usage": keyword_data["competitor_usage"],
+            "volume": metrics.get("volume"),
+            "kd": metrics.get("kd"),
+            "competitor_usage": metrics.get("competitor_usage"),
         },
     )
     response.raise_for_status()
@@ -406,9 +388,19 @@ async def create_brief_keyword(
 async def create_serp_query(client: AsyncClient, auth_data: dict, query_data: dict) -> dict:
     """Create a SERP query."""
     response = await client.post(
-        f"{BASE_URL}/seo/serp_queries",
+        f"{BASE_URL}/seo/serp/serp_queries",  # Fixed endpoint
         headers={"Authorization": f"Bearer {auth_data['access_token']}"},
         json=query_data,
+    )
+    response.raise_for_status()
+    return response.json()
+
+async def trigger_serp_search(client: AsyncClient, token: dict, brief_id: int) -> dict:
+    """Trigger a SERP search for a brief."""
+    response = await client.post(
+        f"{BASE_URL}/seo/serp/",  # Fixed endpoint
+        headers={"Authorization": f"Bearer {token['access_token']}"},
+        params={"brief_id": brief_id}  # Changed from json to params since it's a query param
     )
     response.raise_for_status()
     return response.json()
@@ -422,8 +414,8 @@ async def main():
         # Wait for API server to be ready
         await wait_for_api_server()
 
-        # Create httpx client
-        async with AsyncClient(base_url=BASE_URL) as client:
+        # Create httpx client with follow_redirects=True
+        async with AsyncClient(base_url=BASE_URL, follow_redirects=True) as client:
             # Login as admin
             logger.info("Logging in as admin...")
             auth_data = await login(client)
@@ -477,7 +469,7 @@ async def main():
             logger.info("Associating tracked page with brief...")
             tracked_page = tracked_pages[0]  # Only use the first tracked page
             response = await client.put(
-                f"{BASE_URL}/seo/tracked-pages/{tracked_page['id']}",
+                f"{BASE_URL}/seo/tracked-pages/{tracked_page['id']}/",  # Add trailing slash
                 headers={
                     "Authorization": f"Bearer {auth_data['access_token']}",
                     "Content-Type": "application/json"
@@ -513,6 +505,11 @@ async def main():
             }
             query = await create_serp_query(client, auth_data, query_data)
             logger.info(f"✅ SERP query created with ID: {query['id']}")
+
+            # Trigger SERP search
+            logger.info("Triggering SERP search...")
+            serp_result = await trigger_serp_search(client, auth_data, brief["id"])
+            logger.info(f"✅ SERP search queued with job ID: {serp_result['job_id']}")
 
     except Exception as e:
         logger.error(f"Error in happy path test: {str(e)}")

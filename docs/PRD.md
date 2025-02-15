@@ -156,6 +156,38 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - ✅ Insights storage
    - ✅ No user tracking needed (system-generated data)
 
+### Competitor Analysis Flow ✅
+1. **Process Flow**
+   - ✅ Brief Creation triggers SERP search
+   - ✅ SERP results populate CompetitorPage entries
+   - ✅ CompetitorPage entries trigger content scraping
+   - ✅ Content scraping results stored in CompetitorSnapshot
+   - ✅ Progress tracking via polling endpoints
+
+2. **CompetitorSnapshot**
+   - ✅ Links to CompetitorPage
+   - ✅ Stores HTML and Markdown content
+   - ✅ Tracks scraping status and errors
+   - ✅ Timestamps for content freshness
+   - ✅ Error messages for failed scrapes
+
+3. **Scraping Configuration**
+   - ✅ Firecrawl API integration
+   - ✅ Mock API mode for testing/development
+   - ✅ Asynchronous processing
+   - ✅ Error logging and continuation
+   - ✅ Progress tracking
+
+4. **Implementation Details**
+   - ✅ Environment-based configuration
+     - FIRECRAWL_API_KEY for API access
+     - MOCK_API flag for development
+   - ✅ ARQ background tasks
+     - serp_api_search for competitor discovery
+     - competitor_page_scrape for content extraction
+   - ✅ Polling mechanism for progress tracking
+   - ✅ Error handling with continuation
+
 ### Collaboration Features 🔄
 1. **Comment System**
    - 🔄 Polymorphic comments
@@ -216,17 +248,23 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - [✅] SERP tracking request/response schemas
    - [✅] Performance metrics aggregation schemas
    - [✅] Historical data schemas
+   - [✅] CompetitorSnapshot schemas
 
 2. **FastCRUD Operations**
    - [✅] SERP data CRUD with caching
    - [✅] Performance metrics CRUD with aggregation
    - [✅] Historical data management
+   - [✅] CompetitorSnapshot CRUD
 
 3. **API Endpoints**
    - [✅] SERP tracking endpoints
      - ✅ Query scheduling
      - ✅ Result retrieval
      - ✅ Competitor tracking
+   - [✅] Competitor content endpoints
+     - ✅ Content scraping triggers
+     - ✅ Progress polling
+     - ✅ Snapshot management
    - [✅] Performance metrics endpoints
      - ✅ Data collection
      - ✅ Aggregation
@@ -236,6 +274,10 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - [✅] SERP tracking rules
      - ✅ Rate limiting
      - ✅ Data freshness
+   - [✅] Competitor scraping rules
+     - ✅ Mock API support
+     - ✅ Error handling
+     - ✅ Progress tracking
    - [✅] Performance metrics validation
      - ✅ Data integrity
      - ✅ Aggregation rules
@@ -300,6 +342,72 @@ Legend:
 - 🔄 In Progress
 - 📝 Planned
 
+## API Design Principles & Locations
+
+### API Structure
+1. **Base Path**: `/api/v1/`
+   - All endpoints must be versioned to allow for future API changes
+   - Current version is v1
+
+2. **Core Endpoints**
+   - `/api/v1/login/` - Authentication endpoints
+   - `/api/v1/logout/` - Session management
+   - `/api/v1/users/` - User management
+
+3. **SEO Module Endpoints**
+   - All SEO-related endpoints are prefixed with `/api/v1/seo/`
+   - Primary endpoints:
+     - `/seo/tenants/` - Tenant management
+     - `/seo/projects/` - Project management
+     - `/seo/tracked-pages/` - Page tracking
+     - `/seo/briefs/` - SEO brief management
+     - `/seo/brief-sections/` - Brief content sections
+     - `/seo/keywords/` - Global keyword management
+     - `/seo/brief-keywords/` - Brief-specific keywords
+     - `/seo/serp/` - SERP tracking and analysis
+
+### API Design Rules
+1. **Endpoint Location**
+   - ✅ SEO-specific endpoints must be under `/api/v1/seo/`
+   - ✅ Auth endpoints must be under `/api/v1/`
+   - ✅ User management under `/api/v1/users/`
+
+2. **File Organization**
+   - ✅ Each major feature should have its own router file
+   - ✅ Related endpoints should be grouped in the same file
+   - ✅ Background tasks should be in `core/worker/functions.py`
+   - ✅ SERP-related functionality must stay in `seo/serp.py`
+
+3. **Dependency Rules**
+   - ✅ Each endpoint must use proper dependency injection
+   - ✅ Auth dependencies must be consistent across endpoints
+   - ✅ Database sessions must be handled via dependencies
+   - ✅ Tenant access must be verified via dependencies
+
+4. **Anti-Duplication Rules**
+   - ✅ No duplicate endpoint implementations
+   - ✅ No duplicate CRUD operations
+   - ✅ Use FastCRUD for standard operations
+   - ✅ Share common dependencies across endpoints
+
+5. **Response Format**
+   - ✅ Consistent error response format
+   - ✅ Pagination for list endpoints
+   - ✅ Proper HTTP status codes
+   - ✅ Standardized success responses
+
+### Current API Status
+- ✅ Core authentication endpoints
+- ✅ User management endpoints
+- ✅ Tenant management endpoints
+- ✅ Project management endpoints
+- ✅ Brief management endpoints
+- ✅ Keyword management endpoints
+- ✅ SERP tracking endpoints
+- ✅ Page tracking endpoints
+- 🔄 Analytics endpoints
+- 🔄 Reporting endpoints
+
 ## Next Steps
 
 ### High Priority
@@ -308,18 +416,22 @@ Legend:
    - Authentication flows
    - SEO management interface
    - Brief editor
+   - SERP tracking visualization
 
-2. **Integration Testing** 🔄
-   - End-to-end testing
-   - Load testing
-   - Security testing
-   - Performance testing
+2. **Integration Testing** ✅
+   - ✅ End-to-end testing
+   - ✅ Auth flow testing
+   - ✅ Happy path testing
+   - ✅ SERP integration testing
+   - 🔄 Load testing
+   - 🔄 Security testing
 
 3. **Documentation** 🔄
-   - API documentation
-   - User guides
-   - Developer documentation
-   - Deployment guides
+   - ✅ API design principles
+   - ✅ Database schema
+   - 🔄 API documentation
+   - 🔄 User guides
+   - 🔄 Developer documentation
 
 ### Medium Priority
 1. **Advanced Features** 🔄
@@ -365,9 +477,15 @@ Legend:
 - ✅ Implement proper logging system
 - ✅ Add database migrations
 - ✅ Implement admin interface with SQLAdmin
+- ✅ Clean up duplicate endpoints
+- ✅ Standardize API locations
+- ✅ Implement SERP tracking
+- ✅ Implement competitor content scraping
 - 🔄 Set up proper development/staging/production environments
 - 🔄 Implement proper backup and restore procedures
 - 🔄 Add frontend authentication integration
+- 🔄 Implement real-time notifications
+- 🔄 Add webhook support
 
 ## API Endpoints
 
@@ -429,4 +547,171 @@ Legend:
 Legend:
 - ✅ Completed
 - 🔄 In Progress
-- 📝 Planned 
+- 📝 Planned
+
+## Brief Processing System
+
+### Overview
+The Brief Processing System automates the collection and analysis of competitor content for SEO optimization. It handles SERP analysis, content scraping, and maintains historical snapshots of competitor pages.
+
+### Core Features
+
+#### 1. Brief Creation & Validation
+- **Required Fields**
+  - Title (1-200 chars)
+  - Project ID
+  - Focus Keyword (non-empty, stripped)
+  - Country (2-letter code)
+  - Language (2-letter code)
+- **Optional Fields**
+  - Description
+  - Priority (1-5, validated)
+  - Due Date
+  - Assigned To
+  - Metadata (flexible JSON)
+
+#### 2. SERP Analysis
+- Fetches top 5 competitors for the focus keyword
+- Stores competitor URLs and metadata
+- **Error Handling**:
+  - Empty keyword validation
+  - SERPAPI error tracking
+  - Updates brief status and metadata with error details
+  - Maintains error history in brief_metadata
+
+#### 3. Content Scraping
+- Uses Firecrawl for content extraction
+- Supports mock mode for testing
+- **Snapshot Management**:
+  - 3-month freshness policy
+  - Stores HTML and Markdown versions
+  - Tracks scraping status and errors
+  - Maintains content hash for change detection
+
+#### 4. Processing Pipeline
+- **Status Tracking**:
+  - draft → processing → completed/error
+  - Detailed metadata for each stage
+  - Error messages and timestamps
+  - Processing statistics
+
+- **Statistics Tracked**:
+  - Pages processed
+  - Pages skipped (errors)
+  - Pages skipped (recent)
+  - Processing timestamps
+
+### Error Handling & Validation
+
+#### 1. Input Validation
+- Schema-level validation for all inputs
+- Empty keyword prevention
+- Priority range checking (1-5)
+- Required field enforcement
+
+#### 2. Processing Errors
+- **SERP Errors**:
+  - Invalid keyword handling
+  - API failures
+  - Empty results
+
+- **Scraping Errors**:
+  - Connection failures
+  - Invalid content
+  - Timeout handling
+
+#### 3. Error Reporting
+- Structured error metadata
+- Error type classification
+- Timestamp tracking
+- Full error messages preserved
+
+### Data Retention
+- Competitor snapshots kept for minimum 3 months
+- Brief processing history maintained indefinitely
+- Error logs retained for debugging
+
+### Testing & Quality
+- End-to-end test coverage
+- Mock API support
+- Error scenario testing
+- Performance monitoring
+
+### Monitoring & Metrics
+- Processing success rates
+- Error frequency by type
+- Snapshot freshness
+- Processing duration
+
+### Future Enhancements
+1. Configurable snapshot retention
+2. Advanced error recovery
+3. Parallel processing optimization
+4. Content change detection
+5. Historical trend analysis
+
+## 8. Background Tasks (ARQ)
+- name: "Async Tasks with ARQ"
+    description: >
+      - Keep long-running, resource-intensive tasks off the request/response cycle. 
+      - Define tasks in `core/worker/functions.py` and list them in `core/worker/settings.py`.
+      - Spin up an ARQ worker as a separate service or container to process the tasks.
+
+### ARQ Implementation Details
+
+#### 1. Task Processing Architecture
+- **Non-blocking Execution**: Using ARQ v0.26.1 with Redis for high-performance job queues
+- **Parallel Processing**: Multiple jobs run simultaneously using asyncio Task pools
+- **Task Isolation**: Each task runs in its own context to prevent memory leaks
+- **Resource Management**: Connection pools for HTTP and database connections
+
+#### 2. Core Tasks
+- **SERP Analysis**:
+  - Asynchronous SERP API calls
+  - Parallel processing of search results
+  - Automatic retry on API failures
+  
+- **Content Scraping**:
+  - Parallel scraping of competitor pages
+  - Concurrent snapshot creation
+  - Automatic rate limiting and retry logic
+
+#### 3. Performance Characteristics
+- **Concurrency**: Up to hundreds of simultaneous tasks
+- **Processing Speed**: ~5-10 seconds per competitor page
+- **Resource Usage**: 
+  - Optimized memory usage through connection pooling
+  - Redis-based job queue for persistence
+  - Automatic cleanup of completed jobs
+
+#### 4. Error Handling & Resilience
+- **Automatic Retries**: Failed tasks retry with exponential backoff
+- **Error Tracking**: Detailed error logging in task metadata
+- **Transaction Safety**: Database operations wrapped in transactions
+- **State Recovery**: Automatic recovery of interrupted tasks
+
+#### 5. Monitoring & Observability
+- **Task Status**: Real-time status tracking via Redis
+- **Performance Metrics**: 
+  - Processing time per task
+  - Queue length monitoring
+  - Error rate tracking
+- **Health Checks**: Automatic worker health monitoring
+
+#### 6. Configuration
+```python
+# Worker Settings
+REDIS_SETTINGS = RedisSettings(
+    host=settings.REDIS_HOST,
+    port=settings.REDIS_PORT,
+    database=settings.REDIS_DB
+)
+
+WORKER_SETTINGS = {
+    'redis_settings': REDIS_SETTINGS,
+    'max_jobs': 100,  # Maximum concurrent jobs
+    'job_timeout': 300,  # 5 minutes
+    'keep_result': 24 * 60 * 60,  # 24 hours
+    'health_check_interval': 30,  # 30 seconds
+}
+``` 

@@ -42,14 +42,15 @@ class KeywordBase(BaseModel):
 
 class BriefKeywordBase(BaseModel):
     """Base schema for brief keywords."""
-    keyword_id: int
     brief_id: int
+    keyword_id: int
     volume: Optional[int] = Field(None, ge=0)
     kd: Optional[int] = Field(None, ge=0, le=100)  # Keyword Difficulty (0-100)
     score: Optional[float] = Field(None, ge=0.0, le=1.0)  # Normalized score (0-1)
     suggested: bool = Field(default=False)
     ai_suggested: bool = Field(default=False)
     competitor_usage: Optional[Dict[str, Any]] = None
+    is_primary: bool = Field(default=False)
 
     @field_validator("competitor_usage")
     def validate_competitor_usage(cls, v: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -87,7 +88,7 @@ class BriefKeywordCreate(BriefKeywordBase):
 
 
 # Update Schemas
-class KeywordUpdate(BaseModel):
+class KeywordUpdate(KeywordBase):
     """Schema for updating a keyword."""
     keyword_text: Optional[str] = Field(None, min_length=1, max_length=500)
     language: Optional[str] = Field(None, min_length=2, max_length=5)
@@ -130,6 +131,7 @@ class BriefKeywordUpdate(BaseModel):
     suggested: Optional[bool] = None
     ai_suggested: Optional[bool] = None
     competitor_usage: Optional[Dict[str, Any]] = None
+    is_primary: Optional[bool] = None
 
     @field_validator("competitor_usage")
     def validate_competitor_usage(cls, v: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:

@@ -4,6 +4,7 @@ from typing import List, Optional, Dict, Any
 from pydantic import BaseModel, Field
 
 from src.app.schemas.base import BaseSchema
+from src.app.models.enums import CountryEnum, LanguageEnum
 
 
 # Base Schemas
@@ -23,6 +24,8 @@ class BriefBase(BaseModel):
     priority: int | None = None
     assigned_to_id: int | None = None
     focus_keyword: str | None = None
+    country: CountryEnum
+    language: LanguageEnum
     brief_metadata: Dict[str, Any] | None = None
     due_date: datetime | None = None
     is_deleted: bool = False
@@ -91,6 +94,8 @@ class BriefResponse(BaseModel):
     priority: int | None = None
     assigned_to_id: int | None = None
     focus_keyword: str | None = None
+    country: CountryEnum
+    language: LanguageEnum
     brief_metadata: Dict[str, Any] | None = None
     due_date: datetime | None = None
     is_deleted: bool = False

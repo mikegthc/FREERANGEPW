@@ -20,7 +20,7 @@ class LoginRequest(BaseModel):
     password: str
 
 
-router = APIRouter(tags=["login"])
+router = APIRouter()
 
 
 @router.post("/", response_model=Token)
@@ -88,8 +88,7 @@ async def login(
         )
 
 
-# Keep the OAuth2 compatible endpoint for potential API clients
-@router.post("/login/access-token", response_model=Token)
+@router.post("/access-token", response_model=Token)
 async def login_access_token(
     response: Response,
     db: AsyncSession = Depends(get_db),
@@ -124,10 +123,10 @@ async def login_access_token(
             key="refresh_token",
             value=refresh_token,
             httponly=True,
-            secure=True,  # Only send over HTTPS
-            samesite="lax",  # Protects against CSRF
-            max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,  # in seconds
-            path="/",  # Allow cookie to be sent to all endpoints
+            secure=True,
+            samesite="lax",
+            max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
+            path="/",
         )
 
         # Create user info for response
@@ -144,7 +143,7 @@ async def login_access_token(
         return Token(
             access_token=access_token,
             token_type="bearer",
-            expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,  # Convert to seconds
+            expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             user=user_response,
         )
     except Exception as e:

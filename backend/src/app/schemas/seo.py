@@ -1,6 +1,7 @@
 from datetime import datetime
-from typing import Dict, List, Optional
-from pydantic import BaseModel, Field, HttpUrl
+from typing import Dict, List, Optional, Any
+from enum import Enum
+from pydantic import BaseModel, Field, field_validator, HttpUrl
 
 from ..core.schemas import AuditableSchema
 from ..models.enums import LanguageEnum, PageStatus, PageType
@@ -39,6 +40,40 @@ class BriefBase(BaseModel):
     brief_metadata: Optional[Dict] = None
     project_id: int
     assigned_to_id: Optional[int] = None
+    focus_keyword: str = Field(..., min_length=1, max_length=255, description="Main keyword to optimize for")
+    country: str = Field(..., min_length=2, max_length=2, description="ISO 3166-1 alpha-2 country code")
+    language: str = Field(..., min_length=2, max_length=5, description="ISO 639-1 language code")
+
+    @field_validator('focus_keyword')
+    @classmethod
+    def keyword_not_empty(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError('focus_keyword cannot be empty')
+        return v
+
+    @field_validator('country')
+    @classmethod
+    def validate_country(cls, v: str) -> str:
+        v = v.strip().upper()
+        if len(v) != 2:
+            raise ValueError('country must be a valid ISO 3166-1 alpha-2 code')
+        return v
+
+    @field_validator('language')
+    @classmethod
+    def validate_language(cls, v: str) -> str:
+        v = v.strip().lower()
+        if len(v) < 2:
+            raise ValueError('language must be a valid ISO 639-1 code')
+        return v
+
+    @field_validator('priority')
+    @classmethod
+    def validate_priority(cls, v: Optional[int]) -> Optional[int]:
+        if v is not None and not (1 <= v <= 5):
+            raise ValueError('priority must be between 1 and 5')
+        return v
 
 
 # Create schemas
@@ -176,3 +211,8 @@ class ProjectWithPages(ProjectInDB):
 
 class TenantWithProjects(TenantInDB):
     projects: List[ProjectInDB] = []
+
+
+class CountryCode(str, Enum):
+    """ISO 3166-1 alpha-2 country codes."""
+    # ... existing code ...

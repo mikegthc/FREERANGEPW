@@ -7,7 +7,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.db.base_model import UserTrackedBase, Base
-from .enums import TenantRole, PageType, PageStatus, LanguageEnum
+from .enums import TenantRole, PageType, PageStatus, LanguageEnum, CountryEnum
 from .tenant_user import TenantUser
 from .tenant import Tenant  # Import the Tenant model
 from .project import Project  # Import the Project model
@@ -32,6 +32,18 @@ class Brief(UserTrackedBase):
     
     # User references
     assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+
+    # SERPAPI search context
+    country: Mapped[str] = mapped_column(
+        SQLAlchemyEnum(CountryEnum),
+        nullable=False,
+        comment="Two-letter country code for SERPAPI search (e.g., DE, CZ, AU)"
+    )
+    language: Mapped[str] = mapped_column(
+        SQLAlchemyEnum(LanguageEnum),
+        nullable=False,
+        comment="Two-letter language code for SERPAPI search (e.g., de, cs, en)"
+    )
 
     # Relationships
     project = relationship("Project", back_populates="briefs")

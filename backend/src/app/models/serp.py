@@ -1,6 +1,7 @@
 from sqlalchemy import Column, Integer, String, ForeignKey, Boolean, DateTime, Text, JSON, Float
 from sqlalchemy.orm import relationship, Mapped, mapped_column
 from ..core.db.base_model import Base
+from typing import Optional, Dict, Any
 
 class SerpQuery(Base):
     __tablename__ = "serp_query"
@@ -34,14 +35,15 @@ class SerpEntry(Base):
     competitor_page = relationship("CompetitorPage", back_populates="serp_entries")
 
 class CompetitorPage(Base):
+    """Model for competitor pages found in SERP results."""
+
     __tablename__ = "competitor_pages"
-    __table_args__ = {'extend_existing': True}
-    
-    id = Column(Integer, primary_key=True, index=True)
-    url = Column(String, nullable=False)
-    domain = Column(String, nullable=False)
-    is_active = Column(Boolean, default=True)
-    page_metadata = Column(JSON, nullable=True)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    url: Mapped[str] = mapped_column(String(2048), unique=True, index=True)
+    domain: Mapped[str] = mapped_column(String(255), index=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    page_metadata: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
     
     # Relationships
     serp_entries = relationship("SerpEntry", back_populates="competitor_page")
@@ -53,10 +55,16 @@ class CompetitorSnapshot(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     competitor_page_id = Column(Integer, ForeignKey("competitor_pages.id"), nullable=False)
-    scraped_at = Column(DateTime, nullable=False)
+    scraped_at = Column(DateTime(timezone=True), nullable=False)
     raw_html = Column(Text, nullable=False)
+    markdown_content = Column(Text, nullable=True)
     page_metadata = Column(JSON, nullable=True)
     content_hash = Column(String, nullable=False)
+    status = Column(String, nullable=False, default="pending")
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False)
+    updated_at = Column(DateTime(timezone=True), nullable=False)
+    is_deleted = Column(Boolean, default=False)
     
     # Relationships
     competitor_page = relationship("CompetitorPage", back_populates="snapshots")
@@ -82,9 +90,9 @@ class CompetitorSnapshotKeyword(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     competitor_snapshot_id = Column(Integer, ForeignKey("competitor_snapshots.id"), nullable=False)
-    keyword_id = Column(Integer, ForeignKey("keywords.id"), nullable=False)
+    keyword_id = Column(Integer, ForeignKey("keyword.id"), nullable=False)
     coverage_score = Column(Float, nullable=False)
     
     # Relationships
     competitor_snapshot = relationship("CompetitorSnapshot", back_populates="snapshot_keywords")
-    # Optional: relationship("Keyword") can be added if needed
+    keyword = relationship("Keyword", backref="competitor_snapshots")

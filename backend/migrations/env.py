@@ -1,6 +1,7 @@
 from logging.config import fileConfig
 import os
 import sys
+import asyncio
 
 # Add the src directory to the Python path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
@@ -8,6 +9,8 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.engine import Connection
+from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
 
@@ -21,14 +24,20 @@ from app.models.tracked_page import TrackedPage  # noqa
 from app.models.seo import (  # noqa
     Brief,
     BriefSection,
-    SerpQuery,
-    SerpEntry,
     PageSnapshot,
     SnapshotHeading,
     Keyword,
     BriefKeyword,
     Placement,
-    PerformanceMetrics,
+    PerformanceMetrics
+)
+from app.models.serp import (  # Add this import
+    SerpQuery,
+    SerpEntry,
+    CompetitorPage,
+    CompetitorSnapshot,
+    CompetitorHeading,
+    CompetitorSnapshotKeyword
 )
 
 # this is the Alembic Config object, which provides
