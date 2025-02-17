@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from src.app.schemas.base import BaseSchema
 from src.app.models.enums import CountryEnum, LanguageEnum
+from src.app.schemas.seo import BriefBase, BriefCreate as BriefCreateBase
 
 
 # Base Schemas
@@ -15,29 +16,13 @@ class BriefSectionBase(BaseModel):
     display: bool = Field(default=True)
 
 
-class BriefBase(BaseModel):
-    """Base schema for brief."""
-    title: str = Field(..., min_length=1, max_length=255)
-    project_id: int
-    description: str | None = None
-    status: str = "draft"
-    priority: int | None = None
-    assigned_to_id: int | None = None
-    focus_keyword: str | None = None
-    country: CountryEnum
-    language: LanguageEnum
-    brief_metadata: Dict[str, Any] | None = None
-    due_date: datetime | None = None
-    is_deleted: bool = False
-
-
 # Create Schemas
 class BriefSectionCreate(BriefSectionBase):
     """Schema for creating a brief section."""
     brief_id: int
 
 
-class BriefCreate(BriefBase):
+class BriefCreate(BriefCreateBase):
     """Schema for creating a brief."""
     pass
 

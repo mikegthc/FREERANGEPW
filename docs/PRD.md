@@ -496,6 +496,20 @@ Legend:
 - `/api/v1/seo/projects/`
 - `/api/v1/seo/tracked-pages/`
 - `/api/v1/seo/briefs/`
+  - GET `/{brief_id}` - Get brief details
+  - POST `/` - Create new brief
+  - PUT `/{brief_id}` - Update brief
+  - DELETE `/{brief_id}` - Delete brief
+  - GET `/{brief_id}/overview` - Get overview section
+  - GET `/{brief_id}/performance` - Get performance section
+  - GET `/{brief_id}/keyword_analysis` - Get keyword analysis
+  - GET `/{brief_id}/competitor_analysis` - Get competitor analysis
+  - GET `/{brief_id}/seo_structure` - Get SEO structure
+  - GET `/{brief_id}/content_analysis` - Get content analysis
+  - PUT `/{brief_id}/section_text` - Update section text
+  - PUT `/{brief_id}/section_display` - Update section display
+  - POST `/{brief_id}/keyword_placements` - Create keyword placement
+  - DELETE `/keyword_placements/{placement_id}` - Delete keyword placement
 - `/api/v1/seo/brief-sections/`
 - `/api/v1/seo/comments/`
 - `/api/v1/seo/keywords/`
@@ -556,7 +570,7 @@ The Brief Processing System automates the collection and analysis of competitor 
 
 ### Core Features
 
-#### 1. Brief Creation & Validation
+#### 1. Brief Creation & Validation ✅
 - **Required Fields**
   - Title (1-200 chars)
   - Project ID
@@ -570,7 +584,59 @@ The Brief Processing System automates the collection and analysis of competitor 
   - Assigned To
   - Metadata (flexible JSON)
 
-#### 2. SERP Analysis
+#### 2. Brief Sections ✅
+- **Overview Section**
+  - Title and description
+  - Status and priority
+  - Focus keyword
+  - Country and language
+  - URL and metadata
+
+- **Performance Section**
+  - Rank tracking
+  - Visibility metrics
+  - Traffic analysis
+  - Historical data
+
+- **Keyword Analysis Section**
+  - Focus keyword analysis
+  - Search volume
+  - Keyword difficulty
+  - Related keywords
+
+- **Competitor Analysis Section**
+  - Competitor list
+  - Average word count
+  - Common topics
+  - Content gaps
+
+- **SEO Structure Section**
+  - Title tag suggestions
+  - Meta description
+  - Heading structure
+  - Internal linking
+
+- **Content Analysis Section**
+  - Readability score
+  - Content gaps
+  - Improvement suggestions
+  - Word count analysis
+
+#### 3. Keyword Placement System ✅
+- **Features**
+  - Manual keyword placement
+  - AI-suggested placements
+  - Heading-level targeting
+  - Position tracking
+  - Historical placement data
+
+- **Placement Management**
+  - Create/delete placements
+  - Track manual vs. AI suggestions
+  - Position optimization
+  - Keyword density analysis
+
+#### 4. SERP Analysis ✅
 - Fetches top 5 competitors for the focus keyword
 - Stores competitor URLs and metadata
 - **Error Handling**:
@@ -578,28 +644,6 @@ The Brief Processing System automates the collection and analysis of competitor 
   - SERPAPI error tracking
   - Updates brief status and metadata with error details
   - Maintains error history in brief_metadata
-
-#### 3. Content Scraping
-- Uses Firecrawl for content extraction
-- Supports mock mode for testing
-- **Snapshot Management**:
-  - 3-month freshness policy
-  - Stores HTML and Markdown versions
-  - Tracks scraping status and errors
-  - Maintains content hash for change detection
-
-#### 4. Processing Pipeline
-- **Status Tracking**:
-  - draft → processing → completed/error
-  - Detailed metadata for each stage
-  - Error messages and timestamps
-  - Processing statistics
-
-- **Statistics Tracked**:
-  - Pages processed
-  - Pages skipped (errors)
-  - Pages skipped (recent)
-  - Processing timestamps
 
 ### Error Handling & Validation
 

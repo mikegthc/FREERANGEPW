@@ -33,6 +33,13 @@ class CountryEnum(Enum):
     AU = "au"  # Australia
     CH = "ch"  # Switzerland
     FR = "fr"  # France
+    US = "us"  # United States
+    UK = "uk"  # United Kingdom
+    ES = "es"  # Spain
+    IT = "it"  # Italy
+    NL = "nl"  # Netherlands
+    PL = "pl"  # Poland
+    AT = "at"  # Austria
 
 class LanguageEnum(Enum):
     """
@@ -43,5 +50,9 @@ class LanguageEnum(Enum):
     CS = "cs"  # Czech
     EN = "en"  # English
     FR = "fr"  # French
+    ES = "es"  # Spanish
+    IT = "it"  # Italian
+    NL = "nl"  # Dutch
+    PL = "pl"  # Polish
 
 __all__ = ["UserRole", "TenantRole", "PageType", "PageStatus", "CountryEnum", "LanguageEnum"]

@@ -1,10 +1,12 @@
 """SEO models."""
 from datetime import UTC, datetime
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, ClassVar
 
 from sqlalchemy import DateTime, ForeignKey, String, Text, JSON, Integer, Float, Enum as SQLAlchemyEnum, Boolean
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from ..core.db.base_model import UserTrackedBase, Base
 from .enums import TenantRole, PageType, PageStatus, LanguageEnum, CountryEnum
@@ -18,6 +20,7 @@ class Brief(UserTrackedBase):
     """SEO Brief model."""
 
     __tablename__ = "brief"
+    __allow_unmapped__ = True  # Allow non-mapped attributes
 
     project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -34,34 +37,44 @@ class Brief(UserTrackedBase):
     assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
 
     # SERPAPI search context
-    country: Mapped[str] = mapped_column(
-        SQLAlchemyEnum(CountryEnum),
+    country: Mapped[CountryEnum] = mapped_column(
+        SQLAlchemyEnum(CountryEnum, postgresql_enum=True),
         nullable=False,
         comment="Two-letter country code for SERPAPI search (e.g., DE, CZ, AU)"
     )
-    language: Mapped[str] = mapped_column(
-        SQLAlchemyEnum(LanguageEnum),
+    language: Mapped[LanguageEnum] = mapped_column(
+        SQLAlchemyEnum(LanguageEnum, postgresql_enum=True),
         nullable=False,
         comment="Two-letter language code for SERPAPI search (e.g., de, cs, en)"
     )
 
     # Relationships
     project = relationship("Project", back_populates="briefs")
-    tracked_pages = relationship("TrackedPage", back_populates="brief")
+    tracked_pages = relationship("TrackedPage", back_populates="brief", cascade="all, delete-orphan")
     sections = relationship("BriefSection", back_populates="brief")
     keywords = relationship("BriefKeyword", back_populates="brief")
     assigned_to = relationship("User", foreign_keys=[assigned_to_id])
     serp_queries = relationship("SerpQuery", back_populates="brief")
 
+    # Non-mapped attributes
+    _url: ClassVar[Optional[str]] = None
+
+    async def get_url(self) -> Optional[str]:
+        """Get the URL from the first tracked page."""
+        tracked_pages = await self.awaitable_attrs.tracked_pages
+        if tracked_pages:
+            return tracked_pages[0].main_url
+        return None
+
 
 class BriefSection(Base):
     """Section within a SEO Brief."""
 
-    __tablename__ = "brief_section"
+    __tablename__ = "brief_sections"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
-    name: Mapped[str] = mapped_column(String(100))
+    name: Mapped[str] = mapped_column(String(100))  # e.g., "overview", "performance", etc.
     content: Mapped[str] = mapped_column(Text)
     display: Mapped[bool] = mapped_column(default=True)
 
@@ -165,7 +178,7 @@ class Placement(Base):
     tracked_page_id: Mapped[int] = mapped_column(ForeignKey("tracked_pages.id"), nullable=False)
     keyword_id: Mapped[int] = mapped_column(ForeignKey("keyword.id"), nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
-    date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     # Relationships
     brief_keyword = relationship("BriefKeyword", back_populates="placements")

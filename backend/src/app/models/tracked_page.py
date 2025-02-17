@@ -1,22 +1,24 @@
 from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, JSON, Enum as SQLAlchemyEnum, DateTime
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, Mapped, mapped_column
 from ..core.db.base_model import Base
 from .enums import PageType, PageStatus, LanguageEnum
+from typing import Optional, Dict
 
 
 class TrackedPage(Base):
     __tablename__ = "tracked_pages"
-    id = Column(Integer, primary_key=True, index=True)
-    tenant_id = Column(Integer, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
-    brief_id = Column(Integer, ForeignKey("brief.id", ondelete="SET NULL"), nullable=True)
-    main_url = Column(String(255), nullable=False)
-    language = Column(String(2), nullable=False)  # Store as string value
-    page_type = Column(String(10), nullable=False)  # Store as string value
-    status = Column(String(10), nullable=False)  # Store as string value
-    kpi_data = Column(JSON, nullable=True)
-    title = Column(String(255), nullable=True)
-    description = Column(String(1000), nullable=True)
-    is_deleted = Column(Boolean, default=False, nullable=False)
+    
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
+    brief_id: Mapped[Optional[int]] = mapped_column(ForeignKey("brief.id", ondelete="SET NULL"), nullable=True)
+    main_url: Mapped[str] = mapped_column(String(255), nullable=False)
+    language: Mapped[LanguageEnum] = mapped_column(SQLAlchemyEnum(LanguageEnum, postgresql_enum=True), nullable=False)
+    page_type: Mapped[PageType] = mapped_column(SQLAlchemyEnum(PageType, postgresql_enum=True), nullable=False)
+    status: Mapped[PageStatus] = mapped_column(SQLAlchemyEnum(PageStatus, postgresql_enum=True), nullable=False)
+    kpi_data: Mapped[Optional[Dict]] = mapped_column(JSON, nullable=True)
+    title: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    description: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     # Relationships
     tenant = relationship("app.models.tenant.Tenant", back_populates="tracked_pages")

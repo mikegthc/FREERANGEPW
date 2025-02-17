@@ -1,10 +1,10 @@
 from datetime import datetime
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, Union
 from enum import Enum
 from pydantic import BaseModel, Field, field_validator, HttpUrl
 
 from ..core.schemas import AuditableSchema
-from ..models.enums import LanguageEnum, PageStatus, PageType
+from ..models.enums import LanguageEnum, PageStatus, PageType, CountryEnum
 
 
 # Base schemas (for creating/updating)
@@ -32,40 +32,50 @@ class TrackedPageBase(BaseModel):
 
 class BriefBase(BaseModel):
     """Base schema for brief data."""
-    title: str = Field(..., min_length=1, max_length=200)
-    description: Optional[str] = None
-    status: str = "draft"  # draft, in_progress, completed, archived
-    priority: Optional[int] = None  # 1 (highest) to 5 (lowest)
-    due_date: Optional[datetime] = None
-    brief_metadata: Optional[Dict] = None
     project_id: int
+    title: str = Field(..., min_length=1, max_length=255)
+    description: Optional[str] = None
+    status: str = "draft"
+    priority: Optional[int] = None
+    due_date: Optional[datetime] = None
+    focus_keyword: Optional[str] = None
+    brief_metadata: Optional[Dict[str, Any]] = None
     assigned_to_id: Optional[int] = None
-    focus_keyword: str = Field(..., min_length=1, max_length=255, description="Main keyword to optimize for")
-    country: str = Field(..., min_length=2, max_length=2, description="ISO 3166-1 alpha-2 country code")
-    language: str = Field(..., min_length=2, max_length=5, description="ISO 639-1 language code")
+    country: Union[str, CountryEnum]
+    language: Union[str, LanguageEnum]
+    url: Optional[str] = None
 
     @field_validator('focus_keyword')
     @classmethod
     def keyword_not_empty(cls, v: str) -> str:
-        v = v.strip()
         if not v:
             raise ValueError('focus_keyword cannot be empty')
-        return v
+        return v.strip()
 
     @field_validator('country')
     @classmethod
-    def validate_country(cls, v: str) -> str:
-        v = v.strip().upper()
-        if len(v) != 2:
-            raise ValueError('country must be a valid ISO 3166-1 alpha-2 code')
+    def validate_country(cls, v: Union[str, CountryEnum]) -> CountryEnum:
+        if isinstance(v, str):
+            v = v.strip().lower()
+            if len(v) != 2:
+                raise ValueError('country must be a valid ISO 3166-1 alpha-2 code')
+            try:
+                return CountryEnum(v)
+            except ValueError:
+                raise ValueError(f'Invalid country code: {v}')
         return v
 
     @field_validator('language')
     @classmethod
-    def validate_language(cls, v: str) -> str:
-        v = v.strip().lower()
-        if len(v) < 2:
-            raise ValueError('language must be a valid ISO 639-1 code')
+    def validate_language(cls, v: Union[str, LanguageEnum]) -> LanguageEnum:
+        if isinstance(v, str):
+            v = v.strip().lower()
+            if len(v) != 2:
+                raise ValueError('language must be a valid ISO 639-1 code')
+            try:
+                return LanguageEnum(v)
+            except ValueError:
+                raise ValueError(f'Invalid language code: {v}')
         return v
 
     @field_validator('priority')
@@ -74,6 +84,9 @@ class BriefBase(BaseModel):
         if v is not None and not (1 <= v <= 5):
             raise ValueError('priority must be between 1 and 5')
         return v
+
+    class Config:
+        from_attributes = True
 
 
 # Create schemas
@@ -138,6 +151,17 @@ class BriefUpdate(BaseModel):
     due_date: Optional[datetime] = None
     brief_metadata: Optional[Dict] = None
     assigned_to_id: Optional[int] = None
+    url: Optional[str] = None
+
+    @field_validator('priority')
+    @classmethod
+    def validate_priority(cls, v: Optional[int]) -> Optional[int]:
+        if v is not None and not (1 <= v <= 5):
+            raise ValueError('priority must be between 1 and 5')
+        return v
+
+    class Config:
+        from_attributes = True
 
 
 # Response schemas
@@ -216,3 +240,90 @@ class TenantWithProjects(TenantInDB):
 class CountryCode(str, Enum):
     """ISO 3166-1 alpha-2 country codes."""
     # ... existing code ...
+
+
+class BriefSectionBase(BaseModel):
+    """Base schema for brief sections."""
+    section_text: str = ""
+    display: bool = True
+
+
+class BriefOverview(BriefSectionBase):
+    """Overview section of a brief."""
+    title: str
+    description: str
+    status: str
+    priority: int
+    focus_keyword: str
+    country: str
+    language: str
+    url: Optional[str] = None
+    brief_metadata: Dict[str, Any] = Field(default_factory=dict)
+
+
+class BriefPerformance(BriefSectionBase):
+    """Performance metrics for a brief."""
+    rank: Optional[int] = None
+    visibility: Optional[float] = None
+    traffic: Optional[int] = None
+    last_updated: Optional[str] = None
+
+
+class BriefKeywordAnalysis(BriefSectionBase):
+    """Keyword analysis data for a brief."""
+    focus_keyword: str
+    search_volume: Optional[int] = None
+    difficulty: Optional[float] = None
+    related_keywords: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class BriefCompetitorAnalysis(BriefSectionBase):
+    """Competitor analysis data for a brief."""
+    competitors: List[Dict[str, Any]] = Field(default_factory=list)
+    average_word_count: Optional[int] = None
+    common_topics: List[str] = Field(default_factory=list)
+
+
+class BriefSEOStructure(BriefSectionBase):
+    """SEO structure recommendations for a brief."""
+    title_tag: Optional[str] = None
+    meta_description: Optional[str] = None
+    heading_structure: List[Dict[str, Any]] = Field(default_factory=list)
+    internal_links: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class BriefContentAnalysis(BriefSectionBase):
+    """Content analysis data for a brief."""
+    readability_score: Optional[float] = None
+    content_gaps: List[str] = Field(default_factory=list)
+    improvement_suggestions: List[str] = Field(default_factory=list)
+    word_count: Optional[int] = None
+
+
+class SectionTextUpdate(BaseModel):
+    """Schema for updating section text."""
+    text: str
+    section: str
+
+
+class SectionDisplayUpdate(BaseModel):
+    """Schema for updating section display status."""
+    status: bool
+    section: str
+
+
+class KeywordPlacementCreate(BaseModel):
+    """Schema for creating a keyword placement."""
+    heading_id: int
+    keyword_data_id: int
+    manual: bool = True
+
+
+class KeywordPlacementResponse(BaseModel):
+    """Schema for keyword placement response."""
+    placement_id: int
+    heading_id: int
+    keyword_data_id: int
+    manual: bool
+    position: int
+    date: datetime
