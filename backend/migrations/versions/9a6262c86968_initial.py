@@ -1,8 +1,8 @@
 """initial
 
-Revision ID: e1191e95c920
+Revision ID: 9a6262c86968
 Revises: 
-Create Date: 2025-02-17 22:31:05.396974
+Create Date: 2025-02-18 13:26:44.601597
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'e1191e95c920'
+revision: str = '9a6262c86968'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -81,50 +81,8 @@ def upgrade() -> None:
     op.create_index(op.f('ix_users_email'), 'users', ['email'], unique=True)
     op.create_index(op.f('ix_users_is_deleted'), 'users', ['is_deleted'], unique=False)
     op.create_index(op.f('ix_users_username'), 'users', ['username'], unique=True)
-    op.create_table('competitor_snapshots',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('competitor_page_id', sa.Integer(), nullable=False),
-    sa.Column('scraped_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('raw_html', sa.Text(), nullable=False),
-    sa.Column('markdown_content', sa.Text(), nullable=True),
-    sa.Column('page_metadata', sa.JSON(), nullable=True),
-    sa.Column('content_hash', sa.String(), nullable=False),
-    sa.Column('status', sa.String(), nullable=False),
-    sa.Column('error_message', sa.Text(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('is_deleted', sa.Boolean(), nullable=True),
-    sa.ForeignKeyConstraint(['competitor_page_id'], ['competitor_pages.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_competitor_snapshots_id'), 'competitor_snapshots', ['id'], unique=False)
-    op.create_table('projects',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('tenant_id', sa.Integer(), nullable=False),
-    sa.Column('name', sa.String(), nullable=False),
-    sa.Column('description', sa.Text(), nullable=True),
-    sa.Column('is_deleted', sa.Boolean(), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.ForeignKeyConstraint(['tenant_id'], ['tenants.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_projects_id'), 'projects', ['id'], unique=False)
-    op.create_table('tenant_users',
-    sa.Column('user_id', sa.Integer(), nullable=False),
-    sa.Column('tenant_id', sa.Integer(), nullable=False),
-    sa.Column('role', sa.String(), nullable=False),
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('is_deleted', sa.Boolean(), nullable=False),
-    sa.ForeignKeyConstraint(['tenant_id'], ['tenants.id'], ),
-    sa.ForeignKeyConstraint(['user_id'], ['users.id'], ),
-    sa.PrimaryKeyConstraint('user_id', 'tenant_id', 'id')
-    )
-    op.create_index(op.f('ix_tenant_users_id'), 'tenant_users', ['id'], unique=False)
     op.create_table('brief',
-    sa.Column('project_id', sa.Integer(), nullable=False),
+    sa.Column('tenant_id', sa.Integer(), nullable=False),
     sa.Column('title', sa.String(length=255), nullable=False),
     sa.Column('description', sa.Text(), nullable=True),
     sa.Column('status', sa.String(length=20), nullable=False),
@@ -143,41 +101,45 @@ def upgrade() -> None:
     sa.Column('is_deleted', sa.Boolean(), nullable=False),
     sa.ForeignKeyConstraint(['assigned_to_id'], ['users.id'], ),
     sa.ForeignKeyConstraint(['created_by_id'], ['users.id'], ),
-    sa.ForeignKeyConstraint(['project_id'], ['projects.id'], ),
+    sa.ForeignKeyConstraint(['tenant_id'], ['tenants.id'], ),
     sa.ForeignKeyConstraint(['updated_by_id'], ['users.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_brief_assigned_to_id'), 'brief', ['assigned_to_id'], unique=False)
     op.create_index(op.f('ix_brief_created_by_id'), 'brief', ['created_by_id'], unique=False)
     op.create_index(op.f('ix_brief_id'), 'brief', ['id'], unique=False)
-    op.create_index(op.f('ix_brief_project_id'), 'brief', ['project_id'], unique=False)
+    op.create_index(op.f('ix_brief_tenant_id'), 'brief', ['tenant_id'], unique=False)
     op.create_index(op.f('ix_brief_updated_by_id'), 'brief', ['updated_by_id'], unique=False)
-    op.create_table('competitor_headings',
+    op.create_table('competitor_snapshots',
     sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('competitor_snapshot_id', sa.Integer(), nullable=False),
-    sa.Column('level', sa.Integer(), nullable=False),
-    sa.Column('text', sa.String(), nullable=False),
-    sa.Column('position', sa.Integer(), nullable=False),
+    sa.Column('competitor_page_id', sa.Integer(), nullable=False),
+    sa.Column('scraped_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('raw_html', sa.Text(), nullable=False),
+    sa.Column('markdown_content', sa.Text(), nullable=True),
+    sa.Column('page_metadata', sa.JSON(), nullable=True),
+    sa.Column('content_hash', sa.String(), nullable=False),
+    sa.Column('status', sa.String(), nullable=False),
+    sa.Column('error_message', sa.Text(), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('is_deleted', sa.Boolean(), nullable=True),
+    sa.ForeignKeyConstraint(['competitor_page_id'], ['competitor_pages.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_competitor_snapshots_id'), 'competitor_snapshots', ['id'], unique=False)
+    op.create_table('tenant_users',
+    sa.Column('user_id', sa.Integer(), nullable=False),
+    sa.Column('tenant_id', sa.Integer(), nullable=False),
+    sa.Column('role', sa.String(), nullable=False),
+    sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('is_deleted', sa.Boolean(), nullable=False),
-    sa.ForeignKeyConstraint(['competitor_snapshot_id'], ['competitor_snapshots.id'], ),
-    sa.PrimaryKeyConstraint('id')
+    sa.ForeignKeyConstraint(['tenant_id'], ['tenants.id'], ),
+    sa.ForeignKeyConstraint(['user_id'], ['users.id'], ),
+    sa.PrimaryKeyConstraint('user_id', 'tenant_id', 'id')
     )
-    op.create_index(op.f('ix_competitor_headings_id'), 'competitor_headings', ['id'], unique=False)
-    op.create_table('competitor_snapshot_keywords',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('competitor_snapshot_id', sa.Integer(), nullable=False),
-    sa.Column('keyword_id', sa.Integer(), nullable=False),
-    sa.Column('coverage_score', sa.Float(), nullable=False),
-    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('is_deleted', sa.Boolean(), nullable=False),
-    sa.ForeignKeyConstraint(['competitor_snapshot_id'], ['competitor_snapshots.id'], ),
-    sa.ForeignKeyConstraint(['keyword_id'], ['keyword.id'], ),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_competitor_snapshot_keywords_id'), 'competitor_snapshot_keywords', ['id'], unique=False)
+    op.create_index(op.f('ix_tenant_users_id'), 'tenant_users', ['id'], unique=False)
     op.create_table('brief_keyword',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('brief_id', sa.Integer(), nullable=False),
@@ -211,6 +173,32 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_brief_sections_brief_id'), 'brief_sections', ['brief_id'], unique=False)
+    op.create_table('competitor_headings',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('competitor_snapshot_id', sa.Integer(), nullable=False),
+    sa.Column('level', sa.Integer(), nullable=False),
+    sa.Column('text', sa.String(), nullable=False),
+    sa.Column('position', sa.Integer(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('is_deleted', sa.Boolean(), nullable=False),
+    sa.ForeignKeyConstraint(['competitor_snapshot_id'], ['competitor_snapshots.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_competitor_headings_id'), 'competitor_headings', ['id'], unique=False)
+    op.create_table('competitor_snapshot_keywords',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('competitor_snapshot_id', sa.Integer(), nullable=False),
+    sa.Column('keyword_id', sa.Integer(), nullable=False),
+    sa.Column('coverage_score', sa.Float(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('is_deleted', sa.Boolean(), nullable=False),
+    sa.ForeignKeyConstraint(['competitor_snapshot_id'], ['competitor_snapshots.id'], ),
+    sa.ForeignKeyConstraint(['keyword_id'], ['keyword.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_competitor_snapshot_keywords_id'), 'competitor_snapshot_keywords', ['id'], unique=False)
     op.create_table('serp_query',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('brief_id', sa.Integer(), nullable=False),
@@ -346,27 +334,25 @@ def downgrade() -> None:
     op.drop_table('tracked_pages')
     op.drop_index(op.f('ix_serp_query_id'), table_name='serp_query')
     op.drop_table('serp_query')
+    op.drop_index(op.f('ix_competitor_snapshot_keywords_id'), table_name='competitor_snapshot_keywords')
+    op.drop_table('competitor_snapshot_keywords')
+    op.drop_index(op.f('ix_competitor_headings_id'), table_name='competitor_headings')
+    op.drop_table('competitor_headings')
     op.drop_index(op.f('ix_brief_sections_brief_id'), table_name='brief_sections')
     op.drop_table('brief_sections')
     op.drop_index(op.f('ix_brief_keyword_keyword_id'), table_name='brief_keyword')
     op.drop_index(op.f('ix_brief_keyword_brief_id'), table_name='brief_keyword')
     op.drop_table('brief_keyword')
-    op.drop_index(op.f('ix_competitor_snapshot_keywords_id'), table_name='competitor_snapshot_keywords')
-    op.drop_table('competitor_snapshot_keywords')
-    op.drop_index(op.f('ix_competitor_headings_id'), table_name='competitor_headings')
-    op.drop_table('competitor_headings')
+    op.drop_index(op.f('ix_tenant_users_id'), table_name='tenant_users')
+    op.drop_table('tenant_users')
+    op.drop_index(op.f('ix_competitor_snapshots_id'), table_name='competitor_snapshots')
+    op.drop_table('competitor_snapshots')
     op.drop_index(op.f('ix_brief_updated_by_id'), table_name='brief')
-    op.drop_index(op.f('ix_brief_project_id'), table_name='brief')
+    op.drop_index(op.f('ix_brief_tenant_id'), table_name='brief')
     op.drop_index(op.f('ix_brief_id'), table_name='brief')
     op.drop_index(op.f('ix_brief_created_by_id'), table_name='brief')
     op.drop_index(op.f('ix_brief_assigned_to_id'), table_name='brief')
     op.drop_table('brief')
-    op.drop_index(op.f('ix_tenant_users_id'), table_name='tenant_users')
-    op.drop_table('tenant_users')
-    op.drop_index(op.f('ix_projects_id'), table_name='projects')
-    op.drop_table('projects')
-    op.drop_index(op.f('ix_competitor_snapshots_id'), table_name='competitor_snapshots')
-    op.drop_table('competitor_snapshots')
     op.drop_index(op.f('ix_users_username'), table_name='users')
     op.drop_index(op.f('ix_users_is_deleted'), table_name='users')
     op.drop_index(op.f('ix_users_email'), table_name='users')

@@ -1,17 +1,13 @@
 from .crud_users import crud_users
-from .seo import (
-    crud_tenants,
-    crud_projects,
-    crud_tracked_pages,
-    crud_briefs,
-)
-from .brief_section import crud_brief_section
+from .seo import crud_tenants
+from .brief import crud_briefs
+from .tracked_page import crud_tracked_pages
+from .keyword import keyword
 
 __all__ = [
     "crud_users",
     "crud_tenants",
-    "crud_projects",
-    "crud_tracked_pages",
     "crud_briefs",
-    "crud_brief_section",
+    "crud_tracked_pages",
+    "keyword"
 ]

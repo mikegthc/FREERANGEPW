@@ -21,90 +21,67 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Briefs"])
 
-@router.get("", response_model=List[BriefInDB])
-async def get_briefs(db: AsyncSession = Depends(get_db)):
-    """Get all briefs."""
-    stmt = select(Brief).where(Brief.is_deleted == False)
-    result = await db.execute(stmt)
-    briefs = result.scalars().all()
-    
-    # Convert to response model
-    return [
-        BriefInDB(
-            **{
-                **brief.__dict__,
-                "url": await brief.get_url()
-            }
+@router.get("/", response_model=List[BriefInDB])
+async def get_briefs(
+    tenant_id: int,
+    skip: int = 0,
+    limit: int = 100,
+    db: AsyncSession = Depends(get_db)
+):
+    """Get all briefs for a tenant."""
+    briefs = await crud_briefs.get_by_tenant(db, tenant_id=tenant_id, skip=skip, limit=limit)
+    return briefs
+
+@router.post("/", response_model=BriefInDB, status_code=status.HTTP_201_CREATED)
+async def create_brief(brief: BriefCreate, db: AsyncSession = Depends(get_db)):
+    """Create a new brief."""
+    try:
+        db_brief = await crud_briefs.create(db, obj_in=brief)
+        return db_brief
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e)
         )
-        for brief in briefs
-    ]
 
 @router.get("/{brief_id}", response_model=BriefInDB)
 async def get_brief(brief_id: int, db: AsyncSession = Depends(get_db)):
-    """Get a brief by ID."""
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
+    """Get a specific brief by ID."""
+    result = await db.execute(
+        select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    )
     brief = result.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
-    
-    # Convert to response model
-    return BriefInDB(
-        **{
-            **brief.__dict__,
-            "url": await brief.get_url()
-        }
-    )
-
-@router.post("", response_model=BriefInDB, status_code=status.HTTP_201_CREATED)
-async def create_brief(
-    brief: BriefCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    """Create a new brief."""
-    new_brief = await crud_briefs.create_with_owner(
-        db=db,
-        obj_in=brief,
-        owner_id=current_user.id
-    )
-    
-    # Convert to response model
-    return BriefInDB(
-        **{
-            **new_brief.__dict__,
-            "url": await new_brief.get_url()
-        }
-    )
+    return brief
 
 @router.put("/{brief_id}", response_model=BriefInDB)
 async def update_brief(brief_id: int, brief: BriefUpdate, db: AsyncSession = Depends(get_db)):
-    """Update a brief."""
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
+    """Update a specific brief."""
+    result = await db.execute(
+        select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    )
     db_brief = result.scalar_one_or_none()
     if not db_brief:
         raise HTTPException(status_code=404, detail="Brief not found")
     
-    updated_brief = await crud_briefs.update(
-        db=db,
-        db_obj=db_brief,
-        obj_in=brief
-    )
-    
-    # Convert to response model
-    return BriefInDB(
-        **{
-            **updated_brief.__dict__,
-            "url": await updated_brief.get_url()
-        }
-    )
+    try:
+        updated_brief = await crud_briefs.update(db, db_obj=db_brief, obj_in=brief)
+        return updated_brief
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e)
+        )
 
 @router.delete("/{brief_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_brief(brief_id: int, db: AsyncSession = Depends(get_db)):
-    """Delete a brief."""
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
+    """Soft delete a brief."""
+    result = await db.execute(
+        select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    )
     db_brief = result.scalar_one_or_none()
     if not db_brief:
         raise HTTPException(status_code=404, detail="Brief not found")

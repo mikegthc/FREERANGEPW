@@ -1,7 +1,7 @@
 # AI Marketing Suite - Product Requirements Document (PRD)
 
 ## Project Overview
-The AI Marketing Suite is a comprehensive platform designed to help manage and optimize SEO content across multiple tenants. The system follows a hierarchical structure: Tenants → Projects → Tracked Pages → Briefs, allowing for organized content management and SEO optimization.
+The AI Marketing Suite is a comprehensive platform designed to help manage and optimize SEO content across multiple tenants. The system follows a hierarchical structure: Tenants → Briefs, allowing for organized content management and SEO optimization.
 
 ## Technical Stack
 
@@ -45,12 +45,11 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
 ### Multi-tenancy ✅
 - ✅ Hierarchical data model:
   - ✅ Tenants (Organizations)
-  - ✅ Projects (Groups of related pages)
-  - ✅ Tracked Pages (Individual URLs)
   - ✅ Briefs (SEO recommendations)
+  - ✅ Tracked Pages (Individual URLs)
 - ✅ Role-based access control within tenants:
   - ✅ Admin: Full tenant management
-  - ✅ SEO Manager: Project and page management
+  - ✅ SEO Manager: Brief and page management
   - ✅ Content Editor: Brief creation and editing
   - ✅ Viewer: Read-only access
 
@@ -115,32 +114,18 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - ✅ Superuser management
    - ✅ Automatic admin creation
 
-3. **Project**
+3. **Brief**
    - ✅ Tenant-specific grouping
    - ✅ Page organization
    - ✅ Full audit trail
-   - ✅ Project-level settings
-
-4. **TrackedPage**
-   - ✅ URL and metadata
-   - ✅ Language and status tracking
-   - ✅ Type classification
-   - ✅ Performance metrics
-   - ✅ Tenant association
-   - ✅ Brief association
-
-### SEO-Specific Entities ✅
-1. **Brief**
-   - ✅ Structured sections
-   - ✅ Keyword associations
-   - ✅ Full audit trail
+   - ✅ Brief-level settings
    - ✅ User tracking for document ownership
    - ✅ Main document that requires full tracking
    - ✅ Timezone-aware timestamps
-   - ✅ Project association
    - ✅ Tenant context
 
-2. **BriefSection**
+### SEO-Specific Entities ✅
+1. **BriefSection**
    - ✅ Modular content organization
    - ✅ Display controls
    - ✅ Section-level comments
@@ -148,7 +133,7 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - ✅ Section visibility toggle
    - ✅ Section text updates
 
-3. **Keyword**
+2. **Keyword**
    - ✅ Global keyword library
    - ✅ Tenant-specific collections
    - ✅ Usage tracking
@@ -157,7 +142,7 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - ✅ Keyword metrics (volume, difficulty, score)
    - ✅ Competitor usage tracking
 
-4. **BriefKeyword**
+3. **BriefKeyword**
    - ✅ Association between Brief and Keyword
    - ✅ Keyword metrics (volume, difficulty)
    - ✅ AI suggestions
@@ -166,7 +151,7 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - ✅ Primary keyword flag
    - ✅ Importance ranking
 
-5. **Placement**
+4. **Placement**
    - ✅ Keyword placement tracking
    - ✅ Heading association
    - ✅ Position tracking
@@ -174,19 +159,19 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - ✅ Timezone-aware timestamps
    - ✅ Tracked page association
 
-6. **SerpQuery & SerpEntry**
+5. **SerpQuery & SerpEntry**
    - ✅ Search result tracking
    - ✅ Competitor monitoring
    - ✅ Historical data
    - ✅ No user tracking needed (system-generated data)
 
-7. **PageSnapshot**
+6. **PageSnapshot**
    - ✅ Content versioning
    - ✅ Heading structure
    - ✅ Metadata tracking
    - ✅ No user tracking needed (system-generated data)
 
-8. **PerformanceMetrics**
+7. **PerformanceMetrics**
    - ✅ Time-series data
    - ✅ KPI tracking
    - ✅ Insights storage
@@ -245,7 +230,7 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
 
 ### Phase 1: Core SEO Features ✅
 1. **Pydantic Schemas**
-   - [✅] Brief and BriefSection schemas
+   - [✅] Brief schemas
    - [✅] Comment schemas with polymorphic support
    - [✅] Keyword and BriefKeyword schemas
    - [✅] PageSnapshot and SnapshotHeading schemas
@@ -253,7 +238,7 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - [✅] PerformanceMetrics schemas
 
 2. **FastCRUD Operations**
-   - [✅] Brief and BriefSection CRUD
+   - [✅] Brief CRUD
    - [✅] Comment CRUD with polymorphic handlers
    - [✅] Keyword and BriefKeyword CRUD
    - [✅] PageSnapshot and SnapshotHeading CRUD
@@ -400,9 +385,8 @@ Legend:
    - All SEO-related endpoints are prefixed with `/api/v1/seo/`
    - Primary endpoints:
      - `/seo/tenants/` - Tenant management
-     - `/seo/projects/` - Project management
-     - `/seo/tracked-pages/` - Page tracking
      - `/seo/briefs/` - SEO brief management
+     - `/seo/tracked-pages/` - Page tracking
      - `/seo/brief-sections/` - Brief content sections
      - `/seo/keywords/` - Global keyword management
      - `/seo/brief-keywords/` - Brief-specific keywords
@@ -442,7 +426,6 @@ Legend:
 - ✅ Core authentication endpoints
 - ✅ User management endpoints
 - ✅ Tenant management endpoints
-- ✅ Project management endpoints
 - ✅ Brief management endpoints
 - ✅ Keyword management endpoints
 - ✅ SERP tracking endpoints
@@ -535,8 +518,6 @@ Legend:
 - `/api/v1/login/access-token`
 - `/api/v1/logout`
 - `/api/v1/seo/tenants/`
-- `/api/v1/seo/projects/`
-- `/api/v1/seo/tracked-pages/`
 - `/api/v1/seo/briefs/`
   - GET `/{brief_id}` - Get brief details
   - POST `/` - Create new brief

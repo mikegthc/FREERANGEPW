@@ -30,8 +30,9 @@ async def create_keyword(
     if not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
-    keyword_obj = await keyword.create_with_owner(
-        db=db, obj_in=keyword_in, owner_id=current_user.id
+    keyword_obj = await keyword.create(
+        db=db,
+        obj_in=keyword_in
     )
     return keyword_obj
 
@@ -74,7 +75,7 @@ async def get_keyword(
     return keyword_obj
 
 
-@router.get("/keywords/{keyword_id}/metrics", response_model=Dict[str, Any])
+@router.get("/{keyword_id}/metrics", response_model=Dict[str, Any])
 async def get_keyword_metrics(
     *,
     db: AsyncSession = Depends(get_db),
@@ -86,7 +87,7 @@ async def get_keyword_metrics(
     return metrics
 
 
-@router.put("/keywords/{keyword_id}", response_model=KeywordResponse)
+@router.put("/{keyword_id}", response_model=KeywordResponse)
 async def update_keyword(
     *,
     db: AsyncSession = Depends(get_db),
@@ -106,13 +107,12 @@ async def update_keyword(
     keyword_obj = await keyword.update(
         db=db,
         db_obj=keyword_obj,
-        obj_in=keyword_in,
-        updated_by_id=current_user.id,
+        obj_in=keyword_in
     )
     return keyword_obj
 
 
-@router.delete("/keywords/{keyword_id}")
+@router.delete("/{keyword_id}")
 async def delete_keyword(
     *,
     db: AsyncSession = Depends(get_db),
@@ -129,4 +129,4 @@ async def delete_keyword(
         raise HTTPException(status_code=404, detail="Keyword not found")
     
     await keyword.delete(db=db, id=keyword_id)
-    return {"status": "success"}
+    return {"status": "success"} 

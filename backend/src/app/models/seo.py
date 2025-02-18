@@ -12,7 +12,6 @@ from ..core.db.base_model import UserTrackedBase, Base
 from .enums import TenantRole, PageType, PageStatus, LanguageEnum, CountryEnum
 from .tenant_user import TenantUser
 from .tenant import Tenant  # Import the Tenant model
-from .project import Project  # Import the Project model
 from .tracked_page import TrackedPage  # Import the TrackedPage model
 
 
@@ -22,7 +21,7 @@ class Brief(UserTrackedBase):
     __tablename__ = "brief"
     __allow_unmapped__ = True  # Allow non-mapped attributes
 
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, in_progress, completed, archived
@@ -49,7 +48,7 @@ class Brief(UserTrackedBase):
     )
 
     # Relationships
-    project = relationship("Project", back_populates="briefs")
+    tenant = relationship("Tenant", back_populates="briefs")
     tracked_pages = relationship("TrackedPage", back_populates="brief", cascade="all, delete-orphan")
     sections = relationship("BriefSection", back_populates="brief")
     keywords = relationship("BriefKeyword", back_populates="brief")

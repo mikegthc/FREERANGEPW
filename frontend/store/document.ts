@@ -10,19 +10,21 @@ export interface DocumentItem {
   page_type: string
   country: string
   language: string
+  tenant_id: number
   section_text?: string
   ranking?: number
   deleted?: boolean
   deleted_at?: string | null
 }
 
-export interface DocumentCreateRequest {
+export interface DocumentCreateParams {
   url: string
   name?: string
   keyword: string
   page_type: string
   country: string
   language: string
+  tenant_id: number
 }
 
 interface DocumentCreateResponse {
@@ -104,7 +106,7 @@ export const useDocumentStore = defineStore('documents', () => {
     }
   }
 
-  const createDocument = async (document: DocumentCreateRequest) => {
+  const createDocument = async (document: DocumentCreateParams) => {
     console.log('[DEBUG] Starting document creation')
     isCreatingDocument.value = true
     try {

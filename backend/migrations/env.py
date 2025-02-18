@@ -1,7 +1,7 @@
+import asyncio
 from logging.config import fileConfig
 import os
 import sys
-import asyncio
 
 # Add the src directory to the Python path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
@@ -14,31 +14,14 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
 
-# Import all models to ensure they are registered with SQLAlchemy
-from app.core.db.base_model import Base
+# Import all models here
 from app.models.user import User  # noqa
 from app.models.tenant import Tenant  # noqa
-from app.models.project import Project  # noqa
 from app.models.tenant_user import TenantUser  # noqa
-from app.models.tracked_page import TrackedPage  # noqa
-from app.models.seo import (  # noqa
-    Brief,
-    BriefSection,
-    PageSnapshot,
-    SnapshotHeading,
-    Keyword,
-    BriefKeyword,
-    Placement,
-    PerformanceMetrics
-)
-from app.models.serp import (  # Add this import
-    SerpQuery,
-    SerpEntry,
-    CompetitorPage,
-    CompetitorSnapshot,
-    CompetitorHeading,
-    CompetitorSnapshotKeyword
-)
+from app.models.seo import Brief, BriefSection, PageSnapshot, SnapshotHeading, Keyword, BriefKeyword, Placement, PerformanceMetrics  # noqa
+from app.models.serp import SerpQuery, SerpEntry, CompetitorPage, CompetitorSnapshot  # noqa
+from app.core.db.base_model import Base  # noqa
+from app.core.config import settings
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -52,7 +35,6 @@ if config.config_file_name is not None:
 # add your model's MetaData object here
 # for 'autogenerate' support
 target_metadata = Base.metadata
-from src.app.models import *
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:

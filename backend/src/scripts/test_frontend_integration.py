@@ -27,7 +27,6 @@ from arq.connections import RedisSettings, create_pool
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
 from src.app.models.seo import Brief, TrackedPage, BriefSection, SnapshotHeading, BriefKeyword, Keyword, PageSnapshot, Placement
-from src.app.models.project import Project
 from src.app.models.tenant import Tenant
 
 # Enhanced logging
@@ -47,11 +46,6 @@ TEST_TENANT = {
     "domain": "frontendtest.com"
 }
 
-TEST_PROJECT = {
-    "name": "Frontend Integration Project",
-    "description": "Testing frontend integration endpoints",
-}
-
 TEST_DOCUMENT = {
     "title": "Test Document",
     "description": "Test document for frontend integration",
@@ -63,7 +57,8 @@ TEST_DOCUMENT = {
     "url": "https://frontendtest.com/test-page",
     "brief_metadata": {
         "test_key": "test_value"
-    }
+    },
+    "tenant_id": None  # Will be set during test
 }
 
 TEST_HEADING = {
@@ -114,8 +109,7 @@ async def cleanup_test_data():
         # Now we can safely delete briefs
         await session.execute(delete(Brief))
         
-        # Finally delete projects and tenants
-        await session.execute(delete(Project))
+        # Finally delete tenants
         await session.execute(delete(Tenant))
         
         await session.commit()
@@ -161,7 +155,7 @@ async def login(client: AsyncClient) -> dict:
         raise
 
 async def setup_test_environment(client: AsyncClient, token: dict) -> dict:
-    """Set up test tenant and project."""
+    """Set up test tenant."""
     # Create tenant
     response = await client.post(
         f"{BASE_URL}/seo/tenants",
@@ -172,18 +166,7 @@ async def setup_test_environment(client: AsyncClient, token: dict) -> dict:
     tenant = response.json()
     logger.info(f"Created tenant: {tenant['name']} (ID: {tenant['id']})")
 
-    # Create project
-    TEST_PROJECT["tenant_id"] = tenant["id"]
-    response = await client.post(
-        f"{BASE_URL}/seo/projects",
-        headers={"Authorization": f"Bearer {token['access_token']}"},
-        json=TEST_PROJECT
-    )
-    response.raise_for_status()
-    project = response.json()
-    logger.info(f"Created project: {project['name']} (ID: {project['id']})")
-
-    return {"tenant": tenant, "project": project}
+    return {"tenant": tenant}
 
 pytestmark = pytest.mark.asyncio
 
@@ -200,28 +183,27 @@ async def token(client: AsyncClient) -> str:
     return response["access_token"]
 
 @pytest.fixture
-async def project_id(client: AsyncClient, token: str) -> int:
-    """Set up test environment and return project ID."""
-    env_data = await setup_test_environment(client, token)
-    return env_data["project"]["id"]
+async def tenant_id(client: AsyncClient, token: str) -> int:
+    """Set up test environment and return tenant ID."""
+    env_data = await setup_test_environment(client, {"access_token": token})
+    return env_data["tenant"]["id"]
 
 @pytest.mark.asyncio
-async def test_document_crud(client: AsyncClient, token: str, project_id: int):
+async def test_document_crud(client: AsyncClient, token: str, tenant_id: int):
     """Test document CRUD operations according to frontend expectations."""
     logger.info("\nTesting Document CRUD Operations...")
     
-    # Get tenant ID from project
+    # Get current user ID from token data
     response = await client.get(
-        f"{BASE_URL}/seo/projects/{project_id}",
+        f"{BASE_URL}/users/me",
         headers={"Authorization": f"Bearer {token}"}
     )
     response.raise_for_status()
-    project = response.json()
-    tenant_id = project["tenant_id"]
+    current_user = response.json()
     
     # Create document
     doc_data = {
-        "project_id": project_id,
+        "tenant_id": tenant_id,
         "title": TEST_DOCUMENT["title"],
         "description": TEST_DOCUMENT["description"],
         "status": TEST_DOCUMENT["status"],
@@ -230,7 +212,8 @@ async def test_document_crud(client: AsyncClient, token: str, project_id: int):
         "country": TEST_DOCUMENT["country"],
         "language": TEST_DOCUMENT["language"],
         "url": TEST_DOCUMENT["url"],
-        "brief_metadata": TEST_DOCUMENT["brief_metadata"]
+        "brief_metadata": TEST_DOCUMENT["brief_metadata"],
+        "created_by_id": current_user["id"]
     }
     
     logger.info(f"Creating document with data: {doc_data}")
@@ -269,7 +252,8 @@ async def test_document_crud(client: AsyncClient, token: str, project_id: int):
     # Get document list
     response = await client.get(
         f"{BASE_URL}/seo/briefs",
-        headers={"Authorization": f"Bearer {token}"}
+        headers={"Authorization": f"Bearer {token}"},
+        params={"tenant_id": tenant_id}  # Add tenant_id parameter
     )
     response.raise_for_status()
     docs = response.json()
@@ -376,7 +360,16 @@ async def test_document_crud(client: AsyncClient, token: str, project_id: int):
     brief_keyword_data = {
         "brief_id": doc_id,
         "keyword_id": keyword["id"],
-        "importance": 1
+        "volume": TEST_KEYWORD["volume"],
+        "kd": TEST_KEYWORD["kd"],
+        "score": TEST_KEYWORD["score"],
+        "suggested": TEST_KEYWORD["suggested"],
+        "ai_suggested": TEST_KEYWORD["ai_suggested"],
+        "competitor_usage": {
+            "top_10_count": TEST_KEYWORD["competitor_usage"]["top_10_count"],
+            "avg_position": TEST_KEYWORD["competitor_usage"]["avg_position"]
+        },
+        "is_primary": True
     }
     response = await client.post(
         f"{BASE_URL}/seo/brief-keywords",
@@ -471,7 +464,7 @@ async def main():
                 await test_document_crud(
                     client=client,
                     token=auth_data["access_token"],
-                    project_id=env_data["project"]["id"]
+                    tenant_id=env_data["tenant"]["id"]
                 )
                 
             except Exception as e:

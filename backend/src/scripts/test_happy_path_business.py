@@ -47,12 +47,6 @@ TEST_TENANT = {
     "domain": "digitalinsurance.example.com"
 }
 
-TEST_PROJECT = {
-    "name": "Insurance Products SEO",
-    "description": "Main insurance product pages optimization",
-    "tenant_id": None  # Will be set during test
-}
-
 TEST_PAGE = {
     "main_url": "https://digitalinsurance.example.com/autoversicherung",
     "language": "de",  # German language
@@ -71,7 +65,7 @@ TEST_BRIEF = {
     "description": "Comprehensive SEO optimization plan for car insurance page in Germany",
     "status": "draft",
     "priority": 1,
-    "project_id": None,  # Will be set during test
+    "tenant_id": None,  # Will be set during test
     "focus_keyword": "autoversicherung online vergleich",  # German keyword for "car insurance comparison online"
     "country": "de",  # Germany (lowercase)
     "language": "de"  # German (lowercase)
@@ -84,7 +78,7 @@ STRESS_TEST_BRIEFS = [
         "description": f"SEO optimization plan for car insurance page in market {i}",
         "status": "draft",
         "priority": i % 3 + 1,  # Mix of priorities
-        "project_id": None,
+        "tenant_id": None,  # Will be set during test
         "focus_keyword": f"autoversicherung online vergleich {i}",
         "country": "de",
         "language": "de"
@@ -99,7 +93,7 @@ ERROR_TEST_CASES = [
         "description": "This brief should fail due to empty keyword",
         "status": "draft",
         "priority": 1,
-        "project_id": None,
+        "tenant_id": None,  # Will be set during test
         "focus_keyword": "",
         "country": "de",
         "language": "de"
@@ -109,7 +103,7 @@ ERROR_TEST_CASES = [
         "description": "This brief should fail due to invalid country",
         "status": "draft",
         "priority": 1,
-        "project_id": None,
+        "tenant_id": None,  # Will be set during test
         "focus_keyword": "test keyword",
         "country": "xx",  # Invalid country code
         "language": "de"
@@ -178,21 +172,6 @@ async def create_tenant(client: AsyncClient, token: dict, tenant_data: dict) -> 
         raise RuntimeError(f"Failed to verify tenant {tenant['id']}")
     
     return tenant
-
-async def create_project(client: AsyncClient, token: dict, project_data: dict) -> dict:
-    """Create a new project."""
-    response = await client.post(
-        f"{BASE_URL}/seo/projects",
-        headers={"Authorization": f"Bearer {token['access_token']}"},
-        json=project_data,
-    )
-    response.raise_for_status()
-    project = response.json()
-    
-    if not await verify_entity(client, token, "seo/projects", project["id"]):
-        raise RuntimeError(f"Failed to verify project {project['id']}")
-    
-    return project
 
 async def create_tracked_page(client: AsyncClient, token: dict, page_data: dict) -> dict:
     """Create a new tracked page."""

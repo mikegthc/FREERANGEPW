@@ -13,13 +13,6 @@ class TenantBase(BaseModel):
     description: Optional[str] = None
 
 
-class ProjectBase(BaseModel):
-    """Base schema for project data."""
-    name: str = Field(..., min_length=1, max_length=100)
-    description: Optional[str] = None
-    tenant_id: int
-
-
 class TrackedPageBase(BaseModel):
     """Base schema for tracked page data."""
     main_url: HttpUrl
@@ -32,7 +25,7 @@ class TrackedPageBase(BaseModel):
 
 class BriefBase(BaseModel):
     """Base schema for brief data."""
-    project_id: int
+    tenant_id: int
     title: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
     status: str = "draft"
@@ -100,17 +93,6 @@ class TenantCreateDB(TenantBase):
     created_by_id: int
 
 
-class ProjectCreate(ProjectBase):
-    """Schema for creating a new project."""
-    pass
-
-
-class ProjectCreateDB(ProjectBase):
-    """Schema for creating a project in the database"""
-    tenant_id: int
-    created_by_id: int
-
-
 class TrackedPageCreate(TrackedPageBase):
     """Schema for creating a new tracked page."""
     pass
@@ -118,18 +100,17 @@ class TrackedPageCreate(TrackedPageBase):
 
 class BriefCreate(BriefBase):
     """Schema for creating a new brief."""
-    pass
+    created_by_id: int
+
+
+class BriefCreateDB(BriefBase):
+    """Schema for creating a brief in the database"""
+    created_by_id: int
 
 
 # Update schemas
 class TenantUpdate(TenantBase):
     pass
-
-
-class ProjectUpdate(BaseModel):
-    """Schema for updating an existing project."""
-    name: Optional[str] = Field(None, min_length=1, max_length=100)
-    description: Optional[str] = None
 
 
 class TrackedPageUpdate(BaseModel):
@@ -144,14 +125,24 @@ class TrackedPageUpdate(BaseModel):
 
 class BriefUpdate(BaseModel):
     """Schema for updating an existing brief."""
-    title: Optional[str] = Field(None, min_length=1, max_length=200)
+    title: Optional[str] = Field(None, min_length=1, max_length=255)
     description: Optional[str] = None
     status: Optional[str] = None
     priority: Optional[int] = None
     due_date: Optional[datetime] = None
-    brief_metadata: Optional[Dict] = None
+    focus_keyword: Optional[str] = None
+    brief_metadata: Optional[Dict[str, Any]] = None
     assigned_to_id: Optional[int] = None
+    country: Optional[Union[str, CountryEnum]] = None
+    language: Optional[Union[str, LanguageEnum]] = None
     url: Optional[str] = None
+
+    @field_validator('focus_keyword')
+    @classmethod
+    def keyword_not_empty(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and not v:
+            raise ValueError('focus_keyword cannot be empty')
+        return v.strip() if v else None
 
     @field_validator('priority')
     @classmethod
@@ -167,20 +158,6 @@ class BriefUpdate(BaseModel):
 # Response schemas
 class TenantInDB(TenantBase):
     id: int
-    created_at: datetime
-    updated_at: Optional[datetime] = None
-    created_by_id: int
-    updated_by_id: Optional[int] = None
-    is_deleted: bool = False
-
-    class Config:
-        from_attributes = True
-
-
-class ProjectInDB(ProjectBase, AuditableSchema):
-    """Schema for project data from database."""
-    id: int
-    tenant_id: int
     created_at: datetime
     updated_at: Optional[datetime] = None
     created_by_id: int
@@ -207,6 +184,7 @@ class TrackedPageInDB(TrackedPageBase, AuditableSchema):
 class BriefInDB(BriefBase, AuditableSchema):
     """Schema for brief data from database."""
     id: int
+    tenant_id: int
     created_at: datetime
     updated_at: Optional[datetime] = None
     created_by_id: int
@@ -220,7 +198,7 @@ class BriefInDB(BriefBase, AuditableSchema):
 # Extended response schemas with relationships
 class BriefWithPage(BriefInDB):
     """Schema for brief data with related tracked page."""
-    tracked_page: TrackedPageInDB
+    tracked_pages: List[TrackedPageInDB] = []
 
 
 class TrackedPageWithBriefs(TrackedPageInDB):
@@ -228,13 +206,9 @@ class TrackedPageWithBriefs(TrackedPageInDB):
     briefs: List[BriefInDB] = []
 
 
-class ProjectWithPages(ProjectInDB):
-    """Schema for project data with related tracked pages."""
-    tracked_pages: List[TrackedPageInDB] = []
-
-
-class TenantWithProjects(TenantInDB):
-    projects: List[ProjectInDB] = []
+class TenantWithBriefs(TenantInDB):
+    """Schema for tenant data with related briefs."""
+    briefs: List[BriefInDB] = []
 
 
 class CountryCode(str, Enum):
