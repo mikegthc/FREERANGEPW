@@ -28,7 +28,10 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
         obj_in: BriefCreate
     ) -> Brief:
         """Create a new brief."""
-        # Get tenant to verify it exists
+        # Verify tenant exists
+        if not obj_in.tenant_id:
+            raise HTTPException(status_code=400, detail="tenant_id is required")
+            
         tenant_query = select(Tenant).where(Tenant.id == obj_in.tenant_id)
         tenant = (await db.execute(tenant_query)).scalar_one_or_none()
         if not tenant:

@@ -57,8 +57,7 @@ TEST_DOCUMENT = {
     "url": "https://frontendtest.com/test-page",
     "brief_metadata": {
         "test_key": "test_value"
-    },
-    "tenant_id": None  # Will be set during test
+    }
 }
 
 TEST_HEADING = {
@@ -203,7 +202,6 @@ async def test_document_crud(client: AsyncClient, token: str, tenant_id: int):
     
     # Create document
     doc_data = {
-        "tenant_id": tenant_id,
         "title": TEST_DOCUMENT["title"],
         "description": TEST_DOCUMENT["description"],
         "status": TEST_DOCUMENT["status"],

@@ -25,7 +25,7 @@ class TrackedPageBase(BaseModel):
 
 class BriefBase(BaseModel):
     """Base schema for brief data."""
-    tenant_id: int
+    tenant_id: Optional[int] = None
     title: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
     status: str = "draft"

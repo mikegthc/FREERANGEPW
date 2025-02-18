@@ -16,6 +16,8 @@ from src.app.models.user import User
 from src.app.crud.seo import crud_briefs
 import logging
 from datetime import datetime, UTC
+from src.app.models.tenant import Tenant
+from src.app.api.dependencies import get_default_tenant
 
 logger = logging.getLogger(__name__)
 
@@ -33,9 +35,20 @@ async def get_briefs(
     return briefs
 
 @router.post("/", response_model=BriefInDB, status_code=status.HTTP_201_CREATED)
-async def create_brief(brief: BriefCreate, db: AsyncSession = Depends(get_db)):
+async def create_brief(
+    brief: BriefCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    default_tenant: Tenant = Depends(get_default_tenant)
+):
     """Create a new brief."""
     try:
+        # Set tenant_id from default tenant
+        brief.tenant_id = default_tenant.id
+        
+        # Set created_by_id from current user
+        brief.created_by_id = current_user.id
+        
         db_brief = await crud_briefs.create(db, obj_in=brief)
         return db_brief
     except Exception as e:
