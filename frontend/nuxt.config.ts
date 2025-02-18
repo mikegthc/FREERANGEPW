@@ -30,7 +30,8 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     public: {
-      API_URL: process.env.API_URL
+      backendUrl: process.env.BACKEND_URL || 'http://localhost:8000',
+      apiUrl: process.env.API_URL // keeping for backward compatibility
     }
   },
   devtools: { enabled: true },

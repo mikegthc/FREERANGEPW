@@ -5,6 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.app.core.db.database import get_db
 from src.app.crud import crud_tracked_pages
 from src.app.schemas.tracked_page import TrackedPageCreate, TrackedPageOut, TrackedPageUpdate, PageSnapshotCreate, PageSnapshotOut
+from src.app.core.security import get_current_user
+from src.app.schemas.user import User
 
 router = APIRouter()
 
@@ -98,7 +100,27 @@ async def delete_tracked_page(page_id: int, tenant_id: int, db: AsyncSession = D
     return
 
 @router.post("/tracked_pages/{page_id}/snapshots", response_model=PageSnapshotOut, status_code=status.HTTP_201_CREATED)
-def create_page_snapshot(page_id: int, snapshot: PageSnapshotCreate, db: AsyncSession = Depends(get_db)):
-    # This endpoint is not provided in the original file or the new code block
-    # It's assumed to exist as it's called in the original file
-    pass
+async def create_page_snapshot(
+    page_id: int,
+    snapshot: PageSnapshotCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Create a new page snapshot."""
+    # Verify tracked page exists
+    page = await crud_tracked_pages.get(db=db, id=page_id)
+    if not page:
+        raise HTTPException(status_code=404, detail="Tracked page not found")
+
+    # Create snapshot with tracked page ID
+    snapshot_data = snapshot.model_dump()
+    snapshot_data["tracked_page_id"] = page_id
+
+    # Create snapshot using CRUD operations
+    from src.app.crud.snapshot import snapshot
+    new_snapshot = await snapshot.create_with_owner(
+        db=db,
+        obj_in=PageSnapshotCreate(**snapshot_data),
+        owner_id=current_user.id
+    )
+    return new_snapshot

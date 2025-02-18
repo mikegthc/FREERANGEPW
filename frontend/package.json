@@ -7,7 +7,9 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
-    "postinstall": "nuxt prepare"
+    "postinstall": "nuxt prepare",
+    "test:integration": "tsx scripts/test_integration.ts",
+    "test:integration:watch": "tsx watch scripts/test_integration.ts"
   },
   "dependencies": {
     "@nuxtjs/color-mode": "^3.5.2",
@@ -36,13 +38,16 @@
     "@nuxtjs/tailwindcss": "^6.12.2",
     "@tailwindcss/typography": "^0.5.15",
     "@types/turndown": "^5.0.5",
+    "chalk": "^5.4.1",
     "class-variance-authority": "^0.7.0",
     "clsx": "^2.1.1",
     "nuxt-anchorscroll": "^1.0.3",
+    "ofetch": "^1.4.1",
     "radix-vue": "^1.9.7",
     "sass-embedded": "^1.80.4",
     "tailwind-merge": "^2.5.4",
     "tailwindcss-animate": "^1.0.7",
+    "tsx": "^4.19.2",
     "typescript": "^5.6.3"
   },
   "overrides": {
