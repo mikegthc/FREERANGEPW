@@ -437,6 +437,7 @@ async def extract_headings_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
 async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
     """
     ARQ task to analyze competitor content for various features.
+    Stores results in the structured content_analysis JSON field.
     
     Args:
         ctx: ARQ worker context
@@ -475,21 +476,87 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
                     analyzer = ContentAnalyzer(snapshot.raw_html, competitor_page.url)
                     
                     # Run analyses
-                    faq_analysis = analyzer.analyze_faqs()
+                    structured_data = analyzer.analyze_structured_data()
                     visual_elements = analyzer.analyze_visual_elements()
                     cta_positions = analyzer.find_cta_positions()
+                    faq_analysis = analyzer.analyze_faqs()
                     
-                    # Store all analysis data in content_analysis JSON field
+                    # Calculate word count and text/HTML ratio
+                    text_content = analyzer.soup.get_text(strip=True)
+                    word_count = len(text_content.split())
+                    text_html_ratio = len(text_content) / len(snapshot.raw_html) if snapshot.raw_html else None
+                    
+                    # Count headings
+                    heading_counts = {
+                        f'h{i}_count': len(analyzer.soup.find_all(f'h{i}'))
+                        for i in range(1, 7)
+                    }
+                    
+                    # Extract meta tags
+                    meta_tags = {
+                        'title': analyzer.soup.title.string if analyzer.soup.title else None,
+                        'description': analyzer.soup.find('meta', {'name': 'description'})['content'] if analyzer.soup.find('meta', {'name': 'description'}) else None,
+                        'robots': analyzer.soup.find('meta', {'name': 'robots'})['content'] if analyzer.soup.find('meta', {'name': 'robots'}) else None,
+                        'canonical': analyzer.soup.find('link', {'rel': 'canonical'})['href'] if analyzer.soup.find('link', {'rel': 'canonical'}) else None
+                    }
+                    
+                    # Count resources
+                    resource_counts = {
+                        'scripts': len(analyzer.soup.find_all('script')),
+                        'stylesheets': len(analyzer.soup.find_all('link', {'rel': 'stylesheet'})),
+                        'images': len(analyzer.soup.find_all('img')),
+                        'fonts': len(analyzer.soup.find_all('link', {'rel': ['preload', 'stylesheet'], 'as': 'font'}))
+                    }
+                    
+                    # Store all analysis data in the new structured format
                     snapshot.content_analysis = {
-                        'version': '1.0',  # Add version for future compatibility
-                        'faqs': faq_analysis,
-                        'visual_elements': visual_elements,
-                        'cta_positions': cta_positions,
+                        'version': '1.0',
                         'analyzed_at': datetime.now(UTC).isoformat(),
-                        'analysis_metadata': {
-                            'url': competitor_page.url,
-                            'domain': competitor_page.domain,
-                            'snapshot_id': snapshot_id
+                        'structured_data': {
+                            'schemas_found': structured_data['schemas_found'],
+                            'by_type': structured_data['by_type'],
+                            'counts': structured_data['counts'],
+                            'summary': structured_data['summary']
+                        },
+                        'content_elements': {
+                            'faqs': {
+                                'count': faq_analysis['count'],
+                                'items': faq_analysis['faqs'],
+                                'has_schema_markup': faq_analysis['has_schema_markup']
+                            },
+                            'images': {
+                                'count': visual_elements['images']['count'],
+                                'with_alt': visual_elements['images']['with_alt'],
+                                'details': visual_elements['images']['details']
+                            },
+                            'tables': {
+                                'count': visual_elements['tables']['count'],
+                                'with_headers': len([t for t in visual_elements['tables']['details'] if t['has_header']]),
+                                'details': visual_elements['tables']['details']
+                            },
+                            'links': {
+                                'internal_count': visual_elements['links']['internal_count'],
+                                'external_count': visual_elements['links']['external_count'],
+                                'internal_links': visual_elements['links']['internal_links'],
+                                'external_links': visual_elements['links']['external_links']
+                            },
+                            'ctas': {
+                                'count': len(cta_positions),
+                                'items': cta_positions,
+                                'by_section': {}  # Group CTAs by section if needed
+                            }
+                        },
+                        'seo_metrics': {
+                            'text_html_ratio': text_html_ratio,
+                            'word_count': word_count,
+                            'heading_structure': heading_counts,
+                            'keyword_density': {},  # To be filled by keyword analysis
+                            'meta_tags': meta_tags
+                        },
+                        'performance_metrics': {
+                            'load_time': None,  # Would need real browser data
+                            'page_size': len(snapshot.raw_html),
+                            'resource_counts': resource_counts
                         }
                     }
                     
@@ -497,6 +564,16 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
                     snapshot.analyzed_at = datetime.now(UTC)
                     
                     logger.info(f"Successfully analyzed content for snapshot {snapshot_id}")
+                    
+                    # Log some key metrics
+                    logger.info(f"Content Analysis Summary for {competitor_page.url}:")
+                    logger.info(f"- Word Count: {word_count}")
+                    logger.info(f"- Images: {visual_elements['images']['count']} ({visual_elements['images']['with_alt']} with alt text)")
+                    logger.info(f"- Links: {visual_elements['links']['internal_count']} internal, {visual_elements['links']['external_count']} external")
+                    logger.info(f"- FAQs: {faq_analysis['count']}")
+                    logger.info(f"- CTAs: {len(cta_positions)}")
+                    logger.info(f"- Schema.org types: {', '.join(structured_data['schemas_found'])}")
+                    
                     return f"Successfully analyzed content for snapshot {snapshot_id}"
                     
                 except Exception as e:
@@ -533,7 +610,16 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                 )
                 
                 if should_skip:
-                    logger.info(f"Skipping competitor page {competitor_page_id} - snapshot is still fresh")
+                    # If we're skipping, queue analysis for existing snapshot if needed
+                    if existing_snapshot and existing_snapshot.analysis_status != "completed":
+                        redis = ctx['redis']
+                        await redis.enqueue_job(
+                            'analyze_competitor_content',
+                            existing_snapshot.id,
+                            _queue_name='default',
+                            _job_id=f"analyze_content_{existing_snapshot.id}"
+                        )
+                        logger.info(f"Queued analysis for existing snapshot {existing_snapshot.id}")
                     return f"Competitor page {competitor_page_id} snapshot is still fresh|{existing_snapshot.id}"
                 
                 competitor_page = await session.get(CompetitorPage, competitor_page_id)
@@ -591,14 +677,17 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                     await session.flush()  # Get the snapshot ID
                     logger.info(f"Successfully created snapshot {snapshot.id} for competitor page {competitor_page_id}")
                     
-                    # Queue heading extraction task
+                    # Queue analysis tasks in parallel
                     redis = ctx['redis']
+                    
+                    # Queue heading extraction task
                     await redis.enqueue_job(
                         'extract_headings_from_snapshot',
                         snapshot.id,
                         _queue_name='default',
                         _job_id=f"extract_headings_{snapshot.id}"
                     )
+                    logger.info(f"Queued heading extraction for snapshot {snapshot.id}")
                     
                     # Queue content analysis task
                     await redis.enqueue_job(
@@ -607,6 +696,7 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                         _queue_name='default',
                         _job_id=f"analyze_content_{snapshot.id}"
                     )
+                    logger.info(f"Queued content analysis for snapshot {snapshot.id}")
                     
                     return f"Successfully created snapshot for competitor page {competitor_page_id}|{snapshot.id}"
                     
@@ -848,6 +938,22 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                 snapshot = await session.get(CompetitorSnapshot, snapshot_id)
                 if not snapshot:
                     raise ValueError(f"CompetitorSnapshot with id {snapshot_id} not found")
+                
+                # Check if keywords have already been extracted
+                if (
+                    snapshot.page_metadata 
+                    and snapshot.page_metadata.get("keyword_extraction_timestamp")
+                ):
+                    # Check if we have keyword associations
+                    stmt = select(CompetitorSnapshotKeyword).where(
+                        CompetitorSnapshotKeyword.competitor_snapshot_id == snapshot_id
+                    ).limit(1)
+                    result = await session.execute(stmt)
+                    has_keywords = result.scalar_one_or_none() is not None
+                    
+                    if has_keywords:
+                        logger.info(f"Keywords already extracted for snapshot {snapshot_id} at {snapshot.page_metadata['keyword_extraction_timestamp']}")
+                        return f"Keywords already extracted for snapshot {snapshot_id}"
                 
                 # Get the competitor page to get the brief's language
                 competitor_page = await session.get(CompetitorPage, snapshot.competitor_page_id)
