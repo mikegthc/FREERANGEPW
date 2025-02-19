@@ -27,12 +27,15 @@ router = APIRouter(
 
 @router.get("", response_model=List[BriefInDB])
 async def get_briefs(
-    tenant_id: int,
+    tenant_id: int | None = None,
     skip: int = 0,
     limit: int = 100,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    default_tenant: Tenant = Depends(get_default_tenant)
 ):
     """Get all briefs for a tenant."""
+    # Use default tenant if no tenant_id is provided
+    tenant_id = tenant_id or default_tenant.id
     briefs = await crud_briefs.get_by_tenant(db, tenant_id=tenant_id, skip=skip, limit=limit)
     return briefs
 
