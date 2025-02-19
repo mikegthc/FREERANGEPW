@@ -436,137 +436,183 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
 
 async def process_brief(ctx: Worker, brief_id: int) -> str:
     """
-    Process a brief by:
-    1. Getting SERP results for competitor pages
-    2. Scraping competitor pages
-    3. Extracting keywords from competitor pages
-    
-    Args:
-        ctx: ARQ worker context
-        brief_id: ID of the brief to process
-        
-    Returns:
-        str: Status message
-        
-    Raises:
-        Exception: If any error occurs during processing
+    Main orchestrator function for processing a brief.
+    Steps:
+    1. SERP search to get competitor URLs
+    2. For each competitor URL, scrape and analyze content
+    3. Extract keywords from competitor content
+    4. Update brief status on completion
     """
-    logger = logging.getLogger(__name__)
+    logger = ctx.get('logger', logging.getLogger(__name__))
     redis = ctx['redis']
-    
+
     try:
-        # First, get competitor pages and update brief status
-        async with async_session() as session:
-            async with session.begin():
-                # Get competitor pages from the SERP results
-                stmt = select(CompetitorPage).join(
-                    SerpEntry
-                ).join(
-                    SerpQuery
-                ).where(
-                    SerpQuery.brief_id == brief_id
-                )
-                result = await session.execute(stmt)
-                competitor_pages = result.scalars().all()
-                
-                # Update brief status to processing
-                brief = await session.get(Brief, brief_id)
-                if brief:
-                    brief.status = "processing"
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
-                        "processing_started_at": datetime.now(UTC).isoformat()
-                    }
-        
-        # Queue tasks outside of transaction
-        tasks_queued = 0
-        job_ids = []  # Track job IDs for monitoring
-        
-        for competitor_page in competitor_pages:
-            try:
-                # Generate unique job IDs for this competitor page
-                scrape_job_id = f"scrape:brief_{brief_id}:page_{competitor_page.id}"
-                extract_job_id = f"extract:brief_{brief_id}:page_{competitor_page.id}"
-                
-                # Check snapshot age (in a new session)
-                async with async_session() as session:
-                    should_skip, existing_snapshot = await check_snapshot_age(
-                        competitor_page.id, session, logger
-                    )
-                
-                if should_skip and existing_snapshot:
-                    # If we have a fresh snapshot, queue keyword extraction
-                    await redis.enqueue_job(
-                        'extract_keywords_from_snapshot',
-                        existing_snapshot.id,
-                        _queue_name='default',
-                        _job_id=extract_job_id,
-                        _keep_result=60
-                    )
-                    logger.info(f"Queued keyword extraction for existing snapshot {existing_snapshot.id}")
-                else:
-                    # Queue the scraping task
-                    job = await redis.enqueue_job(
-                        'competitor_page_scrape',
-                        competitor_page.id,
-                        _queue_name='default',
-                        _job_id=scrape_job_id,
-                        _keep_result=60,
-                        _defer_by=tasks_queued * 2
-                    )
-                    job_ids.append(scrape_job_id)
-                    tasks_queued += 1
-                    logger.info(f"Queued scraping task {scrape_job_id} for competitor page {competitor_page.id}")
-                    
-                    # Wait for scraping to complete and queue keyword extraction
-                    try:
-                        scrape_result = await job.result()
-                        if '|' in scrape_result:
-                            _, snapshot_id = scrape_result.split('|')
-                            snapshot_id = int(snapshot_id)
-                            
-                            await redis.enqueue_job(
-                                'extract_keywords_from_snapshot',
-                                snapshot_id,
-                                _queue_name='default',
-                                _job_id=extract_job_id,
-                                _keep_result=60
-                            )
-                            logger.info(f"Queued keyword extraction for new snapshot {snapshot_id}")
-                    except Exception as e:
-                        logger.error(f"Error waiting for scrape result: {str(e)}")
-                        continue
-            except Exception as e:
-                logger.error(f"Error processing competitor page {competitor_page.id}: {str(e)}")
-                continue
-        
-        # Update brief with task info in a new transaction
+        # Initialize brief status
         async with async_session() as session:
             async with session.begin():
                 brief = await session.get(Brief, brief_id)
-                if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
-                        "tasks_queued": tasks_queued,
-                        "job_ids": job_ids
-                    }
+                if not brief:
+                    raise ValueError(f"Brief {brief_id} not found")
+                brief.status = "processing"
+                brief.started_at = datetime.now(UTC)
+                await session.commit()
+
+        # Step 1: SERP Search
+        logger.info(f"Starting SERP search for brief {brief_id}")
+        serp_job = await redis.enqueue_job(
+            "serp_api_search",
+            brief_id,
+            _queue_name='default',
+            _job_id=f"serp_search_{brief_id}"
+        )
         
-        return f"Processed brief {brief_id}: SERP search complete, queued {tasks_queued} scraping and keyword extraction tasks"
+        # Wait for SERP results
+        try:
+            serp_result = await serp_job.result(timeout=120)
+            logger.info(f"SERP search completed for brief {brief_id}: {serp_result}")
+        except asyncio.TimeoutError:
+            logger.error(f"SERP search timed out for brief {brief_id}")
+            raise
+
+        # Step 2: Get competitor pages to scrape
+        logger.info(f"Starting competitor page scraping for brief {brief_id}")
+        async with async_session() as session:
+            # First get distinct competitor page IDs
+            id_query = select(CompetitorPage.id).join(
+                SerpEntry, SerpEntry.competitor_page_id == CompetitorPage.id
+            ).join(
+                SerpQuery, SerpQuery.id == SerpEntry.serp_query_id
+            ).where(
+                SerpQuery.brief_id == brief_id
+            ).distinct()
             
+            result = await session.execute(id_query)
+            competitor_page_ids = result.scalars().all()
+            
+            if not competitor_page_ids:
+                logger.warning(f"No competitor pages found for brief {brief_id}")
+                raise ValueError(f"No competitor pages found for brief {brief_id}")
+            
+            # Then get the full competitor pages
+            query = select(CompetitorPage).where(
+                CompetitorPage.id.in_(competitor_page_ids)
+            )
+            
+            result = await session.execute(query)
+            competitor_pages = result.scalars().all()
+
+        # Step 3: Scrape competitor pages
+        logger.info(f"Starting competitor page scraping for brief {brief_id}")
+        scrape_jobs = []
+        for competitor_page in competitor_pages:
+            job = await redis.enqueue_job(
+                "competitor_page_scrape",
+                competitor_page.id,
+                _queue_name='default',
+                _job_id=f"scrape_{competitor_page.id}_{brief_id}"
+            )
+            scrape_jobs.append(job)
+
+        # Wait for all scraping jobs to complete
+        for job in scrape_jobs:
+            try:
+                result = await job.result(timeout=180)
+                logger.info(f"Scraping completed: {result}")
+            except asyncio.TimeoutError:
+                logger.error(f"Scraping timed out for job {job.job_id}")
+                raise
+
+        # Step 4: Extract keywords from snapshots
+        logger.info(f"Starting keyword extraction for brief {brief_id}")
+        async with async_session() as session:
+            # First get distinct snapshot IDs with their creation dates
+            id_query = (
+                select(
+                    CompetitorSnapshot.id,
+                    CompetitorSnapshot.created_at
+                )
+                .join(
+                    CompetitorPage,
+                    CompetitorPage.id == CompetitorSnapshot.competitor_page_id
+                )
+                .join(
+                    SerpEntry,
+                    SerpEntry.competitor_page_id == CompetitorPage.id
+                )
+                .join(
+                    SerpQuery,
+                    SerpQuery.id == SerpEntry.serp_query_id
+                )
+                .where(SerpQuery.brief_id == brief_id)
+                .order_by(CompetitorSnapshot.created_at.desc())
+                .distinct()
+            )
+            
+            result = await session.execute(id_query)
+            # Get just the IDs, maintaining the order
+            snapshot_ids = [row[0] for row in result.all()]
+
+            # Then get the full snapshots
+            if snapshot_ids:
+                # Use array_position to maintain the order from our first query
+                query = (
+                    select(CompetitorSnapshot)
+                    .where(CompetitorSnapshot.id.in_(snapshot_ids))
+                    .order_by(
+                        # This ensures we maintain the same order as our first query
+                        CompetitorSnapshot.created_at.desc()
+                    )
+                )
+                
+                result = await session.execute(query)
+                snapshots = result.scalars().all()
+            else:
+                logger.warning(f"No snapshots found for brief {brief_id}")
+                snapshots = []
+
+        # Queue keyword extraction jobs
+        keyword_jobs = []
+        for snapshot in snapshots:
+            job = await redis.enqueue_job(
+                "extract_keywords_from_snapshot",
+                snapshot.id,
+                _queue_name='default',
+                _job_id=f"keywords_{snapshot.id}_{brief_id}"
+            )
+            keyword_jobs.append(job)
+
+        # Wait for all keyword extraction jobs
+        for job in keyword_jobs:
+            try:
+                result = await job.result(timeout=120)
+                logger.info(f"Keyword extraction completed: {result}")
+            except asyncio.TimeoutError:
+                logger.error(f"Keyword extraction timed out for job {job.job_id}")
+                raise
+
+        # Update brief status to completed
+        async with async_session() as session:
+            async with session.begin():
+                brief = await session.get(Brief, brief_id)
+                if brief:
+                    brief.status = "completed"
+                    brief.completed_at = datetime.now(UTC)
+                    await session.commit()
+                    logger.info(f"Brief {brief_id} processing completed successfully")
+
+        return f"Brief {brief_id} processed successfully"
+
     except Exception as e:
-        logger.error(f"Error processing brief {brief_id}: {str(e)}")
-        # Update brief status to failed in a new transaction
+        logger.error(f"Error processing brief {brief_id}: {str(e)}", exc_info=True)
+        # Update brief status to failed
         async with async_session() as session:
             async with session.begin():
                 brief = await session.get(Brief, brief_id)
                 if brief:
                     brief.status = "failed"
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
-                        "error": str(e),
-                        "error_type": "processing_error",
-                        "failed_at": datetime.now(UTC).isoformat()
-                    }
+                    brief.error_message = str(e)
+                    brief.completed_at = datetime.now(UTC)
+                    await session.commit()
         raise
 
 
@@ -655,11 +701,12 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                         keyword = Keyword(
                             keyword_text=keyword_data["keyword"],
                             language=brief.language.value,
-                            search_volume=None,  # We'll update these later with SERP data
-                            difficulty=None,
+                            volume=None,  # Will be updated later with SERP data
+                            kd=None,  # Keyword Difficulty, will be updated later
                             score=keyword_data["relevance_score"],
                             suggested=False,
                             ai_suggested=True,
+                            competitor_usage=None,  # Will be populated later
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC)
                         )
