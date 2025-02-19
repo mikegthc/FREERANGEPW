@@ -41,32 +41,57 @@ ADMIN_PASSWORD = settings.ADMIN_PASSWORD
 
 # Test Data
 TEST_BRIEF = {
-    "title": "Car Insurance Page Optimization - German Market",
-    "description": "Comprehensive SEO optimization plan for car insurance page in Germany",
+    "title": "Private Health Insurance Page Optimization - German Market",
+    "description": "Comprehensive SEO optimization plan for private health insurance page targeting the German market",
     "status": "draft",
     "priority": 1,
-    "focus_keyword": "autoversicherung online vergleich",  # German keyword for "car insurance comparison online"
-    "country": "DE",  # Germany (uppercase)
-    "language": "DE",  # German (uppercase)
+    "focus_keyword": "krankenversicherung",  # German keyword for "health insurance"
+    "country": "DE",  # Germany
+    "language": "DE",  # German
+    "url": "https://www.allianz.de/gesundheit/private-krankenversicherung/",  # Live URL
+    "page_type": "product",  # Page type
     "brief_metadata": {
-        "target_audience": "German car owners",
-        "competitors": ["allianz.de", "huk.de", "axa.de"]
+        "target_audience": "German residents seeking private health insurance",
+        "competitors": [
+            "debeka.de",
+            "axa.de",
+            "dkv.com",
+            "hallesche.de",
+            "signal-iduna.de"
+        ],
+        "market_segment": "Private Health Insurance",
+        "target_region": "Germany",
+        "content_goals": [
+            "Explain private health insurance benefits",
+            "Compare with public insurance",
+            "Highlight Allianz advantages"
+        ]
     }
 }
 
 # Add more test briefs for stress testing
 STRESS_TEST_BRIEFS = [
     {
-        "title": f"Car Insurance Page Optimization - Market {i}",
-        "description": f"SEO optimization plan for car insurance page in market {i}",
+        "title": f"Health Insurance Variant {i} - German Market",
+        "description": f"SEO optimization plan for health insurance variant {i}",
         "status": "draft",
         "priority": i % 3 + 1,  # Mix of priorities
-        "focus_keyword": f"autoversicherung online vergleich {i}",
-        "country": "DE",  # Germany (uppercase)
-        "language": "DE",  # German (uppercase)
+        "focus_keyword": f"krankenversicherung {['vergleich', 'kosten', 'leistungen', 'beratung', 'wechsel'][i % 5]}",  # Different aspects
+        "country": "DE",
+        "language": "DE",
+        "url": f"https://www.allianz.de/gesundheit/private-krankenversicherung/{['vergleich', 'kosten', 'leistungen', 'beratung', 'wechsel'][i % 5]}/",
+        "page_type": "product",
         "brief_metadata": {
-            "target_audience": "German car owners",
-            "competitors": ["allianz.de", "huk.de", "axa.de"]
+            "target_audience": "German residents seeking private health insurance",
+            "competitors": [
+                "debeka.de",
+                "axa.de",
+                "dkv.com",
+                "hallesche.de",
+                "signal-iduna.de"
+            ],
+            "market_segment": "Private Health Insurance",
+            "content_focus": ['vergleich', 'kosten', 'leistungen', 'beratung', 'wechsel'][i % 5]
         }
     }
     for i in range(1, 6)  # Create 5 test briefs for stress test
@@ -80,17 +105,21 @@ ERROR_TEST_CASES = [
         "status": "draft",
         "priority": 1,
         "focus_keyword": "",  # This should fail validation
-        "country": "de",
-        "language": "de"
+        "country": "DE",
+        "language": "DE",
+        "url": "https://www.allianz.de/gesundheit/private-krankenversicherung/",
+        "page_type": "product"
     },
     {
         "title": "Invalid Brief - Invalid Country",
         "description": "This brief should fail due to invalid country",
         "status": "draft",
         "priority": 1,
-        "focus_keyword": "test keyword",
+        "focus_keyword": "krankenversicherung",
         "country": "xx",  # Invalid country code
-        "language": "de"
+        "language": "DE",
+        "url": "https://www.allianz.de/gesundheit/private-krankenversicherung/",
+        "page_type": "product"
     }
 ]
 

@@ -1,0 +1,304 @@
+"""Content analysis utilities for competitor pages."""
+
+from bs4 import BeautifulSoup
+from typing import Dict, List
+import json
+import re
+
+
+class ContentAnalyzer:
+    """Analyzes competitor page content for various features."""
+    
+    def __init__(self, html_content: str, url: str):
+        """Initialize the analyzer with HTML content and URL."""
+        self.soup = BeautifulSoup(html_content, 'html.parser')
+        self.url = url
+        self.html_content = html_content
+    
+    def analyze_faqs(self) -> Dict:
+        """
+        Extract and analyze FAQ sections.
+        
+        Looks for:
+        1. Schema.org FAQ markup
+        2. Common FAQ HTML patterns
+        3. Q&A style content
+        
+        Returns:
+            Dict containing FAQ analysis results
+        """
+        faqs = []
+        
+        # Look for schema.org FAQ markup
+        faq_schema = self.soup.find_all('script', type='application/ld+json')
+        for script in faq_schema:
+            try:
+                data = json.loads(script.string)
+                if isinstance(data, dict):
+                    # Handle single FAQ page
+                    if data.get('@type') == 'FAQPage':
+                        for item in data.get('mainEntity', []):
+                            if item.get('@type') == 'Question':
+                                faqs.append({
+                                    'question': item.get('name', ''),
+                                    'answer': item.get('acceptedAnswer', {}).get('text', ''),
+                                    'source': 'schema'
+                                })
+                    # Handle array of FAQs
+                    elif isinstance(data, list):
+                        for item in data:
+                            if item.get('@type') == 'Question':
+                                faqs.append({
+                                    'question': item.get('name', ''),
+                                    'answer': item.get('acceptedAnswer', {}).get('text', ''),
+                                    'source': 'schema'
+                                })
+            except json.JSONDecodeError:
+                continue
+        
+        # Look for common FAQ patterns in HTML
+        faq_sections = self.soup.find_all(
+            ['div', 'section'], 
+            class_=lambda x: x and any(term in x.lower() for term in ['faq', 'q&a', 'questions'])
+        )
+        
+        for section in faq_sections:
+            # Look for question-answer pairs
+            questions = section.find_all(['h2', 'h3', 'h4', 'dt', 'strong'], 
+                                      string=lambda x: x and ('?' in x or x.lower().startswith(('what', 'how', 'why', 'when', 'where', 'who', 'which'))))
+            
+            for q in questions:
+                # Find the closest answer after the question
+                answer = q.find_next(['p', 'dd', 'div'])
+                if answer and len(answer.get_text(strip=True)) > 20:  # Minimum answer length
+                    faqs.append({
+                        'question': q.get_text(strip=True),
+                        'answer': answer.get_text(strip=True),
+                        'source': 'html'
+                    })
+        
+        return {
+            'count': len(faqs),
+            'faqs': faqs,
+            'has_schema_markup': bool(faq_schema),
+            'sources': {
+                'schema': len([f for f in faqs if f['source'] == 'schema']),
+                'html': len([f for f in faqs if f['source'] == 'html'])
+            }
+        }
+    
+    def analyze_visual_elements(self) -> Dict:
+        """
+        Analyze images, tables, and links.
+        
+        Analyzes:
+        1. Images with metadata
+        2. Tables with structure info
+        3. Internal/external links
+        4. Media elements
+        
+        Returns:
+            Dict containing visual elements analysis
+        """
+        # Image analysis
+        images = self.soup.find_all('img')
+        image_data = [{
+            'src': img.get('src', ''),
+            'alt': img.get('alt', ''),
+            'width': img.get('width', ''),
+            'height': img.get('height', ''),
+            'loading': img.get('loading', ''),
+            'class': img.get('class', []),
+            'is_lazy': bool(img.get('loading') == 'lazy' or 'lazy' in (img.get('class', []) or [])),
+            'has_alt': bool(img.get('alt'))
+        } for img in images if img.get('src')]
+        
+        # Table analysis
+        tables = self.soup.find_all('table')
+        table_data = []
+        for table in tables:
+            rows = table.find_all('tr')
+            if rows:
+                headers = []
+                header_row = table.find('thead') or table.find('tr')
+                if header_row:
+                    headers = [th.get_text(strip=True) for th in header_row.find_all(['th', 'td'])]
+                
+                table_data.append({
+                    'rows': len(rows),
+                    'columns': len(rows[0].find_all(['td', 'th'])) if rows else 0,
+                    'has_header': bool(headers),
+                    'headers': headers,
+                    'has_caption': bool(table.find('caption')),
+                    'is_responsive': bool('table-responsive' in (table.get('class', []) or []))
+                })
+        
+        # Link analysis
+        links = self.soup.find_all('a', href=True)
+        internal_links = []
+        external_links = []
+        base_domain = re.search(r'https?://[^/]+', self.url)
+        base_domain = base_domain.group(0) if base_domain else self.url
+        
+        for link in links:
+            href = link.get('href', '')
+            if href.startswith(('http', 'https')):
+                if base_domain in href:
+                    internal_links.append({
+                        'url': href,
+                        'text': link.get_text(strip=True),
+                        'title': link.get('title', ''),
+                        'has_image': bool(link.find('img'))
+                    })
+                else:
+                    external_links.append({
+                        'url': href,
+                        'text': link.get_text(strip=True),
+                        'title': link.get('title', ''),
+                        'has_image': bool(link.find('img')),
+                        'is_nofollow': 'nofollow' in (link.get('rel', []) or [])
+                    })
+            elif href.startswith('/'):
+                internal_links.append({
+                    'url': f"{base_domain}{href}",
+                    'text': link.get_text(strip=True),
+                    'title': link.get('title', ''),
+                    'has_image': bool(link.find('img'))
+                })
+        
+        # Media elements
+        media_elements = {
+            'video': len(self.soup.find_all(['video', 'iframe[src*="youtube"], iframe[src*="vimeo"]'])),
+            'audio': len(self.soup.find_all('audio')),
+            'iframe': len(self.soup.find_all('iframe')),
+            'svg': len(self.soup.find_all('svg'))
+        }
+        
+        return {
+            'images': {
+                'count': len(image_data),
+                'details': image_data,
+                'with_alt': len([img for img in image_data if img['has_alt']]),
+                'lazy_loaded': len([img for img in image_data if img['is_lazy']])
+            },
+            'tables': {
+                'count': len(table_data),
+                'details': table_data,
+                'responsive': len([t for t in table_data if t['is_responsive']])
+            },
+            'links': {
+                'internal_count': len(internal_links),
+                'external_count': len(external_links),
+                'internal_links': internal_links,
+                'external_links': external_links,
+                'nofollow_count': len([l for l in external_links if l['is_nofollow']])
+            },
+            'media': media_elements
+        }
+    
+    def find_cta_positions(self) -> List[Dict]:
+        """
+        Identify and analyze CTA positions.
+        
+        Looks for:
+        1. Buttons and links with CTA-like classes
+        2. Form submit buttons
+        3. Elements with CTA-like text
+        
+        Returns:
+            List of CTAs with position and context info
+        """
+        cta_elements = []
+        total_elements = len(self.soup.find_all())
+        
+        # Common CTA text patterns
+        cta_text_patterns = [
+            r'sign[- ]?up', r'subscribe', r'register', r'get started',
+            r'try[- ]?now', r'buy[- ]?now', r'shop[- ]?now',
+            r'learn[- ]?more', r'contact[- ]?us', r'request[- ]?demo',
+            r'download[- ]?now', r'start[- ]?free'
+        ]
+        
+        # Common CTA class/id patterns
+        cta_class_patterns = [
+            'cta', 'btn', 'button', 'action', 'submit',
+            'signup', 'register', 'subscribe'
+        ]
+        
+        def is_cta_text(text: str) -> bool:
+            """Check if text matches CTA patterns."""
+            if not text:
+                return False
+            text = text.lower()
+            return any(re.search(pattern, text) for pattern in cta_text_patterns)
+        
+        def is_cta_class(classes: List[str]) -> bool:
+            """Check if any class matches CTA patterns."""
+            if not classes:
+                return False
+            classes = ' '.join(classes).lower()
+            return any(pattern in classes for pattern in cta_class_patterns)
+        
+        # Find potential CTAs
+        for elem in self.soup.find_all(['a', 'button', 'input']):
+            # Skip hidden elements
+            if elem.get('type') == 'hidden':
+                continue
+                
+            # Get element position
+            previous_elements = elem.find_all_previous()
+            position = len(previous_elements)
+            
+            # Get text content
+            text_content = ' '.join(filter(None, [
+                elem.get_text(strip=True),
+                elem.get('value', ''),
+                elem.get('title', ''),
+                elem.get('aria-label', '')
+            ]))
+            
+            # Check if element is likely a CTA
+            classes = elem.get('class', [])
+            is_cta = (
+                is_cta_text(text_content) or
+                is_cta_class(classes) or
+                elem.get('type') in ['submit', 'button'] or
+                'btn' in (elem.get('class', []) or [])
+            )
+            
+            if is_cta and text_content:
+                # Get parent context
+                parent = elem.find_parent(['div', 'section', 'form'])
+                parent_classes = parent.get('class', []) if parent else []
+                
+                cta_elements.append({
+                    'type': elem.name,
+                    'position': position,
+                    'relative_position': f"{(position / total_elements) * 100:.2f}%",
+                    'text': text_content,
+                    'classes': classes,
+                    'parent_classes': parent_classes,
+                    'is_button': elem.name == 'button' or 'btn' in classes,
+                    'is_form_submit': elem.get('type') == 'submit',
+                    'section': self._get_section_name(elem),
+                    'attributes': {
+                        'href': elem.get('href'),
+                        'type': elem.get('type'),
+                        'id': elem.get('id'),
+                        'name': elem.get('name')
+                    }
+                })
+        
+        return sorted(cta_elements, key=lambda x: x['position'])
+    
+    def _get_section_name(self, elem) -> str:
+        """Get the name/identifier of the section containing the element."""
+        for parent in elem.parents:
+            # Check for section identifiers
+            if parent.get('id'):
+                return f"#{parent['id']}"
+            if parent.get('class'):
+                return f".{' .'.join(parent['class'])}"
+            if parent.name in ['section', 'article', 'main', 'header', 'footer']:
+                return parent.name
+        return "unknown" 

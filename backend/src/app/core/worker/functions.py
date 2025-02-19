@@ -32,6 +32,7 @@ from firecrawl import FirecrawlApp
 from src.app.services.firecrawl import FirecrawlService
 from src.app.services.ai_service import AIService, KeywordExtractionRequest
 from src.app.services.serp_service import SerpService, SerpApiRequest
+from src.app.core.content_analyzer import ContentAnalyzer
 
 asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
 
@@ -433,6 +434,82 @@ async def extract_headings_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
         raise Exception(f"Failed to extract headings: {str(e)}")
 
 
+async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
+    """
+    ARQ task to analyze competitor content for various features.
+    
+    Args:
+        ctx: ARQ worker context
+        snapshot_id: ID of the CompetitorSnapshot to analyze
+    
+    Returns:
+        str: Success/error message
+    """
+    logger = logging.getLogger(__name__)
+    
+    try:
+        async with async_session() as session:
+            async with session.begin():
+                # Get the snapshot
+                result = await session.execute(
+                    select(CompetitorSnapshot)
+                    .where(CompetitorSnapshot.id == snapshot_id)
+                )
+                snapshot = result.scalar_one_or_none()
+                
+                if not snapshot:
+                    raise ValueError(f"Snapshot {snapshot_id} not found")
+                
+                # Get the competitor page for the URL
+                result = await session.execute(
+                    select(CompetitorPage)
+                    .where(CompetitorPage.id == snapshot.competitor_page_id)
+                )
+                competitor_page = result.scalar_one_or_none()
+                
+                if not competitor_page:
+                    raise ValueError(f"Competitor page not found for snapshot {snapshot_id}")
+                
+                try:
+                    # Create analyzer instance
+                    analyzer = ContentAnalyzer(snapshot.raw_html, competitor_page.url)
+                    
+                    # Run analyses
+                    faq_analysis = analyzer.analyze_faqs()
+                    visual_elements = analyzer.analyze_visual_elements()
+                    cta_positions = analyzer.find_cta_positions()
+                    
+                    # Store all analysis data in content_analysis JSON field
+                    snapshot.content_analysis = {
+                        'version': '1.0',  # Add version for future compatibility
+                        'faqs': faq_analysis,
+                        'visual_elements': visual_elements,
+                        'cta_positions': cta_positions,
+                        'analyzed_at': datetime.now(UTC).isoformat(),
+                        'analysis_metadata': {
+                            'url': competitor_page.url,
+                            'domain': competitor_page.domain,
+                            'snapshot_id': snapshot_id
+                        }
+                    }
+                    
+                    snapshot.analysis_status = "completed"
+                    snapshot.analyzed_at = datetime.now(UTC)
+                    
+                    logger.info(f"Successfully analyzed content for snapshot {snapshot_id}")
+                    return f"Successfully analyzed content for snapshot {snapshot_id}"
+                    
+                except Exception as e:
+                    snapshot.analysis_status = "failed"
+                    snapshot.error_message = f"Content analysis failed: {str(e)}"
+                    logger.error(f"Error analyzing content for snapshot {snapshot_id}: {str(e)}")
+                    raise
+                
+    except Exception as e:
+        logger.error(f"Error in analyze_competitor_content for snapshot {snapshot_id}: {str(e)}")
+        raise Retry(defer=RETRY_DELAY)
+
+
 async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
     """
     ARQ task to scrape and analyze a competitor's page.
@@ -521,6 +598,14 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                         snapshot.id,
                         _queue_name='default',
                         _job_id=f"extract_headings_{snapshot.id}"
+                    )
+                    
+                    # Queue content analysis task
+                    await redis.enqueue_job(
+                        'analyze_competitor_content',
+                        snapshot.id,
+                        _queue_name='default',
+                        _job_id=f"analyze_content_{snapshot.id}"
                     )
                     
                     return f"Successfully created snapshot for competitor page {competitor_page_id}|{snapshot.id}"
@@ -754,7 +839,7 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
         Retry: When a retryable error occurs
         Exception: For non-retryable errors
     """
-    logger = logging.getLogger(__name__)  # Get a new logger instance
+    logger = logging.getLogger(__name__)
     
     try:
         async with async_session() as session:
@@ -778,7 +863,7 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                     SerpEntry.competitor_page_id == competitor_page.id
                 ).order_by(
                     Brief.created_at.desc()  # Get the most recent brief
-                ).limit(1)  # Only get one brief
+                ).limit(1)
                 result = await session.execute(stmt)
                 brief = result.scalar_one_or_none()
                 
@@ -811,39 +896,56 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                 
                 # Store keywords in the Keyword table and link them to the snapshot
                 for keyword_data in response.keywords:
+                    keyword_text = keyword_data["keyword"].strip().lower()  # Normalize keyword text
+                    
                     # Check if keyword already exists using select
                     stmt = select(Keyword).where(
-                        Keyword.keyword_text == keyword_data["keyword"],
-                        Keyword.language == brief.language.value
+                        Keyword.keyword_text == keyword_text,
+                        Keyword.language == brief.language.value.lower()  # Normalize language code
                     )
                     result = await session.execute(stmt)
                     keyword = result.scalar_one_or_none()
                     
                     if keyword:
-                        # Update existing keyword if needed
+                        # Update existing keyword if the new score is higher
                         if keyword.score is None or keyword_data["relevance_score"] > keyword.score:
                             keyword.score = keyword_data["relevance_score"]
                             keyword.ai_suggested = True
                             keyword.updated_at = datetime.now(UTC)
+                            logger.info(f"Updated existing keyword: {keyword_text} with new score: {keyword_data['relevance_score']}")
                     else:
-                        # Create new keyword if it doesn't exist
-                        keyword = Keyword(
-                            keyword_text=keyword_data["keyword"],
-                            language=brief.language.value,
-                            volume=None,  # Will be updated later with SERP data
-                            kd=None,  # Keyword Difficulty, will be updated later
-                            score=keyword_data["relevance_score"],
-                            suggested=False,
-                            ai_suggested=True,
-                            competitor_usage=None,  # Will be populated later
-                            created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC)
-                        )
-                        session.add(keyword)
-                        await session.flush()  # Get the keyword ID
+                        try:
+                            # Create new keyword if it doesn't exist
+                            keyword = Keyword(
+                                keyword_text=keyword_text,
+                                language=brief.language.value.lower(),  # Normalize language code
+                                volume=None,  # Will be updated later with SERP data
+                                kd=None,  # Keyword Difficulty, will be updated later
+                                score=keyword_data["relevance_score"],
+                                suggested=False,
+                                ai_suggested=True,
+                                competitor_usage=None,  # Will be populated later
+                                created_at=datetime.now(UTC),
+                                updated_at=datetime.now(UTC)
+                            )
+                            session.add(keyword)
+                            await session.flush()  # Get the keyword ID
+                            logger.info(f"Created new keyword: {keyword_text}")
+                        except Exception as e:
+                            # If we get a unique violation here, try to get the existing keyword again
+                            if "unique constraint" in str(e).lower():
+                                stmt = select(Keyword).where(
+                                    Keyword.keyword_text == keyword_text,
+                                    Keyword.language == brief.language.value.lower()
+                                )
+                                result = await session.execute(stmt)
+                                keyword = result.scalar_one_or_none()
+                                if not keyword:
+                                    raise  # Re-raise if we still can't find it
+                            else:
+                                raise
                     
-                    # Create CompetitorSnapshotKeyword link with coverage score
-                    # First check if the link already exists
+                    # Create or update CompetitorSnapshotKeyword link with coverage score
                     stmt = select(CompetitorSnapshotKeyword).where(
                         CompetitorSnapshotKeyword.competitor_snapshot_id == snapshot.id,
                         CompetitorSnapshotKeyword.keyword_id == keyword.id
@@ -860,11 +962,13 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                             updated_at=datetime.now(UTC)
                         )
                         session.add(snapshot_keyword)
+                        logger.info(f"Created new snapshot-keyword link for: {keyword_text}")
                     else:
                         # Update coverage score if needed
                         if keyword_data["relevance_score"] > snapshot_keyword.coverage_score:
                             snapshot_keyword.coverage_score = keyword_data["relevance_score"]
                             snapshot_keyword.updated_at = datetime.now(UTC)
+                            logger.info(f"Updated snapshot-keyword score for: {keyword_text}")
                 
                 await session.commit()
                 return f"Successfully extracted keywords from snapshot {snapshot_id}"

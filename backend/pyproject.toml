@@ -49,6 +49,8 @@ openai = "^1.63.2"
 psutil = "^7.0.0"
 langfuse = "^2.59.3"
 bs4 = "^0.0.2"
+extruct = "^0.16.0"
+w3lib = "^2.1.2"
 
 
 [build-system]

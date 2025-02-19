@@ -19,6 +19,7 @@ from src.app.core.worker.functions import (
     competitor_page_scrape,  # Internal function
     extract_keywords_from_snapshot,  # Keyword extraction function
     extract_headings_from_snapshot,  # Heading extraction function
+    analyze_competitor_content,  # Add the new function
 )
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
@@ -95,6 +96,7 @@ class WorkerSettings:
         competitor_page_scrape,  # Internal function used by process_brief
         extract_keywords_from_snapshot,  # Keyword extraction function
         extract_headings_from_snapshot,  # Heading extraction function
+        analyze_competitor_content,  # Add the new function
     ]
     
     # Redis connection settings with optional password
@@ -154,6 +156,7 @@ CONFIG: Dict[str, Any] = {
         competitor_page_scrape,
         extract_keywords_from_snapshot,
         extract_headings_from_snapshot,
+        analyze_competitor_content,  # Add to worker functions
     ],
     "redis_settings": RedisSettings(
         host=REDIS_QUEUE_HOST,

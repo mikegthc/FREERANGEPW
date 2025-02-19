@@ -92,10 +92,120 @@ class CompetitorSnapshot(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False)
     is_deleted = Column(Boolean, default=False)
     
+    # Analysis data in JSON format
+    content_analysis = Column(JSON, nullable=True, default={
+        'version': '1.0',
+        'analyzed_at': None,
+        'structured_data': {
+            'schemas_found': [],
+            'by_type': {},
+            'counts': {
+                'json_ld': 0,
+                'microdata': 0,
+                'rdfa': 0,
+                'opengraph': 0
+            },
+            'summary': {
+                'total_schemas': 0,
+                'schema_types': [],
+                'implementation_counts': {}
+            }
+        },
+        'content_elements': {
+            'faqs': {
+                'count': 0,
+                'items': [],
+                'has_schema_markup': False
+            },
+            'images': {
+                'count': 0,
+                'with_alt': 0,
+                'details': []
+            },
+            'tables': {
+                'count': 0,
+                'with_headers': 0,
+                'details': []
+            },
+            'links': {
+                'internal_count': 0,
+                'external_count': 0,
+                'internal_links': [],
+                'external_links': []
+            },
+            'ctas': {
+                'count': 0,
+                'items': [],
+                'by_section': {}
+            }
+        },
+        'seo_metrics': {
+            'text_html_ratio': None,
+            'word_count': None,
+            'heading_structure': {
+                'h1_count': 0,
+                'h2_count': 0,
+                'h3_count': 0,
+                'h4_count': 0,
+                'h5_count': 0,
+                'h6_count': 0
+            },
+            'keyword_density': {},
+            'meta_tags': {
+                'title': None,
+                'description': None,
+                'robots': None,
+                'canonical': None
+            }
+        },
+        'performance_metrics': {
+            'load_time': None,
+            'page_size': None,
+            'resource_counts': {
+                'scripts': 0,
+                'stylesheets': 0,
+                'images': 0,
+                'fonts': 0
+            }
+        }
+    })
+    analysis_status = Column(String, nullable=True, default="pending")
+    analyzed_at = Column(DateTime(timezone=True), nullable=True)
+    
     # Relationships
     competitor_page = relationship("CompetitorPage", back_populates="snapshots")
     headings = relationship("CompetitorHeading", back_populates="competitor_snapshot", cascade="all, delete-orphan")
     snapshot_keywords = relationship("CompetitorSnapshotKeyword", back_populates="competitor_snapshot", cascade="all, delete-orphan")
+
+    @property
+    def faq_count(self) -> Optional[int]:
+        """Get FAQ count from content analysis."""
+        return self.content_analysis.get('content_elements', {}).get('faqs', {}).get('count') if self.content_analysis else None
+
+    @property
+    def image_count(self) -> Optional[int]:
+        """Get image count from content analysis."""
+        return self.content_analysis.get('content_elements', {}).get('images', {}).get('count') if self.content_analysis else None
+
+    @property
+    def table_count(self) -> Optional[int]:
+        """Get table count from content analysis."""
+        return self.content_analysis.get('content_elements', {}).get('tables', {}).get('count') if self.content_analysis else None
+
+    @property
+    def internal_link_count(self) -> Optional[int]:
+        """Get internal link count from content analysis."""
+        return self.content_analysis.get('content_elements', {}).get('links', {}).get('internal_count') if self.content_analysis else None
+
+    @property
+    def external_link_count(self) -> Optional[int]:
+        """Get external link count from content analysis."""
+        return self.content_analysis.get('content_elements', {}).get('links', {}).get('external_count') if self.content_analysis else None
+
+    @property
+    def cta_count(self) -> Optional[int]:
+        """Get CTA count from content analysis."""
+        return self.content_analysis.get('content_elements', {}).get('ctas', {}).get('count') if self.content_analysis else None
 
 class CompetitorHeading(Base):
     __tablename__ = "competitor_headings"
