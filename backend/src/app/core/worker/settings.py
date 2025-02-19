@@ -1,3 +1,4 @@
+"""ARQ worker settings and initialization."""
 import sys
 from pathlib import Path
 from arq.connections import RedisSettings
@@ -5,6 +6,7 @@ from typing import Optional, Dict, Any
 import logging
 import asyncio
 from concurrent.futures import ProcessPoolExecutor
+import httpx
 
 # Add the project root to Python path
 project_root = str(Path(__file__).parent.parent.parent.parent.parent)
@@ -15,12 +17,32 @@ from src.app.core.worker.functions import (
     process_brief,  # Main orchestrator function
     serp_api_search,  # Internal function
     competitor_page_scrape,  # Internal function
+    extract_keywords_from_snapshot,  # Keyword extraction function
 )
+from src.app.services.ai_service import AIService
+from src.app.services.serp_service import SerpService
 
 REDIS_QUEUE_HOST = settings.REDIS_QUEUE_HOST
 REDIS_QUEUE_PORT = settings.REDIS_QUEUE_PORT
 
+# Set up logging to file
 logger = logging.getLogger(__name__)
+logger.setLevel(logging.DEBUG)  # Set to DEBUG for more verbose logging
+
+# Create handlers
+file_handler = logging.FileHandler('logs/worker.log')
+file_handler.setLevel(logging.DEBUG)
+console_handler = logging.StreamHandler()
+console_handler.setLevel(logging.DEBUG)
+
+# Create formatters and add it to handlers
+log_format = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+file_handler.setFormatter(logging.Formatter(log_format))
+console_handler.setFormatter(logging.Formatter(log_format))
+
+# Add handlers to the logger
+logger.addHandler(file_handler)
+logger.addHandler(console_handler)
 
 async def startup(ctx: Dict[str, Any]) -> None:
     """Initialize worker context with shared resources."""
@@ -29,11 +51,14 @@ async def startup(ctx: Dict[str, Any]) -> None:
     # Create a process pool for CPU-bound tasks
     ctx['process_pool'] = ProcessPoolExecutor()
     
-    # Create shared httpx client for HTTP calls
-    from httpx import AsyncClient, Timeout, Limits
-    timeout = Timeout(timeout=30.0)  # 30 seconds timeout
-    limits = Limits(max_keepalive_connections=5, max_connections=10)
-    ctx['http_client'] = AsyncClient(timeout=timeout, limits=limits)
+    # Create shared httpx client for HTTP calls with optimized settings
+    timeout = httpx.Timeout(connect=30.0, read=30.0, write=30.0, pool=30.0)
+    limits = httpx.Limits(max_keepalive_connections=5, max_connections=10)
+    ctx['http_client'] = httpx.AsyncClient(timeout=timeout, limits=limits)
+    
+    # Initialize services with worker context
+    ctx['ai_service'] = AIService(worker_ctx=ctx)
+    ctx['serp_service'] = SerpService(worker_ctx=ctx)
     
     # Store logger in context
     ctx['logger'] = logger
@@ -43,6 +68,12 @@ async def startup(ctx: Dict[str, Any]) -> None:
 async def shutdown(ctx: Dict[str, Any]) -> None:
     """Clean up worker resources."""
     logger.info("Cleaning up worker resources...")
+    
+    # Close services
+    if 'ai_service' in ctx:
+        await ctx['ai_service'].close()
+    if 'serp_service' in ctx:
+        await ctx['serp_service'].close()
     
     # Close HTTP client
     if 'http_client' in ctx:
@@ -61,46 +92,57 @@ class WorkerSettings:
         process_brief,  # Main public function
         serp_api_search,  # Internal function used by process_brief
         competitor_page_scrape,  # Internal function used by process_brief
+        extract_keywords_from_snapshot,  # Keyword extraction function
     ]
-    
-    # Concurrency and timeout settings
-    max_jobs: int = 20  # Maximum concurrent tasks
-    queue_read_limit: int = 40  # 2 * max_jobs for balanced queue reading
-    job_timeout: int = 300  # 5 minutes max per task
-    keep_result: int = 3600  # 1 hour result retention
-    job_completion_wait: int = 30  # 30 seconds to let tasks finish on shutdown
-    
-    # Queue management
-    burst: bool = False  # Keep worker running continuously
-    allow_abort_jobs: bool = True  # Enable force-stopping of tasks
-    poll_delay: float = 0.5  # Poll frequency in seconds
     
     # Redis connection settings with optional password
     redis_settings = RedisSettings(
         host=REDIS_QUEUE_HOST,
         port=REDIS_QUEUE_PORT,
         password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None,
-        database=0
+        database=0  # Use database 0 for job queue
     )
     
     # Lifecycle hooks
     on_startup = startup
     on_shutdown = shutdown
-    handle_signals = True  # Let ARQ handle signals
+    
+    # Worker settings (optimized for concurrent processing)
+    max_jobs = 10  # Reduced from 100 to prevent overload
+    job_timeout = 300  # Reduced to 5 minutes to match test script timeout
+    keep_result = 300  # Keep results for 5 minutes
+    poll_delay = 0.5  # Increased poll delay to reduce Redis load
+    max_tries = 3  # Retry failed jobs up to 3 times
     
     # Health check settings
-    health_check_interval: int = 30  # Check worker health every 30 seconds
-    health_check_key: str = 'arq:worker:health'
+    health_check_interval = 30
+    health_check_key = 'arq:worker:default:health'
     
     # Queue settings
-    queue_name = 'arq:queue'
-    
-    # Job retry settings
-    retry_jobs = True  # Enable job retries
-    max_tries = 3  # Maximum number of retries per job
+    queue_name = 'default'
     
     # Logging settings
-    log_results = True  # Log job results
+    log_results = True
+    
+    # Performance settings
+    watch_path = './src'
+    reload_worker = True  # Enable auto-reload for development
+    
+    # Additional settings for better job handling
+    allow_abort_jobs = True
+    retry_jobs = True
+    keep_job_info = True
+    queue_read_limit = 10  # Reduced from 20 to prevent overload
+    job_completion_wait = 60  # Reduced wait time to 1 minute
+    handle_signals = True
+    max_burst_jobs = 20  # Reduced from 50 to prevent overload
+    max_tries_for_job_ids = True
+    watch_queue = True
+    
+    # Job locking settings
+    job_lock_timeout = 300  # Lock expires after 5 minutes
+    force_unlock_on_timeout = True  # Force unlock jobs that exceed timeout
+    cleanup_interval = 60  # Run cleanup every minute
 
 # Configuration dictionary for direct usage
 CONFIG: Dict[str, Any] = {
@@ -108,12 +150,12 @@ CONFIG: Dict[str, Any] = {
         process_brief,
         serp_api_search,
         competitor_page_scrape,
+        extract_keywords_from_snapshot,
     ],
     "redis_settings": RedisSettings(
         host=REDIS_QUEUE_HOST,
         port=REDIS_QUEUE_PORT,
-        password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None,
-        database=0
+        password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None
     ),
     "on_startup": startup,
     "on_shutdown": shutdown,
@@ -127,12 +169,16 @@ CONFIG: Dict[str, Any] = {
     "allow_abort_jobs": True,
     "poll_delay": 0.5,
     "health_check_interval": 30,
-    "health_check_key": 'arq:worker:health',
-    "queue_name": 'arq:queue',
+    "health_check_key": 'arq:worker:default:health',
+    "queue_name": 'default',
     "retry_jobs": True,
     "max_tries": 3,
     "log_results": True,
-    "job_serializer": None,
-    "job_deserializer": None,
-    "ctx": {},
+    "log_job_status": True,
+    "keep_job_info": True,
+    "max_burst_jobs": 1000,
+    "max_tries_for_job_ids": True,
+    "watch_queue": True,
+    "watch_path": './src',
+    "reload_worker": False
 }

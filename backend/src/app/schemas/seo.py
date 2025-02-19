@@ -32,7 +32,7 @@ class BriefBase(BaseModel):
     priority: Optional[int] = None
     due_date: Optional[datetime] = None
     focus_keyword: Optional[str] = None
-    brief_metadata: Optional[Dict[str, Any]] = None
+    brief_metadata: Dict[str, Any] = Field(default_factory=dict)
     assigned_to_id: Optional[int] = None
     country: Union[str, CountryEnum]
     language: Union[str, LanguageEnum]

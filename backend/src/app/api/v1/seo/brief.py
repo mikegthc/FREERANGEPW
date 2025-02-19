@@ -21,9 +21,11 @@ from src.app.api.dependencies import get_default_tenant
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Briefs"])
+router = APIRouter(
+    tags=["Briefs"]
+)
 
-@router.get("/", response_model=List[BriefInDB])
+@router.get("", response_model=List[BriefInDB])
 async def get_briefs(
     tenant_id: int,
     skip: int = 0,
@@ -34,7 +36,7 @@ async def get_briefs(
     briefs = await crud_briefs.get_by_tenant(db, tenant_id=tenant_id, skip=skip, limit=limit)
     return briefs
 
-@router.post("/", response_model=BriefInDB, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=BriefInDB, status_code=status.HTTP_201_CREATED)
 async def create_brief(
     brief: BriefCreate,
     db: AsyncSession = Depends(get_db),
@@ -43,8 +45,9 @@ async def create_brief(
 ):
     """Create a new brief."""
     try:
-        # Set tenant_id from default tenant
-        brief.tenant_id = default_tenant.id
+        # Set tenant_id from default tenant if not provided
+        if not brief.tenant_id:
+            brief.tenant_id = default_tenant.id
         
         # Set created_by_id from current user
         brief.created_by_id = current_user.id
@@ -144,15 +147,18 @@ async def process_brief(
                 detail=f"Brief {brief_id} not found"
             )
         
-        # Check if user has access to this brief's project
-        if not current_user.is_superuser:
-            # TODO: Add project/tenant access check here
-            pass
+        # Check if user has access to this brief
+        if not current_user.is_superuser and brief.tenant_id != current_user.default_tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Not enough permissions to process this brief"
+            )
 
         # Start the processing pipeline
         job = await request.app.state.arq_redis.enqueue_job(
             "process_brief",
             brief_id,
+            _queue_name='default',
             _job_id=f"brief_process_{brief_id}_{int(datetime.now(UTC).timestamp())}"
         )
 

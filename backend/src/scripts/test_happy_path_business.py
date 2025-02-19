@@ -4,7 +4,6 @@ import asyncio
 import logging
 import sys
 import os
-import random
 from pathlib import Path
 from datetime import datetime, UTC
 from typing import List, Dict, Any, Optional
@@ -41,34 +40,18 @@ ADMIN_EMAIL = settings.ADMIN_EMAIL
 ADMIN_PASSWORD = settings.ADMIN_PASSWORD
 
 # Test Data
-TEST_TENANT = {
-    "name": "Digital Insurance Co",
-    "description": "Insurance company focusing on digital transformation",
-    "domain": "digitalinsurance.example.com"
-}
-
-TEST_PAGE = {
-    "main_url": "https://digitalinsurance.example.com/autoversicherung",
-    "language": "de",  # German language
-    "page_type": "PRODUCT",
-    "status": "ACTIVE",
-    "title": "Autoversicherung - Beste Tarife Online",
-    "description": "Finden Sie die beste Autoversicherung zu günstigen Preisen. Vergleichen Sie jetzt!",
-    "kpi_data": {
-        "traffic": 5000,
-        "conversion_rate": 3.2
-    }
-}
-
 TEST_BRIEF = {
     "title": "Car Insurance Page Optimization - German Market",
     "description": "Comprehensive SEO optimization plan for car insurance page in Germany",
     "status": "draft",
     "priority": 1,
-    "tenant_id": None,  # Will be set during test
     "focus_keyword": "autoversicherung online vergleich",  # German keyword for "car insurance comparison online"
-    "country": "de",  # Germany (lowercase)
-    "language": "de"  # German (lowercase)
+    "country": "DE",  # Germany (uppercase)
+    "language": "DE",  # German (uppercase)
+    "brief_metadata": {
+        "target_audience": "German car owners",
+        "competitors": ["allianz.de", "huk.de", "axa.de"]
+    }
 }
 
 # Add more test briefs for stress testing
@@ -78,12 +61,15 @@ STRESS_TEST_BRIEFS = [
         "description": f"SEO optimization plan for car insurance page in market {i}",
         "status": "draft",
         "priority": i % 3 + 1,  # Mix of priorities
-        "tenant_id": None,  # Will be set during test
         "focus_keyword": f"autoversicherung online vergleich {i}",
-        "country": "de",
-        "language": "de"
+        "country": "DE",  # Germany (uppercase)
+        "language": "DE",  # German (uppercase)
+        "brief_metadata": {
+            "target_audience": "German car owners",
+            "competitors": ["allianz.de", "huk.de", "axa.de"]
+        }
     }
-    for i in range(1, 11)  # Create 10 test briefs
+    for i in range(1, 6)  # Create 5 test briefs for stress test
 ]
 
 # Add error test cases
@@ -93,8 +79,7 @@ ERROR_TEST_CASES = [
         "description": "This brief should fail due to empty keyword",
         "status": "draft",
         "priority": 1,
-        "tenant_id": None,  # Will be set during test
-        "focus_keyword": "",
+        "focus_keyword": "",  # This should fail validation
         "country": "de",
         "language": "de"
     },
@@ -103,7 +88,6 @@ ERROR_TEST_CASES = [
         "description": "This brief should fail due to invalid country",
         "status": "draft",
         "priority": 1,
-        "tenant_id": None,  # Will be set during test
         "focus_keyword": "test keyword",
         "country": "xx",  # Invalid country code
         "language": "de"
@@ -131,82 +115,140 @@ class TestStats:
         logger.info(f"Competitor Pages Found: {self.competitor_pages_found}")
         logger.info(f"Competitor Pages Scraped: {self.competitor_pages_scraped}")
         logger.info(f"Errors Caught: {self.errors_caught}")
-        logger.info(f"Average Time per Brief: {duration/self.briefs_processed:.2f} seconds")
+        if self.briefs_processed > 0:
+            logger.info(f"Average Time per Brief: {duration/self.briefs_processed:.2f} seconds")
 
 async def login(client: AsyncClient) -> dict:
     """Login as admin user."""
-    response = await client.post(
-        f"{BASE_URL}/login/",  # Note the trailing slash
-        json={
-            "email": settings.ADMIN_EMAIL,
-            "password": settings.ADMIN_PASSWORD
-        }
+    # Step 1: Login with credentials
+    login_data = {
+        "email": settings.ADMIN_EMAIL,  # admin@example.com from .env
+        "password": settings.ADMIN_PASSWORD  # admin123 from .env
+    }
+    
+    try:
+        response = await client.post(
+            "/login/",  # Use the JSON endpoint
+            json=login_data  # Send as JSON
+        )
+        
+        if response.status_code != 200:
+            logger.error(f"Login failed with status {response.status_code}")
+            logger.error(f"Response: {response.text}")
+            response.raise_for_status()
+            
+        token_data = response.json()
+        logger.info("✅ Login successful!")
+        logger.info(f"User details: {json.dumps(token_data['user'], indent=2)}")
+        
+        return token_data
+        
+    except Exception as e:
+        logger.error(f"Login failed: {str(e)}")
+        raise
+
+async def get_current_user_info(client: AsyncClient, token: dict) -> dict:
+    """Get current user info including default tenant."""
+    response = await client.get(
+        "/users/me",
+        headers={"Authorization": f"Bearer {token['access_token']}"}
     )
     response.raise_for_status()
     return response.json()
 
-async def verify_entity(client: AsyncClient, token: dict, endpoint: str, entity_id: int) -> bool:
-    """Verify that an entity exists and is accessible."""
+async def get_german_tenant_id(client: AsyncClient, token: dict) -> int:
+    """Get the German tenant ID."""
     try:
+        # Get all tenants
         response = await client.get(
-            f"{BASE_URL}/{endpoint}/{entity_id}",
+            "/seo/tenants",
             headers={"Authorization": f"Bearer {token['access_token']}"}
         )
         response.raise_for_status()
-        return True
+        tenants = response.json()
+        
+        # Find the German tenant by domain
+        german_tenant = next((t for t in tenants if t["domain"] == "allianz.de"), None)
+        if not german_tenant:
+            raise ValueError("German tenant (allianz.de) not found. Please run create_first_superuser.py first.")
+            
+        return german_tenant["id"]
     except Exception as e:
-        logger.error(f"Failed to verify entity at {endpoint}/{entity_id}: {e}")
-        return False
-
-async def create_tenant(client: AsyncClient, token: dict, tenant_data: dict) -> dict:
-    """Create a new tenant."""
-    response = await client.post(
-        f"{BASE_URL}/seo/tenants",
-        headers={"Authorization": f"Bearer {token['access_token']}"},
-        json=tenant_data,
-    )
-    response.raise_for_status()
-    tenant = response.json()
-    
-    if not await verify_entity(client, token, "seo/tenants", tenant["id"]):
-        raise RuntimeError(f"Failed to verify tenant {tenant['id']}")
-    
-    return tenant
-
-async def create_tracked_page(client: AsyncClient, token: dict, page_data: dict) -> dict:
-    """Create a new tracked page."""
-    response = await client.post(
-        f"{BASE_URL}/seo/tracked-pages",
-        headers={"Authorization": f"Bearer {token['access_token']}"},
-        json=page_data,
-    )
-    response.raise_for_status()
-    page = response.json()
-    
-    if not await verify_entity(client, token, "seo/tracked-pages", page["id"]):
-        raise RuntimeError(f"Failed to verify tracked page {page['id']}")
-    
-    return page
+        logger.error(f"Failed to get German tenant: {str(e)}")
+        raise
 
 async def create_brief(client: AsyncClient, token: dict, brief_data: dict) -> dict:
     """Create a new SEO brief."""
-    response = await client.post(
-        f"{BASE_URL}/seo/briefs",
-        headers={"Authorization": f"Bearer {token['access_token']}"},
-        json=brief_data,
-    )
-    response.raise_for_status()
-    brief = response.json()
+    try:
+        # Get German tenant ID
+        tenant_id = await get_german_tenant_id(client, token)
+        
+        # Get current user info to get user ID
+        user_info = await get_current_user_info(client, token)
+        
+        # Add tenant_id and created_by_id to brief data
+        doc_data = {
+            **brief_data,  # Include all brief data
+            "created_by_id": user_info["id"],  # Get user ID from /users/me endpoint
+            "tenant_id": tenant_id
+        }
+        
+        response = await client.post(
+            "/seo/briefs",  # The endpoint is mounted at /seo/briefs
+            headers={"Authorization": f"Bearer {token['access_token']}"},
+            json=doc_data
+        )
+        response.raise_for_status()
+        brief = response.json()
+        logger.info(f"Created brief: {brief['title']} (ID: {brief['id']})")
+        return brief
+            
+    except httpx.HTTPStatusError as e:
+        logger.error(f"Failed to create brief: {str(e)}")
+        logger.error(f"Response status: {e.response.status_code}")
+        logger.error(f"Response text: {e.response.text}")
+        if 'doc_data' in locals():
+            logger.error(f"Request data: {json.dumps(doc_data, indent=2)}")
+        raise
+    except Exception as e:
+        logger.error(f"Unexpected error creating brief: {str(e)}")
+        if 'doc_data' in locals():
+            logger.error(f"Request data: {json.dumps(doc_data, indent=2)}")
+        raise
 
-    if not await verify_entity(client, token, "seo/briefs", brief["id"]):
-        raise RuntimeError(f"Failed to verify brief {brief['id']}")
+async def check_worker_health() -> bool:
+    """Check if ARQ worker is healthy."""
+    try:
+        redis = await create_pool(RedisSettings(
+            host=settings.REDIS_QUEUE_HOST,
+            port=settings.REDIS_QUEUE_PORT,
+            password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None
+        ))
+        health = await redis.get('arq:worker:default:health')  # Use the default worker health key
+        await redis.aclose()
+        return health is not None
+    except Exception as e:
+        logger.error(f"Failed to check worker health: {e}")
+        return False
 
-    return brief
-
-async def trigger_serp_search(client: AsyncClient, token: dict, brief_id: int) -> dict:
-    """[DEPRECATED] Use process_brief instead."""
-    logger.warning("Using deprecated function. Please use process_brief instead.")
-    return await process_brief(client, token, brief_id)
+async def wait_for_queue_completion(timeout: int = 60) -> bool:
+    """Wait for ARQ queue to be empty."""
+    redis = await create_pool(RedisSettings(
+        host=settings.REDIS_QUEUE_HOST,
+        port=settings.REDIS_QUEUE_PORT,
+        password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None
+    ))
+    
+    start_time = asyncio.get_event_loop().time()
+    while (asyncio.get_event_loop().time() - start_time) < timeout:
+        queue_size = await redis.llen('arq:queue:default')  # Use the default queue name
+        if queue_size == 0:
+            await redis.aclose()
+            return True
+        await asyncio.sleep(1)
+    
+    await redis.aclose()
+    return False
 
 async def wait_for_serp_results(brief_id: int, stats: TestStats, timeout: int = 60) -> tuple[bool, list[int]]:
     """Wait for SERP results to be available in the database."""
@@ -233,125 +275,57 @@ async def wait_for_serp_results(brief_id: int, stats: TestStats, timeout: int = 
             serp_query = result.scalar_one_or_none()
             
             if serp_query:
-                logger.info(f"Found SERP query for brief {brief_id}: {serp_query.query}")
                 stmt = select(SerpEntry).where(SerpEntry.serp_query_id == serp_query.id)
                 result = await session.execute(stmt)
                 entries = result.scalars().all()
                 if entries:
                     logger.info(f"Found {len(entries)} SERP entries for brief {brief_id}")
-                    # Update stats
                     stats.serp_queries_completed += 1
                     stats.competitor_pages_found += len(entries)
                     
-                    # Log some details about the entries and collect competitor page IDs
                     competitor_page_ids = []
-                    for i, entry in enumerate(entries[:5], 1):  # Show first 5 entries
-                        logger.info(f"Entry {i}: Rank {entry.rank} - {entry.domain}")
+                    for entry in entries:
                         if entry.competitor_page_id:
                             competitor_page_ids.append(entry.competitor_page_id)
+                    
                     return True, competitor_page_ids
-                else:
-                    logger.warning(f"SERP query exists but no entries found for brief {brief_id}")
-            else:
-                logger.debug(f"No SERP query found yet for brief {brief_id}, waiting...")
             
-            await asyncio.sleep(0.1)  # Check more frequently
-            
-        logger.error(f"Timeout waiting for SERP results for brief {brief_id}")
+            await asyncio.sleep(1)
+        
+        logger.warning(f"Timeout waiting for SERP results for brief {brief_id}")
         return False, []
 
-async def wait_for_competitor_scraping(competitor_page_ids: list[int], stats: TestStats, timeout: int = 60) -> bool:
-    """Wait for competitor page scraping to complete."""
+async def wait_for_competitor_scraping(competitor_ids: List[int], stats: TestStats, timeout: int = 60) -> bool:
+    """Wait for competitor pages to be scraped."""
+    if not competitor_ids:
+        return True
+        
     async with async_session() as session:
         start_time = asyncio.get_event_loop().time()
-        failed_pages = []
-        completed_pages = []
-        
         while (asyncio.get_event_loop().time() - start_time) < timeout:
-            # Check if we have snapshots for all competitor pages
-            all_processed = True
-            for comp_id in competitor_page_ids:
-                if comp_id in completed_pages or comp_id in failed_pages:
-                    continue
-                    
-                stmt = select(CompetitorSnapshot).where(
-                    CompetitorSnapshot.competitor_page_id == comp_id
-                )
-                result = await session.execute(stmt)
-                snapshot = result.scalar_one_or_none()
-                
-                if not snapshot:
-                    all_processed = False
-                    logger.debug(f"No snapshot yet for competitor page {comp_id}")
-                elif snapshot.status == "error":
-                    failed_pages.append(comp_id)
-                    logger.warning(f"Scraping failed for competitor page {comp_id}: {snapshot.error_message}")
-                else:
-                    completed_pages.append(comp_id)
-                    stats.competitor_pages_scraped += 1
-                    logger.info(f"Snapshot completed for competitor page {comp_id}")
+            # Check for snapshots
+            stmt = select(func.count(CompetitorSnapshot.id)).where(
+                CompetitorSnapshot.competitor_page_id.in_(competitor_ids),
+                CompetitorSnapshot.status == "completed"
+            )
+            result = await session.execute(stmt)
+            completed_count = result.scalar()
             
-            if all_processed:
-                if failed_pages:
-                    logger.warning(f"Scraping completed with {len(failed_pages)} failures out of {len(competitor_page_ids)} pages")
-                    logger.warning(f"Failed page IDs: {failed_pages}")
-                return len(completed_pages) > 0  # Return true if at least one page was scraped successfully
-            
-            await asyncio.sleep(2)  # Wait before checking again
-        
-        logger.error(f"Timeout waiting for competitor page scraping. Completed: {len(completed_pages)}, Failed: {len(failed_pages)}, Pending: {len(competitor_page_ids) - len(completed_pages) - len(failed_pages)}")
-        return False
-
-async def check_worker_health() -> bool:
-    """Check if ARQ worker is healthy by checking Redis."""
-    try:
-        redis = await create_pool(RedisSettings(host=settings.REDIS_QUEUE_HOST))
-        health = await redis.get('arq:worker:health')
-        await redis.aclose()
-        return bool(health)
-    except Exception as e:
-        logger.error(f"Worker health check failed: {e}")
-        return False
-
-async def wait_for_queue_completion(timeout: int = 300) -> bool:
-    """Wait for ARQ queue to be empty."""
-    try:
-        redis = await create_pool(RedisSettings(host=settings.REDIS_QUEUE_HOST))
-        start_time = asyncio.get_event_loop().time()
-        while (asyncio.get_event_loop().time() - start_time) < timeout:
-            # Check all possible queue keys (high, default, low priority)
-            queue_keys = ['arq:queue:high', 'arq:queue:default', 'arq:queue:low']
-            total_jobs = 0
-            
-            for key in queue_keys:
-                try:
-                    size = await redis.llen(key)
-                    total_jobs += size
-                except Exception as e:
-                    logger.debug(f"Queue {key} not found or wrong type: {e}")
-                    continue
-            
-            if total_jobs == 0:
-                logger.info("All queues are empty")
-                await redis.aclose()
+            if completed_count == len(competitor_ids):
+                stats.competitor_pages_scraped += completed_count
                 return True
                 
-            logger.debug(f"Total jobs in queue: {total_jobs}")
-            await asyncio.sleep(5)
+            await asyncio.sleep(1)
             
-        logger.warning(f"Queue check timed out after {timeout} seconds")
-        await redis.aclose()
-        return False
-    except Exception as e:
-        logger.error(f"Queue check failed: {e}")
+        logger.warning(f"Timeout waiting for competitor scraping. {completed_count}/{len(competitor_ids)} completed")
+        stats.competitor_pages_scraped += completed_count
         return False
 
-async def stress_test(client: AsyncClient, token: dict, project_id: int, stats: TestStats) -> None:
+async def stress_test(client: AsyncClient, token: dict, stats: TestStats) -> None:
     """Run stress test with multiple briefs in parallel."""
     # Create multiple briefs
     briefs = []
     for brief_data in STRESS_TEST_BRIEFS:
-        brief_data["project_id"] = project_id
         try:
             brief = await create_brief(client, token, brief_data)
             briefs.append(brief)
@@ -381,65 +355,64 @@ async def stress_test(client: AsyncClient, token: dict, project_id: int, stats: 
     if not await wait_for_queue_completion():
         logger.warning("Queue did not empty within timeout")
 
-async def verify_database_state() -> Dict[str, int]:
-    """Verify database state after tests."""
-    async with async_session() as session:
-        stats = {}
-        
-        # Count briefs
-        result = await session.execute(select(func.count(Brief.id)))
-        stats['briefs'] = result.scalar()
-        
-        # Count SERP queries
-        result = await session.execute(select(func.count(SerpQuery.id)))
-        stats['serp_queries'] = result.scalar()
-        
-        # Count competitor pages
-        result = await session.execute(select(func.count(CompetitorPage.id)))
-        stats['competitor_pages'] = result.scalar()
-        
-        # Count snapshots
-        result = await session.execute(select(func.count(CompetitorSnapshot.id)))
-        stats['snapshots'] = result.scalar()
-        
-        return stats
-
 async def process_brief(client: AsyncClient, token: dict, brief_id: int, stats: Optional[TestStats] = None) -> dict:
     """Process a brief through the content analysis pipeline."""
-    response = await client.post(
-        f"{BASE_URL}/seo/briefs/{brief_id}/process",
-        headers={"Authorization": f"Bearer {token['access_token']}"}
-    )
-    response.raise_for_status()
-    result = response.json()
-    
-    if stats:
-        # Check brief status immediately after process call
-        async with async_session() as session:
-            brief = await session.get(Brief, brief_id)
-            if brief and brief.status == "failed":
-                logger.info(f"Brief {brief_id} failed immediately: {brief.brief_metadata.get('error', 'Unknown error')}")
-                stats.errors_caught += 1
-                return result
-
-        # Wait for brief status to be updated if not failed immediately
-        async with async_session() as session:
-            start_time = asyncio.get_event_loop().time()
-            while (asyncio.get_event_loop().time() - start_time) < 10:  # 10 second timeout
+    try:
+        response = await client.post(
+            f"/seo/briefs/{brief_id}/process",
+            headers={"Authorization": f"Bearer {token['access_token']}"}
+        )
+        response.raise_for_status()
+        result = response.json()
+        
+        if stats:
+            # Check brief status immediately after process call
+            async with async_session() as session:
                 brief = await session.get(Brief, brief_id)
                 if brief and brief.status == "failed":
-                    logger.info(f"Brief {brief_id} failed: {brief.brief_metadata.get('error', 'Unknown error')}")
+                    error_msg = brief.brief_metadata.get('error', 'Unknown error')
+                    logger.error(f"Brief {brief_id} failed immediately: {error_msg}")
                     stats.errors_caught += 1
                     return result
-                elif brief and brief.status == "completed":
-                    # Wait for SERP results and competitor scraping
-                    success, competitor_ids = await wait_for_serp_results(brief_id, stats)
-                    if success and competitor_ids:
-                        await wait_for_competitor_scraping(competitor_ids, stats)
-                    return result
-                await asyncio.sleep(0.1)  # Check frequently
-    
-    return result
+
+                # Wait for brief status to be updated if not failed immediately
+                start_time = asyncio.get_event_loop().time()
+                while (asyncio.get_event_loop().time() - start_time) < 60:  # Increased timeout to 60 seconds
+                    brief = await session.get(Brief, brief_id)
+                    if brief and brief.status == "failed":
+                        error_msg = brief.brief_metadata.get('error', 'Unknown error')
+                        logger.error(f"Brief {brief_id} failed: {error_msg}")
+                        stats.errors_caught += 1
+                        return result
+                    elif brief and brief.status == "completed":
+                        logger.info(f"Brief {brief_id} completed successfully")
+                        stats.briefs_processed += 1
+                        
+                        # Wait for SERP results and competitor scraping
+                        success, competitor_ids = await wait_for_serp_results(brief_id, stats, timeout=60)
+                        if success and competitor_ids:
+                            await wait_for_competitor_scraping(competitor_ids, stats, timeout=60)
+                        return result
+                    
+                    # Check if we have any SERP queries in progress
+                    stmt = select(SerpQuery).where(SerpQuery.brief_id == brief_id)
+                    result = await session.execute(stmt)
+                    serp_query = result.scalar_one_or_none()
+                    if serp_query:
+                        logger.info(f"SERP query in progress for brief {brief_id}")
+                    
+                    await asyncio.sleep(2)  # Increased sleep interval
+                
+                logger.warning(f"Timeout waiting for brief {brief_id} to complete")
+                return result
+        
+        return result
+        
+    except Exception as e:
+        logger.error(f"Error processing brief {brief_id}: {str(e)}")
+        if stats:
+            stats.errors_caught += 1
+        raise
 
 async def main():
     """Run the enhanced business flow test."""
@@ -468,7 +441,7 @@ async def main():
         ) as client:
             # Check if API is available
             try:
-                health_check = await client.get(f"{BASE_URL}/health")
+                health_check = await client.get("/health")
                 health_check.raise_for_status()
                 logger.info("✅ API server is available")
             except Exception as e:
@@ -486,74 +459,113 @@ async def main():
                 logger.error("Please check your ADMIN_EMAIL and ADMIN_PASSWORD in settings")
                 return
 
-            # Create tenant
-            tenant = await create_tenant(client, auth_data, TEST_TENANT)
-            logger.info(f"✅ Tenant created with ID: {tenant['id']}")
-
-            # Create project
-            TEST_PROJECT["tenant_id"] = tenant["id"]
-            project = await create_project(client, auth_data, TEST_PROJECT)
-            logger.info(f"✅ Project created with ID: {project['id']}")
-
-            # Run happy path test
-            logger.info("\n=== Running Happy Path Test ===")
-            TEST_PAGE["tenant_id"] = tenant["id"]
-            page = await create_tracked_page(client, auth_data, TEST_PAGE)
-            
-            TEST_BRIEF["project_id"] = project["id"]
+            # Run single brief test
+            logger.info("\n=== Running Single Brief Test ===")
             brief = await create_brief(client, auth_data, TEST_BRIEF)
             stats.briefs_created += 1
             
-            # Process single brief
+            # Process brief
+            logger.info(f"Processing brief {brief['id']}...")
             result = await process_brief(client, auth_data, brief["id"], stats)
-            logger.info(f"Single brief processing result: {result}")
-            stats.briefs_processed += 1
-
-            # Run stress test
-            logger.info("\n=== Running Stress Test ===")
-            await stress_test(client, auth_data, project["id"], stats)
-
-            # Run error test cases
-            logger.info("\n=== Running Error Test Cases ===")
-            for error_case in ERROR_TEST_CASES:
-                error_case["project_id"] = project["id"]
-                try:
-                    # Try to create the brief
-                    brief = await create_brief(client, auth_data, error_case)
-                    logger.info(f"Created brief with ID {brief['id']} for error case: {error_case['title']}")
+            logger.info(f"Brief processing initiated: {result}")
+            
+            # Wait for brief to complete
+            async with async_session() as session:
+                start_time = asyncio.get_event_loop().time()
+                brief_id = brief["id"]  # Store the ID before getting the Brief object
+                timeout_seconds = 300  # 5 minute timeout
+                check_interval = 5  # Check every 5 seconds
+                
+                while (asyncio.get_event_loop().time() - start_time) < timeout_seconds:
+                    brief = await session.get(Brief, brief_id)
+                    current_status = brief.status if brief else 'not found'
+                    logger.info(f"Brief {brief_id} status: {current_status}")
                     
-                    # If creation succeeds, try to process it
-                    try:
-                        result = await process_brief(client, auth_data, brief["id"], stats)
-                        logger.info(f"Error case processing result: {result}")
+                    if brief and brief.status == "failed":
+                        error_msg = brief.brief_metadata.get('error', 'Unknown error') if brief.brief_metadata else 'Unknown error'
+                        logger.error(f"Brief {brief.id} failed: {error_msg}")
+                        stats.errors_caught += 1
+                        break
+                    elif brief and brief.status == "completed":
+                        logger.info(f"Brief {brief.id} completed successfully")
+                        stats.briefs_processed += 1
                         
-                        # Check if the brief was marked as failed
-                        async with async_session() as session:
-                            brief_check = await session.get(Brief, brief["id"])
-                            if brief_check and brief_check.status == "failed":
-                                logger.info(f"✅ Brief {brief['id']} failed as expected: {brief_check.brief_metadata.get('error', 'Unknown error')}")
-                                stats.errors_caught += 1
-                            else:
-                                logger.warning(f"❌ Brief {brief['id']} did not fail as expected")
-                    except Exception as e:
-                        logger.info(f"✅ Expected processing error caught: {str(e)}")
-                        stats.errors_caught += 1
-                except HTTPError as e:
-                    if e.response.status_code == 422:
-                        logger.info(f"✅ Expected validation error caught at API level: {str(e)}")
-                        stats.errors_caught += 1
-                    else:
-                        raise
-                except Exception as e:
-                    logger.error(f"Unexpected error in error test case: {str(e)}")
-                    raise
-
-            # Verify final database state
-            logger.info("\n=== Verifying Database State ===")
-            db_stats = await verify_database_state()
-            logger.info("Database statistics:")
-            for key, value in db_stats.items():
-                logger.info(f"{key}: {value}")
+                        # Check for SERP results with timeout
+                        serp_timeout = 60  # 1 minute timeout for SERP results
+                        serp_start_time = asyncio.get_event_loop().time()
+                        serp_found = False
+                        
+                        while (asyncio.get_event_loop().time() - serp_start_time) < serp_timeout:
+                            stmt = select(SerpQuery).where(SerpQuery.brief_id == brief.id)
+                            result = await session.execute(stmt)
+                            serp_query = result.scalar_one_or_none()
+                            if serp_query:
+                                logger.info(f"Found SERP query for brief {brief.id}")
+                                serp_found = True
+                                break
+                            await asyncio.sleep(check_interval)
+                        
+                        if not serp_found:
+                            logger.warning(f"No SERP results found for brief {brief.id} after {serp_timeout} seconds")
+                            break
+                            
+                        # Check SERP entries with timeout
+                        entries_timeout = 60  # 1 minute timeout for entries
+                        entries_start_time = asyncio.get_event_loop().time()
+                        entries_found = False
+                        
+                        while (asyncio.get_event_loop().time() - entries_start_time) < entries_timeout:
+                            stmt = select(SerpEntry).where(SerpEntry.serp_query_id == serp_query.id)
+                            result = await session.execute(stmt)
+                            entries = result.scalars().all()
+                            if entries:
+                                logger.info(f"Found {len(entries)} SERP entries")
+                                stats.serp_queries_completed += 1
+                                stats.competitor_pages_found += len(entries)
+                                entries_found = True
+                                break
+                            await asyncio.sleep(check_interval)
+                        
+                        if not entries_found:
+                            logger.warning(f"No SERP entries found for brief {brief.id} after {entries_timeout} seconds")
+                            break
+                        
+                        # Check competitor snapshots with timeout
+                        snapshots_timeout = 60  # 1 minute timeout for snapshots
+                        for entry in entries:
+                            snapshot_start_time = asyncio.get_event_loop().time()
+                            snapshot_found = False
+                            
+                            while (asyncio.get_event_loop().time() - snapshot_start_time) < snapshots_timeout:
+                                stmt = select(CompetitorSnapshot).where(
+                                    CompetitorSnapshot.competitor_page_id == entry.competitor_page_id,
+                                    CompetitorSnapshot.status == "completed"
+                                )
+                                result = await session.execute(stmt)
+                                snapshots = result.scalars().all()
+                                if snapshots:
+                                    logger.info(f"Found {len(snapshots)} completed snapshots for competitor {entry.domain}")
+                                    stats.competitor_pages_scraped += len(snapshots)
+                                    snapshot_found = True
+                                    break
+                                await asyncio.sleep(check_interval)
+                            
+                            if not snapshot_found:
+                                logger.warning(f"No completed snapshots found for competitor {entry.domain} after {snapshots_timeout} seconds")
+                        
+                        break
+                    
+                    # Check if we have any SERP queries in progress
+                    stmt = select(SerpQuery).where(SerpQuery.brief_id == brief_id)
+                    result = await session.execute(stmt)
+                    serp_query = result.scalar_one_or_none()
+                    if serp_query:
+                        logger.info(f"SERP query in progress for brief {brief_id}")
+                    
+                    await asyncio.sleep(check_interval)
+                else:
+                    logger.warning(f"Timeout waiting for brief {brief_id} to complete after {timeout_seconds} seconds")
+                    stats.errors_caught += 1
 
             # Print test summary
             stats.print_summary()

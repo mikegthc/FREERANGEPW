@@ -6,7 +6,7 @@ from src.app.core.db.database import get_db
 from src.app.crud import crud_tracked_pages
 from src.app.schemas.tracked_page import TrackedPageCreate, TrackedPageOut, TrackedPageUpdate, PageSnapshotCreate, PageSnapshotOut
 from src.app.core.security import get_current_user
-from src.app.schemas.user import User
+from src.app.schemas.user import UserRead as User
 
 router = APIRouter()
 

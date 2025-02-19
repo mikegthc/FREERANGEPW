@@ -1,8 +1,8 @@
 """initial
 
-Revision ID: 9a6262c86968
+Revision ID: de0df1585acd
 Revises: 
-Create Date: 2025-02-18 13:26:44.601597
+Create Date: 2025-02-19 10:12:51.116423
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = '9a6262c86968'
+revision: str = 'de0df1585acd'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -52,8 +52,8 @@ def upgrade() -> None:
     op.create_table('tenants',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('name', sa.String(), nullable=False),
-    sa.Column('domain', sa.String(), nullable=False),
     sa.Column('description', sa.Text(), nullable=True),
+    sa.Column('domain', sa.String(), nullable=True),
     sa.Column('is_deleted', sa.Boolean(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
@@ -128,18 +128,18 @@ def upgrade() -> None:
     )
     op.create_index(op.f('ix_competitor_snapshots_id'), 'competitor_snapshots', ['id'], unique=False)
     op.create_table('tenant_users',
+    sa.Column('id', sa.Integer(), autoincrement=True, nullable=False),
     sa.Column('user_id', sa.Integer(), nullable=False),
     sa.Column('tenant_id', sa.Integer(), nullable=False),
     sa.Column('role', sa.String(), nullable=False),
-    sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('is_deleted', sa.Boolean(), nullable=False),
+    sa.Column('is_deleted', sa.Boolean(), nullable=True),
     sa.ForeignKeyConstraint(['tenant_id'], ['tenants.id'], ),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ),
-    sa.PrimaryKeyConstraint('user_id', 'tenant_id', 'id')
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('user_id', 'tenant_id', name='uix_user_tenant')
     )
-    op.create_index(op.f('ix_tenant_users_id'), 'tenant_users', ['id'], unique=False)
     op.create_table('brief_keyword',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('brief_id', sa.Integer(), nullable=False),
@@ -343,7 +343,6 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_brief_keyword_keyword_id'), table_name='brief_keyword')
     op.drop_index(op.f('ix_brief_keyword_brief_id'), table_name='brief_keyword')
     op.drop_table('brief_keyword')
-    op.drop_index(op.f('ix_tenant_users_id'), table_name='tenant_users')
     op.drop_table('tenant_users')
     op.drop_index(op.f('ix_competitor_snapshots_id'), table_name='competitor_snapshots')
     op.drop_table('competitor_snapshots')
