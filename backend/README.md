@@ -398,14 +398,54 @@ redis:alpine
 
 #### 4.2.4. Running the API
 
-While in the `root` folder, run to start the application with uvicorn server:
+While in the `root` folder, first set your PYTHONPATH and then run the application with uvicorn server:
 
 ```sh
-poetry run uvicorn src.app.main:app --reload
+export PYTHONPATH=./src && poetry run uvicorn src.app.main:app --reload
 ```
 
-> \[!TIP\]
+> [!TIP]
 > The --reload flag enables auto-reload once you change (and save) something in the project
+
+And for the worker:
+
+```sh
+poetry run arq src.app.core.worker.settings.WorkerSettings --watch ./src --verbose
+```
+
+> [!TIP]
+> The --watch flag enables auto-reload of the worker when source files change, and --verbose gives you detailed logging
+
+### 4.2.5 Available Scripts
+
+The following utility scripts are available in the `src/scripts` directory:
+
+#### Database Management
+- `cleanup_database.py`: Cleans up the database by removing soft-deleted records permanently
+- `reset_db.py`: Resets the database to a clean state by dropping and recreating all tables
+- `check_db.py`: Performs a health check on the database and its connections
+
+#### User Management
+- `create_first_superuser.py`: Creates the initial superuser account using environment variables
+- `test_auth.py`: Tests authentication flow and JWT token functionality
+- `test_auth_flow.py`: End-to-end testing of the authentication system
+
+#### Content Management
+- `check_brief.py`: Utility to check and validate brief data
+- `check_brief_sections.py`: Validates and checks the structure of brief sections
+- `check_snapshots.py`: Verifies the integrity of competitor page snapshots
+
+#### Integration Tests
+- `test_frontend_integration.py`: Tests integration with the frontend
+- `test_happy_path.py`: Tests the main user journey through the application
+- `test_happy_path_business.py`: Tests business logic user journeys
+- `test_real_integration.py`: Tests integration with external services
+- `test_serp_service.py`: Tests SERP API integration
+- `test_ai_service.py`: Tests AI service integration
+- `test_firecrawl.py`: Tests web crawling functionality
+
+#### Worker Management
+- `run_worker.py`: Alternative script to run the ARQ worker (prefer using the arq command directly)
 
 ### 4.3 Creating the first superuser
 
@@ -1236,7 +1276,7 @@ async def patch_post(
     ...
 ```
 
-Now it will invalidate all caches with a key that matches the pattern `"{username}_posts:*`, which will work for the paginated responses.
+Now it will invalidate all caches with a key that matches the pattern `"{username}_posts:*", which will work for the paginated responses.
 
 > \[!CAUTION\]
 > Using `pattern_to_invalidate_extra` can be resource-intensive on large datasets. Use it judiciously and consider the potential impact on Redis performance. Be cautious with patterns that could match a large number of keys, as deleting many keys simultaneously may impact the performance of the Redis server.
