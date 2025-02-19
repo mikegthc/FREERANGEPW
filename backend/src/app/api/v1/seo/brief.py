@@ -3,82 +3,101 @@ from typing import List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from src.app.core.db.database import get_db
-from src.app.models.seo import Brief
-from src.app.schemas.brief import BriefCreate, BriefResponse, BriefUpdate
+from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword
+from src.app.schemas.seo import (
+    BriefCreate, BriefInDB, BriefUpdate,
+    BriefOverview, BriefPerformance, BriefKeywordAnalysis,
+    BriefCompetitorAnalysis, BriefSEOStructure, BriefContentAnalysis,
+    SectionTextUpdate, SectionDisplayUpdate,
+    KeywordPlacementCreate, KeywordPlacementResponse
+)
 from src.app.api.dependencies import get_current_user
 from src.app.models.user import User
-from src.app.crud.brief import BriefCRUD
+from src.app.crud.seo import crud_briefs
 import logging
 from datetime import datetime, UTC
+from src.app.models.tenant import Tenant
+from src.app.api.dependencies import get_default_tenant
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["Briefs"])
+router = APIRouter(
+    tags=["Briefs"]
+)
 
-brief_crud = BriefCRUD(Brief)
+@router.get("", response_model=List[BriefInDB])
+async def get_briefs(
+    tenant_id: int,
+    skip: int = 0,
+    limit: int = 100,
+    db: AsyncSession = Depends(get_db)
+):
+    """Get all briefs for a tenant."""
+    briefs = await crud_briefs.get_by_tenant(db, tenant_id=tenant_id, skip=skip, limit=limit)
+    return briefs
 
-@router.get("", response_model=List[BriefResponse])
-async def get_briefs(db: AsyncSession = Depends(get_db)):
-    """Get all briefs."""
-    stmt = select(Brief).where(Brief.is_deleted == False)
-    result = await db.execute(stmt)
-    return result.scalars().all()
+@router.post("", response_model=BriefInDB, status_code=status.HTTP_201_CREATED)
+async def create_brief(
+    brief: BriefCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    default_tenant: Tenant = Depends(get_default_tenant)
+):
+    """Create a new brief."""
+    try:
+        # Set tenant_id from default tenant if not provided
+        if not brief.tenant_id:
+            brief.tenant_id = default_tenant.id
+        
+        # Set created_by_id from current user
+        brief.created_by_id = current_user.id
+        
+        db_brief = await crud_briefs.create(db, obj_in=brief)
+        return db_brief
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e)
+        )
 
-@router.get("/{brief_id}", response_model=BriefResponse)
+@router.get("/{brief_id}", response_model=BriefInDB)
 async def get_brief(brief_id: int, db: AsyncSession = Depends(get_db)):
-    """Get a brief by ID."""
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
+    """Get a specific brief by ID."""
+    result = await db.execute(
+        select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    )
     brief = result.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
     return brief
 
-@router.post("", response_model=BriefResponse, status_code=status.HTTP_201_CREATED)
-async def create_brief(
-    brief: BriefCreate,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    """Create a new brief."""
-    new_brief = await brief_crud.create_with_owner(
-        db=db,
-        obj_in=brief,
-        owner_id=current_user.id
-    )
-    return new_brief
-
-@router.put("/{brief_id}", response_model=BriefResponse)
+@router.put("/{brief_id}", response_model=BriefInDB)
 async def update_brief(brief_id: int, brief: BriefUpdate, db: AsyncSession = Depends(get_db)):
-    """Update a brief."""
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
+    """Update a specific brief."""
+    result = await db.execute(
+        select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    )
     db_brief = result.scalar_one_or_none()
     if not db_brief:
         raise HTTPException(status_code=404, detail="Brief not found")
     
-    if brief.title is not None:
-        db_brief.title = brief.title
-    if brief.status is not None:
-        db_brief.status = brief.status
-    if brief.priority is not None:
-        db_brief.priority = brief.priority
-    if brief.due_date is not None:
-        db_brief.due_date = brief.due_date
-    if brief.brief_metadata is not None:
-        db_brief.brief_metadata = brief.brief_metadata
-    if brief.focus_keyword is not None:
-        db_brief.focus_keyword = brief.focus_keyword
-    
-    await db.commit()
-    await db.refresh(db_brief)
-    return db_brief
+    try:
+        updated_brief = await crud_briefs.update(db, db_obj=db_brief, obj_in=brief)
+        return updated_brief
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e)
+        )
 
 @router.delete("/{brief_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_brief(brief_id: int, db: AsyncSession = Depends(get_db)):
-    """Delete a brief."""
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
+    """Soft delete a brief."""
+    result = await db.execute(
+        select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    )
     db_brief = result.scalar_one_or_none()
     if not db_brief:
         raise HTTPException(status_code=404, detail="Brief not found")
@@ -87,7 +106,7 @@ async def delete_brief(brief_id: int, db: AsyncSession = Depends(get_db)):
     await db.commit()
     return
 
-@router.post("/{brief_id}/process", response_model=BriefResponse)
+@router.post("/{brief_id}/process", response_model=BriefInDB)
 async def process_brief(
     brief_id: int,
     request: Request,
@@ -111,7 +130,7 @@ async def process_brief(
         current_user: Current authenticated user
 
     Returns:
-        BriefResponse with status message
+        BriefInDB with status message
 
     Raises:
         HTTPException: If brief not found or user doesn't have permission
@@ -128,15 +147,18 @@ async def process_brief(
                 detail=f"Brief {brief_id} not found"
             )
         
-        # Check if user has access to this brief's project
-        if not current_user.is_superuser:
-            # TODO: Add project/tenant access check here
-            pass
+        # Check if user has access to this brief
+        if not current_user.is_superuser and brief.tenant_id != current_user.default_tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Not enough permissions to process this brief"
+            )
 
         # Start the processing pipeline
         job = await request.app.state.arq_redis.enqueue_job(
             "process_brief",
             brief_id,
+            _queue_name='default',
             _job_id=f"brief_process_{brief_id}_{int(datetime.now(UTC).timestamp())}"
         )
 
@@ -154,3 +176,312 @@ async def process_brief(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error processing brief: {str(e)}"
         )
+
+@router.get("/{brief_id}/overview", response_model=BriefOverview)
+async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
+    """Get overview section of a brief."""
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Get section data
+    stmt = select(BriefSection).where(
+        BriefSection.brief_id == brief_id,
+        BriefSection.name == "overview"
+    )
+    result = await db.execute(stmt)
+    section = result.scalar_one_or_none()
+    
+    return BriefOverview(
+        section_text=section.content if section else f"Overview of {brief.title}",
+        display=section.display if section else True,
+        title=brief.title,
+        description=brief.description,
+        status=brief.status,
+        priority=brief.priority,
+        focus_keyword=brief.focus_keyword,
+        country=brief.country,
+        language=brief.language,
+        url=await brief.get_url(),
+        brief_metadata=brief.brief_metadata
+    )
+
+@router.get("/{brief_id}/performance", response_model=BriefPerformance)
+async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db)):
+    """Get performance metrics of a brief."""
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Get section data
+    stmt = select(BriefSection).where(
+        BriefSection.brief_id == brief_id,
+        BriefSection.name == "performance"
+    )
+    result = await db.execute(stmt)
+    section = result.scalar_one_or_none()
+    
+    return BriefPerformance(
+        section_text=section.content if section else "Performance metrics will be available after processing",
+        display=section.display if section else True,
+        rank=None,
+        visibility=None,
+        traffic=None,
+        last_updated=None
+    )
+
+@router.get("/{brief_id}/keyword_analysis", response_model=BriefKeywordAnalysis)
+async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(get_db)):
+    """Get keyword analysis data of a brief."""
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Get section data
+    stmt = select(BriefSection).where(
+        BriefSection.brief_id == brief_id,
+        BriefSection.name == "keyword_analysis"
+    )
+    result = await db.execute(stmt)
+    section = result.scalar_one_or_none()
+    
+    return BriefKeywordAnalysis(
+        section_text=section.content if section else f"Keyword analysis for '{brief.focus_keyword}'",
+        display=section.display if section else True,
+        focus_keyword=brief.focus_keyword,
+        search_volume=None,
+        difficulty=None,
+        related_keywords=[]
+    )
+
+@router.get("/{brief_id}/competitor_analysis", response_model=BriefCompetitorAnalysis)
+async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depends(get_db)):
+    """Get competitor analysis data of a brief."""
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Get section data
+    stmt = select(BriefSection).where(
+        BriefSection.brief_id == brief_id,
+        BriefSection.name == "competitor_analysis"
+    )
+    result = await db.execute(stmt)
+    section = result.scalar_one_or_none()
+    
+    return BriefCompetitorAnalysis(
+        section_text=section.content if section else "Competitor analysis will be available after processing",
+        display=section.display if section else True,
+        competitors=[],
+        average_word_count=None,
+        common_topics=[]
+    )
+
+@router.get("/{brief_id}/seo_structure", response_model=BriefSEOStructure)
+async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_db)):
+    """Get SEO structure recommendations of a brief."""
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Get section data
+    stmt = select(BriefSection).where(
+        BriefSection.brief_id == brief_id,
+        BriefSection.name == "seo_structure"
+    )
+    result = await db.execute(stmt)
+    section = result.scalar_one_or_none()
+    
+    return BriefSEOStructure(
+        section_text=section.content if section else "SEO structure recommendations will be available after processing",
+        display=section.display if section else True,
+        title_tag=None,
+        meta_description=None,
+        heading_structure=[],
+        internal_links=[]
+    )
+
+@router.get("/{brief_id}/content_analysis", response_model=BriefContentAnalysis)
+async def get_brief_content_analysis(brief_id: int, db: AsyncSession = Depends(get_db)):
+    """Get content analysis data of a brief."""
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Get section data
+    stmt = select(BriefSection).where(
+        BriefSection.brief_id == brief_id,
+        BriefSection.name == "content_analysis"
+    )
+    result = await db.execute(stmt)
+    section = result.scalar_one_or_none()
+    
+    return BriefContentAnalysis(
+        section_text=section.content if section else "Content analysis will be available after processing",
+        display=section.display if section else True,
+        readability_score=None,
+        content_gaps=[],
+        improvement_suggestions=[],
+        word_count=None
+    )
+
+@router.put("/{brief_id}/section_text", response_model=dict)
+async def update_section_text(
+    brief_id: int,
+    update: SectionTextUpdate,
+    db: AsyncSession = Depends(get_db)
+):
+    """Update section text for a brief."""
+    # Verify brief exists
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Get or create section
+    stmt = select(BriefSection).where(
+        BriefSection.brief_id == brief_id,
+        BriefSection.name == update.section
+    )
+    result = await db.execute(stmt)
+    section = result.scalar_one_or_none()
+    
+    if not section:
+        section = BriefSection(
+            brief_id=brief_id,
+            name=update.section,
+            content=update.text,
+            display=True
+        )
+        db.add(section)
+    else:
+        section.content = update.text
+    
+    await db.commit()
+    
+    return {"status": "success", "message": "Section text updated"}
+
+@router.put("/{brief_id}/section_display", response_model=dict)
+async def update_section_display(
+    brief_id: int,
+    update: SectionDisplayUpdate,
+    db: AsyncSession = Depends(get_db)
+):
+    """Update section display status for a brief."""
+    # Verify brief exists
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Get or create section
+    stmt = select(BriefSection).where(
+        BriefSection.brief_id == brief_id,
+        BriefSection.name == update.section
+    )
+    result = await db.execute(stmt)
+    section = result.scalar_one_or_none()
+    
+    if not section:
+        section = BriefSection(
+            brief_id=brief_id,
+            name=update.section,
+            content="",
+            display=update.status
+        )
+        db.add(section)
+    else:
+        section.display = update.status
+    
+    await db.commit()
+    
+    return {"status": "success", "message": "Section display status updated"}
+
+@router.post("/{brief_id}/keyword_placements", response_model=KeywordPlacementResponse)
+async def create_keyword_placement(
+    brief_id: int,
+    placement: KeywordPlacementCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Create a new keyword placement."""
+    # Verify brief exists
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Verify heading exists
+    stmt = select(SnapshotHeading).where(SnapshotHeading.id == placement.heading_id)
+    result = await db.execute(stmt)
+    heading = result.scalar_one_or_none()
+    if not heading:
+        raise HTTPException(status_code=404, detail="Heading not found")
+    
+    # Verify keyword exists
+    stmt = select(BriefKeyword).where(BriefKeyword.id == placement.keyword_data_id)
+    result = await db.execute(stmt)
+    keyword = result.scalar_one_or_none()
+    if not keyword:
+        raise HTTPException(status_code=404, detail="Keyword not found")
+    
+    # Create placement
+    tracked_pages = await brief.awaitable_attrs.tracked_pages
+    if not tracked_pages:
+        raise HTTPException(status_code=400, detail="Brief has no tracked pages")
+    
+    new_placement = Placement(
+        brief_keyword_id=keyword.id,
+        snapshot_heading_id=heading.id,
+        manual=placement.manual,
+        tracked_page_id=tracked_pages[0].id,  # Use first tracked page
+        keyword_id=keyword.keyword_id,
+        position=heading.position,
+        date=datetime.now(UTC)
+    )
+    
+    db.add(new_placement)
+    await db.commit()
+    await db.refresh(new_placement)
+    
+    return KeywordPlacementResponse(
+        placement_id=new_placement.id,
+        heading_id=new_placement.snapshot_heading_id,
+        keyword_data_id=new_placement.brief_keyword_id,
+        manual=new_placement.manual,
+        position=new_placement.position,
+        date=new_placement.date
+    )
+
+@router.delete("/keyword_placements/{placement_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_keyword_placement(
+    placement_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Delete a keyword placement."""
+    stmt = select(Placement).where(Placement.id == placement_id)
+    result = await db.execute(stmt)
+    placement = result.scalar_one_or_none()
+    
+    if not placement:
+        raise HTTPException(status_code=404, detail="Placement not found")
+    
+    await db.delete(placement)
+    await db.commit()
+    return

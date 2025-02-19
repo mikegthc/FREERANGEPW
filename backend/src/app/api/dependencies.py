@@ -12,6 +12,7 @@ from ..core.logger import logging
 from ..core.security import TokenType, verify_token, oauth2_scheme
 from ..crud import crud_users
 from ..models.user import User
+from ..models.tenant import Tenant
 
 logger = logging.getLogger(__name__)
 
@@ -85,4 +86,19 @@ async def get_current_superuser(current_user: Annotated[User, Depends(get_curren
     """Get current superuser."""
     if not current_user.is_superuser:
         raise ForbiddenException("You do not have enough privileges.")
-    return current_user 
+    return current_user
+
+
+async def get_default_tenant(db: AsyncSession = Depends(get_db)) -> Tenant:
+    """Get the default tenant (first tenant in database)."""
+    stmt = select(Tenant).where(Tenant.is_deleted.is_(False)).order_by(Tenant.id).limit(1)
+    result = await db.execute(stmt)
+    tenant = result.scalar_one_or_none()
+    
+    if not tenant:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No tenant found in the system. Please create a tenant first."
+        )
+    
+    return tenant 

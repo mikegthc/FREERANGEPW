@@ -78,7 +78,6 @@ def reset_database_tables():
         from src.app.models import (
             User,
             Tenant,
-            Project,
             TrackedPage,
             Brief,
             BriefSection,

@@ -6,6 +6,7 @@ from arq.connections import RedisSettings
 
 from src.app.core.config import settings
 from src.app.api.v1 import router as api_v1_router
+from src.app.core.admin import setup_admin
 
 # Create FastAPI instance
 app = FastAPI(
@@ -25,6 +26,9 @@ if settings.BACKEND_CORS_ORIGINS:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+# Set up admin interface
+admin = setup_admin(app)
 
 # Health check endpoint
 @app.get(f"{settings.API_V1_STR}/health")

@@ -1,19 +1,17 @@
 from fastapi import APIRouter
 
-from .tenant import router as tenant_router
-from .project import router as project_router
-from .tracked_page import router as tracked_page_router
 from .brief import router as brief_router
-from .brief_section import router as brief_section_router
-from .serp import router as serp_router
-from ..endpoints.keywords import router as keyword_router
+from .tenant import router as tenant_router
+from .tracked_page import router as tracked_page_router
+from .keyword import router as keyword_router
+from .brief_keyword import router as brief_keyword_router
+from .tenant_user import router as tenant_user_router
 
 router = APIRouter()
 
 router.include_router(tenant_router, prefix="/tenants", tags=["tenants"])
-router.include_router(project_router, prefix="/projects", tags=["projects"])
-router.include_router(tracked_page_router, prefix="/tracked-pages", tags=["tracked-pages"])
+router.include_router(tenant_user_router, prefix="/tenant-users", tags=["tenant-users"])
 router.include_router(brief_router, prefix="/briefs", tags=["briefs"])
-router.include_router(brief_section_router, prefix="/brief-sections", tags=["brief-sections"])
-router.include_router(keyword_router, tags=["keywords"])
-router.include_router(serp_router, tags=["serp"])
+router.include_router(tracked_page_router, prefix="/tracked-pages", tags=["tracked-pages"])
+router.include_router(keyword_router, prefix="/keywords", tags=["keywords"])
+router.include_router(brief_keyword_router, prefix="/brief-keywords", tags=["brief-keywords"])

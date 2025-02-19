@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     # External APIs
     SERPAPI_KEY: str = ""
     FIRECRAWL_API_KEY: str = ""
+    OPENAI_API_KEY: str = ""  # OpenAI API key for GPT-4 access
+    OPENAI_MODEL: str = "gpt-4o-mini"  # Default model to use
     MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
 
     class Config:

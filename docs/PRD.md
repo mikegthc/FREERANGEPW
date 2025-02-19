@@ -1,7 +1,7 @@
 # AI Marketing Suite - Product Requirements Document (PRD)
 
 ## Project Overview
-The AI Marketing Suite is a comprehensive platform designed to help manage and optimize SEO content across multiple tenants. The system follows a hierarchical structure: Tenants → Projects → Tracked Pages → Briefs, allowing for organized content management and SEO optimization.
+The AI Marketing Suite is a comprehensive platform designed to help manage and optimize SEO content across multiple tenants. The system follows a hierarchical structure: Tenants → Briefs, allowing for organized content management and SEO optimization.
 
 ## Technical Stack
 
@@ -14,17 +14,24 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
   - ✅ FastCRUD for standardized CRUD operations
   - ✅ JSONB for flexible data storage
   - ✅ SQLAdmin interface for database management
+  - ✅ Timezone-aware datetime handling
+  - ✅ Proper foreign key constraints
 - **Authentication**: JWT
   - ✅ Access and refresh token mechanism with HTTP-only cookies
   - ✅ Token blacklisting for secure logout
   - ✅ Superuser authentication verified
+  - ✅ Automatic admin user creation
 - **Background Tasks**: ARQ with Redis
   - ✅ Async task queue for handling long-running operations
+  - ✅ Task status tracking and error handling
+  - ✅ Automatic retries with exponential backoff
 - **Code Quality**:
   - ✅ Ruff & Flake8 for linting
   - ✅ Black for code formatting
   - ✅ Pre-commit hooks for automated checks
   - ✅ Pytest for testing
+  - ✅ End-to-end integration testing
+  - ✅ Frontend integration testing
 
 ### Frontend 🔄
 - **Framework**: Nuxt.js
@@ -38,12 +45,11 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
 ### Multi-tenancy ✅
 - ✅ Hierarchical data model:
   - ✅ Tenants (Organizations)
-  - ✅ Projects (Groups of related pages)
-  - ✅ Tracked Pages (Individual URLs)
   - ✅ Briefs (SEO recommendations)
+  - ✅ Tracked Pages (Individual URLs)
 - ✅ Role-based access control within tenants:
   - ✅ Admin: Full tenant management
-  - ✅ SEO Manager: Project and page management
+  - ✅ SEO Manager: Brief and page management
   - ✅ Content Editor: Brief creation and editing
   - ✅ Viewer: Read-only access
 
@@ -86,6 +92,10 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
 - ✅ SERP tracking and analysis
 - ✅ Page snapshots and content tracking
 - ✅ Performance metrics tracking
+- ✅ Keyword placement tracking
+- ✅ Heading structure analysis
+- ✅ Manual and AI-suggested keyword placements
+- ✅ Historical placement data with timestamps
 
 ## Database Schema
 
@@ -94,49 +104,62 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - ✅ Basic info (name, description)
    - ✅ User associations with roles
    - ✅ Full audit trail
+   - ✅ Domain validation
+   - ✅ Tenant-specific settings
+   - ✅ Default tenant selection (first tenant in database)
 
 2. **User**
    - ✅ Authentication details
    - ✅ Role-based permissions
    - ✅ Tenant associations
+   - ✅ Superuser management
+   - ✅ Automatic admin creation
 
-3. **Project**
-   - ✅ Tenant-specific grouping
+3. **Brief**
+   - ✅ Automatic tenant context (uses default tenant)
    - ✅ Page organization
    - ✅ Full audit trail
-
-4. **TrackedPage**
-   - ✅ URL and metadata
-   - ✅ Language and status tracking
-   - ✅ Type classification
-   - ✅ Performance metrics
-
-### SEO-Specific Entities ✅
-1. **Brief**
-   - ✅ Structured sections
-   - ✅ Keyword associations
-   - ✅ Full audit trail
+   - ✅ Brief-level settings
    - ✅ User tracking for document ownership
    - ✅ Main document that requires full tracking
+   - ✅ Timezone-aware timestamps
 
-2. **BriefSection**
+### SEO-Specific Entities ✅
+1. **BriefSection**
    - ✅ Modular content organization
    - ✅ Display controls
    - ✅ Section-level comments
    - ✅ No user tracking needed (associated with Brief)
+   - ✅ Section visibility toggle
+   - ✅ Section text updates
 
-3. **Keyword**
+2. **Keyword**
    - ✅ Global keyword library
    - ✅ Tenant-specific collections
    - ✅ Usage tracking
    - ✅ No user tracking needed (global resource)
+   - ✅ Language-specific keywords
+   - ✅ Keyword metrics (volume, difficulty, score)
+   - ✅ Competitor usage tracking
 
-4. **BriefKeyword**
+3. **BriefKeyword**
    - ✅ Association between Brief and Keyword
    - ✅ Keyword metrics (volume, difficulty)
    - ✅ AI suggestions
    - ✅ Competitor analysis
    - ✅ No user tracking needed (inherits context from Brief)
+   - ✅ Primary keyword flag
+   - ✅ Importance ranking
+   - ✅ Eager loading of keyword relationship
+
+4. **Placement**
+   - ✅ Keyword placement tracking
+   - ✅ Heading association
+   - ✅ Position tracking
+   - ✅ Manual vs. AI suggestion flag
+   - ✅ Timezone-aware timestamps
+   - ✅ Tracked page association
+   - ✅ No user tracking needed
 
 5. **SerpQuery & SerpEntry**
    - ✅ Search result tracking
@@ -156,54 +179,31 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - ✅ Insights storage
    - ✅ No user tracking needed (system-generated data)
 
-### Competitor Analysis Flow ✅
-1. **Process Flow**
-   - ✅ Brief Creation triggers SERP search
-   - ✅ SERP results populate CompetitorPage entries
-   - ✅ CompetitorPage entries trigger content scraping
-   - ✅ Content scraping results stored in CompetitorSnapshot
-   - ✅ Progress tracking via polling endpoints
+### User Tracking Rules ✅
+1. **Core Principles**
+   - ✅ User tracking only required for Briefs and Projects
+   - ✅ All other models inherit context from parent
+   - ✅ No redundant tracking in child models
+   - ✅ Automatic tenant context from default tenant
 
-2. **CompetitorSnapshot**
-   - ✅ Links to CompetitorPage
-   - ✅ Stores HTML and Markdown content
-   - ✅ Tracks scraping status and errors
-   - ✅ Timestamps for content freshness
-   - ✅ Error messages for failed scrapes
+2. **Implementation Details**
+   - ✅ Brief inherits from UserTrackedBase
+   - ✅ Project inherits from UserTrackedBase
+   - ✅ All other models inherit from Base
+   - ✅ Automatic tenant selection for new entities
+   - ✅ Eager loading of relationships where needed
 
-3. **Scraping Configuration**
-   - ✅ Firecrawl API integration
-   - ✅ Mock API mode for testing/development
-   - ✅ Asynchronous processing
-   - ✅ Error logging and continuation
-   - ✅ Progress tracking
-
-4. **Implementation Details**
-   - ✅ Environment-based configuration
-     - FIRECRAWL_API_KEY for API access
-     - MOCK_API flag for development
-   - ✅ ARQ background tasks
-     - serp_api_search for competitor discovery
-     - competitor_page_scrape for content extraction
-   - ✅ Polling mechanism for progress tracking
-   - ✅ Error handling with continuation
-
-### Collaboration Features 🔄
-1. **Comment System**
-   - 🔄 Polymorphic comments
-   - 🔄 Multi-level discussions
-   - 🔄 User attribution
-
-2. **Audit Trail**
-   - ✅ Creation and modification tracking
-   - ✅ User attribution
-   - ✅ Soft deletion support
+3. **Tenant Context**
+   - ✅ Default to first tenant in database
+   - ✅ No manual tenant selection required
+   - ✅ Automatic tenant inheritance in related models
+   - ✅ Tenant-aware queries and operations
 
 ## Implementation Plan
 
 ### Phase 1: Core SEO Features ✅
 1. **Pydantic Schemas**
-   - [✅] Brief and BriefSection schemas
+   - [✅] Brief schemas
    - [✅] Comment schemas with polymorphic support
    - [✅] Keyword and BriefKeyword schemas
    - [✅] PageSnapshot and SnapshotHeading schemas
@@ -211,7 +211,7 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - [✅] PerformanceMetrics schemas
 
 2. **FastCRUD Operations**
-   - [✅] Brief and BriefSection CRUD
+   - [✅] Brief CRUD
    - [✅] Comment CRUD with polymorphic handlers
    - [✅] Keyword and BriefKeyword CRUD
    - [✅] PageSnapshot and SnapshotHeading CRUD
@@ -357,10 +357,8 @@ Legend:
 3. **SEO Module Endpoints**
    - All SEO-related endpoints are prefixed with `/api/v1/seo/`
    - Primary endpoints:
-     - `/seo/tenants/` - Tenant management
-     - `/seo/projects/` - Project management
-     - `/seo/tracked-pages/` - Page tracking
-     - `/seo/briefs/` - SEO brief management
+     - `/seo/briefs/` - SEO brief management (auto-tenant)
+     - `/seo/tracked-pages/` - Page tracking (auto-tenant)
      - `/seo/brief-sections/` - Brief content sections
      - `/seo/keywords/` - Global keyword management
      - `/seo/brief-keywords/` - Brief-specific keywords
@@ -372,25 +370,31 @@ Legend:
    - ✅ Auth endpoints must be under `/api/v1/`
    - ✅ User management under `/api/v1/users/`
 
-2. **File Organization**
+2. **Tenant Handling**
+   - ✅ Automatic tenant context in all endpoints
+   - ✅ No manual tenant selection required
+   - ✅ Default to first tenant in database
+   - ✅ Tenant-aware response filtering
+
+3. **File Organization**
    - ✅ Each major feature should have its own router file
    - ✅ Related endpoints should be grouped in the same file
    - ✅ Background tasks should be in `core/worker/functions.py`
    - ✅ SERP-related functionality must stay in `seo/serp.py`
 
-3. **Dependency Rules**
+4. **Dependency Rules**
    - ✅ Each endpoint must use proper dependency injection
    - ✅ Auth dependencies must be consistent across endpoints
    - ✅ Database sessions must be handled via dependencies
    - ✅ Tenant access must be verified via dependencies
 
-4. **Anti-Duplication Rules**
+5. **Anti-Duplication Rules**
    - ✅ No duplicate endpoint implementations
    - ✅ No duplicate CRUD operations
    - ✅ Use FastCRUD for standard operations
    - ✅ Share common dependencies across endpoints
 
-5. **Response Format**
+6. **Response Format**
    - ✅ Consistent error response format
    - ✅ Pagination for list endpoints
    - ✅ Proper HTTP status codes
@@ -400,7 +404,6 @@ Legend:
 - ✅ Core authentication endpoints
 - ✅ User management endpoints
 - ✅ Tenant management endpoints
-- ✅ Project management endpoints
 - ✅ Brief management endpoints
 - ✅ Keyword management endpoints
 - ✅ SERP tracking endpoints
@@ -493,9 +496,21 @@ Legend:
 - `/api/v1/login/access-token`
 - `/api/v1/logout`
 - `/api/v1/seo/tenants/`
-- `/api/v1/seo/projects/`
-- `/api/v1/seo/tracked-pages/`
 - `/api/v1/seo/briefs/`
+  - GET `/{brief_id}` - Get brief details
+  - POST `/` - Create new brief
+  - PUT `/{brief_id}` - Update brief
+  - DELETE `/{brief_id}` - Delete brief
+  - GET `/{brief_id}/overview` - Get overview section
+  - GET `/{brief_id}/performance` - Get performance section
+  - GET `/{brief_id}/keyword_analysis` - Get keyword analysis
+  - GET `/{brief_id}/competitor_analysis` - Get competitor analysis
+  - GET `/{brief_id}/seo_structure` - Get SEO structure
+  - GET `/{brief_id}/content_analysis` - Get content analysis
+  - PUT `/{brief_id}/section_text` - Update section text
+  - PUT `/{brief_id}/section_display` - Update section display
+  - POST `/{brief_id}/keyword_placements` - Create keyword placement
+  - DELETE `/keyword_placements/{placement_id}` - Delete keyword placement
 - `/api/v1/seo/brief-sections/`
 - `/api/v1/seo/comments/`
 - `/api/v1/seo/keywords/`
@@ -556,7 +571,7 @@ The Brief Processing System automates the collection and analysis of competitor 
 
 ### Core Features
 
-#### 1. Brief Creation & Validation
+#### 1. Brief Creation & Validation ✅
 - **Required Fields**
   - Title (1-200 chars)
   - Project ID
@@ -569,8 +584,72 @@ The Brief Processing System automates the collection and analysis of competitor 
   - Due Date
   - Assigned To
   - Metadata (flexible JSON)
+  - URL (automatically creates/updates TrackedPage)
 
-#### 2. SERP Analysis
+#### 2. Brief-TrackedPage Relationship ✅
+- **Automatic Management**:
+  - Creating a Brief with URL automatically creates a TrackedPage
+  - Updating Brief's URL updates or creates associated TrackedPage
+  - Brief URL field always reflects the associated TrackedPage's URL
+  - One-to-one relationship maintained automatically
+  - No manual TrackedPage management needed
+  - Inherits language and tenant context from Brief
+  - Default status set to ACTIVE
+  - Default page type set to LANDING
+
+#### 3. Brief Sections ✅
+- **Overview Section**
+  - Title and description
+  - Status and priority
+  - Focus keyword
+  - Country and language
+  - URL and metadata
+
+- **Performance Section**
+  - Rank tracking
+  - Visibility metrics
+  - Traffic analysis
+  - Historical data
+
+- **Keyword Analysis Section**
+  - Focus keyword analysis
+  - Search volume
+  - Keyword difficulty
+  - Related keywords
+
+- **Competitor Analysis Section**
+  - Competitor list
+  - Average word count
+  - Common topics
+  - Content gaps
+
+- **SEO Structure Section**
+  - Title tag suggestions
+  - Meta description
+  - Heading structure
+  - Internal linking
+
+- **Content Analysis Section**
+  - Readability score
+  - Content gaps
+  - Improvement suggestions
+  - Word count analysis
+
+#### 4. Keyword Placement System ✅
+- **Features**
+  - Manual keyword placement
+  - AI-suggested placements
+  - Heading-level targeting
+  - Position tracking
+  - Historical placement data
+
+- **Placement Management**
+  - Create/delete placements
+  - Track manual vs. AI suggestions
+  - Position optimization
+  - Keyword density analysis
+
+#### 5. SERP Analysis ✅
 - Fetches top 5 competitors for the focus keyword
 - Stores competitor URLs and metadata
 - **Error Handling**:
@@ -578,28 +657,6 @@ The Brief Processing System automates the collection and analysis of competitor 
   - SERPAPI error tracking
   - Updates brief status and metadata with error details
   - Maintains error history in brief_metadata
-
-#### 3. Content Scraping
-- Uses Firecrawl for content extraction
-- Supports mock mode for testing
-- **Snapshot Management**:
-  - 3-month freshness policy
-  - Stores HTML and Markdown versions
-  - Tracks scraping status and errors
-  - Maintains content hash for change detection
-
-#### 4. Processing Pipeline
-- **Status Tracking**:
-  - draft → processing → completed/error
-  - Detailed metadata for each stage
-  - Error messages and timestamps
-  - Processing statistics
-
-- **Statistics Tracked**:
-  - Pages processed
-  - Pages skipped (errors)
-  - Pages skipped (recent)
-  - Processing timestamps
 
 ### Error Handling & Validation
 

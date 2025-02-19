@@ -1,20 +1,29 @@
-from fastapi import APIRouter, Depends, HTTPException, status
 from typing import List
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+
 from src.app.core.db.database import get_db
-from src.app.models.tracked_page import TrackedPage
-from src.app.models.seo import PageSnapshot
+from src.app.crud import crud_tracked_pages
 from src.app.schemas.tracked_page import TrackedPageCreate, TrackedPageOut, TrackedPageUpdate, PageSnapshotCreate, PageSnapshotOut
+from src.app.core.security import get_current_user
+from src.app.schemas.user import UserRead as User
 
 router = APIRouter()
 
 @router.get("/", response_model=List[TrackedPageOut])
-async def get_tracked_pages(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(TrackedPage).where(TrackedPage.is_deleted == False)
+async def get_tracked_pages(
+    tenant_id: int,
+    skip: int = 0,
+    limit: int = 100,
+    db: AsyncSession = Depends(get_db)
+):
+    """Get all tracked pages for a tenant."""
+    pages = await crud_tracked_pages.get_by_tenant(
+        db=db,
+        tenant_id=tenant_id,
+        skip=skip,
+        limit=limit
     )
-    pages = result.scalars().all()
     return pages
 
 import logging
@@ -23,96 +32,95 @@ logger = logging.getLogger(__name__)
 
 @router.post("/", response_model=TrackedPageOut, status_code=status.HTTP_201_CREATED)
 async def create_tracked_page(page: TrackedPageCreate, db: AsyncSession = Depends(get_db)):
-    logger.info(f"Creating tracked page with data: {page.dict()}")
+    """Create a new tracked page."""
     try:
-        # Log the processed enum values
-        logger.info(f"Processed values - Language: {page.language_value}, Type: {page.page_type_value}, Status: {page.status_value}")
-        
-        new_page = TrackedPage(
-            tenant_id=page.tenant_id,
-            main_url=page.main_url,
-            language=page.language_value,
-            page_type=page.page_type_value,
-            status=page.status_value,
-            kpi_data=page.kpi_data,
-            brief_id=page.brief_id,
-            title=page.title or page.main_url,  # Use title if provided, otherwise use main_url
-            description=page.description,
-            is_deleted=False
-        )
-        
-        # Log the created model instance
-        logger.info(f"Created TrackedPage instance: {new_page.__dict__}")
-        
-        db.add(new_page)
-        await db.commit()
-        await db.refresh(new_page)
+        new_page = await crud_tracked_pages.create(db=db, obj_in=page)
         return new_page
+    except HTTPException:
+        raise
     except Exception as e:
-        await db.rollback()
-        logger.error(f"Error creating tracked page: {str(e)}", exc_info=True)  # Added full traceback
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to create tracked page: {str(e)}"  # More descriptive error
+            detail=str(e)
         )
 
 @router.get("/{page_id}", response_model=TrackedPageOut)
-async def get_tracked_page(page_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(TrackedPage).where(TrackedPage.id == page_id, TrackedPage.is_deleted == False)
+async def get_tracked_page(page_id: int, tenant_id: int, db: AsyncSession = Depends(get_db)):
+    """Get a specific tracked page."""
+    page = await crud_tracked_pages.get_by_tenant_and_id(
+        db=db,
+        tenant_id=tenant_id,
+        id=page_id
     )
-    page = result.scalar_one_or_none()
     if not page:
         raise HTTPException(status_code=404, detail="Tracked page not found")
     return page
 
 @router.put("/{page_id}", response_model=TrackedPageOut)
-async def update_tracked_page(page_id: int, page: TrackedPageUpdate, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(TrackedPage).where(TrackedPage.id == page_id, TrackedPage.is_deleted == False)
+async def update_tracked_page(
+    page_id: int,
+    tenant_id: int,
+    page: TrackedPageUpdate,
+    db: AsyncSession = Depends(get_db)
+):
+    """Update a tracked page."""
+    db_page = await crud_tracked_pages.get_by_tenant_and_id(
+        db=db,
+        tenant_id=tenant_id,
+        id=page_id
     )
-    db_page = result.scalar_one_or_none()
     if not db_page:
         raise HTTPException(status_code=404, detail="Tracked page not found")
-    
-    if page.tenant_id is not None:
-        db_page.tenant_id = page.tenant_id
-    if page.main_url is not None:
-        db_page.main_url = page.main_url
-    if page.language is not None:
-        db_page.language = page.language_value
-    if page.page_type is not None:
-        db_page.page_type = page.page_type_value
-    if page.status is not None:
-        db_page.status = page.status_value
-    if page.kpi_data is not None:
-        db_page.kpi_data = page.kpi_data
-    if page.brief_id is not None:
-        db_page.brief_id = page.brief_id
-    if page.title is not None:
-        db_page.title = page.title
-    if page.description is not None:
-        db_page.description = page.description
-    
-    await db.commit()
-    await db.refresh(db_page)
-    return db_page
+
+    try:
+        updated_page = await crud_tracked_pages.update(
+            db=db,
+            db_obj=db_page,
+            obj_in=page
+        )
+        return updated_page
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e)
+        )
 
 @router.delete("/{page_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_tracked_page(page_id: int, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(TrackedPage).where(TrackedPage.id == page_id, TrackedPage.is_deleted == False)
+async def delete_tracked_page(page_id: int, tenant_id: int, db: AsyncSession = Depends(get_db)):
+    """Soft delete a tracked page."""
+    db_page = await crud_tracked_pages.get_by_tenant_and_id(
+        db=db,
+        tenant_id=tenant_id,
+        id=page_id
     )
-    db_page = result.scalar_one_or_none()
     if not db_page:
         raise HTTPException(status_code=404, detail="Tracked page not found")
     
-    db_page.is_deleted = True
-    await db.commit()
+    await crud_tracked_pages.delete(db=db, id=page_id)
     return
 
 @router.post("/tracked_pages/{page_id}/snapshots", response_model=PageSnapshotOut, status_code=status.HTTP_201_CREATED)
-def create_page_snapshot(page_id: int, snapshot: PageSnapshotCreate, db: AsyncSession = Depends(get_db)):
-    # This endpoint is not provided in the original file or the new code block
-    # It's assumed to exist as it's called in the original file
-    pass
+async def create_page_snapshot(
+    page_id: int,
+    snapshot: PageSnapshotCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Create a new page snapshot."""
+    # Verify tracked page exists
+    page = await crud_tracked_pages.get(db=db, id=page_id)
+    if not page:
+        raise HTTPException(status_code=404, detail="Tracked page not found")
+
+    # Create snapshot with tracked page ID
+    snapshot_data = snapshot.model_dump()
+    snapshot_data["tracked_page_id"] = page_id
+
+    # Create snapshot using CRUD operations
+    from src.app.crud.snapshot import snapshot
+    new_snapshot = await snapshot.create_with_owner(
+        db=db,
+        obj_in=PageSnapshotCreate(**snapshot_data),
+        owner_id=current_user.id
+    )
+    return new_snapshot

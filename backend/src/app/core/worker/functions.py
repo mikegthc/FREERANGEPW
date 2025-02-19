@@ -17,14 +17,35 @@ from pydantic import BaseModel, Field, field_validator
 
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
-from src.app.models.seo import Brief
-from src.app.models.serp import SerpQuery, SerpEntry, CompetitorPage, CompetitorSnapshot
+from src.app.models.seo import Brief, BriefSection, Keyword
+from src.app.models.serp import SerpQuery, SerpEntry, CompetitorPage, CompetitorSnapshot, CompetitorSnapshotKeyword
 from firecrawl import FirecrawlApp
 from src.app.services.firecrawl import FirecrawlService
+from src.app.services.ai_service import AIService, KeywordExtractionRequest
+from src.app.services.serp_service import SerpService, SerpApiRequest
 
 asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+# Set up logging
+logger = logging.getLogger(__name__)
+logger.setLevel(logging.INFO)
+
+# Create a file handler
+handler = logging.FileHandler('logs/worker.log')
+handler.setLevel(logging.INFO)
+
+# Create a console handler
+console_handler = logging.StreamHandler()
+console_handler.setLevel(logging.INFO)
+
+# Create a formatter
+formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
+handler.setFormatter(formatter)
+console_handler.setFormatter(formatter)
+
+# Add the handlers to the logger
+logger.addHandler(handler)
+logger.addHandler(console_handler)
 
 # Constants for retries and timeouts
 MAX_RETRIES = 3
@@ -83,7 +104,7 @@ async def sample_background_task(ctx: Worker, name: str) -> str:
 # -------- base functions --------
 async def startup(ctx: Worker) -> None:
     """Initialize worker context with shared resources."""
-    logging.info("Worker Started")
+    logger.info("Worker Started")
     
     # Create a shared httpx client for the worker with timeout
     timeout = httpx.Timeout(timeout=HTTP_TIMEOUT)
@@ -98,17 +119,17 @@ async def startup(ctx: Worker) -> None:
     )
     ctx['redis'] = await create_pool(redis_settings)
     
-    ctx['logger'] = logging.getLogger(__name__)
+    ctx['logger'] = logger
 
 
 async def shutdown(ctx: Worker) -> None:
     """Clean up worker resources."""
-    logging.info("Worker shutting down")
+    logger.info("Worker shutting down")
     if 'http_client' in ctx:
         await ctx['http_client'].aclose()
     if 'redis' in ctx:
         await ctx['redis'].aclose()
-    logging.info("Worker end")
+    logger.info("Worker end")
 
 
 def extract_domain(url: str) -> str:
@@ -133,132 +154,138 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
         Retry: When a retryable error occurs
         Exception: For non-retryable errors
     """
-    logger = ctx.get("logger", logging.getLogger(__name__))
-    http_client = ctx['http_client']
+    logger = logging.getLogger(__name__)
     
     try:
         async with async_session() as session:
-            async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    raise ValueError(f"Brief with id {brief_id} not found")
+            # Get and validate brief
+            brief = await session.get(Brief, brief_id)
+            if not brief:
+                raise ValueError(f"Brief with id {brief_id} not found")
 
-                # Validate all required brief fields
-                validation_errors = []
-                if not brief.focus_keyword or not brief.focus_keyword.strip():
-                    validation_errors.append("focus_keyword is empty")
-                if not brief.country:
-                    validation_errors.append("country is not set")
-                if not brief.language:
-                    validation_errors.append("language is not set")
+            # Validate all required brief fields
+            validation_errors = []
+            if not brief.focus_keyword or not brief.focus_keyword.strip():
+                validation_errors.append("focus_keyword is empty")
+            if not brief.country:
+                validation_errors.append("country is not set")
+            if not brief.language:
+                validation_errors.append("language is not set")
+            
+            if validation_errors:
+                error_msg = f"Brief {brief_id} validation failed: {', '.join(validation_errors)}"
+                logger.warning(error_msg)
+                raise ValidationError(error_msg)
+
+            # Create and validate SERP API request
+            serp_request = SerpApiRequest(
+                query=brief.focus_keyword,
+                gl=brief.country.value,
+                hl=brief.language.value,
+                google_domain=f"google.{brief.country.value.lower()}",
+                num_results=5
+            )
+
+            # Use SERP service for API call
+            serp_service = SerpService(worker_ctx=ctx)
+            try:
+                logger.info(f"Performing SERP search for brief {brief_id} with query: {brief.focus_keyword}")
+                response = await serp_service.search(serp_request)
+                await serp_service.close()
                 
-                if validation_errors:
-                    error_msg = f"Brief {brief_id} validation failed: {', '.join(validation_errors)}"
-                    logger.warning(error_msg)  # Changed from error to warning for validation issues
-                    raise ValidationError(error_msg)
-
-                # Create and validate SERP API request
-                serp_request = SerpApiRequest(
-                    query=brief.focus_keyword,
-                    gl=brief.country.value,
-                    hl=brief.language.value,
-                    google_domain=f"google.{brief.country.value.lower()}",
-                    num_results=2
-                )
-
-                # Use async HTTP client for SERP API call
-                try:
-                    response = await http_client.get(
-                        'https://serpapi.com/search',
-                        params=serp_request.to_params(),
-                        timeout=HTTP_TIMEOUT,
-                        follow_redirects=True
-                    )
-                    response.raise_for_status()
-                    content = await response.aread()
-                    results = json.loads(content.decode())
-
-                except httpx.HTTPStatusError as e:
-                    error_msg = f"SERPAPI HTTP error {e.response.status_code}: {str(e)}"
+                if response.error:
+                    error_msg = f"SERPAPI error: {response.error}"
                     logger.error(error_msg)
-                    if e.response.status_code == 429:  # Too Many Requests
-                        raise Retry(defer=RETRY_DELAY * 2)  # Double the retry delay for rate limits
-                    elif e.response.status_code >= 500:  # Server errors
-                        raise Retry(defer=RETRY_DELAY)
-                    else:
-                        raise Exception(error_msg)
-                        
-                except httpx.RequestError as e:
-                    logger.error(f"Network error during SERP API call: {str(e)}")
-                    raise Retry(defer=RETRY_DELAY)
-
-                if "error" in results:
-                    error_msg = f"SERPAPI error: {results['error']}"
-                    logger.error(error_msg)
-                    if "quota" in results['error'].lower():
-                        # Don't retry quota errors
+                    if "quota" in response.error.lower():
                         raise Exception(error_msg)
                     raise Retry(defer=RETRY_DELAY)
 
-                organic_results = results.get("organic_results", [])
-                if not organic_results:
+                if not response.organic_results:
+                    logger.warning(f"No organic results found for brief {brief_id}")
                     return f"No organic results found for brief {brief_id}"
 
-                # Create records within transaction
-                try:
-                    serp_query = SerpQuery(
-                        brief_id=brief_id,
-                        query=brief.focus_keyword,
-                        location=brief.country.value,
-                        language=brief.language.value,
-                        device="desktop"
+                # Create records
+                logger.info(f"Found {len(response.organic_results)} organic results for brief {brief_id}")
+                
+                # Create SERP query record
+                serp_query = SerpQuery(
+                    brief_id=brief_id,
+                    query=brief.focus_keyword,
+                    location=brief.country.value,
+                    language=brief.language.value,
+                    device="desktop",
+                    created_at=datetime.now(UTC),
+                    updated_at=datetime.now(UTC)
+                )
+                session.add(serp_query)
+                await session.flush()
+                logger.info(f"Created SERP query record for brief {brief_id}")
+
+                entries_created = 0
+                for i, result in enumerate(response.organic_results, start=1):
+                    competitor_url = result.get("link")
+                    if not competitor_url:
+                        logger.warning(f"Missing URL in result {i} for brief {brief_id}")
+                        continue
+
+                    # Efficient competitor lookup/creation
+                    competitor_query = await session.execute(
+                        select(CompetitorPage)
+                        .where(CompetitorPage.url == competitor_url)
+                        .order_by(CompetitorPage.created_at.desc())
                     )
-                    session.add(serp_query)
-                    await session.flush()
-
-                    entries_created = 0
-                    for i, result in enumerate(organic_results, start=1):
-                        competitor_url = result.get("link")
-                        if not competitor_url:
-                            continue
-
-                        # Efficient competitor lookup/creation
-                        competitor = await session.execute(
-                            select(CompetitorPage).where(CompetitorPage.url == competitor_url)
-                        )
-                        competitor = competitor.scalar_one_or_none()
-                        
-                        if not competitor:
-                            competitor = CompetitorPage(
-                                url=competitor_url,
-                                domain=extract_domain(competitor_url),
-                                is_active=True,
-                                page_metadata={
-                                    "title": result.get("title", ""),
-                                    "snippet": result.get("snippet", ""),
-                                    "position": i
-                                }
-                            )
-                            session.add(competitor)
-                            await session.flush()
-
-                        serp_entry = SerpEntry(
-                            serp_query_id=serp_query.id,
-                            competitor_page_id=competitor.id,
-                            rank=i,
+                    competitors = competitor_query.scalars().all()
+                    
+                    if competitors:
+                        if len(competitors) > 1:
+                            logger.warning(f"Found {len(competitors)} entries for URL {competitor_url}. Using most recent.")
+                        competitor = competitors[0]
+                    else:
+                        competitor = CompetitorPage(
                             url=competitor_url,
-                            domain=competitor.domain,
-                            snippet=result.get("snippet") or None
+                            domain=extract_domain(competitor_url),
+                            is_active=True,
+                            page_metadata={
+                                "title": result.get("title", ""),
+                                "snippet": result.get("snippet", ""),
+                                "position": i
+                            },
+                            created_at=datetime.now(UTC),
+                            updated_at=datetime.now(UTC)
                         )
-                        session.add(serp_entry)
-                        entries_created += 1
+                        session.add(competitor)
+                        await session.flush()
+                        logger.info(f"Created new competitor page record for {competitor_url}")
 
-                    await session.commit()
-                    return f"SERP search completed for Brief ID: {brief_id}. Created {entries_created} entries."
+                    serp_entry = SerpEntry(
+                        serp_query_id=serp_query.id,
+                        competitor_page_id=competitor.id,
+                        rank=i,
+                        url=competitor_url,
+                        domain=competitor.domain,
+                        snippet=result.get("snippet") or None,
+                        created_at=datetime.now(UTC),
+                        updated_at=datetime.now(UTC)
+                    )
+                    session.add(serp_entry)
+                    entries_created += 1
+                    logger.info(f"Created SERP entry for competitor {competitor.domain} at rank {i}")
 
-                except SQLAlchemyError as e:
-                    logger.error(f"Database error in SERP search: {str(e)}")
-                    raise Retry(defer=RETRY_DELAY)
+                # Update brief status to completed after SERP processing
+                brief.status = "completed"
+                brief.brief_metadata = {
+                    **(brief.brief_metadata or {}),
+                    "serp_results": entries_created,
+                    "completed_at": datetime.now(UTC).isoformat(),
+                    "processing_time": (datetime.now(UTC) - brief.created_at).total_seconds()
+                }
+
+                await session.commit()
+                logger.info(f"Successfully created {entries_created} SERP entries for brief {brief_id}")
+                return f"SERP search completed for Brief ID: {brief_id}. Created {entries_created} entries."
+                
+            finally:
+                await serp_service.close()
 
     except Exception as e:
         if isinstance(e, Retry):
@@ -325,9 +352,9 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
         competitor_page_id: ID of the CompetitorPage to process
     
     Returns:
-        str: Success/error message
+        str: Success/error message with snapshot ID if created
     """
-    logger = ctx.get("logger", logging.getLogger(__name__))
+    logger = logging.getLogger(__name__)  # Get a new logger instance
     
     try:
         async with async_session() as session:
@@ -339,7 +366,7 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                 
                 if should_skip:
                     logger.info(f"Skipping competitor page {competitor_page_id} - snapshot is still fresh")
-                    return f"Competitor page {competitor_page_id} snapshot is still fresh"
+                    return f"Competitor page {competitor_page_id} snapshot is still fresh|{existing_snapshot.id}"
                 
                 competitor_page = await session.get(CompetitorPage, competitor_page_id)
                 if not competitor_page:
@@ -393,9 +420,10 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                         updated_at=now
                     )
                     session.add(snapshot)
-                    logger.info(f"Successfully created snapshot for competitor page {competitor_page_id}")
+                    await session.flush()  # Get the snapshot ID
+                    logger.info(f"Successfully created snapshot {snapshot.id} for competitor page {competitor_page_id}")
                     
-                    return f"Successfully created snapshot for competitor page {competitor_page_id}"
+                    return f"Successfully created snapshot for competitor page {competitor_page_id}|{snapshot.id}"
                     
                 except Exception as e:
                     logger.error(f"Error scraping {competitor_page.url}: {str(e)}")
@@ -408,90 +436,318 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
 
 async def process_brief(ctx: Worker, brief_id: int) -> str:
     """
-    Main orchestrator function that processes a brief by:
-    1. Running SERP search
-    2. Scraping competitor pages found
-    
-    Implements proper error handling and retries.
+    Main orchestrator function for processing a brief.
+    Steps:
+    1. SERP search to get competitor URLs
+    2. For each competitor URL, scrape and analyze content
+    3. Extract keywords from competitor content
+    4. Update brief status on completion
     """
-    logger = ctx.get("logger", logging.getLogger(__name__))
-    redis = ctx.get('redis')
-    
+    logger = ctx.get('logger', logging.getLogger(__name__))
+    redis = ctx['redis']
+
     try:
-        # First run SERP search
-        try:
-            serp_result = await serp_api_search(ctx, brief_id)
-            logger.info(f"SERP search result: {serp_result}")
-        except ValidationError as e:
-            # Update brief status to failed
-            async with async_session() as session:
-                async with session.begin():
-                    brief = await session.get(Brief, brief_id)
-                    if brief:
-                        brief.status = "failed"
-                        brief.brief_metadata = {
-                            "error": str(e),
-                            "error_type": "validation_error",
-                            "failed_at": datetime.now(UTC).isoformat()
-                        }
-                        await session.commit()
-            return f"Brief {brief_id} cannot be processed: {str(e)}"
-        
-        # Get competitor pages from the SERP results
+        # Initialize brief status
         async with async_session() as session:
-            stmt = select(CompetitorPage).join(
-                SerpEntry
+            async with session.begin():
+                brief = await session.get(Brief, brief_id)
+                if not brief:
+                    raise ValueError(f"Brief {brief_id} not found")
+                brief.status = "processing"
+                brief.started_at = datetime.now(UTC)
+                await session.commit()
+
+        # Step 1: SERP Search
+        logger.info(f"Starting SERP search for brief {brief_id}")
+        serp_job = await redis.enqueue_job(
+            "serp_api_search",
+            brief_id,
+            _queue_name='default',
+            _job_id=f"serp_search_{brief_id}"
+        )
+        
+        # Wait for SERP results
+        try:
+            serp_result = await serp_job.result(timeout=120)
+            logger.info(f"SERP search completed for brief {brief_id}: {serp_result}")
+        except asyncio.TimeoutError:
+            logger.error(f"SERP search timed out for brief {brief_id}")
+            raise
+
+        # Step 2: Get competitor pages to scrape
+        logger.info(f"Starting competitor page scraping for brief {brief_id}")
+        async with async_session() as session:
+            # First get distinct competitor page IDs
+            id_query = select(CompetitorPage.id).join(
+                SerpEntry, SerpEntry.competitor_page_id == CompetitorPage.id
             ).join(
-                SerpQuery
+                SerpQuery, SerpQuery.id == SerpEntry.serp_query_id
             ).where(
                 SerpQuery.brief_id == brief_id
+            ).distinct()
+            
+            result = await session.execute(id_query)
+            competitor_page_ids = result.scalars().all()
+            
+            if not competitor_page_ids:
+                logger.warning(f"No competitor pages found for brief {brief_id}")
+                raise ValueError(f"No competitor pages found for brief {brief_id}")
+            
+            # Then get the full competitor pages
+            query = select(CompetitorPage).where(
+                CompetitorPage.id.in_(competitor_page_ids)
             )
-            result = await session.execute(stmt)
+            
+            result = await session.execute(query)
             competitor_pages = result.scalars().all()
+
+        # Step 3: Scrape competitor pages
+        logger.info(f"Starting competitor page scraping for brief {brief_id}")
+        scrape_jobs = []
+        for competitor_page in competitor_pages:
+            job = await redis.enqueue_job(
+                "competitor_page_scrape",
+                competitor_page.id,
+                _queue_name='default',
+                _job_id=f"scrape_{competitor_page.id}_{brief_id}"
+            )
+            scrape_jobs.append(job)
+
+        # Wait for all scraping jobs to complete
+        for job in scrape_jobs:
+            try:
+                result = await job.result(timeout=180)
+                logger.info(f"Scraping completed: {result}")
+            except asyncio.TimeoutError:
+                logger.error(f"Scraping timed out for job {job.job_id}")
+                raise
+
+        # Step 4: Extract keywords from snapshots
+        logger.info(f"Starting keyword extraction for brief {brief_id}")
+        async with async_session() as session:
+            # First get distinct snapshot IDs with their creation dates
+            id_query = (
+                select(
+                    CompetitorSnapshot.id,
+                    CompetitorSnapshot.created_at
+                )
+                .join(
+                    CompetitorPage,
+                    CompetitorPage.id == CompetitorSnapshot.competitor_page_id
+                )
+                .join(
+                    SerpEntry,
+                    SerpEntry.competitor_page_id == CompetitorPage.id
+                )
+                .join(
+                    SerpQuery,
+                    SerpQuery.id == SerpEntry.serp_query_id
+                )
+                .where(SerpQuery.brief_id == brief_id)
+                .order_by(CompetitorSnapshot.created_at.desc())
+                .distinct()
+            )
             
-            # Queue competitor page scraping tasks
-            tasks_queued = 0
-            for competitor_page in competitor_pages:
-                try:
-                    # Queue the scraping task
-                    await redis.enqueue_job(
-                        'competitor_page_scrape',
-                        competitor_page.id,
-                        _queue_name='arq:queue'
+            result = await session.execute(id_query)
+            # Get just the IDs, maintaining the order
+            snapshot_ids = [row[0] for row in result.all()]
+
+            # Then get the full snapshots
+            if snapshot_ids:
+                # Use array_position to maintain the order from our first query
+                query = (
+                    select(CompetitorSnapshot)
+                    .where(CompetitorSnapshot.id.in_(snapshot_ids))
+                    .order_by(
+                        # This ensures we maintain the same order as our first query
+                        CompetitorSnapshot.created_at.desc()
                     )
-                    tasks_queued += 1
-                    logger.info(f"Queued scraping task for competitor page {competitor_page.id}")
-                except Exception as e:
-                    logger.error(f"Error queueing scraping task for competitor page {competitor_page.id}: {str(e)}")
-                    continue
-            
-            logger.info(f"Queued {tasks_queued} scraping tasks for brief {brief_id}")
-            
-            # Update brief status to completed after queuing all tasks
-            brief = await session.get(Brief, brief_id)
-            if brief:
-                brief.status = "completed"
-                brief.brief_metadata = {
-                    "serp_results": len(competitor_pages),
-                    "tasks_queued": tasks_queued,
-                    "completed_at": datetime.now(UTC).isoformat()
-                }
-                await session.commit()
-            
-            return f"Processed brief {brief_id}: SERP search complete, queued {tasks_queued} scraping tasks"
-            
+                )
+                
+                result = await session.execute(query)
+                snapshots = result.scalars().all()
+            else:
+                logger.warning(f"No snapshots found for brief {brief_id}")
+                snapshots = []
+
+        # Queue keyword extraction jobs
+        keyword_jobs = []
+        for snapshot in snapshots:
+            job = await redis.enqueue_job(
+                "extract_keywords_from_snapshot",
+                snapshot.id,
+                _queue_name='default',
+                _job_id=f"keywords_{snapshot.id}_{brief_id}"
+            )
+            keyword_jobs.append(job)
+
+        # Wait for all keyword extraction jobs
+        for job in keyword_jobs:
+            try:
+                result = await job.result(timeout=120)
+                logger.info(f"Keyword extraction completed: {result}")
+            except asyncio.TimeoutError:
+                logger.error(f"Keyword extraction timed out for job {job.job_id}")
+                raise
+
+        # Update brief status to completed
+        async with async_session() as session:
+            async with session.begin():
+                brief = await session.get(Brief, brief_id)
+                if brief:
+                    brief.status = "completed"
+                    brief.completed_at = datetime.now(UTC)
+                    await session.commit()
+                    logger.info(f"Brief {brief_id} processing completed successfully")
+
+        return f"Brief {brief_id} processed successfully"
+
     except Exception as e:
-        logger.error(f"Error processing brief {brief_id}: {str(e)}")
-        # Update brief status to failed on any other error
+        logger.error(f"Error processing brief {brief_id}: {str(e)}", exc_info=True)
+        # Update brief status to failed
         async with async_session() as session:
             async with session.begin():
                 brief = await session.get(Brief, brief_id)
                 if brief:
                     brief.status = "failed"
-                    brief.brief_metadata = {
-                        "error": str(e),
-                        "error_type": "processing_error",
-                        "failed_at": datetime.now(UTC).isoformat()
-                    }
+                    brief.error_message = str(e)
+                    brief.completed_at = datetime.now(UTC)
                     await session.commit()
         raise
+
+
+async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
+    """
+    ARQ task to extract keywords from a competitor page snapshot using OpenAI.
+    
+    Args:
+        ctx: ARQ worker context
+        snapshot_id: ID of the CompetitorSnapshot to process
+    
+    Returns:
+        str: Success/error message
+    
+    Raises:
+        Retry: When a retryable error occurs
+        Exception: For non-retryable errors
+    """
+    logger = logging.getLogger(__name__)  # Get a new logger instance
+    
+    try:
+        async with async_session() as session:
+            async with session.begin():
+                # Get the snapshot
+                snapshot = await session.get(CompetitorSnapshot, snapshot_id)
+                if not snapshot:
+                    raise ValueError(f"CompetitorSnapshot with id {snapshot_id} not found")
+                
+                # Get the competitor page to get the brief's language
+                competitor_page = await session.get(CompetitorPage, snapshot.competitor_page_id)
+                if not competitor_page:
+                    raise ValueError(f"CompetitorPage with id {snapshot.competitor_page_id} not found")
+                
+                # Get associated brief through SERP entries
+                stmt = select(Brief).join(
+                    SerpQuery, SerpQuery.brief_id == Brief.id
+                ).join(
+                    SerpEntry, SerpEntry.serp_query_id == SerpQuery.id
+                ).where(
+                    SerpEntry.competitor_page_id == competitor_page.id
+                ).order_by(
+                    Brief.created_at.desc()  # Get the most recent brief
+                ).limit(1)  # Only get one brief
+                result = await session.execute(stmt)
+                brief = result.scalar_one_or_none()
+                
+                if not brief:
+                    raise ValueError(f"No associated brief found for competitor page {competitor_page.id}")
+                
+                # Initialize AI service
+                ai_service = AIService()
+                
+                # Prepare request
+                request = KeywordExtractionRequest(
+                    content=snapshot.markdown_content,
+                    language=brief.language.value,
+                    max_keywords=20,  # Adjust as needed
+                    focus_keyword=brief.focus_keyword
+                )
+                
+                # Extract keywords
+                response = await ai_service.extract_keywords(request)
+                
+                if response.error:
+                    logger.error(f"Error extracting keywords: {response.error}")
+                    raise Exception(f"AI service error: {response.error}")
+                
+                # Update snapshot metadata with extraction timestamp
+                snapshot.page_metadata = {
+                    **(snapshot.page_metadata or {}),
+                    "keyword_extraction_timestamp": datetime.now(UTC).isoformat()
+                }
+                
+                # Store keywords in the Keyword table and link them to the snapshot
+                for keyword_data in response.keywords:
+                    # Check if keyword already exists using select
+                    stmt = select(Keyword).where(
+                        Keyword.keyword_text == keyword_data["keyword"],
+                        Keyword.language == brief.language.value
+                    )
+                    result = await session.execute(stmt)
+                    keyword = result.scalar_one_or_none()
+                    
+                    if keyword:
+                        # Update existing keyword if needed
+                        if keyword.score is None or keyword_data["relevance_score"] > keyword.score:
+                            keyword.score = keyword_data["relevance_score"]
+                            keyword.ai_suggested = True
+                            keyword.updated_at = datetime.now(UTC)
+                    else:
+                        # Create new keyword if it doesn't exist
+                        keyword = Keyword(
+                            keyword_text=keyword_data["keyword"],
+                            language=brief.language.value,
+                            volume=None,  # Will be updated later with SERP data
+                            kd=None,  # Keyword Difficulty, will be updated later
+                            score=keyword_data["relevance_score"],
+                            suggested=False,
+                            ai_suggested=True,
+                            competitor_usage=None,  # Will be populated later
+                            created_at=datetime.now(UTC),
+                            updated_at=datetime.now(UTC)
+                        )
+                        session.add(keyword)
+                        await session.flush()  # Get the keyword ID
+                    
+                    # Create CompetitorSnapshotKeyword link with coverage score
+                    # First check if the link already exists
+                    stmt = select(CompetitorSnapshotKeyword).where(
+                        CompetitorSnapshotKeyword.competitor_snapshot_id == snapshot.id,
+                        CompetitorSnapshotKeyword.keyword_id == keyword.id
+                    )
+                    result = await session.execute(stmt)
+                    snapshot_keyword = result.scalar_one_or_none()
+                    
+                    if not snapshot_keyword:
+                        snapshot_keyword = CompetitorSnapshotKeyword(
+                            competitor_snapshot_id=snapshot.id,
+                            keyword_id=keyword.id,
+                            coverage_score=keyword_data["relevance_score"],
+                            created_at=datetime.now(UTC),
+                            updated_at=datetime.now(UTC)
+                        )
+                        session.add(snapshot_keyword)
+                    else:
+                        # Update coverage score if needed
+                        if keyword_data["relevance_score"] > snapshot_keyword.coverage_score:
+                            snapshot_keyword.coverage_score = keyword_data["relevance_score"]
+                            snapshot_keyword.updated_at = datetime.now(UTC)
+                
+                await session.commit()
+                return f"Successfully extracted keywords from snapshot {snapshot_id}"
+                
+    except Exception as e:
+        logger.error(f"Error in keyword extraction for snapshot {snapshot_id}: {str(e)}")
+        if isinstance(e, Retry):
+            raise
+        raise Exception(f"Failed to extract keywords: {str(e)}")

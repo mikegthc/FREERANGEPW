@@ -11,7 +11,6 @@ from src.app.core.security import verify_token, TokenType, create_access_token
 from src.app.models.user import User
 from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
-from src.app.models.project import Project
 from src.app.models.tracked_page import TrackedPage
 from src.app.models.seo import Brief, BriefSection
 from src.app.core.db.database import engine, async_session
@@ -162,16 +161,32 @@ class UserAdmin(ModelView, model=User):
         User.role,
     ]
     column_default_sort = ("id", True)
+    
+    @staticmethod
+    def format_tenant_users(model):
+        if not hasattr(model, 'tenant_users') or not model.tenant_users:
+            return "-"
+        try:
+            return "\n".join([
+                f"• {tu.tenant.name} ({tu.tenant.domain})"
+                for tu in model.tenant_users
+                if hasattr(tu, 'tenant') and tu.tenant
+            ]) or "-"
+        except Exception:
+            return "Error loading tenants"
+    
+    @staticmethod
+    def format_assigned_briefs(model):
+        if not hasattr(model, 'assigned_briefs') or not model.assigned_briefs:
+            return "0"
+        try:
+            return str(len(model.assigned_briefs))
+        except Exception:
+            return "Error loading briefs"
+    
     column_formatters = {
-        'tenant_users': lambda m, a: "\n".join([
-            f"• {tu.tenant.name} ({tu.tenant.domain}) - {tu.user.role.value}"
-            for tu in (m.tenant_users or [])
-        ]) or "-",
-        'assigned_briefs_count': lambda m, a: str(len(m.assigned_briefs)) if hasattr(m, 'assigned_briefs') and m.assigned_briefs else "0",
-        'assigned_briefs': lambda m, a: "\n".join([
-            f"• {brief.title} ({brief.status})"
-            for brief in (m.assigned_briefs or [])
-        ]) or "-",
+        'tenant_users': lambda m, a: UserAdmin.format_tenant_users(m),
+        'assigned_briefs_count': lambda m, a: UserAdmin.format_assigned_briefs(m),
         User.role: lambda m, a: m.role.value if m.role else "-",
         User.is_active: lambda m, a: "✅ Active" if m.is_active else "❌ Inactive",
         User.is_superuser: lambda m, a: "✅ Admin" if m.is_superuser else "❌ Regular User",
@@ -228,7 +243,8 @@ class UserAdmin(ModelView, model=User):
         query = super().list_query(request)
         return query.options(
             selectinload(User.tenant_users).selectinload(TenantUser.tenant),
-            selectinload(User.assigned_briefs)
+            selectinload(User.assigned_briefs),
+            selectinload(User.tenant_users).selectinload(TenantUser.user)
         )
 
 
@@ -238,7 +254,7 @@ class TenantAdmin(ModelView, model=Tenant):
     Displays tenant information including:
     - Basic tenant details (name, description)
     - Related users
-    - Project count
+    - Tracked pages count
     """
     column_list = [
         Tenant.id,
@@ -246,7 +262,6 @@ class TenantAdmin(ModelView, model=Tenant):
         Tenant.domain,
         Tenant.description,
         'tenant_users',
-        'projects_count',
         'tracked_pages_count'
     ]
     column_searchable_list = [Tenant.name, Tenant.domain, Tenant.description]
@@ -259,7 +274,6 @@ class TenantAdmin(ModelView, model=Tenant):
     form_excluded_columns = [
         'is_deleted',
         'tenant_users',
-        'projects',
         'tracked_pages',
     ]
     
@@ -275,21 +289,31 @@ class TenantAdmin(ModelView, model=Tenant):
         }
     }
     
+    @staticmethod
+    def format_tenant_users(model):
+        if not hasattr(model, 'tenant_users') or not model.tenant_users:
+            return "-"
+        try:
+            return "\n".join([
+                f"• {tu.user.email}"
+                for tu in model.tenant_users
+                if hasattr(tu, 'user') and tu.user
+            ]) or "-"
+        except Exception:
+            return "Error loading users"
+    
+    @staticmethod
+    def format_tracked_pages_count(model):
+        if not hasattr(model, 'tracked_pages'):
+            return "0"
+        try:
+            return str(len(model.tracked_pages))
+        except Exception:
+            return "Error loading pages"
+    
     column_formatters = {
-        'tenant_users': lambda m, a: "\n".join([
-            f"• {tu.user.email} ({tu.user.role.value})"
-            for tu in (m.tenant_users or [])
-        ]) or "-",
-        'projects': lambda m, a: "\n".join([
-            f"• {project.name}"
-            for project in (m.projects or [])
-        ]) or "-",
-        'tracked_pages': lambda m, a: "\n".join([
-            f"• {page.main_url} ({page.status})"
-            for page in (m.tracked_pages or [])
-        ]) or "-",
-        'projects_count': lambda m, a: str(len(m.projects)) if hasattr(m, 'projects') and m.projects else "0",
-        'tracked_pages_count': lambda m, a: str(len(m.tracked_pages)) if hasattr(m, 'tracked_pages') and m.tracked_pages else "0",
+        'tenant_users': lambda m, a: TenantAdmin.format_tenant_users(m),
+        'tracked_pages_count': lambda m, a: TenantAdmin.format_tracked_pages_count(m),
         Tenant.is_deleted: lambda m, a: "Yes" if m.is_deleted else "No",
     }
     
@@ -298,7 +322,6 @@ class TenantAdmin(ModelView, model=Tenant):
         Tenant.domain: "Domain",
         Tenant.description: "Description",
         'tenant_users': "Users",
-        'projects_count': "Projects",
         'tracked_pages_count': "Pages",
     }
     
@@ -312,71 +335,7 @@ class TenantAdmin(ModelView, model=Tenant):
         query = super().list_query(request)
         return query.options(
             selectinload(Tenant.tenant_users).selectinload(TenantUser.user),
-            selectinload(Tenant.projects),
             selectinload(Tenant.tracked_pages)
-        )
-
-
-class ProjectAdmin(ModelView, model=Project):
-    """Admin interface for Project model.
-    
-    Displays project information including:
-    - Basic project details (name, description)
-    - Associated tenant
-    - Count of briefs
-    """
-    column_list = [
-        Project.id,
-        Project.name,
-        Project.description,
-        'tenant',
-        'briefs',
-    ]
-    column_searchable_list = [Project.name, Project.description]
-    column_sortable_list = [
-        Project.id,
-        Project.name,
-    ]
-    
-    form_excluded_columns = [
-        'briefs',
-    ]
-    
-    form_widget_args = {
-        'name': {
-            'placeholder': 'Project Name'
-        },
-        'description': {
-            'placeholder': 'Project description'
-        }
-    }
-    
-    column_formatters = {
-        'tenant': lambda m, a: f"{m.tenant.name} ({m.tenant.domain})" if m.tenant else "-",
-        'briefs': lambda m, a: "\n".join([
-            f"• {brief.title} ({brief.status})"
-            for brief in (m.briefs or [])
-        ]) if hasattr(m, 'briefs') and m.briefs else "-",
-    }
-    
-    column_labels = {
-        Project.name: "Name",
-        Project.description: "Description",
-        'tenant': "Tenant",
-        'briefs': "Briefs",
-    }
-    
-    can_create = True
-    can_edit = True
-    can_delete = True
-    can_view_details = True
-
-    def list_query(self, request: Request):
-        """Override list_query to eagerly load relationships."""
-        query = super().list_query(request)
-        return query.options(
-            selectinload(Project.tenant),
-            selectinload(Project.briefs)
         )
 
 
@@ -659,7 +618,6 @@ def setup_admin(app: FastAPI) -> Admin:
     # Register ModelViews
     admin.add_view(UserAdmin)
     admin.add_view(TenantAdmin)
-    admin.add_view(ProjectAdmin)
     admin.add_view(TrackedPageAdmin)
     admin.add_view(BriefAdmin)
     admin.add_view(BriefSectionAdmin)

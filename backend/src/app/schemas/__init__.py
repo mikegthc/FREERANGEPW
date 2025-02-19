@@ -4,13 +4,7 @@ from .seo import (
     TenantCreateDB,
     TenantUpdate,
     TenantInDB,
-    TenantWithProjects,
-    ProjectBase,
-    ProjectCreate,
-    ProjectCreateDB,
-    ProjectUpdate,
-    ProjectInDB,
-    ProjectWithPages,
+    TenantWithBriefs,
     TrackedPageBase,
     TrackedPageCreate,
     TrackedPageUpdate,
@@ -54,8 +48,14 @@ from .serp import (
 )
 
 __all__ = [
-    "TenantBase", "TenantCreate", "TenantUpdate", "TenantInDB", "TenantWithProjects",
-    "ProjectBase", "ProjectCreate", "ProjectUpdate", "ProjectInDB", "ProjectWithPages",
+    "TenantBase", "TenantCreate", "TenantUpdate", "TenantInDB", "TenantWithBriefs",
     "TrackedPageBase", "TrackedPageCreate", "TrackedPageUpdate", "TrackedPageInDB", "TrackedPageWithBriefs",
-    "BriefBase", "BriefCreate", "BriefUpdate", "BriefInDB", "BriefWithPage"
+    "BriefBase", "BriefCreate", "BriefUpdate", "BriefInDB", "BriefWithPage",
+    "UserBase", "UserCreate", "UserCreateInternal", "UserUpdate", "UserInDB", "UserRead",
+    "SerpEntryBase", "SerpQueryBase", "SerpEntryCreate", "SerpQueryCreate",
+    "SerpEntryUpdate", "SerpQueryUpdate", "SerpEntryResponse", "SerpQueryResponse",
+    "SerpEntryListResponse", "SerpQueryListResponse", "SerpHistoricalDataResponse",
+    "SerpCompetitorAnalysisResponse", "SerpQueryInDB", "SerpSearchStatus",
+    "SerpSearchRequest", "SerpSearchResponse", "CompetitorSnapshotCreate",
+    "CompetitorSnapshotResponse"
 ]

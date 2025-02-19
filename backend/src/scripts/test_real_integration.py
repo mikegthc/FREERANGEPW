@@ -39,11 +39,6 @@ TEST_TENANT = {
     "domain": "testinsurance.de"
 }
 
-TEST_PROJECT = {
-    "name": "KFZ Insurance SEO",
-    "description": "Car insurance product pages optimization",
-}
-
 TEST_BRIEF = {
     "title": "KFZ-Versicherung Optimization",
     "description": "SEO optimization for car insurance landing page",
@@ -51,7 +46,8 @@ TEST_BRIEF = {
     "priority": 1,
     "focus_keyword": "kfz versicherung vergleich",  # Real German keyword
     "country": "de",  # Germany
-    "language": "de"  # German
+    "language": "de",  # German
+    "tenant_id": None  # Will be set during test
 }
 
 async def cleanup_test_data():
@@ -165,7 +161,7 @@ async def login(client: AsyncClient) -> dict:
     return response.json()
 
 async def setup_test_environment(client: AsyncClient, token: dict) -> dict:
-    """Set up test tenant and project."""
+    """Set up test tenant."""
     # Create tenant
     response = await client.post(
         f"{BASE_URL}/seo/tenants",  # Removed trailing slash
@@ -176,23 +172,12 @@ async def setup_test_environment(client: AsyncClient, token: dict) -> dict:
     tenant = response.json()
     logger.info(f"Created tenant: {tenant['name']} (ID: {tenant['id']})")
 
-    # Create project
-    TEST_PROJECT["tenant_id"] = tenant["id"]
-    response = await client.post(
-        f"{BASE_URL}/seo/projects",  # Removed trailing slash
-        headers={"Authorization": f"Bearer {token['access_token']}"},
-        json=TEST_PROJECT
-    )
-    response.raise_for_status()
-    project = response.json()
-    logger.info(f"Created project: {project['name']} (ID: {project['id']})")
+    return {"tenant": tenant}
 
-    return {"tenant": tenant, "project": project}
-
-async def create_and_process_brief(client: AsyncClient, token: dict, project_id: int) -> int:
+async def create_and_process_brief(client: AsyncClient, token: dict, tenant_id: int) -> int:
     """Create and process a brief, returning the brief ID."""
     # Create brief
-    TEST_BRIEF["project_id"] = project_id
+    TEST_BRIEF["tenant_id"] = tenant_id
     response = await client.post(
         f"{BASE_URL}/seo/briefs",  # Removed trailing slash
         headers={"Authorization": f"Bearer {token['access_token']}"},
@@ -328,7 +313,7 @@ async def main():
             
             # Create and process brief
             logger.info("\nCreating and processing brief...")
-            brief_id = await create_and_process_brief(client, auth_data, env["project"]["id"])
+            brief_id = await create_and_process_brief(client, auth_data, env["tenant"]["id"])
             
             # Monitor progress
             logger.info("\nMonitoring brief progress...")
