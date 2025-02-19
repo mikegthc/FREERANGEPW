@@ -1,19 +1,19 @@
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from datetime import datetime, UTC
-
-from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, and_, or_, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import selectinload, joinedload
 
 from ..core.db.crud_base import BaseCRUD
 from ..models.seo import Brief, BriefSection
+from ..models.serp import BriefCompetitor, CompetitorPage
 from ..schemas.brief import (
     BriefCreate,
     BriefUpdate,
     BriefSectionCreate,
     BriefSectionUpdate,
 )
+from ..schemas.competitor import BriefCompetitorCreate, BriefCompetitorUpdate
 from ..models.tenant import Tenant
 from ..models.tracked_page import TrackedPage, PageType, PageStatus
 
@@ -155,5 +155,157 @@ class BriefSectionCRUD(BaseCRUD[BriefSection, BriefSectionCreate, BriefSectionUp
         return result.scalars().all()
 
 
+class BriefCompetitorCRUD(BaseCRUD[BriefCompetitor, BriefCompetitorCreate, BriefCompetitorUpdate]):
+    """CRUD operations for managing brief competitors."""
+    
+    def __init__(self):
+        super().__init__(BriefCompetitor)
+    
+    async def get_by_brief(
+        self,
+        db: AsyncSession,
+        *,
+        brief_id: int,
+        skip: int = 0,
+        limit: int = 100
+    ) -> List[BriefCompetitor]:
+        """Get all competitors for a brief."""
+        query = (
+            select(self.model)
+            .where(self.model.brief_id == brief_id)
+            .options(joinedload(self.model.competitor_page))
+            .offset(skip)
+            .limit(limit)
+        )
+        result = await db.execute(query)
+        return result.scalars().all()
+    
+    async def get_primary_competitors(
+        self,
+        db: AsyncSession,
+        *,
+        brief_id: int
+    ) -> List[BriefCompetitor]:
+        """Get primary competitors for a brief."""
+        query = (
+            select(self.model)
+            .where(
+                and_(
+                    self.model.brief_id == brief_id,
+                    self.model.is_primary == True
+                )
+            )
+            .options(joinedload(self.model.competitor_page))
+        )
+        result = await db.execute(query)
+        return result.scalars().all()
+    
+    async def update_competitor_rank(
+        self,
+        db: AsyncSession,
+        *,
+        brief_id: int,
+        competitor_page_id: int,
+        rank: int
+    ) -> Optional[BriefCompetitor]:
+        """Update the rank of a competitor for a brief."""
+        query = (
+            select(self.model)
+            .where(
+                and_(
+                    self.model.brief_id == brief_id,
+                    self.model.competitor_page_id == competitor_page_id
+                )
+            )
+        )
+        result = await db.execute(query)
+        competitor = result.scalar_one_or_none()
+        
+        if competitor:
+            competitor.latest_rank = rank
+            competitor.latest_serp_check = datetime.now(UTC)
+            competitor.last_seen = datetime.now(UTC)
+            competitor.competitor_metadata = {
+                **(competitor.competitor_metadata or {}),
+                "rank_history": [
+                    *((competitor.competitor_metadata or {}).get("rank_history", [])),
+                    {"rank": rank, "date": datetime.now(UTC).isoformat()}
+                ]
+            }
+            await db.commit()
+            
+        return competitor
+    
+    async def add_or_update_competitor(
+        self,
+        db: AsyncSession,
+        *,
+        brief_id: int,
+        competitor_page_id: int,
+        is_primary: bool = False,
+        source: str = "manual"
+    ) -> BriefCompetitor:
+        """Add or update a competitor for a brief."""
+        query = (
+            select(self.model)
+            .where(
+                and_(
+                    self.model.brief_id == brief_id,
+                    self.model.competitor_page_id == competitor_page_id
+                )
+            )
+        )
+        result = await db.execute(query)
+        competitor = result.scalar_one_or_none()
+        
+        if competitor:
+            competitor.is_primary = is_primary
+            competitor.last_seen = datetime.now(UTC)
+            competitor.competitor_metadata = {
+                **(competitor.competitor_metadata or {}),
+                "last_updated": datetime.now(UTC).isoformat(),
+                "source": source
+            }
+        else:
+            competitor = BriefCompetitor(
+                brief_id=brief_id,
+                competitor_page_id=competitor_page_id,
+                is_primary=is_primary,
+                source=source
+            )
+            db.add(competitor)
+        
+        await db.commit()
+        await db.refresh(competitor)
+        return competitor
+    
+    async def remove_competitor(
+        self,
+        db: AsyncSession,
+        *,
+        brief_id: int,
+        competitor_page_id: int
+    ) -> bool:
+        """Remove a competitor from a brief."""
+        query = (
+            select(self.model)
+            .where(
+                and_(
+                    self.model.brief_id == brief_id,
+                    self.model.competitor_page_id == competitor_page_id
+                )
+            )
+        )
+        result = await db.execute(query)
+        competitor = result.scalar_one_or_none()
+        
+        if competitor:
+            await db.delete(competitor)
+            await db.commit()
+            return True
+        return False
+
+
 crud_briefs = BriefCRUD(Brief)
-crud_brief_sections = BriefSectionCRUD(BriefSection) 
+crud_brief_sections = BriefSectionCRUD(BriefSection)
+crud_brief_competitors = BriefCompetitorCRUD() 

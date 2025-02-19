@@ -48,6 +48,7 @@ watchfiles = "^1.0.4"
 openai = "^1.63.2"
 psutil = "^7.0.0"
 langfuse = "^2.59.3"
+bs4 = "^0.0.2"
 
 
 [build-system]

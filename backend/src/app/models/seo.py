@@ -52,8 +52,9 @@ class Brief(UserTrackedBase):
     tracked_pages = relationship("TrackedPage", back_populates="brief", cascade="all, delete-orphan")
     sections = relationship("BriefSection", back_populates="brief")
     keywords = relationship("BriefKeyword", back_populates="brief")
-    assigned_to = relationship("User", foreign_keys=[assigned_to_id])
-    serp_queries = relationship("SerpQuery", back_populates="brief")
+    assigned_to = relationship("User", back_populates="assigned_briefs", foreign_keys=[assigned_to_id])
+    serp_queries = relationship("SerpQuery", back_populates="brief", cascade="all, delete-orphan")
+    competitors = relationship("BriefCompetitor", back_populates="brief", cascade="all, delete-orphan")
 
     # Non-mapped attributes
     _url: ClassVar[Optional[str]] = None
@@ -64,6 +65,67 @@ class Brief(UserTrackedBase):
         if tracked_pages:
             return tracked_pages[0].main_url
         return None
+
+    @property
+    def primary_competitors(self):
+        """Get primary competitors for this brief."""
+        return [bc.competitor_page for bc in self.competitors if bc.is_primary]
+
+    @property
+    def secondary_competitors(self):
+        """Get secondary competitors for this brief."""
+        return [bc.competitor_page for bc in self.competitors if not bc.is_primary]
+
+    async def add_competitor(self, competitor_page, is_primary: bool = False, source: str = "manual"):
+        """Add a competitor to this brief."""
+        from src.app.models.serp import BriefCompetitor
+        
+        # Check if competitor already exists
+        existing = next((bc for bc in self.competitors 
+                        if bc.competitor_page_id == competitor_page.id), None)
+        
+        if existing:
+            # Update existing competitor
+            existing.is_primary = is_primary
+            existing.last_seen = datetime.now(UTC)
+            existing.competitor_metadata = {
+                **(existing.competitor_metadata or {}),
+                "last_updated": datetime.now(UTC).isoformat(),
+                "source": source
+            }
+        else:
+            # Create new competitor relationship
+            brief_competitor = BriefCompetitor(
+                brief=self,
+                competitor_page=competitor_page,
+                is_primary=is_primary,
+                source=source,
+                first_seen=datetime.now(UTC),
+                last_seen=datetime.now(UTC),
+                competitor_metadata={
+                    "created_at": datetime.now(UTC).isoformat(),
+                    "source": source
+                }
+            )
+            self.competitors.append(brief_competitor)
+        
+        return existing or brief_competitor
+
+    def update_competitor_rank(self, competitor_page_id: int, rank: int):
+        """Update the latest rank for a competitor."""
+        competitor = next((bc for bc in self.competitors 
+                         if bc.competitor_page_id == competitor_page_id), None)
+        if competitor:
+            competitor.latest_rank = rank
+            competitor.latest_serp_check = datetime.now(UTC)
+            competitor.last_seen = datetime.now(UTC)
+            competitor.competitor_metadata = {
+                **(competitor.competitor_metadata or {}),
+                "rank_history": [
+                    *((competitor.competitor_metadata or {}).get("rank_history", [])),
+                    {"rank": rank, "date": datetime.now(UTC).isoformat()}
+                ]
+            }
 
 
 class BriefSection(Base):

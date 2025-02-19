@@ -18,6 +18,7 @@ from src.app.core.worker.functions import (
     serp_api_search,  # Internal function
     competitor_page_scrape,  # Internal function
     extract_keywords_from_snapshot,  # Keyword extraction function
+    extract_headings_from_snapshot,  # Heading extraction function
 )
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
@@ -93,6 +94,7 @@ class WorkerSettings:
         serp_api_search,  # Internal function used by process_brief
         competitor_page_scrape,  # Internal function used by process_brief
         extract_keywords_from_snapshot,  # Keyword extraction function
+        extract_headings_from_snapshot,  # Heading extraction function
     ]
     
     # Redis connection settings with optional password
@@ -108,10 +110,10 @@ class WorkerSettings:
     on_shutdown = shutdown
     
     # Worker settings (optimized for concurrent processing)
-    max_jobs = 10  # Reduced from 100 to prevent overload
-    job_timeout = 300  # Reduced to 5 minutes to match test script timeout
-    keep_result = 300  # Keep results for 5 minutes
-    poll_delay = 0.5  # Increased poll delay to reduce Redis load
+    max_jobs = 5  # Reduced to prevent overload
+    job_timeout = 600  # Increased to 10 minutes for long-running jobs
+    keep_result = 600  # Keep results for 10 minutes
+    poll_delay = 1.0  # Increased poll delay to reduce Redis load
     max_tries = 3  # Retry failed jobs up to 3 times
     
     # Health check settings
@@ -132,15 +134,15 @@ class WorkerSettings:
     allow_abort_jobs = True
     retry_jobs = True
     keep_job_info = True
-    queue_read_limit = 10  # Reduced from 20 to prevent overload
-    job_completion_wait = 60  # Reduced wait time to 1 minute
+    queue_read_limit = 5  # Reduced to prevent overload
+    job_completion_wait = 120  # Increased wait time to 2 minutes
     handle_signals = True
-    max_burst_jobs = 20  # Reduced from 50 to prevent overload
+    max_burst_jobs = 10  # Reduced to prevent overload
     max_tries_for_job_ids = True
     watch_queue = True
     
     # Job locking settings
-    job_lock_timeout = 300  # Lock expires after 5 minutes
+    job_lock_timeout = 600  # Lock expires after 10 minutes
     force_unlock_on_timeout = True  # Force unlock jobs that exceed timeout
     cleanup_interval = 60  # Run cleanup every minute
 
@@ -151,6 +153,7 @@ CONFIG: Dict[str, Any] = {
         serp_api_search,
         competitor_page_scrape,
         extract_keywords_from_snapshot,
+        extract_headings_from_snapshot,
     ],
     "redis_settings": RedisSettings(
         host=REDIS_QUEUE_HOST,
@@ -160,14 +163,14 @@ CONFIG: Dict[str, Any] = {
     "on_startup": startup,
     "on_shutdown": shutdown,
     "handle_signals": True,
-    "max_jobs": 20,
-    "queue_read_limit": 40,
-    "job_timeout": 300,
-    "keep_result": 3600,
-    "job_completion_wait": 30,
+    "max_jobs": 5,
+    "queue_read_limit": 5,
+    "job_timeout": 600,
+    "keep_result": 600,
+    "job_completion_wait": 120,
     "burst": False,
     "allow_abort_jobs": True,
-    "poll_delay": 0.5,
+    "poll_delay": 1.0,
     "health_check_interval": 30,
     "health_check_key": 'arq:worker:default:health',
     "queue_name": 'default',
@@ -176,9 +179,12 @@ CONFIG: Dict[str, Any] = {
     "log_results": True,
     "log_job_status": True,
     "keep_job_info": True,
-    "max_burst_jobs": 1000,
+    "max_burst_jobs": 10,
     "max_tries_for_job_ids": True,
     "watch_queue": True,
     "watch_path": './src',
-    "reload_worker": False
+    "reload_worker": False,
+    "job_lock_timeout": 600,
+    "force_unlock_on_timeout": True,
+    "cleanup_interval": 60
 }

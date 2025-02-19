@@ -1,8 +1,8 @@
 """initial
 
-Revision ID: de0df1585acd
+Revision ID: 19438008f5b9
 Revises: 
-Create Date: 2025-02-19 10:12:51.116423
+Create Date: 2025-02-19 18:15:15.936597
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'de0df1585acd'
+revision: str = '19438008f5b9'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -139,6 +139,25 @@ def upgrade() -> None:
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('user_id', 'tenant_id', name='uix_user_tenant')
+    )
+    op.create_table('brief_competitors',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('brief_id', sa.Integer(), nullable=False),
+    sa.Column('competitor_page_id', sa.Integer(), nullable=False),
+    sa.Column('is_primary', sa.Boolean(), nullable=False),
+    sa.Column('source', sa.String(length=20), nullable=False),
+    sa.Column('first_seen', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('last_seen', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('latest_rank', sa.Integer(), nullable=True),
+    sa.Column('latest_serp_check', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('competitor_metadata', sa.JSON(), nullable=True),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('is_deleted', sa.Boolean(), nullable=False),
+    sa.ForeignKeyConstraint(['brief_id'], ['brief.id'], ),
+    sa.ForeignKeyConstraint(['competitor_page_id'], ['competitor_pages.id'], ),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('brief_id', 'competitor_page_id', name='uq_brief_competitor')
     )
     op.create_table('brief_keyword',
     sa.Column('id', sa.Integer(), nullable=False),
@@ -343,6 +362,7 @@ def downgrade() -> None:
     op.drop_index(op.f('ix_brief_keyword_keyword_id'), table_name='brief_keyword')
     op.drop_index(op.f('ix_brief_keyword_brief_id'), table_name='brief_keyword')
     op.drop_table('brief_keyword')
+    op.drop_table('brief_competitors')
     op.drop_table('tenant_users')
     op.drop_index(op.f('ix_competitor_snapshots_id'), table_name='competitor_snapshots')
     op.drop_table('competitor_snapshots')
