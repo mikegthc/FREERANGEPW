@@ -688,7 +688,7 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                 
                 # Store keywords in the Keyword table and link them to the snapshot
                 for keyword_data in response.keywords:
-                    # Check if keyword already exists
+                    # Check if keyword already exists using select
                     stmt = select(Keyword).where(
                         Keyword.keyword_text == keyword_data["keyword"],
                         Keyword.language == brief.language.value
@@ -696,8 +696,14 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                     result = await session.execute(stmt)
                     keyword = result.scalar_one_or_none()
                     
-                    # Create new keyword if it doesn't exist
-                    if not keyword:
+                    if keyword:
+                        # Update existing keyword if needed
+                        if keyword.score is None or keyword_data["relevance_score"] > keyword.score:
+                            keyword.score = keyword_data["relevance_score"]
+                            keyword.ai_suggested = True
+                            keyword.updated_at = datetime.now(UTC)
+                    else:
+                        # Create new keyword if it doesn't exist
                         keyword = Keyword(
                             keyword_text=keyword_data["keyword"],
                             language=brief.language.value,
@@ -714,14 +720,28 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                         await session.flush()  # Get the keyword ID
                     
                     # Create CompetitorSnapshotKeyword link with coverage score
-                    snapshot_keyword = CompetitorSnapshotKeyword(
-                        competitor_snapshot_id=snapshot.id,
-                        keyword_id=keyword.id,
-                        coverage_score=keyword_data["relevance_score"],
-                        created_at=datetime.now(UTC),
-                        updated_at=datetime.now(UTC)
+                    # First check if the link already exists
+                    stmt = select(CompetitorSnapshotKeyword).where(
+                        CompetitorSnapshotKeyword.competitor_snapshot_id == snapshot.id,
+                        CompetitorSnapshotKeyword.keyword_id == keyword.id
                     )
-                    session.add(snapshot_keyword)
+                    result = await session.execute(stmt)
+                    snapshot_keyword = result.scalar_one_or_none()
+                    
+                    if not snapshot_keyword:
+                        snapshot_keyword = CompetitorSnapshotKeyword(
+                            competitor_snapshot_id=snapshot.id,
+                            keyword_id=keyword.id,
+                            coverage_score=keyword_data["relevance_score"],
+                            created_at=datetime.now(UTC),
+                            updated_at=datetime.now(UTC)
+                        )
+                        session.add(snapshot_keyword)
+                    else:
+                        # Update coverage score if needed
+                        if keyword_data["relevance_score"] > snapshot_keyword.coverage_score:
+                            snapshot_keyword.coverage_score = keyword_data["relevance_score"]
+                            snapshot_keyword.updated_at = datetime.now(UTC)
                 
                 await session.commit()
                 return f"Successfully extracted keywords from snapshot {snapshot_id}"
