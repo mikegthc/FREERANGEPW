@@ -1,6 +1,7 @@
 import { use } from 'marked'
 import { defineStore } from 'pinia'
 import { useToast } from '~/components/ui/toast'
+import type { Document } from '~/types/document'
 
 export interface DocumentItem {
   id: number | string
@@ -38,7 +39,7 @@ interface DeleteDocumentResponse {
 export const useDocumentStore = defineStore('documents', () => {
   const { toast } = useToast()
 
-  const documents = ref<DocumentItem[]>([])
+  const documents = ref<Document[]>([])
   const documentsFetched = ref(false)
   const isCreatingDocument = ref(false)
   const isLoading = ref(false)
@@ -51,21 +52,32 @@ export const useDocumentStore = defineStore('documents', () => {
         headers: { 'Content-Type': 'application/json' }
       })
 
-      console.log('[DEBUG] fetchDocuments response:', data)
-
       if (Array.isArray(data)) {
         // Sort documents by creation date (newest first)
-        const sortedData = [...data].reverse().sort((a, b) => {
+        const sortedData = [...data].sort((a, b) => {
           const dateA = a.created_at ? new Date(a.created_at) : new Date(0)
           const dateB = b.created_at ? new Date(b.created_at) : new Date(0)
           return dateB.getTime() - dateA.getTime()
         })
 
-        documents.value = sortedData.map((doc: DocumentItem) => ({
-          ...doc,
-          id: doc.id?.toString() || ''
+        documents.value = sortedData.map((doc: any) => ({
+          id: doc.id.toString(),
+          title: doc.title,
+          url: doc.url,
+          focus_keyword: doc.focus_keyword,
+          page_type: doc.brief_metadata?.market_segment?.toLowerCase() || 'advisory',
+          country: doc.country,
+          language: doc.language,
+          created_at: doc.created_at,
+          tenant_id: doc.tenant_id,
+          description: doc.description,
+          status: doc.status,
+          priority: doc.priority,
+          brief_metadata: doc.brief_metadata,
+          is_deleted: doc.is_deleted,
+          created_by_name: doc.created_by_name,
+          tracked_page_url: doc.tracked_page_url
         }))
-        console.log('[DEBUG] Processed documents:', documents.value)
       } else {
         console.error('[DEBUG] Unexpected response format:', data)
         documents.value = []
@@ -135,14 +147,13 @@ export const useDocumentStore = defineStore('documents', () => {
 
   const deleteDocument = async (id: string) => {
     try {
-      const response = (await $fetch(`/api/documents/${id}`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' }
-      })) as DeleteDocumentResponse
-      return response && response.message === 'success'
+      await $fetch(`/api/documents/${id}`, {
+        method: 'DELETE'
+      })
+      return true
     } catch (error) {
-      console.error('Error deleting document:', error)
-      throw error
+      console.error('[DEBUG] Error deleting document:', error)
+      return false
     }
   }
 

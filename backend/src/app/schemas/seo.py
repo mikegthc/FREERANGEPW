@@ -190,6 +190,8 @@ class BriefInDB(BriefBase, AuditableSchema):
     created_by_id: int
     updated_by_id: Optional[int] = None
     is_deleted: bool = False
+    created_by_name: Optional[str] = None
+    tracked_page_url: Optional[str] = None
 
     class Config:
         from_attributes = True

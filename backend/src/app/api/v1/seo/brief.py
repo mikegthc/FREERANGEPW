@@ -36,7 +36,31 @@ async def get_briefs(
     """Get all briefs for a tenant."""
     # Use default tenant if no tenant_id is provided
     tenant_id = tenant_id or default_tenant.id
-    briefs = await crud_briefs.get_by_tenant(db, tenant_id=tenant_id, skip=skip, limit=limit)
+    
+    # Build query with joins
+    stmt = (
+        select(Brief, User.name.label("created_by_name"))
+        .outerjoin(User, Brief.created_by_id == User.id)
+        .where(Brief.tenant_id == tenant_id, Brief.is_deleted == False)
+        .offset(skip)
+        .limit(limit)
+    )
+    
+    result = await db.execute(stmt)
+    briefs = []
+    
+    for brief_row, created_by_name in result:
+        # Get URL from first tracked page
+        tracked_page_url = await brief_row.get_url()
+        
+        # Create response object
+        brief_dict = {
+            **brief_row.__dict__,
+            "created_by_name": created_by_name,
+            "tracked_page_url": tracked_page_url
+        }
+        briefs.append(brief_dict)
+    
     return briefs
 
 @router.post("", response_model=BriefInDB, status_code=status.HTTP_201_CREATED)
