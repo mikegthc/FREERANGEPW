@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, joinedload
 
 from ..core.db.crud_base import BaseCRUD
-from ..models.seo import Brief, BriefSection
+from ..models.seo import Brief, BriefSection, SectionTemplate
 from ..models.serp import BriefCompetitor, CompetitorPage
 from ..schemas.brief import (
     BriefCreate,
@@ -20,6 +20,15 @@ from ..models.tracked_page import TrackedPage, PageType, PageStatus
 
 class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
     """CRUD for brief model."""
+
+    REQUIRED_SECTIONS = [
+        "overview",
+        "performance", 
+        "keyword_analysis",
+        "competitor_analysis",
+        "seo_structure",
+        "content_analysis"
+    ]
 
     async def create(
         self,
@@ -56,7 +65,29 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
         # Add to session and flush to get ID
         db.add(db_obj)
         await db.flush()
-        
+
+        # Get templates for brief's language
+        template_query = select(SectionTemplate).where(
+            SectionTemplate.language == db_obj.language
+        )
+        templates = (await db.execute(template_query)).scalars().all()
+        template_map = {t.section_type: t for t in templates}
+
+        # Create required sections
+        for section_name in self.REQUIRED_SECTIONS:
+            template = template_map.get(section_name)
+            section = BriefSection(
+                brief_id=db_obj.id,
+                name=section_name,
+                content=template.content if template else f"# {section_name.title()}\nContent will be available after processing.",
+                display=True,
+                template_id=template.id if template else None,
+                created_at=now,
+                updated_at=now,
+                created_by_id=db_obj.created_by_id
+            )
+            db.add(section)
+
         # Set URL if provided
         if url:
             # Create tracked page directly
@@ -70,13 +101,16 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
                 created_by_id=db_obj.created_by_id  # Set the same creator
             )
             db.add(page)
-            
+
         await db.commit()
         
         # Refresh with eager loading
         stmt = (
             select(self.model)
-            .options(selectinload(self.model.tracked_pages))
+            .options(
+                selectinload(self.model.tracked_pages),
+                selectinload(self.model.sections)
+            )
             .where(self.model.id == db_obj.id)
         )
         result = await db.execute(stmt)

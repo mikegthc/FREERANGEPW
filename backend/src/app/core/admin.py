@@ -12,7 +12,7 @@ from src.app.models.user import User
 from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
 from src.app.models.tracked_page import TrackedPage
-from src.app.models.seo import Brief, BriefSection
+from src.app.models.seo import Brief, BriefSection, SectionTemplate
 from src.app.core.db.database import engine, async_session
 from src.app.crud.crud_users import crud_users
 from src.app.core.config import settings
@@ -603,6 +603,91 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
         )
 
 
+class SectionTemplateAdmin(ModelView, model=SectionTemplate):
+    """Admin interface for SectionTemplate model.
+    
+    Displays section template information including:
+    - Template details (type, language)
+    - Default text content
+    - Usage statistics
+    """
+    column_list = [
+        SectionTemplate.id,
+        SectionTemplate.section_type,
+        SectionTemplate.language,
+        SectionTemplate.default_text,
+        SectionTemplate.created_at,
+        SectionTemplate.updated_at,
+        'sections_count'
+    ]
+    column_searchable_list = [
+        SectionTemplate.section_type,
+        SectionTemplate.default_text
+    ]
+    column_sortable_list = [
+        SectionTemplate.id,
+        SectionTemplate.section_type,
+        SectionTemplate.language,
+        SectionTemplate.created_at,
+        SectionTemplate.updated_at
+    ]
+    
+    form_excluded_columns = [
+        'sections',
+        'created_at',
+        'updated_at',
+        'is_deleted'
+    ]
+    
+    form_widget_args = {
+        'section_type': {
+            'placeholder': 'e.g., overview, performance, keyword_analysis'
+        },
+        'default_text': {
+            'placeholder': 'Template content with optional placeholders like {keyword}'
+        }
+    }
+    
+    @staticmethod
+    def format_sections_count(model):
+        """Format the count of sections using this template."""
+        if not hasattr(model, 'sections'):
+            return "0"
+        try:
+            return str(len(model.sections))
+        except Exception:
+            return "Error loading sections"
+    
+    column_formatters = {
+        'sections_count': lambda m, a: SectionTemplateAdmin.format_sections_count(m),
+        SectionTemplate.language: lambda m, a: m.language.value.upper() if m.language else "-",
+        SectionTemplate.default_text: lambda m, a: f"{m.default_text[:100]}..." if m.default_text else "-",
+        SectionTemplate.created_at: lambda m, a: m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-",
+        SectionTemplate.updated_at: lambda m, a: m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-",
+    }
+    
+    column_labels = {
+        SectionTemplate.section_type: "Type",
+        SectionTemplate.language: "Language",
+        SectionTemplate.default_text: "Template Content",
+        SectionTemplate.created_at: "Created",
+        SectionTemplate.updated_at: "Updated",
+        'sections_count': "Usage Count"
+    }
+    
+    can_create = True
+    can_edit = True
+    can_delete = True
+    can_view_details = True
+
+    def list_query(self, request: Request):
+        """Override list_query to eagerly load relationships."""
+        query = super().list_query(request)
+        return query.options(
+            selectinload(SectionTemplate.sections)
+        )
+
+
 def setup_admin(app: FastAPI) -> Admin:
     """Set up admin interface."""
     authentication_backend = AdminAuth(secret_key=settings.SECRET_KEY)
@@ -621,5 +706,6 @@ def setup_admin(app: FastAPI) -> Admin:
     admin.add_view(TrackedPageAdmin)
     admin.add_view(BriefAdmin)
     admin.add_view(BriefSectionAdmin)
+    admin.add_view(SectionTemplateAdmin)
 
     return admin 

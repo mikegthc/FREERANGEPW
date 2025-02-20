@@ -273,10 +273,14 @@ async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db
     return BriefPerformance(
         section_text=section.content if section else "Performance metrics will be available after processing",
         display=section.display if section else True,
-        rank=None,
-        visibility=None,
-        traffic=None,
-        last_updated=None
+        metrics=[{
+            "month": "January 2024",
+            "clicks": 0,
+            "impressions": 0,
+            "ctr": "0%",
+            "avg_positions": "0"
+        }],  # Add empty metrics array
+        insights="Performance insights will be available after processing"
     )
 
 @router.get("/{brief_id}/keyword_analysis", response_model=BriefKeywordAnalysis)
@@ -299,10 +303,12 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     return BriefKeywordAnalysis(
         section_text=section.content if section else f"Keyword analysis for '{brief.focus_keyword}'",
         display=section.display if section else True,
-        focus_keyword=brief.focus_keyword,
-        search_volume=None,
-        difficulty=None,
-        related_keywords=[]
+        keyword_number_1=False,
+        keyword_suggestions={
+            "competitors": [],
+            "data": []
+        },
+        keyword_placement_suggestions=[]
     )
 
 @router.get("/{brief_id}/competitor_analysis", response_model=BriefCompetitorAnalysis)
@@ -350,10 +356,32 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
     return BriefSEOStructure(
         section_text=section.content if section else "SEO structure recommendations will be available after processing",
         display=section.display if section else True,
-        title_tag=None,
-        meta_description=None,
-        heading_structure=[],
-        internal_links=[]
+        headlines=[],
+        social={
+            "og_title": "",
+            "og_description": "",
+            "og_type": "",
+            "og_image": "",
+            "og_url": "",
+            "og_site_name": ""
+        },
+        indexability={
+            "canonical_url": "",
+            "robots_txt": "",
+            "robots_meta_tag": "",
+            "x_robots_tag": "",
+            "sitemaps": []
+        },
+        meta={
+            "title": "",
+            "description": ""
+        },
+        cta=0,
+        images=[],
+        infographics=[],
+        external_links=[],
+        internal_links=[],
+        links=[]
     )
 
 @router.get("/{brief_id}/content_analysis", response_model=BriefContentAnalysis)
@@ -395,6 +423,13 @@ async def update_section_text(
     brief = result.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Validate text is not empty
+    if not update.text.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Section text cannot be empty"
+        )
     
     # Get or create section
     stmt = select(BriefSection).where(
