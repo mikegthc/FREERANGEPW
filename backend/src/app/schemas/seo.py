@@ -239,18 +239,18 @@ class BriefOverview(BriefSectionBase):
 
 class BriefPerformance(BriefSectionBase):
     """Performance metrics for a brief."""
-    rank: Optional[int] = None
-    visibility: Optional[float] = None
-    traffic: Optional[int] = None
-    last_updated: Optional[str] = None
+    metrics: List[Dict[str, Any]] = Field(default_factory=list)
+    insights: str = ""
 
 
 class BriefKeywordAnalysis(BriefSectionBase):
     """Keyword analysis data for a brief."""
-    focus_keyword: str
-    search_volume: Optional[int] = None
-    difficulty: Optional[float] = None
-    related_keywords: List[Dict[str, Any]] = Field(default_factory=list)
+    keyword_number_1: bool = False
+    keyword_suggestions: Dict[str, Any] = Field(default_factory=lambda: {
+        "competitors": [],
+        "data": []
+    })
+    keyword_placement_suggestions: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class BriefCompetitorAnalysis(BriefSectionBase):
@@ -262,10 +262,32 @@ class BriefCompetitorAnalysis(BriefSectionBase):
 
 class BriefSEOStructure(BriefSectionBase):
     """SEO structure recommendations for a brief."""
-    title_tag: Optional[str] = None
-    meta_description: Optional[str] = None
-    heading_structure: List[Dict[str, Any]] = Field(default_factory=list)
+    headlines: List[Dict[str, Any]] = Field(default_factory=list)
+    social: Dict[str, str] = Field(default_factory=lambda: {
+        "og_title": "",
+        "og_description": "",
+        "og_type": "",
+        "og_image": "",
+        "og_url": "",
+        "og_site_name": ""
+    })
+    indexability: Dict[str, Any] = Field(default_factory=lambda: {
+        "canonical_url": "",
+        "robots_txt": "",
+        "robots_meta_tag": "",
+        "x_robots_tag": "",
+        "sitemaps": []
+    })
+    meta: Dict[str, str] = Field(default_factory=lambda: {
+        "title": "",
+        "description": ""
+    })
+    cta: int = 0
+    images: List[Dict[str, Any]] = Field(default_factory=list)
+    infographics: List[Dict[str, Any]] = Field(default_factory=list)
+    external_links: List[Dict[str, Any]] = Field(default_factory=list)
     internal_links: List[Dict[str, Any]] = Field(default_factory=list)
+    links: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class BriefContentAnalysis(BriefSectionBase):

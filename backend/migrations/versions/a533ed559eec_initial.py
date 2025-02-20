@@ -1,8 +1,8 @@
 """initial
 
-Revision ID: 19438008f5b9
+Revision ID: a533ed559eec
 Revises: 
-Create Date: 2025-02-19 18:15:15.936597
+Create Date: 2025-02-20 17:30:09.629152
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = '19438008f5b9'
+revision: str = 'a533ed559eec'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -48,6 +48,17 @@ def upgrade() -> None:
     sa.Column('is_deleted', sa.Boolean(), nullable=False),
     sa.PrimaryKeyConstraint('id'),
     sa.UniqueConstraint('keyword_text')
+    )
+    op.create_table('section_templates',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('section_type', sa.String(length=50), nullable=False),
+    sa.Column('language', sa.Enum('DE', 'CS', 'EN', 'FR', 'ES', 'IT', 'NL', 'PL', name='languageenum'), nullable=False),
+    sa.Column('default_text', sa.Text(), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('is_deleted', sa.Boolean(), nullable=False),
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('section_type', 'language', name='uix_section_template_type_lang')
     )
     op.create_table('tenants',
     sa.Column('id', sa.Integer(), nullable=False),
@@ -123,6 +134,9 @@ def upgrade() -> None:
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('is_deleted', sa.Boolean(), nullable=True),
+    sa.Column('content_analysis', sa.JSON(), nullable=True),
+    sa.Column('analysis_status', sa.String(), nullable=True),
+    sa.Column('analyzed_at', sa.DateTime(timezone=True), nullable=True),
     sa.ForeignKeyConstraint(['competitor_page_id'], ['competitor_pages.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
@@ -185,10 +199,12 @@ def upgrade() -> None:
     sa.Column('name', sa.String(length=100), nullable=False),
     sa.Column('content', sa.Text(), nullable=False),
     sa.Column('display', sa.Boolean(), nullable=False),
+    sa.Column('template_id', sa.Integer(), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('is_deleted', sa.Boolean(), nullable=False),
     sa.ForeignKeyConstraint(['brief_id'], ['brief.id'], ),
+    sa.ForeignKeyConstraint(['template_id'], ['section_templates.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_brief_sections_brief_id'), 'brief_sections', ['brief_id'], unique=False)
@@ -261,6 +277,11 @@ def upgrade() -> None:
     sa.Column('raw_html', sa.Text(), nullable=True),
     sa.Column('page_metadata', postgresql.JSONB(astext_type=sa.Text()), nullable=False),
     sa.Column('scraped_at', sa.DateTime(timezone=True), nullable=False),
+    sa.Column('status', sa.String(length=20), nullable=False),
+    sa.Column('error_message', sa.Text(), nullable=True),
+    sa.Column('markdown_content', sa.Text(), nullable=True),
+    sa.Column('analyzed_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('content_analysis', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('is_deleted', sa.Boolean(), nullable=False),
@@ -378,6 +399,7 @@ def downgrade() -> None:
     op.drop_table('users')
     op.drop_index(op.f('ix_tenants_id'), table_name='tenants')
     op.drop_table('tenants')
+    op.drop_table('section_templates')
     op.drop_table('keyword')
     op.drop_index(op.f('ix_competitor_pages_url'), table_name='competitor_pages')
     op.drop_index(op.f('ix_competitor_pages_domain'), table_name='competitor_pages')

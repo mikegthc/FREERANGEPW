@@ -2,7 +2,7 @@
 from datetime import UTC, datetime
 from typing import List, Optional, Dict, Any, ClassVar
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, JSON, Integer, Float, Enum as SQLAlchemyEnum, Boolean
+from sqlalchemy import DateTime, ForeignKey, String, Text, JSON, Integer, Float, Enum as SQLAlchemyEnum, Boolean, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -138,9 +138,11 @@ class BriefSection(Base):
     name: Mapped[str] = mapped_column(String(100))  # e.g., "overview", "performance", etc.
     content: Mapped[str] = mapped_column(Text)
     display: Mapped[bool] = mapped_column(default=True)
+    template_id: Mapped[Optional[int]] = mapped_column(ForeignKey("section_templates.id"), nullable=True)
 
     # Relationships
     brief = relationship("Brief", back_populates="sections")
+    template = relationship("SectionTemplate", back_populates="sections")
 
 
 class PageSnapshot(Base):
@@ -379,3 +381,35 @@ class PerformanceMetrics(Base):
 
     # Relationships
     tracked_page = relationship("TrackedPage", back_populates="performance_metrics")
+
+
+class SectionTemplate(Base):
+    """Template for brief sections."""
+
+    __tablename__ = "section_templates"
+    __table_args__ = (
+        UniqueConstraint('section_type', 'language', name='uix_section_template_type_lang'),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    section_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    language: Mapped[LanguageEnum] = mapped_column(
+        SQLAlchemyEnum(LanguageEnum, postgresql_enum=True),
+        nullable=False
+    )
+    default_text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), 
+        nullable=False,
+        default=lambda: datetime.now(UTC)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC)
+    )
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    # Relationships
+    sections = relationship("BriefSection", back_populates="template")
