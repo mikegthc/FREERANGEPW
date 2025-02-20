@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
-from src.app.models.seo import Brief, BriefSection, Keyword
+from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot
 from src.app.models.serp import (
     CompetitorHeading,
     CompetitorPage,
@@ -713,10 +713,11 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
     """
     Main orchestrator function for processing a brief.
     Steps:
-    1. SERP search to get competitor URLs
-    2. For each competitor URL, scrape and analyze content
-    3. Extract keywords from competitor content
-    4. Update brief status on completion
+    1. Analyze tracked page if exists
+    2. SERP search to get competitor URLs
+    3. For each competitor URL, scrape and analyze content
+    4. Extract keywords from competitor content
+    5. Update brief status on completion
     """
     logger = ctx.get('logger', logging.getLogger(__name__))
     redis = ctx['redis']
@@ -732,7 +733,41 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 brief.started_at = datetime.now(UTC)
                 await session.commit()
 
-        # Step 1: SERP Search
+        # Step 1: Process tracked page if exists
+        logger.info(f"Checking for tracked page in brief {brief_id}")
+        async with async_session() as session:
+            # Get tracked page
+            stmt = select(TrackedPage).where(
+                TrackedPage.brief_id == brief_id,
+                TrackedPage.is_deleted == False
+            )
+            result = await session.execute(stmt)
+            tracked_page = result.scalar_one_or_none()
+            
+            if tracked_page:
+                logger.info(f"Found tracked page {tracked_page.id} for brief {brief_id}")
+                try:
+                    # Queue tracked page scraping
+                    tracked_page_job = await redis.enqueue_job(
+                        "tracked_page_scrape",
+                        tracked_page.id,
+                        _queue_name='default',
+                        _job_id=f"tracked_page_scrape_{tracked_page.id}"
+                    )
+                    if not tracked_page_job:
+                        raise Exception("Failed to enqueue tracked page scraping job")
+                    
+                    # Wait for tracked page scraping
+                    tracked_page_result = await tracked_page_job.result(timeout=180)
+                    logger.info(f"Tracked page scraping completed: {tracked_page_result}")
+                except asyncio.TimeoutError:
+                    logger.error(f"Tracked page scraping timed out for page {tracked_page.id}")
+                except Exception as e:
+                    logger.error(f"Tracked page scraping failed: {str(e)}")
+            else:
+                logger.info(f"No tracked page found for brief {brief_id}")
+
+        # Step 2: SERP Search
         logger.info(f"Starting SERP search for brief {brief_id}")
         try:
             serp_job = await redis.enqueue_job(
@@ -754,50 +789,34 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
             logger.error(f"SERP search failed for brief {brief_id}: {str(e)}")
             raise
 
-        # Step 2: Get competitor pages to scrape
-        logger.info(f"Starting competitor page scraping for brief {brief_id}")
-        async with async_session() as session:
-            # First get distinct competitor page IDs
-            id_query = select(CompetitorPage.id).join(
-                SerpEntry, SerpEntry.competitor_page_id == CompetitorPage.id
-            ).join(
-                SerpQuery, SerpQuery.id == SerpEntry.serp_query_id
-            ).where(
-                SerpQuery.brief_id == brief_id
-            ).distinct()
-            
-            result = await session.execute(id_query)
-            competitor_page_ids = result.scalars().all()
-            
-            if not competitor_page_ids:
-                logger.warning(f"No competitor pages found for brief {brief_id}")
-                raise ValueError(f"No competitor pages found for brief {brief_id}")
-            
-            # Then get the full competitor pages
-            query = select(CompetitorPage).where(
-                CompetitorPage.id.in_(competitor_page_ids)
-            )
-            
-            result = await session.execute(query)
-            competitor_pages = result.scalars().all()
-
-        # Step 3: Scrape competitor pages
+        # Step 3: Get competitor pages to scrape
         logger.info(f"Starting competitor page scraping for brief {brief_id}")
         scrape_jobs = []
-        for competitor_page in competitor_pages:
-            try:
+        async with async_session() as session:
+            # Get competitor pages from SERP results
+            stmt = (
+                select(CompetitorPage.id)
+                .join(SerpEntry, SerpEntry.competitor_page_id == CompetitorPage.id)
+                .join(SerpQuery, SerpQuery.id == SerpEntry.serp_query_id)
+                .where(SerpQuery.brief_id == brief_id)
+                .distinct()
+            )
+            result = await session.execute(stmt)
+            competitor_ids = [row[0] for row in result.all()]
+            
+            # Queue scraping jobs
+            for competitor_id in competitor_ids:
                 job = await redis.enqueue_job(
                     "competitor_page_scrape",
-                    competitor_page.id,
+                    competitor_id,
                     _queue_name='default',
-                    _job_id=f"scrape_{competitor_page.id}_{brief_id}"
+                    _job_id=f"competitor_scrape_{competitor_id}"
                 )
-                if not job:
-                    raise Exception(f"Failed to enqueue scrape job for competitor page {competitor_page.id}")
-                scrape_jobs.append(job)
-            except Exception as e:
-                logger.error(f"Failed to enqueue scrape job for competitor page {competitor_page.id}: {str(e)}")
-                continue
+                if job:
+                    scrape_jobs.append(job)
+                    logger.info(f"Queued scraping job for competitor {competitor_id}")
+                else:
+                    logger.error(f"Failed to queue scraping job for competitor {competitor_id}")
 
         # Wait for all scraping jobs to complete
         for job in scrape_jobs:
@@ -838,55 +857,36 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
             )
             
             result = await session.execute(id_query)
-            # Get just the IDs, maintaining the order
             snapshot_ids = [row[0] for row in result.all()]
-
-            # Then get the full snapshots
-            if snapshot_ids:
-                # Use array_position to maintain the order from our first query
-                query = (
-                    select(CompetitorSnapshot)
-                    .where(CompetitorSnapshot.id.in_(snapshot_ids))
-                    .order_by(
-                        # This ensures we maintain the same order as our first query
-                        CompetitorSnapshot.created_at.desc()
-                    )
-                )
-                
-                result = await session.execute(query)
-                snapshots = result.scalars().all()
-            else:
-                logger.warning(f"No snapshots found for brief {brief_id}")
-                snapshots = []
-
-        # Queue keyword extraction jobs
-        keyword_jobs = []
-        for snapshot in snapshots:
-            try:
+            
+            # Queue keyword extraction jobs
+            keyword_jobs = []
+            for snapshot_id in snapshot_ids:
                 job = await redis.enqueue_job(
                     "extract_keywords_from_snapshot",
-                    snapshot.id,
+                    snapshot_id,
+                    brief_id,
+                    source='competitor',
                     _queue_name='default',
-                    _job_id=f"keywords_{snapshot.id}_{brief_id}"
+                    _job_id=f"keyword_extract_{snapshot_id}"
                 )
-                if not job:
-                    raise Exception(f"Failed to enqueue keyword extraction job for snapshot {snapshot.id}")
-                keyword_jobs.append(job)
-            except Exception as e:
-                logger.error(f"Failed to enqueue keyword extraction for snapshot {snapshot.id}: {str(e)}")
-                continue
+                if job:
+                    keyword_jobs.append(job)
+                    logger.info(f"Queued keyword extraction for snapshot {snapshot_id}")
+                else:
+                    logger.error(f"Failed to queue keyword extraction for snapshot {snapshot_id}")
 
-        # Wait for all keyword extraction jobs
-        for job in keyword_jobs:
-            try:
-                result = await job.result(timeout=120)
-                logger.info(f"Keyword extraction completed: {result}")
-            except asyncio.TimeoutError:
-                logger.error(f"Keyword extraction timed out for job {job.job_id}")
-                continue
-            except Exception as e:
-                logger.error(f"Keyword extraction failed for job {job.job_id}: {str(e)}")
-                continue
+            # Wait for keyword extraction jobs
+            for job in keyword_jobs:
+                try:
+                    result = await job.result(timeout=180)
+                    logger.info(f"Keyword extraction completed: {result}")
+                except asyncio.TimeoutError:
+                    logger.error(f"Keyword extraction timed out for job {job.job_id}")
+                    continue
+                except Exception as e:
+                    logger.error(f"Keyword extraction failed for job {job.job_id}: {str(e)}")
+                    continue
 
         # Update brief status to completed
         async with async_session() as session:
@@ -914,30 +914,33 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
         raise
 
 
-async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
+async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id: int, source: str = 'competitor') -> str:
     """
-    ARQ task to extract keywords from a competitor page snapshot using OpenAI.
+    ARQ task to extract keywords from a snapshot using OpenAI.
     
     Args:
         ctx: ARQ worker context
-        snapshot_id: ID of the CompetitorSnapshot to process
+        snapshot_id: ID of the snapshot to process
+        brief_id: ID of the associated brief
+        source: Source of the snapshot ('competitor' or 'tracked_page')
     
     Returns:
         str: Success/error message
-    
-    Raises:
-        Retry: When a retryable error occurs
-        Exception: For non-retryable errors
     """
-    logger = logging.getLogger(__name__)
+    logger = ctx.get('logger', logging.getLogger(__name__))
     
     try:
         async with async_session() as session:
             async with session.begin():
-                # Get the snapshot
-                snapshot = await session.get(CompetitorSnapshot, snapshot_id)
-                if not snapshot:
-                    raise ValueError(f"CompetitorSnapshot with id {snapshot_id} not found")
+                # Get the snapshot based on source
+                if source == 'competitor':
+                    snapshot = await session.get(CompetitorSnapshot, snapshot_id)
+                    if not snapshot:
+                        raise ValueError(f"CompetitorSnapshot with id {snapshot_id} not found")
+                else:
+                    snapshot = await session.get(PageSnapshot, snapshot_id)
+                    if not snapshot:
+                        raise ValueError(f"PageSnapshot with id {snapshot_id} not found")
                 
                 # Check if keywords have already been extracted
                 if (
@@ -945,9 +948,16 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                     and snapshot.page_metadata.get("keyword_extraction_timestamp")
                 ):
                     # Check if we have keyword associations
-                    stmt = select(CompetitorSnapshotKeyword).where(
-                        CompetitorSnapshotKeyword.competitor_snapshot_id == snapshot_id
-                    ).limit(1)
+                    if source == 'competitor':
+                        stmt = select(CompetitorSnapshotKeyword).where(
+                            CompetitorSnapshotKeyword.competitor_snapshot_id == snapshot_id
+                        ).limit(1)
+                    else:
+                        stmt = select(BriefKeyword).where(
+                            BriefKeyword.brief_id == brief_id,
+                            BriefKeyword.source == 'tracked_page'
+                        ).limit(1)
+                    
                     result = await session.execute(stmt)
                     has_keywords = result.scalar_one_or_none() is not None
                     
@@ -955,26 +965,10 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                         logger.info(f"Keywords already extracted for snapshot {snapshot_id} at {snapshot.page_metadata['keyword_extraction_timestamp']}")
                         return f"Keywords already extracted for snapshot {snapshot_id}"
                 
-                # Get the competitor page to get the brief's language
-                competitor_page = await session.get(CompetitorPage, snapshot.competitor_page_id)
-                if not competitor_page:
-                    raise ValueError(f"CompetitorPage with id {snapshot.competitor_page_id} not found")
-                
-                # Get associated brief through SERP entries
-                stmt = select(Brief).join(
-                    SerpQuery, SerpQuery.brief_id == Brief.id
-                ).join(
-                    SerpEntry, SerpEntry.serp_query_id == SerpQuery.id
-                ).where(
-                    SerpEntry.competitor_page_id == competitor_page.id
-                ).order_by(
-                    Brief.created_at.desc()  # Get the most recent brief
-                ).limit(1)
-                result = await session.execute(stmt)
-                brief = result.scalar_one_or_none()
-                
+                # Get the brief
+                brief = await session.get(Brief, brief_id)
                 if not brief:
-                    raise ValueError(f"No associated brief found for competitor page {competitor_page.id}")
+                    raise ValueError(f"Brief with id {brief_id} not found")
                 
                 # Initialize AI service
                 ai_service = AIService()
@@ -1051,36 +1045,248 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                             else:
                                 raise
                     
-                    # Create or update CompetitorSnapshotKeyword link with coverage score
-                    stmt = select(CompetitorSnapshotKeyword).where(
-                        CompetitorSnapshotKeyword.competitor_snapshot_id == snapshot.id,
-                        CompetitorSnapshotKeyword.keyword_id == keyword.id
-                    )
-                    result = await session.execute(stmt)
-                    snapshot_keyword = result.scalar_one_or_none()
-                    
-                    if not snapshot_keyword:
-                        snapshot_keyword = CompetitorSnapshotKeyword(
-                            competitor_snapshot_id=snapshot.id,
-                            keyword_id=keyword.id,
-                            coverage_score=keyword_data["relevance_score"],
-                            created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC)
+                    # Create or update keyword association based on source
+                    if source == 'competitor':
+                        # Create or update CompetitorSnapshotKeyword link with coverage score
+                        stmt = select(CompetitorSnapshotKeyword).where(
+                            CompetitorSnapshotKeyword.competitor_snapshot_id == snapshot.id,
+                            CompetitorSnapshotKeyword.keyword_id == keyword.id
                         )
-                        session.add(snapshot_keyword)
-                        logger.info(f"Created new snapshot-keyword link for: {keyword_text}")
+                        result = await session.execute(stmt)
+                        snapshot_keyword = result.scalar_one_or_none()
+                        
+                        if not snapshot_keyword:
+                            snapshot_keyword = CompetitorSnapshotKeyword(
+                                competitor_snapshot_id=snapshot.id,
+                                keyword_id=keyword.id,
+                                coverage_score=keyword_data["relevance_score"],
+                                created_at=datetime.now(UTC),
+                                updated_at=datetime.now(UTC)
+                            )
+                            session.add(snapshot_keyword)
+                            logger.info(f"Created new snapshot-keyword link for: {keyword_text}")
+                        else:
+                            # Update coverage score if needed
+                            if keyword_data["relevance_score"] > snapshot_keyword.coverage_score:
+                                snapshot_keyword.coverage_score = keyword_data["relevance_score"]
+                                snapshot_keyword.updated_at = datetime.now(UTC)
+                                logger.info(f"Updated snapshot-keyword score for: {keyword_text}")
                     else:
-                        # Update coverage score if needed
-                        if keyword_data["relevance_score"] > snapshot_keyword.coverage_score:
-                            snapshot_keyword.coverage_score = keyword_data["relevance_score"]
-                            snapshot_keyword.updated_at = datetime.now(UTC)
-                            logger.info(f"Updated snapshot-keyword score for: {keyword_text}")
+                        # Create or update BriefKeyword for tracked page
+                        stmt = select(BriefKeyword).where(
+                            BriefKeyword.brief_id == brief_id,
+                            BriefKeyword.keyword_id == keyword.id,
+                            BriefKeyword.source == 'tracked_page'
+                        )
+                        result = await session.execute(stmt)
+                        brief_keyword = result.scalar_one_or_none()
+                        
+                        if not brief_keyword:
+                            brief_keyword = BriefKeyword(
+                                brief_id=brief_id,
+                                keyword_id=keyword.id,
+                                source='tracked_page',
+                                score=keyword_data["relevance_score"],
+                                suggested=True,
+                                ai_suggested=True,
+                                created_at=datetime.now(UTC),
+                                updated_at=datetime.now(UTC)
+                            )
+                            session.add(brief_keyword)
+                            logger.info(f"Created new brief-keyword link for: {keyword_text}")
+                        else:
+                            # Update score if needed
+                            if keyword_data["relevance_score"] > brief_keyword.score:
+                                brief_keyword.score = keyword_data["relevance_score"]
+                                brief_keyword.updated_at = datetime.now(UTC)
+                                logger.info(f"Updated brief-keyword score for: {keyword_text}")
                 
                 await session.commit()
-                return f"Successfully extracted keywords from snapshot {snapshot_id}"
+                return f"Successfully extracted keywords from {source} snapshot {snapshot_id}"
                 
     except Exception as e:
         logger.error(f"Error in keyword extraction for snapshot {snapshot_id}: {str(e)}")
         if isinstance(e, Retry):
             raise
         raise Exception(f"Failed to extract keywords: {str(e)}")
+
+
+async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
+    """Scrape and analyze a tracked page.
+    
+    Args:
+        ctx: ARQ worker context
+        tracked_page_id: ID of the tracked page to analyze
+        
+    Returns:
+        str: Status message
+    """
+    logger = ctx.get('logger', logging.getLogger(__name__))
+    logger.info(f"Starting tracked page scrape for page {tracked_page_id}")
+    
+    async with async_session() as session:
+        try:
+            # Get tracked page
+            tracked_page = await session.get(TrackedPage, tracked_page_id)
+            if not tracked_page:
+                raise ValueError(f"Tracked page {tracked_page_id} not found")
+            
+            # Get scraping service
+            scraping_service = ctx.get('scraping_service')
+            if not scraping_service:
+                raise ValueError("Scraping service not configured")
+            
+            now = datetime.now(UTC)
+            
+            # Scrape the page
+            try:
+                data = await scraping_service.scrape_url(tracked_page.main_url)
+                logger.info(f"Successfully scraped page {tracked_page.main_url}")
+            except Exception as e:
+                logger.error(f"Failed to scrape page {tracked_page.main_url}: {str(e)}")
+                # Create failed snapshot
+                snapshot = PageSnapshot(
+                    tracked_page_id=tracked_page_id,
+                    url=tracked_page.main_url,
+                    title=tracked_page.title or "",
+                    content="",
+                    content_hash="",
+                    status="failed",
+                    error_message=str(e),
+                    scraped_at=now,
+                    created_at=now,
+                    updated_at=now
+                )
+                session.add(snapshot)
+                await session.commit()
+                return f"Failed to scrape page: {str(e)}"
+            
+            # Create successful snapshot
+            snapshot = PageSnapshot(
+                tracked_page_id=tracked_page_id,
+                url=tracked_page.main_url,
+                title=data.get('title', tracked_page.title or ""),
+                content=data.get('markdown', ''),
+                raw_html=data.get('rawHtml', ''),
+                markdown_content=data.get('markdown', ''),
+                content_hash=str(hash(data.get('rawHtml', ''))),
+                status="completed",
+                error_message=None,
+                page_metadata={
+                    "links": data.get('links', []),
+                    "warnings": data.get('warning'),
+                    "llm_extraction": data.get('llm_extraction'),
+                    "screenshot": data.get('screenshot'),
+                    "additional_screenshots": data.get('actions', {}).get('screenshots', [])
+                },
+                scraped_at=now,
+                created_at=now,
+                updated_at=now
+            )
+            session.add(snapshot)
+            await session.flush()  # Get the snapshot ID
+            
+            # Queue analysis tasks in parallel
+            redis = ctx['redis']
+            
+            # Queue heading extraction task
+            await redis.enqueue_job(
+                'extract_headings_from_snapshot',
+                snapshot.id,
+                _queue_name='default',
+                _job_id=f"extract_headings_{snapshot.id}"
+            )
+            logger.info(f"Queued heading extraction for snapshot {snapshot.id}")
+            
+            # Queue content analysis task
+            await redis.enqueue_job(
+                'analyze_page_snapshot',
+                snapshot.id,
+                _queue_name='default',
+                _job_id=f"analyze_snapshot_{snapshot.id}"
+            )
+            logger.info(f"Queued content analysis for snapshot {snapshot.id}")
+            
+            # Get brief ID for keyword extraction
+            brief = await tracked_page.awaitable_attrs.brief
+            if brief:
+                # Queue keyword extraction with source=tracked_page
+                await redis.enqueue_job(
+                    'extract_keywords_from_snapshot',
+                    snapshot.id,
+                    brief.id,
+                    source='tracked_page',
+                    _queue_name='default',
+                    _job_id=f"keyword_extract_{snapshot.id}"
+                )
+                logger.info(f"Queued keyword extraction for snapshot {snapshot.id}")
+            
+            await session.commit()
+            return f"Successfully created and queued analysis for snapshot {snapshot.id}"
+            
+        except Exception as e:
+            logger.error(f"Error in tracked_page_scrape: {str(e)}")
+            await session.rollback()
+            raise
+
+async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
+    """Analyze a page snapshot's content.
+    
+    Args:
+        ctx: ARQ worker context
+        snapshot_id: ID of the snapshot to analyze
+        
+    Returns:
+        str: Status message
+    """
+    logger = ctx.get('logger', logging.getLogger(__name__))
+    logger.info(f"Starting content analysis for snapshot {snapshot_id}")
+    
+    async with async_session() as session:
+        try:
+            # Get snapshot
+            snapshot = await session.get(PageSnapshot, snapshot_id)
+            if not snapshot:
+                raise ValueError(f"Snapshot {snapshot_id} not found")
+            
+            # Get analysis service
+            analysis_service = ctx.get('analysis_service')
+            if not analysis_service:
+                raise ValueError("Analysis service not configured")
+            
+            now = datetime.now(UTC)
+            
+            try:
+                # Perform content analysis
+                analysis_result = await analysis_service.analyze_content(
+                    raw_html=snapshot.raw_html,
+                    markdown_content=snapshot.markdown_content
+                )
+                
+                # Update snapshot with analysis results
+                snapshot.content_analysis = {
+                    "version": "1.0",
+                    "analyzed_at": now.isoformat(),
+                    "structured_data": analysis_result.get('structured_data', {}),
+                    "content_elements": analysis_result.get('content_elements', {}),
+                    "seo_metrics": analysis_result.get('seo_metrics', {}),
+                    "performance_metrics": analysis_result.get('performance_metrics', {})
+                }
+                snapshot.analyzed_at = now
+                snapshot.status = "analyzed"
+                
+                await session.commit()
+                logger.info(f"Successfully analyzed snapshot {snapshot_id}")
+                return f"Successfully analyzed snapshot {snapshot_id}"
+                
+            except Exception as e:
+                logger.error(f"Failed to analyze snapshot {snapshot_id}: {str(e)}")
+                snapshot.status = "analysis_failed"
+                snapshot.error_message = f"Analysis failed: {str(e)}"
+                await session.commit()
+                return f"Failed to analyze snapshot: {str(e)}"
+                
+        except Exception as e:
+            logger.error(f"Error in analyze_page_snapshot: {str(e)}")
+            await session.rollback()
+            raise
