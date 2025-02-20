@@ -798,4 +798,596 @@ WORKER_SETTINGS = {
     'keep_result': 24 * 60 * 60,  # 24 hours
     'health_check_interval': 30,  # 30 seconds
 }
+```
+
+## Tracked Page Analysis System
+
+### Overview
+The Tracked Page Analysis System provides comprehensive content analysis for tracked pages associated with briefs, enabling direct comparison with competitor pages while maintaining separate models for flexibility.
+
+### Core Features
+
+#### 1. PageSnapshot Enhancement ✅
+- **Existing Fields**
+  - URL and title
+  - Content and raw HTML
+  - Content hash for change detection
+  - Page metadata
+  - Scraped timestamp
+  - Heading structure
+
+- **Analysis Fields**
+  ```json
+  {
+    "version": "1.0",
+    "analyzed_at": null,
+    "structured_data": {
+      "schemas_found": [],
+      "by_type": {},
+      "counts": {
+        "json_ld": 0,
+        "microdata": 0,
+        "rdfa": 0,
+        "opengraph": 0
+      }
+    },
+    "content_elements": {
+      "faqs": {
+        "count": 0,
+        "items": [],
+        "has_schema_markup": false
+      },
+      "images": {
+        "count": 0,
+        "with_alt": 0,
+        "details": []
+      },
+      "tables": {
+        "count": 0,
+        "with_headers": 0,
+        "details": []
+      },
+      "links": {
+        "internal_count": 0,
+        "external_count": 0,
+        "internal_links": [],
+        "external_links": []
+      },
+      "ctas": {
+        "count": 0,
+        "items": [],
+        "by_section": {}
+      }
+    },
+    "seo_metrics": {
+      "text_html_ratio": null,
+      "word_count": null,
+      "heading_structure": {
+        "h1_count": 0,
+        "h2_count": 0,
+        "h3_count": 0,
+        "h4_count": 0,
+        "h5_count": 0,
+        "h6_count": 0
+      },
+      "keyword_density": {},
+      "meta_tags": {
+        "title": null,
+        "description": null,
+        "robots": null,
+        "canonical": null
+      }
+    },
+    "performance_metrics": {
+      "load_time": null,
+      "page_size": null,
+      "resource_counts": {
+        "scripts": 0,
+        "stylesheets": 0,
+        "images": 0,
+        "fonts": 0
+      }
+    }
+  }
+  ```
+
+### Brief Processing Workflow ✅
+
+#### 1. Automatic Processing
+- **Trigger Points**
+  - Brief creation with URL
+  - Brief URL update
+  - Manual reprocessing
+
+#### 2. Processing Steps
+1. **Tracked Page Analysis**
+   - Creates PageSnapshot
+   - Queues heading extraction
+   - Queues content analysis
+   - Queues keyword extraction (source='tracked_page')
+
+2. **SERP Analysis**
+   - Performs SERP search
+   - Identifies competitors
+   - Creates competitor records
+
+3. **Competitor Analysis**
+   - Scrapes competitor pages
+   - Creates CompetitorSnapshots
+   - Extracts keywords (source='competitor')
+
+#### 3. Data Storage
+- **Snapshots**
+  - `PageSnapshot` for tracked pages
+  - `CompetitorSnapshot` for competitors
+  - Matching analysis fields for comparison
+
+- **Keywords**
+  - Global `Keyword` table for all keywords
+  - `BriefKeyword` for tracked page keywords (source='tracked_page')
+  - `CompetitorSnapshotKeyword` for competitor keywords
+
+### Analysis Components ✅
+
+#### 1. Content Analysis
+- **Structured Data**
+  - Schema.org detection
+  - OpenGraph parsing
+  - Microdata extraction
+
+- **Content Elements**
+  - FAQ detection
+  - Image analysis
+  - Table structure
+  - Link categorization
+  - CTA identification
+
+- **SEO Metrics**
+  - Text/HTML ratio
+  - Word count
+  - Heading structure
+  - Meta tag analysis
+
+#### 2. Keyword Analysis
+- **Extraction Sources**
+  - Tracked page content
+  - Competitor content
+  - SERP results
+
+- **Storage Strategy**
+  - Global keyword library
+  - Source-specific associations
+  - Score tracking per source
+
+#### 3. Performance Metrics
+- **Resource Analysis**
+  - Page size
+  - Script count
+  - Stylesheet count
+  - Image count
+  - Font usage
+
+### Integration Points ✅
+
+#### 1. Brief System
+- Automatic trigger on brief creation/update
+- Status tracking in brief metadata
+- Error handling and reporting
+
+#### 2. Competitor System
+- Shared analysis structure
+- Comparable metrics
+- Source tracking
+
+#### 3. Keyword System
+- Unified keyword library
+- Source-specific associations
+- Score aggregation
+
+### Error Handling ✅
+
+#### 1. Scraping Errors
+- Failed snapshot creation
+- Error message storage
+- Status tracking
+
+#### 2. Analysis Errors
+- Partial analysis storage
+- Error categorization
+- Recovery mechanisms
+
+### Monitoring & Metrics ✅
+
+#### 1. Processing Status
+- Brief status tracking
+- Task completion monitoring
+- Error rate tracking
+
+#### 2. Analysis Quality
+- Content coverage metrics
+- Keyword extraction success
+- Analysis completeness
+
+### Future Enhancements 🔄
+
+#### 1. Analysis Improvements
+- Real-time content monitoring
+- Advanced change detection
+- AI-powered content suggestions
+
+#### 2. Integration Enhancements
+- Real-time competitor tracking
+- Advanced comparison features
+- Trend analysis
+
+#### 3. Performance Optimization
+- Parallel processing
+- Caching strategies
+- Resource optimization
+
+Legend:
+- ✅ Completed
+- 🔄 In Progress
+- 📝 Planned
+
+## 8. Background Tasks (ARQ)
+- name: "Async Tasks with ARQ"
+    description: >
+      - Keep long-running, resource-intensive tasks off the request/response cycle. 
+      - Define tasks in `core/worker/functions.py` and list them in `core/worker/settings.py`.
+      - Spin up an ARQ worker as a separate service or container to process the tasks.
+
+### ARQ Implementation Details
+
+#### 1. Task Processing Architecture
+- **Non-blocking Execution**: Using ARQ v0.26.1 with Redis for high-performance job queues
+- **Parallel Processing**: Multiple jobs run simultaneously using asyncio Task pools
+- **Task Isolation**: Each task runs in its own context to prevent memory leaks
+- **Resource Management**: Connection pools for HTTP and database connections
+
+#### 2. Core Tasks
+- **SERP Analysis**:
+  - Asynchronous SERP API calls
+  - Parallel processing of search results
+  - Automatic retry on API failures
+  
+- **Content Scraping**:
+  - Parallel scraping of competitor pages
+  - Concurrent snapshot creation
+  - Automatic rate limiting and retry logic
+
+#### 3. Performance Characteristics
+- **Concurrency**: Up to hundreds of simultaneous tasks
+- **Processing Speed**: ~5-10 seconds per competitor page
+- **Resource Usage**: 
+  - Optimized memory usage through connection pooling
+  - Redis-based job queue for persistence
+  - Automatic cleanup of completed jobs
+
+#### 4. Error Handling & Resilience
+- **Automatic Retries**: Failed tasks retry with exponential backoff
+- **Error Tracking**: Detailed error logging in task metadata
+- **Transaction Safety**: Database operations wrapped in transactions
+- **State Recovery**: Automatic recovery of interrupted tasks
+
+#### 5. Monitoring & Observability
+- **Task Status**: Real-time status tracking via Redis
+- **Performance Metrics**: 
+  - Processing time per task
+  - Queue length monitoring
+  - Error rate tracking
+- **Health Checks**: Automatic worker health monitoring
+
+#### 6. Configuration
+```python
+# Worker Settings
+REDIS_SETTINGS = RedisSettings(
+    host=settings.REDIS_HOST,
+    port=settings.REDIS_PORT,
+    database=settings.REDIS_DB
+)
+
+WORKER_SETTINGS = {
+    'redis_settings': REDIS_SETTINGS,
+    'max_jobs': 100,  # Maximum concurrent jobs
+    'job_timeout': 300,  # 5 minutes
+    'keep_result': 24 * 60 * 60,  # 24 hours
+    'health_check_interval': 30,  # 30 seconds
+}
+```
+
+## Tracked Page Analysis System
+
+### Overview
+The Tracked Page Analysis System provides comprehensive content analysis for tracked pages associated with briefs, enabling direct comparison with competitor pages while maintaining separate models for flexibility.
+
+### Core Features
+
+#### 1. PageSnapshot Enhancement ✅
+- **Existing Fields**
+  - URL and title
+  - Content and raw HTML
+  - Content hash for change detection
+  - Page metadata
+  - Scraped timestamp
+  - Heading structure
+
+- **Analysis Fields**
+  ```json
+  {
+    "version": "1.0",
+    "analyzed_at": null,
+    "structured_data": {
+      "schemas_found": [],
+      "by_type": {},
+      "counts": {
+        "json_ld": 0,
+        "microdata": 0,
+        "rdfa": 0,
+        "opengraph": 0
+      }
+    },
+    "content_elements": {
+      "faqs": {
+        "count": 0,
+        "items": [],
+        "has_schema_markup": false
+      },
+      "images": {
+        "count": 0,
+        "with_alt": 0,
+        "details": []
+      },
+      "tables": {
+        "count": 0,
+        "with_headers": 0,
+        "details": []
+      },
+      "links": {
+        "internal_count": 0,
+        "external_count": 0,
+        "internal_links": [],
+        "external_links": []
+      },
+      "ctas": {
+        "count": 0,
+        "items": [],
+        "by_section": {}
+      }
+    },
+    "seo_metrics": {
+      "text_html_ratio": null,
+      "word_count": null,
+      "heading_structure": {
+        "h1_count": 0,
+        "h2_count": 0,
+        "h3_count": 0,
+        "h4_count": 0,
+        "h5_count": 0,
+        "h6_count": 0
+      },
+      "keyword_density": {},
+      "meta_tags": {
+        "title": null,
+        "description": null,
+        "robots": null,
+        "canonical": null
+      }
+    },
+    "performance_metrics": {
+      "load_time": null,
+      "page_size": null,
+      "resource_counts": {
+        "scripts": 0,
+        "stylesheets": 0,
+        "images": 0,
+        "fonts": 0
+      }
+    }
+  }
+  ```
+
+### Brief Processing Workflow ✅
+
+#### 1. Automatic Processing
+- **Trigger Points**
+  - Brief creation with URL
+  - Brief URL update
+  - Manual reprocessing
+
+#### 2. Processing Steps
+1. **Tracked Page Analysis**
+   - Creates PageSnapshot
+   - Queues heading extraction
+   - Queues content analysis
+   - Queues keyword extraction (source='tracked_page')
+
+2. **SERP Analysis**
+   - Performs SERP search
+   - Identifies competitors
+   - Creates competitor records
+
+3. **Competitor Analysis**
+   - Scrapes competitor pages
+   - Creates CompetitorSnapshots
+   - Extracts keywords (source='competitor')
+
+#### 3. Data Storage
+- **Snapshots**
+  - `PageSnapshot` for tracked pages
+  - `CompetitorSnapshot` for competitors
+  - Matching analysis fields for comparison
+
+- **Keywords**
+  - Global `Keyword` table for all keywords
+  - `BriefKeyword` for tracked page keywords (source='tracked_page')
+  - `CompetitorSnapshotKeyword` for competitor keywords
+
+### Analysis Components ✅
+
+#### 1. Content Analysis
+- **Structured Data**
+  - Schema.org detection
+  - OpenGraph parsing
+  - Microdata extraction
+
+- **Content Elements**
+  - FAQ detection
+  - Image analysis
+  - Table structure
+  - Link categorization
+  - CTA identification
+
+- **SEO Metrics**
+  - Text/HTML ratio
+  - Word count
+  - Heading structure
+  - Meta tag analysis
+
+#### 2. Keyword Analysis
+- **Extraction Sources**
+  - Tracked page content
+  - Competitor content
+  - SERP results
+
+- **Storage Strategy**
+  - Global keyword library
+  - Source-specific associations
+  - Score tracking per source
+
+#### 3. Performance Metrics
+- **Resource Analysis**
+  - Page size
+  - Script count
+  - Stylesheet count
+  - Image count
+  - Font usage
+
+### Integration Points ✅
+
+#### 1. Brief System
+- Automatic trigger on brief creation/update
+- Status tracking in brief metadata
+- Error handling and reporting
+
+#### 2. Competitor System
+- Shared analysis structure
+- Comparable metrics
+- Source tracking
+
+#### 3. Keyword System
+- Unified keyword library
+- Source-specific associations
+- Score aggregation
+
+### Error Handling ✅
+
+#### 1. Scraping Errors
+- Failed snapshot creation
+- Error message storage
+- Status tracking
+
+#### 2. Analysis Errors
+- Partial analysis storage
+- Error categorization
+- Recovery mechanisms
+
+### Monitoring & Metrics ✅
+
+#### 1. Processing Status
+- Brief status tracking
+- Task completion monitoring
+- Error rate tracking
+
+#### 2. Analysis Quality
+- Content coverage metrics
+- Keyword extraction success
+- Analysis completeness
+
+### Future Enhancements 🔄
+
+#### 1. Analysis Improvements
+- Real-time content monitoring
+- Advanced change detection
+- AI-powered content suggestions
+
+#### 2. Integration Enhancements
+- Real-time competitor tracking
+- Advanced comparison features
+- Trend analysis
+
+#### 3. Performance Optimization
+- Parallel processing
+- Caching strategies
+- Resource optimization
+
+Legend:
+- ✅ Completed
+- 🔄 In Progress
+- 📝 Planned
+
+## 8. Background Tasks (ARQ)
+- name: "Async Tasks with ARQ"
+    description: >
+      - Keep long-running, resource-intensive tasks off the request/response cycle. 
+      - Define tasks in `core/worker/functions.py` and list them in `core/worker/settings.py`.
+      - Spin up an ARQ worker as a separate service or container to process the tasks.
+
+### ARQ Implementation Details
+
+#### 1. Task Processing Architecture
+- **Non-blocking Execution**: Using ARQ v0.26.1 with Redis for high-performance job queues
+- **Parallel Processing**: Multiple jobs run simultaneously using asyncio Task pools
+- **Task Isolation**: Each task runs in its own context to prevent memory leaks
+- **Resource Management**: Connection pools for HTTP and database connections
+
+#### 2. Core Tasks
+- **SERP Analysis**:
+  - Asynchronous SERP API calls
+  - Parallel processing of search results
+  - Automatic retry on API failures
+  
+- **Content Scraping**:
+  - Parallel scraping of competitor pages
+  - Concurrent snapshot creation
+  - Automatic rate limiting and retry logic
+
+#### 3. Performance Characteristics
+- **Concurrency**: Up to hundreds of simultaneous tasks
+- **Processing Speed**: ~5-10 seconds per competitor page
+- **Resource Usage**: 
+  - Optimized memory usage through connection pooling
+  - Redis-based job queue for persistence
+  - Automatic cleanup of completed jobs
+
+#### 4. Error Handling & Resilience
+- **Automatic Retries**: Failed tasks retry with exponential backoff
+- **Error Tracking**: Detailed error logging in task metadata
+- **Transaction Safety**: Database operations wrapped in transactions
+- **State Recovery**: Automatic recovery of interrupted tasks
+
+#### 5. Monitoring & Observability
+- **Task Status**: Real-time status tracking via Redis
+- **Performance Metrics**: 
+  - Processing time per task
+  - Queue length monitoring
+  - Error rate tracking
+- **Health Checks**: Automatic worker health monitoring
+
+#### 6. Configuration
+```python
+# Worker Settings
+REDIS_SETTINGS = RedisSettings(
+    host=settings.REDIS_HOST,
+    port=settings.REDIS_PORT,
+    database=settings.REDIS_DB
+)
+
+WORKER_SETTINGS = {
+    'redis_settings': REDIS_SETTINGS,
+    'max_jobs': 100,  # Maximum concurrent jobs
+    'job_timeout': 300,  # 5 minutes
+    'keep_result': 24 * 60 * 60,  # 24 hours
+    'health_check_interval': 30,  # 30 seconds
+}
 ``` 
