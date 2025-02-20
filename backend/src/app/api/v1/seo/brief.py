@@ -54,11 +54,12 @@ async def get_briefs(
         # Get URL from first tracked page
         tracked_page_url = await brief_row.get_url()
         
-        # Create response object
+        # Create response object with default empty dict for brief_metadata if None
         brief_dict = {
             **brief_row.__dict__,
             "created_by_name": created_by_name,
-            "tracked_page_url": tracked_page_url
+            "tracked_page_url": tracked_page_url,
+            "brief_metadata": brief_row.brief_metadata or {}
         }
         briefs.append(brief_dict)
     
