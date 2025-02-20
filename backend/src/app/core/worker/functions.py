@@ -364,11 +364,12 @@ async def check_snapshot_age(
 
 async def extract_headings_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
     """
-    ARQ task to extract headings from a competitor page snapshot and store them in the CompetitorHeading table.
+    ARQ task to extract headings from a page snapshot and store them in the appropriate heading table.
+    Works with both PageSnapshot and CompetitorSnapshot types.
     
     Args:
         ctx: ARQ worker context
-        snapshot_id: ID of the CompetitorSnapshot to process
+        snapshot_id: ID of the snapshot to process
     
     Returns:
         str: Success/error message
@@ -382,10 +383,17 @@ async def extract_headings_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
     try:
         async with async_session() as session:
             async with session.begin():
-                # Get the snapshot
-                snapshot = await session.get(CompetitorSnapshot, snapshot_id)
+                # Try to get PageSnapshot first
+                snapshot = await session.get(PageSnapshot, snapshot_id)
+                is_competitor = False
+                
+                # If not found, try CompetitorSnapshot
                 if not snapshot:
-                    raise ValueError(f"CompetitorSnapshot with id {snapshot_id} not found")
+                    snapshot = await session.get(CompetitorSnapshot, snapshot_id)
+                    is_competitor = True
+                    
+                if not snapshot:
+                    raise ValueError(f"No snapshot found with id {snapshot_id}")
                 
                 if not snapshot.raw_html:
                     raise ValueError(f"No HTML content found in snapshot {snapshot_id}")
@@ -405,13 +413,21 @@ async def extract_headings_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                     # Get heading level from tag name (h1 -> 1, h2 -> 2, etc.)
                     level = int(tag.name[1])
                     
-                    # Create heading record
-                    heading = CompetitorHeading(
-                        competitor_snapshot_id=snapshot_id,
-                        level=level,
-                        text=text[:255],  # Truncate to fit in String column
-                        position=position
-                    )
+                    # Create heading record using appropriate model
+                    if is_competitor:
+                        heading = CompetitorHeading(
+                            competitor_snapshot_id=snapshot_id,
+                            level=level,
+                            text=text[:255],  # Truncate to fit in String column
+                            position=position
+                        )
+                    else:
+                        heading = SnapshotHeading(
+                            snapshot_id=snapshot_id,
+                            level=level,
+                            text=text[:255],  # Truncate to fit in String column
+                            position=position
+                        )
                     session.add(heading)
                     headings.append(heading)
                     position += 1
@@ -424,8 +440,8 @@ async def extract_headings_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                 }
                 
                 await session.commit()
-                logger.info(f"Successfully extracted {len(headings)} headings from snapshot {snapshot_id}")
-                return f"Successfully extracted {len(headings)} headings from snapshot {snapshot_id}"
+                logger.info(f"Successfully extracted {len(headings)} headings from {'competitor ' if is_competitor else ''}snapshot {snapshot_id}")
+                return f"Successfully extracted {len(headings)} headings from {'competitor ' if is_competitor else ''}snapshot {snapshot_id}"
                 
     except Exception as e:
         logger.error(f"Error in heading extraction for snapshot {snapshot_id}: {str(e)}")
