@@ -20,8 +20,8 @@ export interface DocumentItem {
 
 export interface DocumentCreateParams {
   url: string
-  name?: string
-  keyword: string
+  title?: string
+  focus_keyword: string
   page_type: string
   country: string
   language: string
@@ -29,7 +29,7 @@ export interface DocumentCreateParams {
 }
 
 interface DocumentCreateResponse {
-  id: string
+  id: number
 }
 
 interface DeleteDocumentResponse {
@@ -133,20 +133,7 @@ export const useDocumentStore = defineStore('documents', () => {
         `${config.public.backendUrl}/api/v1/seo/briefs`,
         {
           method: 'POST',
-          body: {
-            tenant_id: 5,
-            title: 'Test',
-            description: 'test',
-            status: 'draft',
-            priority: 1,
-            due_date: '2025-02-20T13:12:46.732Z',
-            focus_keyword: 'schadenmelden',
-            brief_metadata: {},
-            assigned_to_id: 0,
-            country: 'DE',
-            language: 'DE',
-            url: 'https://www.allianz.de/service/schaden-melden/'
-          },
+          body: document,
           headers: {
             'Content-Type': 'application/json',
             Authorization: 'Bearer ' + auth_token.value
