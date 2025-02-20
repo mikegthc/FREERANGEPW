@@ -4,12 +4,15 @@ export default defineNuxtPlugin((nuxtApp) => {
       auth: {
         login: async (email: string, password: string) => {
           try {
-            const response: any = await $fetch('/api/login/', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: { email, password }
-            })
-            console.log(response)
+            const config = useRuntimeConfig()
+            const response: any = await $fetch(
+              `${config.public.backendUrl}/api/v1/login/`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: { email, password }
+              }
+            )
 
             const { access_token, expires_in } = response
 

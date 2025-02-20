@@ -183,8 +183,7 @@ const formSchema = toTypedSchema(
     name: z.string().optional(),
     page_type: z.enum(['product', 'advisory', 'blog']),
     country: z.enum(['de', 'au', 'cz', 'ie', 'ch']),
-    language: z.enum(['de', 'en', 'cs']),
-    tenant_id: z.number().min(1)
+    language: z.enum(['de', 'en', 'cs'])
   })
 )
 

@@ -43,6 +43,9 @@ export const useDocumentStore = defineStore('documents', () => {
   const documentsFetched = ref(false)
   const isCreatingDocument = ref(false)
   const isLoading = ref(false)
+  const config = useRuntimeConfig()
+
+  const auth_token = useCookie('auth_token')
 
   const fetchDocuments = async () => {
     isLoading.value = true
@@ -65,7 +68,8 @@ export const useDocumentStore = defineStore('documents', () => {
           title: doc.title,
           url: doc.url,
           focus_keyword: doc.focus_keyword,
-          page_type: doc.brief_metadata?.market_segment?.toLowerCase() || 'advisory',
+          page_type:
+            doc.brief_metadata?.market_segment?.toLowerCase() || 'advisory',
           country: doc.country,
           language: doc.language,
           created_at: doc.created_at,
@@ -123,10 +127,32 @@ export const useDocumentStore = defineStore('documents', () => {
     isCreatingDocument.value = true
     try {
       console.log('[DEBUG] Sending POST request')
-      const response = (await $fetch('/api/documents', {
-        method: 'POST',
-        body: document
-      })) as DocumentCreateResponse
+      console.log(auth_token)
+      console.log(auth_token.value)
+      const response = (await $fetch(
+        `${config.public.backendUrl}/api/v1/seo/briefs`,
+        {
+          method: 'POST',
+          body: {
+            tenant_id: 5,
+            title: 'Test',
+            description: 'test',
+            status: 'draft',
+            priority: 1,
+            due_date: '2025-02-20T13:12:46.732Z',
+            focus_keyword: 'schadenmelden',
+            brief_metadata: {},
+            assigned_to_id: 0,
+            country: 'DE',
+            language: 'DE',
+            url: 'https://www.allianz.de/service/schaden-melden/'
+          },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + auth_token.value
+          }
+        }
+      )) as DocumentCreateResponse
 
       console.log('[DEBUG] Create response:', response)
       if (response.id) {
