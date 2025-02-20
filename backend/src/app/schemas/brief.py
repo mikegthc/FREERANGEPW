@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from src.app.schemas.base import BaseSchema
 from src.app.models.enums import CountryEnum, LanguageEnum
-from src.app.schemas.seo import BriefBase, BriefCreate as BriefCreateBase
+from src.app.schemas.seo import BriefBase, BriefCreateAPI as BriefCreateBase
 
 
 # Base Schemas

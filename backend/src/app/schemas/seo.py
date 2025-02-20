@@ -98,9 +98,9 @@ class TrackedPageCreate(TrackedPageBase):
     pass
 
 
-class BriefCreate(BriefBase):
-    """Schema for creating a new brief."""
-    created_by_id: int
+class BriefCreateAPI(BriefBase):
+    """Schema for creating a new brief through the API."""
+    pass
 
 
 class BriefCreateDB(BriefBase):

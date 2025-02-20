@@ -11,7 +11,8 @@ from .seo import (
     TrackedPageInDB,
     TrackedPageWithBriefs,
     BriefBase,
-    BriefCreate,
+    BriefCreateAPI,
+    BriefCreateDB,
     BriefUpdate,
     BriefInDB,
     BriefWithPage,
@@ -50,7 +51,7 @@ from .serp import (
 __all__ = [
     "TenantBase", "TenantCreate", "TenantUpdate", "TenantInDB", "TenantWithBriefs",
     "TrackedPageBase", "TrackedPageCreate", "TrackedPageUpdate", "TrackedPageInDB", "TrackedPageWithBriefs",
-    "BriefBase", "BriefCreate", "BriefUpdate", "BriefInDB", "BriefWithPage",
+    "BriefBase", "BriefCreateAPI", "BriefCreateDB", "BriefUpdate", "BriefInDB", "BriefWithPage",
     "UserBase", "UserCreate", "UserCreateInternal", "UserUpdate", "UserInDB", "UserRead",
     "SerpEntryBase", "SerpQueryBase", "SerpEntryCreate", "SerpQueryCreate",
     "SerpEntryUpdate", "SerpQueryUpdate", "SerpEntryResponse", "SerpQueryResponse",

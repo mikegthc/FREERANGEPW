@@ -5,7 +5,7 @@ from sqlalchemy import select
 from src.app.core.db.database import get_db
 from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword
 from src.app.schemas.seo import (
-    BriefCreate, BriefInDB, BriefUpdate,
+    BriefCreateAPI, BriefCreateDB, BriefInDB, BriefUpdate,
     BriefOverview, BriefPerformance, BriefKeywordAnalysis,
     BriefCompetitorAnalysis, BriefSEOStructure, BriefContentAnalysis,
     SectionTextUpdate, SectionDisplayUpdate,
@@ -18,6 +18,7 @@ import logging
 from datetime import datetime, UTC
 from src.app.models.tenant import Tenant
 from src.app.api.dependencies import get_default_tenant
+from src.app.models.tenant_user import TenantUser
 
 logger = logging.getLogger(__name__)
 
@@ -65,21 +66,38 @@ async def get_briefs(
 
 @router.post("", response_model=BriefInDB, status_code=status.HTTP_201_CREATED)
 async def create_brief(
-    brief: BriefCreate,
+    brief: BriefCreateAPI,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-    default_tenant: Tenant = Depends(get_default_tenant)
+    current_user: User = Depends(get_current_user)
 ):
     """Create a new brief."""
     try:
-        # Set tenant_id from default tenant if not provided
-        if not brief.tenant_id:
-            brief.tenant_id = default_tenant.id
+        # Get the first tenant from user's tenant_users
+        stmt = select(TenantUser).where(
+            TenantUser.user_id == current_user.id,
+            TenantUser.is_deleted == False
+        ).limit(1)
+        result = await db.execute(stmt)
+        tenant_user = result.scalar_one_or_none()
         
-        # Set created_by_id from current user
-        brief.created_by_id = current_user.id
+        if not tenant_user:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="User is not associated with any tenant"
+            )
         
-        db_brief = await crud_briefs.create(db, obj_in=brief)
+        # Get the data without tenant_id
+        brief_data = brief.model_dump(exclude={'tenant_id'})
+        
+        # Create internal brief object with required fields
+        brief_db = BriefCreateDB(
+            **brief_data,
+            created_by_id=current_user.id,
+            tenant_id=tenant_user.tenant_id  # Use the first tenant's ID
+        )
+        
+        # Create the brief
+        db_brief = await crud_briefs.create(db, obj_in=brief_db)
         return db_brief
     except Exception as e:
         await db.rollback()
