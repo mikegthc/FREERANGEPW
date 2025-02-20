@@ -192,8 +192,11 @@ const form = useForm({
 })
 
 const onSubmit = form.handleSubmit(async (values) => {
-  //isOpen.value = false
+  isOpen.value = false
   try {
+    if (!values.title) {
+      values.title = values.focus_keyword
+    }
     const data_id: number | null = await createDocument(values)
     if (data_id) {
       toast({
