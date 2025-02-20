@@ -17,7 +17,7 @@ from ..models.enums import PageType, PageStatus, CountryEnum, LanguageEnum
 from ..schemas.seo import (
     TenantCreateDB, TenantUpdate,
     TrackedPageCreate, TrackedPageUpdate,
-    BriefCreate, BriefUpdate
+    BriefCreateDB, BriefUpdate
 )
 
 
@@ -43,14 +43,14 @@ class TenantCRUD(BaseCRUD[Tenant, TenantCreateDB, TenantUpdate]):
         return result.scalar_one_or_none()
 
 
-class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
+class BriefCRUD(BaseCRUD[Brief, BriefCreateDB, BriefUpdate]):
     """CRUD for brief model."""
 
     async def create(
         self,
         db: AsyncSession,
         *,
-        obj_in: BriefCreate
+        obj_in: BriefCreateDB
     ) -> Brief:
         """Create a new brief."""
         # Get tenant to verify it exists

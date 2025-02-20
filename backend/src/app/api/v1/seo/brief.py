@@ -5,7 +5,7 @@ from sqlalchemy import select
 from src.app.core.db.database import get_db
 from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword
 from src.app.schemas.seo import (
-    BriefCreate, BriefInDB, BriefUpdate,
+    BriefCreateAPI, BriefCreateDB, BriefInDB, BriefUpdate,
     BriefOverview, BriefPerformance, BriefKeywordAnalysis,
     BriefCompetitorAnalysis, BriefSEOStructure, BriefContentAnalysis,
     SectionTextUpdate, SectionDisplayUpdate,
@@ -18,6 +18,7 @@ import logging
 from datetime import datetime, UTC
 from src.app.models.tenant import Tenant
 from src.app.api.dependencies import get_default_tenant
+from src.app.models.tenant_user import TenantUser
 
 logger = logging.getLogger(__name__)
 
@@ -27,32 +28,76 @@ router = APIRouter(
 
 @router.get("", response_model=List[BriefInDB])
 async def get_briefs(
-    tenant_id: int,
+    tenant_id: int | None = None,
     skip: int = 0,
     limit: int = 100,
-    db: AsyncSession = Depends(get_db)
+    db: AsyncSession = Depends(get_db),
+    default_tenant: Tenant = Depends(get_default_tenant)
 ):
     """Get all briefs for a tenant."""
-    briefs = await crud_briefs.get_by_tenant(db, tenant_id=tenant_id, skip=skip, limit=limit)
+    # Use default tenant if no tenant_id is provided
+    tenant_id = tenant_id or default_tenant.id
+    
+    # Build query with joins
+    stmt = (
+        select(Brief, User.name.label("created_by_name"))
+        .outerjoin(User, Brief.created_by_id == User.id)
+        .where(Brief.tenant_id == tenant_id, Brief.is_deleted == False)
+        .offset(skip)
+        .limit(limit)
+    )
+    
+    result = await db.execute(stmt)
+    briefs = []
+    
+    for brief_row, created_by_name in result:
+        # Get URL from first tracked page
+        tracked_page_url = await brief_row.get_url()
+        
+        # Create response object
+        brief_dict = {
+            **brief_row.__dict__,
+            "created_by_name": created_by_name,
+            "tracked_page_url": tracked_page_url
+        }
+        briefs.append(brief_dict)
+    
     return briefs
 
 @router.post("", response_model=BriefInDB, status_code=status.HTTP_201_CREATED)
 async def create_brief(
-    brief: BriefCreate,
+    brief: BriefCreateAPI,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-    default_tenant: Tenant = Depends(get_default_tenant)
+    current_user: User = Depends(get_current_user)
 ):
     """Create a new brief."""
     try:
-        # Set tenant_id from default tenant if not provided
-        if not brief.tenant_id:
-            brief.tenant_id = default_tenant.id
+        # Get the first tenant from user's tenant_users
+        stmt = select(TenantUser).where(
+            TenantUser.user_id == current_user.id,
+            TenantUser.is_deleted == False
+        ).limit(1)
+        result = await db.execute(stmt)
+        tenant_user = result.scalar_one_or_none()
         
-        # Set created_by_id from current user
-        brief.created_by_id = current_user.id
+        if not tenant_user:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="User is not associated with any tenant"
+            )
         
-        db_brief = await crud_briefs.create(db, obj_in=brief)
+        # Get the data without tenant_id
+        brief_data = brief.model_dump(exclude={'tenant_id'})
+        
+        # Create internal brief object with required fields
+        brief_db = BriefCreateDB(
+            **brief_data,
+            created_by_id=current_user.id,
+            tenant_id=tenant_user.tenant_id  # Use the first tenant's ID
+        )
+        
+        # Create the brief
+        db_brief = await crud_briefs.create(db, obj_in=brief_db)
         return db_brief
     except Exception as e:
         await db.rollback()

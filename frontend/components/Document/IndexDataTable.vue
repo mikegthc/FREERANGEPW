@@ -127,10 +127,7 @@
       <DialogHeader>
         <DialogTitle>Delete Document</DialogTitle>
         <DialogDescription>
-          Are you sure you want to delete "{{
-            documentToDelete?.name ||
-            `${documentToDelete?.keyword} (${documentToDelete?.language})`
-          }}"? This action cannot be undone.
+          {{ dialogDescription }}
         </DialogDescription>
       </DialogHeader>
       <DialogFooter>
@@ -162,7 +159,12 @@ import {
   type ColumnFiltersState,
   type ExpandedState,
   type SortingState,
-  type VisibilityState
+  type VisibilityState,
+  type PaginationState,
+  type TableOptions,
+  type ColumnDef,
+  type Cell,
+  type Column
 } from '@tanstack/vue-table'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -176,7 +178,11 @@ import {
   LucideNewspaper,
   LucideShoppingBag
 } from 'lucide-vue-next'
-import { Document } from '~/types/document'
+import type { Document } from '~/types/document'
+import type {
+  Table,
+  Row
+} from '@tanstack/vue-table'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -199,6 +205,7 @@ import { navigateTo } from '#app'
 import CreateForm from '~/components/Document/CreateForm.vue'
 import Skeleton from '~/components/ui/skeleton/Skeleton.vue'
 import { onMounted, watch } from 'vue'
+import { Avatar, AvatarFallback } from '~/components/ui/avatar'
 
 const columnHelper = createColumnHelper<Document>()
 
@@ -214,80 +221,184 @@ useHead({
   ]
 })
 
-const getDocumentIcon = (pageType) => {
-  const iconMap = {
-    advisory: LucideFileText,
-    blog: LucideNewspaper,
-    product: LucideShoppingBag
-  }
-  return iconMap[pageType] || LucideFileText
+interface LanguageMap {
+  [key: string]: string
 }
 
-const columns = [
+const languageMap: LanguageMap = {
+  de: 'German',
+  en: 'English',
+  cs: 'Czech'
+}
+
+interface TableRow {
+  original: Document
+  getValue: (key: string) => string | null
+}
+
+const columnFilters = ref<ColumnFiltersState>([])
+const globalFilter = ref<string>('')
+const pagination = ref<PaginationState>({
+  pageIndex: 0,
+  pageSize: 15
+})
+
+const documentStore = useDocumentStore()
+const { toast } = useToast()
+
+// Fetch documents when component mounts
+onMounted(async () => {
+  await documentStore.fetchDocuments()
+})
+
+// Watch for changes in documents and refresh table
+watch(
+  () => documentStore.documents,
+  () => {
+    table.value.getRowModel()
+  },
+  { deep: true }
+)
+
+const sorting = ref<SortingState>([])
+const columnVisibility = ref<VisibilityState>({})
+const rowSelection = ref({})
+const expanded = ref<ExpandedState>({})
+
+const getStatusColor = (status: string) => {
+  const statusMap: { [key: string]: string } = {
+    completed: 'bg-green-500',
+    processing: 'bg-blue-500',
+    failed: 'bg-red-500',
+    pending: 'bg-yellow-500'
+  }
+  return statusMap[status.toLowerCase()] || 'bg-gray-500'
+}
+
+const getInitials = (name: string) => {
+  return name
+    .split(' ')
+    .map(word => word[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2)
+}
+
+const columns: ColumnDef<Document>[] = [
   {
-    accessorKey: 'name',
+    accessorKey: 'status',
+    header: () =>
+      h('div', { class: 'text-center color-text-muted' }, 'Status'),
+    cell: ({ row }: { row: TableRow }) => {
+      const status = row.getValue('status') as string
+      return h('div', { class: 'flex items-center justify-center' }, [
+        h('div', {
+          class: `w-2 h-2 rounded-full ${getStatusColor(status)}`,
+          title: status
+        })
+      ])
+    }
+  },
+  {
+    accessorKey: 'title',
     header: () =>
       h('div', { class: 'text-left color-text-muted pl-4' }, 'Name'),
-    cell: ({ row }) => {
+    cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
-      const displayName = doc.name || `${doc.keyword} (${doc.language})`
+      const displayName = doc.title
       const DocumentIcon = getDocumentIcon(doc.page_type)
 
       return h('div', { class: 'flex items-center gap-3 pl-4' }, [
         h(DocumentIcon, {
           class: 'h-5 w-5 color-icon-muted flex-shrink-0',
-          strokeWidth: '1',
-          size: '20'
+          strokeWidth: 1,
+          size: 20
         }),
         h(
-          'a',
+          'div',
           {
-            href: `/documents/${doc.id.toString()}`,
-            class: 'hover:underline cursor-pointer font-medium'
+            class: 'relative group'
           },
-          displayName
+          [
+            h(
+              'a',
+              {
+                href: `/documents/${doc.id.toString()}`,
+                class: 'hover:underline cursor-pointer font-medium max-w-[300px] truncate block',
+                title: displayName
+              },
+              displayName
+            ),
+            h(
+              'div',
+              {
+                class: 'absolute left-0 bottom-full mb-2 hidden group-hover:block bg-popover text-popover-foreground text-sm px-2 py-1 rounded shadow-md whitespace-nowrap z-50'
+              },
+              displayName
+            )
+          ]
         )
       ])
     }
   },
   {
-    accessorKey: 'keyword',
+    accessorKey: 'created_by_id',
+    header: () =>
+      h('div', { class: 'text-center color-text-muted' }, 'Created By'),
+    cell: ({ row }: { row: TableRow }) => {
+      const doc = row.original
+      const userName = doc.brief_metadata?.created_by_name || 'User'
+      
+      return h('div', { class: 'flex items-center justify-center' }, [
+        h(Avatar, { class: 'h-8 w-8' }, () => [
+          h(AvatarFallback, { title: userName }, () => getInitials(userName))
+        ])
+      ])
+    }
+  },
+  {
+    accessorKey: 'tracked_page_url',
+    header: () => h('div', { class: 'text-left color-text-muted' }, 'Tracked URL'),
+    cell: ({ row }: { row: TableRow }) => {
+      const url = row.getValue('tracked_page_url') as string
+      const displayUrl = url ? new URL(url).pathname.replace(/^\//, '') : 'Not set'
+      return h('div', { class: 'text-left truncate max-w-[300px]' }, [
+        url ? h('a', {
+          href: url,
+          target: '_blank',
+          class: 'hover:underline text-blue-600 dark:text-blue-400',
+          title: url,
+          onClick: (e) => e.stopPropagation()
+        }, displayUrl) : 'Not set'
+      ])
+    }
+  },
+  {
+    accessorKey: 'focus_keyword',
     header: () =>
       h('div', { class: 'text-left color-text-muted' }, 'Focus Keyword'),
-    cell: ({ row }) => {
-      const keyword = row.getValue('keyword')
+    cell: ({ row }: { row: TableRow }) => {
+      const keyword = row.getValue('focus_keyword')
       return h(
         'div',
         {
           class: 'text-left text-sm color-text-muted'
         },
-        keyword
+        keyword || ''
       )
-    }
-  },
-  {
-    accessorKey: 'url',
-    header: () => h('div', { class: 'text-left color-text-muted' }, 'URL'),
-    cell: ({ row }) => {
-      return h('div', { class: 'text-left' }, row.getValue('url'))
     }
   },
   {
     accessorKey: 'page_type',
     header: () => h('div', { class: 'text-left color-text-muted' }, 'Type'),
-    cell: ({ row }) => {
+    cell: ({ row }: { row: TableRow }) => {
       const pageType = row.getValue('page_type')
-      const variantMap = {
-        advisory: 'secondary',
-        blog: 'default',
-        product: 'outline'
-      }
       return h(
         'div',
         {
           class: 'text-left text-sm color-text-muted capitalize'
         },
-        pageType
+        pageType || ''
       )
     }
   },
@@ -295,7 +406,7 @@ const columns = [
     accessorKey: 'country',
     header: () =>
       h('div', { class: 'text-center color-text-muted' }, 'Country'),
-    cell: ({ row }) => {
+    cell: ({ row }: { row: TableRow }) => {
       const country = row.getValue('country')
       return h(
         'div',
@@ -304,8 +415,8 @@ const columns = [
         },
         [
           h('span', {
-            class: `fi fi-${country.toLowerCase()}`,
-            'aria-label': country.toUpperCase()
+            class: `fi fi-${(country || '').toLowerCase()}`,
+            'aria-label': (country || '').toUpperCase()
           }),
           h(
             'div',
@@ -313,7 +424,7 @@ const columns = [
               class:
                 'absolute bottom-full mb-2 hidden group-hover:block bg-popover text-popover-foreground text-sm px-2 py-1 rounded shadow-md'
             },
-            country.toUpperCase()
+            (country || '').toUpperCase()
           )
         ]
       )
@@ -323,13 +434,8 @@ const columns = [
     accessorKey: 'language',
     header: () =>
       h('div', { class: 'text-center color-text-muted' }, 'Language'),
-    cell: ({ row }) => {
-      const language = row.getValue('language')
-      const languageMap = {
-        de: 'German',
-        en: 'English',
-        cs: 'Czech'
-      }
+    cell: ({ row }: { row: TableRow }) => {
+      const language = row.getValue('language') || ''
       return h(
         'div',
         {
@@ -340,7 +446,7 @@ const columns = [
             'span',
             {
               class: 'font-medium text-sm',
-              'aria-label': languageMap[language]
+              'aria-label': languageMap[language] || ''
             },
             language.toUpperCase()
           ),
@@ -350,19 +456,19 @@ const columns = [
               class:
                 'absolute bottom-full mb-2 hidden group-hover:block bg-popover text-popover-foreground text-sm px-2 py-1 rounded shadow-md whitespace-nowrap'
             },
-            languageMap[language]
+            languageMap[language] || ''
           )
         ]
       )
     }
   },
   {
-    accessorKey: 'creation_date',
+    accessorKey: 'created_at',
     header: () =>
       h('div', { class: 'text-left color-text-muted' }, 'Creation Date'),
-    cell: ({ row }) => {
-      const creation_date = row.getValue('creation_date')
-      const formattedDate = new Date(creation_date)
+    cell: ({ row }: { row: TableRow }) => {
+      const created_at = row.getValue('created_at')
+      const formattedDate = created_at ? new Date(created_at) : new Date()
       return h(
         'div',
         {
@@ -375,7 +481,7 @@ const columns = [
   {
     id: 'actions',
     header: () => h('div', { class: 'text-left color-text-muted' }, 'Actions'),
-    cell: ({ row }) => {
+    cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
 
       return h(
@@ -420,63 +526,39 @@ const columns = [
   }
 ]
 
-const sorting = ref<SortingState>([])
-
-const columnVisibility = ref<VisibilityState>({})
-const globalFilter = ref<string>('')
-const rowSelection = ref({})
-const expanded = ref<ExpandedState>({})
-const pagination = ref({
-  pageIndex: 0, //initial page index
-  pageSize: 15 //default page size
-})
-
-const documentStore = useDocumentStore()
-const { toast } = useToast()
-
-// Fetch documents when component mounts
-onMounted(async () => {
-  await documentStore.fetchDocuments()
-})
-
-// Watch for changes in documents and refresh table
-watch(
-  () => documentStore.documents,
-  () => {
-    table.value?.setRowModel()
-  },
-  { deep: true }
-)
-
-const table = useVueTable({
-  get data() {
-    return documentStore.documents
-  },
+const tableOptions: TableOptions<Document> = {
+  data: documentStore.documents,
   columns,
   getCoreRowModel: getCoreRowModel(),
   getPaginationRowModel: getPaginationRowModel(),
   getSortedRowModel: getSortedRowModel(),
   getFilteredRowModel: getFilteredRowModel(),
   getExpandedRowModel: getExpandedRowModel(),
+  onSortingChange: (updaterOrValue) => valueUpdater(updaterOrValue, sorting),
+  onColumnFiltersChange: (updaterOrValue) =>
+    valueUpdater(updaterOrValue, columnFilters),
+  onColumnVisibilityChange: (updaterOrValue) =>
+    valueUpdater(updaterOrValue, columnVisibility),
+  onRowSelectionChange: (updaterOrValue) =>
+    valueUpdater(updaterOrValue, rowSelection),
+  onExpandedChange: (updaterOrValue) => valueUpdater(updaterOrValue, expanded),
   onPaginationChange: (updater) => {
-    const newPaginationState =
-      typeof updater === 'function'
-        ? updater(pagination.value) // Resolve the updater function
-        : updater
-    pagination.value = newPaginationState
+    pagination.value = typeof updater === 'function'
+      ? updater(pagination.value)
+      : updater
   },
   state: {
     get sorting() {
       return sorting.value
+    },
+    get columnFilters() {
+      return columnFilters.value
     },
     get columnVisibility() {
       return columnVisibility.value
     },
     get rowSelection() {
       return rowSelection.value
-    },
-    get globalFilter() {
-      return globalFilter.value
     },
     get expanded() {
       return expanded.value
@@ -485,10 +567,14 @@ const table = useVueTable({
       return pagination.value
     }
   }
-})
+}
 
-const onGlobalFilterChange = (e: string) => {
-  globalFilter.value = e
+const table = ref(useVueTable(tableOptions))
+
+const onGlobalFilterChange = (value: string | number) => {
+  if (typeof value === 'string') {
+    globalFilter.value = value
+  }
 }
 
 const confirmDelete = async () => {
@@ -517,6 +603,20 @@ const confirmDelete = async () => {
     })
   }
 }
+
+const getDocumentIcon = (pageType: string) => {
+  const iconMap = {
+    advisory: LucideFileText,
+    blog: LucideNewspaper,
+    product: LucideShoppingBag
+  }
+  return iconMap[pageType as keyof typeof iconMap] || LucideFileText
+}
+
+const dialogDescription = computed(() => {
+  if (!documentToDelete.value) return ''
+  return `Are you sure you want to delete "${documentToDelete.value.title}"? This action cannot be undone.`
+})
 </script>
 
 <style scoped></style>

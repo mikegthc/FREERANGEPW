@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from src.app.schemas.base import BaseSchema
 from src.app.models.enums import CountryEnum, LanguageEnum
-from src.app.schemas.seo import BriefBase, BriefCreate as BriefCreateBase
+from src.app.schemas.seo import BriefBase, BriefCreateAPI as BriefCreateBase
 
 
 # Base Schemas
@@ -114,6 +114,8 @@ class BriefResponse(BaseModel):
     updated_at: datetime
     created_by_id: int
     updated_by_id: int | None = None
+    created_by_name: str | None = None
+    tracked_page_url: str | None = None
 
     class Config:
         """Pydantic config."""

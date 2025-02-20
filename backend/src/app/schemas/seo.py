@@ -98,9 +98,9 @@ class TrackedPageCreate(TrackedPageBase):
     pass
 
 
-class BriefCreate(BriefBase):
-    """Schema for creating a new brief."""
-    created_by_id: int
+class BriefCreateAPI(BriefBase):
+    """Schema for creating a new brief through the API."""
+    pass
 
 
 class BriefCreateDB(BriefBase):
@@ -190,6 +190,8 @@ class BriefInDB(BriefBase, AuditableSchema):
     created_by_id: int
     updated_by_id: Optional[int] = None
     is_deleted: bool = False
+    created_by_name: Optional[str] = None
+    tracked_page_url: Optional[str] = None
 
     class Config:
         from_attributes = True
