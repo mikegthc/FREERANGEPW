@@ -14,17 +14,26 @@ export default defineNuxtPlugin((nuxtApp) => {
               }
             )
 
-            const { access_token, expires_in } = response
+            const { access_token, expires_in, refresh_token } = await response
 
             // Save the token in a cookie
-            const authToken = useCookie('auth_token', {
+            const authCookie = useCookie('auth_token', {
               secure: true,
               expires: new Date(
                 Date.now() + 1000 * Number.parseInt(expires_in)
               ),
               sameSite: 'strict'
             })
-            authToken.value = access_token
+            authCookie.value = access_token
+
+            const refreshCookie = useCookie('refresh_token', {
+              secure: true,
+              expires: new Date(
+                Date.now() + 1000 * Number.parseInt(expires_in)
+              ),
+              sameSite: 'strict'
+            })
+            refreshCookie.value = refresh_token
 
             return response.data
           } catch (error) {
@@ -36,17 +45,36 @@ export default defineNuxtPlugin((nuxtApp) => {
         refreshToken: async () => {
           try {
             const config = useRuntimeConfig()
+
             const response: { access_token: string } = await $fetch(
-              `${config.public.API_URL}/login/refresh-token`,
+              `${config.public.backendUrl}/api/v1/login/refresh-token`,
               {
                 method: 'POST',
-                credentials: 'include' // important for cookies
+                credentials: 'include'
               }
             )
 
-            // Store new access token in memory
-            const authStore = useAuthStore()
-            authStore.setAccessToken(response.access_token)
+            const { access_token, expires_in, refresh_token } = await response
+
+            // Save the token in a cookie
+            const authCookie = useCookie('auth_token', {
+              secure: true,
+              expires: new Date(
+                Date.now() + 1000 * Number.parseInt(expires_in)
+              ),
+              sameSite: 'strict'
+            })
+            authCookie.value = access_token
+
+            const refreshCookie = useCookie('refresh_token', {
+              secure: true,
+              expires: new Date(
+                Date.now() + 1000 * Number.parseInt(expires_in)
+              ),
+              sameSite: 'strict'
+            })
+            refreshCookie.value = refresh_token
+
             return true
           } catch (error) {
             console.error('Token refresh error:', error)
