@@ -78,6 +78,7 @@ async def login(
         return Token(
             access_token=access_token,
             token_type="bearer",
+            refresh_token=refresh_token,
             expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,  # Convert to seconds
             user=user_response,
         )
@@ -143,6 +144,7 @@ async def login_access_token(
         return Token(
             access_token=access_token,
             token_type="bearer",
+            refresh_token=refresh_token,
             expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             user=user_response,
         )
@@ -214,6 +216,7 @@ async def refresh_token(
 
         return Token(
             access_token=access_token,
+            refresh_token=new_refresh_token,
             token_type="bearer",
             expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             user=user_response,
