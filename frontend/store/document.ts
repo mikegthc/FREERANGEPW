@@ -129,17 +129,14 @@ export const useDocumentStore = defineStore('documents', () => {
       console.log('[DEBUG] Sending POST request')
       console.log(auth_token)
       console.log(auth_token.value)
-      const response = (await $fetch(
-        `${config.public.backendUrl}/api/v1/seo/briefs`,
-        {
-          method: 'POST',
-          body: document,
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: 'Bearer ' + auth_token.value
-          }
+      const response = (await $fetch(`api/documents`, {
+        method: 'POST',
+        body: document,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + auth_token.value
         }
-      )) as DocumentCreateResponse
+      })) as DocumentCreateResponse
 
       console.log('[DEBUG] Create response:', response)
       if (response.id) {
