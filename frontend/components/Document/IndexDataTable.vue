@@ -179,10 +179,7 @@ import {
   LucideShoppingBag
 } from 'lucide-vue-next'
 import type { Document } from '~/types/document'
-import type {
-  Table,
-  Row
-} from '@tanstack/vue-table'
+import type { Table, Row } from '@tanstack/vue-table'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -278,7 +275,7 @@ const getStatusColor = (status: string) => {
 const getInitials = (name: string) => {
   return name
     .split(' ')
-    .map(word => word[0])
+    .map((word) => word[0])
     .join('')
     .toUpperCase()
     .slice(0, 2)
@@ -287,8 +284,7 @@ const getInitials = (name: string) => {
 const columns: ColumnDef<Document>[] = [
   {
     accessorKey: 'status',
-    header: () =>
-      h('div', { class: 'text-center color-text-muted' }, 'Status'),
+    header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
     cell: ({ row }: { row: TableRow }) => {
       const status = row.getValue('status') as string
       return h('div', { class: 'flex items-center justify-center' }, [
@@ -324,7 +320,8 @@ const columns: ColumnDef<Document>[] = [
               'a',
               {
                 href: `/documents/${doc.id.toString()}`,
-                class: 'hover:underline cursor-pointer font-medium max-w-[300px] truncate block',
+                class:
+                  'hover:underline cursor-pointer font-medium max-w-[300px] truncate block',
                 title: displayName
               },
               displayName
@@ -332,7 +329,8 @@ const columns: ColumnDef<Document>[] = [
             h(
               'div',
               {
-                class: 'absolute left-0 bottom-full mb-2 hidden group-hover:block bg-popover text-popover-foreground text-sm px-2 py-1 rounded shadow-md whitespace-nowrap z-50'
+                class:
+                  'absolute left-0 bottom-full mb-2 hidden group-hover:block bg-popover text-popover-foreground text-sm px-2 py-1 rounded shadow-md whitespace-nowrap z-50'
               },
               displayName
             )
@@ -348,7 +346,7 @@ const columns: ColumnDef<Document>[] = [
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
       const userName = doc.brief_metadata?.created_by_name || 'User'
-      
+
       return h('div', { class: 'flex items-center justify-center' }, [
         h(Avatar, { class: 'h-8 w-8' }, () => [
           h(AvatarFallback, { title: userName }, () => getInitials(userName))
@@ -358,18 +356,27 @@ const columns: ColumnDef<Document>[] = [
   },
   {
     accessorKey: 'tracked_page_url',
-    header: () => h('div', { class: 'text-left color-text-muted' }, 'Tracked URL'),
+    header: () =>
+      h('div', { class: 'text-left color-text-muted' }, 'Tracked URL'),
     cell: ({ row }: { row: TableRow }) => {
       const url = row.getValue('tracked_page_url') as string
-      const displayUrl = url ? new URL(url).pathname.replace(/^\//, '') : 'Not set'
+      const displayUrl = url
+        ? new URL(url).pathname.replace(/^\//, '')
+        : 'Not set'
       return h('div', { class: 'text-left truncate max-w-[300px]' }, [
-        url ? h('a', {
-          href: url,
-          target: '_blank',
-          class: 'hover:underline text-blue-600 dark:text-blue-400',
-          title: url,
-          onClick: (e) => e.stopPropagation()
-        }, displayUrl) : 'Not set'
+        url
+          ? h(
+              'a',
+              {
+                href: url,
+                target: '_blank',
+                class: 'hover:underline text-blue-600 dark:text-blue-400',
+                title: url,
+                onClick: (e) => e.stopPropagation()
+              },
+              displayUrl
+            )
+          : 'Not set'
       ])
     }
   },
@@ -527,7 +534,9 @@ const columns: ColumnDef<Document>[] = [
 ]
 
 const tableOptions: TableOptions<Document> = {
-  data: documentStore.documents,
+  get data() {
+    return documentStore.documents
+  },
   columns,
   getCoreRowModel: getCoreRowModel(),
   getPaginationRowModel: getPaginationRowModel(),
@@ -543,9 +552,8 @@ const tableOptions: TableOptions<Document> = {
     valueUpdater(updaterOrValue, rowSelection),
   onExpandedChange: (updaterOrValue) => valueUpdater(updaterOrValue, expanded),
   onPaginationChange: (updater) => {
-    pagination.value = typeof updater === 'function'
-      ? updater(pagination.value)
-      : updater
+    pagination.value =
+      typeof updater === 'function' ? updater(pagination.value) : updater
   },
   state: {
     get sorting() {
@@ -618,5 +626,3 @@ const dialogDescription = computed(() => {
   return `Are you sure you want to delete "${documentToDelete.value.title}"? This action cannot be undone.`
 })
 </script>
-
-<style scoped></style>
