@@ -20,8 +20,8 @@ export interface DocumentItem {
 
 export interface DocumentCreateParams {
   url: string
-  name?: string
-  keyword: string
+  title?: string
+  focus_keyword: string
   page_type: string
   country: string
   language: string
@@ -29,7 +29,7 @@ export interface DocumentCreateParams {
 }
 
 interface DocumentCreateResponse {
-  id: string
+  id: number
 }
 
 interface DeleteDocumentResponse {
@@ -43,6 +43,9 @@ export const useDocumentStore = defineStore('documents', () => {
   const documentsFetched = ref(false)
   const isCreatingDocument = ref(false)
   const isLoading = ref(false)
+  const config = useRuntimeConfig()
+
+  const auth_token = useCookie('auth_token')
 
   const fetchDocuments = async () => {
     isLoading.value = true
@@ -65,7 +68,8 @@ export const useDocumentStore = defineStore('documents', () => {
           title: doc.title,
           url: doc.url,
           focus_keyword: doc.focus_keyword,
-          page_type: doc.brief_metadata?.market_segment?.toLowerCase() || 'advisory',
+          page_type:
+            doc.brief_metadata?.market_segment?.toLowerCase() || 'advisory',
           country: doc.country,
           language: doc.language,
           created_at: doc.created_at,
@@ -123,10 +127,19 @@ export const useDocumentStore = defineStore('documents', () => {
     isCreatingDocument.value = true
     try {
       console.log('[DEBUG] Sending POST request')
-      const response = (await $fetch('/api/documents', {
-        method: 'POST',
-        body: document
-      })) as DocumentCreateResponse
+      console.log(auth_token)
+      console.log(auth_token.value)
+      const response = (await $fetch(
+        `${config.public.backendUrl}/api/v1/seo/briefs`,
+        {
+          method: 'POST',
+          body: document,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: 'Bearer ' + auth_token.value
+          }
+        }
+      )) as DocumentCreateResponse
 
       console.log('[DEBUG] Create response:', response)
       if (response.id) {

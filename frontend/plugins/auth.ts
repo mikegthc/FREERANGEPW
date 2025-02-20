@@ -5,21 +5,28 @@ export default defineNuxtPlugin((nuxtApp) => {
         login: async (email: string, password: string) => {
           try {
             const config = useRuntimeConfig()
-            const response: { access_token: string } = await $fetch(`${config.public.API_URL}/login/access-token`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-              body: new URLSearchParams({
-                username: email,  // backend expects username
-                password: password
-              }),
-              credentials: 'include'  // important for cookies
+            const response: any = await $fetch(
+              `${config.public.backendUrl}/api/v1/login/`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: { email, password }
+              }
+            )
+
+            const { access_token, expires_in } = response
+
+            // Save the token in a cookie
+            const authToken = useCookie('auth_token', {
+              secure: true,
+              expires: new Date(
+                Date.now() + 1000 * Number.parseInt(expires_in)
+              ),
+              sameSite: 'strict'
             })
+            authToken.value = access_token
 
-            // Store access token in memory
-            const authStore = useAuthStore()
-            authStore.setAccessToken(response.access_token)
-
-            return response
+            return response.data
           } catch (error) {
             console.error('Login error:', error)
             throw error
@@ -29,10 +36,13 @@ export default defineNuxtPlugin((nuxtApp) => {
         refreshToken: async () => {
           try {
             const config = useRuntimeConfig()
-            const response: { access_token: string } = await $fetch(`${config.public.API_URL}/login/refresh-token`, {
-              method: 'POST',
-              credentials: 'include'  // important for cookies
-            })
+            const response: { access_token: string } = await $fetch(
+              `${config.public.API_URL}/login/refresh-token`,
+              {
+                method: 'POST',
+                credentials: 'include' // important for cookies
+              }
+            )
 
             // Store new access token in memory
             const authStore = useAuthStore()

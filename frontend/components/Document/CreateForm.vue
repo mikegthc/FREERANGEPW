@@ -17,7 +17,7 @@
         <div class="grid gap-4 py-4">
           <FormField
             v-slot="{ componentField }"
-            name="name">
+            name="title">
             <FormItem>
               <FormLabel>Document Name (Optional)</FormLabel>
               <FormControl>
@@ -36,7 +36,7 @@
           </FormField>
           <FormField
             v-slot="{ componentField }"
-            name="keyword">
+            name="focus_keyword">
             <FormItem>
               <FormLabel>Focus Keyword</FormLabel>
               <FormControl>
@@ -108,11 +108,11 @@
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
-                        <SelectItem value="de">Germany</SelectItem>
-                        <SelectItem value="cz">Czech Republic</SelectItem>
-                        <SelectItem value="au">Australia</SelectItem>
-                        <SelectItem value="ie">Ireland</SelectItem>
-                        <SelectItem value="ch">Switzerland</SelectItem>
+                        <SelectItem value="DE">Germany</SelectItem>
+                        <SelectItem value="CZ">Czech Republic</SelectItem>
+                        <SelectItem value="AU">Australia</SelectItem>
+                        <SelectItem value="IE">Ireland</SelectItem>
+                        <SelectItem value="CH">Switzerland</SelectItem>
                       </SelectGroup>
                     </SelectContent>
                   </Select>
@@ -135,9 +135,9 @@
                     </SelectTrigger>
                     <SelectContent>
                       <SelectGroup>
-                        <SelectItem value="de">German</SelectItem>
-                        <SelectItem value="en">English</SelectItem>
-                        <SelectItem value="cs">Czech</SelectItem>
+                        <SelectItem value="DE">German</SelectItem>
+                        <SelectItem value="EN">English</SelectItem>
+                        <SelectItem value="CS">Czech</SelectItem>
                       </SelectGroup>
                     </SelectContent>
                   </Select>
@@ -179,12 +179,11 @@ const { toast } = useToast()
 const formSchema = toTypedSchema(
   z.object({
     url: z.string().min(2).url('This is not a valid url.').max(320),
-    keyword: z.string().min(2).max(50),
-    name: z.string().optional(),
+    focus_keyword: z.string().min(2).max(50),
+    title: z.string().optional(),
     page_type: z.enum(['product', 'advisory', 'blog']),
-    country: z.enum(['de', 'au', 'cz', 'ie', 'ch']),
-    language: z.enum(['de', 'en', 'cs']),
-    tenant_id: z.number().min(1)
+    country: z.enum(['DE', 'AU', 'CZ', 'IE', 'CH']),
+    language: z.enum(['DE', 'EN', 'CS'])
   })
 )
 
@@ -193,7 +192,7 @@ const form = useForm({
 })
 
 const onSubmit = form.handleSubmit(async (values) => {
-  isOpen.value = false
+  //isOpen.value = false
   try {
     const data_id: number | null = await createDocument(values)
     if (data_id) {
