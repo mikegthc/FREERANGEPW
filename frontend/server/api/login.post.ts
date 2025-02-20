@@ -1,16 +1,17 @@
 export default defineEventHandler(async (event) => {
   const runtimeConfig = useRuntimeConfig()
+  console.log(runtimeConfig)
   const body = await readBody(event)
 
-  const apiUrl = runtimeConfig.API_URL + `/login`
+  const apiUrl = runtimeConfig.apiUrl + `/api/v1/login/`
 
   try {
-    const formData = new FormData()
-    formData.append('email', body.email)
-    formData.append('password', body.password)
     const response = await fetch(apiUrl, {
       method: 'POST',
-      body: formData
+      body: JSON.stringify(body),
+      headers: {
+        'Content-Type': 'application/json'
+      }
     })
 
     return response
