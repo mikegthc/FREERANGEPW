@@ -53,7 +53,7 @@
       <span class="text-xs">/</span>
       <h1 class="text-xs font-semibold truncate">
         {{
-          documentData?.name ||
+          documentData?.title ||
           `${documentData?.keyword} (${documentData?.language})`
         }}
       </h1>
