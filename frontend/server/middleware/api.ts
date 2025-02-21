@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
     '/api/documents/keyword_placements/(\\d+)': '/api/v1/seo/brief-keywords/$1',
 
     // Auth routes
-    '/api/login': '/api/v1/login',
+    '/api/loggin': '/api/v1/login/',
     '/api/login/refresh-token': '/api/v1/login/refresh-token',
     '/api/logout': '/api/v1/logout',
 

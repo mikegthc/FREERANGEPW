@@ -5,14 +5,11 @@ export default defineNuxtPlugin((nuxtApp) => {
         login: async (email: string, password: string) => {
           try {
             const config = useRuntimeConfig()
-            const response: any = await $fetch(
-              `${config.public.backendUrl}/api/v1/login/`,
-              {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: { email, password }
-              }
-            )
+            const response: any = await $fetch(`/api/loggin`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: { email, password }
+            })
 
             const { access_token, expires_in, refresh_token } = await response
 
@@ -86,10 +83,14 @@ export default defineNuxtPlugin((nuxtApp) => {
           try {
             const config = useRuntimeConfig()
             // Call backend logout to blacklist tokens
-            await $fetch(`${config.public.API_URL}/logout`, {
+            await $fetch(`/api/logout`, {
               method: 'POST',
               credentials: 'include'
             })
+            const authCookie = useCookie('auth_token')
+            authCookie.value = null // Remove the cookie
+            const refreshCookie = useCookie('auth_token')
+            refreshCookie.value = null // Remove the cookie
           } catch (error) {
             console.error('Logout error:', error)
           } finally {
