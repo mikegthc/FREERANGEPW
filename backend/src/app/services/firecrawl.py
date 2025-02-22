@@ -13,15 +13,17 @@ FIRECRAWL_API_URL = "https://api.firecrawl.dev/v1/scrape"
 class FirecrawlService:
     """Service for handling Firecrawl operations."""
 
-    def __init__(self, api_key: str = settings.FIRECRAWL_API_KEY, mock: bool = settings.MOCK_API):
+    def __init__(self, api_key: str = settings.FIRECRAWL_API_KEY, mock: bool = settings.MOCK_API, worker_ctx: Optional[Dict[str, Any]] = None):
         """Initialize the service.
         
         Args:
             api_key: Firecrawl API key
             mock: Whether to use mock data instead of real API calls
+            worker_ctx: Optional ARQ worker context for resource sharing
         """
         self.api_key = api_key
         self.mock = mock
+        self.worker_ctx = worker_ctx
         self.headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json"
