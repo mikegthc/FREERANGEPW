@@ -87,9 +87,15 @@ class Settings(BaseSettings):
     # External APIs
     SERPAPI_KEY: str = ""
     FIRECRAWL_API_KEY: str = ""
+    SEMRUSH_API_KEY: str = ""
     OPENAI_API_KEY: str = ""  # OpenAI API key for GPT-4 access
     OPENAI_MODEL: str = "gpt-4o-mini"  # Default model to use
+    OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
+    SEMRUSH_API_URL: str = "https://api.semrush.com"
+
+    # Files
+    PROMPT_FILE: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "prompts.json")
 
     model_config = {
         "case_sensitive": True,

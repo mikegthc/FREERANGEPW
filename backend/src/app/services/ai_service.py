@@ -2,6 +2,7 @@
 import logging
 from typing import Optional, Dict, Any, List
 import json
+import numpy as np
 from openai import OpenAI, AsyncOpenAI
 from pydantic import BaseModel, Field
 from arq.worker import Retry
@@ -28,22 +29,45 @@ class KeywordExtractionResponse(BaseModel):
     keywords: List[Dict[str, Any]] = Field(default_factory=list)
     error: Optional[str] = None
 
+class KeywordGenerationRequest(BaseModel):
+    """Request model for keyword generation."""
+    seed_keyword: str = Field(..., min_length=1)
+    language: str = Field(..., min_length=2, max_length=5)
+    keyword_intent: str = Field(..., min_length=1, max_length=3)
+
+class KeywordGenerationResponse(BaseModel):
+    """Response model for keyword generation."""
+    keywords: List[Dict[str, Any]] = Field(default_factory=list)
+    error: Optional[str] = None
+
+class KeywordEmbeddingRequest(BaseModel):
+    """Request model for keyword embedding."""
+    keywords: List[str] = Field(..., min_length=1)
+    focus_keyword: str = Field(..., min_length=1)
+
+class KeywordEmbeddingResponse(BaseModel):
+    """Response model for keyword embedding."""
+    similarity_scores: List[float] = Field(default_factory=list)
+    error: Optional[str] = None
+
 class AIService:
     """Service for handling AI operations using OpenAI."""
 
-    def __init__(self, api_key: str = settings.OPENAI_API_KEY, mock: bool = settings.MOCK_API, worker_ctx: Optional[Dict[str, Any]] = None):
+    def __init__(self, api_key: str = settings.OPENAI_API_KEY, mock: bool = settings.MOCK_API, worker_ctx: Optional[Dict[str, Any]] = None, prompt_file: str = settings.PROMPT_FILE):
         """Initialize the service.
         
         Args:
             api_key: OpenAI API key
             mock: Whether to use mock data instead of real API calls
             worker_ctx: Optional ARQ worker context for resource sharing
+            prompt_file: Path to the prompt file
         """
         self.mock = mock
         self.worker_ctx = worker_ctx
         self.api_key = api_key
         self._client = None
-        
+        with open(prompt_file, "r") as f:
+            self.prompts = json.load(f)["prompts"]
     @property
     def client(self) -> AsyncOpenAI:
         """Lazy initialization of OpenAI client."""
@@ -95,6 +119,63 @@ class AIService:
             })
         
         return KeywordExtractionResponse(keywords=mock_keywords)
+
+    async def generate_keywords_from_seed(self, request: KeywordGenerationRequest) -> KeywordGenerationResponse:
+        """Generate keywords from a seed keyword.
+        """
+        try:
+            logger.info(f"{'Mock ' if self.mock else ''}generating keywords from seed: {request.seed_keyword}")
+            
+            if self.mock:
+                return self._get_mock_keywords(request)
+
+            prompt1 = "\n".join(self.prompts["seeded_generation_with_intent_alignment"]).format(
+                Keyword=request.seed_keyword,
+                Intent=request.keyword_intent,
+                Language=request.language
+            )
+            prompt2 = "\n".join(self.prompts["seeded_generation_without_intent_alignment"]).format(
+                Keyword=request.seed_keyword,
+                Language=request.language
+            )
+            outputs = []
+            for prompt in [prompt1, prompt2]:
+                # Make API call using the official client
+                try:
+                    completion = await self.client.chat.completions.create(
+                        model=settings.OPENAI_MODEL,
+                        messages=[
+                            {"role": "system", "content": prompt},
+                        ],
+                        temperature=1  # Lower temperature for more focused results
+                    )
+                    outputs.append(completion.choices[0].message.content.split("\n"))
+                except Exception as e:
+                    if "rate limit" in str(e).lower() or "quota" in str(e).lower():
+                        logger.warning(f"Rate limit or quota error: {str(e)}")
+                        raise Retry(defer=RETRY_DELAY)
+                    raise
+                
+            # Extract the JSON string from the response
+            try:
+                keywords = [{"keyword": kw.split(",")[0].strip(), "intent": "".join([r.strip() for r in kw.split(",")[1:]])} for kw in outputs[0] if "," in kw]
+                return KeywordGenerationResponse(keywords=keywords)
+            except (IndexError, ValueError) as e:
+                logger.error(f"Error parsing OpenAI response: {str(e)}")
+                return KeywordGenerationResponse(
+                    keywords=[],
+                    error=f"Failed to parse AI response: {str(e)}"
+                )
+
+        except Retry:
+            raise
+        except Exception as e:
+            error_msg = f"OpenAI API error: {str(e)}"
+            logger.error(error_msg)
+            if "rate" in str(e).lower() or "timeout" in str(e).lower():
+                raise Retry(defer=RETRY_DELAY)
+            return KeywordExtractionResponse(keywords=[], error=error_msg)
+
 
     async def extract_keywords(self, request: KeywordExtractionRequest) -> KeywordExtractionResponse:
         """Extract keywords from content using OpenAI.
@@ -191,7 +272,29 @@ class AIService:
             if "rate" in str(e).lower() or "timeout" in str(e).lower():
                 raise Retry(defer=RETRY_DELAY)
             return KeywordExtractionResponse(keywords=[], error=error_msg)
-            
+
+    async def get_keyword_embeddings(self, request: KeywordEmbeddingRequest, batch_size: int = 500) -> KeywordEmbeddingResponse:
+        try:
+            response = await self.client.embeddings.create(input=request.focus_keyword, model=settings.OPENAI_EMBEDDING_MODEL)
+            focus_keyword_embedding = response.data[0].embedding
+            similarity_scores = []
+            for i in range(0, len(request.keywords), batch_size):
+                batch = request.keywords[i:i + batch_size]
+                response = await self.client.embeddings.create(input=batch, model=settings.OPENAI_EMBEDDING_MODEL)
+                similarity_scores.extend([np.dot(r.embedding, focus_keyword_embedding) / 
+                    np.linalg.norm(r.embedding) * np.linalg.norm(focus_keyword_embedding) for r in response.data]
+                )
+            return KeywordEmbeddingResponse(
+                similarity_scores=similarity_scores,
+                error=None
+            )
+        except Exception as e:
+            error_msg = f"OpenAI API error: {str(e)}"
+            logger.error(error_msg)
+            if "rate" in str(e).lower() or "timeout" in str(e).lower():
+                raise Retry(defer=RETRY_DELAY)
+            return KeywordEmbeddingResponse(similarity_scores=[], error=error_msg)
+        
     async def close(self):
         """Close the OpenAI client."""
         # OpenAI client doesn't need explicit cleanup
