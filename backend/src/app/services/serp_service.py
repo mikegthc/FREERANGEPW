@@ -63,7 +63,6 @@ class SerpApiKeywordRequest(BaseModel):
     gl: str = Field(..., min_length=2, max_length=2)  # Country code
     hl: str = Field(..., min_length=2, max_length=5)  # Language code
     google_domain: str = Field(..., pattern=r'^google\.[a-z]{2,3}$')
-    num_results: int = Field(default=5, ge=1, le=100)
     
     @field_validator('gl')
     @classmethod
@@ -84,7 +83,6 @@ class SerpApiKeywordRequest(BaseModel):
             "api_key": settings.SERPAPI_KEY,
             "engine": "google_autocomplete",
             "google_domain": self.google_domain,
-            "num": self.num_results
         }
 
 class SerpApiKeywordResponse(BaseModel):
