@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 from arq.connections import RedisSettings
 from typing import Optional, Dict, Any
-import logging
+from loguru import logger
 import asyncio
 from concurrent.futures import ProcessPoolExecutor
 import httpx
@@ -27,24 +27,30 @@ from src.app.services.serp_service import SerpService
 REDIS_QUEUE_HOST = settings.REDIS_QUEUE_HOST
 REDIS_QUEUE_PORT = settings.REDIS_QUEUE_PORT
 
-# Set up logging to file
-logger = logging.getLogger(__name__)
-logger.setLevel(logging.DEBUG)  # Set to DEBUG for more verbose logging
+# Set up Loguru logger
+log_path = Path("logs")
+log_path.mkdir(exist_ok=True)
 
-# Create handlers
-file_handler = logging.FileHandler('logs/worker.log')
-file_handler.setLevel(logging.DEBUG)
-console_handler = logging.StreamHandler()
-console_handler.setLevel(logging.DEBUG)
+# Remove default handler and add our custom handlers
+logger.remove()
 
-# Create formatters and add it to handlers
-log_format = '%(asctime)s - %(name)s - %(levelname)s - %(message)s'
-file_handler.setFormatter(logging.Formatter(log_format))
-console_handler.setFormatter(logging.Formatter(log_format))
+# Add console handler with custom format
+logger.add(
+    sys.stdout,
+    format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>",
+    level="INFO",
+    colorize=True
+)
 
-# Add handlers to the logger
-logger.addHandler(file_handler)
-logger.addHandler(console_handler)
+# Add file handler with rotation
+logger.add(
+    "logs/worker_{time:YYYY-MM-DD}.log",
+    rotation="1 day",
+    retention="30 days",
+    format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}",
+    level="DEBUG",
+    compression="zip"
+)
 
 async def startup(ctx: Dict[str, Any]) -> None:
     """Initialize worker context with shared resources."""
@@ -65,7 +71,7 @@ async def startup(ctx: Dict[str, Any]) -> None:
     # Store logger in context
     ctx['logger'] = logger
     
-    logger.info("Worker resources initialized successfully")
+    logger.success("✨ Worker resources initialized successfully")
 
 async def shutdown(ctx: Dict[str, Any]) -> None:
     """Clean up worker resources."""
@@ -85,7 +91,7 @@ async def shutdown(ctx: Dict[str, Any]) -> None:
     if 'process_pool' in ctx:
         ctx['process_pool'].shutdown(wait=True)
     
-    logger.info("Worker cleanup complete")
+    logger.success("✨ Worker cleanup complete")
 
 class WorkerSettings:
     """ARQ Worker settings with optimized concurrency and timeout controls."""

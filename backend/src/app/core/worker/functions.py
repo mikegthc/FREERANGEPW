@@ -1,11 +1,11 @@
 import asyncio
-import logging
 from urllib.parse import urlparse
 from datetime import datetime, UTC, timedelta
 from typing import Optional, Dict, Any
 import json
 import httpx
 from bs4 import BeautifulSoup
+from loguru import logger
 
 import uvloop
 from arq.worker import Worker, Retry
@@ -35,27 +35,6 @@ from src.app.services.serp_service import SerpService, SerpApiRequest
 from src.app.core.content_analyzer import ContentAnalyzer
 
 asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
-
-# Set up logging
-logger = logging.getLogger(__name__)
-logger.setLevel(logging.INFO)
-
-# Create a file handler
-handler = logging.FileHandler('logs/worker.log')
-handler.setLevel(logging.INFO)
-
-# Create a console handler
-console_handler = logging.StreamHandler()
-console_handler.setLevel(logging.INFO)
-
-# Create a formatter
-formatter = logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s')
-handler.setFormatter(formatter)
-console_handler.setFormatter(formatter)
-
-# Add the handlers to the logger
-logger.addHandler(handler)
-logger.addHandler(console_handler)
 
 # Constants for retries and timeouts
 MAX_RETRIES = 3
@@ -150,7 +129,7 @@ async def shutdown(ctx: Worker) -> None:
         await ctx['http_client'].aclose()
     if 'redis' in ctx:
         await ctx['redis'].aclose()
-    logger.info("Worker end")
+    logger.success("✨ Worker shutdown complete")
 
 
 def extract_domain(url: str) -> str:
@@ -164,7 +143,7 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
     ARQ task to perform a SERPAPI search for a Brief.
     Uses the brief's focus_keyword with country (gl) and language (hl) to query SERPAPI.
     """
-    logger = logging.getLogger(__name__)
+    logger.info(f"Starting SERP search [brief_id={brief_id}]")
     
     try:
         async with async_session() as session:
@@ -337,7 +316,7 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
 async def check_snapshot_age(
     competitor_page_id: int,
     session: AsyncSession,
-    logger: logging.Logger
+    logger_instance: Any
 ) -> tuple[bool, Optional[CompetitorSnapshot]]:
     """
     Check if a competitor page has a recent snapshot (less than 3 months old).
@@ -348,7 +327,10 @@ async def check_snapshot_age(
     """
     # Check if we already have a successful snapshot
     stmt = (
-        select(CompetitorSnapshot)
+        select(
+            CompetitorSnapshot.id,
+            CompetitorSnapshot.created_at
+        )
         .where(
             CompetitorSnapshot.competitor_page_id == competitor_page_id,
             CompetitorSnapshot.status == "completed",
@@ -398,7 +380,7 @@ async def extract_headings_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
         Retry: When a retryable error occurs
         Exception: For non-retryable errors
     """
-    logger = logging.getLogger(__name__)
+    logger.info(f"Starting heading extraction [snapshot_id={snapshot_id}]")
     
     try:
         async with async_session() as session:
@@ -482,7 +464,7 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
     Returns:
         str: Success/error message
     """
-    logger = logging.getLogger(__name__)
+    logger.info(f"Starting content analysis [snapshot_id={snapshot_id}]")
     
     try:
         async with async_session() as session:
@@ -635,7 +617,7 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
     Returns:
         str: Success/error message with snapshot ID if created
     """
-    logger = logging.getLogger(__name__)  # Get a new logger instance
+    logger.info(f"🔍 Starting competitor page scrape [competitor_page_id={competitor_page_id}]")
     
     try:
         async with async_session() as session:
@@ -646,7 +628,6 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                 )
                 
                 if should_skip:
-                    # If we're skipping, queue analysis for existing snapshot if needed
                     if existing_snapshot and existing_snapshot.analysis_status != "completed":
                         redis = ctx['redis']
                         await redis.enqueue_job(
@@ -655,7 +636,7 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                             _queue_name='default',
                             _job_id=f"analyze_content_{existing_snapshot.id}"
                         )
-                        logger.info(f"Queued analysis for existing snapshot {existing_snapshot.id}")
+                        logger.info(f"Queued analysis for existing snapshot [snapshot_id={existing_snapshot.id}]")
                     return f"Competitor page {competitor_page_id} snapshot is still fresh|{existing_snapshot.id}"
                 
                 competitor_page = await session.get(CompetitorPage, competitor_page_id)
@@ -665,8 +646,7 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                 # Use Firecrawl service to scrape the page
                 firecrawl_service = FirecrawlService()
                 try:
-                    # Scrape the page (now async)
-                    logger.info(f"Starting scrape for competitor page {competitor_page_id} ({competitor_page.url})")
+                    logger.info(f"Starting scrape [url={competitor_page.url}]")
                     result = await firecrawl_service.scrape_url(competitor_page.url)
                     
                     if not result or not result.get('success'):
@@ -676,6 +656,8 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                     data = result.get('data', {})
                     if not data:
                         raise Exception(f"No content received for {competitor_page.url}")
+                    
+                    logger.success(f"✨ Successfully scraped page [url={competitor_page.url}]")
                     
                     # Update competitor page metadata if available
                     metadata = data.get('metadata', {})
@@ -737,12 +719,12 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                     return f"Successfully created snapshot for competitor page {competitor_page_id}|{snapshot.id}"
                     
                 except Exception as e:
-                    logger.error(f"Error scraping {competitor_page.url}: {str(e)}")
-                    raise Retry(defer=RETRY_DELAY)
+                    logger.exception(f"❌ Scraping failed [url={competitor_page.url}]: {str(e)}")
+                    raise
                 
-    except SQLAlchemyError as e:
-        logger.error(f"Database error in competitor_page_scrape: {str(e)}")
-        raise DatabaseError(f"Database error: {str(e)}")
+    except Exception as e:
+        logger.exception(f"❌ Error in competitor page scrape [competitor_page_id={competitor_page_id}]: {str(e)}")
+        raise
 
 
 async def process_brief(ctx: Worker, brief_id: int) -> str:
@@ -755,7 +737,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
     4. Extract keywords from competitor content
     5. Update brief status on completion
     """
-    logger = ctx.get('logger', logging.getLogger(__name__))
+    logger.info(f"🚀 Starting brief processing [brief_id={brief_id}]")
     redis = ctx['redis']
 
     try:
@@ -768,9 +750,10 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 brief.status = "processing"
                 brief.started_at = datetime.now(UTC)
                 await session.commit()
+                logger.debug(f"Brief status initialized [brief_id={brief_id}, status=processing]")
 
         # Step 1: Process tracked page if exists
-        logger.info(f"Checking for tracked page in brief {brief_id}")
+        logger.info(f"Checking for tracked page [brief_id={brief_id}]")
         async with async_session() as session:
             # Get tracked page
             stmt = select(TrackedPage).where(
@@ -781,7 +764,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
             tracked_page = result.scalar_one_or_none()
             
             if tracked_page:
-                logger.info(f"Found tracked page {tracked_page.id} for brief {brief_id}")
+                logger.info(f"Found tracked page [tracked_page_id={tracked_page.id}, brief_id={brief_id}]")
                 try:
                     # Queue tracked page scraping
                     tracked_page_job = await redis.enqueue_job(
@@ -795,16 +778,16 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     
                     # Wait for tracked page scraping
                     tracked_page_result = await tracked_page_job.result(timeout=180)
-                    logger.info(f"Tracked page scraping completed: {tracked_page_result}")
+                    logger.success(f"✨ Tracked page scraping completed [result={tracked_page_result}]")
                 except asyncio.TimeoutError:
-                    logger.error(f"Tracked page scraping timed out for page {tracked_page.id}")
+                    logger.error(f"⚠️ Tracked page scraping timed out [tracked_page_id={tracked_page.id}]")
                 except Exception as e:
-                    logger.error(f"Tracked page scraping failed: {str(e)}")
+                    logger.exception(f"❌ Tracked page scraping failed: {str(e)}")
             else:
-                logger.info(f"No tracked page found for brief {brief_id}")
+                logger.info(f"No tracked page found [brief_id={brief_id}]")
 
         # Step 2: SERP Search with retries
-        logger.info(f"Starting SERP search for brief {brief_id}")
+        logger.info(f"Starting SERP search [brief_id={brief_id}]")
         try:
             # Get Redis connection from context
             redis = ctx.get('redis')
@@ -971,7 +954,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
         return f"Brief {brief_id} processed successfully"
 
     except Exception as e:
-        logger.error(f"Error processing brief {brief_id}: {str(e)}", exc_info=True)
+        logger.exception(f"❌ Error processing brief [brief_id={brief_id}]: {str(e)}")
         # Update brief status to failed
         async with async_session() as session:
             async with session.begin():
@@ -981,6 +964,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     brief.error_message = str(e)
                     brief.completed_at = datetime.now(UTC)
                     await session.commit()
+                    logger.warning(f"Brief status updated to failed [brief_id={brief_id}]")
         raise
 
 
@@ -997,7 +981,7 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
     Returns:
         str: Success/error message
     """
-    logger = ctx.get('logger', logging.getLogger(__name__))
+    logger.info(f"Starting keyword extraction [snapshot_id={snapshot_id}, brief_id={brief_id}, source={source}]")
     
     try:
         async with async_session() as session:
@@ -1191,8 +1175,7 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
     Returns:
         str: Status message
     """
-    logger = ctx.get('logger', logging.getLogger(__name__))
-    logger.info(f"Starting tracked page scrape for page {tracked_page_id}")
+    logger.info(f"Starting tracked page scrape [tracked_page_id={tracked_page_id}]")
     
     async with async_session() as session:
         try:
@@ -1309,8 +1292,7 @@ async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
     Returns:
         str: Status message
     """
-    logger = ctx.get('logger', logging.getLogger(__name__))
-    logger.info(f"Starting content analysis for snapshot {snapshot_id}")
+    logger.info(f"Starting content analysis [snapshot_id={snapshot_id}]")
     
     async with async_session() as session:
         try:

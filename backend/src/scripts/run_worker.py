@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 import sys
 import os
-import logging
-import argparse
 from pathlib import Path
+import argparse
 import uvloop
 import asyncio
 from typing import Optional
+from loguru import logger
 
 # Add the project root to Python path
 project_root = str(Path(__file__).parent.parent.parent)
@@ -22,14 +22,29 @@ def setup_logging(worker_id: str) -> None:
     log_dir = Path("logs")
     log_dir.mkdir(exist_ok=True)
     
-    logging.basicConfig(
-        level=logging.INFO,
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-        handlers=[
-            logging.StreamHandler(),
-            logging.FileHandler(log_dir / f'worker_{worker_id}.log')
-        ]
+    # Remove default handler
+    logger.remove()
+    
+    # Add console handler with custom format
+    logger.add(
+        sys.stdout,
+        format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>Worker {extra[worker_id]}</cyan> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>",
+        level="INFO",
+        colorize=True
     )
+    
+    # Add file handler with rotation
+    logger.add(
+        f"logs/worker_{worker_id}.log",
+        rotation="1 day",
+        retention="30 days",
+        format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | Worker {extra[worker_id]} | {name}:{function}:{line} - {message}",
+        level="DEBUG",
+        compression="zip"
+    )
+    
+    # Add worker_id to context
+    logger.configure(extra={"worker_id": worker_id})
 
 async def main():
     """Run the ARQ worker."""
@@ -38,10 +53,9 @@ async def main():
     
     # Setup logging
     setup_logging(worker_id)
-    logger = logging.getLogger(__name__)
     
     try:
-        logger.info(f"Starting worker {worker_id}...")
+        logger.info("Starting worker...")
         logger.info("Worker configuration:")
         logger.info(f"Redis: {settings.REDIS_QUEUE_HOST}:{settings.REDIS_QUEUE_PORT}")
         logger.info(f"Burst mode: {False}")
@@ -51,7 +65,7 @@ async def main():
         await run_worker(WorkerSettings)
         
     except Exception as e:
-        logger.error(f"Fatal error: {str(e)}")
+        logger.exception(f"Fatal error: {str(e)}")
         sys.exit(1)
 
 if __name__ == "__main__":

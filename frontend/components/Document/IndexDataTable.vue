@@ -210,9 +210,9 @@ import { onMounted, watch } from 'vue'
 import { Avatar, AvatarFallback } from '~/components/ui/avatar'
 import { useApi } from '~/composables/useApi'
 
-const columnHelper = createColumnHelper<Document>()
+const columnHelper = createColumnHelper<ApiDocument>()
 
-const documentToDelete = ref<Document | null>(null)
+const documentToDelete = ref<ApiDocument | null>(null)
 
 // Add flag-icons CSS
 useHead({
@@ -234,9 +234,41 @@ const languageMap: LanguageMap = {
   cs: 'Czech'
 }
 
+interface BriefMetadata {
+  target_url?: string;
+  completed_at?: string;
+  serp_results?: number;
+  processing_time?: number;
+  target_keywords?: string[];
+  error?: string;
+  failed_at?: string;
+  processing_duration?: number;
+  processing_completed?: string;
+  created_by_name?: string;
+}
+
+interface ApiDocument {
+  id: string;
+  tenant_id: number;
+  title: string;
+  description: string;
+  status: string;
+  priority: number;
+  focus_keyword: string;
+  brief_metadata: BriefMetadata;
+  country: string;
+  language: string;
+  url: string | null;
+  created_by_name?: string;
+  tracked_page_url?: string | null;
+  created_at: string;
+  page_type: string;
+  is_deleted: boolean;
+}
+
 interface TableRow {
-  original: Document
-  getValue: (key: string) => string | null
+  original: ApiDocument;
+  getValue: (key: string) => string | null;
 }
 
 const columnFilters = ref<ColumnFiltersState>([])
@@ -295,14 +327,19 @@ const getStatusIcon = (status: string) => {
   return statusMap[status.toLowerCase()]
 }
 
-const getStatusColor = (status: string) => {
+const getStatusColor = (status: string, metadata?: BriefMetadata) => {
+  // If there are errors in metadata, show as failed regardless of status
+  if (metadata?.error) {
+    return 'bg-red-500'
+  }
+
   const statusMap: StatusColorMap = {
     completed: 'bg-green-500',
     processing: 'bg-blue-500 animate-pulse',
     failed: 'bg-red-500',
     not_started: 'bg-gray-400'
   }
-  return statusMap[status.toLowerCase()]
+  return statusMap[status.toLowerCase()] || 'bg-gray-400'
 }
 
 const getInitials = (name: string) => {
@@ -314,16 +351,23 @@ const getInitials = (name: string) => {
     .slice(0, 2)
 }
 
-const columns: ColumnDef<Document>[] = [
+const columns: ColumnDef<ApiDocument>[] = [
   {
     accessorKey: 'status',
     header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
     cell: ({ row }: { row: TableRow }) => {
+      const doc = row.original
       const status = row.getValue('status') as string
+      const statusColor = getStatusColor(status, doc.brief_metadata)
+      const displayStatus = doc.brief_metadata?.error ? 'Failed' : status
+      const tooltip = doc.brief_metadata?.error 
+        ? `Error: ${doc.brief_metadata.error}`
+        : status.charAt(0).toUpperCase() + status.slice(1)
+
       return h('div', { class: 'flex items-center justify-center' }, [
         h('div', {
-          class: `w-3 h-3 rounded-full ${getStatusColor(status)}`,
-          title: status.charAt(0).toUpperCase() + status.slice(1)
+          class: `w-3 h-3 rounded-full ${statusColor}`,
+          title: tooltip
         })
       ])
     }
@@ -375,10 +419,10 @@ const columns: ColumnDef<Document>[] = [
   {
     accessorKey: 'created_by_id',
     header: () =>
-      h('div', { class: 'text-center color-text-muted' }, 'Created By'),
+      h('div', { class: 'text-center color-text-muted' }, 'Author'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
-      const userName = doc.brief_metadata?.created_by_name || 'User'
+      const userName = doc.created_by_name || 'Unknown'
 
       return h('div', { class: 'flex items-center justify-center' }, [
         h(Avatar, { class: 'h-8 w-8' }, () => [
@@ -392,10 +436,22 @@ const columns: ColumnDef<Document>[] = [
     header: () =>
       h('div', { class: 'text-left color-text-muted' }, 'Tracked URL'),
     cell: ({ row }: { row: TableRow }) => {
-      const url = row.getValue('tracked_page_url') as string
-      const displayUrl = url
-        ? new URL(url).pathname.replace(/^\//, '')
-        : 'Not set'
+      const url = row.getValue('tracked_page_url') as string || row.original.brief_metadata?.target_url
+      let displayUrl = 'Not set'
+      
+      if (url) {
+        try {
+          const parsedUrl = new URL(url)
+          displayUrl = parsedUrl.pathname.replace(/^\//, '') || parsedUrl.hostname
+          console.log('Parsed URL:', { original: url, display: displayUrl })
+        } catch (e) {
+          console.warn('Failed to parse URL:', url, e)
+          displayUrl = url
+        }
+      } else {
+        console.log('No URL found for row:', row.original)
+      }
+
       return h('div', { class: 'text-left truncate max-w-[300px]' }, [
         url
           ? h(
@@ -578,7 +634,7 @@ const columns: ColumnDef<Document>[] = [
   }
 ]
 
-const tableOptions: TableOptions<Document> = {
+const tableOptions: TableOptions<ApiDocument> = {
   get data() {
     return documentStore.documents
   },

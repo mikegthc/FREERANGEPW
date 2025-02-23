@@ -5,7 +5,7 @@
       <TableRow class="h-14">
         <TableHead class="w-8">Status</TableHead>
         <TableHead class="w-36">Name</TableHead>
-        <TableHead class="w-36">Created By</TableHead>
+        <TableHead class="w-36">Author</TableHead>
         <TableHead>Tracked URL</TableHead>
         <TableHead class="w-36">Focus Keyword</TableHead>
         <TableHead class="w-36">Page Type</TableHead>
