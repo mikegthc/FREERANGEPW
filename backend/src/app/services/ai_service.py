@@ -50,6 +50,16 @@ class KeywordEmbeddingResponse(BaseModel):
     similarity_scores: List[float] = Field(default_factory=list)
     error: Optional[str] = None
 
+class KeywordIntentRequest(BaseModel):
+    """Request model for keyword intent."""
+    keywords: List[str] = Field(..., min_length=1)
+    language: str = Field(..., min_length=2, max_length=5)
+
+class KeywordIntentResponse(BaseModel):
+    """Response model for keyword intent."""
+    intents: List[str] = Field(default_factory=list)
+    error: Optional[str] = None
+
 class ContentAnalysisRequest(BaseModel):
     """Request model for content analysis."""
     content: str = Field(..., min_length=1)
@@ -186,7 +196,58 @@ class AIService:
                 raise Retry(defer=RETRY_DELAY)
             return KeywordExtractionResponse(keywords=[], error=error_msg)
 
+    async def get_keyword_intents(self, request: KeywordIntentRequest) -> KeywordIntentResponse:
+        """Get keyword intents using OpenAI.
+        
+        Args:
+            request: Keyword intent request
+            
+        Returns:
+            KeywordIntentResponse with intents or error
+            
+        Raises:
+            Retry: When a retryable error occurs
+        """
+        try:
+            logger.info(f"{'Mock ' if self.mock else ''}getting keyword intents for keywords: {', '.join(request.keywords)}")
+            
+            prompt = "\n".join(self.prompts["get_keyword_intents"]).format(
+                Language=request.language,
+                Keywords="\n".join(request.keywords)
+            )            
+            # Make API call
+            try:
+                response = await self.client.chat.completions.create(
+                    model=settings.OPENAI_MODEL,
+                    messages=[
+                        {"role": "system", "content": prompt},
+                    ],
+                )
 
+            except Exception as e:
+                error_msg = f"OpenAI API error: {str(e)}"
+                logger.error(error_msg)
+                if "rate" in str(e).lower() or "timeout" in str(e).lower():
+                    raise Retry(defer=RETRY_DELAY)
+                return KeywordIntentResponse(intents=[], error=error_msg)
+            try:
+                intents = [intent.replace(",", "").replace(" ", "") for intent in response.choices[0].message.content.split("\n")]
+                return KeywordIntentResponse(intents=intents)
+            except (IndexError, ValueError) as e:
+                logger.error(f"Error parsing OpenAI response: {str(e)}")
+                return KeywordIntentResponse(
+                    intents=[],
+                    error=f"Failed to parse AI response: {str(e)}"
+                )
+        except Retry:
+            raise
+        except Exception as e:
+            error_msg = f"OpenAI API error: {str(e)}"
+            logger.error(error_msg)
+            if "rate" in str(e).lower() or "timeout" in str(e).lower():
+                raise Retry(defer=RETRY_DELAY)
+            return KeywordIntentResponse(intents=[], error=error_msg)
+    
     async def extract_keywords(self, request: KeywordExtractionRequest) -> KeywordExtractionResponse:
         """Extract keywords from content using OpenAI.
         

@@ -6,7 +6,9 @@ from src.app.services.ai_service import (
     KeywordGenerationRequest,
     KeywordGenerationResponse,
     KeywordEmbeddingRequest,
-    KeywordEmbeddingResponse
+    KeywordEmbeddingResponse,
+    KeywordIntentRequest,
+    KeywordIntentResponse
 )
 
 @pytest.fixture(scope="module")
@@ -45,3 +47,13 @@ async def test_keyword_extraction(ai_service: AIService) -> None:
     response = await ai_service.extract_keywords(request)
     assert response.keywords
     print(response.keywords)
+
+@pytest.mark.asyncio(scope="module")
+async def test_keyword_intents(ai_service: AIService) -> None:
+    request = KeywordIntentRequest(
+        keywords=["versicherung", "rechtsanwalt"],
+        language="de"
+    )
+    response = await ai_service.get_keyword_intents(request)
+    assert response.intents
+    print(response.intents)
