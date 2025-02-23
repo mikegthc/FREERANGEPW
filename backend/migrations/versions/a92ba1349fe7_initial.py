@@ -1,8 +1,8 @@
 """initial
 
-Revision ID: a20f4b4b8f18
+Revision ID: a92ba1349fe7
 Revises: 
-Create Date: 2025-02-22 21:27:58.660421
+Create Date: 2025-02-23 12:51:23.332949
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'a20f4b4b8f18'
+revision: str = 'a92ba1349fe7'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
