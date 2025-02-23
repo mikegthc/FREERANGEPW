@@ -1,19 +1,52 @@
 """Content analysis utilities for competitor pages."""
 
 from bs4 import BeautifulSoup
-from typing import Dict, List
+from typing import Dict, List, Any
 import json
 import re
+import logging
+import extruct
+from datetime import datetime, timezone
 
+logger = logging.getLogger(__name__)
+
+def get_base_url(url: str, html_content: str) -> str:
+    """Extract base URL from the page URL or base tag."""
+    from urllib.parse import urlparse
+    
+    # First check for base tag in HTML
+    soup = BeautifulSoup(html_content, 'html.parser')
+    base_tag = soup.find('base', href=True)
+    if base_tag and base_tag['href']:
+        return base_tag['href']
+    
+    # Otherwise construct from URL
+    parsed = urlparse(url)
+    return f"{parsed.scheme}://{parsed.netloc}"
 
 class ContentAnalyzer:
     """Analyzes competitor page content for various features."""
+    
+    SCHEMA_TYPES_OF_INTEREST = {
+        'FAQPage': ['mainEntity', 'mainEntityOfPage'],
+        'Product': ['name', 'description', 'brand', 'offers', 'aggregateRating', 'review'],
+        'Article': ['headline', 'author', 'datePublished', 'dateModified'],
+        'NewsArticle': ['headline', 'author', 'datePublished', 'dateModified'],
+        'HowTo': ['step', 'step[]', 'steps', 'supply', 'tool', 'totalTime'],
+        'Review': ['itemReviewed', 'reviewRating', 'author'],
+        'WebPage': ['breadcrumb', 'mainEntity', 'speakable'],
+        'Organization': ['name', 'logo', 'address', 'contactPoint'],
+        'BreadcrumbList': ['itemListElement'],
+        'LocalBusiness': ['address', 'geo', 'openingHours', 'telephone'],
+        'Service': ['serviceType', 'provider', 'areaServed', 'hasOfferCatalog']
+    }
     
     def __init__(self, html_content: str, url: str):
         """Initialize the analyzer with HTML content and URL."""
         self.soup = BeautifulSoup(html_content, 'html.parser')
         self.url = url
         self.html_content = html_content
+        self.base_url = get_base_url(url, html_content)
     
     def analyze_faqs(self) -> Dict:
         """
@@ -301,4 +334,139 @@ class ContentAnalyzer:
                 return f".{' .'.join(parent['class'])}"
             if parent.name in ['section', 'article', 'main', 'header', 'footer']:
                 return parent.name
-        return "unknown" 
+        return "unknown"
+    
+    def analyze_structured_data(self) -> Dict[str, Any]:
+        """
+        Extract and analyze all structured data from the page.
+        Includes JSON-LD, Microdata, RDFa, and Open Graph.
+        """
+        try:
+            # Extract all structured data using extruct
+            data = extruct.extract(
+                self.html_content,
+                base_url=self.base_url,
+                syntaxes=['json-ld', 'microdata', 'rdfa', 'opengraph'],
+                uniform=True
+            )
+            
+            # Initialize results structure
+            results = {
+                'schemas_found': [],
+                'by_type': {},
+                'counts': {
+                    'json_ld': len(data.get('json-ld', [])),
+                    'microdata': len(data.get('microdata', [])),
+                    'rdfa': len(data.get('rdfa', [])),
+                    'opengraph': len(data.get('opengraph', [])),
+                },
+                'raw_data': data  # Store raw data for detailed analysis
+            }
+            
+            # Process JSON-LD
+            for item in data.get('json-ld', []):
+                schema_type = item.get('@type')
+                if not schema_type:
+                    continue
+                
+                if isinstance(schema_type, list):
+                    schema_types = schema_type
+                else:
+                    schema_types = [schema_type]
+                
+                for st in schema_types:
+                    if st not in results['schemas_found']:
+                        results['schemas_found'].append(st)
+                    
+                    if st in self.SCHEMA_TYPES_OF_INTEREST:
+                        if st not in results['by_type']:
+                            results['by_type'][st] = []
+                        
+                        # Extract properties of interest
+                        properties = {}
+                        for prop in self.SCHEMA_TYPES_OF_INTEREST[st]:
+                            if prop in item:
+                                properties[prop] = item[prop]
+                        
+                        results['by_type'][st].append({
+                            'source': 'json-ld',
+                            'properties': properties
+                        })
+            
+            # Process Microdata
+            for item in data.get('microdata', []):
+                schema_type = item.get('type')
+                if not schema_type:
+                    continue
+                
+                if schema_type not in results['schemas_found']:
+                    results['schemas_found'].append(schema_type)
+                
+                if schema_type in self.SCHEMA_TYPES_OF_INTEREST:
+                    if schema_type not in results['by_type']:
+                        results['by_type'][schema_type] = []
+                    
+                    # Extract properties
+                    properties = {
+                        k: v for k, v in item.items()
+                        if k in self.SCHEMA_TYPES_OF_INTEREST[schema_type]
+                    }
+                    
+                    results['by_type'][schema_type].append({
+                        'source': 'microdata',
+                        'properties': properties
+                    })
+            
+            # Process RDFa
+            for item in data.get('rdfa', []):
+                schema_type = item.get('type')
+                if not schema_type:
+                    continue
+                
+                if schema_type not in results['schemas_found']:
+                    results['schemas_found'].append(schema_type)
+                
+                if schema_type in self.SCHEMA_TYPES_OF_INTEREST:
+                    if schema_type not in results['by_type']:
+                        results['by_type'][schema_type] = []
+                    
+                    properties = {
+                        k: v for k, v in item.items()
+                        if k in self.SCHEMA_TYPES_OF_INTEREST[schema_type]
+                    }
+                    
+                    results['by_type'][schema_type].append({
+                        'source': 'rdfa',
+                        'properties': properties
+                    })
+            
+            # Add summary statistics
+            results['summary'] = {
+                'total_schemas': len(results['schemas_found']),
+                'schema_types': results['schemas_found'],
+                'implementation_counts': {
+                    schema_type: len(instances)
+                    for schema_type, instances in results['by_type'].items()
+                }
+            }
+            
+            return results
+            
+        except Exception as e:
+            logger.error(f"Error extracting structured data: {str(e)}")
+            return {
+                'error': str(e),
+                'schemas_found': [],
+                'by_type': {},
+                'counts': {
+                    'json_ld': 0,
+                    'microdata': 0,
+                    'rdfa': 0,
+                    'opengraph': 0
+                },
+                'summary': {
+                    'total_schemas': 0,
+                    'schema_types': [],
+                    'implementation_counts': {}
+                }
+            } 

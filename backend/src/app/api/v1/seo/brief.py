@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Request, BackgroundTasks
-from typing import List
+from typing import List, Optional, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from src.app.core.db.database import get_db
@@ -19,6 +19,9 @@ from datetime import datetime, UTC
 from src.app.models.tenant import Tenant
 from src.app.api.dependencies import get_default_tenant
 from src.app.models.tenant_user import TenantUser
+from src.app.core.worker.progress import JobProgress
+from arq.connections import RedisSettings, create_pool
+from src.app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -200,19 +203,20 @@ async def process_brief(
                 detail="Not enough permissions to process this brief"
             )
 
+        # Set processing status and started_at timestamp
+        brief.status = "processing"
+        brief.started_at = datetime.now(UTC)
+        brief.completed_at = None  # Reset completed_at in case of reprocessing
+        await db.commit()
+        await db.refresh(brief)
+
         # Start the processing pipeline
         job = await request.app.state.arq_redis.enqueue_job(
             "process_brief",
             brief_id,
             _queue_name='default',
-            _job_id=f"brief_process_{brief_id}_{int(datetime.now(UTC).timestamp())}"
+            _job_id=f"brief_process_{brief_id}_{int(brief.started_at.timestamp())}"
         )
-
-        # Update brief status
-        brief.status = "processing"
-        brief.last_processed_at = datetime.now(UTC)
-        await db.commit()
-        await db.refresh(brief)
 
         return brief
 
@@ -566,3 +570,92 @@ async def delete_keyword_placement(
     await db.delete(placement)
     await db.commit()
     return
+
+@router.get("/{brief_id}/processing-status", response_model=Dict[str, Any])
+async def get_brief_processing_status(
+    brief_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Get the current processing status of a brief.
+    
+    Returns a JSON with:
+    - Current step
+    - Status
+    - Progress message
+    - Detailed metrics
+    - Step history
+    """
+    try:
+        # Verify brief exists and user has access
+        stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+        result = await db.execute(stmt)
+        brief = result.scalar_one_or_none()
+        
+        if not brief:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Brief {brief_id} not found"
+            )
+        
+        # Check if user has access to this brief
+        if not current_user.is_superuser and brief.tenant_id != current_user.default_tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Not enough permissions to access this brief"
+            )
+        
+        # Get Redis connection from app state
+        redis = request.app.state.arq_redis
+        
+        # Get the job ID from brief metadata or construct it
+        job_id = f"brief_process_{brief_id}_{int(brief.started_at.timestamp())}" if brief.started_at else None
+        
+        if not job_id:
+            return {
+                "status": "not_started",
+                "message": "Brief processing has not started",
+                "details": {}
+            }
+        
+        # Initialize progress tracker and get status
+        progress = JobProgress(redis)
+        status_data = await progress.get_progress(job_id)
+        
+        if not status_data:
+            # If no progress data but brief is marked as processing
+            if brief.status == "processing":
+                return {
+                    "status": "processing",
+                    "message": "Brief is being processed but no detailed status available",
+                    "details": {
+                        "brief_status": brief.status,
+                        "started_at": brief.started_at.isoformat() if brief.started_at else None
+                    }
+                }
+            # If no progress data and brief is completed/failed
+            return {
+                "status": brief.status,
+                "message": f"Brief processing {brief.status}",
+                "details": {
+                    "brief_status": brief.status,
+                    "started_at": brief.started_at.isoformat() if brief.started_at else None,
+                    "completed_at": brief.completed_at.isoformat() if brief.completed_at else None,
+                    "error_message": (
+                        brief.brief_metadata.get("error_message") 
+                        if brief.brief_metadata and "error_message" in brief.brief_metadata 
+                        else None
+                    )
+                }
+            }
+        
+        return status_data
+
+    except Exception as e:
+        logger.error(f"Error getting brief processing status: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error getting processing status: {str(e)}"
+        )

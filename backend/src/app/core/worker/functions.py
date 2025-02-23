@@ -182,7 +182,7 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                     query=brief.focus_keyword,
                     gl=brief.country.value,
                     hl=brief.language.value,
-                    google_domain=f"google.{brief.country.value.lower()}",
+                    google_domain="google.com" if brief.country.value == "US" else f"google.{brief.country.value.lower()}",
                     num_results=5
                 )
 
@@ -304,8 +304,10 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                     logger.info(f"Successfully created {entries_created} SERP entries for brief {brief_id}")
                     return f"SERP search completed for Brief ID: {brief_id}. Created {entries_created} entries."
                     
-                finally:
+                except Exception as e:
                     await serp_service.close()
+                    logger.error(f"Error in SERP search for Brief ID {brief_id}: {str(e)}")
+                    raise
 
     except Exception as e:
         if isinstance(e, Retry):
@@ -786,6 +788,18 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
         # Step 2: SERP Search
         logger.info(f"Starting SERP search for brief {brief_id}")
         try:
+            # Get Redis connection from context
+            redis = ctx.get('redis')
+            if not redis:
+                redis_settings = RedisSettings(
+                    host=settings.REDIS_QUEUE_HOST,
+                    port=settings.REDIS_QUEUE_PORT,
+                    password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None
+                )
+                redis = await create_pool(redis_settings)
+                ctx['redis'] = redis
+
+            # Enqueue SERP search job
             serp_job = await redis.enqueue_job(
                 "serp_api_search",
                 brief_id,
