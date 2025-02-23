@@ -2497,6 +2497,70 @@ async def get_keyword_data(ctx: Worker, brief_id: int, keyword_ids: list[Any]) -
     """
     logger = ctx.get('logger', logging.getLogger(__name__))
     logger.info(f"Getting keyword data for brief {brief_id} and keywords {keyword_ids}")
+    try:
+        with async_session() as session:
+            # get keywords from db
+            stmt = select(Keyword).filter(Keyword.id.in_(keyword_ids))
+            result = await session.execute(stmt)
+            keywords = result.scalars().all()
+            if not keywords:
+                logger.info(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
+                raise ValueError(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
+            request = SemrushKeywordDataRequest(
+                keyword=[keyword.keyword_text for keyword in keywords],
+                database=brief.country.value
+            )
+            semrush_service = ctx.get('semrush_service')
+            if not semrush_service:
+                raise ValueError("Semrush service not configured")
+            response = await semrush_service.get_keyword_data(request)
+            if not response:
+                logger.info(f"No keyword data found for brief {brief_id} and keywords {keyword_ids}")
+                raise ValueError(f"No keyword data found for brief {brief_id} and keywords {keyword_ids}")
+            if response.error:
+                logger.error(f"Error getting keyword data for brief {brief_id}: {response.error}")
+                raise Exception(f"Semrush API error: {response.error}")
+            # store keyword data in db
+            for keyword in response.data:
+                keyword_text = keyword["keyword"]
+                stmt = (
+                    select(Keyword)
+                    .join(BriefKeyword, Keyword.id == BriefKeyword.keyword_id)
+                    .where(
+                        BriefKeyword.brief_id == brief_id,
+                        Keyword.keyword_text == keyword_text,
+                    )
+                )
+                result = await session.execute(stmt)
+                db_keyword = result.scalar_one_or_none()
+                if not db_keyword:
+                    raise ValueError(f"Keyword {keyword_text} not found")
+                db_keyword.volume = keyword["volume"]
+                db_keyword.kd = keyword["kd"]
+
+                stmt = (
+                    select(BriefKeyword)
+                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
+                    .where(
+                        BriefKeyword.brief_id == brief_id,
+                        Keyword.keyword_text == keyword_text,
+                    )
+                )
+                result = await session.execute(stmt)
+                db_brief_keyword = result.scalar_one_or_none()
+                if not db_brief_keyword:
+                    raise ValueError(f"Keyword {keyword_text} not found")
+                db_brief_keyword.volume = keyword["volume"]
+                db_brief_keyword.kd = keyword["kd"]
+                db_brief_keyword.intent = keyword["intents"]
+            await session.commit()
+            logger.info(f"Stored keyword data for brief {brief_id}")
+    except SQLAlchemyError as e:
+        logger.error(f"Error getting keyword data for brief {brief_id}: {str(e)}")
+        raise
+    except Exception as e:
+        logger.error(f"Error getting keyword data for brief {brief_id}: {str(e)}")
+        raise
     return "ok"
 
 async def get_keyword_embeddings(ctx: Worker, brief_id: int, keyword_ids: list[Any]) -> str:
