@@ -3,6 +3,8 @@ import logging
 from typing import Optional, Dict, Any, List
 import json
 import httpx
+import os
+from pathlib import Path
 from pydantic import BaseModel, Field, field_validator
 from arq.worker import Retry
 
@@ -15,6 +17,9 @@ logger = logging.getLogger(__name__)
 HTTP_TIMEOUT = 30.0  # seconds
 MAX_RETRIES = 3
 RETRY_DELAY = 5  # seconds
+
+# Get project root directory
+PROJECT_ROOT = Path(os.path.abspath(__file__)).parents[4]
 
 class SerpApiRequest(BaseModel):
     """Request model for SERP API requests."""
@@ -50,6 +55,7 @@ class SerpApiResponse(BaseModel):
     """Response model for SERP API."""
     organic_results: List[Dict[str, Any]] = Field(default_factory=list)
     error: Optional[str] = None
+    raw_data: Optional[Dict[str, Any]] = None
 
 class SerpService:
     """Service for handling SERP API operations."""
@@ -89,32 +95,48 @@ class SerpService:
         await self.close()
         
     def _get_mock_results(self, request: SerpApiRequest) -> SerpApiResponse:
-        """Generate mock SERP results for testing.
+        """Generate mock SERP results from stored JSON file.
         
         Args:
             request: SERP API request
             
         Returns:
-            SerpApiResponse with mock data
+            SerpApiResponse with mock data from serp.json
         """
-        mock_results = [
-            {
-                "position": 1,
-                "title": "Mock Result 1",
-                "link": f"https://mock1.example.com/{request.query}",
-                "snippet": "This is a mock search result about " + request.query,
-                "displayed_link": "mock1.example.com"
-            },
-            {
-                "position": 2,
-                "title": "Mock Result 2",
-                "link": f"https://mock2.example.com/{request.query}",
-                "snippet": "Another mock result about " + request.query,
-                "displayed_link": "mock2.example.com"
-            }
-        ]
-        
-        return SerpApiResponse(organic_results=mock_results)
+        try:
+            # Load mock data from JSON file using absolute path
+            mock_file = PROJECT_ROOT / "backend" / "data" / "serp.json"
+            logger.info(f"Looking for mock file at: {mock_file}")
+            
+            if not mock_file.exists():
+                logger.error(f"Mock SERP data file not found at {mock_file}")
+                return SerpApiResponse(
+                    error=f"Mock data file not found at {mock_file}",
+                    organic_results=[],
+                    raw_data={}
+                )
+
+            with open(mock_file, 'r', encoding='utf-8') as f:
+                mock_data = json.load(f)
+
+            # Extract organic results and raw data
+            organic_results = mock_data.get("organic_results", [])
+            if request.num_results < len(organic_results):
+                organic_results = organic_results[:request.num_results]
+
+            logger.info(f"Successfully loaded mock data with {len(organic_results)} results")
+            return SerpApiResponse(
+                organic_results=organic_results,
+                raw_data=mock_data
+            )
+
+        except Exception as e:
+            logger.error(f"Error loading mock SERP data: {str(e)}")
+            return SerpApiResponse(
+                error=f"Failed to load mock data: {str(e)}",
+                organic_results=[],
+                raw_data={}
+            )
 
     async def search(self, request: SerpApiRequest) -> SerpApiResponse:
         """Perform a SERP search.

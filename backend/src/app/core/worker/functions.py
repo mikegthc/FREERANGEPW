@@ -76,21 +76,32 @@ class ValidationError(Exception):
     pass
 
 class SerpApiRequest(BaseModel):
-    """Pydantic model for SERP API requests."""
-    query: str = Field(..., min_length=1, max_length=255)
-    gl: str = Field(..., min_length=2, max_length=2)  # Country code
-    hl: str = Field(..., min_length=2, max_length=5)  # Language code
-    google_domain: str = Field(..., pattern=r'^google\.[a-z]{2,3}$')
-    num_results: int = Field(default=5, ge=1, le=100)
+    """Pydantic model for SERP API requests focused on competitor tracking."""
+    query: str = Field(..., min_length=1, max_length=255, description="Focus keyword to track")
+    gl: str = Field(..., min_length=2, max_length=2, description="Country code (e.g., DE, AT)")
+    hl: str = Field(..., min_length=2, max_length=5, description="Language code (e.g., de-de, en)")
+    google_domain: str = Field(
+        ..., 
+        pattern=r'^google\.[a-z]{2,3}$',
+        description="Local Google domain (e.g., google.de)"
+    )
+    num_results: int = Field(
+        default=20,  # Increased to ensure we catch more competitors
+        ge=10,
+        le=100,
+        description="Number of results to fetch (10-100)"
+    )
     
     @field_validator('gl')
     @classmethod
     def validate_country(cls, v: str) -> str:
+        """Ensure country code is uppercase."""
         return v.upper()
     
     @field_validator('hl')
     @classmethod
     def validate_language(cls, v: str) -> str:
+        """Ensure language code is lowercase."""
         return v.lower()
     
     def to_params(self) -> Dict[str, Any]:
@@ -182,8 +193,7 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                     query=brief.focus_keyword,
                     gl=brief.country.value,
                     hl=brief.language.value,
-                    google_domain="google.com" if brief.country.value == "US" else f"google.{brief.country.value.lower()}",
-                    num_results=5
+                    google_domain="google.com" if brief.country.value == "US" else f"google.{brief.country.value.lower()}"
                 )
 
                 # Use SERP service for API call
@@ -200,12 +210,29 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                             raise Exception(error_msg)
                         raise Retry(defer=RETRY_DELAY)
 
-                    if not response.organic_results:
+                    # Validate response structure
+                    if not isinstance(response.raw_data, dict):
+                        logger.error("Invalid SERP API response format")
+                        raise ValueError("Invalid SERP API response format")
+
+                    # Check for error messages in response
+                    if 'error' in response.raw_data:
+                        error_msg = f"SERP API returned error: {response.raw_data['error']}"
+                        logger.error(error_msg)
+                        raise Exception(error_msg)
+
+                    # Get organic results with fallback
+                    organic_results = response.organic_results or response.raw_data.get('organic_results', [])
+                    if not organic_results:
                         logger.warning(f"No organic results found for brief {brief_id}")
                         return f"No organic results found for brief {brief_id}"
 
+                    # Store pagination info for potential future use
+                    pagination_info = response.raw_data.get('pagination', {})
+                    serpapi_pagination = response.raw_data.get('serpapi_pagination', {})
+
                     # Create records
-                    logger.info(f"Found {len(response.organic_results)} organic results for brief {brief_id}")
+                    logger.info(f"Found {len(organic_results)} organic results for brief {brief_id}")
                     
                     # Create SERP query record
                     serp_query = SerpQuery(
@@ -222,7 +249,7 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                     logger.info(f"Created SERP query record for brief {brief_id}")
 
                     entries_created = 0
-                    for i, result in enumerate(response.organic_results, start=1):
+                    for i, result in enumerate(organic_results, start=1):
                         competitor_url = result.get("link")
                         if not competitor_url:
                             logger.warning(f"Missing URL in result {i} for brief {brief_id}")
@@ -258,23 +285,14 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                             logger.info(f"Created new competitor page record for {competitor_url}")
 
                         # Create BriefCompetitor relationship directly
-                        brief_competitor = BriefCompetitor(
-                            brief_id=brief_id,
-                            competitor_page_id=competitor.id,
+                        await brief.add_competitor(
+                            competitor_page=competitor,
                             is_primary=(i <= 3),  # Top 3 results are primary competitors
-                            source="serp",
-                            first_seen=datetime.now(UTC),
-                            last_seen=datetime.now(UTC),
-                            latest_rank=i,
-                            latest_serp_check=datetime.now(UTC),
-                            competitor_metadata={
-                                "rank_history": [{
-                                    "rank": i,
-                                    "date": datetime.now(UTC).isoformat()
-                                }]
-                            }
+                            source="serp"
                         )
-                        session.add(brief_competitor)
+                        
+                        # Update competitor rank
+                        brief.update_competitor_rank(competitor.id, i)
 
                         # Create SERP entry for historical tracking
                         serp_entry = SerpEntry(
@@ -785,7 +803,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
             else:
                 logger.info(f"No tracked page found for brief {brief_id}")
 
-        # Step 2: SERP Search
+        # Step 2: SERP Search with retries
         logger.info(f"Starting SERP search for brief {brief_id}")
         try:
             # Get Redis connection from context
@@ -799,22 +817,44 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 redis = await create_pool(redis_settings)
                 ctx['redis'] = redis
 
-            # Enqueue SERP search job
-            serp_job = await redis.enqueue_job(
-                "serp_api_search",
-                brief_id,
-                _queue_name='default',
-                _job_id=f"serp_search_{brief_id}"
-            )
-            if not serp_job:
-                raise Exception("Failed to enqueue SERP search job")
+            # Try to enqueue with retries
+            retries = 0
+            max_retries = 3
+            serp_result = None
             
-            # Wait for SERP results
-            serp_result = await serp_job.result(timeout=120)
-            logger.info(f"SERP search completed for brief {brief_id}: {serp_result}")
-        except asyncio.TimeoutError:
-            logger.error(f"SERP search timed out for brief {brief_id}")
-            raise
+            while retries < max_retries:
+                try:
+                    # Generate unique job ID for this attempt
+                    job_id = f"serp_search_{brief_id}_{int(datetime.now(UTC).timestamp())}"
+                    
+                    serp_job = await redis.enqueue_job(
+                        "serp_api_search",
+                        brief_id,
+                        _queue_name='default',
+                        _job_id=job_id,
+                        _defer_until=datetime.now(UTC) + timedelta(seconds=retries * 2)  # Progressive delay
+                    )
+                    
+                    if serp_job:
+                        try:
+                            serp_result = await serp_job.result(timeout=120)
+                            logger.info(f"SERP search completed for brief {brief_id}: {serp_result}")
+                            break
+                        except asyncio.TimeoutError:
+                            logger.warning(f"SERP search attempt {retries + 1} timed out for brief {brief_id}")
+                    else:
+                        logger.warning(f"Failed to enqueue SERP job on attempt {retries + 1}")
+                    
+                except Exception as e:
+                    logger.error(f"Error on SERP search attempt {retries + 1}: {str(e)}")
+                
+                retries += 1
+                if retries < max_retries:
+                    await asyncio.sleep(2 ** retries)  # Exponential backoff
+            
+            if not serp_result:
+                raise Exception(f"Failed to complete SERP search after {max_retries} attempts")
+
         except Exception as e:
             logger.error(f"SERP search failed for brief {brief_id}: {str(e)}")
             raise

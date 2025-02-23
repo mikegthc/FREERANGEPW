@@ -36,18 +36,24 @@ export default defineNuxtPlugin((nuxtApp) => {
         refreshToken: async () => {
           try {
             const config = useRuntimeConfig()
-            const response: { access_token: string } = await $fetch(
-              `${config.public.API_URL}/login/refresh-token`,
+            const response = await $fetch<{ access_token: string }>(
+              `${config.public.backendUrl}/api/v1/login/refresh-token`,
               {
                 method: 'POST',
-                credentials: 'include' // important for cookies
+                credentials: 'include', // important for cookies
+                headers: {
+                  'Content-Type': 'application/json'
+                }
               }
             )
 
-            // Store new access token in memory
-            const authStore = useAuthStore()
-            authStore.setAccessToken(response.access_token)
-            return true
+            if (response.access_token) {
+              // Save the new token in a cookie
+              const authToken = useCookie('auth_token')
+              authToken.value = response.access_token
+              return true
+            }
+            return false
           } catch (error) {
             console.error('Token refresh error:', error)
             return false
@@ -58,7 +64,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           try {
             const config = useRuntimeConfig()
             // Call backend logout to blacklist tokens
-            await $fetch(`${config.public.API_URL}/logout`, {
+            await $fetch(`${config.public.backendUrl}/api/v1/logout`, {
               method: 'POST',
               credentials: 'include'
             })
@@ -66,8 +72,8 @@ export default defineNuxtPlugin((nuxtApp) => {
             console.error('Logout error:', error)
           } finally {
             // Clear local auth state regardless of API call success
-            const authStore = useAuthStore()
-            authStore.clearAuth()
+            const authToken = useCookie('auth_token')
+            authToken.value = null
             navigateTo('/login')
           }
         }

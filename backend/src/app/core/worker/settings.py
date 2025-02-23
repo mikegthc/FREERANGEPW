@@ -99,7 +99,7 @@ class WorkerSettings:
         analyze_competitor_content,  # Add the new function
     ]
     
-    # Redis connection settings with optional password
+    # Redis connection settings
     redis_settings = RedisSettings(
         host=REDIS_QUEUE_HOST,
         port=REDIS_QUEUE_PORT,
@@ -107,45 +107,34 @@ class WorkerSettings:
         database=0  # Use database 0 for job queue
     )
     
-    # Lifecycle hooks
-    on_startup = startup
-    on_shutdown = shutdown
-    
-    # Worker settings (optimized for concurrent processing)
-    max_jobs = 5  # Reduced to prevent overload
-    job_timeout = 600  # Increased to 10 minutes for long-running jobs
+    # Worker performance settings
+    max_jobs = 5  # Limit concurrent jobs
+    job_timeout = 600  # 10 minutes for long-running jobs
     keep_result = 600  # Keep results for 10 minutes
-    poll_delay = 1.0  # Increased poll delay to reduce Redis load
+    poll_delay = 0.5  # Reduced poll delay for faster job pickup
     max_tries = 3  # Retry failed jobs up to 3 times
+    
+    # Queue settings
+    queue_name = 'default'
+    queue_read_limit = 10
     
     # Health check settings
     health_check_interval = 30
     health_check_key = 'arq:worker:default:health'
     
-    # Queue settings
-    queue_name = 'default'
-    
-    # Logging settings
-    log_results = True
-    
-    # Performance settings
-    watch_path = './src'
-    reload_worker = True  # Enable auto-reload for development
-    
-    # Additional settings for better job handling
+    # Job settings
     allow_abort_jobs = True
     retry_jobs = True
     keep_job_info = True
-    queue_read_limit = 5  # Reduced to prevent overload
-    job_completion_wait = 120  # Increased wait time to 2 minutes
+    job_completion_wait = 180  # 3 minutes wait time
     handle_signals = True
-    max_burst_jobs = 10  # Reduced to prevent overload
+    max_burst_jobs = 5  # Limit burst jobs
     max_tries_for_job_ids = True
     watch_queue = True
     
     # Job locking settings
     job_lock_timeout = 600  # Lock expires after 10 minutes
-    force_unlock_on_timeout = True  # Force unlock jobs that exceed timeout
+    force_unlock_on_timeout = True
     cleanup_interval = 60  # Run cleanup every minute
 
 # Configuration dictionary for direct usage
@@ -161,19 +150,20 @@ CONFIG: Dict[str, Any] = {
     "redis_settings": RedisSettings(
         host=REDIS_QUEUE_HOST,
         port=REDIS_QUEUE_PORT,
-        password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None
+        password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None,
+        database=0  # Use database 0 for job queue
     ),
     "on_startup": startup,
     "on_shutdown": shutdown,
     "handle_signals": True,
     "max_jobs": 5,
-    "queue_read_limit": 5,
+    "queue_read_limit": 10,
     "job_timeout": 600,
     "keep_result": 600,
-    "job_completion_wait": 120,
+    "job_completion_wait": 180,
     "burst": False,
     "allow_abort_jobs": True,
-    "poll_delay": 1.0,
+    "poll_delay": 0.5,
     "health_check_interval": 30,
     "health_check_key": 'arq:worker:default:health',
     "queue_name": 'default',
@@ -182,7 +172,7 @@ CONFIG: Dict[str, Any] = {
     "log_results": True,
     "log_job_status": True,
     "keep_job_info": True,
-    "max_burst_jobs": 10,
+    "max_burst_jobs": 5,
     "max_tries_for_job_ids": True,
     "watch_queue": True,
     "watch_path": './src',

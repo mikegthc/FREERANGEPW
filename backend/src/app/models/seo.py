@@ -84,8 +84,11 @@ class Brief(UserTrackedBase):
         """Add a competitor to this brief."""
         from src.app.models.serp import BriefCompetitor
         
+        # Get competitors asynchronously
+        competitors = await self.awaitable_attrs.competitors
+        
         # Check if competitor already exists using SQLAlchemy
-        existing = next((bc for bc in self.competitors 
+        existing = next((bc for bc in competitors 
                         if bc.competitor_page_id == competitor_page.id), None)
         
         now = datetime.now(UTC)
@@ -120,12 +123,13 @@ class Brief(UserTrackedBase):
                     "rank_history": []
                 }
             )
-            self.competitors.append(brief_competitor)
+            competitors.append(brief_competitor)
             return brief_competitor
 
-    def update_competitor_rank(self, competitor_page_id: int, rank: int):
+    async def update_competitor_rank(self, competitor_page_id: int, rank: int):
         """Update the latest rank for a competitor."""
-        competitor = next((bc for bc in self.competitors 
+        competitors = await self.awaitable_attrs.competitors
+        competitor = next((bc for bc in competitors 
                          if bc.competitor_page_id == competitor_page_id), None)
         if competitor:
             competitor.latest_rank = rank

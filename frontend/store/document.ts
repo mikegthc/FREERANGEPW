@@ -2,6 +2,7 @@ import { use } from 'marked'
 import { defineStore } from 'pinia'
 import { useToast } from '~/components/ui/toast'
 import type { Document } from '~/types/document'
+import { useApi } from '~/composables/useApi'
 
 export interface DocumentItem {
   id: number | string
@@ -43,9 +44,57 @@ export const useDocumentStore = defineStore('documents', () => {
   const documentsFetched = ref(false)
   const isCreatingDocument = ref(false)
   const isLoading = ref(false)
-  const config = useRuntimeConfig()
+  const pollingInterval = ref<NodeJS.Timeout | null>(null)
+  const processingDocuments = ref<Set<string>>(new Set())
 
+  const config = useRuntimeConfig()
   const auth_token = useCookie('auth_token')
+  const api = useApi()
+
+  // Start polling for document updates
+  const startPolling = () => {
+    if (pollingInterval.value) return // Don't start if already polling
+    
+    pollingInterval.value = setInterval(async () => {
+      if (processingDocuments.value.size > 0) {
+        await fetchDocuments()
+        
+        // Check if any documents are still processing
+        const stillProcessing = documents.value.some(doc => 
+          doc.status === 'processing' && processingDocuments.value.has(doc.id.toString())
+        )
+        
+        if (!stillProcessing) {
+          stopPolling() // Stop polling if no documents are processing
+        }
+      } else {
+        stopPolling() // Stop polling if no documents to watch
+      }
+    }, 3000) // Poll every 3 seconds
+  }
+
+  // Stop polling
+  const stopPolling = () => {
+    if (pollingInterval.value) {
+      clearInterval(pollingInterval.value)
+      pollingInterval.value = null
+      processingDocuments.value.clear()
+    }
+  }
+
+  // Add document to polling
+  const addToPolling = (documentId: string) => {
+    processingDocuments.value.add(documentId)
+    startPolling()
+  }
+
+  // Remove document from polling
+  const removeFromPolling = (documentId: string) => {
+    processingDocuments.value.delete(documentId)
+    if (processingDocuments.value.size === 0) {
+      stopPolling()
+    }
+  }
 
   const fetchDocuments = async () => {
     isLoading.value = true
@@ -82,6 +131,30 @@ export const useDocumentStore = defineStore('documents', () => {
           created_by_name: doc.created_by_name,
           tracked_page_url: doc.tracked_page_url
         }))
+
+        // Update processing status
+        documents.value.forEach(doc => {
+          if (doc.status === 'processing') {
+            processingDocuments.value.add(doc.id.toString())
+          } else if (processingDocuments.value.has(doc.id.toString())) {
+            removeFromPolling(doc.id.toString())
+            // Show success/error toast when processing completes
+            const message = doc.status === 'completed' 
+              ? 'Document processing completed successfully'
+              : 'Document processing failed'
+            const variant = doc.status === 'completed' ? 'default' : 'destructive'
+            toast({
+              title: doc.status === 'completed' ? 'Success' : 'Error',
+              description: message,
+              variant
+            })
+          }
+        })
+
+        // Start polling if there are processing documents
+        if (processingDocuments.value.size > 0) {
+          startPolling()
+        }
       } else {
         console.error('[DEBUG] Unexpected response format:', data)
         documents.value = []
@@ -387,6 +460,47 @@ export const useDocumentStore = defineStore('documents', () => {
     }
   }
 
+  const reprocessDocument = async (document_id: string) => {
+    try {
+      const response = await api.reprocessDocument(document_id)
+      
+      if (response) {
+        addToPolling(document_id) // Start polling for this document
+        await fetchDocuments() // Refresh the list to get updated status
+        toast({
+          title: 'Success',
+          description: 'Document reprocessing started'
+        })
+        return true
+      }
+      return false
+    } catch (error: any) {
+      console.error('[DEBUG] Error reprocessing document:', error)
+      
+      // Handle authentication errors
+      if (error.statusCode === 401) {
+        toast({
+          title: 'Authentication Error',
+          description: 'Please log in again to continue.',
+          variant: 'destructive'
+        })
+        return false
+      }
+      
+      toast({
+        title: 'Error',
+        description: 'Failed to reprocess document',
+        variant: 'destructive'
+      })
+      return false
+    }
+  }
+
+  // Cleanup on component unmount
+  onUnmounted(() => {
+    stopPolling()
+  })
+
   return {
     fetchDocuments,
     documentsFetched,
@@ -399,11 +513,13 @@ export const useDocumentStore = defineStore('documents', () => {
     getDocumentSEOStructure,
     createDocument,
     deleteDocument,
+    reprocessDocument,
     updateSectionText,
     updateSectionDisplay,
     recalculatePlacements,
     documents,
     isCreatingDocument,
-    isLoading
+    isLoading,
+    processingDocuments // Export for component use if needed
   }
 })

@@ -176,7 +176,12 @@ import {
   LucideTrash,
   LucideFileText,
   LucideNewspaper,
-  LucideShoppingBag
+  LucideShoppingBag,
+  LucideRotateCw,
+  LucideCheckCircle2,
+  LucideXCircle,
+  LucideLoader2,
+  LucideCircle
 } from 'lucide-vue-next'
 import type { Document } from '~/types/document'
 import type { Table, Row } from '@tanstack/vue-table'
@@ -203,6 +208,7 @@ import CreateForm from '~/components/Document/CreateForm.vue'
 import Skeleton from '~/components/ui/skeleton/Skeleton.vue'
 import { onMounted, watch } from 'vue'
 import { Avatar, AvatarFallback } from '~/components/ui/avatar'
+import { useApi } from '~/composables/useApi'
 
 const columnHelper = createColumnHelper<Document>()
 
@@ -242,6 +248,7 @@ const pagination = ref<PaginationState>({
 
 const documentStore = useDocumentStore()
 const { toast } = useToast()
+const api = useApi()
 
 // Fetch documents when component mounts
 onMounted(async () => {
@@ -262,14 +269,40 @@ const columnVisibility = ref<VisibilityState>({})
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})
 
-const getStatusColor = (status: string) => {
-  const statusMap: { [key: string]: string } = {
-    completed: 'bg-green-500',
-    processing: 'bg-blue-500',
-    failed: 'bg-red-500',
-    pending: 'bg-yellow-500'
+interface StatusIconMap {
+  completed: typeof LucideCheckCircle2
+  processing: typeof LucideLoader2
+  failed: typeof LucideXCircle
+  not_started: typeof LucideCircle
+  [key: string]: typeof LucideCircle
+}
+
+interface StatusColorMap {
+  completed: string
+  processing: string
+  failed: string
+  not_started: string
+  [key: string]: string
+}
+
+const getStatusIcon = (status: string) => {
+  const statusMap: StatusIconMap = {
+    completed: LucideCheckCircle2,
+    processing: LucideLoader2,
+    failed: LucideXCircle,
+    not_started: LucideCircle
   }
-  return statusMap[status.toLowerCase()] || 'bg-gray-500'
+  return statusMap[status.toLowerCase()]
+}
+
+const getStatusColor = (status: string) => {
+  const statusMap: StatusColorMap = {
+    completed: 'bg-green-500',
+    processing: 'bg-blue-500 animate-pulse',
+    failed: 'bg-red-500',
+    not_started: 'bg-gray-400'
+  }
+  return statusMap[status.toLowerCase()]
 }
 
 const getInitials = (name: string) => {
@@ -289,8 +322,8 @@ const columns: ColumnDef<Document>[] = [
       const status = row.getValue('status') as string
       return h('div', { class: 'flex items-center justify-center' }, [
         h('div', {
-          class: `w-2 h-2 rounded-full ${getStatusColor(status)}`,
-          title: status
+          class: `w-3 h-3 rounded-full ${getStatusColor(status)}`,
+          title: status.charAt(0).toUpperCase() + status.slice(1)
         })
       ])
     }
@@ -515,12 +548,24 @@ const columns: ColumnDef<Document>[] = [
                   h(
                     DropdownMenuItem,
                     {
+                      onClick: () => reprocessDocument(doc.id),
+                      class: 'text-blue-600'
+                    },
+                    () => [
+                      h(LucideRotateCw, { class: 'mr-2 h-4 w-4' }),
+                      'Reprocess'
+                    ]
+                  ),
+                  h(DropdownMenuSeparator),
+                  h(
+                    DropdownMenuItem,
+                    {
                       onClick: () => (documentToDelete.value = doc),
                       class: 'text-red-600'
                     },
                     () => [
                       h(LucideTrash, { class: 'mr-2 h-4 w-4' }),
-                      'Delete Document'
+                      'Delete'
                     ]
                   )
                 ])
@@ -625,4 +670,28 @@ const dialogDescription = computed(() => {
   if (!documentToDelete.value) return ''
   return `Are you sure you want to delete "${documentToDelete.value.title}"? This action cannot be undone.`
 })
+
+const reprocessDocument = async (document_id: string) => {
+  try {
+    const response = await api.reprocessDocument(document_id)
+    
+    if (response) {
+      await documentStore.fetchDocuments()
+      toast({
+        title: 'Success',
+        description: 'Document reprocessing started'
+      })
+      return true
+    }
+    return false
+  } catch (error) {
+    console.error('[DEBUG] Error reprocessing document:', error)
+    toast({
+      title: 'Error',
+      description: 'Failed to reprocess document',
+      variant: 'destructive'
+    })
+    return false
+  }
+}
 </script>
