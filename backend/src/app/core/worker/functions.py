@@ -33,6 +33,7 @@ from firecrawl import FirecrawlApp
 from src.app.services.firecrawl import FirecrawlService
 from src.app.services.ai_service import AIService, KeywordExtractionRequest, KeywordGenerationRequest, KeywordEmbeddingRequest, ContentAnalysisRequest
 from src.app.services.serp_service import SerpService, SerpApiRequest, SerpApiKeywordRequest, SerpApiKeywordResponse
+from src.app.services.semrush_service import SemrushService, SemrushKeywordRequest, SemrushKeywordResponse, SemrushKeywordDataRequest
 from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.task_chain import BriefTaskChain
@@ -2210,23 +2211,23 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
             result = await session.execute(id_query)
             snapshot_ids = [row[0] for row in result.all()]
             
-            # Queue keyword extraction jobs
-            keyword_jobs = []
-            for snapshot_id in snapshot_ids:
-                job = await redis.enqueue_job(
-                    "extract_keywords_from_snapshot",
-                    snapshot_id,
-                    brief_id,
-                    source='competitor',
-                    _queue_name='default',
-                    _job_id=f"keyword_extract_{snapshot_id}"
-                )
-                if job:
-                    keyword_jobs.append(job)
-                    logger.info(f"Queued keyword extraction for snapshot {snapshot_id}")
-                else:
-                    logger.error(f"Failed to queue keyword extraction for snapshot {snapshot_id}")
-            # step 2: queue job for getting related keywords from semrush
+            # # Queue keyword extraction jobs
+            # keyword_jobs = []
+            # for snapshot_id in snapshot_ids:
+            #     job = await redis.enqueue_job(
+            #         "extract_keywords_from_snapshot",
+            #         snapshot_id,
+            #         brief_id,
+            #         source='competitor',
+            #         _queue_name='default',
+            #         _job_id=f"keyword_extract_{snapshot_id}"
+            #     )
+            #     if job:
+            #         keyword_jobs.append(job)
+            #         logger.info(f"Queued keyword extraction for snapshot {snapshot_id}")
+            #     else:
+            #         logger.error(f"Failed to queue keyword extraction for snapshot {snapshot_id}")
+            # # step 2: queue job for getting related keywords from semrush
             job = await redis.enqueue_job(
                 "get_related_keywords_semrush",
                 brief_id,
@@ -2385,9 +2386,106 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int) -> str:
         str: Status message
     """
     logger = ctx.get('logger', logging.getLogger(__name__))
-    logger.info(f"Getting related keywords for brief {brief_id}")
-    return "ok"
-
+    logger.info(f"Getting semrush related keywords for brief {brief_id}")
+    async with async_session() as session:
+        try:
+            # Get brief
+            brief = await session.get(Brief, brief_id)
+            if not brief:
+                raise ValueError(f"Brief {brief_id} not found")
+        
+            # Get semrush service
+            semrush_service = ctx.get('semrush_service')
+            if not semrush_service:
+                raise ValueError("Semrush service not configured")
+        
+            # Get related keywords
+            request = SemrushKeywordRequest(
+                keyword=brief.focus_keyword,
+                database=brief.country.value
+            )
+            related_keywords = await semrush_service.get_related_keywords(request)
+            if related_keywords.error:
+                logger.error(f"Error getting semrush related keywords for brief {brief_id}: {related_keywords.error}")
+                raise Exception(f"Semrush API error: {related_keywords.error}")
+            # Store related keywords in database
+            for keyword in related_keywords.data:
+                keyword_text = keyword["keyword"]
+                stmt = select(Keyword).where(
+                    Keyword.keyword_text == keyword_text,
+                    Keyword.is_deleted == False,
+                    Keyword.language == brief.language.value.lower()
+                )
+                result = await session.execute(stmt)
+                db_keyword = result.scalar_one_or_none()
+                if not db_keyword:
+                    try:
+                        db_keyword = Keyword(
+                            keyword_text=keyword_text,
+                            language=brief.language.value.lower(),
+                            volume=keyword["volume"],
+                            kd=keyword["kd"],
+                            created_at=datetime.now(UTC),
+                            updated_at=datetime.now(UTC)
+                        )
+                        session.add(db_keyword)
+                        await session.flush()
+                        logger.info(f"Created new keyword: {keyword_text}")
+                    except Exception as e:
+                        # If we get a unique violation here, try to get the existing keyword again
+                        if "unique constraint" in str(e).lower():
+                            stmt = select(Keyword).where(
+                                Keyword.keyword_text == keyword_text,
+                                Keyword.language == brief.language.value.lower()
+                            )
+                            result = await session.execute(stmt)
+                            keyword = result.scalar_one_or_none()
+                            if not keyword:
+                                raise  # Re-raise if we still can't find it
+                        else:
+                            raise
+                else:
+                    db_keyword.volume = keyword["volume"]
+                    db_keyword.kd = keyword["kd"]
+                    db_keyword.updated_at = datetime.now(UTC)
+                    logger.info(f"Updated keyword: {keyword_text}")
+                
+                # Create or update BriefKeyword for tracked page
+                stmt = select(BriefKeyword).where(
+                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.keyword_id == db_keyword.id,
+                )
+                result = await session.execute(stmt)
+                brief_keyword = result.scalar_one_or_none()
+                
+                if not brief_keyword:
+                    brief_keyword = BriefKeyword(
+                        brief_id=brief_id,
+                        keyword_id=db_keyword.id,
+                        volume=keyword["volume"],
+                        kd=keyword["kd"],
+                        intent=keyword["intents"],
+                        created_at=datetime.now(UTC),
+                        updated_at=datetime.now(UTC)
+                    )
+                    session.add(brief_keyword)
+                    logger.info(f"Created new brief-keyword link for: {keyword_text}")
+                else:
+                    brief_keyword.volume = keyword["volume"]
+                    brief_keyword.kd = keyword["kd"]
+                    brief_keyword.intent = keyword["intents"]
+                    logger.info(f"Updated brief-keyword link for: {keyword_text}")
+                    
+                # Commit changes
+            await session.commit()
+            logger.info(f"Stored semrush related keywords for brief {brief_id}")
+        except SQLAlchemyError as e:
+            logger.error(f"Error storing semrush related keywords for brief {brief_id}: {str(e)}")
+            raise
+        except Exception as e:
+            logger.error(f"Error getting semrush related keywords for brief {brief_id}: {str(e)}")
+            raise
+    
 async def get_keyword_data(ctx: Worker, brief_id: int, keyword_ids: list[Any]) -> str:
     """get keyword data from semrush
     Args:

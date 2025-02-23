@@ -50,8 +50,9 @@ class SemrushKeywordResponse(BaseModel):
 
 class SemrushService:
     """Service for handling Semrush API interactions."""
-    def __init__(self, mock: bool = False) -> None:
+    def __init__(self, api_key: str = settings.SEMRUSH_API_KEY, mock: bool = False, worker_ctx: Optional[Dict[str, Any]] = None) -> None:
         self.mock = mock
+        self.worker_ctx = worker_ctx
         self._client = None
     
     @property
@@ -92,10 +93,10 @@ class SemrushService:
             for row in reader:
                 row_values = list(row.values())
                 results.append({
-                    "keyword": row_values[0],
+                    "keyword": row_values[0].lower().strip(),
                     "volume": int(row_values[1]),
                     "kd": int(row_values[2]),
-                    "intents": row_values[3].split(",")  # Convert intent string to a list
+                    "intents": row_values[3].replace(',',"").replace(" ","")
                 })
         
             if not results:
@@ -153,7 +154,7 @@ class SemrushService:
                         "keyword": row_values[0],
                         "volume": int(row_values[1]),
                         "kd": int(row_values[2]),
-                        "intents": row_values[3].split(",")  # Convert intent string to a list
+                        "intents": row_values[3].replace(',',"").replace(" ","")
                     })
             except Exception as e:
                 print(f"Error processing batch: {e}")
