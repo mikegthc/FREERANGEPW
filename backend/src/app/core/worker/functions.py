@@ -2574,7 +2574,60 @@ async def get_keyword_embeddings(ctx: Worker, brief_id: int, keyword_ids: list[A
     """
     logger = ctx.get('logger', logging.getLogger(__name__))
     logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
-    return "ok"
+    try:
+        with async_session() as session:
+            # get brief
+            stmt = select(Brief).where(Brief.id == brief_id)
+            result = await session.execute(stmt)
+            brief = result.scalar_one_or_none()
+            if not brief:
+                raise ValueError(f"Brief {brief_id} not found")
+            focus_keyword = brief.focus_keyword
+            # get keywords from db
+            stmt = select(Keyword).filter(Keyword.id.in_(keyword_ids))
+            result = await session.execute(stmt)
+            keywords = result.scalars().all()
+            if not keywords:
+                logger.info(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
+                raise ValueError(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
+            
+            request = KeywordEmbeddingRequest(
+                keywords=[keyword.keyword_text for keyword in keywords],
+                focus_keyword=focus_keyword
+            )
+            ai_service = ctx.get('ai_service')
+            if not ai_service:
+                raise ValueError("AI service not configured")
+            response = await ai_service.get_keyword_embeddings(request)
+            if not response:
+                logger.info(f"No keyword data found for brief {brief_id} and keywords {keyword_ids}")
+                raise ValueError(f"No keyword data found for brief {brief_id} and keywords {keyword_ids}")
+            if response.error:
+                logger.error(f"Error getting keyword data for brief {brief_id}: {response.error}")
+                raise Exception(f"AI API error: {response.error}")
+            # store keyword data in db
+            for keyword_id, similarity_score in zip(keyword_ids, response.similarity_scores):
+                stmt = (
+                    select(BriefKeyword)
+                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
+                    .where(
+                        BriefKeyword.brief_id == brief_id,
+                        Keyword.id == keyword_id,
+                    )
+                )
+                result = await session.execute(stmt)
+                db_keyword = result.scalar_one_or_none()
+                if not db_keyword:
+                    raise ValueError(f"Keyword {keyword_id} not found")
+                db_keyword.cosine_similarity = similarity_score
+            await session.commit()
+            logger.info(f"Stored keyword data for brief {brief_id}")
+    except SQLAlchemyError as e:
+        logger.error(f"Error getting keyword data for brief {brief_id}: {str(e)}")
+        raise
+    except Exception as e:
+        logger.error(f"Error getting keyword data for brief {brief_id}: {str(e)}")
+        raise
 
 async def get_keyword_intents(ctx: Worker, brief_id: int, keyword_ids: list[Any]) -> str:
     """get keyword embeddings from openai
