@@ -2630,7 +2630,7 @@ async def get_keyword_embeddings(ctx: Worker, brief_id: int, keyword_ids: list[A
         raise
 
 async def get_keyword_intents(ctx: Worker, brief_id: int, keyword_ids: list[Any]) -> str:
-    """get keyword embeddings from openai
+    """get keyword intents from openai
     Args:
         ctx: ARQ worker context
         brief_id: ID of the associated brief
