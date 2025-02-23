@@ -28,18 +28,19 @@ class CountryEnum(Enum):
     Two-letter country codes for SERPAPI.
     Reference: https://serpapi.com/google-countries
     """
-    DE = "de"  # Germany
-    CZ = "cz"  # Czech Republic
-    AU = "au"  # Australia
-    CH = "ch"  # Switzerland
-    FR = "fr"  # France
-    US = "us"  # United States
-    UK = "uk"  # United Kingdom
-    ES = "es"  # Spain
-    IT = "it"  # Italy
-    NL = "nl"  # Netherlands
-    PL = "pl"  # Poland
-    AT = "at"  # Austria
+    DE = "DE"  # Germany
+    CZ = "CZ"  # Czech Republic
+    AU = "AU"  # Australia
+    CH = "CH"  # Switzerland
+    FR = "FR"  # France
+    US = "US"  # United States
+    UK = "UK"  # United Kingdom
+    ES = "ES"  # Spain
+    IT = "IT"  # Italy
+    NL = "NL"  # Netherlands
+    PL = "PL"  # Poland
+    AT = "AT"  # Austria
+    IE = "IE"  # Ireland
 
 class LanguageEnum(Enum):
     """

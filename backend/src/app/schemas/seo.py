@@ -49,7 +49,7 @@ class BriefBase(BaseModel):
     @classmethod
     def validate_country(cls, v: Union[str, CountryEnum]) -> CountryEnum:
         if isinstance(v, str):
-            v = v.strip().lower()
+            v = v.strip()  # Remove only whitespace, keep case
             if len(v) != 2:
                 raise ValueError('country must be a valid ISO 3166-1 alpha-2 code')
             try:
