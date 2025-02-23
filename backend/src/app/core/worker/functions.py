@@ -2640,7 +2640,60 @@ async def get_keyword_intents(ctx: Worker, brief_id: int, keyword_ids: list[Any]
     """
     logger = ctx.get('logger', logging.getLogger(__name__))
     logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
-    return "ok"
+    try:
+        with async_session() as session:
+            # get brief
+            stmt = select(Brief).where(Brief.id == brief_id)
+            result = await session.execute(stmt)
+            brief = result.scalar_one_or_none()
+            if not brief:
+                raise ValueError(f"Brief {brief_id} not found")
+            language = brief.language.value
+            # get keywords from db
+            stmt = select(Keyword).filter(Keyword.id.in_(keyword_ids))
+            result = await session.execute(stmt)
+            keywords = result.scalars().all()
+            if not keywords:
+                logger.info(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
+                raise ValueError(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
+            
+            request = KeywordIntentsRequest(
+                keywords=[keyword.keyword_text for keyword in keywords],
+                language=language
+            )
+            ai_service = ctx.get('ai_service')
+            if not ai_service:
+                raise ValueError("AI service not configured")
+            response = await ai_service.get_keyword_intents(request)
+            if not response:
+                logger.info(f"No keyword intent found for brief {brief_id} and keywords {keyword_ids}")
+                raise ValueError(f"No keyword intent found for brief {brief_id} and keywords {keyword_ids}")
+            if response.error:
+                logger.error(f"Error getting keyword intent for brief {brief_id}: {response.error}")
+                raise Exception(f"AI API error: {response.error}")
+            # store keyword data in db
+            for keyword_id, intents in zip(keyword_ids, response.intents):
+                stmt = (
+                    select(BriefKeyword)
+                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
+                    .where(
+                        BriefKeyword.brief_id == brief_id,
+                        Keyword.id == keyword_id,
+                    )
+                )
+                result = await session.execute(stmt)
+                db_keyword = result.scalar_one_or_none()
+                if not db_keyword:
+                    raise ValueError(f"Keyword {keyword_id} not found")
+                db_keyword.intents = intents
+            await session.commit()
+            logger.info(f"Stored keyword intents for brief {brief_id}")
+    except SQLAlchemyError as e:
+        logger.error(f"Error getting keyword intents for brief {brief_id}: {str(e)}")
+        raise
+    except Exception as e:
+        logger.error(f"Error getting keyword intents for brief {brief_id}: {str(e)}")
+        raise
 
 async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
     """Scrape and analyze a tracked page."""
