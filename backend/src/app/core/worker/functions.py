@@ -2955,3 +2955,57 @@ async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
             logger.error(f"Error in analyze_page_snapshot: {str(e)}")
             await session.rollback()
             raise
+
+async def score_keywords(ctx: Worker, brief_id: int) -> str:
+    """Score keywords
+    Args:
+        ctx: ARQ worker context
+        brief_id: ID of the brief
+    Returns:
+        str: Status message
+    """
+    logger = ctx.get('logger', logging.getLogger(__name__))
+    logger.info(f"Scoring keywords for brief {brief_id}")
+    try:
+        with async_session() as session:
+            # get brief
+            stmt = select(Brief).where(Brief.id == brief_id)
+            result = await session.execute(stmt)
+            brief = result.scalar_one_or_none()
+            if not brief:
+                raise ValueError(f"Brief {brief_id} not found")
+            stmt = select(BriefKeyword).where(BriefKeyword.brief_id == brief_id, BriefKeyword.is_primary == True)
+            result = await session.execute(stmt)
+            primary_keyword = result.scalar_one_or_none()
+            if not primary_keyword:
+                raise ValueError(f"No primary keyword found for brief {brief_id}")
+                primary_intent = None
+            else:
+                primary_intent = primary_keyword.intent
+            # get keywords
+            stmt = select(BriefKeyword).where(BriefKeyword.brief_id == brief_id)
+            result = await session.execute(stmt)
+            keywords = result.scalars().all()
+            if not keywords:
+                logger.info(f"No keywords found for brief {brief_id}")
+                raise ValueError(f"No keywords found for brief {brief_id}")
+            for keyword in keywords:
+                if primary_intent:
+                    intent_score = any(intent in keyword.intent for intent in primary_intent)
+                else:
+                    intent_score = 0
+                volume_score = keyword.volume if keyword.volume else 0
+                volume_score = np.log(volume_score + 1)
+                cosine_similarity_score = max(keyword.cosine_similarity - 0.4, 0)/0.6
+                gap = 0 #TODO: implement gap
+                score = np.dot([intent_score, volume_score, cosine_similarity_score, gap], settings.KEYWORD_SCORING_WEIGHTS)
+                keyword.score = score
+            await session.commit()
+            logger.info(f"Scored keywords for brief {brief_id}")
+            return f"Scored keywords for brief {brief_id}"
+    except SQLAlchemyError as e:
+        logger.error(f"Error scoring keywords for brief {brief_id}: {str(e)}")
+        raise
+    except Exception as e:
+        logger.error(f"Error scoring keywords for brief {brief_id}: {str(e)}")
+        raise
