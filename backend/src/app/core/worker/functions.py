@@ -11,7 +11,7 @@ import uvloop
 from arq.worker import Worker, Retry
 from arq.connections import RedisSettings, create_pool
 from serpapi import GoogleSearch
-from sqlalchemy import select, insert, case
+from sqlalchemy import select, insert, case, and_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import SQLAlchemyError
 from pydantic import BaseModel, Field, field_validator
@@ -31,8 +31,8 @@ from src.app.models.serp import (
 )
 from firecrawl import FirecrawlApp
 from src.app.services.firecrawl import FirecrawlService
-from src.app.services.ai_service import AIService, KeywordExtractionRequest
-from src.app.services.serp_service import SerpService, SerpApiRequest
+from src.app.services.ai_service import AIService, KeywordExtractionRequest, KeywordGenerationRequest, KeywordEmbeddingRequest, ContentAnalysisRequest
+from src.app.services.serp_service import SerpService, SerpApiRequest, SerpApiKeywordRequest, SerpApiKeywordResponse
 from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.task_chain import BriefTaskChain
@@ -1972,6 +1972,462 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
             raise
         raise Exception(f"Failed to extract keywords: {str(e)}")
 
+async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int) -> list[str]:
+    """Get autocomplete suggestions for a query.
+    
+    Args:
+        ctx: ARQ worker context
+        brief_id: ID of the associated brief
+    Returns:
+        SerpApiKeywordResponse
+    """
+    logger = ctx.get('logger', logging.getLogger(__name__))
+    logger.info(f"Getting autocomplete suggestions for: {brief_id}")
+    try:
+        async with async_session() as session:
+            brief = await session.get(Brief, brief_id)
+            if not brief:
+                raise ValueError(f"Brief with id {brief_id} not found")
+            service = ctx.get('serp_service')
+            if not service:
+                raise ValueError("SERP service not configured")
+            # async with session.begin():
+            request = SerpApiKeywordRequest(
+                query=brief.focus_keyword,
+                gl=brief.country.value,
+                hl=brief.language.value,
+                google_domain="google.com",
+            )
+            response = await service.get_autocomplete_suggestions(request)
+            if response.error:
+                logger.error(f"Error getting autocomplete suggestions: {response.error}")
+                raise Exception(f"SERP API error: {response.error}")
+            
+            keyword_ids = []
+            for keyword_data in response.keywords:
+                keyword_text = keyword_data.strip().lower()
+
+                stmt = select(Keyword).where(
+                    Keyword.keyword_text == keyword_text,
+                    Keyword.language == brief.language.value.lower()
+                )
+                result = await session.execute(stmt)
+                keyword = result.scalar_one_or_none()
+                if not keyword:
+                    try:
+                        keyword = Keyword(
+                            keyword_text=keyword_text,
+                            language=brief.language.value.lower(),
+                            volume=None,
+                            kd=None,
+                            score=None,
+                            suggested=False,
+                            ai_suggested=False,
+                            competitor_usage=None,
+                            created_at=datetime.now(UTC),
+                            updated_at=datetime.now(UTC)
+                        )
+                        session.add(keyword)
+                        await session.flush()
+                        logger.info(f"Created new keyword: {keyword_text}")
+                    except Exception as e:
+                        if "unique constraint" in str(e).lower():
+                            stmt = select(Keyword).where(
+                                Keyword.keyword_text == keyword_text,
+                                Keyword.language == brief.language.value.lower()
+                            )
+                            result = await session.execute(stmt)
+                            keyword = result.scalar_one_or_none()
+                            if not keyword:
+                                raise  # Re-raise if we still can't find it
+                        else:
+                            raise
+                # Create or update BriefKeyword for tracked page
+                stmt = select(BriefKeyword).where(
+                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.keyword_id == keyword.id,
+                )
+                result = await session.execute(stmt)
+                brief_keyword = result.scalar_one_or_none()
+                
+                if not brief_keyword:
+                    brief_keyword = BriefKeyword(
+                        brief_id=brief_id,
+                        keyword_id=keyword.id,
+                        suggested=True,
+                        ai_suggested=True,
+                        created_at=datetime.now(UTC),
+                        updated_at=datetime.now(UTC)
+                    )
+                    session.add(brief_keyword)
+                    logger.info(f"Created new brief-keyword link for: {keyword_text}")
+                keyword_ids.append(keyword.id)
+                
+            await session.commit()
+            return keyword_ids
+    except Exception as e:
+        logger.error(f"Error getting autocomplete suggestions: {str(e)}")
+        raise
+
+async def generate_keywords_from_seed(ctx: Worker, seed_keyword_id: int, language: str) -> str:
+    """Generate keywords from a seed list.
+    
+    Args:
+        ctx: ARQ worker context
+        seed_keyword_id: Seed keyword ID
+        language: Language code
+    Returns:
+        str: Status message
+    """
+    logger = ctx.get('logger', logging.getLogger(__name__))
+    logger.info(f"Generating keywords from seed: {seed_keyword_id}")
+    try:
+        async with async_session() as session:
+            seed_keyword = await session.get(Keyword, seed_keyword_id)
+            if not seed_keyword:
+                raise ValueError(f"Seed keyword not found: {seed_keyword_id}")
+            intent = await session.execute(
+                select(BriefKeyword.intent).join(
+                    BriefKeyword,
+                    Keyword.id == BriefKeyword.keyword_id
+                ).where(
+                    Keyword.id == seed_keyword_id
+                )
+            )
+            service = ctx.get('ai_service')
+            if not service:
+                raise ValueError("AI service not configured")
+            
+            response = await service.generate_keywords_from_seed(ctx, KeywordGenerationRequest(
+                seed_keyword=seed_keyword.keyword_text,
+                language=language,
+                keyword_intent=intent
+            ))
+            if response.error:
+                logger.error(f"Error generating keywords from seed: {response.error}")
+                raise Retry(defer=RETRY_DELAY)
+            async with session.begin():    
+                for keyword_data in response.keywords:
+                    keyword_text = keyword_data.strip().lower()
+                    stmt = select(Keyword).where(
+                        Keyword.keyword_text == keyword_text,
+                        Keyword.language == brief.language.value.lower()
+                    )
+                    result = await session.execute(stmt)
+                    keyword = result.scalar_one_or_none()
+                    if not keyword:
+                        try:
+                            keyword = Keyword(
+                                keyword_text=keyword_text,
+                                language=brief.language.value.lower(),
+                                volume=None,
+                                kd=None,
+                                score=None,
+                                suggested=False,
+                                ai_suggested=False,
+                                competitor_usage=None,
+                                created_at=datetime.now(UTC),
+                                updated_at=datetime.now(UTC)
+                            )
+                            session.add(keyword)
+                            await session.flush()
+                            logger.info(f"Created new keyword: {keyword_text}")
+                        except Exception as e:
+                            if "unique constraint" in str(e).lower():
+                                stmt = select(Keyword).where(
+                                    Keyword.keyword_text == keyword_text,
+                                    Keyword.language == brief.language.value.lower()
+                                )
+                                result = await session.execute(stmt)
+                                keyword = result.scalar_one_or_none()
+                                if not keyword:
+                                    raise  # Re-raise if we still can't find it
+                            else:
+                                raise
+                    stmt = select(BriefKeyword).where(
+                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.keyword_id == keyword.id,
+                        BriefKeyword.source == 'tracked_page'
+                    )
+                    result = await session.execute(stmt)
+                    brief_keyword = result.scalar_one_or_none()
+                    
+                    if not brief_keyword:
+                        brief_keyword = BriefKeyword(
+                            brief_id=brief_id,
+                            keyword_id=keyword.id,
+                            score=keyword_data["relevance_score"],
+                            suggested=True,
+                            ai_suggested=True,
+                            created_at=datetime.now(UTC),
+                            updated_at=datetime.now(UTC)
+                        )
+                        session.add(brief_keyword)
+                        logger.info(f"Created new brief-keyword link for: {keyword_text}")                    
+            return f"Successfully generated keywords from seed: {seed_keyword_id}"
+    except Exception as e:
+        logger.error(f"Error generating keywords from seed: {str(e)}")
+        raise
+
+async def extract_keywords(ctx: Worker, brief_id: int) -> str:
+    """Extract keywords from a brief.
+    
+    Args:
+        ctx: ARQ worker context
+        brief_id: ID of the brief
+    Returns:
+        str: Status message
+    """
+    logger = ctx.get('logger', logging.getLogger(__name__))
+    logger.info(f"Extracting keywords for brief: {brief_id}")
+    redis = ctx['redis']
+
+    try:
+        async with async_session() as session:
+            # step 1: queue jobs for extracting keywords from competitor snapshots
+            # First get distinct snapshot IDs with their creation dates
+            id_query = (
+                select(
+                    CompetitorSnapshot.id,
+                    CompetitorSnapshot.created_at
+                )
+                .join(
+                    CompetitorPage,
+                    CompetitorPage.id == CompetitorSnapshot.competitor_page_id
+                )
+                .join(
+                    SerpEntry,
+                    SerpEntry.competitor_page_id == CompetitorPage.id
+                )
+                .join(
+                    SerpQuery,
+                    SerpQuery.id == SerpEntry.serp_query_id
+                )
+                .where(SerpQuery.brief_id == brief_id)
+                .order_by(CompetitorSnapshot.created_at.desc())
+                .distinct()
+            )
+            
+            result = await session.execute(id_query)
+            snapshot_ids = [row[0] for row in result.all()]
+            
+            # Queue keyword extraction jobs
+            keyword_jobs = []
+            for snapshot_id in snapshot_ids:
+                job = await redis.enqueue_job(
+                    "extract_keywords_from_snapshot",
+                    snapshot_id,
+                    brief_id,
+                    source='competitor',
+                    _queue_name='default',
+                    _job_id=f"keyword_extract_{snapshot_id}"
+                )
+                if job:
+                    keyword_jobs.append(job)
+                    logger.info(f"Queued keyword extraction for snapshot {snapshot_id}")
+                else:
+                    logger.error(f"Failed to queue keyword extraction for snapshot {snapshot_id}")
+            # step 2: queue job for getting related keywords from semrush
+            job = await redis.enqueue_job(
+                "get_related_keywords_semrush",
+                brief_id,
+                _queue_name='default',
+                _job_id=f"related_keywords_semrush_{brief_id}"
+            )
+            if job:
+                keyword_jobs.append(job)
+                logger.info(f"Queued job for getting related keywords: {job}")
+            else:
+                logger.error(f"Failed to queue job for getting related keywords")
+            # step 3: queue job for getting google autocomplete suggestions and wait for it to finish
+            job = await redis.enqueue_job(
+                "get_google_autocomplete_suggestions",
+                brief_id,
+                _queue_name='default',
+                _job_id=f"google_autocomplete_suggestions_{brief_id}"
+            )
+            if job:
+                logger.info(f"Queued job for getting google autocomplete suggestions: {job}")
+                autocomplete_keyword_ids = await job.result(timeout=180)
+            else:
+                logger.error(f"Failed to queue job for getting google autocomplete suggestions")
+            # step 4: queue job for generating keywords from seed (input from step 3)
+            for keyword_id in autocomplete_keyword_ids:
+                job = await redis.enqueue_job(
+                    "generate_keywords_from_seed",
+                    brief_id,
+                    keyword_id,
+                    _queue_name='default',
+                    _job_id=f"generate_keywords_{brief_id}_{keyword_id}"
+                )
+                if job:
+                    keyword_jobs.append(job)
+                    logger.info(f"Queued job for generating keyword: {keyword_id}")
+                else:
+                    logger.error(f"Failed to queue job for generating keyword: {keyword_id}")
+            # step 5: wait for all jobs to finish
+            for job in keyword_jobs:
+                await job.result(timeout=180)
+            # step 6: queue job for getting keyword data from semrush
+            kw_query = (
+                select(Keyword.id)
+                .join(BriefKeyword, Keyword.id == BriefKeyword.keyword_id)
+                .where(
+                    BriefKeyword.brief_id == brief_id,
+                    or_(
+                        BriefKeyword.volume==None,
+                        BriefKeyword.kd==None,
+                        BriefKeyword.score==None
+                    )
+                ).distinct()
+            )
+            kw_results = await session.execute(kw_query)
+            keyword_ids = [row[0] for row in kw_results.all()]
+
+            keyword_data_jobs = []
+            job = await redis.enqueue_job(
+                "get_keyword_data",
+                brief_id,
+                keyword_ids,
+                _queue_name='default',
+                _job_id=f"get_keyword_data_{brief_id}"
+            )
+            if job:
+                keyword_data_jobs.append(job)
+                logger.info(f"Queued job for getting keyword data: {job}")
+            else:
+                logger.error(f"Failed to queue job for getting keyword data")
+            # step 7: queue job for getting keyword embeddings from openai
+            kw_query = (
+                select(Keyword.id)
+                .join(BriefKeyword, Keyword.id == BriefKeyword.keyword_id)
+                .where(
+                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.cosine_similarity==None
+                ).distinct()
+            )
+            kw_results = await session.execute(kw_query)
+            keyword_ids = [row[0] for row in kw_results.all()]
+            brief = await session.get(Brief, brief_id)
+            focus_keyword = brief.focus_keyword
+            job = await redis.enqueue_job(
+                "get_keyword_embeddings",
+                brief_id,
+                keyword_ids,
+                focus_keyword,
+                _queue_name='default',
+                _job_id=f"get_keyword_data_{brief_id}"
+            )
+            if job:
+                keyword_data_jobs.append(job)
+                logger.info(f"Queued job for getting keyword embeddings: {job}")
+            else:
+                logger.error(f"Failed to queue job for getting keyword embeddings")            
+            # step 8: get missing keyword intent
+            kw_query = (
+                select(Keyword.id)
+                .join(BriefKeyword, Keyword.id == BriefKeyword.keyword_id)
+                .where(
+                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.intent==None,
+                ).distinct()
+            )
+            kw_results = await session.execute(kw_query)
+            keyword_ids = [row[0] for row in kw_results.all()]
+            job = await redis.enqueue_job(
+                "get_keyword_intents",
+                brief_id,
+                keyword_ids,
+                _queue_name='default',
+                _job_id=f"get_keyword_data_{brief_id}"
+            )
+            if job:
+                keyword_data_jobs.append(job)
+                logger.info(f"Queued job for getting keyword intents: {job}")
+            else:
+                logger.error(f"Failed to queue job for getting keyword intents")  
+            # step 9: wait for steps 6-8 to finish
+            for job in keyword_data_jobs:
+                await job.result(timeout=180)
+            # step 9: score keywords
+            kw_query = (
+                select(Keyword.id)
+                .join(BriefKeyword, Keyword.id == BriefKeyword.keyword_id)
+                .where(
+                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.score==None
+                ).distinct()
+            )
+            kw_results = await session.execute(kw_query)
+            keyword_ids = [row[0] for row in kw_results.all()]
+            job = await redis.enqueue_job(
+                "score_keywords",
+                brief_id,
+                keyword_ids,
+                _queue_name='default',
+                _job_id=f"score_keywords_{brief_id}"
+            )
+            if job:
+                logger.info(f"Queued job for scoring keywords: {job}")
+            else:
+                logger.error(f"Failed to queue job for scoring keywords")
+        pass
+    except Exception as e:
+        logger.error(f"Error in keyword extraction for brief {brief_id}: {str(e)}")
+        if isinstance(e, Retry):
+            raise
+
+
+async def get_related_keywords_semrush(ctx: Worker, brief_id: int) -> str:
+    """Get related keywords from Semrush
+    Args:
+        ctx: ARQ worker context
+        brief_id: ID of the associated brief
+    Returns:
+        str: Status message
+    """
+    logger = ctx.get('logger', logging.getLogger(__name__))
+    logger.info(f"Getting related keywords for brief {brief_id}")
+    return "ok"
+
+async def get_keyword_data(ctx: Worker, brief_id: int, keyword_ids: list[Any]) -> str:
+    """get keyword data from semrush
+    Args:
+        ctx: ARQ worker context
+        brief_id: ID of the associated brief
+        keyword_ids: IDs of the keywords to get data for
+    Returns:
+        str: Status message
+    """
+    logger = ctx.get('logger', logging.getLogger(__name__))
+    logger.info(f"Getting keyword data for brief {brief_id} and keywords {keyword_ids}")
+    return "ok"
+
+async def get_keyword_embeddings(ctx: Worker, brief_id: int, keyword_ids: list[Any]) -> str:
+    """get keyword embeddings from openai
+    Args:
+        ctx: ARQ worker context
+        brief_id: ID of the associated brief
+        keyword_ids: IDs of the keywords to get embeddings for
+    Returns:
+        str: Status message
+    """
+    logger = ctx.get('logger', logging.getLogger(__name__))
+    logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
+    return "ok"
+
+async def get_keyword_intents(ctx: Worker, brief_id: int, keyword_ids: list[Any]) -> str:
+    """get keyword embeddings from openai
+    Args:
+        ctx: ARQ worker context
+        brief_id: ID of the associated brief
+        keyword_ids: IDs of the keywords to get intents for
+    Returns:
+        str: Status message
+    """
+    logger = ctx.get('logger', logging.getLogger(__name__))
+    logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
+    return "ok"
 
 async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
     """Scrape and analyze a tracked page."""

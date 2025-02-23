@@ -346,6 +346,8 @@ class BriefKeyword(Base):
     volume: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     kd: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # Keyword Difficulty
     score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    cosine_similarity: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    intent: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     suggested: Mapped[bool] = mapped_column(default=False)
     ai_suggested: Mapped[bool] = mapped_column(default=False)
     competitor_usage: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)

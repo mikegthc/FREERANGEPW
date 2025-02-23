@@ -1,8 +1,8 @@
 """initial
 
-Revision ID: a533ed559eec
+Revision ID: a20f4b4b8f18
 Revises: 
-Create Date: 2025-02-20 17:30:09.629152
+Create Date: 2025-02-22 21:27:58.660421
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'a533ed559eec'
+revision: str = 'a20f4b4b8f18'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -180,6 +180,8 @@ def upgrade() -> None:
     sa.Column('volume', sa.Integer(), nullable=True),
     sa.Column('kd', sa.Integer(), nullable=True),
     sa.Column('score', sa.Float(), nullable=True),
+    sa.Column('cosine_similarity', sa.Float(), nullable=True),
+    sa.Column('intent', sa.String(length=100), nullable=True),
     sa.Column('suggested', sa.Boolean(), nullable=False),
     sa.Column('ai_suggested', sa.Boolean(), nullable=False),
     sa.Column('competitor_usage', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
