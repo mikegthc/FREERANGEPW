@@ -1,7 +1,7 @@
 import asyncio
 from urllib.parse import urlparse
 from datetime import datetime, UTC, timedelta
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 import json
 import httpx
 from bs4 import BeautifulSoup
@@ -69,7 +69,7 @@ class SerpApiRequest(BaseModel):
         description="Local Google domain (e.g., google.de)"
     )
     num_results: int = Field(
-        default=20,  # Increased to ensure we catch more competitors
+        default=5,  # Increased to ensure we catch more competitors
         ge=10,
         le=100,
         description="Number of results to fetch (10-100)"
@@ -191,28 +191,18 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                         logger.error(error_msg)
                         if "quota" in response.error.lower():
                             raise Exception(error_msg)
-                        raise Retry(defer=RETRY_DELAY)
+                        raise Retry(RETRY_DELAY)
 
                     # Validate response structure
-                    if not isinstance(response.raw_data, dict):
-                        logger.error("Invalid SERP API response format")
+                    if not response.raw_data:
+                        logger.error("Missing raw_data in SERP API response")
                         raise ValueError("Invalid SERP API response format")
 
-                    # Check for error messages in response
-                    if 'error' in response.raw_data:
-                        error_msg = f"SERP API returned error: {response.raw_data['error']}"
-                        logger.error(error_msg)
-                        raise Exception(error_msg)
-
                     # Get organic results with fallback
-                    organic_results = response.organic_results or response.raw_data.get('organic_results', [])
+                    organic_results = response.organic_results or []
                     if not organic_results:
                         logger.warning(f"No organic results found for brief {brief_id}")
                         return f"No organic results found for brief {brief_id}"
-
-                    # Store pagination info for potential future use
-                    pagination_info = response.raw_data.get('pagination', {})
-                    serpapi_pagination = response.raw_data.get('serpapi_pagination', {})
 
                     # Create records
                     logger.info(f"Found {len(organic_results)} organic results for brief {brief_id}")
@@ -232,6 +222,8 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                     logger.info(f"Created SERP query record for brief {brief_id}")
 
                     entries_created = 0
+                    competitors_to_scrape = []  # Track competitors that need scraping
+                    
                     for i, result in enumerate(organic_results, start=1):
                         competitor_url = result.get("link")
                         if not competitor_url:
@@ -245,7 +237,7 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                             .order_by(CompetitorPage.created_at.desc())
                         )
                         competitors = competitor_query.scalars().all()
-                        
+
                         if competitors:
                             if len(competitors) > 1:
                                 logger.warning(f"Found {len(competitors)} entries for URL {competitor_url}. Using most recent.")
@@ -266,6 +258,9 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                             session.add(competitor)
                             await session.flush()
                             logger.info(f"Created new competitor page record for {competitor_url}")
+                            
+                        # Add to scraping list
+                        competitors_to_scrape.append(competitor.id)
 
                         # Create BriefCompetitor relationship directly
                         await brief.add_competitor(
@@ -273,24 +268,23 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                             is_primary=(i <= 3),  # Top 3 results are primary competitors
                             source="serp"
                         )
-                        
+
                         # Update competitor rank
                         await brief.update_competitor_rank(competitor.id, i)
 
                         # Create SERP entry for historical tracking
                         serp_entry = SerpEntry(
                             serp_query_id=serp_query.id,
-                            competitor_page_id=competitor.id,
-                            rank=i,
                             url=competitor_url,
-                            domain=competitor.domain,
+                            domain=extract_domain(competitor_url),
+                            rank=i,
                             snippet=result.get("snippet") or None,
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC)
                         )
                         session.add(serp_entry)
                         entries_created += 1
-                        logger.info(f"Created SERP entry for competitor {competitor.domain} at rank {i}")
+                        logger.info(f"Created SERP entry for URL {competitor_url} at rank {i}")
 
                     # Update brief status to completed after SERP processing
                     brief.status = "completed"
@@ -302,11 +296,29 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                     }
 
                     await session.commit()
-                    logger.info(f"Successfully created {entries_created} SERP entries for brief {brief_id}")
-                    return f"SERP search completed for Brief ID: {brief_id}. Created {entries_created} entries."
+                    
+                    # Queue competitor page scraping jobs
+                    redis = ctx['redis']
+                    timestamp = int(datetime.now(UTC).timestamp())
+                    
+                    for competitor_id in competitors_to_scrape:
+                        # Use unique job ID for scraping
+                        job_id = f"competitor_scrape_{competitor_id}_{timestamp}"
+                        await redis.enqueue_job(
+                            'competitor_page_scrape',
+                            competitor_id,
+                            _queue_name='default',
+                            _job_id=job_id
+                        )
+                        logger.info(f"Queued scraping for competitor {competitor_id} [job_id={job_id}]")
+
+                    logger.info(f"Successfully created {entries_created} SERP entries and queued {len(competitors_to_scrape)} scraping jobs for brief {brief_id}")
+                    return f"SERP search completed for Brief ID: {brief_id}. Created {entries_created} entries and queued {len(competitors_to_scrape)} scraping jobs."
                     
                 except Exception as e:
                     await serp_service.close()
+                    if isinstance(e, Retry):
+                        raise
                     logger.error(f"Error in SERP search for Brief ID {brief_id}: {str(e)}")
                     raise
 
@@ -407,6 +419,8 @@ async def extract_headings_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                 # Find all heading tags (h1-h6)
                 headings = []
                 position = 0
+                now = datetime.now(UTC)
+                
                 for tag in soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']):
                     # Skip empty headings
                     text = tag.get_text(strip=True)
@@ -422,14 +436,20 @@ async def extract_headings_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                             competitor_snapshot_id=snapshot_id,
                             level=level,
                             text=text[:255],  # Truncate to fit in String column
-                            position=position
+                            position=position,
+                            created_at=now,
+                            updated_at=now,
+                            is_deleted=False
                         )
                     else:
                         heading = SnapshotHeading(
                             snapshot_id=snapshot_id,
                             level=level,
                             text=text[:255],  # Truncate to fit in String column
-                            position=position
+                            position=position,
+                            created_at=now,
+                            updated_at=now,
+                            is_deleted=False
                         )
                     session.add(heading)
                     headings.append(heading)
@@ -438,8 +458,11 @@ async def extract_headings_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
                 # Update snapshot metadata
                 snapshot.page_metadata = {
                     **(snapshot.page_metadata or {}),
-                    "heading_extraction_timestamp": datetime.now(UTC).isoformat(),
-                    "heading_count": len(headings)
+                    "heading_extraction_timestamp": now.isoformat(),
+                    "heading_count": len(headings),
+                    "heading_structure": "\n".join([
+                        f"H{h.level}: {h.text}" for h in sorted(headings, key=lambda x: x.position)
+                    ])
                 }
                 
                 await session.commit()
@@ -657,16 +680,49 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                 now = datetime.now(UTC)
                 
                 try:
-                    data = await firecrawl_service.scrape_url(competitor_page.url)
+                    response = await firecrawl_service.scrape_url(competitor_page.url)
+                    if not response or not response.get('success'):
+                        error_msg = response.get('error', 'Unknown scraping error') if response else 'Empty response'
+                        logger.error(f"❌ Failed to scrape page {competitor_page.url}: {error_msg}")
+                        
+                        # Create failed snapshot
+                        snapshot = CompetitorSnapshot(
+                            competitor_page_id=competitor_page_id,
+                            scraped_at=now,
+                            raw_html='',
+                            markdown_content='',
+                            content_hash='',
+                            status="failed",
+                            error_message=error_msg,
+                            page_metadata={
+                                "error": error_msg,
+                                "scraped_at": now.isoformat()
+                            },
+                            created_at=now,
+                            updated_at=now
+                        )
+                        session.add(snapshot)
+                        await session.flush()
+                        return f"Failed to scrape competitor page {competitor_page_id}: {error_msg}|{snapshot.id}"
+                    
+                    data = response.get('data', {})
+                    raw_html = data.get('rawHtml', '')
+                    markdown = data.get('markdown', '')
+                    
+                    if not raw_html:
+                        error_msg = "Empty HTML content in response"
+                        logger.error(f"❌ {error_msg} for {competitor_page.url}")
+                        raise Retry(f"Empty content from {competitor_page.url}")
+                    
                     logger.info(f"Successfully scraped page {competitor_page.url}")
                     
                     # Create snapshot with successful scrape data
                     snapshot = CompetitorSnapshot(
                         competitor_page_id=competitor_page_id,
                         scraped_at=now,
-                        raw_html=data.get('rawHtml', ''),
-                        markdown_content=data.get('markdown', ''),
-                        content_hash=str(hash(data.get('rawHtml', ''))),
+                        raw_html=raw_html,
+                        markdown_content=markdown,
+                        content_hash=str(hash(raw_html)),
                         status="completed",
                         error_message=None,
                         page_metadata={
@@ -674,13 +730,25 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                             "warnings": data.get('warning'),
                             "llm_extraction": data.get('llm_extraction'),
                             "screenshot": data.get('screenshot'),
-                            "additional_screenshots": data.get('actions', {}).get('screenshots', [])
+                            "additional_screenshots": data.get('actions', {}).get('screenshots', []),
+                            "metadata": data.get('metadata', {}),
+                            "scraped_at": now.isoformat()
                         },
                         created_at=now,
                         updated_at=now
                     )
                     session.add(snapshot)
                     await session.flush()  # Get the snapshot ID
+                    
+                    # Update competitor page metadata
+                    competitor_page.page_metadata = {
+                        **(competitor_page.page_metadata or {}),
+                        "last_scrape": {
+                            "timestamp": now.isoformat(),
+                            "status": "success",
+                            "snapshot_id": snapshot.id
+                        }
+                    }
                     
                     # Queue analysis tasks with unique job IDs
                     redis = ctx['redis']
@@ -726,364 +794,139 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
         raise
 
 
-async def process_brief(ctx: Worker, brief_id: int) -> str:
+async def get_tracked_pages(brief_id: int) -> List[TrackedPage]:
     """
-    Main orchestrator function for processing a brief.
-    Designed to be idempotent - safe to run multiple times.
-    Handles graceful cancellation and abortion.
+    Get all active tracked pages for a brief.
+    
+    Args:
+        brief_id: ID of the brief to get tracked pages for
+        
+    Returns:
+        List of TrackedPage objects
     """
-    logger.bind(brief_id=brief_id).info("🚀 Starting brief processing")
-    redis = ctx['redis']
-
-    try:
-        # Step 0: Check if brief exists and update its state
-        async with get_db_session() as session:
-            brief = await session.get(Brief, brief_id)
-            if not brief:
-                raise ValueError(f"Brief with id {brief_id} not found")
-            
-            # Check for job abortion before starting
-            if ctx.get('job') and await ctx['job'].is_aborted():
-                logger.bind(brief_id=brief_id).warning("Brief processing aborted before start")
-                brief.status = "failed"
-                brief.error_message = "Job aborted before processing"
-                await session.commit()
-                return f"Brief {brief_id} processing aborted"
-            
-            # Always update brief status to processing when reprocessing
-            brief.status = "processing"
-            brief.started_at = datetime.now(UTC)
-            brief.error_message = None
-            await session.commit()
-            logger.bind(brief_id=brief_id).info("Brief status updated to processing")
-
-        # Step 1: Process tracked page if exists
-        async with get_db_session() as session:
-            # Check for abortion periodically
-            if ctx.get('job') and await ctx['job'].is_aborted():
-                raise asyncio.CancelledError("Job aborted during tracked page processing")
-                
-            # Get tracked page
-            stmt = select(TrackedPage).where(
+    logger.info(f"Fetching tracked pages for brief {brief_id}")
+    
+    async with get_db_session() as session:
+        stmt = (
+            select(TrackedPage)
+            .where(
                 TrackedPage.brief_id == brief_id,
                 TrackedPage.is_deleted == False
             )
-            result = await session.execute(stmt)
-            tracked_page = result.scalar_one_or_none()
-            
-            if tracked_page:
-                logger.info(f"Found tracked page [tracked_page_id={tracked_page.id}, brief_id={brief_id}]")
-                try:
-                    # Use unique job ID with timestamp
-                    job_id = f"tracked_page_scrape_{tracked_page.id}_{brief_id}_{int(datetime.now(UTC).timestamp())}"
-                    tracked_page_job = await redis.enqueue_job(
-                        "tracked_page_scrape",
-                        tracked_page.id,
-                        _queue_name='default',
-                        _job_id=job_id
-                    )
-                    if not tracked_page_job:
-                        logger.warning(f"Tracked page job already exists [job_id={job_id}]")
-                    else:
-                        # Wait for tracked page scraping with timeout and abortion check
-                        try:
-                            while not await tracked_page_job.result(timeout=1):  # Check every second
-                                if ctx.get('job') and await ctx['job'].is_aborted():
-                                    await tracked_page_job.abort()
-                                    raise asyncio.CancelledError("Job aborted during tracked page wait")
-                            logger.success(f"✨ Tracked page scraping completed")
-                        except asyncio.TimeoutError:
-                            logger.error(f"⚠️ Tracked page scraping timed out [tracked_page_id={tracked_page.id}]")
-                            raise Retry(f"Tracked page scraping timed out", defer=RETRY_DELAY)
-                except asyncio.CancelledError:
-                    raise
-                except Exception as e:
-                    logger.exception(f"❌ Tracked page scraping failed: {str(e)}")
-            else:
-                logger.info(f"No tracked page found [brief_id={brief_id}]")
+            .order_by(TrackedPage.created_at.desc())
+        )
+        result = await session.execute(stmt)
+        tracked_pages = result.scalars().all()
+        
+        logger.info(f"Found {len(tracked_pages)} tracked pages for brief {brief_id}")
+        return tracked_pages
 
-        # Check for abortion before SERP search
-        if ctx.get('job') and await ctx['job'].is_aborted():
-            raise asyncio.CancelledError("Job aborted before SERP search")
 
-        # Step 2: SERP Search with retries and unique job IDs
-        logger.info(f"Starting SERP search [brief_id={brief_id}]")
-        try:
-            retries = 0
-            max_retries = 3
-            serp_result = None
-            
-            while retries < max_retries:
-                try:
-                    # Check for abortion before each retry
-                    if ctx.get('job') and await ctx['job'].is_aborted():
-                        raise asyncio.CancelledError("Job aborted during SERP search")
-                        
-                    # Generate unique job ID with timestamp
-                    job_id = f"serp_search_{brief_id}_{int(datetime.now(UTC).timestamp())}"
-                    
-                    serp_job = await redis.enqueue_job(
-                        "serp_api_search",
-                        brief_id,
-                        _queue_name='default',
-                        _job_id=job_id,
-                        _defer_until=datetime.now(UTC) + timedelta(seconds=retries * 2)
-                    )
-                    
-                    if serp_job:
-                        try:
-                            # Wait for SERP result with periodic abortion checks
-                            start_time = datetime.now(UTC)
-                            while (datetime.now(UTC) - start_time) < timedelta(seconds=WAIT_TIMEOUT):
-                                if ctx.get('job') and await ctx['job'].is_aborted():
-                                    await serp_job.abort()
-                                    raise asyncio.CancelledError("Job aborted during SERP wait")
-                                result = await serp_job.result(timeout=1)
-                                if result is not None:
-                                    serp_result = result
-                                    break
-                                await asyncio.sleep(1)
-                            if serp_result:
-                                logger.info(f"SERP search completed for brief {brief_id}: {serp_result}")
-                                break
-                            else:
-                                raise asyncio.TimeoutError()
-                        except asyncio.TimeoutError:
-                            logger.warning(f"SERP search attempt {retries + 1} timed out for brief {brief_id}")
-                            raise Retry(f"SERP search timed out on attempt {retries + 1}", defer=RETRY_DELAY)
-                    else:
-                        logger.warning(f"Failed to enqueue SERP job on attempt {retries + 1}")
-                    
-                except asyncio.CancelledError:
-                    raise
-                except Exception as e:
-                    logger.error(f"Error on SERP search attempt {retries + 1}: {str(e)}")
+async def process_brief(ctx: Worker, brief_id: int) -> str:
+    """Process a brief by running SERP search and tracked page scraping."""
+    logger.info("🚀 Starting brief processing")
+    
+    try:
+        async with get_db_session() as session:
+            async with session.begin():
+                brief = await session.get(Brief, brief_id)
+                if not brief:
+                    raise ValueError(f"Brief {brief_id} not found")
                 
-                retries += 1
-                if retries < max_retries:
-                    await asyncio.sleep(2 ** retries)  # Exponential backoff
+                # Update brief status to processing
+                brief.status = "processing"
+                brief.brief_metadata = {
+                    **(brief.brief_metadata or {}),
+                    "processing_started_at": datetime.now(UTC).isoformat()
+                }
+                await session.commit()
+                logger.info("Brief status updated to processing")
+
+        # Process tracked pages first
+        tracked_pages = await get_tracked_pages(brief_id)
+        for tracked_page in tracked_pages:
+            logger.info(f"Found tracked page [tracked_page_id={tracked_page.id}, brief_id={brief_id}]")
             
-            if not serp_result:
-                raise Exception(f"Failed to complete SERP search after {max_retries} attempts")
-
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:
-            logger.error(f"SERP search failed for brief {brief_id}: {str(e)}")
-            raise
-
-        # Check for abortion before competitor scraping
-        if ctx.get('job') and await ctx['job'].is_aborted():
-            raise asyncio.CancelledError("Job aborted before competitor scraping")
-
-        # Step 3: Get competitor pages to scrape with concurrency control
-        logger.info(f"Starting competitor page scraping for brief {brief_id}")
-        scrape_jobs = []
-
-        # Get concurrency semaphore from context or create a new one
-        concurrency_limit = ctx.get("competitor_semaphore")
-        if concurrency_limit is None:
-            logger.warning("No competitor_semaphore found in ctx; defaulting to local limit of 5")
-            concurrency_limit = asyncio.Semaphore(5)
-
-        async with get_db_session() as session:
-            # Get competitor pages from SERP results
-            stmt = (
-                select(CompetitorPage.id)
-                .join(SerpEntry, SerpEntry.competitor_page_id == CompetitorPage.id)
-                .join(SerpQuery, SerpQuery.id == SerpEntry.serp_query_id)
-                .where(SerpQuery.brief_id == brief_id)
-                .distinct()
-            )
-            result = await session.execute(stmt)
-            competitor_ids = result.scalars().all()
+            # Use consistent job ID format for tracked page scraping
+            job_id = f"tracked_page_scrape:{tracked_page.id}:{brief_id}"
             
-            # Queue scraping jobs with unique IDs and timestamps
-            for competitor_id in competitor_ids:
-                # Check for abortion before each competitor
-                if ctx.get('job') and await ctx['job'].is_aborted():
-                    raise asyncio.CancelledError("Job aborted during competitor queue")
-                    
-                # Create a unique job ID with timestamp
-                job_id = f"competitor_scrape_{competitor_id}_{brief_id}_{int(datetime.now(UTC).timestamp())}"
-                job = await redis.enqueue_job(
-                    "competitor_page_scrape",
-                    competitor_id,
+            try:
+                scrape_job = await ctx['redis'].enqueue_job(
+                    "tracked_page_scrape",
+                    tracked_page.id,
                     _queue_name='default',
                     _job_id=job_id
                 )
-                if job:
-                    scrape_jobs.append(job)
-                    logger.info(f"Queued scraping job for competitor {competitor_id} with job_id {job_id}")
-                else:
-                    logger.warning(f"Scraping job already exists [job_id={job_id}]")
+                
+                if scrape_job:
+                    try:
+                        result = await scrape_job.result(timeout=WAIT_TIMEOUT)
+                        if result:
+                            logger.info(f"Tracked page scraping completed: {result}")
+                    except asyncio.TimeoutError:
+                        logger.error(f"⚠️ Tracked page scraping timed out [tracked_page_id={tracked_page.id}]")
+                        raise Retry(RETRY_DELAY)
+            except Exception as e:
+                logger.error(f"❌ Tracked page scraping failed: {str(e)}")
+                # Continue with SERP search even if tracking fails
 
-        # Wait for all scraping jobs to complete within concurrency constraints
-        async def wait_with_semaphore(job):
-            async with concurrency_limit:
-                try:
-                    # Wait for result with periodic abortion checks
-                    start_time = datetime.now(UTC)
-                    while (datetime.now(UTC) - start_time) < timedelta(seconds=WAIT_TIMEOUT):
-                        if ctx.get('job') and await ctx['job'].is_aborted():
-                            await job.abort()
-                            raise asyncio.CancelledError("Job aborted during competitor scrape")
-                        result = await job.result(timeout=1)
-                        if result is not None:
-                            logger.info(f"Scraping completed: {result}")
-                            return result
-                        await asyncio.sleep(1)
-                    raise asyncio.TimeoutError()
-                except asyncio.TimeoutError:
-                    logger.error(f"Scraping timed out for job {job.job_id}")
-                    raise Retry(f"Scraping timed out for job {job.job_id}", defer=RETRY_DELAY)
-                except Exception as e:
-                    logger.error(f"Scraping failed for job {job.job_id}: {str(e)}")
-                    if isinstance(e, (Retry, asyncio.CancelledError)):
-                        raise
-                    raise Retry(str(e), defer=RETRY_DELAY)
-
-        # Create tasks for all jobs but limit concurrent execution
-        scraping_tasks = [asyncio.create_task(wait_with_semaphore(job)) for job in scrape_jobs]
+        # Start SERP search with retries
+        logger.info(f"Starting SERP search [brief_id={brief_id}]")
+        retries = 0
+        max_retries = 3
         
-        try:
-            scraping_results = await asyncio.gather(*scraping_tasks, return_exceptions=True)
-        except asyncio.CancelledError:
-            # If cancelled, try to abort all running jobs
-            for job in scrape_jobs:
-                try:
-                    await job.abort()
-                except Exception as e:
-                    logger.error(f"Failed to abort job {job.job_id}: {str(e)}")
-            raise
-        
-        # Log any exceptions that occurred during scraping
-        for i, result in enumerate(scraping_results):
-            if isinstance(result, Exception):
-                logger.error(f"Scraping job {scrape_jobs[i].job_id} raised an error: {result}")
-
-        # Check for abortion before keyword extraction
-        if ctx.get('job') and await ctx['job'].is_aborted():
-            raise asyncio.CancelledError("Job aborted before keyword extraction")
-
-        # Step 4: Extract keywords from snapshots
-        logger.info(f"Starting keyword extraction for brief {brief_id}")
-        async with get_db_session() as session:
-            # Get distinct snapshot IDs ordered by creation date
-            id_query = (
-                select(
-                    CompetitorSnapshot.id,
-                    CompetitorSnapshot.created_at
-                )
-                .join(
-                    CompetitorPage,
-                    CompetitorPage.id == CompetitorSnapshot.competitor_page_id
-                )
-                .join(
-                    SerpEntry,
-                    SerpEntry.competitor_page_id == CompetitorPage.id
-                )
-                .join(
-                    SerpQuery,
-                    SerpQuery.id == SerpEntry.serp_query_id
-                )
-                .where(SerpQuery.brief_id == brief_id)
-                .order_by(CompetitorSnapshot.created_at.desc())
-                .distinct()
-            )
-            
-            result = await session.execute(id_query)
-            snapshot_ids = [row[0] for row in result.all()]
-            
-            # Queue keyword extraction jobs with unique IDs
-            keyword_jobs = []
-            for snapshot_id in snapshot_ids:
-                # Check for abortion before each keyword extraction
-                if ctx.get('job') and await ctx['job'].is_aborted():
-                    raise asyncio.CancelledError("Job aborted during keyword extraction queue")
-                    
-                job_id = f"keyword_extract_{snapshot_id}_{brief_id}_{int(datetime.now(UTC).timestamp())}"
-                job = await redis.enqueue_job(
-                    "extract_keywords_from_snapshot",
-                    snapshot_id,
+        while retries < max_retries:
+            try:
+                # Use consistent job ID format for SERP search
+                job_id = f"serp_search:{brief_id}"
+                
+                serp_job = await ctx['redis'].enqueue_job(
+                    "serp_api_search",
                     brief_id,
-                    source='competitor',
                     _queue_name='default',
-                    _job_id=job_id
+                    _job_id=job_id,
+                    _defer_until=datetime.now(UTC) + timedelta(seconds=retries * 2)
                 )
-                if job:
-                    keyword_jobs.append(job)
-                    logger.info(f"Queued keyword extraction for snapshot {snapshot_id}")
-                else:
-                    logger.warning(f"Keyword extraction job already exists [job_id={job_id}]")
-
-            # Wait for keyword extraction jobs with timeout and abortion checks
-            for job in keyword_jobs:
-                try:
-                    start_time = datetime.now(UTC)
-                    while (datetime.now(UTC) - start_time) < timedelta(seconds=WAIT_TIMEOUT):
-                        if ctx.get('job') and await ctx['job'].is_aborted():
-                            await job.abort()
-                            raise asyncio.CancelledError("Job aborted during keyword extraction")
-                        result = await job.result(timeout=1)
-                        if result is not None:
-                            logger.info(f"Keyword extraction completed: {result}")
-                            break
-                        await asyncio.sleep(1)
-                    else:
-                        raise asyncio.TimeoutError()
-                except asyncio.TimeoutError:
-                    logger.error(f"Keyword extraction timed out for job {job.job_id}")
-                    raise Retry(f"Keyword extraction timed out for job {job.job_id}", defer=RETRY_DELAY)
-                except Exception as e:
-                    logger.error(f"Keyword extraction failed for job {job.job_id}: {str(e)}")
-                    if isinstance(e, (Retry, asyncio.CancelledError)):
-                        raise
-                    raise Retry(str(e), defer=RETRY_DELAY)
-
-        # Update brief status to completed
-        async with get_db_session() as session:
-            async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if brief:
-                    brief.status = "completed"
-                    brief.completed_at = datetime.now(UTC)
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
-                        "completed_at": datetime.now(UTC).isoformat(),
-                        "processing_time": (datetime.now(UTC) - brief.started_at).total_seconds()
-                    }
-                    await session.commit()
-                    logger.bind(brief_id=brief_id).info("Brief processing completed successfully")
-
-        return f"Brief {brief_id} processed successfully"
-
-    except asyncio.CancelledError as e:
-        logger.bind(brief_id=brief_id).warning(f"Brief processing cancelled: {str(e)}")
-        # Update brief status to failed
-        async with get_db_session() as session:
-            async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if brief:
-                    brief.status = "failed"
-                    brief.error_message = "Processing cancelled"
-                    brief.completed_at = datetime.now(UTC)
-                    await session.commit()
-                    logger.bind(brief_id=brief_id).warning("Brief status updated to failed due to cancellation")
-        raise
+                
+                if serp_job:
+                    try:
+                        result = await serp_job.result(timeout=WAIT_TIMEOUT)
+                        if result:
+                            logger.info(f"SERP search completed: {result}")
+                            return result
+                    except asyncio.TimeoutError:
+                        logger.warning(f"SERP search attempt {retries + 1} timed out for brief {brief_id}")
+                        raise Retry(RETRY_DELAY)
+                
+            except Exception as e:
+                if isinstance(e, Retry):
+                    raise
+                logger.error(f"Error on SERP search attempt {retries + 1}: {str(e)}")
+            
+            retries += 1
+            if retries < max_retries:
+                await asyncio.sleep(2 ** retries)  # Exponential backoff
+        
+        raise Exception(f"SERP search failed after {max_retries} attempts")
 
     except Exception as e:
-        logger.bind(brief_id=brief_id).exception(f"❌ Error processing brief: {str(e)}")
+        if isinstance(e, Retry):
+            raise
+        logger.error(f"❌ Brief processing failed: {str(e)}")
+        
         # Update brief status to failed
         async with get_db_session() as session:
             async with session.begin():
                 brief = await session.get(Brief, brief_id)
                 if brief:
                     brief.status = "failed"
-                    brief.error_message = str(e)
-                    brief.completed_at = datetime.now(UTC)
+                    brief.brief_metadata = {
+                        **(brief.brief_metadata or {}),
+                        "error": str(e),
+                        "failed_at": datetime.now(UTC).isoformat()
+                    }
                     await session.commit()
-                    logger.bind(brief_id=brief_id).warning("Brief status updated to failed")
+        
         raise
 
 

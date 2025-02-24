@@ -139,17 +139,7 @@ class SerpService:
             )
 
     async def search(self, request: SerpApiRequest) -> SerpApiResponse:
-        """Perform a SERP search.
-        
-        Args:
-            request: SERP API request
-            
-        Returns:
-            SerpApiResponse with search results or error
-            
-        Raises:
-            Retry: When a retryable error occurs
-        """
+        """Perform a SERP search."""
         try:
             logger.info(f"{'Mock ' if self.mock else ''}performing SERP search for query: {request.query}")
             
@@ -167,25 +157,30 @@ class SerpService:
                 response.raise_for_status()
             except httpx.TimeoutException as e:
                 logger.warning(f"SERP API timeout: {str(e)}")
-                raise Retry(defer=RETRY_DELAY)
+                raise Retry(RETRY_DELAY)
             except httpx.RequestError as e:
                 logger.warning(f"SERP API request error: {str(e)}")
-                raise Retry(defer=RETRY_DELAY)
+                raise Retry(RETRY_DELAY)
             
             results = response.json()
             
+            # Handle API errors
             if "error" in results:
                 error_msg = f"SERPAPI error: {results['error']}"
                 logger.error(error_msg)
                 if "quota" in results['error'].lower():
-                    return SerpApiResponse(error=error_msg)
-                raise Retry(defer=RETRY_DELAY)
+                    return SerpApiResponse(error=error_msg, raw_data=results)
+                raise Retry(RETRY_DELAY)
             
+            # Extract organic results
             organic_results = results.get("organic_results", [])
-            if not organic_results:
-                logger.warning("No organic results found")
-                
-            return SerpApiResponse(organic_results=organic_results)
+            if not organic_results and not self.mock:
+                logger.warning("No organic results found in SERP response")
+            
+            return SerpApiResponse(
+                organic_results=organic_results,
+                raw_data=results
+            )
 
         except Retry:
             raise
@@ -193,7 +188,7 @@ class SerpService:
             error_msg = f"SERPAPI HTTP error {e.response.status_code}: {str(e)}"
             logger.error(error_msg)
             if e.response.status_code in {429, 503}:  # Rate limit or service unavailable
-                raise Retry(defer=RETRY_DELAY)
+                raise Retry(RETRY_DELAY)
             return SerpApiResponse(error=error_msg)
             
         except Exception as e:

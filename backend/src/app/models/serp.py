@@ -211,11 +211,14 @@ class CompetitorHeading(Base):
     __tablename__ = "competitor_headings"
     __table_args__ = {'extend_existing': True}
     
-    id = Column(Integer, primary_key=True, index=True)
-    competitor_snapshot_id = Column(Integer, ForeignKey("competitor_snapshots.id"), nullable=False)
-    level = Column(Integer, nullable=False)
-    text = Column(String, nullable=False)
-    position = Column(Integer, nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    competitor_snapshot_id: Mapped[int] = mapped_column(ForeignKey("competitor_snapshots.id"), nullable=False)
+    level: Mapped[int] = mapped_column(Integer, nullable=False)
+    text: Mapped[str] = mapped_column(String(255), nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
+    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
     
     # Relationships
     competitor_snapshot = relationship("CompetitorSnapshot", back_populates="headings")

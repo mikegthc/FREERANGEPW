@@ -95,20 +95,40 @@ class FirecrawlService:
             }
         }
 
-    async def scrape_url(self, url: str) -> Optional[Dict[str, Any]]:
+    async def scrape_url(self, url: str) -> Dict[str, Any]:
         """Scrape a URL using Firecrawl API.
         
         Args:
             url: The URL to scrape
             
         Returns:
-            Optional[Dict[str, Any]]: Dictionary matching Firecrawl API response format
+            Dict[str, Any]: Response with structure:
+                {
+                    'success': bool,
+                    'error': Optional[str],
+                    'data': Optional[Dict] with keys:
+                        - markdown: str
+                        - html: str
+                        - rawHtml: str
+                        - screenshot: Optional[str]
+                        - links: List[str]
+                        - metadata: Dict
+                        - llm_extraction: Optional[Dict]
+                        - warning: Optional[str]
+                }
         """
         try:
             logger.info(f"{'Mock ' if self.mock else ''}scraping URL: {url}")
             
             if self.mock:
                 return self._get_mock_content(url)
+            
+            if not self.api_key:
+                return {
+                    'success': False,
+                    'error': "Firecrawl API key not configured",
+                    'data': None
+                }
             
             # Real API call
             async with httpx.AsyncClient() as client:
@@ -128,20 +148,60 @@ class FirecrawlService:
                 response.raise_for_status()
                 result = response.json()
                 
-                if not result.get('success'):
+                # Validate response structure
+                if not isinstance(result, dict):
                     return {
                         'success': False,
-                        'error': result.get('error', f"Scraping failed for {url}"),
+                        'error': f"Invalid response format from Firecrawl API: {type(result)}",
                         'data': None
                     }
                 
-                return result
+                # Check for API-level errors
+                if not result.get('success'):
+                    return {
+                        'success': False,
+                        'error': result.get('error', f"Firecrawl API error: {result}"),
+                        'data': None
+                    }
+                
+                data = result.get('data', {})
+                
+                # Validate required data fields
+                required_fields = {'rawHtml', 'markdown', 'links', 'metadata'}
+                missing_fields = required_fields - set(data.keys())
+                if missing_fields:
+                    return {
+                        'success': False,
+                        'error': f"Missing required fields in response: {missing_fields}",
+                        'data': None
+                    }
+                
+                # Ensure HTML content is present
+                if not data.get('rawHtml'):
+                    return {
+                        'success': False,
+                        'error': "Empty HTML content in response",
+                        'data': None
+                    }
+                
+                return {
+                    'success': True,
+                    'error': None,
+                    'data': data
+                }
 
         except httpx.HTTPStatusError as e:
             logger.error(f"❌ HTTP error scraping {url}: {str(e)}")
             return {
                 'success': False,
                 'error': f"HTTP error {e.response.status_code}: {str(e)}",
+                'data': None
+            }
+        except httpx.TimeoutException as e:
+            logger.error(f"❌ Timeout scraping {url}: {str(e)}")
+            return {
+                'success': False,
+                'error': f"Timeout error: {str(e)}",
                 'data': None
             }
         except Exception as e:
