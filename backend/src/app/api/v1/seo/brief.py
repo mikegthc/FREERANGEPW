@@ -214,7 +214,7 @@ async def process_brief(
         job = await request.app.state.arq_redis.enqueue_job(
             "process_brief",
             brief_id,
-            _queue_name='default',
+            _queue_name='arq:queue',
             _job_id=f"brief_process_{brief_id}_{int(brief.started_at.timestamp())}"
         )
 

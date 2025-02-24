@@ -9,6 +9,44 @@
         @update:model-value="onGlobalFilterChange" />
       <CreateForm />
     </div>
+
+    <!-- Processing Queue Overview -->
+    <div v-if="processingDocumentIds.size > 0" class="mb-4">
+      <div class="rounded-md border p-4 bg-muted/20">
+        <div class="flex justify-between items-center mb-2">
+          <div class="flex items-center gap-2">
+            <LucideLoader2 class="h-4 w-4 text-primary animate-spin" />
+            <h3 class="text-sm font-medium">Processing Queue</h3>
+          </div>
+          <Badge>{{ processingDocumentIds.size }} Document(s)</Badge>
+        </div>
+        <div class="space-y-2">
+          <div 
+            v-for="docId in Array.from(processingDocumentIds)" 
+            :key="docId" 
+            class="flex items-center justify-between p-2 rounded-md hover:bg-muted/50 cursor-pointer"
+            @click="showProcessingDetailsForDoc(docId)">
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></div>
+              <span class="text-sm truncate max-w-[200px]">
+                {{ getDocumentTitle(docId) }}
+              </span>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-muted-foreground">
+                {{ getDocumentProgress(docId) }}%
+              </span>
+              <Progress class="w-16 h-1.5" :value="getDocumentProgress(docId)" />
+              <Button size="sm" variant="ghost" class="h-8 w-8 p-0" @click.stop>
+                <span class="sr-only">Show details</span>
+                <LucideMoreHorizontal class="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="rounded-md border">
       <Table class="color-bg rounded-lg shadow-sm">
         <TableHeader>
@@ -55,7 +93,13 @@
               :key="row.id">
               <TableRow
                 :data-state="row.getIsSelected() && 'selected'"
-                class="h-14 cursor-pointer hover:bg-muted/50"
+                :class="{
+                  'h-14 cursor-pointer hover:bg-muted/50': true,
+                  'bg-blue-50/50 dark:bg-blue-950/10': row.original.status === 'processing',
+                  'border-l-4 border-blue-400': row.original.status === 'processing',
+                  'border-l-4 border-red-400': row.original.status === 'failed',
+                  'border-l-4 border-green-400': row.original.status === 'completed'
+                }"
                 @click="navigateTo(`/documents/${row.original.id.toString()}`)">
                 <TableCell
                   v-for="cell in row.getVisibleCells()"
@@ -144,6 +188,74 @@
       </DialogFooter>
     </DialogContent>
   </Dialog>
+
+  <!-- Processing Details Dialog -->
+  <Dialog
+    :open="showProcessingDetails"
+    @update:open="showProcessingDetails = false">
+    <DialogContent class="sm:max-w-md">
+      <DialogHeader>
+        <DialogTitle>Processing Document</DialogTitle>
+        <DialogDescription>
+          {{ currentProcessingDoc?.title || 'Document' }} is being processed
+        </DialogDescription>
+      </DialogHeader>
+      
+      <div class="space-y-4 py-4">
+        <!-- Processing steps with status indicators -->
+        <div class="space-y-3">
+          <div v-for="(step, index) in processingSteps" :key="index" 
+               class="flex items-center gap-3 p-2 rounded-md" 
+               :class="getStepClass(step, currentProcessingDoc)">
+            <div class="flex-shrink-0">
+              <div v-if="step.completed" class="h-8 w-8 rounded-full bg-green-100 flex items-center justify-center">
+                <LucideCheckCircle2 class="h-5 w-5 text-green-600" />
+              </div>
+              <div v-else-if="step.active" class="h-8 w-8 rounded-full bg-blue-100 flex items-center justify-center">
+                <LucideLoader2 class="h-5 w-5 text-blue-600 animate-spin" />
+              </div>
+              <div v-else class="h-8 w-8 rounded-full bg-muted flex items-center justify-center">
+                <span class="text-sm font-medium">{{ index + 1 }}</span>
+              </div>
+            </div>
+            <div class="flex-1">
+              <h4 class="text-sm font-medium">{{ step.name }}</h4>
+              <p class="text-xs text-muted-foreground">{{ step.description }}</p>
+            </div>
+            <div v-if="step.active">
+              <Progress :value="getStepProgress(step, currentProcessingDoc)" class="w-16 h-2" />
+            </div>
+          </div>
+        </div>
+        
+        <!-- Errors section if any -->
+        <div v-if="processingErrors.length > 0" class="mt-4">
+          <Alert variant="destructive">
+            <AlertTitle>Processing Errors</AlertTitle>
+            <AlertDescription>
+              <ul class="list-disc pl-4 space-y-1 text-sm">
+                <li v-for="(error, i) in processingErrors" :key="i">
+                  {{ error.task }}: {{ error.error }}
+                </li>
+              </ul>
+            </AlertDescription>
+          </Alert>
+        </div>
+      </div>
+      
+      <DialogFooter>
+        <Button v-if="processingErrors.length > 0" 
+                @click="currentProcessingDoc && currentProcessingDoc.id ? reprocessDocument(currentProcessingDoc.id) : null" 
+                variant="default">
+          <LucideRotateCw class="h-4 w-4 mr-2" />
+          Retry Processing
+        </Button>
+        <Button @click="showProcessingDetails = false" variant="outline">
+          Close
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
@@ -206,10 +318,11 @@ import { useHead } from '#imports'
 import { navigateTo } from '#app'
 import CreateForm from '~/components/Document/CreateForm.vue'
 import Skeleton from '~/components/ui/skeleton/Skeleton.vue'
-import { onMounted, watch } from 'vue'
+import { onMounted, watch, onUnmounted } from 'vue'
 import { Avatar, AvatarFallback } from '~/components/ui/avatar'
 import { useApi } from '~/composables/useApi'
 import { Progress } from '@/components/ui/progress'
+import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert'
 
 const columnHelper = createColumnHelper<ApiDocument>()
 
@@ -293,9 +406,85 @@ const documentStore = useDocumentStore()
 const { toast } = useToast()
 const api = useApi()
 
+// Add polling mechanism for document processing
+const pollingInterval = ref<number | null>(null)
+const processingDocumentIds = ref<Set<string>>(new Set())
+
+// Start polling for document updates
+const startPolling = () => {
+  // Poll every 3 seconds
+  if (!pollingInterval.value) {
+    pollingInterval.value = window.setInterval(pollDocumentUpdates, 3000)
+    console.log('[DEBUG] Started polling for document updates')
+  }
+}
+
+// Poll for document updates
+const pollDocumentUpdates = async () => {
+  if (processingDocumentIds.value.size === 0) {
+    stopPolling()
+    return
+  }
+  
+  console.log('[DEBUG] Polling for document updates, tracking:', Array.from(processingDocumentIds.value))
+  
+  // Fetch latest documents data
+  await documentStore.fetchDocuments()
+  
+  // Check if any documents are still processing
+  const stillProcessing = documentStore.documents.some(doc => 
+    processingDocumentIds.value.has(doc.id) && doc.status === 'processing'
+  )
+  
+  // Check for documents that have completed or failed
+  documentStore.documents.forEach(doc => {
+    if (processingDocumentIds.value.has(doc.id) && doc.status !== 'processing') {
+      processingDocumentIds.value.delete(doc.id)
+      
+      // Show toast notification
+      toast({
+        title: doc.status === 'completed' ? 'Processing Complete' : 'Processing Failed',
+        description: `${doc.title} processing has ${doc.status === 'completed' ? 'completed successfully' : 'failed'}`,
+        variant: doc.status === 'completed' ? 'default' : 'destructive'
+      })
+    }
+  })
+  
+  if (!stillProcessing) {
+    stopPolling()
+  }
+}
+
+// Stop polling
+const stopPolling = () => {
+  if (pollingInterval.value) {
+    window.clearInterval(pollingInterval.value)
+    pollingInterval.value = null
+    processingDocumentIds.value.clear()
+    console.log('[DEBUG] Stopped polling for document updates')
+  }
+}
+
+// Clean up on component unmount
+onUnmounted(() => {
+  stopPolling()
+})
+
 // Fetch documents when component mounts
 onMounted(async () => {
   await documentStore.fetchDocuments()
+  
+  // Check for any documents that are already processing
+  documentStore.documents.forEach(doc => {
+    if (doc.status === 'processing') {
+      processingDocumentIds.value.add(doc.id)
+    }
+  })
+  
+  // Start polling if there are processing documents
+  if (processingDocumentIds.value.size > 0) {
+    startPolling()
+  }
 })
 
 // Watch for changes in documents and refresh table
@@ -397,23 +586,31 @@ const columns: ColumnDef<ApiDocument>[] = [
       const statusColor = getStatusColor(status, doc.brief_metadata)
       const processingInfo = getProcessingInfo(doc)
       
+      // Create a more informative tooltip
       const tooltip = processingInfo?.hasErrors && processingInfo.firstError
         ? `Error: ${processingInfo.firstError}`
         : processingInfo?.currentTask
           ? `${processingInfo.currentTask} (${processingInfo.progress}%)`
-          : status.charAt(0).toUpperCase() + status.slice(1)
+          : getStatusLabel(status)
 
+      // Enhanced status display with badge
       return h('div', { 
         class: 'flex items-center justify-center gap-2',
         title: tooltip
       }, [
-        h('div', {
-          class: `w-3 h-3 rounded-full ${statusColor}`
-        }),
-        status === 'processing' && processingInfo && h(Progress, {
-          class: 'w-16',
-          value: processingInfo.progress
-        })
+        h(Badge, {
+          variant: getStatusVariant(status),
+          class: 'flex items-center gap-1.5 px-2 py-0.5'
+        }, [
+          h('div', {
+            class: `w-2 h-2 rounded-full ${status === 'processing' ? 'animate-pulse' : ''} ${statusColor}`
+          }),
+          h('span', { class: 'text-xs' }, getStatusLabel(status)),
+          status === 'processing' && processingInfo && h(Progress, {
+            class: 'w-12 h-1.5 ml-1',
+            value: processingInfo.progress
+          })
+        ])
       ])
     }
   },
@@ -778,11 +975,23 @@ const reprocessDocument = async (document_id: string) => {
     if (window && (window as any).processManager) {
       const success = await api.reprocessDocument(document_id)
       if (success) {
+        // Add document to the set of processing documents
+        processingDocumentIds.value.add(document_id)
+        
+        // Start polling if not already polling
+        startPolling()
+        
         // Just trigger the fetch but don't await it or treat it as callable
         documentStore.fetchDocuments()
         
         // Use the global processManager to show the processing UI
         ;(window as any).processManager.trackDocumentProcessing(document_id)
+        
+        toast({
+          title: 'Processing Started',
+          description: 'Document reprocessing has been initiated',
+        })
+        
         return true
       }
       return false
@@ -790,8 +999,20 @@ const reprocessDocument = async (document_id: string) => {
       // Fall back to the old behavior if processManager is not available
       const response = await api.reprocessDocument(document_id)
       if (response) {
+        // Add document to the set of processing documents
+        processingDocumentIds.value.add(document_id)
+        
+        // Start polling if not already polling
+        startPolling()
+        
         // Just trigger the fetch but don't await it or treat it as callable
         documentStore.fetchDocuments()
+        
+        toast({
+          title: 'Processing Started',
+          description: 'Document reprocessing has been initiated',
+        })
+        
         return true
       }
       return false
@@ -805,5 +1026,146 @@ const reprocessDocument = async (document_id: string) => {
     })
     return false
   }
+}
+
+// Helper functions for status display
+const getStatusVariant = (status: string): "default" | "secondary" | "destructive" | "outline" => {
+  const statusMap: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
+    completed: "default",
+    processing: "secondary",
+    failed: "destructive",
+    not_started: "outline"
+  }
+  return statusMap[status.toLowerCase()] || "default"
+}
+
+const getStatusLabel = (status: string) => {
+  const statusMap: Record<string, string> = {
+    completed: 'Completed',
+    processing: 'Processing',
+    failed: 'Failed',
+    not_started: 'Not Started'
+  }
+  return statusMap[status.toLowerCase()] || status
+}
+
+// Format relative time
+const formatTimeAgo = (timestamp?: string) => {
+  if (!timestamp) return ''
+  
+  const date = new Date(timestamp)
+  const now = new Date()
+  const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000)
+  
+  if (diffInSeconds < 60) return 'just now'
+  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} minutes ago`
+  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours ago`
+  return `${Math.floor(diffInSeconds / 86400)} days ago`
+}
+
+// Helper to get document title by ID
+const getDocumentTitle = (docId: string) => {
+  const doc = documentStore.documents.find(d => d.id === docId)
+  return doc ? doc.title : 'Document'
+}
+
+// Helper to get document progress by ID
+const getDocumentProgress = (docId: string) => {
+  const doc = documentStore.documents.find(d => d.id === docId)
+  if (!doc) return 0
+  
+  const processingInfo = getProcessingInfo(doc)
+  return processingInfo?.progress || 0
+}
+
+// Processing Details Dialog
+const showProcessingDetails = ref(false)
+const currentProcessingDoc = ref<ApiDocument | null>(null)
+
+// Define processing steps
+const processingSteps = [
+  { 
+    name: 'Document Analysis', 
+    description: 'Analyzing document structure and content',
+    taskIdentifier: 'document_analysis',
+    progressRange: [0, 20],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'Keyword Processing', 
+    description: 'Extracting and analyzing keywords',
+    taskIdentifier: 'keyword_processing',
+    progressRange: [20, 40],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'SERP Analysis', 
+    description: 'Analyzing search engine results',
+    taskIdentifier: 'serp_analysis',
+    progressRange: [40, 70],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'Content Optimization', 
+    description: 'Generating optimization recommendations',
+    taskIdentifier: 'content_optimization',
+    progressRange: [70, 100],
+    completed: false,
+    active: false
+  }
+]
+
+// Computed property for processing errors
+const processingErrors = computed(() => {
+  if (!currentProcessingDoc.value) return []
+  
+  return currentProcessingDoc.value.brief_metadata?.errors || 
+         currentProcessingDoc.value.brief_metadata?.task_chain?.errors || []
+})
+
+// Show processing details for a document
+const showProcessingDetailsForDoc = (docId: string) => {
+  const doc = documentStore.documents.find(d => d.id === docId)
+  if (doc) {
+    currentProcessingDoc.value = doc
+    showProcessingDetails.value = true
+  }
+}
+
+// Determine if a step is active or completed
+const getStepClass = (step: any, doc: ApiDocument | null) => {
+  if (!doc) return ''
+  
+  const progress = doc.brief_metadata?.processing_progress || 
+                  doc.brief_metadata?.task_chain?.progress || 0
+  const currentTask = doc.brief_metadata?.current_task || 
+                     doc.brief_metadata?.task_chain?.current_task || ''
+  
+  // Set active/completed states based on progress
+  step.active = (progress >= step.progressRange[0] && progress < step.progressRange[1]) ||
+                currentTask.includes(step.taskIdentifier)
+  step.completed = progress >= step.progressRange[1]
+  
+  return step.active ? 'bg-blue-50 dark:bg-blue-900/10' : 
+         step.completed ? 'bg-green-50 dark:bg-green-900/10' : ''
+}
+
+// Get progress percentage for a specific step
+const getStepProgress = (step: any, doc: ApiDocument | null) => {
+  if (!doc) return 0
+  
+  const progress = doc.brief_metadata?.processing_progress || 
+                  doc.brief_metadata?.task_chain?.progress || 0
+  
+  if (progress < step.progressRange[0]) return 0
+  if (progress >= step.progressRange[1]) return 100
+  
+  // Calculate relative progress within this step
+  const stepRange = step.progressRange[1] - step.progressRange[0]
+  const stepProgress = progress - step.progressRange[0]
+  return (stepProgress / stepRange) * 100
 }
 </script>

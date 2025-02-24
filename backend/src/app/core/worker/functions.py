@@ -316,6 +316,7 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                     # Queue competitor page scraping jobs
                     redis = ctx['redis']
                     timestamp = int(datetime.now(UTC).timestamp())
+                    queue_name = 'arq:queue'  # Use consistent queue name
                     
                     for competitor_id in competitors_to_scrape:
                         # Use unique job ID for scraping
@@ -323,7 +324,7 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                         await redis.enqueue_job(
                             'competitor_page_scrape',
                             competitor_id,
-                            _queue_name='default',
+                            _queue_name=queue_name,
                             _job_id=job_id
                         )
                         logger.info(f"Queued scraping for competitor {competitor_id} [job_id={job_id}]")
@@ -681,7 +682,7 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                         await redis.enqueue_job(
                             'analyze_competitor_content',
                             existing_snapshot.id,
-                            _queue_name='default',
+                            _queue_name='arq:queue',
                             _job_id=job_id
                         )
                         logger.info(f"Queued analysis for existing snapshot [snapshot_id={existing_snapshot.id}, job_id={job_id}]")
@@ -769,13 +770,14 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                     # Queue analysis tasks with unique job IDs
                     redis = ctx['redis']
                     timestamp = int(datetime.now(UTC).timestamp())
+                    queue_name = 'arq:queue'  # Use consistent queue name
                     
                     # Queue heading extraction task
                     heading_job_id = f"extract_headings_{snapshot.id}_{timestamp}"
                     await redis.enqueue_job(
                         'extract_headings_from_snapshot',
                         snapshot.id,
-                        _queue_name='default',
+                        _queue_name=queue_name,
                         _job_id=heading_job_id
                     )
                     logger.info(f"Queued heading extraction [snapshot_id={snapshot.id}, job_id={heading_job_id}]")
@@ -785,7 +787,7 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                     await redis.enqueue_job(
                         'analyze_competitor_content',
                         snapshot.id,
-                        _queue_name='default',
+                        _queue_name=queue_name,
                         _job_id=analysis_job_id
                     )
                     logger.info(f"Queued content analysis [snapshot_id={snapshot.id}, job_id={analysis_job_id}]")
@@ -840,26 +842,69 @@ async def get_tracked_pages(brief_id: int) -> List[TrackedPage]:
 
 async def process_brief(ctx: Worker, brief_id: int) -> str:
     """Process a brief with improved status tracking."""
-    logger.info("🚀 Starting brief processing")
+    logger.info("🚀 Starting brief processing [brief_id={brief_id}]")
+    
+    # Debug Redis connection
+    logger.info(f"Redis connection in context: {ctx.get('redis', 'Not found')}")
+    logger.info(f"Context keys: {list(ctx.keys())}")
+    
     task_chain = BriefTaskChain(brief_id)
     job_id = ctx.get('job_id')
     
     # Initialize progress tracker
     progress = JobProgress(ctx['redis'])
     
+    # Store the Redis connection for reuse
+    redis = ctx['redis']
+    
+    # Check Redis connection and reconnect if needed
+    try:
+        # Test Redis connection with a ping
+        ping_result = await redis.ping()
+        logger.info(f"Redis ping result: {ping_result}")
+        if not ping_result:
+            logger.warning("Redis ping failed, attempting to reconnect")
+            # Reconnect logic would go here if needed
+    except Exception as e:
+        logger.error(f"Redis connection error: {str(e)}")
+        # Try to reconnect to Redis
+        try:
+            redis_settings = RedisSettings(
+                host=settings.REDIS_QUEUE_HOST,
+                port=settings.REDIS_QUEUE_PORT,
+                password=settings.REDIS_PASSWORD if hasattr(settings, 'REDIS_PASSWORD') and settings.REDIS_PASSWORD else None,
+                conn_timeout=5,
+                conn_retries=10,
+                conn_retry_delay=1,
+                retry_on_timeout=True
+            )
+            logger.info(f"Reconnecting to Redis at {settings.REDIS_QUEUE_HOST}:{settings.REDIS_QUEUE_PORT}")
+            ctx['redis'] = await create_pool(redis_settings)
+            redis = ctx['redis']
+            logger.info("Successfully reconnected to Redis")
+        except Exception as reconnect_error:
+            logger.error(f"Failed to reconnect to Redis: {str(reconnect_error)}")
+    
+    # Define the queue name to use consistently
+    queue_name = 'arq:queue'
+    logger.info(f"Using queue name: {queue_name}")
+    
     try:
         # Update initial progress in Redis
-        await progress.update_progress(
-            job_id=job_id,
-            step="initializing",
-            status="in_progress",
-            message="Starting brief processing",
-            details={
-                "progress": 0,
-                "brief_id": brief_id,
-                "errors": []
-            }
-        )
+        try:
+            await progress.update_progress(
+                job_id=job_id,
+                step="initializing",
+                status="in_progress",
+                message="Starting brief processing",
+                details={
+                    "progress": 0,
+                    "brief_id": brief_id,
+                    "errors": []
+                }
+            )
+        except Exception as e:
+            logger.error(f"Failed to update progress: {str(e)}")
         
         async with get_db_session() as session:
             async with session.begin():
@@ -881,17 +926,20 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
         task_chain.set_current_task('tracked_pages')
         
         # Update progress in Redis
-        await progress.update_progress(
-            job_id=job_id,
-            step="tracked_pages",
-            status="in_progress",
-            message="Processing tracked pages",
-            details={
-                "progress": task_chain.progress,
-                "brief_id": brief_id,
-                "errors": [e.model_dump() for e in task_chain.state.errors]
-            }
-        )
+        try:
+            await progress.update_progress(
+                job_id=job_id,
+                step="tracked_pages",
+                status="in_progress",
+                message="Processing tracked pages",
+                details={
+                    "progress": task_chain.progress,
+                    "brief_id": brief_id,
+                    "errors": [e.model_dump() for e in task_chain.state.errors]
+                }
+            )
+        except Exception as e:
+            logger.error(f"Failed to update progress: {str(e)}")
         
         tracked_pages = await get_tracked_pages(brief_id)
         tracked_page_tasks = []
@@ -899,16 +947,39 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
         for tracked_page in tracked_pages:
             logger.info(f"Processing tracked page [tracked_page_id={tracked_page.id}]")
             try:
-                job = await ctx['redis'].enqueue_job(
-                    "tracked_page_scrape",
-                    tracked_page.id,
-                    _queue_name='default',
-                    _job_id=f"tracked_page_{tracked_page.id}_{brief_id}"
-                )
-                if job is not None:
-                    tracked_page_tasks.append(job)
-                else:
-                    error_msg = f"Failed to enqueue tracked page scraping for {tracked_page.id} - received None from Redis"
+                # Safely enqueue job with retry logic
+                max_retries = 3
+                retry_count = 0
+                job = None
+                
+                while retry_count < max_retries and job is None:
+                    try:
+                        # Generate a unique job ID with timestamp
+                        timestamp = int(datetime.now(UTC).timestamp())
+                        unique_job_id = f"tracked_page_{tracked_page.id}_{brief_id}_{timestamp}"
+                        
+                        # Use the stored Redis connection directly
+                        job = await redis.enqueue_job(
+                            "tracked_page_scrape",
+                            tracked_page.id,
+                            _queue_name=queue_name,  # Use consistent queue name
+                            _job_id=unique_job_id
+                        )
+                        
+                        if job is None:
+                            retry_count += 1
+                            logger.warning(f"Enqueue returned None, retrying ({retry_count}/{max_retries})")
+                            await asyncio.sleep(1)  # Short delay before retry
+                        else:
+                            logger.info(f"Successfully enqueued job for tracked page {tracked_page.id}")
+                            tracked_page_tasks.append(job)
+                    except Exception as enqueue_error:
+                        retry_count += 1
+                        logger.error(f"Error enqueueing job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
+                        await asyncio.sleep(1)  # Short delay before retry
+                
+                if job is None:
+                    error_msg = f"Failed to enqueue tracked page scraping for {tracked_page.id} after {max_retries} attempts"
                     logger.error(error_msg)
                     task_chain.add_error('tracked_pages', error_msg)
             except Exception as e:
@@ -954,44 +1025,72 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
         logger.info(f"Starting SERP search [brief_id={brief_id}]")
         
         # Update progress in Redis
-        await progress.update_progress(
-            job_id=job_id,
-            step="serp_search",
-            status="in_progress",
-            message="Searching for competitors in search results",
-            details={
-                "progress": task_chain.progress,
-                "brief_id": brief_id,
-                "errors": [e.model_dump() for e in task_chain.state.errors]
-            }
-        )
+        try:
+            await progress.update_progress(
+                job_id=job_id,
+                step="serp_search",
+                status="in_progress",
+                message="Searching for competitors in search results",
+                details={
+                    "progress": task_chain.progress,
+                    "brief_id": brief_id,
+                    "errors": [e.model_dump() for e in task_chain.state.errors]
+                }
+            )
+        except Exception as e:
+            logger.error(f"Failed to update progress: {str(e)}")
         
         try:
-            serp_job = await ctx['redis'].enqueue_job(
-                "serp_api_search",
-                brief_id,
-                _queue_name='default',
-                _job_id=f"serp_search_{brief_id}"
-            )
+            # Safely enqueue SERP job with retry logic
+            max_retries = 3
+            retry_count = 0
+            serp_job = None
+            
+            while retry_count < max_retries and serp_job is None:
+                try:
+                    # Generate a unique job ID with timestamp
+                    timestamp = int(datetime.now(UTC).timestamp())
+                    unique_job_id = f"serp_search_{brief_id}_{timestamp}"
+                    
+                    serp_job = await redis.enqueue_job(
+                        "serp_api_search",
+                        brief_id,
+                        _queue_name=queue_name,  # Use consistent queue name
+                        _job_id=unique_job_id
+                    )
+                    
+                    if serp_job is None:
+                        retry_count += 1
+                        logger.warning(f"SERP job enqueue returned None, retrying ({retry_count}/{max_retries})")
+                        await asyncio.sleep(1)  # Short delay before retry
+                    else:
+                        logger.info(f"Successfully enqueued SERP job for brief {brief_id}")
+                except Exception as enqueue_error:
+                    retry_count += 1
+                    logger.error(f"Error enqueueing SERP job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
+                    await asyncio.sleep(1)  # Short delay before retry
             
             # Check if job was successfully enqueued
             if serp_job is None:
-                error_msg = "Failed to enqueue SERP search job - received None from Redis"
+                error_msg = f"Failed to enqueue SERP search job after {max_retries} attempts"
                 logger.error(error_msg)
                 task_chain.add_error('serp_search', error_msg)
                 
                 # Update progress in Redis with error
-                await progress.update_progress(
-                    job_id=job_id,
-                    step="serp_search",
-                    status="failed",
-                    message=f"Failed to start SERP search: {error_msg}",
-                    details={
-                        "progress": task_chain.progress,
-                        "brief_id": brief_id,
-                        "errors": [e.model_dump() for e in task_chain.state.errors]
-                    }
-                )
+                try:
+                    await progress.update_progress(
+                        job_id=job_id,
+                        step="serp_search",
+                        status="failed",
+                        message=f"Failed to start SERP search: {error_msg}",
+                        details={
+                            "progress": task_chain.progress,
+                            "brief_id": brief_id,
+                            "errors": [e.model_dump() for e in task_chain.state.errors]
+                        }
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to update progress: {str(e)}")
                 
                 # Continue with other tasks instead of failing completely
                 task_chain.mark_task_complete('serp_search')
@@ -1008,17 +1107,20 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     task_chain.add_error('serp_search', error_msg)
                     
                     # Update progress in Redis with error
-                    await progress.update_progress(
-                        job_id=job_id,
-                        step="serp_search",
-                        status="failed",
-                        message=f"SERP search failed: {error_msg}",
-                        details={
-                            "progress": task_chain.progress,
-                            "brief_id": brief_id,
-                            "errors": [e.model_dump() for e in task_chain.state.errors]
-                        }
-                    )
+                    try:
+                        await progress.update_progress(
+                            job_id=job_id,
+                            step="serp_search",
+                            status="failed",
+                            message=f"SERP search failed: {error_msg}",
+                            details={
+                                "progress": task_chain.progress,
+                                "brief_id": brief_id,
+                                "errors": [e.model_dump() for e in task_chain.state.errors]
+                            }
+                        )
+                    except Exception as e:
+                        logger.error(f"Failed to update progress: {str(e)}")
                     
                     # Continue with other tasks instead of failing completely
                     task_chain.mark_task_complete('serp_search')
@@ -1028,17 +1130,20 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
             task_chain.set_current_task('competitor_scraping')
             
             # Update progress in Redis
-            await progress.update_progress(
-                job_id=job_id,
-                step="competitor_scraping",
-                status="in_progress",
-                message="Scraping competitor content",
-                details={
-                    "progress": task_chain.progress,
-                    "brief_id": brief_id,
-                    "errors": [e.model_dump() for e in task_chain.state.errors]
-                }
-            )
+            try:
+                await progress.update_progress(
+                    job_id=job_id,
+                    step="competitor_scraping",
+                    status="in_progress",
+                    message="Scraping competitor content",
+                    details={
+                        "progress": task_chain.progress,
+                        "brief_id": brief_id,
+                        "errors": [e.model_dump() for e in task_chain.state.errors]
+                    }
+                )
+            except Exception as e:
+                logger.error(f"Failed to update progress: {str(e)}")
             
             # Get competitor pages from SERP results
             async with get_db_session() as session:
@@ -1053,16 +1158,38 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 competitor_tasks = []
                 for competitor in competitors:
                     try:
-                        job = await ctx['redis'].enqueue_job(
-                            'competitor_page_scrape',
-                            competitor.id,
-                            _queue_name='default',
-                            _job_id=f"competitor_scrape_{competitor.id}_{brief_id}"
-                        )
-                        if job is not None:
-                            competitor_tasks.append(job)
-                        else:
-                            error_msg = f"Failed to enqueue competitor scraping for {competitor.id} - received None from Redis"
+                        # Safely enqueue competitor job with retry logic
+                        max_retries = 3
+                        retry_count = 0
+                        job = None
+                        
+                        while retry_count < max_retries and job is None:
+                            try:
+                                # Generate a unique job ID with timestamp
+                                timestamp = int(datetime.now(UTC).timestamp())
+                                unique_job_id = f"competitor_scrape_{competitor.id}_{brief_id}_{timestamp}"
+                                
+                                job = await redis.enqueue_job(
+                                    'competitor_page_scrape',
+                                    competitor.id,
+                                    _queue_name=queue_name,  # Use consistent queue name
+                                    _job_id=unique_job_id
+                                )
+                                
+                                if job is None:
+                                    retry_count += 1
+                                    logger.warning(f"Competitor job enqueue returned None, retrying ({retry_count}/{max_retries})")
+                                    await asyncio.sleep(1)  # Short delay before retry
+                                else:
+                                    logger.info(f"Successfully enqueued job for competitor {competitor.id}")
+                                    competitor_tasks.append(job)
+                            except Exception as enqueue_error:
+                                retry_count += 1
+                                logger.error(f"Error enqueueing competitor job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
+                                await asyncio.sleep(1)  # Short delay before retry
+                        
+                        if job is None:
+                            error_msg = f"Failed to enqueue competitor scraping for {competitor.id} after {max_retries} attempts"
                             logger.error(error_msg)
                             task_chain.add_error('competitor_scraping', error_msg)
                     except Exception as e:
@@ -1100,33 +1227,58 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 task_chain.set_current_task('content_analysis')
                 
                 # Update progress in Redis
-                await progress.update_progress(
-                    job_id=job_id,
-                    step="content_analysis",
-                    status="in_progress",
-                    message="Analyzing content and extracting insights",
-                    details={
-                        "progress": task_chain.progress,
-                        "brief_id": brief_id,
-                        "errors": [e.model_dump() for e in task_chain.state.errors]
-                    }
-                )
+                try:
+                    await progress.update_progress(
+                        job_id=job_id,
+                        step="content_analysis",
+                        status="in_progress",
+                        message="Analyzing content and extracting insights",
+                        details={
+                            "progress": task_chain.progress,
+                            "brief_id": brief_id,
+                            "errors": [e.model_dump() for e in task_chain.state.errors]
+                        }
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to update progress: {str(e)}")
                 
                 analysis_tasks = []
                 
                 # Analyze competitor content
                 for competitor in competitors:
                     try:
-                        job = await ctx['redis'].enqueue_job(
-                            'analyze_competitor_content',
-                            competitor.id,
-                            _queue_name='default',
-                            _job_id=f"analyze_competitor_{competitor.id}_{brief_id}"
-                        )
-                        if job is not None:
-                            analysis_tasks.append(job)
-                        else:
-                            error_msg = f"Failed to enqueue content analysis for competitor {competitor.id} - received None from Redis"
+                        # Safely enqueue analysis job with retry logic
+                        max_retries = 3
+                        retry_count = 0
+                        job = None
+                        
+                        while retry_count < max_retries and job is None:
+                            try:
+                                # Generate a unique job ID with timestamp
+                                timestamp = int(datetime.now(UTC).timestamp())
+                                unique_job_id = f"analyze_competitor_{competitor.id}_{brief_id}_{timestamp}"
+                                
+                                job = await redis.enqueue_job(
+                                    'analyze_competitor_content',
+                                    competitor.id,
+                                    _queue_name=queue_name,  # Use consistent queue name
+                                    _job_id=unique_job_id
+                                )
+                                
+                                if job is None:
+                                    retry_count += 1
+                                    logger.warning(f"Analysis job enqueue returned None, retrying ({retry_count}/{max_retries})")
+                                    await asyncio.sleep(1)  # Short delay before retry
+                                else:
+                                    logger.info(f"Successfully enqueued analysis job for competitor {competitor.id}")
+                                    analysis_tasks.append(job)
+                            except Exception as enqueue_error:
+                                retry_count += 1
+                                logger.error(f"Error enqueueing analysis job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
+                                await asyncio.sleep(1)  # Short delay before retry
+                        
+                        if job is None:
+                            error_msg = f"Failed to enqueue content analysis for competitor {competitor.id} after {max_retries} attempts"
                             logger.error(error_msg)
                             task_chain.add_error('content_analysis', error_msg)
                     except Exception as e:
@@ -1164,35 +1316,60 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 task_chain.set_current_task('keyword_extraction')
                 
                 # Update progress in Redis
-                await progress.update_progress(
-                    job_id=job_id,
-                    step="keyword_extraction",
-                    status="in_progress",
-                    message="Extracting and analyzing keywords",
-                    details={
-                        "progress": task_chain.progress,
-                        "brief_id": brief_id,
-                        "errors": [e.model_dump() for e in task_chain.state.errors]
-                    }
-                )
+                try:
+                    await progress.update_progress(
+                        job_id=job_id,
+                        step="keyword_extraction",
+                        status="in_progress",
+                        message="Extracting and analyzing keywords",
+                        details={
+                            "progress": task_chain.progress,
+                            "brief_id": brief_id,
+                            "errors": [e.model_dump() for e in task_chain.state.errors]
+                        }
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to update progress: {str(e)}")
                 
                 keyword_tasks = []
                 for competitor in competitors:
                     try:
-                        job = await ctx['redis'].enqueue_job(
-                            'extract_keywords_from_snapshot',
-                            competitor.id,
-                            brief_id,
-                            'competitor',
-                            _queue_name='default',
-                            _job_id=f"extract_keywords_{competitor.id}_{brief_id}"
-                        )
-                        if job is not None:
-                            keyword_tasks.append(job)
-                        else:
-                            error_msg = f"Failed to enqueue keyword extraction for competitor {competitor.id} - received None from Redis"
-                            logger.error(error_msg)
-                            task_chain.add_error('keyword_extraction', error_msg)
+                        # Safely enqueue keyword extraction job with retry logic
+                        max_retries = 3
+                        retry_count = 0
+                        job = None
+                        
+                        while retry_count < max_retries and job is None:
+                            try:
+                                # Generate a unique job ID with timestamp
+                                timestamp = int(datetime.now(UTC).timestamp())
+                                unique_job_id = f"extract_keywords_{competitor.id}_{brief_id}_{timestamp}"
+                                
+                                job = await redis.enqueue_job(
+                                    'extract_keywords_from_snapshot',
+                                    competitor.id,
+                                    brief_id,
+                                    'competitor',
+                                    _queue_name=queue_name,  # Use consistent queue name
+                                    _job_id=unique_job_id
+                                )
+                                
+                                if job is None:
+                                    retry_count += 1
+                                    logger.warning(f"Keyword extraction job enqueue returned None, retrying ({retry_count}/{max_retries})")
+                                    await asyncio.sleep(1)  # Short delay before retry
+                                else:
+                                    logger.info(f"Successfully enqueued keyword extraction job for competitor {competitor.id}")
+                                    keyword_tasks.append(job)
+                            except Exception as enqueue_error:
+                                retry_count += 1
+                                logger.error(f"Error enqueueing keyword extraction job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
+                                await asyncio.sleep(1)  # Short delay before retry
+                        
+                            if job is None:
+                                error_msg = f"Failed to enqueue keyword extraction for competitor {competitor.id} after {max_retries} attempts"
+                                logger.error(error_msg)
+                                task_chain.add_error('keyword_extraction', error_msg)
                     except Exception as e:
                         error_msg = f"Failed to queue keyword extraction for competitor {competitor.id}: {str(e)}"
                         logger.error(error_msg)
@@ -1233,18 +1410,21 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     brief.brief_metadata["completed_at"] = brief.completed_at.isoformat()
                     
                     # Update final progress in Redis
-                    await progress.update_progress(
-                        job_id=job_id,
-                        step="completed",
-                        status="completed",
-                        message="Brief processing completed successfully",
-                        details={
-                            "progress": 100,
-                            "brief_id": brief_id,
-                            "errors": [e.model_dump() for e in task_chain.state.errors],
-                            "completed_at": brief.completed_at.isoformat()
-                        }
-                    )
+                    try:
+                        await progress.update_progress(
+                            job_id=job_id,
+                            step="completed",
+                            status="completed",
+                            message="Brief processing completed successfully",
+                            details={
+                                "progress": 100,
+                                "brief_id": brief_id,
+                                "errors": [e.model_dump() for e in task_chain.state.errors],
+                                "completed_at": brief.completed_at.isoformat()
+                            }
+                        )
+                    except Exception as e:
+                        logger.error(f"Failed to update progress: {str(e)}")
                 else:
                     # If there are errors, mark as failed
                     if task_chain.state.errors:
@@ -1252,17 +1432,20 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         brief.brief_metadata["error_message"] = task_chain.state.errors[0].error
                         
                         # Update final progress in Redis with error
-                        await progress.update_progress(
-                            job_id=job_id,
-                            step="failed",
-                            status="failed",
-                            message=f"Brief processing failed: {task_chain.state.errors[0].error}",
-                            details={
-                                "progress": task_chain.progress,
-                                "brief_id": brief_id,
-                                "errors": [e.model_dump() for e in task_chain.state.errors]
-                            }
-                        )
+                        try:
+                            await progress.update_progress(
+                                job_id=job_id,
+                                step="failed",
+                                status="failed",
+                                message=f"Brief processing failed: {task_chain.state.errors[0].error}",
+                                details={
+                                    "progress": task_chain.progress,
+                                    "brief_id": brief_id,
+                                    "errors": [e.model_dump() for e in task_chain.state.errors]
+                                }
+                            )
+                        except Exception as e:
+                            logger.error(f"Failed to update progress: {str(e)}")
                 
                 await session.commit()
                 
@@ -1300,8 +1483,11 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     "errors": [{"task": "process_brief", "error": str(e), "timestamp": datetime.now(UTC).isoformat()}]
                 }
             )
-            
-            # Update brief status in database
+        except Exception as inner_e:
+            logger.error(f"Failed to update error status: {str(inner_e)}")
+        
+        # Update brief status in database
+        try:
             async with get_db_session() as session:
                 async with session.begin():
                     brief = await session.get(Brief, brief_id)
@@ -1313,8 +1499,8 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                             "failed_at": datetime.now(UTC).isoformat()
                         }
                         await session.commit()
-        except Exception as inner_e:
-            logger.error(f"Failed to update error status: {str(inner_e)}")
+        except Exception as db_error:
+            logger.error(f"Failed to update brief status: {str(db_error)}")
         
         raise
 
@@ -1544,12 +1730,13 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
             
             # Queue analysis tasks in parallel
             redis = ctx['redis']
+            queue_name = 'arq:queue'  # Use consistent queue name
             
             # Queue heading extraction task
             await redis.enqueue_job(
                 'extract_headings_from_snapshot',
                 snapshot.id,
-                _queue_name='default',
+                _queue_name=queue_name,
                 _job_id=f"extract_headings_{snapshot.id}"
             )
             logger.info(f"Queued heading extraction for snapshot {snapshot.id}")
@@ -1558,7 +1745,7 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
             await redis.enqueue_job(
                 'analyze_page_snapshot',
                 snapshot.id,
-                _queue_name='default',
+                _queue_name=queue_name,
                 _job_id=f"analyze_snapshot_{snapshot.id}"
             )
             logger.info(f"Queued content analysis for snapshot {snapshot.id}")
@@ -1572,7 +1759,7 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
                     snapshot.id,
                     brief.id,
                     source='tracked_page',
-                    _queue_name='default',
+                    _queue_name=queue_name,
                     _job_id=f"keyword_extract_{snapshot.id}"
                 )
                 logger.info(f"Queued keyword extraction for snapshot {snapshot.id}")
