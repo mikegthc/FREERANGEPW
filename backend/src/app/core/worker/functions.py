@@ -35,6 +35,7 @@ from src.app.services.ai_service import AIService, KeywordExtractionRequest
 from src.app.services.serp_service import SerpService, SerpApiRequest
 from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.db import get_db_session
+from src.app.core.worker.task_chain import BriefTaskChain
 
 asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
 
@@ -823,8 +824,9 @@ async def get_tracked_pages(brief_id: int) -> List[TrackedPage]:
 
 
 async def process_brief(ctx: Worker, brief_id: int) -> str:
-    """Process a brief by running SERP search and tracked page scraping."""
+    """Process a brief with improved status tracking."""
     logger.info("🚀 Starting brief processing")
+    task_chain = BriefTaskChain(brief_id)
     
     try:
         async with get_db_session() as session:
@@ -833,99 +835,275 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 if not brief:
                     raise ValueError(f"Brief {brief_id} not found")
                 
-                # Update brief status to processing
+                # Initialize processing state with task chain
                 brief.status = "processing"
                 brief.brief_metadata = {
                     **(brief.brief_metadata or {}),
+                    "task_chain": task_chain.to_dict(),
                     "processing_started_at": datetime.now(UTC).isoformat()
                 }
                 await session.commit()
-                logger.info("Brief status updated to processing")
+                logger.info("Brief status updated to processing with task chain initialized")
 
-        # Process tracked pages first
+        # Process tracked pages with proper tracking
+        task_chain.set_current_task('tracked_pages')
         tracked_pages = await get_tracked_pages(brief_id)
+        tracked_page_tasks = []
+        
         for tracked_page in tracked_pages:
-            logger.info(f"Found tracked page [tracked_page_id={tracked_page.id}, brief_id={brief_id}]")
-            
-            # Use consistent job ID format for tracked page scraping
-            job_id = f"tracked_page_scrape:{tracked_page.id}:{brief_id}"
-            
+            logger.info(f"Processing tracked page [tracked_page_id={tracked_page.id}]")
             try:
-                scrape_job = await ctx['redis'].enqueue_job(
+                job = await ctx['redis'].enqueue_job(
                     "tracked_page_scrape",
                     tracked_page.id,
                     _queue_name='default',
-                    _job_id=job_id
+                    _job_id=f"tracked_page_{tracked_page.id}_{brief_id}"
                 )
-                
-                if scrape_job:
-                    try:
-                        result = await scrape_job.result(timeout=WAIT_TIMEOUT)
-                        if result:
-                            logger.info(f"Tracked page scraping completed: {result}")
-                    except asyncio.TimeoutError:
-                        logger.error(f"⚠️ Tracked page scraping timed out [tracked_page_id={tracked_page.id}]")
-                        raise Retry(RETRY_DELAY)
+                tracked_page_tasks.append(job)
             except Exception as e:
-                logger.error(f"❌ Tracked page scraping failed: {str(e)}")
-                # Continue with SERP search even if tracking fails
+                error_msg = f"Failed to queue tracked page {tracked_page.id}: {str(e)}"
+                logger.error(error_msg)
+                task_chain.add_error('tracked_pages', error_msg)
 
-        # Start SERP search with retries
-        logger.info(f"Starting SERP search [brief_id={brief_id}]")
-        retries = 0
-        max_retries = 3
-        
-        while retries < max_retries:
-            try:
-                # Use consistent job ID format for SERP search
-                job_id = f"serp_search:{brief_id}"
+        # Wait for tracked pages to complete
+        if tracked_page_tasks:
+            # Filter out None values
+            valid_jobs = [job for job in tracked_page_tasks if job is not None]
+            if valid_jobs:
+                tracked_results = await asyncio.gather(*[job.result() for job in valid_jobs], return_exceptions=True)
                 
-                serp_job = await ctx['redis'].enqueue_job(
-                    "serp_api_search",
-                    brief_id,
-                    _queue_name='default',
-                    _job_id=job_id,
-                    _defer_until=datetime.now(UTC) + timedelta(seconds=retries * 2)
-                )
-                
-                if serp_job:
-                    try:
-                        result = await serp_job.result(timeout=WAIT_TIMEOUT)
-                        if result:
-                            logger.info(f"SERP search completed: {result}")
-                            return result
-                    except asyncio.TimeoutError:
-                        logger.warning(f"SERP search attempt {retries + 1} timed out for brief {brief_id}")
-                        raise Retry(RETRY_DELAY)
-                
-            except Exception as e:
-                if isinstance(e, Retry):
-                    raise
-                logger.error(f"Error on SERP search attempt {retries + 1}: {str(e)}")
-            
-            retries += 1
-            if retries < max_retries:
-                await asyncio.sleep(2 ** retries)  # Exponential backoff
-        
-        raise Exception(f"SERP search failed after {max_retries} attempts")
+                if any(isinstance(result, Exception) for result in tracked_results):
+                    failed_pages = [
+                        str(result) for result in tracked_results 
+                        if isinstance(result, Exception)
+                    ]
+                    error_msg = f"Some tracked pages failed: {', '.join(failed_pages)}"
+                    task_chain.add_error('tracked_pages', error_msg)
+                    logger.error(error_msg)
+                else:
+                    task_chain.mark_task_complete('tracked_pages')
+                    logger.info("All tracked pages processed successfully")
+            else:
+                # All jobs were None
+                logger.warning("No valid tracked page jobs to process")
+                task_chain.mark_task_complete('tracked_pages')
 
-    except Exception as e:
-        if isinstance(e, Retry):
-            raise
-        logger.error(f"❌ Brief processing failed: {str(e)}")
-        
-        # Update brief status to failed
+        # Update task chain state in database
         async with get_db_session() as session:
             async with session.begin():
                 brief = await session.get(Brief, brief_id)
-                if brief:
+                brief.brief_metadata["task_chain"] = task_chain.to_dict()
+                await session.commit()
+
+        # Start SERP search
+        task_chain.set_current_task('serp_search')
+        logger.info(f"Starting SERP search [brief_id={brief_id}]")
+        
+        try:
+            serp_job = await ctx['redis'].enqueue_job(
+                "serp_api_search",
+                brief_id,
+                _queue_name='default',
+                _job_id=f"serp_search_{brief_id}"
+            )
+            
+            # Wait for SERP search to complete
+            serp_result = await serp_job.result(timeout=WAIT_TIMEOUT)
+            task_chain.mark_task_complete('serp_search')
+            logger.info(f"SERP search completed: {serp_result}")
+            
+            # Queue competitor scraping
+            task_chain.set_current_task('competitor_scraping')
+            
+            # Get competitor pages from SERP results
+            async with get_db_session() as session:
+                stmt = (
+                    select(CompetitorPage)
+                    .join(BriefCompetitor)
+                    .where(BriefCompetitor.brief_id == brief_id)
+                )
+                result = await session.execute(stmt)
+                competitors = result.scalars().all()
+                
+                competitor_tasks = []
+                for competitor in competitors:
+                    try:
+                        job = await ctx['redis'].enqueue_job(
+                            'competitor_page_scrape',
+                            competitor.id,
+                            _queue_name='default',
+                            _job_id=f"competitor_scrape_{competitor.id}_{brief_id}"
+                        )
+                        competitor_tasks.append(job)
+                    except Exception as e:
+                        error_msg = f"Failed to queue competitor {competitor.id}: {str(e)}"
+                        logger.error(error_msg)
+                        task_chain.add_error('competitor_scraping', error_msg)
+
+                # Wait for competitor scraping to complete
+                if competitor_tasks:
+                    # Filter out None values
+                    valid_jobs = [job for job in competitor_tasks if job is not None]
+                    if valid_jobs:
+                        competitor_results = await asyncio.gather(*[job.result() for job in valid_jobs], return_exceptions=True)
+                        
+                        if any(isinstance(result, Exception) for result in competitor_results):
+                            failed_competitors = [
+                                str(result) for result in competitor_results 
+                                if isinstance(result, Exception)
+                            ]
+                            error_msg = f"Some competitor scraping failed: {', '.join(failed_competitors)}"
+                            task_chain.add_error('competitor_scraping', error_msg)
+                            logger.error(error_msg)
+                        else:
+                            task_chain.mark_task_complete('competitor_scraping')
+                            logger.info("All competitors scraped successfully")
+                    else:
+                        # All jobs were None
+                        logger.warning("No valid competitor jobs to process")
+                        task_chain.mark_task_complete('competitor_scraping')
+                else:
+                    task_chain.mark_task_complete('competitor_scraping')
+                    logger.info("No competitors to scrape")
+
+                # Queue content analysis
+                task_chain.set_current_task('content_analysis')
+                analysis_tasks = []
+                
+                # Analyze competitor content
+                for competitor in competitors:
+                    try:
+                        job = await ctx['redis'].enqueue_job(
+                            'analyze_competitor_content',
+                            competitor.id,
+                            _queue_name='default',
+                            _job_id=f"analyze_competitor_{competitor.id}_{brief_id}"
+                        )
+                        analysis_tasks.append(job)
+                    except Exception as e:
+                        error_msg = f"Failed to queue analysis for competitor {competitor.id}: {str(e)}"
+                        logger.error(error_msg)
+                        task_chain.add_error('content_analysis', error_msg)
+
+                # Wait for content analysis to complete
+                if analysis_tasks:
+                    # Filter out None values
+                    valid_jobs = [job for job in analysis_tasks if job is not None]
+                    if valid_jobs:
+                        analysis_results = await asyncio.gather(*[job.result() for job in valid_jobs], return_exceptions=True)
+                        
+                        if any(isinstance(result, Exception) for result in analysis_results):
+                            failed_analysis = [
+                                str(result) for result in analysis_results 
+                                if isinstance(result, Exception)
+                            ]
+                            error_msg = f"Some content analysis failed: {', '.join(failed_analysis)}"
+                            task_chain.add_error('content_analysis', error_msg)
+                            logger.error(error_msg)
+                        else:
+                            task_chain.mark_task_complete('content_analysis')
+                            logger.info("All content analysis completed successfully")
+                    else:
+                        # All jobs were None
+                        logger.warning("No valid analysis jobs to process")
+                        task_chain.mark_task_complete('content_analysis')
+                else:
+                    task_chain.mark_task_complete('content_analysis')
+                    logger.info("No content to analyze")
+
+                # Queue keyword extraction
+                task_chain.set_current_task('keyword_extraction')
+                keyword_tasks = []
+                
+                # Extract keywords from competitor snapshots
+                for competitor in competitors:
+                    try:
+                        job = await ctx['redis'].enqueue_job(
+                            'extract_keywords_from_snapshot',
+                            competitor.id,
+                            brief_id,
+                            'competitor',
+                            _queue_name='default',
+                            _job_id=f"extract_keywords_{competitor.id}_{brief_id}"
+                        )
+                        keyword_tasks.append(job)
+                    except Exception as e:
+                        error_msg = f"Failed to queue keyword extraction for competitor {competitor.id}: {str(e)}"
+                        logger.error(error_msg)
+                        task_chain.add_error('keyword_extraction', error_msg)
+
+                # Wait for keyword extraction to complete
+                if keyword_tasks:
+                    # Filter out None values
+                    valid_jobs = [job for job in keyword_tasks if job is not None]
+                    if valid_jobs:
+                        keyword_results = await asyncio.gather(*[job.result() for job in valid_jobs], return_exceptions=True)
+                        
+                        if any(isinstance(result, Exception) for result in keyword_results):
+                            failed_extractions = [
+                                str(result) for result in keyword_results 
+                                if isinstance(result, Exception)
+                            ]
+                            error_msg = f"Some keyword extractions failed: {', '.join(failed_extractions)}"
+                            task_chain.add_error('keyword_extraction', error_msg)
+                            logger.error(error_msg)
+                        else:
+                            task_chain.mark_task_complete('keyword_extraction')
+                            logger.info("All keyword extractions completed successfully")
+                    else:
+                        # All jobs were None
+                        logger.warning("No valid keyword extraction jobs to process")
+                        task_chain.mark_task_complete('keyword_extraction')
+                else:
+                    task_chain.mark_task_complete('keyword_extraction')
+                    logger.info("No keywords to extract")
+
+                # Update final status based on task chain state
+                brief.brief_metadata["task_chain"] = task_chain.to_dict()
+                
+                if task_chain.is_complete:
+                    brief.status = "completed"
+                    brief.brief_metadata["completed_at"] = datetime.now(UTC).isoformat()
+                    logger.info("Brief processing completed successfully")
+                elif task_chain.state.errors:
                     brief.status = "failed"
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
-                        "error": str(e),
-                        "failed_at": datetime.now(UTC).isoformat()
-                    }
-                    await session.commit()
+                    brief.brief_metadata["error"] = "Some tasks failed during processing"
+                    brief.brief_metadata["failed_at"] = datetime.now(UTC).isoformat()
+                    logger.error("Brief processing failed with errors")
+                
+                await session.commit()
+                
+        except Exception as e:
+            error_msg = f"SERP search failed: {str(e)}"
+            logger.error(error_msg)
+            task_chain.add_error('serp_search', error_msg)
+            
+            async with get_db_session() as session:
+                brief = await session.get(Brief, brief_id)
+                brief.status = "failed"
+                brief.brief_metadata["task_chain"] = task_chain.to_dict()
+                brief.brief_metadata["error"] = error_msg
+                brief.brief_metadata["failed_at"] = datetime.now(UTC).isoformat()
+                await session.commit()
+            
+            raise
+
+        return f"Brief processing completed with status: {brief.status}"
+
+    except Exception as e:
+        error_msg = f"Brief processing failed: {str(e)}"
+        logger.error(error_msg)
+        
+        async with get_db_session() as session:
+            brief = await session.get(Brief, brief_id)
+            brief.status = "failed"
+            brief.brief_metadata = {
+                **(brief.brief_metadata or {}),
+                "task_chain": task_chain.to_dict(),
+                "error": error_msg,
+                "failed_at": datetime.now(UTC).isoformat()
+            }
+            await session.commit()
         
         raise
 
@@ -1035,10 +1213,12 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                                 competitor_snapshot_id=snapshot.id,
                                 keyword_id=keyword_id,
                                 coverage_score=keyword_data["relevance_score"],
-                                created_at=datetime.now(UTC)
+                                created_at=datetime.now(UTC),
+                                updated_at=datetime.now(UTC),
+                                is_deleted=False
                             )
                             .on_conflict_do_nothing(
-                                index_elements=['competitor_snapshot_id', 'keyword_id']
+                                constraint='uq_competitor_snapshot_keyword'
                             )
                         )
                         await session.execute(snapshot_keyword_stmt)

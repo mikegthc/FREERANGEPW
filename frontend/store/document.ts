@@ -37,6 +37,45 @@ interface DeleteDocumentResponse {
   message: string
 }
 
+interface TaskChainState {
+  tasks: Record<string, boolean>
+  errors: Array<{
+    task: string
+    error: string
+    timestamp: string
+  }>
+  progress: number
+  current_task: string | null
+  started_at: string
+  updated_at: string
+}
+
+interface ProcessingStatus {
+  status: string
+  progress: number
+  current_task: string | null
+  errors: Array<{
+    task: string
+    error: string
+    timestamp: string
+  }>
+}
+
+interface BriefMetadata {
+  competitors?: string[]
+  completed_at?: string
+  serp_results?: number
+  content_goals?: string[]
+  target_region?: string
+  market_segment?: string
+  processing_time?: number
+  target_audience?: string
+  created_by_name?: string
+  processing_progress?: number
+  current_task?: string | null
+  task_chain?: TaskChainState
+}
+
 export const useDocumentStore = defineStore('documents', () => {
   const { toast } = useToast()
 
@@ -53,24 +92,73 @@ export const useDocumentStore = defineStore('documents', () => {
 
   // Start polling for document updates
   const startPolling = () => {
-    if (pollingInterval.value) return // Don't start if already polling
+    if (pollingInterval.value) return;
     
     pollingInterval.value = setInterval(async () => {
       if (processingDocuments.value.size > 0) {
-        await fetchDocuments()
+        const processingIds = Array.from(processingDocuments.value);
         
-        // Check if any documents are still processing
-        const stillProcessing = documents.value.some(doc => 
-          doc.status === 'processing' && processingDocuments.value.has(doc.id.toString())
-        )
+        for (const docId of processingIds) {
+          const status = await getProcessingStatus(docId);
+          
+          if (status) {
+            // Update document status in the store
+            const docIndex = documents.value.findIndex(d => d.id === docId);
+            if (docIndex !== -1) {
+              documents.value[docIndex] = {
+                ...documents.value[docIndex],
+                status: status.status,
+                brief_metadata: {
+                  ...documents.value[docIndex].brief_metadata,
+                  processing_progress: status.progress,
+                  current_task: status.current_task
+                } as BriefMetadata
+              };
+
+              // Show progress toast if task changed
+              if (status.current_task) {
+                toast({
+                  title: 'Processing Update',
+                  description: `${status.current_task} (${status.progress}% complete)`,
+                  duration: 3000
+                });
+              }
+
+              // Show errors if any
+              if (status.errors.length > 0) {
+                const latestError = status.errors[status.errors.length - 1];
+                toast({
+                  title: 'Processing Warning',
+                  description: `Error in ${latestError.task}: ${latestError.error}`,
+                  variant: 'destructive',
+                  duration: 5000
+                });
+              }
+
+              // Remove from polling if complete or failed
+              if (status.status === 'completed' || status.status === 'failed') {
+                removeFromPolling(docId);
+                
+                toast({
+                  title: status.status === 'completed' ? 'Success' : 'Error',
+                  description: status.status === 'completed' 
+                    ? 'Document processing completed successfully'
+                    : `Document processing failed${status.errors.length ? ': ' + status.errors[0].error : ''}`,
+                  variant: status.status === 'completed' ? 'default' : 'destructive',
+                  duration: 5000
+                });
+              }
+            }
+          }
+        }
         
-        if (!stillProcessing) {
-          stopPolling() // Stop polling if no documents are processing
+        if (processingDocuments.value.size === 0) {
+          stopPolling();
         }
       } else {
-        stopPolling() // Stop polling if no documents to watch
+        stopPolling();
       }
-    }, 3000) // Poll every 3 seconds
+    }, 3000);
   }
 
   // Stop polling
@@ -496,6 +584,43 @@ export const useDocumentStore = defineStore('documents', () => {
     }
   }
 
+  // Add new function to get processing status
+  const getProcessingStatus = async (documentId: string): Promise<ProcessingStatus | null> => {
+    try {
+      const response = await $fetch<{
+        status: string;
+        brief_metadata?: {
+          task_chain?: TaskChainState;
+        };
+      }>(`/api/documents/${documentId}/processing-status`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json' }
+      });
+
+      if (!response) return null;
+
+      const taskChain = response.brief_metadata?.task_chain;
+      if (!taskChain) {
+        return {
+          status: response.status,
+          progress: 0,
+          current_task: null,
+          errors: []
+        };
+      }
+
+      return {
+        status: response.status,
+        progress: taskChain.progress,
+        current_task: taskChain.current_task,
+        errors: taskChain.errors
+      };
+    } catch (error) {
+      console.error('Error fetching processing status:', error);
+      return null;
+    }
+  };
+
   // Cleanup on component unmount
   onUnmounted(() => {
     stopPolling()
@@ -520,6 +645,7 @@ export const useDocumentStore = defineStore('documents', () => {
     documents,
     isCreatingDocument,
     isLoading,
-    processingDocuments // Export for component use if needed
+    processingDocuments, // Export for component use if needed
+    getProcessingStatus
   }
 })

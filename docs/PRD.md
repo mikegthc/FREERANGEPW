@@ -13,6 +13,7 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
   - ✅ Async support via SQLAlchemy 2.0
   - ✅ SQLAdmin interface for database management
   - ✅ Timezone-aware datetime handling
+  - ✅ Proper unique constraints for upsert operations
 - **Authentication**: JWT
   - ✅ Access and refresh token mechanism with HTTP-only cookies
   - ✅ Token blacklisting for secure logout
@@ -22,6 +23,8 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
   - ✅ Async task queue for handling long-running operations
   - ✅ Task status tracking and error handling
   - ✅ Automatic retries with exponential backoff
+  - ✅ Robust error handling for failed job queuing
+  - ✅ Defensive programming for None job objects
 
 ### Frontend 🔄
 - **Framework**: Nuxt.js
@@ -125,6 +128,7 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - ✅ Primary keyword flag
    - ✅ Importance ranking
    - ✅ Eager loading of keyword relationship
+   - ✅ Proper unique constraints for upsert operations
 
 4. **Placement**
    - ✅ Keyword placement tracking
@@ -172,6 +176,11 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - ✅ Performance metrics
    - ✅ Heading structure
    - ✅ Keyword coverage
+
+6. **CompetitorSnapshotKeyword**
+   - ✅ Keyword coverage tracking
+   - ✅ Relevance scoring
+   - ✅ Proper unique constraints for upsert operations
 
 #### 4. Content Analysis ✅
 1. **PageSnapshot**
@@ -393,9 +402,23 @@ Legend:
 
 ## Technical Debt & Considerations
 - ✅ Implement proper tenant-user association
+- ✅ Fix database constraints for upsert operations
+- ✅ Implement robust error handling in background tasks
 - 🔄 Set up proper development/staging/production environments
 - 🔄 Implement proper backup and restore procedures
 - 🔄 Add frontend authentication integration
+
+### Recent Improvements
+- ✅ **Database Constraints**: Added proper unique constraints to tables that use upsert operations (ON CONFLICT)
+  - Fixed CompetitorSnapshotKeyword constraint for keyword extraction
+  - Ensured BriefKeyword has proper constraints for upsert operations
+  - Updated SQLAlchemy code to reference constraints by name instead of columns
+
+- ✅ **Background Task Robustness**: Improved error handling in ARQ job processing
+  - Added defensive filtering of None job objects before processing results
+  - Implemented proper error handling for failed job queuing
+  - Added appropriate logging for edge cases
+  - Fixed job ID consistency across nested task chains
 
 ## API Endpoints
 

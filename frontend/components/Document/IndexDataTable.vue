@@ -209,6 +209,7 @@ import Skeleton from '~/components/ui/skeleton/Skeleton.vue'
 import { onMounted, watch } from 'vue'
 import { Avatar, AvatarFallback } from '~/components/ui/avatar'
 import { useApi } from '~/composables/useApi'
+import { Progress } from '@/components/ui/progress'
 
 const columnHelper = createColumnHelper<ApiDocument>()
 
@@ -245,6 +246,11 @@ interface BriefMetadata {
   processing_duration?: number;
   processing_completed?: string;
   created_by_name?: string;
+  task_chain?: {
+    progress?: number;
+    current_task?: string;
+    errors?: { error: string }[];
+  };
 }
 
 interface ApiDocument {
@@ -329,7 +335,7 @@ const getStatusIcon = (status: string) => {
 
 const getStatusColor = (status: string, metadata?: BriefMetadata) => {
   // If there are errors in metadata, show as failed regardless of status
-  if (metadata?.error) {
+  if (metadata?.task_chain?.errors && metadata.task_chain.errors.length > 0) {
     return 'bg-red-500'
   }
 
@@ -340,6 +346,18 @@ const getStatusColor = (status: string, metadata?: BriefMetadata) => {
     not_started: 'bg-gray-400'
   }
   return statusMap[status.toLowerCase()] || 'bg-gray-400'
+}
+
+const getProcessingInfo = (doc: ApiDocument) => {
+  const taskChain = doc.brief_metadata?.task_chain
+  if (!taskChain) return null
+
+  return {
+    progress: taskChain.progress || 0,
+    currentTask: taskChain.current_task,
+    hasErrors: taskChain.errors && taskChain.errors.length > 0,
+    firstError: taskChain.errors && taskChain.errors.length > 0 ? taskChain.errors[0].error : null
+  }
 }
 
 const getInitials = (name: string) => {
@@ -359,15 +377,24 @@ const columns: ColumnDef<ApiDocument>[] = [
       const doc = row.original
       const status = row.getValue('status') as string
       const statusColor = getStatusColor(status, doc.brief_metadata)
-      const displayStatus = doc.brief_metadata?.error ? 'Failed' : status
-      const tooltip = doc.brief_metadata?.error 
-        ? `Error: ${doc.brief_metadata.error}`
-        : status.charAt(0).toUpperCase() + status.slice(1)
+      const processingInfo = getProcessingInfo(doc)
+      
+      const tooltip = processingInfo?.hasErrors && processingInfo.firstError
+        ? `Error: ${processingInfo.firstError}`
+        : processingInfo?.currentTask
+          ? `${processingInfo.currentTask} (${processingInfo.progress}%)`
+          : status.charAt(0).toUpperCase() + status.slice(1)
 
-      return h('div', { class: 'flex items-center justify-center' }, [
+      return h('div', { 
+        class: 'flex items-center justify-center gap-2',
+        title: tooltip
+      }, [
         h('div', {
-          class: `w-3 h-3 rounded-full ${statusColor}`,
-          title: tooltip
+          class: `w-3 h-3 rounded-full ${statusColor}`
+        }),
+        status === 'processing' && processingInfo && h(Progress, {
+          class: 'w-16',
+          value: processingInfo.progress
         })
       ])
     }
