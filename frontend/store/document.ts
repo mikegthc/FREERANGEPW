@@ -115,38 +115,23 @@ export const useDocumentStore = defineStore('documents', () => {
                 } as BriefMetadata
               };
 
-              // Show progress toast if task changed
-              if (status.current_task) {
-                toast({
-                  title: 'Processing Update',
-                  description: `${status.current_task} (${status.progress}% complete)`,
-                  duration: 3000
-                });
-              }
-
-              // Show errors if any
-              if (status.errors.length > 0) {
-                const latestError = status.errors[status.errors.length - 1];
-                toast({
-                  title: 'Processing Warning',
-                  description: `Error in ${latestError.task}: ${latestError.error}`,
-                  variant: 'destructive',
-                  duration: 5000
-                });
-              }
+              // We no longer show toast messages for each step change
+              // as we have a dedicated UI component for displaying progress
 
               // Remove from polling if complete or failed
               if (status.status === 'completed' || status.status === 'failed') {
                 removeFromPolling(docId);
                 
-                toast({
-                  title: status.status === 'completed' ? 'Success' : 'Error',
-                  description: status.status === 'completed' 
-                    ? 'Document processing completed successfully'
-                    : `Document processing failed${status.errors.length ? ': ' + status.errors[0].error : ''}`,
-                  variant: status.status === 'completed' ? 'default' : 'destructive',
-                  duration: 5000
-                });
+                // Only show a toast for errors now
+                if (status.status === 'failed' && status.errors.length > 0) {
+                  const latestError = status.errors[status.errors.length - 1];
+                  toast({
+                    title: 'Processing Error',
+                    description: `${latestError.error}`,
+                    variant: 'destructive',
+                    duration: 5000
+                  });
+                }
               }
             }
           }
@@ -592,6 +577,11 @@ export const useDocumentStore = defineStore('documents', () => {
         brief_metadata?: {
           task_chain?: TaskChainState;
         };
+        details?: {
+          progress: number;
+          errors: any[];
+        };
+        step?: string;
       }>(`/api/documents/${documentId}/processing-status`, {
         method: 'GET',
         headers: { 'Content-Type': 'application/json' }
@@ -599,6 +589,17 @@ export const useDocumentStore = defineStore('documents', () => {
 
       if (!response) return null;
 
+      // Handle new response format (from our updated API)
+      if (response.details && response.step) {
+        return {
+          status: response.status,
+          progress: response.details.progress || 0,
+          current_task: response.step,
+          errors: response.details.errors || []
+        };
+      }
+
+      // Handle old response format
       const taskChain = response.brief_metadata?.task_chain;
       if (!taskChain) {
         return {

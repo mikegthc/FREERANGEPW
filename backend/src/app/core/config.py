@@ -73,6 +73,13 @@ class Settings(BaseSettings):
     REDIS_DB: int = 0
     REDIS_PASSWORD: Optional[str] = None
 
+    @validator("REDIS_PASSWORD", pre=True)
+    def validate_redis_password(cls, v: Optional[str]) -> Optional[str]:
+        """Validate Redis password, empty string becomes None."""
+        if v == "":
+            return None
+        return v
+
     # External APIs
     SERPAPI_KEY: str = ""
     FIRECRAWL_API_KEY: str = ""

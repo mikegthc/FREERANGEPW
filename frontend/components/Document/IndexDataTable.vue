@@ -235,6 +235,15 @@ const languageMap: LanguageMap = {
   cs: 'Czech'
 }
 
+interface TaskChainState {
+  progress: number;
+  current_task: string | null;
+  errors: Array<{task: string, error: string, timestamp: string}>;
+  started_at?: string;
+  updated_at?: string;
+  tasks?: Record<string, boolean>;
+}
+
 interface BriefMetadata {
   target_url?: string;
   completed_at?: string;
@@ -243,14 +252,10 @@ interface BriefMetadata {
   target_keywords?: string[];
   error?: string;
   failed_at?: string;
-  processing_duration?: number;
-  processing_completed?: string;
-  created_by_name?: string;
-  task_chain?: {
-    progress?: number;
-    current_task?: string;
-    errors?: { error: string }[];
-  };
+  processing_progress?: number;
+  current_task?: string;
+  errors?: Array<{task: string, error: string, timestamp: string}>;
+  task_chain?: TaskChainState;
 }
 
 interface ApiDocument {
@@ -349,6 +354,19 @@ const getStatusColor = (status: string, metadata?: BriefMetadata) => {
 }
 
 const getProcessingInfo = (doc: ApiDocument) => {
+  // Check for processing_progress directly in brief_metadata (set by our polling)
+  if (doc.brief_metadata?.processing_progress !== undefined) {
+    return {
+      progress: doc.brief_metadata.processing_progress,
+      currentTask: doc.brief_metadata.current_task,
+      hasErrors: doc.brief_metadata.errors && doc.brief_metadata.errors.length > 0,
+      firstError: doc.brief_metadata.errors && doc.brief_metadata.errors.length > 0 
+        ? doc.brief_metadata.errors[0].error 
+        : null
+    }
+  }
+
+  // Fall back to task_chain if available
   const taskChain = doc.brief_metadata?.task_chain
   if (!taskChain) return null
 
@@ -756,17 +774,28 @@ const dialogDescription = computed(() => {
 
 const reprocessDocument = async (document_id: string) => {
   try {
-    const response = await api.reprocessDocument(document_id)
-    
-    if (response) {
-      await documentStore.fetchDocuments()
-      toast({
-        title: 'Success',
-        description: 'Document reprocessing started'
-      })
-      return true
+    // Try to use the global processManager if available
+    if (window && (window as any).processManager) {
+      const success = await api.reprocessDocument(document_id)
+      if (success) {
+        // Just trigger the fetch but don't await it or treat it as callable
+        documentStore.fetchDocuments()
+        
+        // Use the global processManager to show the processing UI
+        ;(window as any).processManager.trackDocumentProcessing(document_id)
+        return true
+      }
+      return false
+    } else {
+      // Fall back to the old behavior if processManager is not available
+      const response = await api.reprocessDocument(document_id)
+      if (response) {
+        // Just trigger the fetch but don't await it or treat it as callable
+        documentStore.fetchDocuments()
+        return true
+      }
+      return false
     }
-    return false
   } catch (error) {
     console.error('[DEBUG] Error reprocessing document:', error)
     toast({

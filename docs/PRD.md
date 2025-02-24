@@ -25,6 +25,10 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
   - ✅ Automatic retries with exponential backoff
   - ✅ Robust error handling for failed job queuing
   - ✅ Defensive programming for None job objects
+  - ✅ Proper queue naming and configuration
+  - ✅ Connection retry logic with timeout handling
+  - ✅ Diagnostic tools for troubleshooting
+  - ✅ Job status tracking and monitoring
 
 ### Frontend 🔄
 - **Framework**: Nuxt.js
@@ -419,6 +423,140 @@ Legend:
   - Implemented proper error handling for failed job queuing
   - Added appropriate logging for edge cases
   - Fixed job ID consistency across nested task chains
+
+## ARQ Background Tasks System
+
+### Overview
+The AI Marketing Suite uses ARQ with Redis for background task processing. This system handles resource-intensive operations like SERP searches, competitor scraping, content analysis, and keyword extraction.
+
+> **Note**: We're using ARQ v0.26.3, which follows the v0.16+ approach of enqueueing jobs by name rather than directly calling functions. This provides better code separation between the frontend (API) and worker code.
+
+### Key Components
+- **Redis**: Message broker for job queuing
+- **ARQ**: Async task queue library for Python
+- **Worker**: Process that executes background tasks
+- **Job**: Unit of work to be processed
+
+### Configuration
+- ✅ **Redis Connection Settings**: Properly configured with retry logic and error handling
+  - Connection timeout: 5 seconds
+  - Connection retries: 10 attempts
+  - Retry delay: 1 second
+  - Max connections: 10
+  - Retry on timeout: Enabled
+
+- ✅ **Worker Settings**: Optimized for performance and reliability
+  - Queue name: 'arq:queue'
+  - Max jobs: 10 concurrent jobs
+  - Job timeout: 600 seconds (10 minutes)
+  - Poll delay: 0.5 seconds
+  - Max tries: 3 attempts per job
+  - Health check interval: 30 seconds
+
+### Troubleshooting Commands
+
+#### Starting the Worker
+```bash
+# Start the worker in normal mode
+poetry run arq src.app.core.worker.settings.WorkerSettings
+
+# Start the worker with file watching (auto-reload on code changes)
+poetry run arq src.app.core.worker.settings.WorkerSettings --watch src
+
+# Start the worker in burst mode (process all jobs and exit)
+poetry run arq src.app.core.worker.settings.WorkerSettings --burst
+
+# Check if the worker is healthy
+poetry run arq src.app.core.worker.settings.WorkerSettings --check
+```
+
+#### Diagnostic Scripts
+```bash
+# Test Redis connection
+poetry run python src/scripts/test_redis_connection.py
+
+# Enqueue a test job
+poetry run python src/scripts/enqueue_test_job.py
+
+# Check job status
+poetry run python src/scripts/check_job_status.py <job_id>
+
+# List queued jobs
+poetry run python src/scripts/list_queued_jobs.py
+```
+
+### Common Issues and Solutions
+
+#### "Received None from Redis" Errors
+This error occurs when Redis fails to enqueue a job. Possible causes:
+- **Queue Name Mismatch**: Ensure the queue name in WorkerSettings matches the actual queue name in Redis
+- **Redis Connection Issues**: Check Redis host, port, and password settings
+- **Function Registration**: Ensure all functions called in `enqueue_job` are properly registered with the ARQ worker
+
+#### Job Not Being Processed
+If jobs are enqueued but not processed:
+- **Worker Not Running**: Ensure the ARQ worker is running
+- **Queue Name Mismatch**: Verify the worker is listening on the correct queue
+- **Job Expiration**: Check if jobs are expiring before being processed
+
+#### Redis Connection Issues
+If Redis connection is failing:
+- **Redis Server**: Ensure Redis is running and accessible
+- **Connection Settings**: Verify host, port, and password settings
+- **Network Issues**: Check for firewall rules or network configuration problems
+
+### Best Practices
+
+#### Job Enqueuing
+- Always check if the returned job object is None, which indicates enqueuing failed
+- Use unique job IDs for idempotent operations
+- Set appropriate timeouts for long-running jobs
+
+#### Error Handling
+- Implement proper error handling in job functions
+- Use try/except blocks to catch and log errors
+- Add appropriate retry logic for transient failures
+
+#### Monitoring
+- Regularly check worker health using the `--check` option
+- Monitor Redis memory usage and connection count
+- Log job completion status and execution time
+
+#### Deployment
+- Run multiple worker instances for high availability
+- Use supervisor or systemd to manage worker processes
+- Implement proper logging for troubleshooting
+
+### Job Progress Tracking
+
+The system implements a robust job progress tracking mechanism that allows frontend components to display real-time progress updates to users:
+
+#### Progress Storage
+- Progress information is stored in Redis using keys with pattern `job:progress:{job_id}`
+- Each progress record contains:
+  - Current step name
+  - Status (in_progress, completed, failed)
+  - Progress percentage (0-100)
+  - Error messages (if any)
+  - Detailed metadata
+
+#### Progress Updates
+- The `JobProgress` class in `core/worker/progress.py` handles progress updates
+- Each major step in the `process_brief` function updates progress
+- Progress is updated at the beginning and end of each step
+- Error handling ensures progress is updated even when jobs fail
+
+#### Frontend Integration
+- The API provides an endpoint to fetch job progress: `/api/documents/{id}/processing-status`
+- The frontend polls this endpoint to display real-time progress
+- The `ProcessManager` component manages the UI for displaying progress
+- The `ProcessingOverlay` component shows a visual representation of progress
+
+#### Error Handling
+- Failed steps are properly recorded with error messages
+- The UI displays appropriate error messages to users
+- Users can retry failed jobs directly from the UI
+- Progress tracking continues even when some steps fail
 
 ## API Endpoints
 

@@ -624,34 +624,69 @@ async def get_brief_processing_status(
         progress = JobProgress(redis)
         status_data = await progress.get_progress(job_id)
         
-        if not status_data:
-            # If no progress data but brief is marked as processing
-            if brief.status == "processing":
-                return {
-                    "status": "processing",
-                    "message": "Brief is being processed but no detailed status available",
-                    "details": {
-                        "brief_status": brief.status,
-                        "started_at": brief.started_at.isoformat() if brief.started_at else None
-                    }
-                }
-            # If no progress data and brief is completed/failed
+        # Check if there's an active ARQ job for this brief
+        job_key = f"arq:job:{job_id}"
+        job_exists = await redis.exists(job_key)
+        
+        # If there's an active job but no progress data, the job might have just started
+        if job_exists and not status_data:
+            logger.info(f"Active job found for brief {brief_id} but no progress data yet")
             return {
-                "status": brief.status,
-                "message": f"Brief processing {brief.status}",
+                "status": "processing",
+                "message": "Brief processing has started but no progress data available yet",
                 "details": {
-                    "brief_status": brief.status,
-                    "started_at": brief.started_at.isoformat() if brief.started_at else None,
-                    "completed_at": brief.completed_at.isoformat() if brief.completed_at else None,
-                    "error_message": (
-                        brief.brief_metadata.get("error_message") 
-                        if brief.brief_metadata and "error_message" in brief.brief_metadata 
-                        else None
-                    )
+                    "brief_status": "processing",  # Override database status
+                    "started_at": brief.started_at.isoformat() if brief.started_at else None
+                },
+                "brief_metadata": {
+                    "task_chain": {
+                        "progress": 0,
+                        "current_task": "initializing",
+                        "errors": []
+                    }
                 }
             }
         
-        return status_data
+        if status_data:
+            # If we have progress data, return it (overriding database status if needed)
+            # This ensures we show the correct status during reprocessing
+            return {
+                **status_data,
+                "brief_metadata": {
+                    "task_chain": {
+                        "progress": status_data.get("details", {}).get("progress", 0),
+                        "current_task": status_data.get("step"),
+                        "errors": status_data.get("details", {}).get("errors", [])
+                    }
+                }
+            }
+        
+        # If no progress data but brief is marked as processing
+        if brief.status == "processing":
+            return {
+                "status": "processing",
+                "message": "Brief is being processed but no detailed status available",
+                "details": {
+                    "brief_status": brief.status,
+                    "started_at": brief.started_at.isoformat() if brief.started_at else None
+                }
+            }
+        
+        # If no progress data and brief is completed/failed
+        return {
+            "status": brief.status,
+            "message": f"Brief processing {brief.status}",
+            "details": {
+                "brief_status": brief.status,
+                "started_at": brief.started_at.isoformat() if brief.started_at else None,
+                "completed_at": brief.completed_at.isoformat() if brief.completed_at else None,
+                "error_message": (
+                    brief.brief_metadata.get("error_message") 
+                    if brief.brief_metadata and "error_message" in brief.brief_metadata 
+                    else None
+                )
+            }
+        }
 
     except Exception as e:
         logger.error(f"Error getting brief processing status: {str(e)}")

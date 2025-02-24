@@ -40,12 +40,17 @@ CLEANUP_INTERVAL = int(os.getenv('WORKER_CLEANUP_INTERVAL', '60'))
 ENABLE_HOT_RELOAD = os.getenv('WORKER_RELOAD', '').lower() == 'true'
 IS_PRODUCTION = os.getenv('ENVIRONMENT', '').lower() == 'production'
 
-# Redis settings with environment variable overrides
+# Redis settings with environment variable overrides and improved connection handling
 REDIS_SETTINGS = RedisSettings(
     host=settings.REDIS_QUEUE_HOST,
     port=settings.REDIS_QUEUE_PORT,
-    password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None,
-    database=int(os.getenv('WORKER_REDIS_DB', '0'))
+    password=settings.REDIS_PASSWORD if hasattr(settings, 'REDIS_PASSWORD') and settings.REDIS_PASSWORD else None,
+    database=int(os.getenv('WORKER_REDIS_DB', '0')),
+    conn_timeout=int(os.getenv('REDIS_CONN_TIMEOUT', '5')),  # Increase connection timeout
+    conn_retries=int(os.getenv('REDIS_CONN_RETRIES', '10')),  # Increase retry attempts
+    conn_retry_delay=int(os.getenv('REDIS_RETRY_DELAY', '1')),  # Delay between retries
+    max_connections=int(os.getenv('REDIS_MAX_CONNECTIONS', '10')),  # Set max connections
+    retry_on_timeout=True  # Retry on timeout errors
 )
 
 # Set up Loguru logger with structured output
@@ -272,7 +277,7 @@ class WorkerSettings:
     max_tries = 3
     
     # Queue settings
-    queue_name = 'default'
+    queue_name = 'arq:queue'
     queue_read_limit = MAX_JOBS
     
     # Health check settings
@@ -323,7 +328,7 @@ CONFIG = {
     "poll_delay": POLL_DELAY,
     "health_check_interval": HEALTH_CHECK_INTERVAL,
     "health_check_key": 'arq:worker:default:health',
-    "queue_name": 'default',
+    "queue_name": 'arq:queue',
     "retry_jobs": True,
     "max_tries": 3,
     "log_results": True,

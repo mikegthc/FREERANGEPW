@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from arq import create_pool
 from arq.connections import RedisSettings
+import os
 
 from src.app.core.config import settings
 from src.app.api.v1 import router as api_v1_router
@@ -41,15 +42,30 @@ app.include_router(api_v1_router, prefix=settings.API_V1_STR)
 # Startup event
 @app.on_event("startup")
 async def startup_event():
-    # Initialize ARQ connection
+    # Initialize ARQ connection with improved settings
     redis_settings = RedisSettings(
         host=settings.REDIS_QUEUE_HOST,
-        port=settings.REDIS_QUEUE_PORT
+        port=settings.REDIS_QUEUE_PORT,
+        password=settings.REDIS_PASSWORD if hasattr(settings, 'REDIS_PASSWORD') and settings.REDIS_PASSWORD else None,
+        conn_timeout=int(os.getenv('REDIS_CONN_TIMEOUT', '5')),
+        conn_retries=int(os.getenv('REDIS_CONN_RETRIES', '10')),
+        conn_retry_delay=int(os.getenv('REDIS_RETRY_DELAY', '1')),
+        max_connections=int(os.getenv('REDIS_MAX_CONNECTIONS', '10')),
+        retry_on_timeout=True
     )
-    app.state.arq_redis = await create_pool(redis_settings)
+    try:
+        app.state.arq_redis = await create_pool(redis_settings)
+        print(f"Successfully connected to Redis at {settings.REDIS_QUEUE_HOST}:{settings.REDIS_QUEUE_PORT}")
+    except Exception as e:
+        print(f"Failed to connect to Redis: {str(e)}")
+        raise
 
 # Shutdown event
 @app.on_event("shutdown")
 async def shutdown_event():
     if hasattr(app.state, "arq_redis"):
-        await app.state.arq_redis.close()
+        try:
+            await app.state.arq_redis.aclose()
+            print("Redis connection closed successfully")
+        except Exception as e:
+            print(f"Error closing Redis connection: {str(e)}")
