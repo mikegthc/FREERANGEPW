@@ -7,6 +7,10 @@ from loguru import logger
 import asyncio
 from concurrent.futures import ProcessPoolExecutor
 import httpx
+from functools import wraps
+import os
+from datetime import datetime
+import json
 
 # Add the project root to Python path
 project_root = str(Path(__file__).parent.parent.parent.parent.parent)
@@ -20,68 +24,161 @@ from src.app.core.worker.functions import (
     extract_keywords_from_snapshot,  # Keyword extraction function
     extract_headings_from_snapshot,  # Heading extraction function
     analyze_competitor_content,  # Add the new function
+    tracked_page_scrape,  # Add tracked page scraping
+    analyze_page_snapshot,  # Add this function
 )
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
+from src.app.services.firecrawl import FirecrawlService
 
-REDIS_QUEUE_HOST = settings.REDIS_QUEUE_HOST
-REDIS_QUEUE_PORT = settings.REDIS_QUEUE_PORT
+# Constants for job management
+JOB_TIMEOUT = int(os.getenv('WORKER_JOB_TIMEOUT', '600'))  # 10 minutes default
+HEALTH_CHECK_INTERVAL = int(os.getenv('WORKER_HEALTH_CHECK_INTERVAL', '30'))
+MAX_JOBS = int(os.getenv('WORKER_MAX_JOBS', '10'))
+POLL_DELAY = float(os.getenv('WORKER_POLL_DELAY', '0.5'))
+CLEANUP_INTERVAL = int(os.getenv('WORKER_CLEANUP_INTERVAL', '60'))
+ENABLE_HOT_RELOAD = os.getenv('WORKER_RELOAD', '').lower() == 'true'
+IS_PRODUCTION = os.getenv('ENVIRONMENT', '').lower() == 'production'
 
-# Set up Loguru logger
+# Redis settings with environment variable overrides
+REDIS_SETTINGS = RedisSettings(
+    host=settings.REDIS_QUEUE_HOST,
+    port=settings.REDIS_QUEUE_PORT,
+    password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None,
+    database=int(os.getenv('WORKER_REDIS_DB', '0'))
+)
+
+# Set up Loguru logger with structured output
 log_path = Path("logs")
 log_path.mkdir(exist_ok=True)
 
 # Remove default handler and add our custom handlers
 logger.remove()
 
-# Add console handler with custom format
-logger.add(
-    sys.stdout,
-    format="<green>{time:YYYY-MM-DD HH:mm:ss}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>",
-    level="INFO",
-    colorize=True
-)
+def format_record(record):
+    """Format a record for logging."""
+    # Development format (human readable)
+    if not IS_PRODUCTION:
+        return (
+            "<green>{time:YYYY-MM-DD HH:mm:ss}</green> | "
+            "<level>{level: <8}</level> | "
+            "<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - "
+            "<level>{message}</level>\n"
+        )
 
-# Add file handler with rotation
-logger.add(
-    "logs/worker_{time:YYYY-MM-DD}.log",
-    rotation="1 day",
-    retention="30 days",
-    format="{time:YYYY-MM-DD HH:mm:ss} | {level: <8} | {name}:{function}:{line} - {message}",
-    level="DEBUG",
-    compression="zip"
-)
+    # Production format (JSON)
+    log_data = {
+        "timestamp": record["time"].isoformat(),
+        "level": record["level"].name,
+        "message": record["message"],
+        "module": record["name"],
+        "function": record["function"],
+        "line": record["line"]
+    }
+    
+    # Safely add extra fields
+    if record["extra"]:
+        log_data["extra"] = {
+            k: str(v) if not isinstance(v, (str, int, float, bool, type(None))) else v
+            for k, v in record["extra"].items()
+        }
+    
+    # Add exception info if present
+    if record["exception"] is not None:
+        log_data["exception"] = str(record["exception"])
+    
+    return json.dumps(log_data) + "\n"
+
+# Add handlers based on environment
+if not IS_PRODUCTION:
+    # Development: Console output with colors
+    logger.add(
+        sys.stdout,
+        format=format_record,
+        level="DEBUG",
+        colorize=True,
+        enqueue=True  # Enable thread-safe logging
+    )
+else:
+    # Production: JSON file output
+    logger.add(
+        "logs/worker_{time:YYYY-MM-DD}.json",
+        format=format_record,
+        rotation="1 day",
+        retention="30 days",
+        level="INFO",
+        compression="zip",
+        serialize=False,
+        enqueue=True  # Enable thread-safe logging
+    )
+
+async def _close_service(service: Any) -> None:
+    """Helper to close a service with proper error handling."""
+    try:
+        if hasattr(service, "aclose") and callable(service.aclose):
+            await service.aclose()
+        elif hasattr(service, "close") and callable(service.close):
+            await service.close()
+    except Exception as e:
+        logger.error(f"Error closing service {service.__class__.__name__}: {e}")
 
 async def startup(ctx: Dict[str, Any]) -> None:
     """Initialize worker context with shared resources."""
     logger.info("Initializing worker resources...")
     
-    # Create a process pool for CPU-bound tasks
-    ctx['process_pool'] = ProcessPoolExecutor()
-    
-    # Create shared httpx client for HTTP calls with optimized settings
-    timeout = httpx.Timeout(connect=30.0, read=30.0, write=30.0, pool=30.0)
-    limits = httpx.Limits(max_keepalive_connections=5, max_connections=10)
-    ctx['http_client'] = httpx.AsyncClient(timeout=timeout, limits=limits)
-    
-    # Initialize services with worker context
-    ctx['ai_service'] = AIService(worker_ctx=ctx)
-    ctx['serp_service'] = SerpService(worker_ctx=ctx)
-    
-    # Store logger in context
-    ctx['logger'] = logger
-    
-    logger.success("✨ Worker resources initialized successfully")
+    try:
+        # Create a process pool for CPU-bound tasks
+        ctx['process_pool'] = ProcessPoolExecutor()
+        
+        # Create shared httpx client for HTTP calls with optimized settings
+        timeout = httpx.Timeout(connect=30.0, read=30.0, write=30.0, pool=30.0)
+        limits = httpx.Limits(max_keepalive_connections=5, max_connections=10)
+        ctx['http_client'] = httpx.AsyncClient(timeout=timeout, limits=limits)
+        
+        # Initialize services with worker context
+        ctx['ai_service'] = AIService(worker_ctx=ctx)
+        ctx['serp_service'] = SerpService(worker_ctx=ctx)
+        ctx['firecrawl_service'] = FirecrawlService()
+        
+        # Initialize competitor scraping semaphore
+        try:
+            concurrency_limit = int(settings.WORKER_COMPETITOR_CONCURRENCY)
+        except (ValueError, AttributeError):
+            concurrency_limit = 5
+        ctx['competitor_semaphore'] = asyncio.Semaphore(concurrency_limit)
+        
+        # Store logger in context
+        ctx['logger'] = logger.bind(worker_id=id(ctx))
+        
+        # Initialize metrics (if using)
+        if hasattr(settings, 'ENABLE_METRICS') and settings.ENABLE_METRICS:
+            from prometheus_client import Counter, Histogram
+            ctx['metrics'] = {
+                'jobs_total': Counter('arq_jobs_total', 'Total jobs processed', ['function']),
+                'job_duration_seconds': Histogram('arq_job_duration_seconds', 'Job duration in seconds', ['function']),
+                'job_errors_total': Counter('arq_job_errors_total', 'Total job errors', ['function', 'error_type'])
+            }
+        
+        logger.success("✨ Worker resources initialized successfully")
+    except Exception as e:
+        logger.error(f"Failed to initialize worker resources: {e}")
+        # Clean up any resources that were created
+        if 'process_pool' in ctx:
+            ctx['process_pool'].shutdown(wait=False)
+        if 'http_client' in ctx:
+            await ctx['http_client'].aclose()
+        raise
 
 async def shutdown(ctx: Dict[str, Any]) -> None:
     """Clean up worker resources."""
     logger.info("Cleaning up worker resources...")
     
-    # Close services
-    if 'ai_service' in ctx:
-        await ctx['ai_service'].close()
-    if 'serp_service' in ctx:
-        await ctx['serp_service'].close()
+    # Close all services
+    services = ['ai_service', 'serp_service', 'firecrawl_service']
+    await asyncio.gather(
+        *[_close_service(ctx.get(name)) for name in services if name in ctx],
+        return_exceptions=True
+    )
     
     # Close HTTP client
     if 'http_client' in ctx:
@@ -93,84 +190,138 @@ async def shutdown(ctx: Dict[str, Any]) -> None:
     
     logger.success("✨ Worker cleanup complete")
 
+async def on_job_start(ctx: Dict[str, Any]) -> None:
+    """Log when a job starts with structured context."""
+    job_id = ctx.get('job_id', 'unknown')
+    function_name = ctx.get('function', 'unknown')
+    args = ctx.get('args', [])
+    kwargs = ctx.get('kwargs', {})
+    try_count = ctx.get('job_try', 1)
+    
+    # Create structured log context
+    log_ctx = {
+        'job_id': job_id,
+        'function': function_name,
+        'try_count': try_count,
+        'args': args,
+        'kwargs': kwargs,
+        'start_time': datetime.utcnow().isoformat()
+    }
+    
+    # Log with structured context
+    logger.bind(**log_ctx).info("Starting job")
+    
+    # Update metrics if enabled
+    if metrics := ctx.get('metrics'):
+        metrics['jobs_total'].labels(function=function_name).inc()
+
+async def on_job_end(ctx: Dict[str, Any]) -> None:
+    """Log when a job completes with metrics and structured context."""
+    job_id = ctx.get('job_id', 'unknown')
+    function_name = ctx.get('function', 'unknown')
+    try_count = ctx.get('job_try', 1)
+    result = ctx.get('result')
+    
+    # Create structured log context
+    log_ctx = {
+        'job_id': job_id,
+        'function': function_name,
+        'try_count': try_count,
+        'end_time': datetime.utcnow().isoformat()
+    }
+    
+    if isinstance(result, Exception):
+        error_type = type(result).__name__
+        error_msg = str(result)
+        log_ctx.update({
+            'error_type': error_type,
+            'error_message': error_msg
+        })
+        logger.bind(**log_ctx).error(f"Job failed: {error_msg}")
+        
+        # Update error metrics if enabled
+        if metrics := ctx.get('metrics'):
+            metrics['job_errors_total'].labels(
+                function=function_name,
+                error_type=error_type
+            ).inc()
+    else:
+        logger.bind(**log_ctx).info("Job completed successfully")
+
 class WorkerSettings:
     """ARQ Worker settings with optimized concurrency and timeout controls."""
     
     functions = [
-        process_brief,  # Main public function
-        serp_api_search,  # Internal function used by process_brief
-        competitor_page_scrape,  # Internal function used by process_brief
-        extract_keywords_from_snapshot,  # Keyword extraction function
-        extract_headings_from_snapshot,  # Heading extraction function
-        analyze_competitor_content,  # Add the new function
+        process_brief,
+        serp_api_search,
+        competitor_page_scrape,
+        extract_keywords_from_snapshot,
+        extract_headings_from_snapshot,
+        analyze_competitor_content,
+        tracked_page_scrape,
+        analyze_page_snapshot,
     ]
     
-    # Redis connection settings
-    redis_settings = RedisSettings(
-        host=REDIS_QUEUE_HOST,
-        port=REDIS_QUEUE_PORT,
-        password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None,
-        database=0  # Use database 0 for job queue
-    )
+    redis_settings = REDIS_SETTINGS
     
     # Worker performance settings
-    max_jobs = 5  # Limit concurrent jobs
-    job_timeout = 600  # 10 minutes for long-running jobs
-    keep_result = 600  # Keep results for 10 minutes
-    poll_delay = 0.5  # Reduced poll delay for faster job pickup
-    max_tries = 3  # Retry failed jobs up to 3 times
+    max_jobs = MAX_JOBS
+    job_timeout = JOB_TIMEOUT
+    keep_result = JOB_TIMEOUT
+    poll_delay = POLL_DELAY
+    max_tries = 3
     
     # Queue settings
     queue_name = 'default'
-    queue_read_limit = 10
+    queue_read_limit = MAX_JOBS
     
     # Health check settings
-    health_check_interval = 30
+    health_check_interval = HEALTH_CHECK_INTERVAL
     health_check_key = 'arq:worker:default:health'
     
     # Job settings
     allow_abort_jobs = True
     retry_jobs = True
     keep_job_info = True
-    job_completion_wait = 180  # 3 minutes wait time
+    job_completion_wait = JOB_TIMEOUT // 2
     handle_signals = True
-    max_burst_jobs = 5  # Limit burst jobs
+    max_burst_jobs = MAX_JOBS
     max_tries_for_job_ids = True
     watch_queue = True
     
+    # Development settings
+    watch_path = './src' if ENABLE_HOT_RELOAD else None
+    reload_worker = ENABLE_HOT_RELOAD
+    
     # Job locking settings
-    job_lock_timeout = 600  # Lock expires after 10 minutes
+    job_lock_timeout = JOB_TIMEOUT
     force_unlock_on_timeout = True
-    cleanup_interval = 60  # Run cleanup every minute
+    cleanup_interval = CLEANUP_INTERVAL
+    
+    # Lifecycle hooks
+    on_startup = startup
+    on_shutdown = shutdown
+    on_job_start = on_job_start
+    on_job_end = on_job_end
 
-# Configuration dictionary for direct usage
-CONFIG: Dict[str, Any] = {
-    "functions": [
-        process_brief,
-        serp_api_search,
-        competitor_page_scrape,
-        extract_keywords_from_snapshot,
-        extract_headings_from_snapshot,
-        analyze_competitor_content,  # Add to worker functions
-    ],
-    "redis_settings": RedisSettings(
-        host=REDIS_QUEUE_HOST,
-        port=REDIS_QUEUE_PORT,
-        password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None,
-        database=0  # Use database 0 for job queue
-    ),
+# Configuration dictionary for direct usage (if needed)
+CONFIG = {
+    "functions": WorkerSettings.functions,
+    "redis_settings": REDIS_SETTINGS,
     "on_startup": startup,
     "on_shutdown": shutdown,
+    "on_job_start": on_job_start,
+    "on_job_end": on_job_end,
     "handle_signals": True,
-    "max_jobs": 5,
-    "queue_read_limit": 10,
-    "job_timeout": 600,
-    "keep_result": 600,
-    "job_completion_wait": 180,
+    "max_jobs": MAX_JOBS,
+    "queue_read_limit": MAX_JOBS,
+    "job_timeout": JOB_TIMEOUT,
+    "keep_result": JOB_TIMEOUT,
+    "job_completion_wait": JOB_TIMEOUT // 2,
     "burst": False,
     "allow_abort_jobs": True,
-    "poll_delay": 0.5,
-    "health_check_interval": 30,
+    "poll_delay": POLL_DELAY,
+    "health_check_interval": HEALTH_CHECK_INTERVAL,
     "health_check_key": 'arq:worker:default:health',
     "queue_name": 'default',
     "retry_jobs": True,
@@ -178,12 +329,12 @@ CONFIG: Dict[str, Any] = {
     "log_results": True,
     "log_job_status": True,
     "keep_job_info": True,
-    "max_burst_jobs": 5,
+    "max_burst_jobs": MAX_JOBS,
     "max_tries_for_job_ids": True,
     "watch_queue": True,
-    "watch_path": './src',
-    "reload_worker": False,
-    "job_lock_timeout": 600,
+    "watch_path": './src' if ENABLE_HOT_RELOAD else None,
+    "reload_worker": ENABLE_HOT_RELOAD,
+    "job_lock_timeout": JOB_TIMEOUT,
     "force_unlock_on_timeout": True,
-    "cleanup_interval": 60
+    "cleanup_interval": CLEANUP_INTERVAL
 }
