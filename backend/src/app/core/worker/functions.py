@@ -11,14 +11,15 @@ import uvloop
 from arq.worker import Worker, Retry
 from arq.connections import RedisSettings, create_pool
 from serpapi import GoogleSearch
-from sqlalchemy import select
+from sqlalchemy import select, insert, case
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import SQLAlchemyError
 from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
-from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading
+from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword
 from src.app.models.serp import (
     CompetitorHeading,
     CompetitorPage,
@@ -1159,127 +1160,75 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
             for keyword_data in response.keywords:
                 keyword_text = keyword_data["keyword"].strip().lower()  # Normalize keyword text
                 
-                # Check if keyword already exists using select
-                stmt = select(Keyword).where(
-                    Keyword.keyword_text == keyword_text,
-                    Keyword.language == brief.language.value.lower()  # Normalize language code
-                )
-                result = await session.execute(stmt)
-                keyword = result.scalar_one_or_none()
-                
-                if keyword:
-                    # Update existing keyword if the new score is higher
-                    if keyword.score is None or keyword_data["relevance_score"] > keyword.score:
-                        keyword.score = keyword_data["relevance_score"]
-                        keyword.ai_suggested = True
-                        keyword.updated_at = datetime.now(UTC)
-                        log.info(f"Updated existing keyword: {keyword_text} with new score: {keyword_data['relevance_score']}")
-                else:
-                    try:
-                        # Create new keyword if it doesn't exist
-                        keyword = Keyword(
+                try:
+                    # Use PostgreSQL-specific insert with ON CONFLICT
+                    stmt = (
+                        pg_insert(Keyword)
+                        .values(
                             keyword_text=keyword_text,
-                            language=brief.language.value.lower(),  # Normalize language code
-                            volume=None,  # Will be updated later with SERP data
-                            kd=None,  # Keyword Difficulty, will be updated later
-                            score=keyword_data["relevance_score"],
-                            suggested=False,
-                            ai_suggested=True,
-                            competitor_usage=None,  # Will be populated later
+                            language=brief.language.value.lower(),
                             created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC)
+                            is_deleted=False
                         )
-                        session.add(keyword)
-                        await session.flush()  # Get the keyword ID
-
-                        # Create snapshot-keyword link
-                        snapshot_keyword = CompetitorSnapshotKeyword(
-                            competitor_snapshot_id=snapshot_id,
-                            keyword_id=keyword.id,
-                            created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC)
+                        .on_conflict_do_nothing(
+                            index_elements=['keyword_text']
                         )
-                        session.add(snapshot_keyword)
-                        log.info(f"Created new snapshot-keyword link for: {keyword_text}")
-
-                        # Create brief-keyword link if not exists
-                        brief_keyword = BriefKeyword(
-                            brief_id=brief_id,
-                            keyword_id=keyword.id,
-                            created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC)
-                        )
-                        session.add(brief_keyword)
-                        log.info(f"Created new brief-keyword link for: {keyword_text}")
-                    except Exception as e:
-                        # If we get a unique violation here, try to get the existing keyword again
-                        if "unique constraint" in str(e).lower():
-                            stmt = select(Keyword).where(
-                                Keyword.keyword_text == keyword_text,
-                                Keyword.language == brief.language.value.lower()
+                        .returning(Keyword.id)
+                    )
+                    result = await session.execute(stmt)
+                    keyword_id = result.scalar_one_or_none()
+                    
+                    # If keyword_id is None, it means the keyword already exists, so get its ID
+                    if keyword_id is None:
+                        stmt = select(Keyword.id).where(Keyword.keyword_text == keyword_text)
+                        result = await session.execute(stmt)
+                        keyword_id = result.scalar_one()
+                    
+                    # Create snapshot-keyword link if not exists
+                    if source == 'competitor':
+                        snapshot_keyword_stmt = (
+                            pg_insert(CompetitorSnapshotKeyword)
+                            .values(
+                                competitor_snapshot_id=snapshot.id,
+                                keyword_id=keyword_id,
+                                coverage_score=keyword_data["relevance_score"],
+                                created_at=datetime.now(UTC)
                             )
-                            result = await session.execute(stmt)
-                            keyword = result.scalar_one_or_none()
-                            if not keyword:
-                                raise  # Re-raise if we still can't find it
-                        else:
-                            raise
-                
-                # Create or update keyword association based on source
-                if source == 'competitor':
-                    # Create or update CompetitorSnapshotKeyword link with coverage score
-                    stmt = select(CompetitorSnapshotKeyword).where(
-                        CompetitorSnapshotKeyword.competitor_snapshot_id == snapshot.id,
-                        CompetitorSnapshotKeyword.keyword_id == keyword.id
-                    )
-                    result = await session.execute(stmt)
-                    snapshot_keyword = result.scalar_one_or_none()
-                    
-                    if not snapshot_keyword:
-                        snapshot_keyword = CompetitorSnapshotKeyword(
-                            competitor_snapshot_id=snapshot.id,
-                            keyword_id=keyword.id,
-                            coverage_score=keyword_data["relevance_score"],
-                            created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC)
+                            .on_conflict_do_nothing(
+                                index_elements=['competitor_snapshot_id', 'keyword_id']
+                            )
                         )
-                        session.add(snapshot_keyword)
-                        log.info(f"Created new snapshot-keyword link for: {keyword_text}")
-                    else:
-                        # Update coverage score if needed
-                        if keyword_data["relevance_score"] > snapshot_keyword.coverage_score:
-                            snapshot_keyword.coverage_score = keyword_data["relevance_score"]
-                            snapshot_keyword.updated_at = datetime.now(UTC)
-                            log.info(f"Updated snapshot-keyword score for: {keyword_text}")
-                else:
-                    # Create or update BriefKeyword for tracked page
-                    stmt = select(BriefKeyword).where(
-                        BriefKeyword.brief_id == brief_id,
-                        BriefKeyword.keyword_id == keyword.id,
-                        BriefKeyword.source == 'tracked_page'
-                    )
-                    result = await session.execute(stmt)
-                    brief_keyword = result.scalar_one_or_none()
+                        await session.execute(snapshot_keyword_stmt)
                     
-                    if not brief_keyword:
-                        brief_keyword = BriefKeyword(
+                    # Create brief-keyword link if not exists
+                    brief_keyword_stmt = (
+                        pg_insert(BriefKeyword)
+                        .values(
                             brief_id=brief_id,
-                            keyword_id=keyword.id,
-                            source='tracked_page',
+                            keyword_id=keyword_id,
                             score=keyword_data["relevance_score"],
                             suggested=True,
                             ai_suggested=True,
+                            is_primary=False,
                             created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC)
+                            updated_at=datetime.now(UTC),
+                            is_deleted=False
                         )
-                        session.add(brief_keyword)
-                        log.info(f"Created new brief-keyword link for: {keyword_text}")
-                    else:
-                        # Update score if needed
-                        if keyword_data["relevance_score"] > brief_keyword.score:
-                            brief_keyword.score = keyword_data["relevance_score"]
-                            brief_keyword.updated_at = datetime.now(UTC)
-                            log.info(f"Updated brief-keyword score for: {keyword_text}")
+                        .on_conflict_do_update(
+                            index_elements=['brief_id', 'keyword_id'],
+                            set_=dict(
+                                score=keyword_data["relevance_score"],
+                                suggested=True,
+                                ai_suggested=True,
+                                updated_at=datetime.now(UTC)
+                            )
+                        )
+                    )
+                    await session.execute(brief_keyword_stmt)
+                    
+                except Exception as e:
+                    logger.error(f"Error processing keyword '{keyword_text}': {str(e)}")
+                    continue
             
             await session.commit()
             return f"Successfully extracted keywords from {source} snapshot {snapshot_id}"

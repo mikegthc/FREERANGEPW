@@ -336,6 +336,9 @@ class BriefKeyword(Base):
     """Keywords associated with a brief."""
 
     __tablename__ = "brief_keyword"
+    __table_args__ = (
+        UniqueConstraint('brief_id', 'keyword_id', name='uq_brief_keyword'),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
