@@ -15,7 +15,7 @@ from src.app.services.ai_service import (
 def ai_service() -> AIService:
     return AIService()
 
-@pytest.mark.asyncio(scope="module")
+@pytest.mark.asyncio(loop_scope="module")
 async def test_seeded_generation(ai_service: AIService) -> None:
     request = KeywordGenerationRequest(
         seed_keyword="versicherung",
@@ -26,7 +26,7 @@ async def test_seeded_generation(ai_service: AIService) -> None:
     assert response.keywords
     print(len(response.keywords))
 
-@pytest.mark.asyncio(scope="module")
+@pytest.mark.asyncio(loop_scope="module")
 async def test_keyword_embeddings(ai_service: AIService) -> None:
     request = KeywordEmbeddingRequest(
         keywords=["versicherung", "rechtsanwalt"],
@@ -36,7 +36,7 @@ async def test_keyword_embeddings(ai_service: AIService) -> None:
     assert response.similarity_scores
     assert len(response.similarity_scores) == len(request.keywords)
 
-@pytest.mark.asyncio(scope="module")
+@pytest.mark.asyncio(loop_scope="module")
 async def test_keyword_extraction(ai_service: AIService) -> None:
     request = KeywordExtractionRequest(
         content="Versicherung ist eine wichtige Voraussetzung für eine erfolgreiche Unternehmenswirtschaft.",
@@ -48,7 +48,7 @@ async def test_keyword_extraction(ai_service: AIService) -> None:
     assert response.keywords
     print(response.keywords)
 
-@pytest.mark.asyncio(scope="module")
+@pytest.mark.asyncio(loop_scope="module")
 async def test_keyword_intents(ai_service: AIService) -> None:
     request = KeywordIntentRequest(
         keywords=["versicherung", "rechtsanwalt"],

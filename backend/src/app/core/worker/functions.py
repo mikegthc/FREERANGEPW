@@ -32,7 +32,7 @@ from src.app.models.serp import (
 )
 from firecrawl import FirecrawlApp
 from src.app.services.firecrawl import FirecrawlService
-from src.app.services.ai_service import AIService, KeywordExtractionRequest, KeywordGenerationRequest, KeywordEmbeddingRequest, ContentAnalysisRequest
+from src.app.services.ai_service import AIService, KeywordExtractionRequest, KeywordGenerationRequest, KeywordEmbeddingRequest, ContentAnalysisRequest, KeywordIntentRequest
 from src.app.services.serp_service import SerpService, SerpApiRequest, SerpApiKeywordRequest, SerpApiKeywordResponse
 from src.app.services.semrush_service import SemrushService, SemrushKeywordRequest, SemrushKeywordResponse, SemrushKeywordDataRequest
 from src.app.core.content_analyzer import ContentAnalyzer
@@ -2640,7 +2640,7 @@ async def get_keyword_intents(ctx: Worker, brief_id: int, keyword_ids: list[Any]
 
     logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
     try:
-        with async_session() as session:
+        async with async_session() as session:
             # get brief
             stmt = select(Brief).where(Brief.id == brief_id)
             result = await session.execute(stmt)
@@ -2656,7 +2656,7 @@ async def get_keyword_intents(ctx: Worker, brief_id: int, keyword_ids: list[Any]
                 logger.info(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
                 raise ValueError(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
             
-            request = KeywordIntentsRequest(
+            request = KeywordIntentRequest(
                 keywords=[keyword.keyword_text for keyword in keywords],
                 language=language
             )
@@ -2674,19 +2674,19 @@ async def get_keyword_intents(ctx: Worker, brief_id: int, keyword_ids: list[Any]
             for keyword_id, intents in zip(keyword_ids, response.intents):
                 stmt = (
                     select(BriefKeyword)
-                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
                     .where(
                         BriefKeyword.brief_id == brief_id,
-                        Keyword.id == keyword_id,
+                        BriefKeyword.keyword_id == keyword_id,
                     )
                 )
                 result = await session.execute(stmt)
                 db_keyword = result.scalar_one_or_none()
                 if not db_keyword:
                     raise ValueError(f"Keyword {keyword_id} not found")
-                db_keyword.intents = intents
+                db_keyword.intent = intents
             await session.commit()
             logger.info(f"Stored keyword intents for brief {brief_id}")
+            return f"Stored keyword intents for brief {brief_id}"
     except SQLAlchemyError as e:
         logger.error(f"Error getting keyword intents for brief {brief_id}: {str(e)}")
         raise
