@@ -23,10 +23,10 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
 
     REQUIRED_SECTIONS = [
         "overview",
-        "performance", 
         "keyword_analysis",
         "competitor_analysis",
-        "seo_structure",
+        "seo_structure", 
+        "performance", 
         "content_analysis"
     ]
 
@@ -68,24 +68,56 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
 
         # Get templates for brief's language
         template_query = select(SectionTemplate).where(
-            SectionTemplate.language == db_obj.language
-        )
+            SectionTemplate.language == db_obj.language,
+            SectionTemplate.is_deleted == False
+        ).order_by(SectionTemplate.section_type)
         templates = (await db.execute(template_query)).scalars().all()
+        
+        # Create a map of section_type -> template for easier lookup
         template_map = {t.section_type: t for t in templates}
 
         # Create required sections
         for section_name in self.REQUIRED_SECTIONS:
             template = template_map.get(section_name)
-            section = BriefSection(
-                brief_id=db_obj.id,
-                name=section_name,
-                content=template.content if template else f"# {section_name.title()}\nContent will be available after processing.",
-                display=True,
-                template_id=template.id if template else None,
-                created_at=now,
-                updated_at=now,
-                created_by_id=db_obj.created_by_id
-            )
+            if template:
+                # Process template content to replace placeholders with brief data
+                content = template.default_text
+                if "{{focus_keyword}}" in content:
+                    content = content.replace("{{focus_keyword}}", db_obj.focus_keyword or "")
+                if "{{page_url}}" in content:
+                    content = content.replace("{{page_url}}", url or "")
+                if "{{page_type}}" in content:
+                    content = content.replace("{{page_type}}", db_obj.page_type.value if db_obj.page_type else "")
+                if "{{country}}" in content:
+                    content = content.replace("{{country}}", db_obj.country.value if db_obj.country else "")
+                if "{{language}}" in content:
+                    content = content.replace("{{language}}", db_obj.language.value if db_obj.language else "")
+                if "{{current_rank}}" in content:
+                    content = content.replace("{{current_rank}}", str(db_obj.current_rank or "N/A"))
+                
+                section = BriefSection(
+                    brief_id=db_obj.id,
+                    name=section_name,
+                    content=content,
+                    display=True,
+                    template_id=template.id,
+                    created_at=now,
+                    updated_at=now,
+                    created_by_id=db_obj.created_by_id
+                )
+            else:
+                # Fallback content if no template is found
+                section = BriefSection(
+                    brief_id=db_obj.id,
+                    name=section_name,
+                    content=f"# {section_name.title()}\nContent will be available after processing.",
+                    display=True,
+                    template_id=None,
+                    created_at=now,
+                    updated_at=now,
+                    created_by_id=db_obj.created_by_id
+                )
+            
             db.add(section)
 
         # Set URL if provided

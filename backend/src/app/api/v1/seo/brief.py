@@ -3,13 +3,14 @@ from typing import List, Optional, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from src.app.core.db.database import get_db
-from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword
+from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword, PerformanceMetrics, SectionTemplate
 from src.app.schemas.seo import (
     BriefCreateAPI, BriefCreateDB, BriefInDB, BriefUpdate,
     BriefOverview, BriefPerformance, BriefKeywordAnalysis,
     BriefCompetitorAnalysis, BriefSEOStructure, BriefContentAnalysis,
     SectionTextUpdate, SectionDisplayUpdate,
-    KeywordPlacementCreate, KeywordPlacementResponse
+    KeywordPlacementCreate, KeywordPlacementResponse,
+    SectionHeadingUpdate
 )
 from src.app.api.dependencies import get_current_user
 from src.app.models.user import User
@@ -23,6 +24,7 @@ from src.app.core.worker.progress import JobProgress
 from arq.connections import RedisSettings, create_pool
 from src.app.core.config import settings
 import json
+from sqlalchemy.orm import selectinload
 
 logger = logging.getLogger(__name__)
 
@@ -231,7 +233,10 @@ async def process_brief(
 @router.get("/{brief_id}/overview", response_model=BriefOverview)
 async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
     """Get overview section of a brief."""
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    # Query brief with tracked_pages relationship loaded
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False).options(
+        selectinload(Brief.tracked_pages)
+    )
     result = await db.execute(stmt)
     brief = result.scalar_one_or_none()
     if not brief:
@@ -245,9 +250,114 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(stmt)
     section = result.scalar_one_or_none()
     
+    # Get the latest performance metrics for the brief's tracked pages
+    ranking = 0
+    tracked_page = None
+    page_url = ""
+    page_type = ""
+    
+    if brief.tracked_pages:
+        # Get the first tracked page (assuming one brief is associated with one primary page)
+        tracked_page = brief.tracked_pages[0] if brief.tracked_pages else None
+        tracked_page_id = tracked_page.id if tracked_page else None
+        
+        # Get the URL from tracked page
+        if tracked_page:
+            page_url = tracked_page.main_url
+            page_type = tracked_page.page_type.value if tracked_page.page_type else ""
+        
+        if tracked_page_id:
+            # Query for the latest performance metrics
+            stmt = select(PerformanceMetrics).where(
+                PerformanceMetrics.tracked_page_id == tracked_page_id
+            ).order_by(PerformanceMetrics.date.desc()).limit(1)
+            
+            result = await db.execute(stmt)
+            latest_metrics = result.scalar_one_or_none()
+            
+            if latest_metrics:
+                ranking = int(latest_metrics.position)  # Convert position to ranking
+    
+    # If no URL from tracked page, try to get it from brief metadata
+    if not page_url and brief.brief_metadata and "url" in brief.brief_metadata:
+        page_url = brief.brief_metadata.get("url", "")
+    
+    # If no page type from tracked page, try to get it from brief metadata
+    if not page_type and brief.brief_metadata and "page_type" in brief.brief_metadata:
+        page_type = brief.brief_metadata.get("page_type", "")
+    
+    # If no section exists, create one with default text from template
+    if not section:
+        # Get template for brief's language
+        template_query = select(SectionTemplate).where(
+            SectionTemplate.language == brief.language,
+            SectionTemplate.section_type == "overview",
+            SectionTemplate.is_deleted == False
+        )
+        template_result = await db.execute(template_query)
+        template = template_result.scalar_one_or_none()
+        
+        # Process template content or use fallback
+        if template:
+            content = template.default_text
+            # Replace placeholders with brief data
+            if "{{focus_keyword}}" in content:
+                content = content.replace("{{focus_keyword}}", brief.focus_keyword or "")
+            if "{{page_url}}" in content:
+                content = content.replace("{{page_url}}", page_url or "")
+            if "{{page_type}}" in content:
+                content = content.replace("{{page_type}}", page_type or "")
+            if "{{country}}" in content:
+                content = content.replace("{{country}}", brief.country.value if brief.country else "")
+            if "{{language}}" in content:
+                content = content.replace("{{language}}", brief.language.value if brief.language else "")
+            if "{{current_rank}}" in content:
+                content = content.replace("{{current_rank}}", str(ranking or "N/A"))
+        else:
+            # fail by returning no template found error
+            raise HTTPException(status_code=404, detail="No template found for this language")
+
+        # Create and save the section
+        section = BriefSection(
+            brief_id=brief_id,
+            name="overview",
+            content=content,
+            display=True,
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+            template_id=template.id if template else None
+        )
+        db.add(section)
+        await db.commit()
+        await db.refresh(section)
+    else:
+        # Update existing section with current data
+        content = section.content
+        
+        # Replace placeholders with brief data
+        if "{{focus_keyword}}" in content:
+            content = content.replace("{{focus_keyword}}", brief.focus_keyword or "")
+        if "{{page_url}}" in content:
+            content = content.replace("{{page_url}}", page_url or "")
+        if "{{page_type}}" in content:
+            content = content.replace("{{page_type}}", page_type or "")
+        if "{{country}}" in content:
+            content = content.replace("{{country}}", brief.country.value if brief.country else "")
+        if "{{language}}" in content:
+            content = content.replace("{{language}}", brief.language.value if brief.language else "")
+        if "{{current_rank}}" in content:
+            content = content.replace("{{current_rank}}", str(ranking or "N/A"))
+        
+        # Only update if content has changed
+        if content != section.content:
+            section.content = content
+            section.updated_at = datetime.now(UTC)
+            await db.commit()
+            await db.refresh(section)
+    
     return BriefOverview(
-        section_text=section.content if section else f"Overview of {brief.title}",
-        display=section.display if section else True,
+        section_text=section.content,
+        display=section.display,
         title=brief.title,
         description=brief.description,
         status=brief.status,
@@ -255,8 +365,9 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
         focus_keyword=brief.focus_keyword,
         country=brief.country,
         language=brief.language,
-        url=await brief.get_url(),
-        brief_metadata=brief.brief_metadata
+        ranking=ranking,
+        url=page_url,
+        brief_metadata=brief.brief_metadata or {}
     )
 
 @router.get("/{brief_id}/performance", response_model=BriefPerformance)
@@ -496,6 +607,68 @@ async def update_section_display(
     await db.commit()
     
     return {"status": "success", "message": "Section display status updated"}
+
+@router.put("/{brief_id}/section_heading", response_model=dict)
+async def update_section_heading(
+    brief_id: int,
+    update: SectionHeadingUpdate,
+    db: AsyncSession = Depends(get_db)
+):
+    """Update section heading for a brief."""
+    # Verify brief exists
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Validate heading is not empty
+    if not update.heading.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="Section heading cannot be empty"
+        )
+    
+    # Get or create section
+    stmt = select(BriefSection).where(
+        BriefSection.brief_id == brief_id,
+        BriefSection.name == update.section
+    )
+    result = await db.execute(stmt)
+    section = result.scalar_one_or_none()
+    
+    if not section:
+        # If section doesn't exist, create a new one with the heading
+        # Get template for brief's language
+        template_query = select(SectionTemplate).where(
+            SectionTemplate.language == brief.language,
+            SectionTemplate.section_type == update.section,
+            SectionTemplate.is_deleted == False
+        )
+        template_result = await db.execute(template_query)
+        template = template_result.scalar_one_or_none()
+        
+        content = template.default_text if template else ""
+        
+        section = BriefSection(
+            brief_id=brief_id,
+            name=update.section,
+            content=content,
+            display=True,
+            heading=update.heading,
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+            template_id=template.id if template else None
+        )
+        db.add(section)
+    else:
+        # Update existing section heading
+        section.heading = update.heading
+        section.updated_at = datetime.now(UTC)
+    
+    await db.commit()
+    
+    return {"status": "success", "message": "Section heading updated"}
 
 @router.post("/{brief_id}/keyword_placements", response_model=KeywordPlacementResponse)
 async def create_keyword_placement(

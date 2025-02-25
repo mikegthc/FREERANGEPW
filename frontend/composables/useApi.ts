@@ -16,6 +16,7 @@ export interface DocumentOverview {
   section_text: string
   display: boolean
   ranking?: number
+  heading?: string
 }
 
 export interface DocumentPerformance {
