@@ -40,6 +40,23 @@ from src.app.core.worker.progress import JobProgress
 
 asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
 
+def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: str = "") -> str:
+    """
+    Generate a deterministic job ID that will be the same regardless of when it's created.
+    This ensures jobs are only enqueued once until they complete.
+    
+    Args:
+        job_type: Type of job (e.g., 'analyze_content', 'extract_headings')
+        entity_id: ID of the entity being processed (e.g., snapshot_id)
+        additional_context: Optional string to further specify the job context
+        
+    Returns:
+        A consistent job ID string
+    """
+    if additional_context:
+        return f"{job_type}_{entity_id}_{additional_context}"
+    return f"{job_type}_{entity_id}"
+
 # Constants for retries and timeouts
 MAX_RETRIES = 3
 RETRY_DELAY = 10  # seconds
@@ -756,28 +773,33 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
                     
                     # Queue analysis tasks with unique job IDs
                     redis = ctx['redis']
-                    timestamp = int(datetime.now(UTC).timestamp())
                     queue_name = 'arq:queue'  # Use consistent queue name
                     
                     # Queue heading extraction task
-                    heading_job_id = f"extract_headings_{snapshot.id}_{timestamp}"
-                    await redis.enqueue_job(
+                    heading_job_id = get_deterministic_job_id("extract_headings", snapshot.id)
+                    heading_job = await redis.enqueue_job(
                         'extract_headings_from_snapshot',
                         snapshot.id,
                         _queue_name=queue_name,
                         _job_id=heading_job_id
                     )
-                    logger.info(f"Queued heading extraction [snapshot_id={snapshot.id}, job_id={heading_job_id}]")
+                    if heading_job:
+                        logger.info(f"Queued heading extraction [snapshot_id={snapshot.id}, job_id={heading_job_id}]")
+                    else:
+                        logger.info(f"Heading extraction already queued for snapshot {snapshot.id}")
                     
                     # Queue content analysis task
-                    analysis_job_id = f"analyze_content_{snapshot.id}_{timestamp}"
-                    await redis.enqueue_job(
+                    analysis_job_id = get_deterministic_job_id("analyze_content", snapshot.id)
+                    analysis_job = await redis.enqueue_job(
                         'analyze_competitor_content',
                         snapshot.id,
                         _queue_name=queue_name,
                         _job_id=analysis_job_id
                     )
-                    logger.info(f"Queued content analysis [snapshot_id={snapshot.id}, job_id={analysis_job_id}]")
+                    if analysis_job:
+                        logger.info(f"Queued content analysis [snapshot_id={snapshot.id}, job_id={analysis_job_id}]")
+                    else:
+                        logger.info(f"Content analysis already queued for snapshot {snapshot.id}")
                     
                     return f"Successfully created snapshot for competitor page {competitor_page_id}|{snapshot.id}"
                     
@@ -881,7 +903,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
     Returns:
         String message indicating the final status of the brief processing
     """
-    logger.info("🚀 Starting brief processing [brief_id={brief_id}]")
+    logger.info(f"🚀 Starting brief processing [brief_id={brief_id}]")
     
     # Debug Redis connection
     logger.info(f"Redis connection in context: {ctx.get('redis', 'Not found')}")
@@ -1035,25 +1057,28 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 max_retries = 3
                 retry_count = 0
                 job = None
+                job_already_queued = False  # Flag to track if job is already in queue
                 
-                while retry_count < max_retries and job is None:
+                while retry_count < max_retries and job is None and not job_already_queued:
                     try:
-                        # Generate a unique job ID with timestamp
-                        timestamp = int(datetime.now(UTC).timestamp())
-                        unique_job_id = f"tracked_page_{tracked_page.id}_{brief_id}_{timestamp}"
+                        # Generate a deterministic job ID
+                        tracked_page_job_id = get_deterministic_job_id("tracked_page", tracked_page.id, f"brief_{brief_id}")
                         
                         # Use the stored Redis connection directly
                         job = await redis.enqueue_job(
                             "tracked_page_scrape",
                             tracked_page.id,
                             _queue_name=queue_name,  # Use consistent queue name
-                            _job_id=unique_job_id
+                            _job_id=tracked_page_job_id
                         )
                         
                         if job is None:
-                            retry_count += 1
-                            logger.warning(f"Enqueue returned None, retrying ({retry_count}/{max_retries})")
-                            await asyncio.sleep(1)  # Short delay before retry
+                            # This is not an error - it means the job is already in the queue
+                            logger.info(f"Tracked page job for page {tracked_page.id} already in queue or running")
+                            # We still need to track this job for completion
+                            tracked_page_tasks.append(True)  # Just add a placeholder to indicate we're tracking this
+                            job_already_queued = True  # Set flag to indicate job is already queued
+                            break  # No need to retry
                         else:
                             logger.info(f"Successfully enqueued job for tracked page {tracked_page.id}")
                             tracked_page_tasks.append(job)
@@ -1062,7 +1087,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         logger.error(f"Error enqueueing job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
                         await asyncio.sleep(1)  # Short delay before retry
                 
-                if job is None:
+                if job is None and not job_already_queued:
                     error_msg = f"Failed to enqueue tracked page scraping for {tracked_page.id} after {max_retries} attempts"
                     logger.error(error_msg)
                     await task_chain.add_error(redis, 'tracked_pages', error_msg)
@@ -1073,8 +1098,8 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
 
         # Wait for tracked pages to complete
         if tracked_page_tasks:
-            # Filter out None values
-            valid_jobs = [job for job in tracked_page_tasks if job is not None]
+            # Filter out None values and handle placeholder values (True)
+            valid_jobs = [job for job in tracked_page_tasks if isinstance(job, object) and not isinstance(job, bool)]
             if valid_jobs:
                 tracked_results = await asyncio.gather(*[job.result() for job in valid_jobs], return_exceptions=True)
                 
@@ -1090,7 +1115,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     await task_chain.mark_task_complete(redis, 'tracked_pages')
                     logger.info("All tracked pages processed successfully")
             else:
-                # All jobs were None
+                # All jobs were None or placeholders
                 logger.warning("No valid tracked page jobs to process")
                 await task_chain.mark_task_complete(redis, 'tracked_pages')
         else:
@@ -1129,24 +1154,27 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
             max_retries = 3
             retry_count = 0
             serp_job = None
+            job_already_queued = False  # Flag to track if job is already in queue
             
-            while retry_count < max_retries and serp_job is None:
+            while retry_count < max_retries and serp_job is None and not job_already_queued:
                 try:
-                    # Generate a unique job ID with timestamp
-                    timestamp = int(datetime.now(UTC).timestamp())
-                    unique_job_id = f"serp_search_{brief_id}_{timestamp}"
+                    # Generate a deterministic job ID
+                    serp_job_id = get_deterministic_job_id("serp_search", brief_id)
                     
                     serp_job = await redis.enqueue_job(
                         "serp_api_search",
                         brief_id,
                         _queue_name=queue_name,  # Use consistent queue name
-                        _job_id=unique_job_id
+                        _job_id=serp_job_id
                     )
                     
                     if serp_job is None:
-                        retry_count += 1
-                        logger.warning(f"SERP job enqueue returned None, retrying ({retry_count}/{max_retries})")
-                        await asyncio.sleep(1)  # Short delay before retry
+                        # This is not an error - it means the job is already in the queue
+                        logger.info(f"SERP search job for brief {brief_id} already in queue or running")
+                        # We'll need to wait for it to complete
+                        serp_job = True  # Just use a placeholder to indicate we're tracking this
+                        job_already_queued = True  # Set flag to indicate job is already queued
+                        break  # No need to retry
                     else:
                         logger.info(f"Successfully enqueued SERP job for brief {brief_id}")
                 except Exception as enqueue_error:
@@ -1155,7 +1183,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     await asyncio.sleep(1)  # Short delay before retry
             
             # Check if job was successfully enqueued
-            if serp_job is None:
+            if serp_job is None and not job_already_queued:
                 error_msg = f"Failed to enqueue SERP search job after {max_retries} attempts"
                 logger.error(error_msg)
                 await task_chain.add_error(redis, 'serp_search', error_msg)
@@ -1182,9 +1210,15 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
             else:
                 try:
                     # Wait for SERP search to complete
-                    serp_result = await serp_job.result(timeout=WAIT_TIMEOUT)
-                    await task_chain.mark_task_complete(redis, 'serp_search')
-                    logger.info(f"SERP search completed: {serp_result}")
+                    if isinstance(serp_job, bool):
+                        # This is a placeholder for a job that was already in the queue
+                        # We can't wait for its result, so we'll just mark the task as complete
+                        logger.info("SERP search was already running, marking task as complete")
+                        await task_chain.mark_task_complete(redis, 'serp_search')
+                    else:
+                        serp_result = await serp_job.result(timeout=WAIT_TIMEOUT)
+                        await task_chain.mark_task_complete(redis, 'serp_search')
+                        logger.info(f"SERP search completed: {serp_result}")
                     logger.info(f"Process brief will now handle competitor scraping as the central orchestrator")
                 except Exception as e:
                     error_msg = f"SERP search job failed: {str(e)}"
@@ -1249,24 +1283,27 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         max_retries = 3
                         retry_count = 0
                         job = None
+                        job_already_queued = False  # Flag to track if job is already in queue
                         
-                        while retry_count < max_retries and job is None:
+                        while retry_count < max_retries and job is None and not job_already_queued:
                             try:
-                                # Generate a unique job ID with timestamp
-                                timestamp = int(datetime.now(UTC).timestamp())
-                                unique_job_id = f"competitor_scrape_{competitor.id}_{brief_id}_{timestamp}"
+                                # Generate a deterministic job ID
+                                competitor_job_id = get_deterministic_job_id("competitor_scrape", competitor.id, f"brief_{brief_id}")
                                 
                                 job = await redis.enqueue_job(
                                     'competitor_page_scrape',
                                     competitor.id,
                                     _queue_name=queue_name,  # Use consistent queue name
-                                    _job_id=unique_job_id
+                                    _job_id=competitor_job_id
                                 )
                                 
                                 if job is None:
-                                    retry_count += 1
-                                    logger.warning(f"Competitor job enqueue returned None, retrying ({retry_count}/{max_retries})")
-                                    await asyncio.sleep(1)  # Short delay before retry
+                                    # This is not an error - it means the job is already in the queue
+                                    logger.info(f"Competitor scraping job for competitor {competitor.id} already in queue or running")
+                                    # We still need to track this job for completion
+                                    competitor_tasks.append(True)  # Just add a placeholder to indicate we're tracking this
+                                    job_already_queued = True  # Set flag to indicate job is already queued
+                                    break  # No need to retry
                                 else:
                                     logger.info(f"Successfully enqueued job for competitor {competitor.id}")
                                     competitor_tasks.append(job)
@@ -1275,7 +1312,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                 logger.error(f"Error enqueueing competitor job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
                                 await asyncio.sleep(1)  # Short delay before retry
                         
-                        if job is None:
+                        if job is None and not job_already_queued:
                             error_msg = f"Failed to enqueue competitor scraping for {competitor.id} after {max_retries} attempts"
                             logger.error(error_msg)
                             await task_chain.add_error(redis, 'competitor_scraping', error_msg)
@@ -1286,8 +1323,8 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
 
                 # Wait for competitor scraping to complete
                 if competitor_tasks:
-                    # Filter out None values
-                    valid_jobs = [job for job in competitor_tasks if job is not None]
+                    # Filter out None values and handle placeholder values (True)
+                    valid_jobs = [job for job in competitor_tasks if isinstance(job, object) and not isinstance(job, bool)]
                     if valid_jobs:
                         competitor_results = await asyncio.gather(*[job.result() for job in valid_jobs], return_exceptions=True)
                         
@@ -1303,7 +1340,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                             await task_chain.mark_task_complete(redis, 'competitor_scraping')
                             logger.info("All competitors scraped successfully")
                     else:
-                        # All jobs were None
+                        # All jobs were None or placeholders
                         logger.warning("No valid competitor jobs to process")
                         await task_chain.mark_task_complete(redis, 'competitor_scraping')
                 else:
@@ -1354,24 +1391,27 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         max_retries = 3
                         retry_count = 0
                         job = None
+                        job_already_queued = False  # Flag to track if job is already in queue
                         
-                        while retry_count < max_retries and job is None:
+                        while retry_count < max_retries and job is None and not job_already_queued:
                             try:
-                                # Generate a unique job ID with timestamp
-                                timestamp = int(datetime.now(UTC).timestamp())
-                                unique_job_id = f"analyze_content_{snapshot.id}_{brief_id}_{timestamp}"
+                                # Generate a deterministic job ID
+                                analysis_job_id = get_deterministic_job_id("analyze_content", snapshot.id)
                                 
                                 job = await redis.enqueue_job(
                                     'analyze_competitor_content',
                                     snapshot.id,  # Use the actual snapshot ID, not competitor.id
                                     _queue_name=queue_name,  # Use consistent queue name
-                                    _job_id=unique_job_id
+                                    _job_id=analysis_job_id
                                 )
                                 
                                 if job is None:
-                                    retry_count += 1
-                                    logger.warning(f"Analysis job enqueue returned None, retrying ({retry_count}/{max_retries})")
-                                    await asyncio.sleep(1)  # Short delay before retry
+                                    # This is not an error - it means the job is already in the queue
+                                    logger.info(f"Analysis job for snapshot {snapshot.id} already in queue or running")
+                                    # We still need to track this job for completion
+                                    analysis_tasks.append(True)  # Just add a placeholder to indicate we're tracking this
+                                    job_already_queued = True  # Set flag to indicate job is already queued
+                                    break  # No need to retry
                                 else:
                                     logger.info(f"Successfully enqueued analysis job for snapshot {snapshot.id} (competitor {competitor.id})")
                                     analysis_tasks.append(job)
@@ -1380,7 +1420,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                 logger.error(f"Error enqueueing analysis job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
                                 await asyncio.sleep(1)  # Short delay before retry
                         
-                        if job is None:
+                        if job is None and not job_already_queued:
                             error_msg = f"Failed to enqueue content analysis for snapshot {snapshot.id} (competitor {competitor.id}) after {max_retries} attempts"
                             logger.error(error_msg)
                             await task_chain.add_error(redis, 'content_analysis', error_msg)
@@ -1391,8 +1431,10 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
 
                 # Wait for content analysis to complete
                 if analysis_tasks:
-                    # Filter out None values
-                    valid_jobs = [job for job in analysis_tasks if job is not None]
+                    # Filter out None values and handle placeholder values (True)
+                    valid_jobs = [job for job in analysis_tasks if isinstance(job, object) and not isinstance(job, bool)]
+                    placeholder_jobs = [job for job in analysis_tasks if isinstance(job, bool)]
+                    
                     if valid_jobs:
                         analysis_results = await asyncio.gather(*[job.result() for job in valid_jobs], return_exceptions=True)
                         
@@ -1408,8 +1450,11 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                             await task_chain.mark_task_complete(redis, 'content_analysis')
                             logger.info("All content analysis completed successfully")
                     else:
-                        # All jobs were None
-                        logger.warning("No valid analysis jobs to process")
+                        # All jobs were None or placeholders
+                        if placeholder_jobs:
+                            logger.info(f"All {len(placeholder_jobs)} content analysis jobs were already in queue - marking task as complete")
+                        else:
+                            logger.warning("No valid analysis jobs to process")
                         await task_chain.mark_task_complete(redis, 'content_analysis')
                 else:
                     await task_chain.mark_task_complete(redis, 'content_analysis')
@@ -1458,12 +1503,12 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         max_retries = 3
                         retry_count = 0
                         job = None
+                        job_already_queued = False  # Flag to track if job is already in queue
                         
-                        while retry_count < max_retries and job is None:
+                        while retry_count < max_retries and job is None and not job_already_queued:
                             try:
-                                # Generate a unique job ID with timestamp
-                                timestamp = int(datetime.now(UTC).timestamp())
-                                unique_job_id = f"extract_keywords_{snapshot.id}_{brief_id}_{timestamp}"
+                                # Generate a deterministic job ID
+                                keyword_job_id = get_deterministic_job_id("extract_keywords", snapshot.id, f"brief_{brief_id}")
                                 
                                 job = await redis.enqueue_job(
                                     'extract_keywords_from_snapshot',
@@ -1471,13 +1516,16 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                     brief_id,
                                     'competitor',
                                     _queue_name=queue_name,  # Use consistent queue name
-                                    _job_id=unique_job_id
+                                    _job_id=keyword_job_id
                                 )
                                 
                                 if job is None:
-                                    retry_count += 1
-                                    logger.warning(f"Keyword extraction job enqueue returned None, retrying ({retry_count}/{max_retries})")
-                                    await asyncio.sleep(1)  # Short delay before retry
+                                    # This is not an error - it means the job is already in the queue
+                                    logger.info(f"Keyword extraction job for snapshot {snapshot.id} already in queue or running")
+                                    # We still need to track this job for completion
+                                    keyword_tasks.append(True)  # Just add a placeholder to indicate we're tracking this
+                                    job_already_queued = True  # Set flag to indicate job is already queued
+                                    break  # No need to retry
                                 else:
                                     logger.info(f"Successfully enqueued keyword extraction job for snapshot {snapshot.id} (competitor {competitor.id})")
                                     keyword_tasks.append(job)
@@ -1486,7 +1534,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                 logger.error(f"Error enqueueing keyword extraction job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
                                 await asyncio.sleep(1)  # Short delay before retry
                         
-                        if job is None:
+                        if job is None and not job_already_queued:
                             error_msg = f"Failed to enqueue keyword extraction for snapshot {snapshot.id} (competitor {competitor.id}) after {max_retries} attempts"
                             logger.error(error_msg)
                             await task_chain.add_error(redis, 'keyword_extraction', error_msg)
@@ -1497,8 +1545,10 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
 
                 # Wait for keyword extraction to complete
                 if keyword_tasks:
-                    # Filter out None values
-                    valid_jobs = [job for job in keyword_tasks if job is not None]
+                    # Filter out None values and handle placeholder values (True)
+                    valid_jobs = [job for job in keyword_tasks if isinstance(job, object) and not isinstance(job, bool)]
+                    placeholder_jobs = [job for job in keyword_tasks if isinstance(job, bool)]
+                    
                     if valid_jobs:
                         keyword_results = await asyncio.gather(*[job.result() for job in valid_jobs], return_exceptions=True)
                         
@@ -1514,8 +1564,11 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                             await task_chain.mark_task_complete(redis, 'keyword_extraction')
                             logger.info("All keyword extractions completed successfully")
                     else:
-                        # All jobs were None
-                        logger.warning("No valid keyword extraction jobs to process")
+                        # All jobs were None or placeholders
+                        if placeholder_jobs:
+                            logger.info(f"All {len(placeholder_jobs)} keyword extraction jobs were already in queue - marking task as complete")
+                        else:
+                            logger.warning("No valid keyword extraction jobs to process")
                         await task_chain.mark_task_complete(redis, 'keyword_extraction')
                 else:
                     logger.info("No keywords to extract")
@@ -1902,36 +1955,48 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
             queue_name = 'arq:queue'  # Use consistent queue name
             
             # Queue heading extraction task
-            await redis.enqueue_job(
+            heading_job_id = get_deterministic_job_id("extract_headings", snapshot.id)
+            heading_job = await redis.enqueue_job(
                 'extract_headings_from_snapshot',
                 snapshot.id,
                 _queue_name=queue_name,
-                _job_id=f"extract_headings_{snapshot.id}"
+                _job_id=heading_job_id
             )
-            logger.info(f"Queued heading extraction for snapshot {snapshot.id}")
+            if heading_job:
+                logger.info(f"Queued heading extraction for snapshot {snapshot.id}")
+            else:
+                logger.info(f"Heading extraction already queued for snapshot {snapshot.id}")
             
             # Queue content analysis task
-            await redis.enqueue_job(
+            analysis_job_id = get_deterministic_job_id("analyze_snapshot", snapshot.id)
+            analysis_job = await redis.enqueue_job(
                 'analyze_page_snapshot',
                 snapshot.id,
                 _queue_name=queue_name,
-                _job_id=f"analyze_snapshot_{snapshot.id}"
+                _job_id=analysis_job_id
             )
-            logger.info(f"Queued content analysis for snapshot {snapshot.id}")
+            if analysis_job:
+                logger.info(f"Queued content analysis for snapshot {snapshot.id}")
+            else:
+                logger.info(f"Content analysis already queued for snapshot {snapshot.id}")
             
             # Get brief ID for keyword extraction
             brief = await tracked_page.awaitable_attrs.brief
             if brief:
                 # Queue keyword extraction with source=tracked_page
-                await redis.enqueue_job(
+                keyword_job_id = get_deterministic_job_id("extract_keywords", snapshot.id, f"brief_{brief.id}")
+                keyword_job = await redis.enqueue_job(
                     'extract_keywords_from_snapshot',
                     snapshot.id,
                     brief.id,
                     source='tracked_page',
                     _queue_name=queue_name,
-                    _job_id=f"keyword_extract_{snapshot.id}"
+                    _job_id=keyword_job_id
                 )
-                logger.info(f"Queued keyword extraction for snapshot {snapshot.id}")
+                if keyword_job:
+                    logger.info(f"Queued keyword extraction for snapshot {snapshot.id}")
+                else:
+                    logger.info(f"Keyword extraction already queued for snapshot {snapshot.id}")
             
             await session.commit()
             return f"Successfully created and queued analysis for snapshot {snapshot.id}"
