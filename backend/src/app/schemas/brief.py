@@ -63,8 +63,13 @@ class BriefUpdate(BaseModel):
             raise ValueError('priority must be between 1 and 5')
         return v
 
-    class Config:
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 # Read Schemas
@@ -90,9 +95,13 @@ class BriefSectionResponse(BriefSectionBase):
     created_by_id: Optional[int]
     updated_by_id: Optional[int]
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class BriefResponse(BaseModel):
@@ -117,9 +126,13 @@ class BriefResponse(BaseModel):
     created_by_name: str | None = None
     tracked_page_url: str | None = None
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 # List Response Schemas
@@ -131,9 +144,13 @@ class BriefListResponse(BaseModel):
     size: int
     pages: int
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class BriefSectionListResponse(BaseModel):
@@ -144,9 +161,13 @@ class BriefSectionListResponse(BaseModel):
     size: int
     pages: int
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class BriefInDB(BriefBase):
@@ -158,5 +179,10 @@ class BriefInDB(BriefBase):
     updated_by_id: Optional[int] = None
     is_deleted: bool = False
 
-    class Config:
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }

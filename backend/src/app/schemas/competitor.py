@@ -31,9 +31,13 @@ class CompetitorPageOut(CompetitorPageBase):
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class BriefCompetitorBase(BaseModel):
@@ -68,9 +72,13 @@ class BriefCompetitorOut(BriefCompetitorBase):
     latest_serp_check: Optional[datetime] = None
     competitor_page: CompetitorPageOut
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class BriefCompetitorListResponse(BaseModel):
@@ -78,6 +86,10 @@ class BriefCompetitorListResponse(BaseModel):
     total: int
     items: List[BriefCompetitorOut]
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True 
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }

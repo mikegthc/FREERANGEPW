@@ -11,6 +11,10 @@ class TaskError(BaseModel):
     task: str
     error: str
     timestamp: str
+    
+    model_config = {
+        "extra": "ignore"
+    }
 
 
 class TaskChainState(BaseModel):
@@ -21,6 +25,10 @@ class TaskChainState(BaseModel):
     current_task: Optional[str] = None
     started_at: str
     updated_at: str
+    
+    model_config = {
+        "extra": "ignore"
+    }
 
 
 class BriefTaskChain:
@@ -77,8 +85,8 @@ class BriefTaskChain:
                 key = f"brief:{self.brief_id}:task_chain"
                 
                 # Get existing task chain data
-                tr.hget(key, "tasks")
-                tr.hget(key, "errors")
+                tasks_future = tr.hget(key, "tasks")
+                errors_future = tr.hget(key, "errors")
                 
                 # Execute transaction
                 results = await tr.execute()
@@ -122,11 +130,11 @@ class BriefTaskChain:
                 tr = redis.pipeline()
                 
                 # Update task chain data
-                tr.hset(key, "tasks", json.dumps(tasks))
-                tr.hset(key, "errors", json.dumps(errors))
+                tasks_set_future = tr.hset(key, "tasks", json.dumps(tasks))
+                errors_set_future = tr.hset(key, "errors", json.dumps(errors))
                 
                 # Set expiration to prevent Redis memory issues
-                tr.expire(key, 86400)  # 24 hours
+                expire_future = tr.expire(key, 86400)  # 24 hours
                 
                 # Execute transaction
                 await tr.execute()
@@ -299,11 +307,11 @@ class BriefTaskChain:
                 tr = redis.pipeline()
                 
                 # Update current task and timestamp
-                tr.hset(key, "current_task", task_name_str)
-                tr.hset(key, "updated_at", datetime.now(UTC).isoformat())
+                current_task_future = tr.hset(key, "current_task", task_name_str)
+                updated_at_future = tr.hset(key, "updated_at", datetime.now(UTC).isoformat())
                 
                 # Set expiration to prevent Redis memory issues
-                tr.expire(key, 86400)  # 24 hours
+                expire_future = tr.expire(key, 86400)  # 24 hours
                 
                 # Execute transaction
                 await tr.execute()
