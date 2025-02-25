@@ -93,13 +93,12 @@
               :key="row.id">
               <TableRow
                 :data-state="row.getIsSelected() && 'selected'"
-                :class="{
-                  'h-14 cursor-pointer hover:bg-muted/50': true,
-                  'bg-blue-50/50 dark:bg-blue-950/10': row.original.status === 'processing',
-                  'border-l-4 border-blue-400': row.original.status === 'processing',
-                  'border-l-4 border-red-700': row.original.status === 'failed',
-                  'border-l-4 border-green-800': row.original.status === 'completed'
-                }"
+                :class="[
+                  'h-14 cursor-pointer hover:bg-muted/50',
+                  row.original.status === 'processing' ? 'bg-blue-50/50 dark:bg-blue-950/10' : '',
+                  row.original.status === 'failed' ? 'border-l-4 border-red-700' : 
+                  row.original.status === 'completed' ? 'border-l-4 ' : ''
+                ]"
                 @click="navigateTo(`/documents/${row.original.id.toString()}`)">
                 <TableCell
                   v-for="cell in row.getVisibleCells()"
@@ -436,19 +435,52 @@ const pollDocumentUpdates = async () => {
     processingDocumentIds.value.has(doc.id) && doc.status === 'processing'
   )
   
+  // Track completed documents to show a single toast at the end
+  const completedDocs: string[] = []
+  const failedDocs: string[] = []
+  
   // Check for documents that have completed or failed
   documentStore.documents.forEach(doc => {
     if (processingDocumentIds.value.has(doc.id) && doc.status !== 'processing') {
       processingDocumentIds.value.delete(doc.id)
       
-      // Show toast notification
-      toast({
-        title: doc.status === 'completed' ? 'Processing Complete' : 'Processing Failed',
-        description: `${doc.title} processing has ${doc.status === 'completed' ? 'completed successfully' : 'failed'}`,
-        variant: doc.status === 'completed' ? 'default' : 'destructive'
-      })
+      // Add to appropriate list instead of showing toast immediately
+      if (doc.status === 'completed') {
+        completedDocs.push(doc.title)
+      } else {
+        failedDocs.push(doc.title)
+      }
     }
   })
+  
+  // Show consolidated toasts if needed
+  if (completedDocs.length === 1) {
+    toast({
+      title: 'Processing Complete',
+      description: `${completedDocs[0]} processing has completed successfully`,
+      variant: 'default'
+    })
+  } else if (completedDocs.length > 1) {
+    toast({
+      title: 'Processing Complete',
+      description: `${completedDocs.length} documents have completed processing`,
+      variant: 'default'
+    })
+  }
+  
+  if (failedDocs.length === 1) {
+    toast({
+      title: 'Processing Failed',
+      description: `${failedDocs[0]} processing has failed`,
+      variant: 'destructive'
+    })
+  } else if (failedDocs.length > 1) {
+    toast({
+      title: 'Processing Failed',
+      description: `${failedDocs.length} documents have failed processing`,
+      variant: 'destructive'
+    })
+  }
   
   if (!stillProcessing) {
     stopPolling()
