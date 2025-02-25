@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
       '/api/v1/seo/briefs/$1/keyword_placements',
     '/api/documents/keyword_placements/(\\d+)': '/api/v1/seo/brief-keywords/$1',
     '/api/documents/(\\d+)/reprocess': '/api/v1/seo/briefs/$1/process',
-    '/api/documents/(\\d+)/processing-status': '/api/v1/seo/briefs/$1/status',
+    '/api/documents/(\\d+)/processing-status': '/api/v1/seo/briefs/$1/processing-status',
     
     // Auth routes
     '/api/login': '/api/v1/login/',
