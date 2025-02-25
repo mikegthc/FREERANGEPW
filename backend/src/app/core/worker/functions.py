@@ -2574,7 +2574,7 @@ async def get_keyword_embeddings(ctx: Worker, brief_id: int, keyword_ids: list[A
 
     logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
     try:
-        with async_session() as session:
+        async with async_session() as session:
             # get brief
             stmt = select(Brief).where(Brief.id == brief_id)
             result = await session.execute(stmt)
@@ -2621,6 +2621,7 @@ async def get_keyword_embeddings(ctx: Worker, brief_id: int, keyword_ids: list[A
                 db_keyword.cosine_similarity = similarity_score
             await session.commit()
             logger.info(f"Stored keyword data for brief {brief_id}")
+            return f"Stored keyword data for brief {brief_id}"
     except SQLAlchemyError as e:
         logger.error(f"Error getting keyword data for brief {brief_id}: {str(e)}")
         raise

@@ -44,7 +44,8 @@ from src.app.core.worker.functions import (
     score_keywords,
     analyze_page_snapshot,
     extract_keywords_from_snapshot,
-    get_keyword_intents
+    get_keyword_intents,
+    get_keyword_embeddings
 )
 
 @pytest.fixture(scope="session")
@@ -136,7 +137,7 @@ async def test_brief_keyword(test_brief):
             brief_keywords = result.scalars().all()
             assert len(brief_keywords) == 2, "Foreign key join should return both brief keywords"
             
-            yield
+            yield [kw1.id, kw2.id]
         except SQLAlchemyError as e:
             logging.error(f"Error in test_brief_keyword fixture: {str(e)}")
             raise
@@ -161,7 +162,7 @@ async def test_brief_keyword_no_intent(test_brief):
     async with async_session() as session:
         try:
             kw1 = Keyword(
-                keyword_text="Versicherung",
+                keyword_text="versicherung",
                 language="de",
                 volume=10,
                 kd=10,
@@ -366,7 +367,37 @@ async def test_get_keyword_intents(test_brief, test_brief_keyword_no_intent) -> 
         await session.execute(delete(Keyword).where(Keyword.id.in_(kw_ids)))
         await session.commit()
 
-# @pytest.mark.asyncio(scope="session")
+@pytest.mark.asyncio(loop_scope="session")
+async def test_get_keyword_embeddings(test_brief, test_brief_keyword_no_intent) -> None:
+    ctx = {
+        "ai_service": AIService()
+    }
+    result = await get_keyword_embeddings(ctx, brief_id=test_brief.id, keyword_ids=test_brief_keyword_no_intent)
+    assert "Error" not in result
+
+    async with async_session() as session:
+        # Verify keywords were created
+        stmt = select(BriefKeyword).where(BriefKeyword.brief_id == test_brief.id)
+        result = await session.execute(stmt)
+        keywords = result.scalars().all()
+        assert keywords
+        assert len(keywords) == len(test_brief_keyword_no_intent)
+        scores = [keyword.cosine_similarity for keyword in keywords]
+        print(scores)
+        assert all(scores)
+        # breakpoint()
+        # Get all keyword IDs to clean up
+        keyword_ids = select(Keyword.id).join(BriefKeyword).where(BriefKeyword.brief_id == test_brief.id)
+        result = await session.execute(keyword_ids)
+        kw_ids = result.scalars().all()
+        
+        # Clean up in correct order
+        await session.execute(delete(BriefKeyword).where(BriefKeyword.brief_id == test_brief.id))
+        await session.commit()
+        
+        await session.execute(delete(Keyword).where(Keyword.id.in_(kw_ids)))
+        await session.commit()        
+# @pytest.mark.asyncio(loop_scope="session")
 # async def test_tracked_page_scrape(test_tracked_page) -> None:
 #     ctx = {
 #         "scraping_service": FirecrawlService()
