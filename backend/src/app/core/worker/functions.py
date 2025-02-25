@@ -19,7 +19,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
-from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword
+from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate
 from src.app.models.serp import (
     CompetitorHeading,
     CompetitorPage,
@@ -173,6 +173,155 @@ def extract_domain(url: str) -> str:
     """Simple helper to extract a domain from a URL."""
     parsed_uri = urlparse(url)
     return parsed_uri.netloc
+
+
+async def attach_missing_sections(ctx: Worker, brief_id: int) -> str:
+    """
+    ARQ task to attach missing section texts to a brief.
+    This only creates sections that don't already exist and does not modify existing sections.
+    
+    Args:
+        ctx: ARQ worker context
+        brief_id: ID of the brief to process
+        
+    Returns:
+        String message indicating the result of the operation
+    """
+    logger.info(f"Starting section template attachment for brief [brief_id={brief_id}]")
+    
+    # Get Redis connection from context
+    redis = ctx.get('redis')
+    if not redis:
+        logger.error(f"Redis connection not found in context [brief_id={brief_id}]")
+        return "Error: Redis connection not found"
+    
+    # Get database session
+    async with get_db_session() as db:
+        try:
+            # Fetch the brief
+            brief_query = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+            brief_result = await db.execute(brief_query)
+            brief = brief_result.scalar_one_or_none()
+            
+            if not brief:
+                logger.error(f"Brief not found [brief_id={brief_id}]")
+                return f"Error: Brief not found [brief_id={brief_id}]"
+            
+            # Get existing sections for the brief
+            sections_query = select(BriefSection).where(
+                BriefSection.brief_id == brief_id,
+                BriefSection.is_deleted == False
+            )
+            sections_result = await db.execute(sections_query)
+            existing_sections = {section.name: section for section in sections_result.scalars().all()}
+            
+            # Get templates for brief's language
+            template_query = select(SectionTemplate).where(
+                SectionTemplate.language == brief.language,
+                SectionTemplate.is_deleted == False
+            ).order_by(SectionTemplate.section_type)
+            templates_result = await db.execute(template_query)
+            templates = templates_result.scalars().all()
+            
+            # Create a map of section_type -> template for easier lookup
+            template_map = {t.section_type: t for t in templates}
+            
+            # Fallback to English templates if needed
+            if not templates:
+                fallback_query = select(SectionTemplate).where(
+                    SectionTemplate.language == 'en',
+                    SectionTemplate.is_deleted == False
+                ).order_by(SectionTemplate.section_type)
+                fallback_result = await db.execute(fallback_query)
+                fallback_templates = fallback_result.scalars().all()
+                template_map = {t.section_type: t for t in fallback_templates}
+            
+            # Get URL from tracked page if available
+            url_query = select(TrackedPage).where(
+                TrackedPage.brief_id == brief_id,
+                TrackedPage.is_deleted == False
+            ).limit(1)
+            url_result = await db.execute(url_query)
+            tracked_page = url_result.scalar_one_or_none()
+            page_url = tracked_page.main_url if tracked_page else ""
+            page_type = tracked_page.page_type.value if tracked_page and tracked_page.page_type else ""
+            
+            # Get current ranking if available
+            ranking = None
+            if hasattr(brief, 'current_rank'):
+                ranking = brief.current_rank
+            
+            # Get required sections from BriefCRUD
+            required_sections = ["overview", "keyword_analysis", "competitor_analysis", 
+                                "seo_structure", "performance", "content_analysis"]
+            
+            # Track sections created
+            sections_created = []
+            now = datetime.now(UTC)
+            
+            # Create missing sections
+            for section_name in required_sections:
+                # Skip if section already exists
+                if section_name in existing_sections:
+                    continue
+                
+                template = template_map.get(section_name)
+                if template:
+                    # Process template content to replace placeholders with brief data
+                    content = template.default_text
+                    if "{{focus_keyword}}" in content:
+                        content = content.replace("{{focus_keyword}}", brief.focus_keyword or "")
+                    if "{{page_url}}" in content:
+                        content = content.replace("{{page_url}}", page_url or "")
+                    if "{{page_type}}" in content:
+                        content = content.replace("{{page_type}}", page_type or "")
+                    if "{{country}}" in content:
+                        content = content.replace("{{country}}", brief.country.value if brief.country else "")
+                    if "{{language}}" in content:
+                        content = content.replace("{{language}}", brief.language.value if brief.language else "")
+                    if "{{current_rank}}" in content:
+                        content = content.replace("{{current_rank}}", str(ranking or "N/A"))
+                    
+                    # Create and save the section
+                    section = BriefSection(
+                        brief_id=brief.id,
+                        name=section_name,
+                        content=content,
+                        display=True,
+                        template_id=template.id,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                    db.add(section)
+                    sections_created.append(section_name)
+                else:
+                    # Fallback content if no template is found
+                    section = BriefSection(
+                        brief_id=brief.id,
+                        name=section_name,
+                        content=f"# {section_name.title()}\nContent will be available after processing.",
+                        display=True,
+                        template_id=None,
+                        created_at=now,
+                        updated_at=now,
+                    )
+                    db.add(section)
+                    sections_created.append(section_name)
+            
+            # Commit changes
+            await db.commit()
+            
+            if sections_created:
+                logger.info(f"Created {len(sections_created)} missing sections for brief [brief_id={brief_id}]: {', '.join(sections_created)}")
+                return f"Successfully created {len(sections_created)} missing sections: {', '.join(sections_created)}"
+            else:
+                logger.info(f"No missing sections to create for brief [brief_id={brief_id}]")
+                return "No missing sections to create"
+            
+        except Exception as e:
+            logger.exception(f"Error creating missing sections for brief [brief_id={brief_id}]: {str(e)}")
+            await db.rollback()
+            return f"Error: {str(e)}"
 
 
 async def serp_api_search(ctx: Worker, brief_id: int) -> str:
@@ -1027,8 +1176,29 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 }
                 await session.commit()
                 logger.info("Brief status updated to processing with task chain initialized")
-
-        # Process tracked pages with proper tracking
+                
+                # First, ensure all section templates are attached
+                try:
+                    # Generate a deterministic job ID
+                    attach_sections_job_id = get_deterministic_job_id("attach_sections", brief_id)
+                    
+                    # Enqueue job to attach missing sections
+                    attach_sections_job = await redis.enqueue_job(
+                        "attach_missing_sections",
+                        brief_id,
+                        _queue_name=queue_name,
+                        _job_id=attach_sections_job_id
+                    )
+                    
+                    if attach_sections_job is None:
+                        logger.info(f"Section attachment job for brief {brief_id} already in queue or running")
+                    else:
+                        logger.info(f"Queued section attachment job for brief {brief_id}")
+                except Exception as e:
+                    logger.warning(f"Error queueing section attachment job: {str(e)}")
+                    # Continue with processing even if this fails
+                
+        # Next, update progress for tracked pages
         await task_chain.set_current_task(redis, 'tracked_pages')
         
         # Update progress in Redis

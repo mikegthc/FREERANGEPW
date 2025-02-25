@@ -985,3 +985,58 @@ async def get_brief_processing_status(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error getting processing status: {str(e)}"
         )
+
+@router.post("/{brief_id}/attach_missing_sections", response_model=dict)
+async def attach_sections_to_brief(
+    brief_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Attach missing section templates to a brief.
+    This will add any required sections that don't already exist but won't modify existing sections.
+    """
+    # Verify brief exists
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Queue the background task to attach missing sections
+    try:
+        redis = request.app.state.arq_redis
+        if not redis:
+            raise HTTPException(
+                status_code=500,
+                detail="Background task service unavailable"
+            )
+        
+        # Create a deterministic job ID to prevent duplicate jobs
+        job_id = f"attach_sections:{brief_id}:{datetime.now(UTC).strftime('%Y%m%d%H%M')}"
+        
+        # Enqueue job without tracking
+        job = await redis.enqueue_job(
+            'attach_missing_sections',
+            brief_id,
+            _job_id=job_id
+        )
+        
+        if not job:
+            return {
+                "status": "already_processing",
+                "message": "A similar job is already in progress or completed recently"
+            }
+        
+        return {
+            "status": "success",
+            "message": "Background task started to attach missing sections"
+        }
+        
+    except Exception as e:
+        logger.exception(f"Error enqueuing task to attach sections: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to start background task: {str(e)}"
+        )
