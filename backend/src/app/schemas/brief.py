@@ -110,7 +110,7 @@ class BriefResponse(BaseModel):
     project_id: int
     title: str
     description: str | None = None
-    status: str = "draft"
+    status: str = "draft"  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
     priority: int | None = None
     assigned_to_id: int | None = None
     focus_keyword: str | None = None

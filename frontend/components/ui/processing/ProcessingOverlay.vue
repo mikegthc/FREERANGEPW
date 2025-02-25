@@ -14,8 +14,9 @@
           <!-- Progress bar and percentage -->
           <div class="w-full space-y-2">
             <div class="flex justify-between text-sm text-muted-foreground">
-              <span v-if="job?.step !== 'completed' && !isError">Processing...</span>
+              <span v-if="job?.step !== 'completed' && job?.step !== 'completed_with_warnings' && !isError">Processing...</span>
               <span v-else-if="isError">Failed</span>
+              <span v-else-if="job?.step === 'completed_with_warnings'">Completed with Warnings</span>
               <span v-else>Completed</span>
               <span>{{ progress }}%</span>
             </div>
@@ -144,8 +145,9 @@ const firstError = computed(() => {
 })
 
 const progressBarClass = computed(() => {
-  if (isError.value) return 'bg-destructive'
-  if (props.job?.step === 'completed') return 'bg-primary'
+  if (isError.value) return 'bg-red-500'
+  if (props.job?.step === 'completed_with_warnings') return 'bg-yellow-500'
+  if (props.job?.step === 'completed') return 'bg-green-500'
   return ''
 })
 

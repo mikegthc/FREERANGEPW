@@ -32,15 +32,14 @@
                 {{ getDocumentTitle(docId) }}
               </span>
             </div>
-            <div class="flex items-center gap-2">
-              <span class="text-xs text-muted-foreground">
+            <div class="flex items-center gap-3">
+              <span class="text-xs text-muted-foreground whitespace-nowrap max-w-[200px] truncate">
+                {{ getDocumentStepDescription(docId) }}
+              </span>
+              <span class="text-xs text-muted-foreground min-w-[30px] text-right">
                 {{ getDocumentProgress(docId) }}%
               </span>
               <Progress class="w-16 h-1.5" :value="getDocumentProgress(docId)" />
-              <Button size="sm" variant="ghost" class="h-8 w-8 p-0" @click.stop>
-                <span class="sr-only">Show details</span>
-                <LucideMoreHorizontal class="h-4 w-4" />
-              </Button>
             </div>
           </div>
         </div>
@@ -201,6 +200,15 @@
       </DialogHeader>
       
       <div class="space-y-4 py-4">
+        <!-- Overall progress indicator -->
+        <div class="mb-4">
+          <div class="flex justify-between items-center mb-2">
+            <span class="text-sm font-medium">Overall Progress</span>
+            <span class="text-sm text-muted-foreground">{{ getOverallProgress() }}%</span>
+          </div>
+          <Progress :value="getOverallProgress()" class="h-2" />
+        </div>
+        
         <!-- Processing steps with status indicators -->
         <div class="space-y-3">
           <div v-for="(step, index) in processingSteps" :key="index" 
@@ -219,12 +227,24 @@
             </div>
             <div class="flex-1">
               <h4 class="text-sm font-medium">{{ step.name }}</h4>
-              <p class="text-xs text-muted-foreground">{{ step.description }}</p>
+              <p class="text-xs text-muted-foreground">{{ getStepDescriptionText(step) }}</p>
             </div>
             <div v-if="step.active">
               <Progress :value="getStepProgress(step, currentProcessingDoc)" class="w-16 h-2" />
             </div>
           </div>
+        </div>
+        
+        <!-- Current activity details when available -->
+        <div v-if="getCurrentActivityDetails()" class="mt-4 p-3 rounded-md border bg-accent/10">
+          <h4 class="text-sm font-medium mb-1">Current Activity</h4>
+          <p class="text-sm">{{ getCurrentActivityDetails() }}</p>
+        </div>
+        
+        <!-- Estimated time remaining -->
+        <div v-if="getEstimatedTimeRemaining()" class="flex justify-between items-center text-sm mt-4">
+          <span class="text-muted-foreground">Estimated time remaining:</span>
+          <span class="font-medium">{{ getEstimatedTimeRemaining() }}</span>
         </div>
         
         <!-- Errors section if any -->
@@ -356,6 +376,13 @@ interface TaskChainState {
   started_at?: string;
   updated_at?: string;
   tasks?: Record<string, boolean>;
+  task_details?: {
+    main_task: string;
+    description: string;
+    sub_step: string;
+    sub_progress: number;
+    updated_at: string;
+  };
 }
 
 interface BriefMetadata {
@@ -545,6 +572,7 @@ interface StatusIconMap {
 
 interface StatusColorMap {
   completed: string
+  completed_with_warnings: string
   processing: string
   failed: string
   not_started: string
@@ -569,6 +597,7 @@ const getStatusColor = (status: string, metadata?: BriefMetadata) => {
 
   const statusMap: StatusColorMap = {
     completed: 'bg-green-500',
+    completed_with_warnings: 'bg-yellow-500',
     processing: 'bg-blue-500 animate-pulse',
     failed: 'bg-red-500',
     not_started: 'bg-gray-400'
@@ -593,36 +622,69 @@ const getProcessingInfo = (doc: ApiDocument) => {
   const taskChain = doc.brief_metadata?.task_chain
   if (!taskChain) return null
 
-  // Map the current task to our progress steps
-  const currentTaskId = taskChain.current_task || '';
-  const matchingStep = processingSteps.find(step => 
-    currentTaskId.includes(step.taskIdentifier)
-  );
+  // Get task details from brief_metadata if available
+  const taskDetails = taskChain.task_details || {} as {
+    main_task: string;
+    description: string;
+    sub_step: string;
+    sub_progress: number;
+    updated_at: string;
+  };
+  let stepDescription = ''
+  
+  // Use the detailed description from task_details if available
+  if (taskDetails.description) {
+    stepDescription = taskDetails.description
+  } else {
+    // Map the current task to our progress steps
+    const currentTaskId = taskChain.current_task || ''
+    const matchingStep = processingSteps.find(step => 
+      currentTaskId.includes(step.taskIdentifier)
+    )
+    
+    if (matchingStep) {
+      stepDescription = matchingStep.description
+      
+      // Add sub-step description if we can identify it
+      if (taskDetails.sub_step) {
+        const subStepKey = taskDetails.sub_step
+        // For each step, check if we have specific substep descriptions
+        switch (matchingStep.taskIdentifier) {
+          case 'serp_search':
+            if (subStepKey === 'query') stepDescription = 'Preparing search query'
+            else if (subStepKey === 'request') stepDescription = 'Searching for competitors'
+            else if (subStepKey === 'parse') stepDescription = 'Processing search results'
+            break
+          case 'competitor_scraping':
+            if (subStepKey === 'fetch') stepDescription = 'Downloading competitor content'
+            else if (subStepKey === 'parse') stepDescription = 'Analyzing competitor content'
+            break
+          // Add more specific substep descriptions for other tasks
+        }
+      }
+    }
+  }
   
   // Calculate progress based on task chain and matching step
-  let calculatedProgress = taskChain.progress || 0;
+  let calculatedProgress = taskChain.progress || 0
   
-  // If we have a matching step, use its progress range for more granular progress
-  if (matchingStep) {
-    // If the task is in progress, use the midpoint of its range as default
-    const [min, max] = matchingStep.progressRange;
-    const midPoint = min + (max - min) / 2;
+  // If we have a specific sub-progress, use it within the task's range
+  if (taskDetails.sub_progress !== undefined) {
+    // Map the task-specific progress (0-100) to the overall progress
+    const matchingStep = processingSteps.find(step => 
+      (taskChain.current_task || '').includes(step.taskIdentifier)
+    )
     
-    // If the task chain has a more specific progress, map it within the step's range
-    if (taskChain.progress !== undefined) {
-      // Map the task's 0-100 progress to this step's range
-      const taskProgress = Math.min(100, Math.max(0, taskChain.progress));
-      calculatedProgress = min + ((max - min) * (taskProgress / 100));
-    } else {
-      calculatedProgress = midPoint;
+    if (matchingStep) {
+      const [min, max] = matchingStep.progressRange
+      calculatedProgress = min + ((max - min) * (taskDetails.sub_progress / 100))
     }
   }
 
   return {
     progress: Math.round(calculatedProgress),
-    currentTask: currentTaskId,
-    currentStepName: matchingStep?.name || '',
-    currentStepDescription: matchingStep?.description || '',
+    currentTask: taskChain.current_task || '',
+    stepDescription: stepDescription,
     hasErrors: taskChain.errors && taskChain.errors.length > 0,
     firstError: taskChain.errors && taskChain.errors.length > 0 ? taskChain.errors[0].error : null
   }
@@ -651,7 +713,7 @@ const columns: ColumnDef<ApiDocument>[] = [
       const tooltip = processingInfo?.hasErrors && processingInfo.firstError
         ? `Error: ${processingInfo.firstError}`
         : processingInfo?.currentTask
-          ? `${processingInfo?.currentStepName || ''}: ${processingInfo?.currentStepDescription || ''} (${processingInfo.progress}%)`
+          ? `${processingInfo?.stepDescription || ''} (${processingInfo.progress}%)`
           : getStatusLabel(status)
 
       // Use a single light indicator as requested
@@ -1260,5 +1322,57 @@ const getStepProgress = (step: any, doc: ApiDocument | null) => {
   const stepRange = step.progressRange[1] - step.progressRange[0]
   const stepProgress = progress - step.progressRange[0]
   return (stepProgress / stepRange) * 100
+}
+
+// Helper to get document step description by ID
+const getDocumentStepDescription = (docId: string) => {
+  const doc = documentStore.documents.find(d => d.id === docId)
+  if (!doc) return ''
+  
+  const processingInfo = getProcessingInfo(doc)
+  return processingInfo?.stepDescription || ''
+}
+
+// Helper to get overall progress
+const getOverallProgress = () => {
+  if (!currentProcessingDoc.value) return 0
+  
+  const progress = currentProcessingDoc.value.brief_metadata?.processing_progress || 
+                    currentProcessingDoc.value.brief_metadata?.task_chain?.progress || 0
+  return Math.round(progress)
+}
+
+// Helper to get step description text
+const getStepDescriptionText = (step: any) => {
+  if (!step) return ''
+  return step.description
+}
+
+// Helper to get current activity details
+const getCurrentActivityDetails = () => {
+  if (!currentProcessingDoc.value) return ''
+  
+  const processingInfo = getProcessingInfo(currentProcessingDoc.value)
+  return processingInfo?.stepDescription || ''
+}
+
+// Helper to get estimated time remaining
+const getEstimatedTimeRemaining = () => {
+  if (!currentProcessingDoc.value) return ''
+  
+  const processingInfo = getProcessingInfo(currentProcessingDoc.value)
+  if (!processingInfo || !processingInfo.currentTask) return ''
+  
+  const now = new Date()
+  const currentTaskDate = new Date(processingInfo.currentTask)
+  const remainingTime = currentTaskDate.getTime() - now.getTime()
+  
+  if (remainingTime <= 0) return 'Completed'
+  
+  const diffInSeconds = Math.floor(remainingTime / 1000)
+  if (diffInSeconds < 60) return 'just now'
+  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} minutes`
+  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours`
+  return `${Math.floor(diffInSeconds / 86400)} days`
 }
 </script>

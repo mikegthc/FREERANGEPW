@@ -1,102 +1,183 @@
 <template>
   <div>
-    <!-- The component doesn't render anything by itself, it just manages the processing state -->
-    <ProcessingOverlay 
-      :job="processingJob"
-      :is-visible="isProcessingOverlayVisible"
-      :can-close="canCloseOverlay"
-      @close="hideProcessingOverlay"
+    <!-- Processing Overlay -->
+    <div v-if="showOverlay" class="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 transition-all">
+      <div class="fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 shadow-lg duration-200 sm:rounded-lg">
+        <div class="flex flex-col space-y-2 text-center sm:text-left">
+          <h2 class="text-lg font-semibold">Processing Document</h2>
+          <p class="text-sm text-muted-foreground">{{ documentTitle }} is being processed</p>
+        </div>
+        
+        <div class="py-4">
+          <ProcessingStatus 
+            :status="processingJob?.status || 'processing'" 
+            :progress="getProgressValue()" 
+            :current-task="getCurrentTask()"
+            :task-info="getTaskInfo()"
+            :error="getErrorMessage()"
+            :show-steps="true"
+          />
+        </div>
+        
+        <div class="flex flex-col-reverse sm:flex-row sm:justify-end sm:space-x-2">
+          <Button variant="outline" @click="hideProcessingOverlay">Hide</Button>
+          <Button variant="default" @click="hideProcessingOverlay" v-if="isCompleteOrFailed()">Close</Button>
+          <Button variant="default" @click="retryProcessing" v-if="processingJob?.status === 'failed'">
+            <LucideRotateCw class="mr-2 h-4 w-4" />
+            Retry
+          </Button>
+        </div>
+      </div>
+    </div>
+    
+    <!-- Inline Status Component -->
+    <ProcessingStatus
+      v-if="status && !showOverlay"
+      :status="status"
+      :progress="progress"
+      :current-task="currentTask"
+      :task-info="taskInfo"
+      :error="error"
+      :compact="compact"
+      :show-label="showLabel"
+      :show-steps="showSteps"
+      :show-actions="showActions"
       @retry="retryProcessing"
+      @view-details="showProcessingOverlay()"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { Button } from '~/components/ui/button'
 import { useDocumentStore } from '~/store/document'
-import { ProcessingOverlay } from '~/components/ui/processing'
-import { useToast } from '~/components/ui/toast'
+import { LucideRotateCw } from 'lucide-vue-next'
+import ProcessingStatus from './ProcessingStatus.vue'
+
+// Define job data interface
+interface TaskDetail {
+  main_task: string;
+  description: string;
+  sub_step: string;
+  sub_progress: number;
+  updated_at: string;
+}
+
+interface TaskChain {
+  progress: number;
+  current_task: string | null;
+  errors: Array<{task: string, error: string, timestamp: string}>;
+  task_details?: TaskDetail;
+}
+
+interface BriefMetadata {
+  task_chain?: TaskChain;
+}
 
 interface JobDetails {
   progress: number;
   brief_id: number;
   errors: Array<any>;
+  error_message?: string;
   completed_at?: string;
 }
 
 interface JobData {
-  job_id: string;
-  step: string;
   status: string;
+  step: string;
   message: string;
+  human_readable_progress?: string;
   details: JobDetails;
-  history: Array<{
-    step: string;
-    status: string;
-    message: string;
-    timestamp: string;
-  }>;
-  updated_at: string;
-  brief_metadata: {
-    title?: string;
-    task_chain?: {
-      progress: number;
-      current_task: string | null;
-      errors: Array<any>;
-    };
-  };
+  brief_metadata?: BriefMetadata;
 }
 
-const props = defineProps<{
-  documentId?: string
-}>()
+const props = defineProps({
+  documentId: {
+    type: String,
+    default: ''
+  },
+  documentTitle: {
+    type: String,
+    default: 'Document'
+  },
+  // For inline usage - these props control the inline status display
+  status: {
+    type: String,
+    default: ''
+  },
+  progress: {
+    type: Number,
+    default: 0
+  },
+  currentTask: {
+    type: String,
+    default: ''
+  },
+  taskInfo: {
+    type: Object,
+    default: () => ({})
+  },
+  error: {
+    type: String,
+    default: ''
+  },
+  compact: {
+    type: Boolean,
+    default: false
+  },
+  showLabel: {
+    type: Boolean,
+    default: true
+  },
+  showSteps: {
+    type: Boolean,
+    default: false
+  },
+  showActions: {
+    type: Boolean,
+    default: true
+  }
+})
+
+const emit = defineEmits(['status-update', 'processing-complete', 'processing-failed'])
 
 const documentStore = useDocumentStore()
-const { toast } = useToast()
-
-// State variables
 const processingJob = ref<JobData | null>(null)
-const isProcessingOverlayVisible = ref(false)
-const canCloseOverlay = ref(true)
 const pollingInterval = ref<NodeJS.Timeout | null>(null)
+const showOverlay = ref(false)
 
-// Show the processing overlay
-const showProcessingOverlay = (autoClose = true) => {
-  console.log('[DEBUG] Showing processing overlay, autoClose:', autoClose)
-  isProcessingOverlayVisible.value = true
-  canCloseOverlay.value = autoClose
-}
-
-// Hide the processing overlay
-const hideProcessingOverlay = () => {
-  console.log('[DEBUG] Hiding processing overlay, canClose:', canCloseOverlay.value)
-  if (!canCloseOverlay.value) return
-  isProcessingOverlayVisible.value = false
-  stopPolling()
-}
-
-// Start polling for status updates
-const startPolling = async (documentId: string) => {
+// Start polling for document processing status
+const startPolling = (documentId: string) => {
   console.log('[DEBUG] Starting polling for document:', documentId)
-  if (!documentId || pollingInterval.value) return
+  if (pollingInterval.value) {
+    clearInterval(pollingInterval.value)
+  }
   
-  // Fetch the initial status
-  await fetchProcessingStatus(documentId)
+  // Initial fetch
+  fetchProcessingStatus(documentId)
   
-  // Setup the polling interval
+  // Setup interval for polling
   pollingInterval.value = setInterval(async () => {
     await fetchProcessingStatus(documentId)
     
-    // Stop polling if the process is complete or failed
-    if (
-      processingJob.value?.step === 'completed' || 
-      processingJob.value?.status === 'failed'
-    ) {
-      console.log('[DEBUG] Stopping polling, job completed or failed:', processingJob.value)
+    // Check if processing is complete
+    if (processingJob.value && 
+        (processingJob.value.status === 'completed' || 
+         processingJob.value.status === 'failed')) {
+      
+      // Stop polling when processing is complete
       stopPolling()
       
-      // Auto-hide the overlay after a delay if it's not an error
-      if (processingJob.value?.step === 'completed' && canCloseOverlay.value) {
+      // Emit appropriate event
+      if (processingJob.value.status === 'completed') {
+        emit('processing-complete', processingJob.value)
+      } else {
+        emit('processing-failed', processingJob.value)
+      }
+      
+      // Auto-hide overlay after delay if processing completed successfully
+      if (processingJob.value.status === 'completed' && showOverlay.value) {
         setTimeout(() => {
           hideProcessingOverlay()
         }, 3000)
@@ -129,6 +210,9 @@ const fetchProcessingStatus = async (documentId: string) => {
       const data = await response.json()
       console.log('[DEBUG] Processing status response:', data)
       processingJob.value = data
+      
+      // Emit status update event with data
+      emit('status-update', data)
     } else {
       console.error('[DEBUG] Error fetching processing status, status:', response.status)
     }
@@ -150,33 +234,123 @@ const retryProcessing = async () => {
       startPolling(props.documentId)
     }
   } catch (error) {
-    console.error('Error retrying document processing:', error)
-    toast({
-      title: 'Error',
-      description: 'Failed to retry document processing',
-      variant: 'destructive'
-    })
+    console.error('[DEBUG] Error retrying document processing:', error)
   }
 }
 
-// Track document processing
-const trackDocumentProcessing = (documentId: string) => {
-  console.log('[DEBUG] Tracking document processing for document:', documentId)
-  if (!documentId) return
-  
-  showProcessingOverlay()
-  startPolling(documentId)
+// Show the processing overlay
+const showProcessingOverlay = (autoStart = true) => {
+  showOverlay.value = true
+  if (autoStart && props.documentId && !pollingInterval.value) {
+    startPolling(props.documentId)
+  }
 }
 
-// Expose methods for parent components
-defineExpose({
-  trackDocumentProcessing,
-  showProcessingOverlay,
-  hideProcessingOverlay
+// Hide the processing overlay
+const hideProcessingOverlay = () => {
+  showOverlay.value = false
+}
+
+// Get progress value
+const getProgressValue = () => {
+  // Use the progress from the processing job, or fallback to props
+  if (processingJob.value) {
+    if (processingJob.value.brief_metadata?.task_chain?.progress) {
+      return processingJob.value.brief_metadata.task_chain.progress
+    }
+    
+    if (processingJob.value.details?.progress) {
+      return processingJob.value.details.progress
+    }
+  }
+  
+  return props.progress || 0
+}
+
+// Get current task
+const getCurrentTask = () => {
+  // Use the current task from the processing job, or fallback to props
+  if (processingJob.value) {
+    if (processingJob.value.brief_metadata?.task_chain?.current_task) {
+      return processingJob.value.brief_metadata.task_chain.current_task
+    }
+    
+    if (processingJob.value.step) {
+      return processingJob.value.step
+    }
+  }
+  
+  return props.currentTask || ''
+}
+
+// Get task info
+const getTaskInfo = () => {
+  // Use the task details from the processing job, or fallback to props
+  if (processingJob.value && processingJob.value.brief_metadata?.task_chain?.task_details) {
+    return processingJob.value.brief_metadata.task_chain.task_details
+  }
+  
+  // If we have a human readable progress, create task details
+  if (processingJob.value && processingJob.value.human_readable_progress) {
+    return {
+      description: processingJob.value.human_readable_progress
+    }
+  }
+  
+  return props.taskInfo || {}
+}
+
+// Get error message
+const getErrorMessage = () => {
+  // Use the error from the processing job, or fallback to props
+  if (processingJob.value) {
+    // Check for specific error message
+    if (processingJob.value.details?.error_message) {
+      return processingJob.value.details.error_message
+    }
+    
+    // Check for errors array
+    if (processingJob.value.brief_metadata?.task_chain?.errors && 
+        processingJob.value.brief_metadata.task_chain.errors.length > 0) {
+      return processingJob.value.brief_metadata.task_chain.errors[0].error
+    }
+  }
+  
+  return props.error || ''
+}
+
+// Check if the process is complete or failed
+const isCompleteOrFailed = () => {
+  if (!processingJob.value) return false
+  return processingJob.value.status === 'completed' || processingJob.value.status === 'failed'
+}
+
+// Start polling when document ID changes
+watch(() => props.documentId, (newId, oldId) => {
+  if (newId && newId !== oldId) {
+    stopPolling()
+    if (showOverlay.value) {
+      startPolling(newId)
+    }
+  }
 })
 
-// Clean up when the component is unmounted
+// Cleanup on unmount
 onUnmounted(() => {
   stopPolling()
+})
+
+// Make functions available for external components
+defineExpose({
+  startPolling,
+  stopPolling,
+  showProcessingOverlay,
+  hideProcessingOverlay,
+  retryProcessing,
+  trackDocumentProcessing: (documentId: string) => {
+    if (documentId) {
+      startPolling(documentId)
+    }
+  }
 })
 </script> 

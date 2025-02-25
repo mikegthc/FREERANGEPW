@@ -54,11 +54,8 @@ interface ProcessingStatus {
   status: string
   progress: number
   current_task: string | null
-  errors: Array<{
-    task: string
-    error: string
-    timestamp: string
-  }>
+  errors: Array<{task: string, error: string, timestamp: string}>
+  warnings?: Array<{task: string, error: string, timestamp: string}>
 }
 
 interface BriefMetadata {
@@ -119,7 +116,7 @@ export const useDocumentStore = defineStore('documents', () => {
               // as we have a dedicated UI component for displaying progress
 
               // Remove from polling if complete or failed
-              if (status.status === 'completed' || status.status === 'failed') {
+              if (status.status === 'completed' || status.status === 'completed_with_warnings' || status.status === 'failed') {
                 removeFromPolling(docId);
                 
                 // Only show a toast for errors now
@@ -129,6 +126,15 @@ export const useDocumentStore = defineStore('documents', () => {
                     title: 'Processing Error',
                     description: `${latestError.error}`,
                     variant: 'destructive',
+                    duration: 5000
+                  });
+                }
+                
+                // Show a toast for warnings
+                if (status.status === 'completed_with_warnings' && status.warnings && status.warnings.length > 0) {
+                  toast({
+                    title: 'Processing Completed with Warnings',
+                    description: `The brief was processed successfully but with some non-critical issues.`,
                     duration: 5000
                   });
                 }
