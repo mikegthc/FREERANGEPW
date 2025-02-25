@@ -2497,7 +2497,12 @@ async def get_keyword_data(ctx: Worker, brief_id: int, keyword_ids: list[Any]) -
 
     logger.info(f"Getting keyword data for brief {brief_id} and keywords {keyword_ids}")
     try:
-        with async_session() as session:
+        async with async_session() as session:
+            brief = await session.get(Brief, brief_id)
+            if not brief:
+                logger.info(f"No brief found for ID {brief_id}")
+                raise ValueError(f"No brief found for ID {brief_id}")
+            
             # get keywords from db
             stmt = select(Keyword).filter(Keyword.id.in_(keyword_ids))
             result = await session.execute(stmt)
@@ -2506,8 +2511,8 @@ async def get_keyword_data(ctx: Worker, brief_id: int, keyword_ids: list[Any]) -
                 logger.info(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
                 raise ValueError(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
             request = SemrushKeywordDataRequest(
-                keyword=[keyword.keyword_text for keyword in keywords],
-                database=brief.country.value
+                keywords=[keyword.keyword_text for keyword in keywords],
+                database=brief.country.value.lower()
             )
             semrush_service = ctx.get('semrush_service')
             if not semrush_service:
@@ -2554,6 +2559,7 @@ async def get_keyword_data(ctx: Worker, brief_id: int, keyword_ids: list[Any]) -
                 db_brief_keyword.intent = keyword["intents"]
             await session.commit()
             logger.info(f"Stored keyword data for brief {brief_id}")
+            return f"Stored keyword data for brief {brief_id}"
     except SQLAlchemyError as e:
         logger.error(f"Error getting keyword data for brief {brief_id}: {str(e)}")
         raise

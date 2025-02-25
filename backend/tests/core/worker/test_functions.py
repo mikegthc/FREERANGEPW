@@ -45,7 +45,8 @@ from src.app.core.worker.functions import (
     analyze_page_snapshot,
     extract_keywords_from_snapshot,
     get_keyword_intents,
-    get_keyword_embeddings
+    get_keyword_embeddings,
+    get_keyword_data
 )
 
 @pytest.fixture(scope="session")
@@ -397,6 +398,39 @@ async def test_get_keyword_embeddings(test_brief, test_brief_keyword_no_intent) 
         
         await session.execute(delete(Keyword).where(Keyword.id.in_(kw_ids)))
         await session.commit()        
+
+@pytest.mark.asyncio(loop_scope="session")
+async def test_get_keyword_data(test_brief, test_brief_keyword_no_intent) -> None:
+    ctx = {
+        "semrush_service": SemrushService()
+    }
+    result = await get_keyword_data(ctx, brief_id= test_brief.id, keyword_ids=test_brief_keyword_no_intent)
+    assert "Error" not in result
+
+    async with async_session() as session:
+        # Verify keywords were created
+        stmt = select(BriefKeyword).where(BriefKeyword.brief_id == test_brief.id)
+        result = await session.execute(stmt)
+        keywords = result.scalars().all()
+        assert keywords
+        assert len(keywords) == len(test_brief_keyword_no_intent)
+        volumes = [keyword.volume for keyword in keywords]
+        assert all(volumes)
+        kds = [keyword.kd for keyword in keywords]
+        assert all(kds)
+        # breakpoint()
+        # Get all keyword IDs to clean up
+        keyword_ids = select(Keyword.id).join(BriefKeyword).where(BriefKeyword.brief_id == test_brief.id)
+        result = await session.execute(keyword_ids)
+        kw_ids = result.scalars().all()
+        
+        # Clean up in correct order
+        await session.execute(delete(BriefKeyword).where(BriefKeyword.brief_id == test_brief.id))
+        await session.commit()
+        
+        await session.execute(delete(Keyword).where(Keyword.id.in_(kw_ids)))
+        await session.commit()        
+
 # @pytest.mark.asyncio(loop_scope="session")
 # async def test_tracked_page_scrape(test_tracked_page) -> None:
 #     ctx = {
