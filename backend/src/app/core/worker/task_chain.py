@@ -64,6 +64,10 @@ class BriefTaskChain:
             return False
             
         try:
+            # Ensure task_name and error are strings
+            task_name_str = task_name.decode('utf-8') if isinstance(task_name, bytes) else task_name
+            error_str = error.decode('utf-8') if error and isinstance(error, bytes) else error
+            
             # Use semaphore to limit concurrent Redis operations
             async with self._semaphore:
                 # Use a transaction to ensure atomicity
@@ -87,26 +91,30 @@ class BriefTaskChain:
                 tasks = {}
                 if tasks_data:
                     try:
-                        tasks = json.loads(tasks_data)
+                        # Decode if it's bytes
+                        tasks_data_str = tasks_data.decode('utf-8') if isinstance(tasks_data, bytes) else tasks_data
+                        tasks = json.loads(tasks_data_str)
                     except Exception as e:
                         logger.error(f"Failed to parse tasks data: {e}")
                 
                 # Update task status
-                tasks[task_name] = status
+                tasks[task_name_str] = status
                 
                 # Initialize or parse errors
                 errors = []
                 if errors_data:
                     try:
-                        errors = json.loads(errors_data)
+                        # Decode if it's bytes
+                        errors_data_str = errors_data.decode('utf-8') if isinstance(errors_data, bytes) else errors_data
+                        errors = json.loads(errors_data_str)
                     except Exception as e:
                         logger.error(f"Failed to parse errors data: {e}")
                 
                 # Add error if provided
-                if error and not status:
+                if error_str and not status:
                     errors.append({
-                        "task": task_name,
-                        "error": error,
+                        "task": task_name_str,
+                        "error": error_str,
                         "timestamp": datetime.now(UTC).isoformat()
                     })
                 
@@ -205,19 +213,25 @@ class BriefTaskChain:
                         "updated_at": datetime.now(UTC).isoformat()
                     }
                 
-                # Parse data
-                result = {}
+                # Decode byte keys
+                decoded_data = {}
                 for field, value in data.items():
-                    if field in ["tasks", "errors"]:
+                    # Decode field if it's bytes
+                    field_str = field.decode('utf-8') if isinstance(field, bytes) else field
+                    
+                    if field_str in ["tasks", "errors"]:
                         try:
-                            result[field] = json.loads(value)
+                            # Decode value if it's bytes before parsing JSON
+                            value_str = value.decode('utf-8') if isinstance(value, bytes) else value
+                            decoded_data[field_str] = json.loads(value_str)
                         except Exception as e:
-                            logger.error(f"Failed to parse {field} data: {e}")
-                            result[field] = {} if field == "tasks" else []
+                            logger.error(f"Failed to parse {field_str} data: {e}")
+                            decoded_data[field_str] = {} if field_str == "tasks" else []
                     else:
-                        result[field] = value
+                        # For non-JSON fields, just decode if it's bytes
+                        decoded_data[field_str] = value.decode('utf-8') if isinstance(value, bytes) else value
                 
-                return result
+                return decoded_data
         except Exception as e:
             logger.error(f"Failed to get task chain: {e}")
             return {}
@@ -233,7 +247,9 @@ class BriefTaskChain:
         Returns:
             bool: Success status
         """
-        return await self.update_task_status(redis, task_name, True)
+        # Ensure task_name is a string
+        task_name_str = task_name.decode('utf-8') if isinstance(task_name, bytes) else task_name
+        return await self.update_task_status(redis, task_name_str, True)
     
     async def add_error(self, redis, task_name: str, error_message: str) -> bool:
         """
@@ -247,7 +263,10 @@ class BriefTaskChain:
         Returns:
             bool: Success status
         """
-        return await self.update_task_status(redis, task_name, False, error_message)
+        # Ensure task_name and error_message are strings
+        task_name_str = task_name.decode('utf-8') if isinstance(task_name, bytes) else task_name
+        error_message_str = error_message.decode('utf-8') if isinstance(error_message, bytes) else error_message
+        return await self.update_task_status(redis, task_name_str, False, error_message_str)
 
     async def set_current_task(self, redis, task_name: str) -> bool:
         """
@@ -265,6 +284,9 @@ class BriefTaskChain:
             return False
             
         try:
+            # Ensure task_name is a string
+            task_name_str = task_name.decode('utf-8') if isinstance(task_name, bytes) else task_name
+            
             # Use semaphore to limit concurrent Redis operations
             async with self._semaphore:
                 # Key for storing task chain data
@@ -277,7 +299,7 @@ class BriefTaskChain:
                 tr = redis.pipeline()
                 
                 # Update current task and timestamp
-                tr.hset(key, "current_task", task_name)
+                tr.hset(key, "current_task", task_name_str)
                 tr.hset(key, "updated_at", datetime.now(UTC).isoformat())
                 
                 # Set expiration to prevent Redis memory issues
@@ -290,6 +312,32 @@ class BriefTaskChain:
             logger.error(f"Failed to set current task: {e}")
             return False
     
+    def _decode_redis_data(self, data):
+        """
+        Recursively decode Redis byte keys and values to strings.
+        
+        Args:
+            data: Data from Redis that may contain byte keys or values
+            
+        Returns:
+            Data with all byte keys and values decoded to strings
+        """
+        if isinstance(data, dict):
+            return {
+                (k.decode('utf-8') if isinstance(k, bytes) else k): 
+                (self._decode_redis_data(v) if isinstance(v, (dict, list)) else 
+                 (v.decode('utf-8') if isinstance(v, bytes) else v))
+                for k, v in data.items()
+            }
+        elif isinstance(data, list):
+            return [
+                self._decode_redis_data(item) if isinstance(item, (dict, list)) else
+                (item.decode('utf-8') if isinstance(item, bytes) else item)
+                for item in data
+            ]
+        else:
+            return data
+
     async def to_dict(self, redis) -> dict:
         """
         Convert the task chain state to a dictionary.
@@ -302,6 +350,9 @@ class BriefTaskChain:
         """
         # Get the task chain from Redis
         task_chain = await self.get_task_chain(redis)
+        
+        # Decode any byte keys or values
+        task_chain = self._decode_redis_data(task_chain)
         
         # Calculate progress
         tasks = task_chain.get("tasks", {})

@@ -840,6 +840,40 @@ async def get_tracked_pages(brief_id: int) -> List[TrackedPage]:
         return tracked_pages
 
 
+async def calculate_progress(task_chain: BriefTaskChain, redis) -> int:
+    """
+    Calculate the progress percentage from the task chain data in Redis.
+    
+    Args:
+        task_chain: The task chain object
+        redis: Redis client
+        
+    Returns:
+        int: Progress percentage (0-100)
+    """
+    try:
+        # Get the task chain data from Redis
+        task_chain_data = await task_chain.get_task_chain(redis)
+        
+        # Get the tasks dictionary
+        tasks = task_chain_data.get("tasks", {})
+        
+        # Calculate progress
+        if not tasks:
+            return 0
+            
+        completed = sum(1 for done in tasks.values() if done)
+        total = len(tasks)
+        
+        # Calculate percentage
+        progress = int((completed / total) * 100) if total > 0 else 0
+        
+        return progress
+    except Exception as e:
+        logger.error(f"Error calculating progress: {str(e)}")
+        return 0
+
+
 async def process_brief(ctx: Worker, brief_id: int) -> str:
     """Process a brief with improved status tracking."""
     logger.info("🚀 Starting brief processing [brief_id={brief_id}]")
@@ -923,7 +957,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 logger.info("Brief status updated to processing with task chain initialized")
 
         # Process tracked pages with proper tracking
-        task_chain.set_current_task('tracked_pages')
+        await task_chain.set_current_task(redis, 'tracked_pages')
         
         # Update progress in Redis
         try:
@@ -933,9 +967,9 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 status="in_progress",
                 message="Processing tracked pages",
                 details={
-                    "progress": task_chain.progress,
+                    "progress": await calculate_progress(task_chain, redis),
                     "brief_id": brief_id,
-                    "errors": [e.model_dump() for e in task_chain.state.errors]
+                    "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
                 }
             )
         except Exception as e:
@@ -1021,7 +1055,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 await session.commit()
 
         # Start SERP search
-        task_chain.set_current_task('serp_search')
+        await task_chain.set_current_task(redis, 'serp_search')
         logger.info(f"Starting SERP search [brief_id={brief_id}]")
         
         # Update progress in Redis
@@ -1032,9 +1066,9 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 status="in_progress",
                 message="Searching for competitors in search results",
                 details={
-                    "progress": task_chain.progress,
+                    "progress": await calculate_progress(task_chain, redis),
                     "brief_id": brief_id,
-                    "errors": [e.model_dump() for e in task_chain.state.errors]
+                    "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
                 }
             )
         except Exception as e:
@@ -1084,9 +1118,9 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         status="failed",
                         message=f"Failed to start SERP search: {error_msg}",
                         details={
-                            "progress": task_chain.progress,
+                            "progress": await calculate_progress(task_chain, redis),
                             "brief_id": brief_id,
-                            "errors": [e.model_dump() for e in task_chain.state.errors]
+                            "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
                         }
                     )
                 except Exception as e:
@@ -1114,9 +1148,9 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                             status="failed",
                             message=f"SERP search failed: {error_msg}",
                             details={
-                                "progress": task_chain.progress,
+                                "progress": await calculate_progress(task_chain, redis),
                                 "brief_id": brief_id,
-                                "errors": [e.model_dump() for e in task_chain.state.errors]
+                                "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
                             }
                         )
                     except Exception as e:
@@ -1127,7 +1161,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     logger.warning("SERP search failed, but continuing with other tasks")
             
             # Queue competitor scraping
-            task_chain.set_current_task('competitor_scraping')
+            await task_chain.set_current_task(redis, 'competitor_scraping')
             
             # Update progress in Redis
             try:
@@ -1137,9 +1171,9 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     status="in_progress",
                     message="Scraping competitor content",
                     details={
-                        "progress": task_chain.progress,
+                        "progress": await calculate_progress(task_chain, redis),
                         "brief_id": brief_id,
-                        "errors": [e.model_dump() for e in task_chain.state.errors]
+                        "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
                     }
                 )
             except Exception as e:
@@ -1223,8 +1257,8 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     task_chain.mark_task_complete(redis, 'competitor_scraping')
                     logger.info("No competitors to scrape")
 
-                # Queue content analysis
-                task_chain.set_current_task('content_analysis')
+                # Start content analysis
+                await task_chain.set_current_task(redis, 'content_analysis')
                 
                 # Update progress in Redis
                 try:
@@ -1234,9 +1268,9 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         status="in_progress",
                         message="Analyzing content and extracting insights",
                         details={
-                            "progress": task_chain.progress,
+                            "progress": await calculate_progress(task_chain, redis),
                             "brief_id": brief_id,
-                            "errors": [e.model_dump() for e in task_chain.state.errors]
+                            "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
                         }
                     )
                 except Exception as e:
@@ -1312,8 +1346,8 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     task_chain.mark_task_complete(redis, 'content_analysis')
                     logger.info("No content to analyze")
 
-                # Extract keywords from competitor snapshots
-                task_chain.set_current_task('keyword_extraction')
+                # Start keyword extraction
+                await task_chain.set_current_task(redis, 'keyword_extraction')
                 
                 # Update progress in Redis
                 try:
@@ -1323,9 +1357,9 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         status="in_progress",
                         message="Extracting and analyzing keywords",
                         details={
-                            "progress": task_chain.progress,
+                            "progress": await calculate_progress(task_chain, redis),
                             "brief_id": brief_id,
-                            "errors": [e.model_dump() for e in task_chain.state.errors]
+                            "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
                         }
                     )
                 except Exception as e:
@@ -1419,7 +1453,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                             details={
                                 "progress": 100,
                                 "brief_id": brief_id,
-                                "errors": [e.model_dump() for e in task_chain.state.errors],
+                                "errors": (await task_chain.get_task_chain(redis)).get("errors", []),
                                 "completed_at": brief.completed_at.isoformat()
                             }
                         )
@@ -1427,9 +1461,9 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         logger.error(f"Failed to update progress: {str(e)}")
                 else:
                     # If there are errors, mark as failed
-                    if task_chain.state.errors:
+                    if (await task_chain.get_task_chain(redis)).get("errors", []):
                         brief.status = "failed"
-                        brief.brief_metadata["error_message"] = task_chain.state.errors[0].error
+                        brief.brief_metadata["error_message"] = (await task_chain.get_task_chain(redis)).get("errors", [])[0].get("error")
                         
                         # Update final progress in Redis with error
                         try:
@@ -1437,11 +1471,11 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                 job_id=job_id,
                                 step="failed",
                                 status="failed",
-                                message=f"Brief processing failed: {task_chain.state.errors[0].error}",
+                                message=f"Brief processing failed: {brief.brief_metadata['error_message']}",
                                 details={
-                                    "progress": task_chain.progress,
+                                    "progress": await calculate_progress(task_chain, redis),
                                     "brief_id": brief_id,
-                                    "errors": [e.model_dump() for e in task_chain.state.errors]
+                                    "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
                                 }
                             )
                         except Exception as e:
@@ -1472,19 +1506,29 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
         
         # Update progress in Redis with error
         try:
+            # Handle the case where task_chain is None
+            progress_value = 0
+            errors = []
+            if task_chain:
+                try:
+                    progress_value = await calculate_progress(task_chain, redis)
+                    errors = (await task_chain.get_task_chain(redis)).get("errors", [])
+                except Exception as calc_error:
+                    logger.error(f"Error getting task chain data: {str(calc_error)}")
+            
             await progress.update_progress(
                 job_id=job_id,
                 step="error",
                 status="failed",
                 message=error_msg,
                 details={
-                    "progress": task_chain.progress if task_chain else 0,
+                    "progress": progress_value,
                     "brief_id": brief_id,
-                    "errors": [{"task": "process_brief", "error": str(e), "timestamp": datetime.now(UTC).isoformat()}]
+                    "errors": errors or [{"task": "process_brief", "error": str(e), "timestamp": datetime.now(UTC).isoformat()}]
                 }
             )
-        except Exception as inner_e:
-            logger.error(f"Failed to update error status: {str(inner_e)}")
+        except Exception as e:
+            logger.error(f"Failed to update error status: {str(e)}")
         
         # Update brief status in database
         try:
