@@ -46,7 +46,8 @@ from src.app.core.worker.functions import (
     extract_keywords_from_snapshot,
     get_keyword_intents,
     get_keyword_embeddings,
-    get_keyword_data
+    get_keyword_data,
+    get_related_keywords_semrush
 )
 
 @pytest.fixture(scope="session")
@@ -227,7 +228,7 @@ async def test_brief(test_tenant, test_user):
         # Create a test brief
         test_brief = Brief(
             title="Test Brief",
-            focus_keyword="focus_keyword",
+            focus_keyword="insurance",
             country=CountryEnum.US,
             language=LanguageEnum.EN,
             tenant_id=test_tenant.id,
@@ -431,10 +432,31 @@ async def test_get_keyword_data(test_brief, test_brief_keyword_no_intent) -> Non
         await session.execute(delete(Keyword).where(Keyword.id.in_(kw_ids)))
         await session.commit()        
 
-# @pytest.mark.asyncio(loop_scope="session")
-# async def test_tracked_page_scrape(test_tracked_page) -> None:
-#     ctx = {
-#         "scraping_service": FirecrawlService()
-#     }
-#     assert "Successfully" in result
-#     result = await tracked_page_scrape(ctx, test_tracked_page.id)
+@pytest.mark.asyncio(loop_scope="session")
+async def test_get_related_keywords_semrush(test_brief) -> None:
+    ctx = {
+        "semrush_service": SemrushService()
+    }
+    result = await get_related_keywords_semrush(ctx, brief_id= test_brief.id)
+    assert "Error" not in result
+
+    async with async_session() as session:
+        # Verify keywords were created
+        stmt = select(BriefKeyword).where(BriefKeyword.brief_id == test_brief.id)
+        result = await session.execute(stmt)
+        keywords = result.scalars().all()
+        assert keywords
+        assert any([keyword.volume for keyword in keywords])
+        assert any([keyword.kd for keyword in keywords])
+        # breakpoint()
+        # Get all keyword IDs to clean up
+        keyword_ids = select(Keyword.id).join(BriefKeyword).where(BriefKeyword.brief_id == test_brief.id)
+        result = await session.execute(keyword_ids)
+        kw_ids = result.scalars().all()
+        
+        # Clean up in correct order
+        await session.execute(delete(BriefKeyword).where(BriefKeyword.brief_id == test_brief.id))
+        await session.commit()
+        
+        await session.execute(delete(Keyword).where(Keyword.id.in_(kw_ids)))
+        await session.commit()    

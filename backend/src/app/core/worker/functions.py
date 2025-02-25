@@ -2401,7 +2401,7 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int) -> str:
             # Get related keywords
             request = SemrushKeywordRequest(
                 keyword=brief.focus_keyword,
-                database=brief.country.value
+                database=brief.country.value.lower()
             )
             related_keywords = await semrush_service.get_related_keywords(request)
             if related_keywords.error:
@@ -2478,6 +2478,7 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int) -> str:
                 # Commit changes
             await session.commit()
             logger.info(f"Stored semrush related keywords for brief {brief_id}")
+            return f"Stored semrush related keywords for brief {brief_id}"
         except SQLAlchemyError as e:
             logger.error(f"Error storing semrush related keywords for brief {brief_id}: {str(e)}")
             raise
