@@ -278,7 +278,7 @@ class BriefTaskChain:
 
     async def set_current_task(self, redis, task_name: str) -> bool:
         """
-        Set the current task in the task chain.
+        Set the current task being processed.
         
         Args:
             redis: Redis client
@@ -292,34 +292,75 @@ class BriefTaskChain:
             return False
             
         try:
-            # Ensure task_name is a string
-            task_name_str = task_name.decode('utf-8') if isinstance(task_name, bytes) else task_name
-            
             # Use semaphore to limit concurrent Redis operations
             async with self._semaphore:
                 # Key for storing task chain data
                 key = f"brief:{self.brief_id}:task_chain"
                 
-                # Update current task
-                from datetime import datetime
+                # Set current task
+                await redis.hset(key, "current_task", task_name)
                 
-                # Start a transaction
-                tr = redis.pipeline()
-                
-                # Update current task and timestamp
-                current_task_future = tr.hset(key, "current_task", task_name_str)
-                updated_at_future = tr.hset(key, "updated_at", datetime.now(UTC).isoformat())
+                # Update the timestamp
+                await redis.hset(key, "updated_at", datetime.now(UTC).isoformat())
                 
                 # Set expiration to prevent Redis memory issues
-                expire_future = tr.expire(key, 86400)  # 24 hours
+                await redis.expire(key, 86400)  # 24 hours
                 
-                # Execute transaction
-                await tr.execute()
                 return True
         except Exception as e:
             logger.error(f"Failed to set current task: {e}")
             return False
-    
+            
+    async def update_task_details(self, redis, task_name: str, step_description: str = None, sub_step: str = None, sub_progress: int = None) -> bool:
+        """
+        Update detailed information about the current task processing.
+        
+        Args:
+            redis: Redis client
+            task_name: Main task name (e.g., 'serp_search')
+            step_description: Human-readable description of the current step
+            sub_step: Optional more granular step within the main task (e.g., 'parsing_results')
+            sub_progress: Optional progress within this specific sub-step (0-100)
+            
+        Returns:
+            bool: Success status
+        """
+        if not redis:
+            logger.error("Redis client not provided")
+            return False
+            
+        try:
+            # Use semaphore to limit concurrent Redis operations
+            async with self._semaphore:
+                # Key for storing task chain data
+                key = f"brief:{self.brief_id}:task_chain"
+                
+                # Set current task
+                await redis.hset(key, "current_task", task_name)
+                
+                # Store the task details
+                details = {
+                    "main_task": task_name,
+                    "description": step_description or "",
+                    "sub_step": sub_step or "",
+                    "sub_progress": sub_progress if sub_progress is not None else 0,
+                    "updated_at": datetime.now(UTC).isoformat()
+                }
+                
+                # Store as JSON
+                await redis.hset(key, "task_details", json.dumps(details))
+                
+                # Update the timestamp
+                await redis.hset(key, "updated_at", datetime.now(UTC).isoformat())
+                
+                # Set expiration to prevent Redis memory issues
+                await redis.expire(key, 86400)  # 24 hours
+                
+                return True
+        except Exception as e:
+            logger.error(f"Failed to update task details: {e}")
+            return False
+
     def _decode_redis_data(self, data):
         """
         Recursively decode Redis byte keys and values to strings.
