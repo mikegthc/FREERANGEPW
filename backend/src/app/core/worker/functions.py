@@ -1983,7 +1983,6 @@ async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int) -> lis
     Returns:
         SerpApiKeywordResponse
     """
-    logger = ctx.get('logger', logging.getLogger(__name__))
     logger.info(f"Getting autocomplete suggestions for: {brief_id}")
     try:
         async with async_session() as session:
@@ -2081,7 +2080,7 @@ async def generate_keywords_from_seed(ctx: Worker, seed_keyword_id: int, languag
     Returns:
         str: Status message
     """
-    logger = ctx.get('logger', logging.getLogger(__name__))
+
     logger.info(f"Generating keywords from seed: {seed_keyword_id}")
     try:
         async with async_session() as session:
@@ -2179,7 +2178,6 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
     Returns:
         str: Status message
     """
-    logger = ctx.get('logger', logging.getLogger(__name__))
     logger.info(f"Extracting keywords for brief: {brief_id}")
     redis = ctx['redis']
 
@@ -2386,7 +2384,7 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int) -> str:
     Returns:
         str: Status message
     """
-    logger = ctx.get('logger', logging.getLogger(__name__))
+
     logger.info(f"Getting semrush related keywords for brief {brief_id}")
     async with async_session() as session:
         try:
@@ -2496,7 +2494,7 @@ async def get_keyword_data(ctx: Worker, brief_id: int, keyword_ids: list[Any]) -
     Returns:
         str: Status message
     """
-    logger = ctx.get('logger', logging.getLogger(__name__))
+
     logger.info(f"Getting keyword data for brief {brief_id} and keywords {keyword_ids}")
     try:
         with async_session() as session:
@@ -2573,7 +2571,7 @@ async def get_keyword_embeddings(ctx: Worker, brief_id: int, keyword_ids: list[A
     Returns:
         str: Status message
     """
-    logger = ctx.get('logger', logging.getLogger(__name__))
+
     logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
     try:
         with async_session() as session:
@@ -2639,7 +2637,7 @@ async def get_keyword_intents(ctx: Worker, brief_id: int, keyword_ids: list[Any]
     Returns:
         str: Status message
     """
-    logger = ctx.get('logger', logging.getLogger(__name__))
+
     logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
     try:
         with async_session() as session:
@@ -2965,7 +2963,7 @@ async def score_keywords(ctx: Worker, brief_id: int) -> str:
     Returns:
         str: Status message
     """
-    logger = ctx.get('logger', logging.getLogger(__name__))
+
     logger.info(f"Scoring keywords for brief {brief_id}")
     try:
         async with async_session() as session:
