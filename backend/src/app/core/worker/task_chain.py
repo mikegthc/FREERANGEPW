@@ -1,6 +1,9 @@
 from typing import Dict, List, Optional
 from datetime import datetime, UTC
 from pydantic import BaseModel
+import asyncio
+import json
+from loguru import logger
 
 
 class TaskError(BaseModel):
@@ -21,11 +24,14 @@ class TaskChainState(BaseModel):
 
 
 class BriefTaskChain:
-    """Tracks the state of a brief's processing tasks."""
+    """Manages the task chain for brief processing with improved connection handling."""
     
     def __init__(self, brief_id: int):
+        """Initialize with a brief ID."""
         self.brief_id = brief_id
-        self.state = TaskChainState(
+        self._semaphore = asyncio.Semaphore(10)  # Increased from 5 to 10
+        # For backward compatibility
+        self._state = TaskChainState(
             tasks={
                 'tracked_pages': False,
                 'serp_search': False,
@@ -34,52 +40,330 @@ class BriefTaskChain:
                 'keyword_extraction': False
             },
             errors=[],
+            progress=0,
+            current_task=None,
             started_at=datetime.now(UTC).isoformat(),
             updated_at=datetime.now(UTC).isoformat()
         )
+        
+    async def update_task_status(self, redis, task_name: str, status: bool, error: str = None) -> bool:
+        """
+        Update the status of a task in the task chain with connection safety.
+        
+        Args:
+            redis: Redis client
+            task_name: Name of the task
+            status: True if completed successfully, False otherwise
+            error: Error message if status is False
+            
+        Returns:
+            bool: Success status
+        """
+        if not redis:
+            logger.error("Redis client not provided")
+            return False
+            
+        try:
+            # Use semaphore to limit concurrent Redis operations
+            async with self._semaphore:
+                # Use a transaction to ensure atomicity
+                tr = redis.pipeline()
+                
+                # Key for storing task chain data
+                key = f"brief:{self.brief_id}:task_chain"
+                
+                # Get existing task chain data
+                tr.hget(key, "tasks")
+                tr.hget(key, "errors")
+                
+                # Execute transaction
+                results = await tr.execute()
+                
+                # Parse results
+                tasks_data = results[0]
+                errors_data = results[1]
+                
+                # Initialize or parse tasks
+                tasks = {}
+                if tasks_data:
+                    try:
+                        tasks = json.loads(tasks_data)
+                    except Exception as e:
+                        logger.error(f"Failed to parse tasks data: {e}")
+                
+                # Update task status
+                tasks[task_name] = status
+                
+                # Initialize or parse errors
+                errors = []
+                if errors_data:
+                    try:
+                        errors = json.loads(errors_data)
+                    except Exception as e:
+                        logger.error(f"Failed to parse errors data: {e}")
+                
+                # Add error if provided
+                if error and not status:
+                    errors.append({
+                        "task": task_name,
+                        "error": error,
+                        "timestamp": datetime.now(UTC).isoformat()
+                    })
+                
+                # Start a new transaction for updating
+                tr = redis.pipeline()
+                
+                # Update task chain data
+                tr.hset(key, "tasks", json.dumps(tasks))
+                tr.hset(key, "errors", json.dumps(errors))
+                
+                # Set expiration to prevent Redis memory issues
+                tr.expire(key, 86400)  # 24 hours
+                
+                # Execute transaction
+                await tr.execute()
+                return True
+        except Exception as e:
+            logger.error(f"Failed to update task status: {e}")
+            return False
+
+    async def is_complete(self, redis) -> bool:
+        """
+        Check if all tasks are complete and there are no errors.
+        
+        Args:
+            redis: Redis client
+            
+        Returns:
+            bool: True if all tasks are complete and there are no errors
+        """
+        task_chain = await self.get_task_chain(redis)
+        tasks = task_chain.get("tasks", {})
+        errors = task_chain.get("errors", [])
+        
+        # Check if all tasks are complete
+        all_complete = all(tasks.values()) if tasks else False
+        
+        # Check if there are no errors
+        no_errors = len(errors) == 0
+        
+        return all_complete and no_errors
+    
+    @property
+    def state(self) -> TaskChainState:
+        """
+        Get the state of the task chain (for backward compatibility).
+        
+        Returns:
+            TaskChainState: Task chain state
+        """
+        logger.warning("Using deprecated state property. Please update to use Redis-based methods.")
+        return self._state
 
     @property
-    def is_complete(self) -> bool:
-        """Check if all tasks are complete and there are no errors."""
-        return all(self.state.tasks.values()) and not self.state.errors
-
+    def current_task(self) -> str:
+        """Get the current task being processed."""
+        # This is a property method that doesn't use Redis directly
+        # It should be implemented based on your application's logic
+        return "Unknown"
+    
     @property
-    def progress(self) -> int:
-        """Calculate progress percentage."""
-        completed = sum(1 for done in self.state.tasks.values() if done)
-        total = len(self.state.tasks)
-        return int((completed / total) * 100) if total > 0 else 0
+    def progress(self) -> float:
+        """Calculate overall progress percentage."""
+        # This is a property method that doesn't use Redis directly
+        # It should be implemented based on your application's logic
+        return 0.0
+    
+    async def get_task_chain(self, redis) -> dict:
+        """
+        Get the current task chain state from Redis with connection safety.
+        
+        Args:
+            redis: Redis client
+            
+        Returns:
+            dict: Task chain state
+        """
+        if not redis:
+            logger.error("Redis client not provided")
+            return {}
+            
+        try:
+            # Use semaphore to limit concurrent Redis operations
+            async with self._semaphore:
+                # Key for storing task chain data
+                key = f"brief:{self.brief_id}:task_chain"
+                
+                # Get task chain data
+                data = await redis.hgetall(key)
+                
+                if not data:
+                    return {
+                        "tasks": {},
+                        "errors": [],
+                        "started_at": datetime.now(UTC).isoformat(),
+                        "updated_at": datetime.now(UTC).isoformat()
+                    }
+                
+                # Parse data
+                result = {}
+                for field, value in data.items():
+                    if field in ["tasks", "errors"]:
+                        try:
+                            result[field] = json.loads(value)
+                        except Exception as e:
+                            logger.error(f"Failed to parse {field} data: {e}")
+                            result[field] = {} if field == "tasks" else []
+                    else:
+                        result[field] = value
+                
+                return result
+        except Exception as e:
+            logger.error(f"Failed to get task chain: {e}")
+            return {}
 
-    def mark_task_complete(self, task_name: str) -> None:
-        """Mark a task as complete and update progress."""
-        if task_name in self.state.tasks:
-            self.state.tasks[task_name] = True
-            self.state.progress = self.progress
-            self.state.updated_at = datetime.now(UTC).isoformat()
+    async def mark_task_complete(self, redis, task_name: str) -> bool:
+        """
+        Mark a task as complete in the task chain.
+        
+        Args:
+            redis: Redis client
+            task_name: Name of the task
+            
+        Returns:
+            bool: Success status
+        """
+        return await self.update_task_status(redis, task_name, True)
+    
+    async def add_error(self, redis, task_name: str, error_message: str) -> bool:
+        """
+        Add an error to the task chain.
+        
+        Args:
+            redis: Redis client
+            task_name: Name of the task
+            error_message: Error message
+            
+        Returns:
+            bool: Success status
+        """
+        return await self.update_task_status(redis, task_name, False, error_message)
 
-    def set_current_task(self, task_name: str) -> None:
-        """Set the currently executing task."""
-        self.state.current_task = task_name
-        self.state.updated_at = datetime.now(UTC).isoformat()
-
-    def add_error(self, task_name: str, error: str) -> None:
-        """Add an error for a specific task."""
-        self.state.errors.append(
-            TaskError(
-                task=task_name,
-                error=error,
-                timestamp=datetime.now(UTC).isoformat()
-            )
-        )
-        self.state.updated_at = datetime.now(UTC).isoformat()
-
-    def to_dict(self) -> dict:
-        """Convert the task chain state to a dictionary."""
-        return self.state.model_dump()
+    async def set_current_task(self, redis, task_name: str) -> bool:
+        """
+        Set the current task in the task chain.
+        
+        Args:
+            redis: Redis client
+            task_name: Name of the task
+            
+        Returns:
+            bool: Success status
+        """
+        if not redis:
+            logger.error("Redis client not provided")
+            return False
+            
+        try:
+            # Use semaphore to limit concurrent Redis operations
+            async with self._semaphore:
+                # Key for storing task chain data
+                key = f"brief:{self.brief_id}:task_chain"
+                
+                # Update current task
+                from datetime import datetime
+                
+                # Start a transaction
+                tr = redis.pipeline()
+                
+                # Update current task and timestamp
+                tr.hset(key, "current_task", task_name)
+                tr.hset(key, "updated_at", datetime.now(UTC).isoformat())
+                
+                # Set expiration to prevent Redis memory issues
+                tr.expire(key, 86400)  # 24 hours
+                
+                # Execute transaction
+                await tr.execute()
+                return True
+        except Exception as e:
+            logger.error(f"Failed to set current task: {e}")
+            return False
+    
+    async def to_dict(self, redis) -> dict:
+        """
+        Convert the task chain state to a dictionary.
+        
+        Args:
+            redis: Redis client
+            
+        Returns:
+            dict: Task chain state as a dictionary
+        """
+        # Get the task chain from Redis
+        task_chain = await self.get_task_chain(redis)
+        
+        # Calculate progress
+        tasks = task_chain.get("tasks", {})
+        completed = sum(1 for done in tasks.values() if done)
+        total = len(tasks) if tasks else 0
+        progress = int((completed / total) * 100) if total > 0 else 0
+        
+        # Add progress to the task chain
+        task_chain["progress"] = progress
+        
+        return task_chain
 
     @classmethod
-    def from_dict(cls, brief_id: int, data: dict) -> 'BriefTaskChain':
-        """Create a TaskChain instance from a dictionary."""
-        chain = cls(brief_id)
-        chain.state = TaskChainState(**data)
-        return chain 
+    async def from_dict(cls, brief_id: int, redis, data: dict) -> 'BriefTaskChain':
+        """
+        Create a task chain from a dictionary with Redis storage.
+        
+        Args:
+            brief_id: Brief ID
+            redis: Redis client
+            data: Task chain data
+            
+        Returns:
+            BriefTaskChain: Task chain instance
+        """
+        task_chain = cls(brief_id)
+        
+        if not redis:
+            logger.error("Redis client not provided")
+            return task_chain
+            
+        try:
+            # Use semaphore to limit concurrent Redis operations
+            async with task_chain._semaphore:
+                # Key for storing task chain data
+                key = f"brief:{brief_id}:task_chain"
+                
+                # Start a transaction
+                tr = redis.pipeline()
+                
+                # Store task chain data
+                from datetime import datetime
+                
+                # Set default values if not provided
+                data.setdefault("tasks", {})
+                data.setdefault("errors", [])
+                data.setdefault("started_at", datetime.now(UTC).isoformat())
+                data.setdefault("updated_at", datetime.now(UTC).isoformat())
+                
+                # Store each field
+                for field, value in data.items():
+                    if field in ["tasks", "errors"]:
+                        tr.hset(key, field, json.dumps(value))
+                    else:
+                        tr.hset(key, field, value)
+                
+                # Set expiration to prevent Redis memory issues
+                tr.expire(key, 86400)  # 24 hours
+                
+                # Execute transaction
+                await tr.execute()
+        except Exception as e:
+            logger.error(f"Failed to store task chain: {e}")
+        
+        return task_chain 

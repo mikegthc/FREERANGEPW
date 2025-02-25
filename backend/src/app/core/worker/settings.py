@@ -30,6 +30,7 @@ from src.app.core.worker.functions import (
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
 from src.app.services.firecrawl import FirecrawlService
+from src.app.core.redis_pool import get_arq_redis, close_redis_connections
 
 # Constants for job management
 JOB_TIMEOUT = int(os.getenv('WORKER_JOB_TIMEOUT', '600'))  # 10 minutes default
@@ -49,8 +50,9 @@ REDIS_SETTINGS = RedisSettings(
     conn_timeout=int(os.getenv('REDIS_CONN_TIMEOUT', '5')),  # Increase connection timeout
     conn_retries=int(os.getenv('REDIS_CONN_RETRIES', '10')),  # Increase retry attempts
     conn_retry_delay=int(os.getenv('REDIS_RETRY_DELAY', '1')),  # Delay between retries
-    max_connections=int(os.getenv('REDIS_MAX_CONNECTIONS', '10')),  # Set max connections
-    retry_on_timeout=True  # Retry on timeout errors
+    max_connections=int(os.getenv('REDIS_MAX_CONNECTIONS', '100')),  # Increased from 50 to 100
+    retry_on_timeout=True,  # Retry on timeout errors
+    retry_on_error=[Exception]  # Retry on all exceptions
 )
 
 # Set up Loguru logger with structured output
@@ -132,6 +134,9 @@ async def startup(ctx: Dict[str, Any]) -> None:
     logger.info("Initializing worker resources...")
     
     try:
+        # Import the Redis pool manager
+        from src.app.core.redis_pool import get_arq_redis
+        
         # Create a process pool for CPU-bound tasks
         ctx['process_pool'] = ProcessPoolExecutor()
         
@@ -139,6 +144,21 @@ async def startup(ctx: Dict[str, Any]) -> None:
         timeout = httpx.Timeout(connect=30.0, read=30.0, write=30.0, pool=30.0)
         limits = httpx.Limits(max_keepalive_connections=5, max_connections=10)
         ctx['http_client'] = httpx.AsyncClient(timeout=timeout, limits=limits)
+        
+        # Get the ARQ Redis client from our pool manager
+        # This will reuse the connection if it already exists
+        try:
+            # If ARQ has already created a Redis connection, use that
+            if hasattr(ctx, 'redis') and ctx['redis'] is not None:
+                logger.info("Using existing ARQ Redis connection")
+            else:
+                # Otherwise, get a connection from our pool
+                logger.info("Getting Redis connection from pool")
+                ctx['redis'] = await get_arq_redis(REDIS_SETTINGS)
+                logger.info("Successfully connected to Redis")
+        except Exception as e:
+            logger.error(f"Failed to connect to Redis: {str(e)}")
+            raise
         
         # Initialize services with worker context
         ctx['ai_service'] = AIService(worker_ctx=ctx)
@@ -151,6 +171,9 @@ async def startup(ctx: Dict[str, Any]) -> None:
         except (ValueError, AttributeError):
             concurrency_limit = 5
         ctx['competitor_semaphore'] = asyncio.Semaphore(concurrency_limit)
+        
+        # Add Redis operation semaphore to limit concurrent Redis operations
+        ctx['redis_semaphore'] = asyncio.Semaphore(20)
         
         # Store logger in context
         ctx['logger'] = logger.bind(worker_id=id(ctx))
@@ -178,6 +201,9 @@ async def shutdown(ctx: Dict[str, Any]) -> None:
     """Clean up worker resources."""
     logger.info("Cleaning up worker resources...")
     
+    # Import the Redis pool manager
+    from src.app.core.redis_pool import close_redis_connections
+    
     # Close all services
     services = ['ai_service', 'serp_service', 'firecrawl_service']
     await asyncio.gather(
@@ -192,6 +218,21 @@ async def shutdown(ctx: Dict[str, Any]) -> None:
     # Shutdown process pool
     if 'process_pool' in ctx:
         ctx['process_pool'].shutdown(wait=True)
+    
+    # Close Redis connections
+    try:
+        # Let ARQ close its own Redis connection
+        if 'redis' in ctx and ctx['redis'] is not None:
+            try:
+                await ctx['redis'].close()
+                logger.info("ARQ Redis connection closed")
+            except Exception as e:
+                logger.error(f"Error closing ARQ Redis connection: {e}")
+        
+        # Close all Redis connections in our pool
+        await close_redis_connections()
+    except Exception as e:
+        logger.error(f"Error closing Redis connections: {e}")
     
     logger.success("✨ Worker cleanup complete")
 
@@ -269,8 +310,8 @@ class WorkerSettings:
     
     redis_settings = REDIS_SETTINGS
     
-    # Worker performance settings
-    max_jobs = MAX_JOBS
+    # Worker performance settings - optimized for connection handling
+    max_jobs = int(os.getenv('WORKER_MAX_JOBS', '3'))  # Reduced from 5 to 3 to prevent connection overload
     job_timeout = JOB_TIMEOUT
     keep_result = JOB_TIMEOUT
     poll_delay = POLL_DELAY
@@ -278,7 +319,7 @@ class WorkerSettings:
     
     # Queue settings
     queue_name = 'arq:queue'
-    queue_read_limit = MAX_JOBS
+    queue_read_limit = max_jobs * 2  # Limit queue reads to prevent connection spikes
     
     # Health check settings
     health_check_interval = HEALTH_CHECK_INTERVAL
@@ -290,7 +331,7 @@ class WorkerSettings:
     keep_job_info = True
     job_completion_wait = JOB_TIMEOUT // 2
     handle_signals = True
-    max_burst_jobs = MAX_JOBS
+    max_burst_jobs = max_jobs
     max_tries_for_job_ids = True
     watch_queue = True
     

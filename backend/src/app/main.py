@@ -42,30 +42,39 @@ app.include_router(api_v1_router, prefix=settings.API_V1_STR)
 # Startup event
 @app.on_event("startup")
 async def startup_event():
-    # Initialize ARQ connection with improved settings
+    """Initialize application resources on startup."""
+    # Import the Redis pool manager
+    from src.app.core.redis_pool import get_arq_redis
+    
+    # Initialize Redis connection for ARQ
     redis_settings = RedisSettings(
         host=settings.REDIS_QUEUE_HOST,
         port=settings.REDIS_QUEUE_PORT,
         password=settings.REDIS_PASSWORD if hasattr(settings, 'REDIS_PASSWORD') and settings.REDIS_PASSWORD else None,
-        conn_timeout=int(os.getenv('REDIS_CONN_TIMEOUT', '5')),
-        conn_retries=int(os.getenv('REDIS_CONN_RETRIES', '10')),
-        conn_retry_delay=int(os.getenv('REDIS_RETRY_DELAY', '1')),
-        max_connections=int(os.getenv('REDIS_MAX_CONNECTIONS', '10')),
+        database=settings.REDIS_DB,
+        max_connections=100,  # Increased max connections
+        conn_timeout=5,
+        conn_retries=10,
         retry_on_timeout=True
     )
-    try:
-        app.state.arq_redis = await create_pool(redis_settings)
-        print(f"Successfully connected to Redis at {settings.REDIS_QUEUE_HOST}:{settings.REDIS_QUEUE_PORT}")
-    except Exception as e:
-        print(f"Failed to connect to Redis: {str(e)}")
-        raise
+    
+    # Get ARQ Redis client from our pool manager
+    app.state.arq_redis = await get_arq_redis(redis_settings)
+    
+    # Other startup code...
 
 # Shutdown event
 @app.on_event("shutdown")
 async def shutdown_event():
-    if hasattr(app.state, "arq_redis"):
-        try:
-            await app.state.arq_redis.aclose()
-            print("Redis connection closed successfully")
-        except Exception as e:
-            print(f"Error closing Redis connection: {str(e)}")
+    """Clean up application resources on shutdown."""
+    # Import the Redis pool manager
+    from src.app.core.redis_pool import close_redis_connections
+    
+    # Close ARQ Redis connection
+    if hasattr(app.state, 'arq_redis') and app.state.arq_redis is not None:
+        await app.state.arq_redis.close()
+    
+    # Close all Redis connections in our pool
+    await close_redis_connections()
+    
+    # Other shutdown code...

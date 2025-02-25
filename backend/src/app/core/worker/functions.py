@@ -916,7 +916,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 brief.status = "processing"
                 brief.brief_metadata = {
                     **(brief.brief_metadata or {}),
-                    "task_chain": task_chain.to_dict(),
+                    "task_chain": await task_chain.to_dict(redis),
                     "processing_started_at": datetime.now(UTC).isoformat()
                 }
                 await session.commit()
@@ -981,11 +981,11 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 if job is None:
                     error_msg = f"Failed to enqueue tracked page scraping for {tracked_page.id} after {max_retries} attempts"
                     logger.error(error_msg)
-                    task_chain.add_error('tracked_pages', error_msg)
+                    task_chain.add_error(redis, 'tracked_pages', error_msg)
             except Exception as e:
                 error_msg = f"Failed to queue tracked page {tracked_page.id}: {str(e)}"
                 logger.error(error_msg)
-                task_chain.add_error('tracked_pages', error_msg)
+                task_chain.add_error(redis, 'tracked_pages', error_msg)
 
         # Wait for tracked pages to complete
         if tracked_page_tasks:
@@ -1000,24 +1000,24 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         if isinstance(result, Exception)
                     ]
                     error_msg = f"Some tracked pages failed: {', '.join(failed_pages)}"
-                    task_chain.add_error('tracked_pages', error_msg)
+                    task_chain.add_error(redis, 'tracked_pages', error_msg)
                     logger.error(error_msg)
                 else:
-                    task_chain.mark_task_complete('tracked_pages')
+                    task_chain.mark_task_complete(redis, 'tracked_pages')
                     logger.info("All tracked pages processed successfully")
             else:
                 # All jobs were None
                 logger.warning("No valid tracked page jobs to process")
-                task_chain.mark_task_complete('tracked_pages')
+                task_chain.mark_task_complete(redis, 'tracked_pages')
         else:
-            task_chain.mark_task_complete('tracked_pages')
+            task_chain.mark_task_complete(redis, 'tracked_pages')
             logger.info("No tracked pages to process")
 
         # Update task chain state in database
         async with get_db_session() as session:
             async with session.begin():
                 brief = await session.get(Brief, brief_id)
-                brief.brief_metadata["task_chain"] = task_chain.to_dict()
+                brief.brief_metadata["task_chain"] = await task_chain.to_dict(redis)
                 await session.commit()
 
         # Start SERP search
@@ -1074,7 +1074,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
             if serp_job is None:
                 error_msg = f"Failed to enqueue SERP search job after {max_retries} attempts"
                 logger.error(error_msg)
-                task_chain.add_error('serp_search', error_msg)
+                task_chain.add_error(redis, 'serp_search', error_msg)
                 
                 # Update progress in Redis with error
                 try:
@@ -1093,18 +1093,18 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     logger.error(f"Failed to update progress: {str(e)}")
                 
                 # Continue with other tasks instead of failing completely
-                task_chain.mark_task_complete('serp_search')
+                task_chain.mark_task_complete(redis, 'serp_search')
                 logger.warning("Skipping SERP search due to enqueuing failure, continuing with other tasks")
             else:
                 try:
                     # Wait for SERP search to complete
                     serp_result = await serp_job.result(timeout=WAIT_TIMEOUT)
-                    task_chain.mark_task_complete('serp_search')
+                    task_chain.mark_task_complete(redis, 'serp_search')
                     logger.info(f"SERP search completed: {serp_result}")
                 except Exception as e:
                     error_msg = f"SERP search job failed: {str(e)}"
                     logger.error(error_msg)
-                    task_chain.add_error('serp_search', error_msg)
+                    task_chain.add_error(redis, 'serp_search', error_msg)
                     
                     # Update progress in Redis with error
                     try:
@@ -1123,7 +1123,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         logger.error(f"Failed to update progress: {str(e)}")
                     
                     # Continue with other tasks instead of failing completely
-                    task_chain.mark_task_complete('serp_search')
+                    task_chain.mark_task_complete(redis, 'serp_search')
                     logger.warning("SERP search failed, but continuing with other tasks")
             
             # Queue competitor scraping
@@ -1191,11 +1191,11 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         if job is None:
                             error_msg = f"Failed to enqueue competitor scraping for {competitor.id} after {max_retries} attempts"
                             logger.error(error_msg)
-                            task_chain.add_error('competitor_scraping', error_msg)
+                            task_chain.add_error(redis, 'competitor_scraping', error_msg)
                     except Exception as e:
                         error_msg = f"Failed to queue competitor {competitor.id}: {str(e)}"
                         logger.error(error_msg)
-                        task_chain.add_error('competitor_scraping', error_msg)
+                        task_chain.add_error(redis, 'competitor_scraping', error_msg)
 
                 # Wait for competitor scraping to complete
                 if competitor_tasks:
@@ -1210,17 +1210,17 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                 if isinstance(result, Exception)
                             ]
                             error_msg = f"Some competitor scraping failed: {', '.join(failed_competitors)}"
-                            task_chain.add_error('competitor_scraping', error_msg)
+                            task_chain.add_error(redis, 'competitor_scraping', error_msg)
                             logger.error(error_msg)
                         else:
-                            task_chain.mark_task_complete('competitor_scraping')
+                            task_chain.mark_task_complete(redis, 'competitor_scraping')
                             logger.info("All competitors scraped successfully")
                     else:
                         # All jobs were None
                         logger.warning("No valid competitor jobs to process")
-                        task_chain.mark_task_complete('competitor_scraping')
+                        task_chain.mark_task_complete(redis, 'competitor_scraping')
                 else:
-                    task_chain.mark_task_complete('competitor_scraping')
+                    task_chain.mark_task_complete(redis, 'competitor_scraping')
                     logger.info("No competitors to scrape")
 
                 # Queue content analysis
@@ -1280,11 +1280,11 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         if job is None:
                             error_msg = f"Failed to enqueue content analysis for competitor {competitor.id} after {max_retries} attempts"
                             logger.error(error_msg)
-                            task_chain.add_error('content_analysis', error_msg)
+                            task_chain.add_error(redis, 'content_analysis', error_msg)
                     except Exception as e:
                         error_msg = f"Failed to queue analysis for competitor {competitor.id}: {str(e)}"
                         logger.error(error_msg)
-                        task_chain.add_error('content_analysis', error_msg)
+                        task_chain.add_error(redis, 'content_analysis', error_msg)
 
                 # Wait for content analysis to complete
                 if analysis_tasks:
@@ -1299,17 +1299,17 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                 if isinstance(result, Exception)
                             ]
                             error_msg = f"Some content analysis failed: {', '.join(failed_analysis)}"
-                            task_chain.add_error('content_analysis', error_msg)
+                            task_chain.add_error(redis, 'content_analysis', error_msg)
                             logger.error(error_msg)
                         else:
-                            task_chain.mark_task_complete('content_analysis')
+                            task_chain.mark_task_complete(redis, 'content_analysis')
                             logger.info("All content analysis completed successfully")
                     else:
                         # All jobs were None
                         logger.warning("No valid analysis jobs to process")
-                        task_chain.mark_task_complete('content_analysis')
+                        task_chain.mark_task_complete(redis, 'content_analysis')
                 else:
-                    task_chain.mark_task_complete('content_analysis')
+                    task_chain.mark_task_complete(redis, 'content_analysis')
                     logger.info("No content to analyze")
 
                 # Extract keywords from competitor snapshots
@@ -1369,11 +1369,11 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                             if job is None:
                                 error_msg = f"Failed to enqueue keyword extraction for competitor {competitor.id} after {max_retries} attempts"
                                 logger.error(error_msg)
-                                task_chain.add_error('keyword_extraction', error_msg)
+                                task_chain.add_error(redis, 'keyword_extraction', error_msg)
                     except Exception as e:
                         error_msg = f"Failed to queue keyword extraction for competitor {competitor.id}: {str(e)}"
                         logger.error(error_msg)
-                        task_chain.add_error('keyword_extraction', error_msg)
+                        task_chain.add_error(redis, 'keyword_extraction', error_msg)
 
                 # Wait for keyword extraction to complete
                 if keyword_tasks:
@@ -1388,23 +1388,23 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                 if isinstance(result, Exception)
                             ]
                             error_msg = f"Some keyword extractions failed: {', '.join(failed_extractions)}"
-                            task_chain.add_error('keyword_extraction', error_msg)
+                            task_chain.add_error(redis, 'keyword_extraction', error_msg)
                             logger.error(error_msg)
                         else:
-                            task_chain.mark_task_complete('keyword_extraction')
+                            task_chain.mark_task_complete(redis, 'keyword_extraction')
                             logger.info("All keyword extractions completed successfully")
                     else:
                         # All jobs were None
                         logger.warning("No valid keyword extraction jobs to process")
-                        task_chain.mark_task_complete('keyword_extraction')
+                        task_chain.mark_task_complete(redis, 'keyword_extraction')
                 else:
-                    task_chain.mark_task_complete('keyword_extraction')
+                    task_chain.mark_task_complete(redis, 'keyword_extraction')
                     logger.info("No keywords to extract")
 
                 # Update final status based on task chain state
-                brief.brief_metadata["task_chain"] = task_chain.to_dict()
+                brief.brief_metadata["task_chain"] = await task_chain.to_dict(redis)
                 
-                if task_chain.is_complete:
+                if await task_chain.is_complete(redis):
                     brief.status = "completed"
                     brief.completed_at = datetime.now(UTC)
                     brief.brief_metadata["completed_at"] = brief.completed_at.isoformat()
@@ -1454,12 +1454,12 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
         except Exception as e:
             error_msg = f"SERP search failed: {str(e)}"
             logger.error(error_msg)
-            task_chain.add_error('serp_search', error_msg)
+            task_chain.add_error(redis, 'serp_search', error_msg)
             
             async with get_db_session() as session:
                 brief = await session.get(Brief, brief_id)
                 brief.status = "failed"
-                brief.brief_metadata["task_chain"] = task_chain.to_dict()
+                brief.brief_metadata["task_chain"] = await task_chain.to_dict(redis)
                 brief.brief_metadata["error"] = error_msg
                 brief.brief_metadata["failed_at"] = datetime.now(UTC).isoformat()
                 await session.commit()

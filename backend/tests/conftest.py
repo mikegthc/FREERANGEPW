@@ -10,10 +10,12 @@ from sqlalchemy.orm.session import Session
 from src.app.core.config import settings
 from src.app.main import app
 
-DATABASE_URI = settings.POSTGRES_URI
-DATABASE_PREFIX = settings.POSTGRES_SYNC_PREFIX
+# Use the SQLAlchemy URI directly instead of building it from components
+DATABASE_URI = settings.SQLALCHEMY_DATABASE_URI
+# Replace PostgreSQL async driver with sync driver for testing
+DATABASE_URI = DATABASE_URI.replace("+asyncpg", "")
 
-sync_engine = create_engine(DATABASE_PREFIX + DATABASE_URI)
+sync_engine = create_engine(DATABASE_URI)
 local_session = sessionmaker(autocommit=False, autoflush=False, bind=sync_engine)
 
 

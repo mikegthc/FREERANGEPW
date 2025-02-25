@@ -97,8 +97,8 @@
                   'h-14 cursor-pointer hover:bg-muted/50': true,
                   'bg-blue-50/50 dark:bg-blue-950/10': row.original.status === 'processing',
                   'border-l-4 border-blue-400': row.original.status === 'processing',
-                  'border-l-4 border-red-400': row.original.status === 'failed',
-                  'border-l-4 border-green-400': row.original.status === 'completed'
+                  'border-l-4 border-red-700': row.original.status === 'failed',
+                  'border-l-4 border-green-800': row.original.status === 'completed'
                 }"
                 @click="navigateTo(`/documents/${row.original.id.toString()}`)">
                 <TableCell
@@ -559,9 +559,36 @@ const getProcessingInfo = (doc: ApiDocument) => {
   const taskChain = doc.brief_metadata?.task_chain
   if (!taskChain) return null
 
+  // Map the current task to our progress steps
+  const currentTaskId = taskChain.current_task || '';
+  const matchingStep = processingSteps.find(step => 
+    currentTaskId.includes(step.taskIdentifier)
+  );
+  
+  // Calculate progress based on task chain and matching step
+  let calculatedProgress = taskChain.progress || 0;
+  
+  // If we have a matching step, use its progress range for more granular progress
+  if (matchingStep) {
+    // If the task is in progress, use the midpoint of its range as default
+    const [min, max] = matchingStep.progressRange;
+    const midPoint = min + (max - min) / 2;
+    
+    // If the task chain has a more specific progress, map it within the step's range
+    if (taskChain.progress !== undefined) {
+      // Map the task's 0-100 progress to this step's range
+      const taskProgress = Math.min(100, Math.max(0, taskChain.progress));
+      calculatedProgress = min + ((max - min) * (taskProgress / 100));
+    } else {
+      calculatedProgress = midPoint;
+    }
+  }
+
   return {
-    progress: taskChain.progress || 0,
-    currentTask: taskChain.current_task,
+    progress: Math.round(calculatedProgress),
+    currentTask: currentTaskId,
+    currentStepName: matchingStep?.name || '',
+    currentStepDescription: matchingStep?.description || '',
     hasErrors: taskChain.errors && taskChain.errors.length > 0,
     firstError: taskChain.errors && taskChain.errors.length > 0 ? taskChain.errors[0].error : null
   }
@@ -590,27 +617,21 @@ const columns: ColumnDef<ApiDocument>[] = [
       const tooltip = processingInfo?.hasErrors && processingInfo.firstError
         ? `Error: ${processingInfo.firstError}`
         : processingInfo?.currentTask
-          ? `${processingInfo.currentTask} (${processingInfo.progress}%)`
+          ? `${processingInfo?.currentStepName || ''}: ${processingInfo?.currentStepDescription || ''} (${processingInfo.progress}%)`
           : getStatusLabel(status)
 
-      // Enhanced status display with badge
+      // Use a single light indicator as requested
       return h('div', { 
-        class: 'flex items-center justify-center gap-2',
+        class: 'flex items-center justify-center',
         title: tooltip
       }, [
-        h(Badge, {
-          variant: getStatusVariant(status),
-          class: 'flex items-center gap-1.5 px-2 py-0.5'
-        }, [
-          h('div', {
-            class: `w-2 h-2 rounded-full ${status === 'processing' ? 'animate-pulse' : ''} ${statusColor}`
-          }),
-          h('span', { class: 'text-xs' }, getStatusLabel(status)),
-          status === 'processing' && processingInfo && h(Progress, {
-            class: 'w-12 h-1.5 ml-1',
-            value: processingInfo.progress
-          })
-        ])
+        h('div', {
+          class: `w-3 h-3 rounded-full ${status === 'processing' ? 'animate-pulse' : ''} ${statusColor}`
+        }),
+        // Only show a tiny progress indicator for processing status
+        status === 'processing' && processingInfo && h('div', { class: 'ml-2 text-xs text-muted-foreground' }, 
+          `${processingInfo.progress}%`
+        )
       ])
     }
   },
@@ -1082,37 +1103,53 @@ const getDocumentProgress = (docId: string) => {
 const showProcessingDetails = ref(false)
 const currentProcessingDoc = ref<ApiDocument | null>(null)
 
-// Define processing steps
+// Define processing steps based on backend task chain
 const processingSteps = [
   { 
-    name: 'Document Analysis', 
-    description: 'Analyzing document structure and content',
-    taskIdentifier: 'document_analysis',
-    progressRange: [0, 20],
+    name: 'Initialization', 
+    description: 'Starting document processing',
+    taskIdentifier: 'initializing',
+    progressRange: [0, 5],
     completed: false,
     active: false
   },
   { 
-    name: 'Keyword Processing', 
-    description: 'Extracting and analyzing keywords',
-    taskIdentifier: 'keyword_processing',
-    progressRange: [20, 40],
+    name: 'Tracked Pages', 
+    description: 'Processing tracked pages and content',
+    taskIdentifier: 'tracked_pages',
+    progressRange: [5, 20],
     completed: false,
     active: false
   },
   { 
     name: 'SERP Analysis', 
-    description: 'Analyzing search engine results',
-    taskIdentifier: 'serp_analysis',
-    progressRange: [40, 70],
+    description: 'Searching for competitors in search results',
+    taskIdentifier: 'serp_search',
+    progressRange: [20, 40],
     completed: false,
     active: false
   },
   { 
-    name: 'Content Optimization', 
-    description: 'Generating optimization recommendations',
-    taskIdentifier: 'content_optimization',
-    progressRange: [70, 100],
+    name: 'Competitor Scraping', 
+    description: 'Scraping competitor content',
+    taskIdentifier: 'competitor_scraping',
+    progressRange: [40, 60],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'Content Analysis', 
+    description: 'Analyzing content and extracting insights',
+    taskIdentifier: 'content_analysis',
+    progressRange: [60, 80],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'Keyword Extraction', 
+    description: 'Extracting and analyzing keywords',
+    taskIdentifier: 'keyword_extraction',
+    progressRange: [80, 100],
     completed: false,
     active: false
   }
