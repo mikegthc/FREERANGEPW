@@ -275,7 +275,9 @@ import {
   type TableOptions,
   type ColumnDef,
   type Cell,
-  type Column
+  type Column,
+  type FilterFn,
+  type Row
 } from '@tanstack/vue-table'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -295,7 +297,7 @@ import {
   LucideCircle
 } from 'lucide-vue-next'
 import type { Document } from '~/types/document'
-import type { Table, Row } from '@tanstack/vue-table'
+import type { Table } from '@tanstack/vue-table'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -969,6 +971,9 @@ const tableOptions: TableOptions<ApiDocument> = {
     },
     get pagination() {
       return pagination.value
+    },
+    get globalFilter() {
+      return globalFilter.value
     }
   }
 }
@@ -978,6 +983,25 @@ const table = ref(useVueTable(tableOptions))
 const onGlobalFilterChange = (value: string | number) => {
   if (typeof value === 'string') {
     globalFilter.value = value
+    
+    // Apply the filter to the table
+    if (value) {
+      const searchValue = value.toLowerCase()
+      // Filter the documents based on the search value
+      const filteredDocs = documentStore.documents.filter(doc => 
+        doc.title.toLowerCase().includes(searchValue) ||
+        (doc.description && doc.description.toLowerCase().includes(searchValue)) ||
+        (doc.focus_keyword && doc.focus_keyword.toLowerCase().includes(searchValue)) ||
+        (doc.url && doc.url.toLowerCase().includes(searchValue)) ||
+        (doc.page_type && doc.page_type.toLowerCase().includes(searchValue))
+      )
+      
+      // Update the table with filtered data
+      table.value.setGlobalFilter(value)
+    } else {
+      // Reset to show all documents
+      table.value.resetGlobalFilter()
+    }
   }
 }
 
