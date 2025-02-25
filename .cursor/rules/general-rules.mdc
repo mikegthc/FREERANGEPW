@@ -1,0 +1,10 @@
+---
+description: 
+globs: 
+alwaysApply: false
+---
+
+# General rules
+
+- I will always run/restart the servers, workers. 
+- Always use automatic method for generating migration files.

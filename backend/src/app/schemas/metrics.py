@@ -117,9 +117,13 @@ class PerformanceMetricsResponse(PerformanceMetricsBase):
     created_by_id: Optional[int]
     updated_by_id: Optional[int]
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 # List Response Schema
@@ -131,9 +135,13 @@ class PerformanceMetricsListResponse(BaseModel):
     size: int
     pages: int
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 # Additional Response Schemas
@@ -144,9 +152,13 @@ class PerformanceAggregateResponse(BaseModel):
     trends: Dict[str, Any]
     insights: Optional[str] = None
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class PerformanceComparisonResponse(BaseModel):
@@ -157,6 +169,10 @@ class PerformanceComparisonResponse(BaseModel):
     percentage_changes: Dict[str, float]
     significant_changes: List[Dict[str, Any]]
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True 
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }

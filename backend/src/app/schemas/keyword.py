@@ -166,9 +166,13 @@ class KeywordResponse(KeywordBase):
     created_by_id: Optional[int] = None
     updated_by_id: Optional[int] = None
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class BriefKeywordResponse(BriefKeywordBase):
@@ -176,9 +180,13 @@ class BriefKeywordResponse(BriefKeywordBase):
     id: int
     keyword: KeywordResponse
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 # List Response Schemas
@@ -190,9 +198,13 @@ class KeywordListResponse(BaseModel):
     size: int
     pages: int
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class BriefKeywordListResponse(BaseModel):
@@ -203,9 +215,13 @@ class BriefKeywordListResponse(BaseModel):
     size: int
     pages: int
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 # Additional Response Schemas
@@ -216,9 +232,13 @@ class KeywordWithMetricsResponse(KeywordResponse):
     avg_difficulty: Optional[float] = None
     avg_score: Optional[float] = None
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class KeywordSuggestionResponse(BaseModel):
@@ -229,6 +249,10 @@ class KeywordSuggestionResponse(BaseModel):
     difficulty: Optional[int] = Field(None, ge=0, le=100)
     competitor_count: Optional[int] = Field(None, ge=0)
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }

@@ -73,6 +73,13 @@ export const useApi = () => {
       })
     },
 
+    async reprocessDocument(id: string) {
+      return await $fetch<{ message: string }>(`/api/documents/${id}/reprocess`, {
+        ...defaultOptions,
+        method: 'POST' as const
+      })
+    },
+
     // Document sections
     async getDocumentOverview(id: string) {
       return await $fetch<DocumentOverview>(`/api/documents/${id}/overview`, defaultOptions)

@@ -21,6 +21,10 @@ class TenantOut(TenantBase):
     updated_at: Optional[datetime] = None
     is_deleted: bool = False
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }

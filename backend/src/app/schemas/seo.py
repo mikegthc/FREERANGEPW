@@ -49,7 +49,7 @@ class BriefBase(BaseModel):
     @classmethod
     def validate_country(cls, v: Union[str, CountryEnum]) -> CountryEnum:
         if isinstance(v, str):
-            v = v.strip().lower()
+            v = v.strip()  # Remove only whitespace, keep case
             if len(v) != 2:
                 raise ValueError('country must be a valid ISO 3166-1 alpha-2 code')
             try:
@@ -78,8 +78,13 @@ class BriefBase(BaseModel):
             raise ValueError('priority must be between 1 and 5')
         return v
 
-    class Config:
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 # Create schemas
@@ -151,8 +156,13 @@ class BriefUpdate(BaseModel):
             raise ValueError('priority must be between 1 and 5')
         return v
 
-    class Config:
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 # Response schemas
@@ -164,8 +174,13 @@ class TenantInDB(TenantBase):
     updated_by_id: Optional[int] = None
     is_deleted: bool = False
 
-    class Config:
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class TrackedPageInDB(TrackedPageBase, AuditableSchema):
@@ -177,8 +192,13 @@ class TrackedPageInDB(TrackedPageBase, AuditableSchema):
     updated_by_id: Optional[int] = None
     is_deleted: bool = False
 
-    class Config:
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class BriefInDB(BriefBase, AuditableSchema):
@@ -193,8 +213,13 @@ class BriefInDB(BriefBase, AuditableSchema):
     created_by_name: Optional[str] = None
     tracked_page_url: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 # Extended response schemas with relationships

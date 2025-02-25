@@ -24,10 +24,14 @@ class Brief(UserTrackedBase):
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, in_progress, completed, archived
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
     priority: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # 1 (highest) to 5 (lowest)
     due_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     focus_keyword: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    
+    # Processing timestamps
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     
     # Metadata
     brief_metadata: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)  # For flexible extension
@@ -80,19 +84,30 @@ class Brief(UserTrackedBase):
         """Add a competitor to this brief."""
         from src.app.models.serp import BriefCompetitor
         
-        # Check if competitor already exists
-        existing = next((bc for bc in self.competitors 
+        # Get competitors asynchronously
+        competitors = await self.awaitable_attrs.competitors
+        
+        # Check if competitor already exists using SQLAlchemy
+        existing = next((bc for bc in competitors 
                         if bc.competitor_page_id == competitor_page.id), None)
+        
+        now = datetime.now(UTC)
         
         if existing:
             # Update existing competitor
             existing.is_primary = is_primary
-            existing.last_seen = datetime.now(UTC)
+            existing.last_seen = now
+            existing.source = source
             existing.competitor_metadata = {
                 **(existing.competitor_metadata or {}),
-                "last_updated": datetime.now(UTC).isoformat(),
-                "source": source
+                "last_updated": now.isoformat(),
+                "source": source,
+                "rank_history": [
+                    *((existing.competitor_metadata or {}).get("rank_history", [])),
+                    {"rank": existing.latest_rank, "date": now.isoformat()} if existing.latest_rank else None
+                ]
             }
+            return existing
         else:
             # Create new competitor relationship
             brief_competitor = BriefCompetitor(
@@ -100,20 +115,21 @@ class Brief(UserTrackedBase):
                 competitor_page=competitor_page,
                 is_primary=is_primary,
                 source=source,
-                first_seen=datetime.now(UTC),
-                last_seen=datetime.now(UTC),
+                first_seen=now,
+                last_seen=now,
                 competitor_metadata={
-                    "created_at": datetime.now(UTC).isoformat(),
-                    "source": source
+                    "created_at": now.isoformat(),
+                    "source": source,
+                    "rank_history": []
                 }
             )
-            self.competitors.append(brief_competitor)
-        
-        return existing or brief_competitor
+            competitors.append(brief_competitor)
+            return brief_competitor
 
-    def update_competitor_rank(self, competitor_page_id: int, rank: int):
+    async def update_competitor_rank(self, competitor_page_id: int, rank: int):
         """Update the latest rank for a competitor."""
-        competitor = next((bc for bc in self.competitors 
+        competitors = await self.awaitable_attrs.competitors
+        competitor = next((bc for bc in competitors 
                          if bc.competitor_page_id == competitor_page_id), None)
         if competitor:
             competitor.latest_rank = rank
@@ -320,6 +336,9 @@ class BriefKeyword(Base):
     """Keywords associated with a brief."""
 
     __tablename__ = "brief_keyword"
+    __table_args__ = (
+        UniqueConstraint('brief_id', 'keyword_id', name='uq_brief_keyword'),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)

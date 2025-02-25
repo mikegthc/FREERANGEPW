@@ -1,4 +1,4 @@
-import { defineEventHandler, createError, proxyRequest } from 'h3'
+import { defineEventHandler, createError, proxyRequest, getRequestHeaders, getCookie } from 'h3'
 import { useRuntimeConfig } from '#imports'
 
 export default defineEventHandler(async (event) => {
@@ -6,7 +6,12 @@ export default defineEventHandler(async (event) => {
 
   // Only handle /api/* routes
   if (!event.path?.startsWith('/api/')) return
-
+  
+  // Debug logging
+  const incomingHeaders = getRequestHeaders(event)
+  console.log('[DEBUG] API Middleware - Incoming Headers:', incomingHeaders)
+  console.log('[DEBUG] API Middleware - Incoming Auth:', incomingHeaders.authorization || 'No Auth Header')
+  
   // Map frontend routes to backend routes
   const routeMap = {
     // Documents = Briefs mapping
@@ -28,9 +33,11 @@ export default defineEventHandler(async (event) => {
     '/api/documents/(\\d+)/keyword_placements':
       '/api/v1/seo/briefs/$1/keyword_placements',
     '/api/documents/keyword_placements/(\\d+)': '/api/v1/seo/brief-keywords/$1',
-
+    '/api/documents/(\\d+)/reprocess': '/api/v1/seo/briefs/$1/process',
+    '/api/documents/(\\d+)/processing-status': '/api/v1/seo/briefs/$1/status',
+    
     // Auth routes
-    '/api/loggin': '/api/v1/login/',
+    '/api/login': '/api/v1/login/',
     '/api/login/refresh-token': '/api/v1/login/refresh-token',
     '/api/logout': '/api/v1/logout',
 
@@ -57,27 +64,44 @@ export default defineEventHandler(async (event) => {
         })
       }
 
-      // Create headers object with proper typing
-      const headers = new Headers(event.node.req.headers as HeadersInit)
-      headers.set('host', new URL(backendUrl).host)
+      // Get auth token from cookie
+      const authToken = getCookie(event, 'auth_token')
+      
+      // Check for auth token on protected routes
+      if (!authToken && event.path !== '/api/login') {
+        throw createError({
+          statusCode: 401,
+          message: 'Not authenticated'
+        })
+      }
 
+      // Get original request headers and convert to record
+      const originalHeaders = Object.fromEntries(
+        Object.entries(getRequestHeaders(event))
+          .filter(([_, value]) => value !== undefined)
+      )
+      
+      // Create headers object with required fields
+      const headers = {
+        ...originalHeaders,
+        host: new URL(backendUrl).host,
+        ...(authToken && { Authorization: `Bearer ${authToken}` })
+      }
+      
       // Proxy the request to the backend
-      const response = await proxyRequest(event, backendUrl + newPath, {
-        headers
-      })
-
-      return response
+      return await proxyRequest(event, backendUrl + newPath, { headers })
+      
     } catch (err) {
       // Type guard for Error objects
       if (err instanceof Error) {
-        console.error('API Proxy Error:', err.message)
+        console.error('[DEBUG] API Proxy Error:', err.message)
         throw createError({
           statusCode: (err as any).statusCode || 500,
           message: err.message || 'Internal Server Error'
         })
       }
       // Generic error handling
-      console.error('API Proxy Error:', err)
+      console.error('[DEBUG] API Proxy Error:', err)
       throw createError({
         statusCode: 500,
         message: 'Internal Server Error'

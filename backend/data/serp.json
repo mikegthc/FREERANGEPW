@@ -1,0 +1,462 @@
+{
+    "search_metadata": {
+        "id": "67bb8ecfa15d33b4c902f4b7",
+        "status": "Success",
+        "json_endpoint": "https://serpapi.com/searches/1d6f5b7864d6a26b/67bb8ecfa15d33b4c902f4b7.json",
+        "created_at": "2025-02-23 21:10:39 UTC",
+        "processed_at": "2025-02-23 21:10:39 UTC",
+        "google_url": "https://www.google.com/search?q=kfz+versicherung&oq=kfz+versicherung&hl=en&gl=us&sourceid=chrome&ie=UTF-8",
+        "raw_html_file": "https://serpapi.com/searches/1d6f5b7864d6a26b/67bb8ecfa15d33b4c902f4b7.html",
+        "total_time_taken": 0.99
+    },
+    "search_parameters": {
+        "engine": "google",
+        "q": "kfz versicherung",
+        "google_domain": "google.com",
+        "hl": "en",
+        "gl": "us",
+        "device": "desktop"
+    },
+    "search_information": {
+        "query_displayed": "kfz versicherung",
+        "total_results": 104000000,
+        "time_taken_displayed": 0.27,
+        "organic_results_state": "Results for exact spelling"
+    },
+    "related_questions": [
+        {
+            "question": "Was versteht man unter Kfz-Versicherung?",
+            "snippet": "Die Kfz-Haftpflichtversicherung schützt Kfz-Halter, Eigentümer und Fahrer vor Schadenersatzansprüchen geschädigter Verkehrsteilnehmer. Das können Sachschäden, wie z.B. Reparaturkosten an einem beteiligten Fahrzeug oder Heilkosten und Schmerzensgeld bei Personenschäden oder sonstige Vermögensschäden sein.",
+            "title": "Kfz-Versicherung einfach erklärt | Geld und Verbraucher e.V. - GVI",
+            "link": "https://www.geldundverbraucher.de/content/mehr/versicherungen-nach-thema/auto-verkehr-und-versicherungen/kfz-versicherung-einfach-erklaert#:~:text=Die%20Kfz%2DHaftpflichtversicherung%20sch%C3%BCtzt%20Kfz,Personensch%C3%A4den%20oder%20sonstige%20Verm%C3%B6genssch%C3%A4den%20sein.",
+            "displayed_link": "https://www.geldundverbraucher.de › content › mehr › k...",
+            "source_logo": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/523a4e6186e38cfbaebb8aa8e4634de58f7158d275a69fe691f4c214834270b3.png",
+            "next_page_token": "eyJvbnMiOiIxMDA0MSIsImZjIjoiRXFBQkNtSkJRUzFMVkdoak5ITjRYekJSYkdSbVdWbFVPVk5aT1RKTVdITTVaRlE0VW14a01URTRNMkowVkZOV2VITjFTalpEUkRkSlV5MW9RM1UxUVVGNVIzSkZabUp0YlV0TFlsY3dkRTVoYmpsM2J6aEVVMms0VG01NWJHa3RZMkZNUXpkeFVSSVdNRWsyTjFvMU5GUXpjM2x1ZW1jdGMzQTVTMjlEUVJvaVFVTkVXRXcwYlVnMFNqRlNMVXRyYmxCeGQzaFVlRFZZUmpGNU1EVTNjbkE1VVEiLCJmY3YiOiIzIiwiZWkiOiIwSTY3WjU0VDNzeW56Zy1zcDlLb0NBIiwicWMiOiJDaEJyWm5vZ2RtVnljMmxqYUdWeWRXNW5FQVY5TE5zc1B3IiwicXVlc3Rpb24iOiJXYXMgdmVyc3RlaHQgbWFuIHVudGVyIEtmei1WZXJzaWNoZXJ1bmc/IiwibGsiOiJjNU5TTDA4c1ZpaExMU291U2Mwb1VjaE56Rk1velN0SkxWTElUcXNDQzJjbVo2UVdsZWFsQXdBIiwiYnMiOiJjMjJPc1FyQ01CUkZjWk5NanFFaVBFV3dWUVFKT0dkeWNtOUZYSXEtMnRBMlNwb1k2T3JrZF9pUnJyWlZFWXpqdlp4N09XUkRfQ2d1NFlLcTFKaHFLR0lKUm1wVXNFNnFlVmpYWXAtaU12TEk2WjJ5d0p2WV8zaVdWRzM5d1VsSVpsR3NUQUdpMUhBUTZCd0NXN0FsYURRS0ZhY1B5Y2JleUxhTDM2ODMxQTdJaWd3YjQteFVHMmhBSWQxblRtOWROdkQ2OXNzNWVsc1NSSmpYeWZWcWhDc0RXSndUVEhPVW5GNTNiT3I1OXNVN2RyOThyX01FIiwiaWQiOiJmY18wSTY3WjU0VDNzeW56Zy1zcDlLb0NBXzEifQ==",
+            "serpapi_link": "https://serpapi.com/search.json?device=desktop&engine=google_related_questions&google_domain=google.com&next_page_token=eyJvbnMiOiIxMDA0MSIsImZjIjoiRXFBQkNtSkJRUzFMVkdoak5ITjRYekJSYkdSbVdWbFVPVk5aT1RKTVdITTVaRlE0VW14a01URTRNMkowVkZOV2VITjFTalpEUkRkSlV5MW9RM1UxUVVGNVIzSkZabUp0YlV0TFlsY3dkRTVoYmpsM2J6aEVVMms0VG01NWJHa3RZMkZNUXpkeFVSSVdNRWsyTjFvMU5GUXpjM2x1ZW1jdGMzQTVTMjlEUVJvaVFVTkVXRXcwYlVnMFNqRlNMVXRyYmxCeGQzaFVlRFZZUmpGNU1EVTNjbkE1VVEiLCJmY3YiOiIzIiwiZWkiOiIwSTY3WjU0VDNzeW56Zy1zcDlLb0NBIiwicWMiOiJDaEJyWm5vZ2RtVnljMmxqYUdWeWRXNW5FQVY5TE5zc1B3IiwicXVlc3Rpb24iOiJXYXMgdmVyc3RlaHQgbWFuIHVudGVyIEtmei1WZXJzaWNoZXJ1bmc%2FIiwibGsiOiJjNU5TTDA4c1ZpaExMU291U2Mwb1VjaE56Rk1velN0SkxWTElUcXNDQzJjbVo2UVdsZWFsQXdBIiwiYnMiOiJjMjJPc1FyQ01CUkZjWk5NanFFaVBFV3dWUVFKT0dkeWNtOUZYSXEtMnRBMlNwb1k2T3JrZF9pUnJyWlZFWXpqdlp4N09XUkRfQ2d1NFlLcTFKaHFLR0lKUm1wVXNFNnFlVmpYWXAtaU12TEk2WjJ5d0p2WV8zaVdWRzM5d1VsSVpsR3NUQUdpMUhBUTZCd0NXN0FsYURRS0ZhY1B5Y2JleUxhTDM2ODMxQTdJaWd3YjQteFVHMmhBSWQxblRtOWROdkQ2OXNzNWVsc1NSSmpYeWZWcWhDc0RXSndUVEhPVW5GNTNiT3I1OXNVN2RyOThyX01FIiwiaWQiOiJmY18wSTY3WjU0VDNzeW56Zy1zcDlLb0NBXzEifQ%3D%3D"
+        },
+        {
+            "question": "Warum ist die Kfz-Versicherung 2025 teurer?",
+            "snippet": "Wichtigster Grund ist die negative Entwicklung der Schaden-Kosten-Quote: So müssen die Versicherer u. a. auf seit Jahren stark gestiegene Kosten für Autoreparaturen und Ersatzteile reagieren.",
+            "title": "Kfz-Versicherung wird 2025 deutlich teurer - DVAG",
+            "date": "Nov 27, 2024",
+            "link": "https://www.dvag.de/dvag/wichtig-fuer-sie/vorsorge/kfz-versicherung-wird-2025-teurer.html#:~:text=Wichtigster%20Grund%20ist%20die%20negative,f%C3%BCr%20Autoreparaturen%20und%20Ersatzteile%20reagieren.",
+            "displayed_link": "https://www.dvag.de › dvag › wichtig-fuer-sie › vorsorge",
+            "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSQdBzdlLvBQ4M2KnP8t5LQeKY9osQcIb-l355zyQaAhQ&s",
+            "source_logo": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/523a4e6186e38cfbaebb8aa8e4634de59c47f1fd8605567b62b36215ca2bc191.png",
+            "next_page_token": "eyJvbnMiOiIxMDA0MSIsImZjIjoiRXFBQkNtSkJRUzFMVkdoak5ITjRYekJSYkdSbVdWbFVPVk5aT1RKTVdITTVaRlE0VW14a01URTRNMkowVkZOV2VITjFTalpEUkRkSlV5MW9RM1UxUVVGNVIzSkZabUp0YlV0TFlsY3dkRTVoYmpsM2J6aEVVMms0VG01NWJHa3RZMkZNUXpkeFVSSVdNRWsyTjFvMU5GUXpjM2x1ZW1jdGMzQTVTMjlEUVJvaVFVTkVXRXcwYlVnMFNqRlNMVXRyYmxCeGQzaFVlRFZZUmpGNU1EVTNjbkE1VVEiLCJmY3YiOiIzIiwiZWkiOiIwSTY3WjU0VDNzeW56Zy1zcDlLb0NBIiwicWMiOiJDaEJyWm5vZ2RtVnljMmxqYUdWeWRXNW5FQVY5TE5zc1B3IiwicXVlc3Rpb24iOiJXYXJ1bSBpc3QgZGllIEtmei1WZXJzaWNoZXJ1bmcgMjAyNSB0ZXVyZXI/IiwibGsiOiJHaUozWVhKMWJTQnJabm9nZG1WeWMybGphR1Z5ZFc1bklIUmxkWEpsY2lBeU1ESTEiLCJicyI6ImMyMk9zUXJDTUJSRmNaTk1qcUVpUEVXd1ZRUUpPR2R5Y205RlhJcS0ydEEyU3BvWTZPcmtkX2lScnJaVkVZemp2Wng3T1dSRF9DZ3U0WUtxMUpocUtHSUpSbXBVc0U2cWVWalhZcC1pTXZMSTZaMnl3SnZZXzNpV1ZHMzl3VWxJWmxHc1RBR2kxSEFRNkJ3Q1c3QWxhRFFLRmFjUHljYmV5TGFMMzY4MzFBN0lpZ3diNC14VUcyaEFJZDFuVG05ZE52RDY5c3M1ZWxzU1JKalh5ZlZxaENzRFdKd1RUSE9VbkY1M2JPcjU5c1U3ZHI5OHJfTUUiLCJpZCI6ImZjXzBJNjdaNTRUM3N5bnpnLXNwOUtvQ0FfMSJ9",
+            "serpapi_link": "https://serpapi.com/search.json?device=desktop&engine=google_related_questions&google_domain=google.com&next_page_token=eyJvbnMiOiIxMDA0MSIsImZjIjoiRXFBQkNtSkJRUzFMVkdoak5ITjRYekJSYkdSbVdWbFVPVk5aT1RKTVdITTVaRlE0VW14a01URTRNMkowVkZOV2VITjFTalpEUkRkSlV5MW9RM1UxUVVGNVIzSkZabUp0YlV0TFlsY3dkRTVoYmpsM2J6aEVVMms0VG01NWJHa3RZMkZNUXpkeFVSSVdNRWsyTjFvMU5GUXpjM2x1ZW1jdGMzQTVTMjlEUVJvaVFVTkVXRXcwYlVnMFNqRlNMVXRyYmxCeGQzaFVlRFZZUmpGNU1EVTNjbkE1VVEiLCJmY3YiOiIzIiwiZWkiOiIwSTY3WjU0VDNzeW56Zy1zcDlLb0NBIiwicWMiOiJDaEJyWm5vZ2RtVnljMmxqYUdWeWRXNW5FQVY5TE5zc1B3IiwicXVlc3Rpb24iOiJXYXJ1bSBpc3QgZGllIEtmei1WZXJzaWNoZXJ1bmcgMjAyNSB0ZXVyZXI%2FIiwibGsiOiJHaUozWVhKMWJTQnJabm9nZG1WeWMybGphR1Z5ZFc1bklIUmxkWEpsY2lBeU1ESTEiLCJicyI6ImMyMk9zUXJDTUJSRmNaTk1qcUVpUEVXd1ZRUUpPR2R5Y205RlhJcS0ydEEyU3BvWTZPcmtkX2lScnJaVkVZemp2Wng3T1dSRF9DZ3U0WUtxMUpocUtHSUpSbXBVc0U2cWVWalhZcC1pTXZMSTZaMnl3SnZZXzNpV1ZHMzl3VWxJWmxHc1RBR2kxSEFRNkJ3Q1c3QWxhRFFLRmFjUHljYmV5TGFMMzY4MzFBN0lpZ3diNC14VUcyaEFJZDFuVG05ZE52RDY5c3M1ZWxzU1JKalh5ZlZxaENzRFdKd1RUSE9VbkY1M2JPcjU5c1U3ZHI5OHJfTUUiLCJpZCI6ImZjXzBJNjdaNTRUM3N5bnpnLXNwOUtvQ0FfMSJ9"
+        },
+        {
+            "question": "Was kostet eine Kfz-Versicherung?",
+            "snippet": "Was kostet eine Kfz-Versicherung? für eine Kfz-Haftpflicht ab 1,93 Euro, für eine Teilkaskoversicherung (inkl. Kfz-Haftpflicht) ab 3,35 Euro, für eine Vollkaskoversicherung (inkl. Kfz-Haftpflicht) ab 6,02 Euro.",
+            "title": "Kfz-Versicherung [02/2025] Vergleich: Bis 78% günstiger",
+            "link": "https://www.verivox.de/kfz-versicherung/#:~:text=Was%20kostet%20eine%20Kfz%2DVersicherung%3F,-Die%20g%C3%BCnstigsten%20Kosten&text=f%C3%BCr%20eine%20Kfz%2DHaftpflicht%20ab,)%20ab%206%2C02%20Euro.",
+            "displayed_link": "https://www.verivox.de › kfz-versicherung",
+            "source_logo": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/523a4e6186e38cfbaebb8aa8e4634de5cdfb7ac798b1676d02e9e509188bd95a.png",
+            "next_page_token": "eyJvbnMiOiIxMDA0MSIsImZjIjoiRXFBQkNtSkJRUzFMVkdoak5ITjRYekJSYkdSbVdWbFVPVk5aT1RKTVdITTVaRlE0VW14a01URTRNMkowVkZOV2VITjFTalpEUkRkSlV5MW9RM1UxUVVGNVIzSkZabUp0YlV0TFlsY3dkRTVoYmpsM2J6aEVVMms0VG01NWJHa3RZMkZNUXpkeFVSSVdNRWsyTjFvMU5GUXpjM2x1ZW1jdGMzQTVTMjlEUVJvaVFVTkVXRXcwYlVnMFNqRlNMVXRyYmxCeGQzaFVlRFZZUmpGNU1EVTNjbkE1VVEiLCJmY3YiOiIzIiwiZWkiOiIwSTY3WjU0VDNzeW56Zy1zcDlLb0NBIiwicWMiOiJDaEJyWm5vZ2RtVnljMmxqYUdWeWRXNW5FQVY5TE5zc1B3IiwicXVlc3Rpb24iOiJXYXMga29zdGV0IGVpbmUgS2Z6LVZlcnNpY2hlcnVuZz8iLCJsayI6IkdodDNZWE1nYTI5emRHVjBJR3RtZWlCMlpYSnphV05vWlhKMWJtYyIsImJzIjoiYzIyT3NRckNNQlJGY1pOTWpxRWlQRVd3VlFRSk9HZHljbTlGWElxLTJ0QTJTcG9ZNk9ya2RfaVJyclpWRVl6anZaeDdPV1JEX0NndTRZS3ExSmhxS0dJSlJtcFVzRTZxZVZqWFlwLWlNdkxJNloyeXdKdllfM2lXVkczOXdVbElabEdzVEFHaTFIQVE2QndDVzdBbGFEUUtGYWNQeWNiZXlMYUwzNjgzMUE3SWlnd2I0LXhVRzJoQUlkMW5UbTlkTnZENjlzczVlbHNTUkpqWHlmVnFoQ3NEV0p3VFRIT1VuRjUzYk9yNTlzVTdkcjk4cl9NRSIsImlkIjoiZmNfMEk2N1o1NFQzc3luemctc3A5S29DQV8xIn0=",
+            "serpapi_link": "https://serpapi.com/search.json?device=desktop&engine=google_related_questions&google_domain=google.com&next_page_token=eyJvbnMiOiIxMDA0MSIsImZjIjoiRXFBQkNtSkJRUzFMVkdoak5ITjRYekJSYkdSbVdWbFVPVk5aT1RKTVdITTVaRlE0VW14a01URTRNMkowVkZOV2VITjFTalpEUkRkSlV5MW9RM1UxUVVGNVIzSkZabUp0YlV0TFlsY3dkRTVoYmpsM2J6aEVVMms0VG01NWJHa3RZMkZNUXpkeFVSSVdNRWsyTjFvMU5GUXpjM2x1ZW1jdGMzQTVTMjlEUVJvaVFVTkVXRXcwYlVnMFNqRlNMVXRyYmxCeGQzaFVlRFZZUmpGNU1EVTNjbkE1VVEiLCJmY3YiOiIzIiwiZWkiOiIwSTY3WjU0VDNzeW56Zy1zcDlLb0NBIiwicWMiOiJDaEJyWm5vZ2RtVnljMmxqYUdWeWRXNW5FQVY5TE5zc1B3IiwicXVlc3Rpb24iOiJXYXMga29zdGV0IGVpbmUgS2Z6LVZlcnNpY2hlcnVuZz8iLCJsayI6IkdodDNZWE1nYTI5emRHVjBJR3RtZWlCMlpYSnphV05vWlhKMWJtYyIsImJzIjoiYzIyT3NRckNNQlJGY1pOTWpxRWlQRVd3VlFRSk9HZHljbTlGWElxLTJ0QTJTcG9ZNk9ya2RfaVJyclpWRVl6anZaeDdPV1JEX0NndTRZS3ExSmhxS0dJSlJtcFVzRTZxZVZqWFlwLWlNdkxJNloyeXdKdllfM2lXVkczOXdVbElabEdzVEFHaTFIQVE2QndDVzdBbGFEUUtGYWNQeWNiZXlMYUwzNjgzMUE3SWlnd2I0LXhVRzJoQUlkMW5UbTlkTnZENjlzczVlbHNTUkpqWHlmVnFoQ3NEV0p3VFRIT1VuRjUzYk9yNTlzVTdkcjk4cl9NRSIsImlkIjoiZmNfMEk2N1o1NFQzc3luemctc3A5S29DQV8xIn0%3D"
+        },
+        {
+            "question": "Welche Kfz-Versicherung ist zu empfehlen?",
+            "snippet": "In unserer Auswertung überzeugen vor allem uniVersa, Provinzial und CosmosDirekt. In der Untersuchung von Franke und Bornberg liegen unter anderem Allianz, Axa und Württembergische vorn. Beim DISQ können unter anderem die Anbieter Provinzial, CosmosDirekt und WGV überzeugen.",
+            "title": "Die beste Kfz-Versicherung | Test (2025) - transparent-beraten.de",
+            "date": "Oct 14, 2024",
+            "link": "https://www.transparent-beraten.de/kfz-versicherung/test/#:~:text=In%20unserer%20Auswertung%20%C3%BCberzeugen%20vor,Provinzial%2C%20CosmosDirekt%20und%20WGV%20%C3%BCberzeugen.",
+            "displayed_link": "https://www.transparent-beraten.de › kfz-versicherung",
+            "source_logo": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/523a4e6186e38cfbaebb8aa8e4634de5c17c231b48d8a950bf318d6046bfb988.png",
+            "next_page_token": "eyJvbnMiOiIxMDA0MSIsImZjIjoiRXFBQkNtSkJRUzFMVkdoak5ITjRYekJSYkdSbVdWbFVPVk5aT1RKTVdITTVaRlE0VW14a01URTRNMkowVkZOV2VITjFTalpEUkRkSlV5MW9RM1UxUVVGNVIzSkZabUp0YlV0TFlsY3dkRTVoYmpsM2J6aEVVMms0VG01NWJHa3RZMkZNUXpkeFVSSVdNRWsyTjFvMU5GUXpjM2x1ZW1jdGMzQTVTMjlEUVJvaVFVTkVXRXcwYlVnMFNqRlNMVXRyYmxCeGQzaFVlRFZZUmpGNU1EVTNjbkE1VVEiLCJmY3YiOiIzIiwiZWkiOiIwSTY3WjU0VDNzeW56Zy1zcDlLb0NBIiwicWMiOiJDaEJyWm5vZ2RtVnljMmxqYUdWeWRXNW5FQVY5TE5zc1B3IiwicXVlc3Rpb24iOiJXZWxjaGUgS2Z6LVZlcnNpY2hlcnVuZyBpc3QgenUgZW1wZmVobGVuPyIsImxrIjoiR2loM1pXeGphR1VnYTJaNklIWmxjbk5wWTJobGNuVnVaeUJwYzNRZ2VuVWdaVzF3Wm1Wb2JHVnUiLCJicyI6ImMyMk9zUXJDTUJSRmNaTk1qcUVpUEVXd1ZRUUpPR2R5Y205RlhJcS0ydEEyU3BvWTZPcmtkX2lScnJaVkVZemp2Wng3T1dSRF9DZ3U0WUtxMUpocUtHSUpSbXBVc0U2cWVWalhZcC1pTXZMSTZaMnl3SnZZXzNpV1ZHMzl3VWxJWmxHc1RBR2kxSEFRNkJ3Q1c3QWxhRFFLRmFjUHljYmV5TGFMMzY4MzFBN0lpZ3diNC14VUcyaEFJZDFuVG05ZE52RDY5c3M1ZWxzU1JKalh5ZlZxaENzRFdKd1RUSE9VbkY1M2JPcjU5c1U3ZHI5OHJfTUUiLCJpZCI6ImZjXzBJNjdaNTRUM3N5bnpnLXNwOUtvQ0FfMSJ9",
+            "serpapi_link": "https://serpapi.com/search.json?device=desktop&engine=google_related_questions&google_domain=google.com&next_page_token=eyJvbnMiOiIxMDA0MSIsImZjIjoiRXFBQkNtSkJRUzFMVkdoak5ITjRYekJSYkdSbVdWbFVPVk5aT1RKTVdITTVaRlE0VW14a01URTRNMkowVkZOV2VITjFTalpEUkRkSlV5MW9RM1UxUVVGNVIzSkZabUp0YlV0TFlsY3dkRTVoYmpsM2J6aEVVMms0VG01NWJHa3RZMkZNUXpkeFVSSVdNRWsyTjFvMU5GUXpjM2x1ZW1jdGMzQTVTMjlEUVJvaVFVTkVXRXcwYlVnMFNqRlNMVXRyYmxCeGQzaFVlRFZZUmpGNU1EVTNjbkE1VVEiLCJmY3YiOiIzIiwiZWkiOiIwSTY3WjU0VDNzeW56Zy1zcDlLb0NBIiwicWMiOiJDaEJyWm5vZ2RtVnljMmxqYUdWeWRXNW5FQVY5TE5zc1B3IiwicXVlc3Rpb24iOiJXZWxjaGUgS2Z6LVZlcnNpY2hlcnVuZyBpc3QgenUgZW1wZmVobGVuPyIsImxrIjoiR2loM1pXeGphR1VnYTJaNklIWmxjbk5wWTJobGNuVnVaeUJwYzNRZ2VuVWdaVzF3Wm1Wb2JHVnUiLCJicyI6ImMyMk9zUXJDTUJSRmNaTk1qcUVpUEVXd1ZRUUpPR2R5Y205RlhJcS0ydEEyU3BvWTZPcmtkX2lScnJaVkVZemp2Wng3T1dSRF9DZ3U0WUtxMUpocUtHSUpSbXBVc0U2cWVWalhZcC1pTXZMSTZaMnl3SnZZXzNpV1ZHMzl3VWxJWmxHc1RBR2kxSEFRNkJ3Q1c3QWxhRFFLRmFjUHljYmV5TGFMMzY4MzFBN0lpZ3diNC14VUcyaEFJZDFuVG05ZE52RDY5c3M1ZWxzU1JKalh5ZlZxaENzRFdKd1RUSE9VbkY1M2JPcjU5c1U3ZHI5OHJfTUUiLCJpZCI6ImZjXzBJNjdaNTRUM3N5bnpnLXNwOUtvQ0FfMSJ9"
+        }
+    ],
+    "organic_results": [
+        {
+            "position": 1,
+            "title": "KFZ-Versicherung Vergleich 02/2025 ᐅ Bis 81% günstiger",
+            "link": "https://www.check24.de/kfz-versicherung/",
+            "redirect_link": "https://www.google.com/url?sa=t&source=web&rct=j&opi=89978449&url=https://www.check24.de/kfz-versicherung/&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQFnoECAkQAQ",
+            "displayed_link": "https://www.check24.de › kfz-vers...",
+            "favicon": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/da5570fe14a21b63a24e8f352917079601110ff1384d74147e3774672b564237.png",
+            "snippet": "Bester Vergleich für Kfz-Versicherungen. 330 Tarife im Vergleich; Nirgendwo Günstiger Garantie; Über 300 Experten sind für Sie da. Bis850 €sparen.",
+            "snippet_highlighted_words": [
+                "Bester Vergleich für Kfz-Versicherungen"
+            ],
+            "sitelinks": {
+                "inline": [
+                    {
+                        "title": "Kfz-Versicherung wechseln",
+                        "link": "https://www.check24.de/kfz-versicherung/wechseln/"
+                    },
+                    {
+                        "title": "Kfz-Versicherung kündigen",
+                        "link": "https://www.check24.de/kfz-versicherung/kuendigen/"
+                    },
+                    {
+                        "title": "Elektroauto Versicherung",
+                        "link": "https://www.check24.de/kfz-versicherung/elektroauto/"
+                    }
+                ]
+            },
+            "rich_snippet": {
+                "top": {
+                    "detected_extensions": {
+                        "rating": 5,
+                        "reviews": 18664
+                    },
+                    "extensions": [
+                        "5.0(18,664)"
+                    ]
+                }
+            },
+            "source": "Check24"
+        },
+        {
+            "position": 2,
+            "title": "Autoversicherung: tierisch günstige Kfz-Versicherung",
+            "link": "https://www.adac.de/produkte/versicherungen/autoversicherung/tarife-und-leistungen/",
+            "redirect_link": "https://www.google.com/url?sa=t&source=web&rct=j&opi=89978449&url=https://www.adac.de/produkte/versicherungen/autoversicherung/tarife-und-leistungen/&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQFnoECBoQAQ",
+            "displayed_link": "https://www.adac.de › versicherungen",
+            "favicon": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/da5570fe14a21b63a24e8f3529170796e91408bba8cd140bf5537e11984b36e5.png",
+            "snippet": "Die Autoversicherung des ADAC: Jetzt tierisch sparen mit der leistungsstarken Kfz-Versicherung des ADAC und 10% Rabatt für Mitglieder ➤ Jetzt informieren!",
+            "snippet_highlighted_words": [
+                "leistungsstarken Kfz-Versicherung des ADAC"
+            ],
+            "rich_snippet": {
+                "top": {
+                    "detected_extensions": {
+                        "rating": 4.7,
+                        "reviews": 554
+                    },
+                    "extensions": [
+                        "4.7(554)"
+                    ]
+                }
+            },
+            "source": "ADAC"
+        },
+        {
+            "position": 3,
+            "title": "Beste Kfz-Versicherung: Autoversicherung vom Testsieger",
+            "link": "https://www.huk.de/fahrzeuge/kfz-versicherung/autoversicherung.html",
+            "redirect_link": "https://www.google.com/url?sa=t&source=web&rct=j&opi=89978449&url=https://www.huk.de/fahrzeuge/kfz-versicherung/autoversicherung.html&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQFnoECBcQAQ",
+            "displayed_link": "https://www.huk.de › fahrzeuge › a...",
+            "favicon": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/da5570fe14a21b63a24e8f35291707961227cc20c784f71fbffcfd4d2cd3f917.png",
+            "snippet": "Ihre günstige Kfz-Versicherung: Die HUK Autoversicherung ➤ 20% sparen mit Kasko SELECT! ✓ Jetzt online berechnen & abschließen!",
+            "snippet_highlighted_words": [
+                "Ihre günstige Kfz-Versicherung"
+            ],
+            "source": "HUK-COBURG"
+        },
+        {
+            "position": 4,
+            "title": "Kfz-Versicherung [02/2025] Vergleich: Bis 78% günstiger",
+            "link": "https://www.verivox.de/kfz-versicherung/",
+            "redirect_link": "https://www.google.com/url?sa=t&source=web&rct=j&opi=89978449&url=https://www.verivox.de/kfz-versicherung/&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQFnoECBkQAQ",
+            "displayed_link": "https://www.verivox.de › kfz-versic...",
+            "favicon": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/da5570fe14a21b63a24e8f3529170796e0b125b912457435df667ad55aab0a2f.png",
+            "snippet": "Was kostet eine Kfz-Versicherung? · für eine Kfz-Haftpflicht ab 1,93 Euro, · für eine Teilkaskoversicherung (inkl. Kfz-Haftpflicht) ab 3,35 Euro, · für eine ...",
+            "snippet_highlighted_words": [
+                "Kfz",
+                "Versicherung"
+            ],
+            "sitelinks": {
+                "inline": [
+                    {
+                        "title": "Kfz-Versicherung berechnen",
+                        "link": "https://www.verivox.de/kfz-versicherung/berechnen/"
+                    },
+                    {
+                        "title": "Kfz-Versicherung wechseln",
+                        "link": "https://www.verivox.de/kfz-versicherung/wechseln/"
+                    },
+                    {
+                        "title": "E-Auto Versicherung",
+                        "link": "https://www.verivox.de/kfz-versicherung/elektroautos/"
+                    }
+                ]
+            },
+            "rich_snippet": {
+                "top": {
+                    "detected_extensions": {
+                        "rating": 4.9,
+                        "reviews": 842
+                    },
+                    "extensions": [
+                        "4.9(842)"
+                    ]
+                }
+            },
+            "source": "Verivox"
+        },
+        {
+            "position": 5,
+            "title": "Autoversicherung",
+            "link": "https://www.allianz.de/auto/kfz-versicherung/",
+            "redirect_link": "https://www.google.com/url?sa=t&source=web&rct=j&opi=89978449&url=https://www.allianz.de/auto/kfz-versicherung/&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQFnoECEgQAQ",
+            "displayed_link": "https://www.allianz.de › auto › kfz-...",
+            "favicon": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/da5570fe14a21b63a24e8f352917079698e9c229141fd6e61c07f234edbcdd29.png",
+            "snippet": "Welche Kfz-Versicherungen gibt es? Es gibt drei verschiedene Arten von Kfz-Versicherungen: Haftpflicht, Teilkasko und Vollkasko. Die Kfz-Haftpflichtversicherung ...",
+            "snippet_highlighted_words": [
+                "Es gibt drei verschiedene Arten von Kfz-Versicherungen"
+            ],
+            "sitelinks": {
+                "inline": [
+                    {
+                        "title": "Kfz-Versicherung berechnen",
+                        "link": "https://www.allianz.de/auto/kfz-versicherung/rechner/"
+                    },
+                    {
+                        "title": "Kfz-Versicherung Vergleich",
+                        "link": "https://www.allianz.de/auto/kfz-versicherung/vergleich/"
+                    },
+                    {
+                        "title": "Kfz-Zulassung",
+                        "link": "https://www.allianz.de/auto/kfz-versicherung/kfz-zulassung/"
+                    }
+                ]
+            },
+            "rich_snippet": {
+                "top": {
+                    "detected_extensions": {
+                        "rating": 4.8,
+                        "reviews": 424
+                    },
+                    "extensions": [
+                        "4.8(424)"
+                    ]
+                }
+            },
+            "source": "Allianz"
+        },
+        {
+            "position": 6,
+            "title": "Kfz-Versicherung [2025] ᐅ Günstiger als der Durchschnitt / ...",
+            "link": "https://www.axa.de/pk/kfz/p/kfz-versicherung",
+            "redirect_link": "https://www.google.com/url?sa=t&source=web&rct=j&opi=89978449&url=https://www.axa.de/pk/kfz/p/kfz-versicherung&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQFnoECDsQAQ",
+            "displayed_link": "https://www.axa.de › Kfz",
+            "favicon": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/da5570fe14a21b63a24e8f3529170796a48985a5b9a22a9b774c3bca863c641e.png",
+            "snippet": "Sichert Ihr eigenes Fahrzeug ab · Alle Leistungen der Kfz-Haftpflicht inklusive · Rundum-Schutz bei Diebstahl, Wildunfall und Glasbruch · Umfassender Schutz bei ...",
+            "snippet_highlighted_words": [
+                "Sichert Ihr eigenes Fahrzeug ab"
+            ],
+            "source": "AXA Deutschland"
+        },
+        {
+            "position": 7,
+            "title": "Günstige Autoversicherung: Jetzt zum Testsieger wechseln",
+            "link": "https://www.da-direkt.de/autoversicherung",
+            "redirect_link": "https://www.google.com/url?sa=t&source=web&rct=j&opi=89978449&url=https://www.da-direkt.de/autoversicherung&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQFnoECEcQAQ",
+            "displayed_link": "https://www.da-direkt.de › autover...",
+            "favicon": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/da5570fe14a21b63a24e8f352917079638330f35db22fb278701a610c0f8d57d.png",
+            "snippet": "Die günstige Autoversicherung vom Testsieger: bis zu 52% sparen! ✓Beliebtester Kfz-Direktversicherer ✓24/7 Service ➤ Jetzt online abschließen.",
+            "snippet_highlighted_words": [
+                "bis zu 52% sparen"
+            ],
+            "sitelinks": {
+                "inline": [
+                    {
+                        "title": "Kfz-Haftpflicht-Versicherung",
+                        "link": "https://www.da-direkt.de/autoversicherung/haftpflicht"
+                    },
+                    {
+                        "title": "Ratgeber Kfz",
+                        "link": "https://www.da-direkt.de/autoversicherung/ratgeber"
+                    },
+                    {
+                        "title": "Kfz-Schutzbrief",
+                        "link": "https://www.da-direkt.de/autoversicherung/schutzbrief"
+                    },
+                    {
+                        "title": "Kfz-Steuer berechnen",
+                        "link": "https://www.da-direkt.de/autoversicherung/ratgeber/kfz-steuer"
+                    }
+                ]
+            },
+            "rich_snippet": {
+                "top": {
+                    "detected_extensions": {
+                        "rating": 4.6,
+                        "reviews": 23084
+                    },
+                    "extensions": [
+                        "4.6(23,084)"
+                    ]
+                }
+            },
+            "source": "DA Direkt"
+        },
+        {
+            "position": 8,
+            "title": "Autoversicherung: Individuelle & günstige Kfz-Versicherung",
+            "link": "https://www.zurich.de/de-de/pk/fahrzeuge/kfz-versicherung",
+            "redirect_link": "https://www.google.com/url?sa=t&source=web&rct=j&opi=89978449&url=https://www.zurich.de/de-de/pk/fahrzeuge/kfz-versicherung&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQFnoECEIQAQ",
+            "displayed_link": "https://www.zurich.de › fahrzeuge",
+            "favicon": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/da5570fe14a21b63a24e8f35291707966e4744e3c07ffa0cabb9c3c1f7b4afac.png",
+            "snippet": "Mit der Kfz-Versicherung bestens abgesichert mit ✓ Kfz-Haftpflicht, ✓ Teil- und ✓ Vollkasko ▷ Jetzt Autoversicherung von Zurich abschließen!",
+            "snippet_highlighted_words": [
+                "Kfz-Haftpflicht, ✓ Teil- und ✓ Vollkasko"
+            ],
+            "sitelinks": {
+                "inline": [
+                    {
+                        "title": "Kfz-Versicherung wechseln",
+                        "link": "https://www.zurich.de/de-de/pk/fahrzeuge/kfz-versicherung/wechseln"
+                    },
+                    {
+                        "title": "KFZ Versicherung Vergleich",
+                        "link": "https://www.zurich.de/de-de/pk/fahrzeuge/kfz-versicherung/kfz-vergleich"
+                    },
+                    {
+                        "title": "Audi Versicherung",
+                        "link": "https://www.zurich.de/de-de/pk/fahrzeuge/kfz-versicherung/audi-versicherung"
+                    }
+                ]
+            },
+            "rich_snippet": {
+                "top": {
+                    "detected_extensions": {
+                        "rating": 4.6,
+                        "reviews": 14493
+                    },
+                    "extensions": [
+                        "4.6(14,493)"
+                    ]
+                }
+            },
+            "source": "Zurich Versicherung"
+        },
+        {
+            "position": 9,
+            "title": "Günstige Kfz-Versicherung vom Testsieger",
+            "link": "https://www.huk24.de/autoversicherung",
+            "redirect_link": "https://www.google.com/url?sa=t&source=web&rct=j&opi=89978449&url=https://www.huk24.de/autoversicherung&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQFnoECEEQAQ",
+            "displayed_link": "https://www.huk24.de › autoversic...",
+            "favicon": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/da5570fe14a21b63a24e8f35291707965dfd244e59f91aad49b6c41e9a126e52.png",
+            "snippet": "Beste Autoversicherung im FOCUS-Money-Vergleich: Bis 62% sparen mit unserer Kfz-Versicherung ➤ Jetzt mehr erfahren!",
+            "snippet_highlighted_words": [
+                "Bis 62% sparen mit unserer Kfz-Versicherung"
+            ],
+            "sitelinks": {
+                "inline": [
+                    {
+                        "title": "Die Vollkasko-Versicherung",
+                        "link": "https://www.huk24.de/autoversicherung/vollkasko"
+                    },
+                    {
+                        "title": "Kfz-Ratgeber",
+                        "link": "https://www.huk24.de/autoversicherung/kfz-ratgeber"
+                    },
+                    {
+                        "title": "Zur Übersicht der Kfz-Services",
+                        "link": "https://www.huk24.de/autoversicherung/kfz-services"
+                    }
+                ]
+            },
+            "source": "HUK24"
+        },
+        {
+            "position": 10,
+            "title": "Autoversicherung berechnen: Kfz-Versicherungsrechner",
+            "link": "https://www.vhv.de/versicherungen/kfz-versicherung/auto/tarifrechner",
+            "redirect_link": "https://www.google.com/url?sa=t&source=web&rct=j&opi=89978449&url=https://www.vhv.de/versicherungen/kfz-versicherung/auto/tarifrechner&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQFnoECD0QAQ",
+            "displayed_link": "https://www.vhv.de › tarifrechner",
+            "favicon": "https://serpapi.com/searches/67bb8ecfa15d33b4c902f4b7/images/da5570fe14a21b63a24e8f3529170796d7da1a005365622b8566105d55fbc084.png",
+            "snippet": "Mit dem kostenlosen Kfz-Versicherungsrechner der VHV können Sie in wenigen Schritten direkt online Ihre passende Autoversicherung berechnen und abschließen.",
+            "snippet_highlighted_words": [
+                "kostenlosen Kfz-Versicherungsrechner der VHV"
+            ],
+            "rich_snippet": {
+                "top": {
+                    "detected_extensions": {
+                        "rating": 4.5,
+                        "reviews": 12
+                    },
+                    "extensions": [
+                        "4.5(12)"
+                    ]
+                }
+            },
+            "source": "VHV Versicherungen"
+        }
+    ],
+    "related_searches": [
+        {
+            "block_position": 1,
+            "query": "HUK-COBURG",
+            "link": "https://www.google.com/search?sca_esv=437362fb4f2cc4ff&gl=us&hl=en&q=HUK-COBURG&sa=X&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ1QJ6BAg1EAE",
+            "serpapi_link": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=HUK-COBURG"
+        },
+        {
+            "block_position": 1,
+            "query": "HUK24",
+            "link": "https://www.google.com/search?sca_esv=437362fb4f2cc4ff&gl=us&hl=en&q=HUK24&sa=X&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ1QJ6BAhDEAE",
+            "serpapi_link": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=HUK24"
+        },
+        {
+            "block_position": 1,
+            "query": "HDI Versicherung",
+            "link": "https://www.google.com/search?sca_esv=437362fb4f2cc4ff&gl=us&hl=en&q=HDI+Versicherung&sa=X&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ1QJ6BAg5EAE",
+            "serpapi_link": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=HDI+Versicherung"
+        },
+        {
+            "block_position": 1,
+            "query": "Allianz Versicherung",
+            "link": "https://www.google.com/search?sca_esv=437362fb4f2cc4ff&gl=us&hl=en&q=Allianz+Versicherung&sa=X&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ1QJ6BAg3EAE",
+            "serpapi_link": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=Allianz+Versicherung"
+        },
+        {
+            "block_position": 1,
+            "query": "AXA Versicherung",
+            "link": "https://www.google.com/search?sca_esv=437362fb4f2cc4ff&gl=us&hl=en&q=AXA+Versicherung&sa=X&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ1QJ6BAg_EAE",
+            "serpapi_link": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=AXA+Versicherung"
+        },
+        {
+            "block_position": 1,
+            "query": "CHECK24 Urlaub",
+            "link": "https://www.google.com/search?sca_esv=437362fb4f2cc4ff&gl=us&hl=en&q=CHECK24+Urlaub&sa=X&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ1QJ6BAg6EAE",
+            "serpapi_link": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=CHECK24+Urlaub"
+        },
+        {
+            "block_position": 1,
+            "query": "ADAC Autovermietung",
+            "link": "https://www.google.com/search?sca_esv=437362fb4f2cc4ff&gl=us&hl=en&q=ADAC+Autovermietung&sa=X&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ1QJ6BAhAEAE",
+            "serpapi_link": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=ADAC+Autovermietung"
+        },
+        {
+            "block_position": 1,
+            "query": "Autoteile CHECK24",
+            "link": "https://www.google.com/search?sca_esv=437362fb4f2cc4ff&gl=us&hl=en&q=Autoteile+CHECK24&sa=X&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ1QJ6BAg4EAE",
+            "serpapi_link": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=Autoteile+CHECK24"
+        }
+    ],
+    "pagination": {
+        "current": 1,
+        "next": "https://www.google.com/search?q=kfz+versicherung&sca_esv=437362fb4f2cc4ff&gl=us&hl=en&ei=0I67Z54T3synzg-sp9KoCA&start=10&sa=N&sstk=Af40H4Vu_UOrLH1MkvmL-ZbmZbXBe5CAin3o-og6Amo6uzN17H4TJV5QDVbWTHeziCfrdPseFbDcAWZhypXY5IihV-UrEJ3oJzb6Qw&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ8NMDegQINBAW",
+        "other_pages": {
+            "2": "https://www.google.com/search?q=kfz+versicherung&sca_esv=437362fb4f2cc4ff&gl=us&hl=en&ei=0I67Z54T3synzg-sp9KoCA&start=10&sa=N&sstk=Af40H4Vu_UOrLH1MkvmL-ZbmZbXBe5CAin3o-og6Amo6uzN17H4TJV5QDVbWTHeziCfrdPseFbDcAWZhypXY5IihV-UrEJ3oJzb6Qw&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ8tMDegQINBAE",
+            "3": "https://www.google.com/search?q=kfz+versicherung&sca_esv=437362fb4f2cc4ff&gl=us&hl=en&ei=0I67Z54T3synzg-sp9KoCA&start=20&sa=N&sstk=Af40H4Vu_UOrLH1MkvmL-ZbmZbXBe5CAin3o-og6Amo6uzN17H4TJV5QDVbWTHeziCfrdPseFbDcAWZhypXY5IihV-UrEJ3oJzb6Qw&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ8tMDegQINBAG",
+            "4": "https://www.google.com/search?q=kfz+versicherung&sca_esv=437362fb4f2cc4ff&gl=us&hl=en&ei=0I67Z54T3synzg-sp9KoCA&start=30&sa=N&sstk=Af40H4Vu_UOrLH1MkvmL-ZbmZbXBe5CAin3o-og6Amo6uzN17H4TJV5QDVbWTHeziCfrdPseFbDcAWZhypXY5IihV-UrEJ3oJzb6Qw&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ8tMDegQINBAI",
+            "5": "https://www.google.com/search?q=kfz+versicherung&sca_esv=437362fb4f2cc4ff&gl=us&hl=en&ei=0I67Z54T3synzg-sp9KoCA&start=40&sa=N&sstk=Af40H4Vu_UOrLH1MkvmL-ZbmZbXBe5CAin3o-og6Amo6uzN17H4TJV5QDVbWTHeziCfrdPseFbDcAWZhypXY5IihV-UrEJ3oJzb6Qw&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ8tMDegQINBAK",
+            "6": "https://www.google.com/search?q=kfz+versicherung&sca_esv=437362fb4f2cc4ff&gl=us&hl=en&ei=0I67Z54T3synzg-sp9KoCA&start=50&sa=N&sstk=Af40H4Vu_UOrLH1MkvmL-ZbmZbXBe5CAin3o-og6Amo6uzN17H4TJV5QDVbWTHeziCfrdPseFbDcAWZhypXY5IihV-UrEJ3oJzb6Qw&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ8tMDegQINBAM",
+            "7": "https://www.google.com/search?q=kfz+versicherung&sca_esv=437362fb4f2cc4ff&gl=us&hl=en&ei=0I67Z54T3synzg-sp9KoCA&start=60&sa=N&sstk=Af40H4Vu_UOrLH1MkvmL-ZbmZbXBe5CAin3o-og6Amo6uzN17H4TJV5QDVbWTHeziCfrdPseFbDcAWZhypXY5IihV-UrEJ3oJzb6Qw&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ8tMDegQINBAO",
+            "8": "https://www.google.com/search?q=kfz+versicherung&sca_esv=437362fb4f2cc4ff&gl=us&hl=en&ei=0I67Z54T3synzg-sp9KoCA&start=70&sa=N&sstk=Af40H4Vu_UOrLH1MkvmL-ZbmZbXBe5CAin3o-og6Amo6uzN17H4TJV5QDVbWTHeziCfrdPseFbDcAWZhypXY5IihV-UrEJ3oJzb6Qw&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ8tMDegQINBAQ",
+            "9": "https://www.google.com/search?q=kfz+versicherung&sca_esv=437362fb4f2cc4ff&gl=us&hl=en&ei=0I67Z54T3synzg-sp9KoCA&start=80&sa=N&sstk=Af40H4Vu_UOrLH1MkvmL-ZbmZbXBe5CAin3o-og6Amo6uzN17H4TJV5QDVbWTHeziCfrdPseFbDcAWZhypXY5IihV-UrEJ3oJzb6Qw&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ8tMDegQINBAS",
+            "10": "https://www.google.com/search?q=kfz+versicherung&sca_esv=437362fb4f2cc4ff&gl=us&hl=en&ei=0I67Z54T3synzg-sp9KoCA&start=90&sa=N&sstk=Af40H4Vu_UOrLH1MkvmL-ZbmZbXBe5CAin3o-og6Amo6uzN17H4TJV5QDVbWTHeziCfrdPseFbDcAWZhypXY5IihV-UrEJ3oJzb6Qw&ved=2ahUKEwieu5W_2tqLAxVe5skDHayTFIUQ8tMDegQINBAU"
+        }
+    },
+    "serpapi_pagination": {
+        "current": 1,
+        "next_link": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=kfz+versicherung&start=10",
+        "next": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=kfz+versicherung&start=10",
+        "other_pages": {
+            "2": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=kfz+versicherung&start=10",
+            "3": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=kfz+versicherung&start=20",
+            "4": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=kfz+versicherung&start=30",
+            "5": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=kfz+versicherung&start=40",
+            "6": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=kfz+versicherung&start=50",
+            "7": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=kfz+versicherung&start=60",
+            "8": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=kfz+versicherung&start=70",
+            "9": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=kfz+versicherung&start=80",
+            "10": "https://serpapi.com/search.json?device=desktop&engine=google&gl=us&google_domain=google.com&hl=en&q=kfz+versicherung&start=90"
+        }
+    }
+}

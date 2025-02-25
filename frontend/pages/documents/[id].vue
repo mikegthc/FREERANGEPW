@@ -33,9 +33,12 @@
         :loading="competitorLoading"
         :mode="mode"
         v-if="!competitorError" />
-      <DocumentSEOStructure
+      <DocumentAIContentAnalysis
+        :mode="mode"
+        :data="contentData"
+        v-if="contentData !== null && !contentError" />
+      <DocumentAISEOStructure
         :data="seoStructureData"
-        :document-id="documentID"
         :loading="seoStructureLoading"
         :mode="mode"
         v-if="!seoStructureError" />
@@ -92,14 +95,33 @@
         @click="exportToPDF">
         Export
       </Button>
+      <Button
+        variant="outline" 
+        size="sm"
+        class="ml-2"
+        @click="reprocessDocument">
+        <LucideRotateCw class="mr-2 h-4 w-4" />
+        Reprocess
+      </Button>
     </div>
   </Teleport>
+  <ProcessManager ref="processManager" :document-id="documentID" />
+  
+  <!-- Debug button to test ProcessManager -->
+  <div class="fixed bottom-4 right-4 z-50">
+    <Button @click="testProcessManager" variant="outline" size="sm">
+      Test Processing UI
+    </Button>
+  </div>
 </template>
 
 <script lang="ts" setup>
 import { useToast } from '~/components/ui/toast'
 import { useDocumentStore } from '~/store/document'
 import type { DocumentItem } from '~/store/document'
+import { LucideRotateCw } from 'lucide-vue-next'
+import { Button } from '~/components/ui/button'
+import ProcessManager from '~/components/Document/ProcessManager.vue'
 
 const mode = defineModel({ default: 'edit' })
 
@@ -148,14 +170,26 @@ const keywordNumber1 = ref(false)
 let lastScrollTop = 0
 let scrollCancel = ref(false)
 
+const processManager = ref<InstanceType<typeof ProcessManager> | null>(null)
+
 onMounted(async () => {
   window.addEventListener('scroll', handleScroll)
+  console.log('[DEBUG] Document page mounted, processManager:', processManager.value)
+  
   try {
     documentData.value = await getDocument(documentID)
     console.log('[DEBUG] Document data:', documentData.value)
     if (!documentData.value) {
       console.error('[DEBUG] Failed to load document data')
       return
+    }
+
+    // Check if document is in processing state and show the processing UI
+    if (documentData.value && 
+        (documentData.value as any).status === 'processing' && 
+        processManager.value) {
+      console.log('[DEBUG] Document is in processing state, showing processing UI')
+      processManager.value.trackDocumentProcessing(documentID)
     }
 
     const overviewResponse = await getDocumentOverview(documentID)
@@ -179,7 +213,11 @@ onMounted(async () => {
     competitorError.value = competitorResponse.error
     sectionContentLoaded()
     competitorLoading.value = false
-    // //contentData.value = await getDocumentContentAnalysis(documentID)
+    const contentResponse = await getDocumentContentAnalysis(documentID)
+    contentData.value = contentResponse.data
+    contentError.value = contentResponse.error
+    sectionContentLoaded()
+    contentLoading.value = false
     const seoStructureResponse = await getDocumentSEOStructure(documentID)
     seoStructureData.value = seoStructureResponse.data
     seoStructureError.value = seoStructureResponse.error
@@ -234,6 +272,43 @@ const exportToPDF = () => {
   setTimeout(() => {
     window.print()
   }, 1000)
+}
+
+const reprocessDocument = async () => {
+  try {
+    // Create a new store instance to get the reprocessDocument method directly
+    const documentStoreInstance = useDocumentStore()
+    if (processManager.value) {
+      const success = await documentStoreInstance.reprocessDocument(documentID)
+      if (success && processManager.value) {
+        processManager.value.trackDocumentProcessing(documentID)
+      }
+    }
+  } catch (error) {
+    console.error('[DEBUG] Error reprocessing document:', error)
+    toast({
+      title: 'Error',
+      description: 'Failed to reprocess document',
+      variant: 'destructive'
+    })
+  }
+}
+
+// Test function to manually trigger the ProcessManager
+const testProcessManager = () => {
+  if (processManager.value) {
+    toast({
+      title: 'Testing ProcessManager',
+      description: 'Showing processing UI'
+    })
+    processManager.value.showProcessingOverlay(true)
+  } else {
+    toast({
+      title: 'Error',
+      description: 'ProcessManager not initialized',
+      variant: 'destructive'
+    })
+  }
 }
 </script>
 

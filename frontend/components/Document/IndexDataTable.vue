@@ -9,6 +9,43 @@
         @update:model-value="onGlobalFilterChange" />
       <CreateForm />
     </div>
+
+    <!-- Processing Queue Overview -->
+    <div v-if="processingDocumentIds.size > 0" class="mb-4">
+      <div class="rounded-md border p-4 bg-muted/20">
+        <div class="flex justify-between items-center mb-2">
+          <div class="flex items-center gap-2">
+            <LucideLoader2 class="h-4 w-4 text-primary animate-spin" />
+            <h3 class="text-sm font-medium">Processing Queue</h3>
+          </div>
+          <Badge>{{ processingDocumentIds.size }} Document(s)</Badge>
+        </div>
+        <div class="space-y-2">
+          <div 
+            v-for="docId in Array.from(processingDocumentIds)" 
+            :key="docId" 
+            class="flex items-center justify-between p-2 rounded-md hover:bg-muted/50 cursor-pointer"
+            @click="showProcessingDetailsForDoc(docId)">
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></div>
+              <span class="text-sm truncate max-w-[200px]">
+                {{ getDocumentTitle(docId) }}
+              </span>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="text-xs text-muted-foreground whitespace-nowrap max-w-[200px] truncate">
+                {{ getDocumentStepDescription(docId) }}
+              </span>
+              <span class="text-xs text-muted-foreground min-w-[30px] text-right">
+                {{ getDocumentProgress(docId) }}%
+              </span>
+              <Progress class="w-16 h-1.5" :value="getDocumentProgress(docId)" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div class="rounded-md border">
       <Table class="color-bg rounded-lg shadow-sm">
         <TableHeader>
@@ -55,7 +92,12 @@
               :key="row.id">
               <TableRow
                 :data-state="row.getIsSelected() && 'selected'"
-                class="h-14 cursor-pointer hover:bg-muted/50"
+                :class="[
+                  'h-14 cursor-pointer hover:bg-muted/50',
+                  row.original.status === 'processing' ? 'bg-blue-50/50 dark:bg-blue-950/10' : '',
+                  row.original.status === 'failed' ? 'border-l-4 border-red-700' : 
+                  row.original.status === 'completed' ? 'border-l-4 ' : ''
+                ]"
                 @click="navigateTo(`/documents/${row.original.id.toString()}`)">
                 <TableCell
                   v-for="cell in row.getVisibleCells()"
@@ -144,6 +186,95 @@
       </DialogFooter>
     </DialogContent>
   </Dialog>
+
+  <!-- Processing Details Dialog -->
+  <Dialog
+    :open="showProcessingDetails"
+    @update:open="showProcessingDetails = false">
+    <DialogContent class="sm:max-w-md">
+      <DialogHeader>
+        <DialogTitle>Processing Document</DialogTitle>
+        <DialogDescription>
+          {{ currentProcessingDoc?.title || 'Document' }} is being processed
+        </DialogDescription>
+      </DialogHeader>
+      
+      <div class="space-y-4 py-4">
+        <!-- Overall progress indicator -->
+        <div class="mb-4">
+          <div class="flex justify-between items-center mb-2">
+            <span class="text-sm font-medium">Overall Progress</span>
+            <span class="text-sm text-muted-foreground">{{ getOverallProgress() }}%</span>
+          </div>
+          <Progress :value="getOverallProgress()" class="h-2" />
+        </div>
+        
+        <!-- Processing steps with status indicators -->
+        <div class="space-y-3">
+          <div v-for="(step, index) in processingSteps" :key="index" 
+               class="flex items-center gap-3 p-2 rounded-md" 
+               :class="getStepClass(step, currentProcessingDoc)">
+            <div class="flex-shrink-0">
+              <div v-if="step.completed" class="h-8 w-8 rounded-full bg-green-100 flex items-center justify-center">
+                <LucideCheckCircle2 class="h-5 w-5 text-green-600" />
+              </div>
+              <div v-else-if="step.active" class="h-8 w-8 rounded-full bg-blue-100 flex items-center justify-center">
+                <LucideLoader2 class="h-5 w-5 text-blue-600 animate-spin" />
+              </div>
+              <div v-else class="h-8 w-8 rounded-full bg-muted flex items-center justify-center">
+                <span class="text-sm font-medium">{{ index + 1 }}</span>
+              </div>
+            </div>
+            <div class="flex-1">
+              <h4 class="text-sm font-medium">{{ step.name }}</h4>
+              <p class="text-xs text-muted-foreground">{{ getStepDescriptionText(step) }}</p>
+            </div>
+            <div v-if="step.active">
+              <Progress :value="getStepProgress(step, currentProcessingDoc)" class="w-16 h-2" />
+            </div>
+          </div>
+        </div>
+        
+        <!-- Current activity details when available -->
+        <div v-if="getCurrentActivityDetails()" class="mt-4 p-3 rounded-md border bg-accent/10">
+          <h4 class="text-sm font-medium mb-1">Current Activity</h4>
+          <p class="text-sm">{{ getCurrentActivityDetails() }}</p>
+        </div>
+        
+        <!-- Estimated time remaining -->
+        <div v-if="getEstimatedTimeRemaining()" class="flex justify-between items-center text-sm mt-4">
+          <span class="text-muted-foreground">Estimated time remaining:</span>
+          <span class="font-medium">{{ getEstimatedTimeRemaining() }}</span>
+        </div>
+        
+        <!-- Errors section if any -->
+        <div v-if="processingErrors.length > 0" class="mt-4">
+          <Alert variant="destructive">
+            <AlertTitle>Processing Errors</AlertTitle>
+            <AlertDescription>
+              <ul class="list-disc pl-4 space-y-1 text-sm">
+                <li v-for="(error, i) in processingErrors" :key="i">
+                  {{ error.task }}: {{ error.error }}
+                </li>
+              </ul>
+            </AlertDescription>
+          </Alert>
+        </div>
+      </div>
+      
+      <DialogFooter>
+        <Button v-if="processingErrors.length > 0" 
+                @click="currentProcessingDoc && currentProcessingDoc.id ? reprocessDocument(currentProcessingDoc.id) : null" 
+                variant="default">
+          <LucideRotateCw class="h-4 w-4 mr-2" />
+          Retry Processing
+        </Button>
+        <Button @click="showProcessingDetails = false" variant="outline">
+          Close
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
@@ -164,7 +295,9 @@ import {
   type TableOptions,
   type ColumnDef,
   type Cell,
-  type Column
+  type Column,
+  type FilterFn,
+  type Row
 } from '@tanstack/vue-table'
 import { Button } from '~/components/ui/button'
 import { Badge } from '~/components/ui/badge'
@@ -176,10 +309,15 @@ import {
   LucideTrash,
   LucideFileText,
   LucideNewspaper,
-  LucideShoppingBag
+  LucideShoppingBag,
+  LucideRotateCw,
+  LucideCheckCircle2,
+  LucideXCircle,
+  LucideLoader2,
+  LucideCircle
 } from 'lucide-vue-next'
 import type { Document } from '~/types/document'
-import type { Table, Row } from '@tanstack/vue-table'
+import type { Table } from '@tanstack/vue-table'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -201,12 +339,15 @@ import { useHead } from '#imports'
 import { navigateTo } from '#app'
 import CreateForm from '~/components/Document/CreateForm.vue'
 import Skeleton from '~/components/ui/skeleton/Skeleton.vue'
-import { onMounted, watch } from 'vue'
+import { onMounted, watch, onUnmounted } from 'vue'
 import { Avatar, AvatarFallback } from '~/components/ui/avatar'
+import { useApi } from '~/composables/useApi'
+import { Progress } from '@/components/ui/progress'
+import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert'
 
-const columnHelper = createColumnHelper<Document>()
+const columnHelper = createColumnHelper<ApiDocument>()
 
-const documentToDelete = ref<Document | null>(null)
+const documentToDelete = ref<ApiDocument | null>(null)
 
 // Add flag-icons CSS
 useHead({
@@ -228,9 +369,58 @@ const languageMap: LanguageMap = {
   cs: 'Czech'
 }
 
+interface TaskChainState {
+  progress: number;
+  current_task: string | null;
+  errors: Array<{task: string, error: string, timestamp: string}>;
+  started_at?: string;
+  updated_at?: string;
+  tasks?: Record<string, boolean>;
+  task_details?: {
+    main_task: string;
+    description: string;
+    sub_step: string;
+    sub_progress: number;
+    updated_at: string;
+  };
+}
+
+interface BriefMetadata {
+  target_url?: string;
+  completed_at?: string;
+  serp_results?: number;
+  processing_time?: number;
+  target_keywords?: string[];
+  error?: string;
+  failed_at?: string;
+  processing_progress?: number;
+  current_task?: string;
+  errors?: Array<{task: string, error: string, timestamp: string}>;
+  task_chain?: TaskChainState;
+}
+
+interface ApiDocument {
+  id: string;
+  tenant_id: number;
+  title: string;
+  description: string;
+  status: string;
+  priority: number;
+  focus_keyword: string;
+  brief_metadata: BriefMetadata;
+  country: string;
+  language: string;
+  url: string | null;
+  created_by_name?: string;
+  tracked_page_url?: string | null;
+  created_at: string;
+  page_type: string;
+  is_deleted: boolean;
+}
+
 interface TableRow {
-  original: Document
-  getValue: (key: string) => string | null
+  original: ApiDocument;
+  getValue: (key: string) => string | null;
 }
 
 const columnFilters = ref<ColumnFiltersState>([])
@@ -242,10 +432,120 @@ const pagination = ref<PaginationState>({
 
 const documentStore = useDocumentStore()
 const { toast } = useToast()
+const api = useApi()
+
+// Add polling mechanism for document processing
+const pollingInterval = ref<number | null>(null)
+const processingDocumentIds = ref<Set<string>>(new Set())
+
+// Start polling for document updates
+const startPolling = () => {
+  // Poll every 3 seconds
+  if (!pollingInterval.value) {
+    pollingInterval.value = window.setInterval(pollDocumentUpdates, 3000)
+    console.log('[DEBUG] Started polling for document updates')
+  }
+}
+
+// Poll for document updates
+const pollDocumentUpdates = async () => {
+  if (processingDocumentIds.value.size === 0) {
+    stopPolling()
+    return
+  }
+  
+  console.log('[DEBUG] Polling for document updates, tracking:', Array.from(processingDocumentIds.value))
+  
+  // Fetch latest documents data
+  await documentStore.fetchDocuments()
+  
+  // Check if any documents are still processing
+  const stillProcessing = documentStore.documents.some(doc => 
+    processingDocumentIds.value.has(doc.id) && doc.status === 'processing'
+  )
+  
+  // Track completed documents to show a single toast at the end
+  const completedDocs: string[] = []
+  const failedDocs: string[] = []
+  
+  // Check for documents that have completed or failed
+  documentStore.documents.forEach(doc => {
+    if (processingDocumentIds.value.has(doc.id) && doc.status !== 'processing') {
+      processingDocumentIds.value.delete(doc.id)
+      
+      // Add to appropriate list instead of showing toast immediately
+      if (doc.status === 'completed') {
+        completedDocs.push(doc.title)
+      } else {
+        failedDocs.push(doc.title)
+      }
+    }
+  })
+  
+  // Show consolidated toasts if needed
+  if (completedDocs.length === 1) {
+    toast({
+      title: 'Processing Complete',
+      description: `${completedDocs[0]} processing has completed successfully`,
+      variant: 'default'
+    })
+  } else if (completedDocs.length > 1) {
+    toast({
+      title: 'Processing Complete',
+      description: `${completedDocs.length} documents have completed processing`,
+      variant: 'default'
+    })
+  }
+  
+  if (failedDocs.length === 1) {
+    toast({
+      title: 'Processing Failed',
+      description: `${failedDocs[0]} processing has failed`,
+      variant: 'destructive'
+    })
+  } else if (failedDocs.length > 1) {
+    toast({
+      title: 'Processing Failed',
+      description: `${failedDocs.length} documents have failed processing`,
+      variant: 'destructive'
+    })
+  }
+  
+  if (!stillProcessing) {
+    stopPolling()
+  }
+}
+
+// Stop polling
+const stopPolling = () => {
+  if (pollingInterval.value) {
+    window.clearInterval(pollingInterval.value)
+    pollingInterval.value = null
+    processingDocumentIds.value.clear()
+    console.log('[DEBUG] Stopped polling for document updates')
+  }
+}
+
+// Clean up on component unmount
+onUnmounted(() => {
+  stopPolling()
+})
 
 // Fetch documents when component mounts
 onMounted(async () => {
   await documentStore.fetchDocuments()
+  
+  // Check for any documents that are already processing
+  documentStore.documents.forEach(doc => {
+    if (doc.status === 'processing') {
+      processingDocumentIds.value.add(doc.id)
+    }
+  })
+  
+  // Start polling if there are processing documents
+  if (processingDocumentIds.value.size > 0) {
+    startPolling()
+  }
 })
 
 // Watch for changes in documents and refresh table
@@ -262,14 +562,132 @@ const columnVisibility = ref<VisibilityState>({})
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})
 
-const getStatusColor = (status: string) => {
-  const statusMap: { [key: string]: string } = {
-    completed: 'bg-green-500',
-    processing: 'bg-blue-500',
-    failed: 'bg-red-500',
-    pending: 'bg-yellow-500'
+interface StatusIconMap {
+  completed: typeof LucideCheckCircle2
+  processing: typeof LucideLoader2
+  failed: typeof LucideXCircle
+  not_started: typeof LucideCircle
+  [key: string]: typeof LucideCircle
+}
+
+interface StatusColorMap {
+  completed: string
+  completed_with_warnings: string
+  processing: string
+  failed: string
+  not_started: string
+  [key: string]: string
+}
+
+const getStatusIcon = (status: string) => {
+  const statusMap: StatusIconMap = {
+    completed: LucideCheckCircle2,
+    processing: LucideLoader2,
+    failed: LucideXCircle,
+    not_started: LucideCircle
   }
-  return statusMap[status.toLowerCase()] || 'bg-gray-500'
+  return statusMap[status.toLowerCase()]
+}
+
+const getStatusColor = (status: string, metadata?: BriefMetadata) => {
+  // If there are errors in metadata, show as failed regardless of status
+  if (metadata?.task_chain?.errors && metadata.task_chain.errors.length > 0) {
+    return 'bg-red-500'
+  }
+
+  const statusMap: StatusColorMap = {
+    completed: 'bg-green-500',
+    completed_with_warnings: 'bg-yellow-500',
+    processing: 'bg-blue-500 animate-pulse',
+    failed: 'bg-red-500',
+    not_started: 'bg-gray-400'
+  }
+  return statusMap[status.toLowerCase()] || 'bg-gray-400'
+}
+
+const getProcessingInfo = (doc: ApiDocument) => {
+  // Check for processing_progress directly in brief_metadata (set by our polling)
+  if (doc.brief_metadata?.processing_progress !== undefined) {
+    return {
+      progress: doc.brief_metadata.processing_progress,
+      currentTask: doc.brief_metadata.current_task,
+      hasErrors: doc.brief_metadata.errors && doc.brief_metadata.errors.length > 0,
+      firstError: doc.brief_metadata.errors && doc.brief_metadata.errors.length > 0 
+        ? doc.brief_metadata.errors[0].error 
+        : null
+    }
+  }
+
+  // Fall back to task_chain if available
+  const taskChain = doc.brief_metadata?.task_chain
+  if (!taskChain) return null
+
+  // Get task details from brief_metadata if available
+  const taskDetails = taskChain.task_details || {} as {
+    main_task: string;
+    description: string;
+    sub_step: string;
+    sub_progress: number;
+    updated_at: string;
+  };
+  let stepDescription = ''
+  
+  // Use the detailed description from task_details if available
+  if (taskDetails.description) {
+    stepDescription = taskDetails.description
+  } else {
+    // Map the current task to our progress steps
+    const currentTaskId = taskChain.current_task || ''
+    const matchingStep = processingSteps.find(step => 
+      currentTaskId.includes(step.taskIdentifier)
+    )
+    
+    if (matchingStep) {
+      stepDescription = matchingStep.description
+      
+      // Add sub-step description if we can identify it
+      if (taskDetails.sub_step) {
+        const subStepKey = taskDetails.sub_step
+        // For each step, check if we have specific substep descriptions
+        switch (matchingStep.taskIdentifier) {
+          case 'serp_search':
+            if (subStepKey === 'query') stepDescription = 'Preparing search query'
+            else if (subStepKey === 'request') stepDescription = 'Searching for competitors'
+            else if (subStepKey === 'parse') stepDescription = 'Processing search results'
+            break
+          case 'competitor_scraping':
+            if (subStepKey === 'fetch') stepDescription = 'Downloading competitor content'
+            else if (subStepKey === 'parse') stepDescription = 'Analyzing competitor content'
+            break
+          // Add more specific substep descriptions for other tasks
+        }
+      }
+    }
+  }
+  
+  // Calculate progress based on task chain and matching step
+  let calculatedProgress = taskChain.progress || 0
+  
+  // If we have a specific sub-progress, use it within the task's range
+  if (taskDetails.sub_progress !== undefined) {
+    // Map the task-specific progress (0-100) to the overall progress
+    const matchingStep = processingSteps.find(step => 
+      (taskChain.current_task || '').includes(step.taskIdentifier)
+    )
+    
+    if (matchingStep) {
+      const [min, max] = matchingStep.progressRange
+      calculatedProgress = min + ((max - min) * (taskDetails.sub_progress / 100))
+    }
+  }
+
+  return {
+    progress: Math.round(calculatedProgress),
+    currentTask: taskChain.current_task || '',
+    stepDescription: stepDescription,
+    hasErrors: taskChain.errors && taskChain.errors.length > 0,
+    firstError: taskChain.errors && taskChain.errors.length > 0 ? taskChain.errors[0].error : null
+  }
 }
 
 const getInitials = (name: string) => {
@@ -281,17 +699,35 @@ const getInitials = (name: string) => {
     .slice(0, 2)
 }
 
-const columns: ColumnDef<Document>[] = [
+const columns: ColumnDef<ApiDocument>[] = [
   {
     accessorKey: 'status',
     header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
     cell: ({ row }: { row: TableRow }) => {
+      const doc = row.original
       const status = row.getValue('status') as string
-      return h('div', { class: 'flex items-center justify-center' }, [
+      const statusColor = getStatusColor(status, doc.brief_metadata)
+      const processingInfo = getProcessingInfo(doc)
+      
+      // Create a more informative tooltip
+      const tooltip = processingInfo?.hasErrors && processingInfo.firstError
+        ? `Error: ${processingInfo.firstError}`
+        : processingInfo?.currentTask
+          ? `${processingInfo?.stepDescription || ''} (${processingInfo.progress}%)`
+          : getStatusLabel(status)
+
+      // Use a single light indicator as requested
+      return h('div', { 
+        class: 'flex items-center justify-center',
+        title: tooltip
+      }, [
         h('div', {
-          class: `w-2 h-2 rounded-full ${getStatusColor(status)}`,
-          title: status
-        })
+          class: `w-3 h-3 rounded-full ${status === 'processing' ? 'animate-pulse' : ''} ${statusColor}`
+        }),
+        // Only show a tiny progress indicator for processing status
+        status === 'processing' && processingInfo && h('div', { class: 'ml-2 text-xs text-muted-foreground' }, 
+          `${processingInfo.progress}%`
+        )
       ])
     }
   },
@@ -342,10 +778,10 @@ const columns: ColumnDef<Document>[] = [
   {
     accessorKey: 'created_by_id',
     header: () =>
-      h('div', { class: 'text-center color-text-muted' }, 'Created By'),
+      h('div', { class: 'text-center color-text-muted' }, 'Author'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
-      const userName = doc.brief_metadata?.created_by_name || 'User'
+      const userName = doc.created_by_name || 'Unknown'
 
       return h('div', { class: 'flex items-center justify-center' }, [
         h(Avatar, { class: 'h-8 w-8' }, () => [
@@ -359,10 +795,22 @@ const columns: ColumnDef<Document>[] = [
     header: () =>
       h('div', { class: 'text-left color-text-muted' }, 'Tracked URL'),
     cell: ({ row }: { row: TableRow }) => {
-      const url = row.getValue('tracked_page_url') as string
-      const displayUrl = url
-        ? new URL(url).pathname.replace(/^\//, '')
-        : 'Not set'
+      const url = row.getValue('tracked_page_url') as string || row.original.brief_metadata?.target_url
+      let displayUrl = 'Not set'
+      
+      if (url) {
+        try {
+          const parsedUrl = new URL(url)
+          displayUrl = parsedUrl.pathname.replace(/^\//, '') || parsedUrl.hostname
+          console.log('Parsed URL:', { original: url, display: displayUrl })
+        } catch (e) {
+          console.warn('Failed to parse URL:', url, e)
+          displayUrl = url
+        }
+      } else {
+        console.log('No URL found for row:', row.original)
+      }
+
       return h('div', { class: 'text-left truncate max-w-[300px]' }, [
         url
           ? h(
@@ -515,12 +963,24 @@ const columns: ColumnDef<Document>[] = [
                   h(
                     DropdownMenuItem,
                     {
+                      onClick: () => reprocessDocument(doc.id),
+                      class: 'text-blue-600'
+                    },
+                    () => [
+                      h(LucideRotateCw, { class: 'mr-2 h-4 w-4' }),
+                      'Reprocess'
+                    ]
+                  ),
+                  h(DropdownMenuSeparator),
+                  h(
+                    DropdownMenuItem,
+                    {
                       onClick: () => (documentToDelete.value = doc),
                       class: 'text-red-600'
                     },
                     () => [
                       h(LucideTrash, { class: 'mr-2 h-4 w-4' }),
-                      'Delete Document'
+                      'Delete'
                     ]
                   )
                 ])
@@ -533,7 +993,7 @@ const columns: ColumnDef<Document>[] = [
   }
 ]
 
-const tableOptions: TableOptions<Document> = {
+const tableOptions: TableOptions<ApiDocument> = {
   get data() {
     return documentStore.documents
   },
@@ -573,6 +1033,9 @@ const tableOptions: TableOptions<Document> = {
     },
     get pagination() {
       return pagination.value
+    },
+    get globalFilter() {
+      return globalFilter.value
     }
   }
 }
@@ -582,6 +1045,25 @@ const table = ref(useVueTable(tableOptions))
 const onGlobalFilterChange = (value: string | number) => {
   if (typeof value === 'string') {
     globalFilter.value = value
+    
+    // Apply the filter to the table
+    if (value) {
+      const searchValue = value.toLowerCase()
+      // Filter the documents based on the search value
+      const filteredDocs = documentStore.documents.filter(doc => 
+        doc.title.toLowerCase().includes(searchValue) ||
+        (doc.description && doc.description.toLowerCase().includes(searchValue)) ||
+        (doc.focus_keyword && doc.focus_keyword.toLowerCase().includes(searchValue)) ||
+        (doc.url && doc.url.toLowerCase().includes(searchValue)) ||
+        (doc.page_type && doc.page_type.toLowerCase().includes(searchValue))
+      )
+      
+      // Update the table with filtered data
+      table.value.setGlobalFilter(value)
+    } else {
+      // Reset to show all documents
+      table.value.resetGlobalFilter()
+    }
   }
 }
 
@@ -625,4 +1107,272 @@ const dialogDescription = computed(() => {
   if (!documentToDelete.value) return ''
   return `Are you sure you want to delete "${documentToDelete.value.title}"? This action cannot be undone.`
 })
+
+const reprocessDocument = async (document_id: string) => {
+  try {
+    // Try to use the global processManager if available
+    if (window && (window as any).processManager) {
+      const success = await api.reprocessDocument(document_id)
+      if (success) {
+        // Add document to the set of processing documents
+        processingDocumentIds.value.add(document_id)
+        
+        // Start polling if not already polling
+        startPolling()
+        
+        // Just trigger the fetch but don't await it or treat it as callable
+        documentStore.fetchDocuments()
+        
+        // Use the global processManager to show the processing UI
+        ;(window as any).processManager.trackDocumentProcessing(document_id)
+        
+        toast({
+          title: 'Processing Started',
+          description: 'Document reprocessing has been initiated',
+        })
+        
+        return true
+      }
+      return false
+    } else {
+      // Fall back to the old behavior if processManager is not available
+      const response = await api.reprocessDocument(document_id)
+      if (response) {
+        // Add document to the set of processing documents
+        processingDocumentIds.value.add(document_id)
+        
+        // Start polling if not already polling
+        startPolling()
+        
+        // Just trigger the fetch but don't await it or treat it as callable
+        documentStore.fetchDocuments()
+        
+        toast({
+          title: 'Processing Started',
+          description: 'Document reprocessing has been initiated',
+        })
+        
+        return true
+      }
+      return false
+    }
+  } catch (error) {
+    console.error('[DEBUG] Error reprocessing document:', error)
+    toast({
+      title: 'Error',
+      description: 'Failed to reprocess document',
+      variant: 'destructive'
+    })
+    return false
+  }
+}
+
+// Helper functions for status display
+const getStatusVariant = (status: string): "default" | "secondary" | "destructive" | "outline" => {
+  const statusMap: Record<string, "default" | "secondary" | "destructive" | "outline"> = {
+    completed: "default",
+    processing: "secondary",
+    failed: "destructive",
+    not_started: "outline"
+  }
+  return statusMap[status.toLowerCase()] || "default"
+}
+
+const getStatusLabel = (status: string) => {
+  const statusMap: Record<string, string> = {
+    completed: 'Completed',
+    processing: 'Processing',
+    failed: 'Failed',
+    not_started: 'Not Started'
+  }
+  return statusMap[status.toLowerCase()] || status
+}
+
+// Format relative time
+const formatTimeAgo = (timestamp?: string) => {
+  if (!timestamp) return ''
+  
+  const date = new Date(timestamp)
+  const now = new Date()
+  const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000)
+  
+  if (diffInSeconds < 60) return 'just now'
+  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} minutes ago`
+  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours ago`
+  return `${Math.floor(diffInSeconds / 86400)} days ago`
+}
+
+// Helper to get document title by ID
+const getDocumentTitle = (docId: string) => {
+  const doc = documentStore.documents.find(d => d.id === docId)
+  return doc ? doc.title : 'Document'
+}
+
+// Helper to get document progress by ID
+const getDocumentProgress = (docId: string) => {
+  const doc = documentStore.documents.find(d => d.id === docId)
+  if (!doc) return 0
+  
+  const processingInfo = getProcessingInfo(doc)
+  return processingInfo?.progress || 0
+}
+
+// Processing Details Dialog
+const showProcessingDetails = ref(false)
+const currentProcessingDoc = ref<ApiDocument | null>(null)
+
+// Define processing steps based on backend task chain
+const processingSteps = [
+  { 
+    name: 'Initialization', 
+    description: 'Starting document processing',
+    taskIdentifier: 'initializing',
+    progressRange: [0, 5],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'Tracked Pages', 
+    description: 'Processing tracked pages and content',
+    taskIdentifier: 'tracked_pages',
+    progressRange: [5, 20],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'SERP Analysis', 
+    description: 'Searching for competitors in search results',
+    taskIdentifier: 'serp_search',
+    progressRange: [20, 40],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'Competitor Scraping', 
+    description: 'Scraping competitor content',
+    taskIdentifier: 'competitor_scraping',
+    progressRange: [40, 60],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'Content Analysis', 
+    description: 'Analyzing content and extracting insights',
+    taskIdentifier: 'content_analysis',
+    progressRange: [60, 80],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'Keyword Extraction', 
+    description: 'Extracting and analyzing keywords',
+    taskIdentifier: 'keyword_extraction',
+    progressRange: [80, 100],
+    completed: false,
+    active: false
+  }
+]
+
+// Computed property for processing errors
+const processingErrors = computed(() => {
+  if (!currentProcessingDoc.value) return []
+  
+  return currentProcessingDoc.value.brief_metadata?.errors || 
+         currentProcessingDoc.value.brief_metadata?.task_chain?.errors || []
+})
+
+// Show processing details for a document
+const showProcessingDetailsForDoc = (docId: string) => {
+  const doc = documentStore.documents.find(d => d.id === docId)
+  if (doc) {
+    currentProcessingDoc.value = doc
+    showProcessingDetails.value = true
+  }
+}
+
+// Determine if a step is active or completed
+const getStepClass = (step: any, doc: ApiDocument | null) => {
+  if (!doc) return ''
+  
+  const progress = doc.brief_metadata?.processing_progress || 
+                  doc.brief_metadata?.task_chain?.progress || 0
+  const currentTask = doc.brief_metadata?.current_task || 
+                     doc.brief_metadata?.task_chain?.current_task || ''
+  
+  // Set active/completed states based on progress
+  step.active = (progress >= step.progressRange[0] && progress < step.progressRange[1]) ||
+                currentTask.includes(step.taskIdentifier)
+  step.completed = progress >= step.progressRange[1]
+  
+  return step.active ? 'bg-blue-50 dark:bg-blue-900/10' : 
+         step.completed ? 'bg-green-50 dark:bg-green-900/10' : ''
+}
+
+// Get progress percentage for a specific step
+const getStepProgress = (step: any, doc: ApiDocument | null) => {
+  if (!doc) return 0
+  
+  const progress = doc.brief_metadata?.processing_progress || 
+                  doc.brief_metadata?.task_chain?.progress || 0
+  
+  if (progress < step.progressRange[0]) return 0
+  if (progress >= step.progressRange[1]) return 100
+  
+  // Calculate relative progress within this step
+  const stepRange = step.progressRange[1] - step.progressRange[0]
+  const stepProgress = progress - step.progressRange[0]
+  return (stepProgress / stepRange) * 100
+}
+
+// Helper to get document step description by ID
+const getDocumentStepDescription = (docId: string) => {
+  const doc = documentStore.documents.find(d => d.id === docId)
+  if (!doc) return ''
+  
+  const processingInfo = getProcessingInfo(doc)
+  return processingInfo?.stepDescription || ''
+}
+
+// Helper to get overall progress
+const getOverallProgress = () => {
+  if (!currentProcessingDoc.value) return 0
+  
+  const progress = currentProcessingDoc.value.brief_metadata?.processing_progress || 
+                    currentProcessingDoc.value.brief_metadata?.task_chain?.progress || 0
+  return Math.round(progress)
+}
+
+// Helper to get step description text
+const getStepDescriptionText = (step: any) => {
+  if (!step) return ''
+  return step.description
+}
+
+// Helper to get current activity details
+const getCurrentActivityDetails = () => {
+  if (!currentProcessingDoc.value) return ''
+  
+  const processingInfo = getProcessingInfo(currentProcessingDoc.value)
+  return processingInfo?.stepDescription || ''
+}
+
+// Helper to get estimated time remaining
+const getEstimatedTimeRemaining = () => {
+  if (!currentProcessingDoc.value) return ''
+  
+  const processingInfo = getProcessingInfo(currentProcessingDoc.value)
+  if (!processingInfo || !processingInfo.currentTask) return ''
+  
+  const now = new Date()
+  const currentTaskDate = new Date(processingInfo.currentTask)
+  const remainingTime = currentTaskDate.getTime() - now.getTime()
+  
+  if (remainingTime <= 0) return 'Completed'
+  
+  const diffInSeconds = Math.floor(remainingTime / 1000)
+  if (diffInSeconds < 60) return 'just now'
+  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} minutes`
+  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours`
+  return `${Math.floor(diffInSeconds / 86400)} days`
+}
 </script>

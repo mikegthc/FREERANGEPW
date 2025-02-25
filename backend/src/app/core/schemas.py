@@ -78,8 +78,9 @@ class AuditableSchema(TimestampSchema, PersistentDeletion):
     """Base schema for auditable entities."""
     id: int | None = None
     
-    class Config:
-        from_attributes = True
+    model_config = {
+        "from_attributes": True
+    }
 
 
 # -------------- pagination --------------

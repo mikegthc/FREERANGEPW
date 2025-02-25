@@ -5,7 +5,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         login: async (email: string, password: string) => {
           try {
             const config = useRuntimeConfig()
-            const response: any = await $fetch(`/api/loggin`, {
+            const response: any = await $fetch(`/api/login`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: { email, password }
@@ -42,16 +42,19 @@ export default defineNuxtPlugin((nuxtApp) => {
         refreshToken: async () => {
           try {
             const config = useRuntimeConfig()
-
-            const response: { access_token: string } = await $fetch(
+            
+            const response = await $fetch<{ access_token: string; expires_in: string; refresh_token: string }>(
               `${config.public.backendUrl}/api/v1/login/refresh-token`,
               {
                 method: 'POST',
-                credentials: 'include'
+                credentials: 'include', // important for cookies
+                headers: {
+                  'Content-Type': 'application/json'
+                }
               }
             )
 
-            const { access_token, expires_in, refresh_token } = await response
+            const { access_token, expires_in, refresh_token } = response
 
             // Save the token in a cookie
             const authCookie = useCookie('auth_token', {
@@ -83,7 +86,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           try {
             const config = useRuntimeConfig()
             // Call backend logout to blacklist tokens
-            await $fetch(`/api/logout`, {
+            await $fetch(`${config.public.backendUrl}/api/v1/logout`, {
               method: 'POST',
               credentials: 'include'
             })
@@ -95,8 +98,8 @@ export default defineNuxtPlugin((nuxtApp) => {
             console.error('Logout error:', error)
           } finally {
             // Clear local auth state regardless of API call success
-            const authStore = useAuthStore()
-            authStore.clearAuth()
+            const authToken = useCookie('auth_token')
+            authToken.value = null
             navigateTo('/login')
           }
         }
