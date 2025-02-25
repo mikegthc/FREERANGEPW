@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import SQLAlchemyError
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+import numpy as np
 
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
@@ -2967,7 +2968,7 @@ async def score_keywords(ctx: Worker, brief_id: int) -> str:
     logger = ctx.get('logger', logging.getLogger(__name__))
     logger.info(f"Scoring keywords for brief {brief_id}")
     try:
-        with async_session() as session:
+        async with async_session() as session:
             # get brief
             stmt = select(Brief).where(Brief.id == brief_id)
             result = await session.execute(stmt)
@@ -2995,7 +2996,7 @@ async def score_keywords(ctx: Worker, brief_id: int) -> str:
                 else:
                     intent_score = 0
                 volume_score = keyword.volume if keyword.volume else 0
-                volume_score = np.log(volume_score + 1)
+                volume_score = np.log(volume_score + 1)/6
                 cosine_similarity_score = max(keyword.cosine_similarity - 0.4, 0)/0.6
                 gap = 0 #TODO: implement gap
                 score = np.dot([intent_score, volume_score, cosine_similarity_score, gap], settings.KEYWORD_SCORING_WEIGHTS)
