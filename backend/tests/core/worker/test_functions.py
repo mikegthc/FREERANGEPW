@@ -42,6 +42,7 @@ from src.app.models.tenant_user import TenantUser
 from src.app.models.enums import LanguageEnum, CountryEnum
 from src.app.core.worker.functions import (
     score_keywords,
+    analyze_page_snapshot
 )
 
 @pytest.fixture(scope="session")
@@ -157,6 +158,26 @@ async def test_brief_keyword(test_brief):
         await session.delete(kw2)
         await session.commit()
 
+@pytest.fixture(scope="session")
+async def test_snapshot():
+    async with async_session() as session:
+        snapshot = PageSnapshot(
+            url="https://www.example.com",
+            title="Example Title",
+            content="Example content",
+            content_hash="a"*64,
+            raw_html="<html></html>",
+            page_metadata={},
+            scraped_at=datetime.now(),
+        )
+        session.add(snapshot)
+        await session.commit()
+        yield snapshot
+        
+        # Cleanup
+        await session.delete(snapshot)
+        await session.commit()
+
 @pytest.mark.asyncio(scope="session")
 async def test_score_keywords(test_brief, test_brief_keyword) -> None:
     async with async_session() as session:
@@ -170,3 +191,14 @@ async def test_score_keywords(test_brief, test_brief_keyword) -> None:
         assert len(scores) == 2
         assert all(scores)
         print(scores)
+
+@pytest.mark.asyncio(scope="session")
+async def test_analyze_page_snapshot(test_snapshot) -> None:
+    ctx = {
+        "analysis_service": AIService()
+    }
+    result = await analyze_page_snapshot(ctx, test_snapshot.id)
+    assert "Successfully" in result
+    async with async_session() as session:
+        snapshot = await session.get(PageSnapshot, test_snapshot.id)
+        assert snapshot.content_analysis["analyzed_at"]
