@@ -2070,13 +2070,13 @@ async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int) -> lis
         logger.error(f"Error getting autocomplete suggestions: {str(e)}")
         raise
 
-async def generate_keywords_from_seed(ctx: Worker, seed_keyword_id: int, language: str) -> str:
+async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_id: int) -> str:
     """Generate keywords from a seed list.
     
     Args:
         ctx: ARQ worker context
+        brief_id: Brief ID
         seed_keyword_id: Seed keyword ID
-        language: Language code
     Returns:
         str: Status message
     """
@@ -2084,22 +2084,27 @@ async def generate_keywords_from_seed(ctx: Worker, seed_keyword_id: int, languag
     logger.info(f"Generating keywords from seed: {seed_keyword_id}")
     try:
         async with async_session() as session:
+            brief = await session.get(Brief, brief_id)
+            if not brief:
+                raise ValueError(f"Brief not found: {brief_id}")
+            language = brief.language.value.lower()
             seed_keyword = await session.get(Keyword, seed_keyword_id)
             if not seed_keyword:
                 raise ValueError(f"Seed keyword not found: {seed_keyword_id}")
-            intent = await session.execute(
-                select(BriefKeyword.intent).join(
-                    BriefKeyword,
-                    Keyword.id == BriefKeyword.keyword_id
-                ).where(
-                    Keyword.id == seed_keyword_id
+            result = await session.execute(
+                select(BriefKeyword.intent)
+                .where(
+                    BriefKeyword.keyword_id == seed_keyword_id
                 )
             )
+            intent = result.scalar_one_or_none()
+            if not intent:
+                raise ValueError(f"Intent not found for seed keyword: {seed_keyword_id}")
             service = ctx.get('ai_service')
             if not service:
                 raise ValueError("AI service not configured")
             
-            response = await service.generate_keywords_from_seed(ctx, KeywordGenerationRequest(
+            response = await service.generate_keywords_from_seed(KeywordGenerationRequest(
                 seed_keyword=seed_keyword.keyword_text,
                 language=language,
                 keyword_intent=intent
@@ -2107,63 +2112,62 @@ async def generate_keywords_from_seed(ctx: Worker, seed_keyword_id: int, languag
             if response.error:
                 logger.error(f"Error generating keywords from seed: {response.error}")
                 raise Retry(defer=RETRY_DELAY)
-            async with session.begin():    
-                for keyword_data in response.keywords:
-                    keyword_text = keyword_data.strip().lower()
-                    stmt = select(Keyword).where(
-                        Keyword.keyword_text == keyword_text,
-                        Keyword.language == brief.language.value.lower()
-                    )
-                    result = await session.execute(stmt)
-                    keyword = result.scalar_one_or_none()
-                    if not keyword:
-                        try:
-                            keyword = Keyword(
-                                keyword_text=keyword_text,
-                                language=brief.language.value.lower(),
-                                volume=None,
-                                kd=None,
-                                score=None,
-                                suggested=False,
-                                ai_suggested=False,
-                                competitor_usage=None,
-                                created_at=datetime.now(UTC),
-                                updated_at=datetime.now(UTC)
-                            )
-                            session.add(keyword)
-                            await session.flush()
-                            logger.info(f"Created new keyword: {keyword_text}")
-                        except Exception as e:
-                            if "unique constraint" in str(e).lower():
-                                stmt = select(Keyword).where(
-                                    Keyword.keyword_text == keyword_text,
-                                    Keyword.language == brief.language.value.lower()
-                                )
-                                result = await session.execute(stmt)
-                                keyword = result.scalar_one_or_none()
-                                if not keyword:
-                                    raise  # Re-raise if we still can't find it
-                            else:
-                                raise
-                    stmt = select(BriefKeyword).where(
-                        BriefKeyword.brief_id == brief_id,
-                        BriefKeyword.keyword_id == keyword.id,
-                    )
-                    result = await session.execute(stmt)
-                    brief_keyword = result.scalar_one_or_none()
-                    
-                    if not brief_keyword:
-                        brief_keyword = BriefKeyword(
-                            brief_id=brief_id,
-                            keyword_id=keyword.id,
-                            score=keyword_data["relevance_score"],
-                            suggested=True,
-                            ai_suggested=True,
+            for keyword_data in response.keywords:
+                keyword_text = keyword_data["keyword"].strip().lower()
+                stmt = select(Keyword).where(
+                    Keyword.keyword_text == keyword_text,
+                    Keyword.language == language
+                )
+                result = await session.execute(stmt)
+                keyword = result.scalar_one_or_none()
+                if not keyword:
+                    try:
+                        keyword = Keyword(
+                            keyword_text=keyword_text,
+                            language=language,
+                            volume=None,
+                            kd=None,
+                            score=None,
+                            suggested=False,
+                            ai_suggested=False,
+                            competitor_usage=None,
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC)
                         )
-                        session.add(brief_keyword)
-                        logger.info(f"Created new brief-keyword link for: {keyword_text}")                    
+                        session.add(keyword)
+                        await session.flush()
+                        logger.info(f"Created new keyword: {keyword_text}")
+                    except Exception as e:
+                        if "unique constraint" in str(e).lower():
+                            stmt = select(Keyword).where(
+                                Keyword.keyword_text == keyword_text,
+                                Keyword.language == brief.language.value.lower()
+                            )
+                            result = await session.execute(stmt)
+                            keyword = result.scalar_one_or_none()
+                            if not keyword:
+                                raise  # Re-raise if we still can't find it
+                        else:
+                            raise
+                stmt = select(BriefKeyword).where(
+                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.keyword_id == keyword.id,
+                )
+                result = await session.execute(stmt)
+                brief_keyword = result.scalar_one_or_none()
+                
+                if not brief_keyword:
+                    brief_keyword = BriefKeyword(
+                        brief_id=brief_id,
+                        keyword_id=keyword.id,
+                        intent=keyword_data["intent"],
+                        suggested=True,
+                        ai_suggested=True,
+                        created_at=datetime.now(UTC),
+                        updated_at=datetime.now(UTC)
+                    )
+                    session.add(brief_keyword)
+                    logger.info(f"Created new brief-keyword link for: {keyword_text}")                    
             return f"Successfully generated keywords from seed: {seed_keyword_id}"
     except Exception as e:
         logger.error(f"Error generating keywords from seed: {str(e)}")

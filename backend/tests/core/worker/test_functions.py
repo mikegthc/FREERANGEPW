@@ -48,7 +48,8 @@ from src.app.core.worker.functions import (
     get_keyword_embeddings,
     get_keyword_data,
     get_related_keywords_semrush,
-    get_google_autocomplete_suggestions
+    get_google_autocomplete_suggestions,
+    generate_keywords_from_seed
 )
 
 @pytest.fixture(scope="session")
@@ -100,13 +101,13 @@ async def test_brief_keyword(test_brief):
     async with async_session() as session:
         try:
             kw1 = Keyword(
-                keyword_text="focus_keyword",
-                language="en",
+                keyword_text="versicherung",
+                language="de",
                 volume=10,
                 kd=10,
             )
             kw2 = Keyword(
-                keyword_text="test keyword",
+                keyword_text="kfz-versicherung",
                 language="en",
                 volume=100,
                 kd=10,
@@ -476,6 +477,33 @@ async def test_get_google_autocomplete_suggestions(test_brief) -> None:
         keywords = result.scalars().all()
         assert keywords
         # breakpoint()
+        # Get all keyword IDs to clean up
+        keyword_ids = select(Keyword.id).join(BriefKeyword).where(BriefKeyword.brief_id == test_brief.id)
+        result = await session.execute(keyword_ids)
+        kw_ids = result.scalars().all()
+        
+        # Clean up in correct order
+        await session.execute(delete(BriefKeyword).where(BriefKeyword.brief_id == test_brief.id))
+        await session.commit()
+        
+        await session.execute(delete(Keyword).where(Keyword.id.in_(kw_ids)))
+        await session.commit()
+
+@pytest.mark.asyncio(loop_scope='session')
+async def test_generate_keywords_from_seed(test_brief, test_brief_keyword)-> None:
+    ctx = {
+        "ai_service": AIService()
+    }
+    
+    result = await generate_keywords_from_seed(ctx, brief_id=test_brief.id, seed_keyword_id=test_brief_keyword[1])
+    assert result
+    async with async_session() as session:
+        # Verify keywords were created
+        stmt = select(BriefKeyword).where(BriefKeyword.brief_id == test_brief.id)
+        result = await session.execute(stmt)
+        keywords = result.scalars().all()
+        assert keywords
+        assert all([kw.intent for kw in keywords])
         # Get all keyword IDs to clean up
         keyword_ids = select(Keyword.id).join(BriefKeyword).where(BriefKeyword.brief_id == test_brief.id)
         result = await session.execute(keyword_ids)
