@@ -38,6 +38,8 @@ HEALTH_CHECK_INTERVAL = int(os.getenv('WORKER_HEALTH_CHECK_INTERVAL', '30'))
 MAX_JOBS = int(os.getenv('WORKER_MAX_JOBS', '10'))
 POLL_DELAY = float(os.getenv('WORKER_POLL_DELAY', '0.5'))
 CLEANUP_INTERVAL = int(os.getenv('WORKER_CLEANUP_INTERVAL', '60'))
+# Reduce job result retention time to allow faster reprocessing
+JOB_RESULT_TTL = int(os.getenv('WORKER_JOB_RESULT_TTL', '60'))  # 1 minute default
 ENABLE_HOT_RELOAD = os.getenv('WORKER_RELOAD', '').lower() == 'true'
 IS_PRODUCTION = os.getenv('ENVIRONMENT', '').lower() == 'production'
 
@@ -313,7 +315,7 @@ class WorkerSettings:
     # Worker performance settings - optimized for connection handling
     max_jobs = int(os.getenv('WORKER_MAX_JOBS', '3'))  # Reduced from 5 to 3 to prevent connection overload
     job_timeout = JOB_TIMEOUT
-    keep_result = JOB_TIMEOUT
+    keep_result = JOB_RESULT_TTL  # Reduced from JOB_TIMEOUT to JOB_RESULT_TTL
     poll_delay = POLL_DELAY
     max_tries = 3
     
@@ -362,7 +364,7 @@ CONFIG = {
     "max_jobs": MAX_JOBS,
     "queue_read_limit": MAX_JOBS,
     "job_timeout": JOB_TIMEOUT,
-    "keep_result": JOB_TIMEOUT,
+    "keep_result": JOB_RESULT_TTL,
     "job_completion_wait": JOB_TIMEOUT // 2,
     "burst": False,
     "allow_abort_jobs": True,

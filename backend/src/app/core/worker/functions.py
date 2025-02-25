@@ -1595,7 +1595,10 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         brief.brief_metadata["completed_at"] = brief.completed_at.isoformat()
                         brief.brief_metadata["warnings"] = errors
                         
-                        # Update final progress in Redis
+                        # First commit the database changes
+                        await session.commit()
+                        
+                        # Then update final progress in Redis
                         try:
                             await progress.update_progress(
                                 job_id=job_id,
@@ -1609,6 +1612,32 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                     "completed_at": brief.completed_at.isoformat()
                                 }
                             )
+                            
+                            # Explicitly clean up any sub-jobs that might still be in Redis
+                            # This ensures they can be reprocessed if needed
+                            for task_id in task_chain.get_all_task_ids():
+                                try:
+                                    # Handle task IDs with different formats
+                                    if '_' in task_id:
+                                        parts = task_id.split('_')
+                                        if len(parts) >= 2 and parts[-1].isdigit():
+                                            # Format: task_type_entity_id
+                                            task_type = '_'.join(parts[:-1])
+                                            entity_id = int(parts[-1])
+                                            task_job_id = get_deterministic_job_id(task_type, entity_id)
+                                        else:
+                                            # Just use the task_id as is
+                                            task_job_id = task_id
+                                    else:
+                                        # Just use the task_id as is
+                                        task_job_id = task_id
+                                        
+                                    # Remove job result to allow reprocessing
+                                    result_key = f"arq:result:{task_job_id}"
+                                    await redis.delete(result_key)
+                                    logger.info(f"Cleaned up result for task {task_id}: {task_job_id}")
+                                except Exception as e:
+                                    logger.warning(f"Failed to clean up task {task_id}: {str(e)}")
                         except Exception as e:
                             logger.error(f"Failed to update progress: {str(e)}")
                     else:
@@ -1617,7 +1646,10 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         brief.completed_at = datetime.now(UTC)
                         brief.brief_metadata["completed_at"] = brief.completed_at.isoformat()
                         
-                        # Update final progress in Redis
+                        # First commit the database changes
+                        await session.commit()
+                        
+                        # Then update final progress in Redis
                         try:
                             await progress.update_progress(
                                 job_id=job_id,
@@ -1630,6 +1662,32 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                     "completed_at": brief.completed_at.isoformat()
                                 }
                             )
+                            
+                            # Explicitly clean up any sub-jobs that might still be in Redis
+                            # This ensures they can be reprocessed if needed
+                            for task_id in task_chain.get_all_task_ids():
+                                try:
+                                    # Handle task IDs with different formats
+                                    if '_' in task_id:
+                                        parts = task_id.split('_')
+                                        if len(parts) >= 2 and parts[-1].isdigit():
+                                            # Format: task_type_entity_id
+                                            task_type = '_'.join(parts[:-1])
+                                            entity_id = int(parts[-1])
+                                            task_job_id = get_deterministic_job_id(task_type, entity_id)
+                                        else:
+                                            # Just use the task_id as is
+                                            task_job_id = task_id
+                                    else:
+                                        # Just use the task_id as is
+                                        task_job_id = task_id
+                                        
+                                    # Remove job result to allow reprocessing
+                                    result_key = f"arq:result:{task_job_id}"
+                                    await redis.delete(result_key)
+                                    logger.info(f"Cleaned up result for task {task_id}: {task_job_id}")
+                                except Exception as e:
+                                    logger.warning(f"Failed to clean up task {task_id}: {str(e)}")
                         except Exception as e:
                             logger.error(f"Failed to update progress: {str(e)}")
                 else:
@@ -1638,7 +1696,10 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         brief.status = "failed"
                         brief.brief_metadata["error_message"] = errors[0].get("error")
                         
-                        # Update final progress in Redis with error
+                        # First commit the database changes
+                        await session.commit()
+                        
+                        # Then update final progress in Redis with error
                         try:
                             await progress.update_progress(
                                 job_id=job_id,
@@ -1651,6 +1712,32 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                     "errors": errors
                                 }
                             )
+                            
+                            # Explicitly clean up any sub-jobs that might still be in Redis
+                            # This ensures they can be reprocessed if needed
+                            for task_id in task_chain.get_all_task_ids():
+                                try:
+                                    # Handle task IDs with different formats
+                                    if '_' in task_id:
+                                        parts = task_id.split('_')
+                                        if len(parts) >= 2 and parts[-1].isdigit():
+                                            # Format: task_type_entity_id
+                                            task_type = '_'.join(parts[:-1])
+                                            entity_id = int(parts[-1])
+                                            task_job_id = get_deterministic_job_id(task_type, entity_id)
+                                        else:
+                                            # Just use the task_id as is
+                                            task_job_id = task_id
+                                    else:
+                                        # Just use the task_id as is
+                                        task_job_id = task_id
+                                        
+                                    # Remove job result to allow reprocessing
+                                    result_key = f"arq:result:{task_job_id}"
+                                    await redis.delete(result_key)
+                                    logger.info(f"Cleaned up result for task {task_id}: {task_job_id}")
+                                except Exception as e:
+                                    logger.warning(f"Failed to clean up task {task_id}: {str(e)}")
                         except Exception as e:
                             logger.error(f"Failed to update progress: {str(e)}")
                     else:
@@ -1658,8 +1745,12 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         logger.error(f"Brief {brief_id} in unexpected state: Not all tasks complete but no errors recorded")
                         brief.status = "failed"
                         brief.brief_metadata["error_message"] = "Brief processing incomplete with no specific errors"
+                        
+                        # Commit the database changes
+                        await session.commit()
                 
-                await session.commit()
+                # Remove the duplicate commit here since we've moved it up into each condition
+                # await session.commit()
                 
                 return f"Brief {brief_id} processing completed with status: {brief.status}"
 

@@ -459,25 +459,38 @@ const pollDocumentUpdates = async () => {
   // Fetch latest documents data
   await documentStore.fetchDocuments()
   
-  // Check if any documents are still processing
-  const stillProcessing = documentStore.documents.some(doc => 
-    processingDocumentIds.value.has(doc.id) && doc.status === 'processing'
-  )
-  
   // Track completed documents to show a single toast at the end
   const completedDocs: string[] = []
   const failedDocs: string[] = []
   
   // Check for documents that have completed or failed
   documentStore.documents.forEach(doc => {
-    if (processingDocumentIds.value.has(doc.id) && doc.status !== 'processing') {
-      processingDocumentIds.value.delete(doc.id)
+    if (processingDocumentIds.value.has(doc.id)) {
+      // Get processing info to check progress
+      const processingInfo = getProcessingInfo(doc)
+      const progress = processingInfo?.progress || 0
+      const currentTask = processingInfo?.currentTask || ''
       
-      // Add to appropriate list instead of showing toast immediately
-      if (doc.status === 'completed') {
-        completedDocs.push(doc.title)
-      } else {
-        failedDocs.push(doc.title)
+      // Check if document is completed or failed
+      const isCompleted = 
+        doc.status === 'completed' || 
+        progress >= 100 || 
+        currentTask === 'completed' || 
+        processingInfo?.currentTask === 'completed';
+      
+      const isFailed = doc.status === 'failed';
+      
+      // If document is completed or failed, remove from processing queue
+      if (isCompleted || isFailed || doc.status !== 'processing') {
+        // Remove from processing queue
+        processingDocumentIds.value.delete(doc.id)
+        
+        // Add to appropriate list for toast notification
+        if (isFailed) {
+          failedDocs.push(doc.title)
+        } else if (isCompleted) {
+          completedDocs.push(doc.title)
+        }
       }
     }
   })
@@ -511,7 +524,7 @@ const pollDocumentUpdates = async () => {
     })
   }
   
-  if (!stillProcessing) {
+  if (processingDocumentIds.value.size === 0) {
     stopPolling()
   }
 }
@@ -537,7 +550,16 @@ onMounted(async () => {
   
   // Check for any documents that are already processing
   documentStore.documents.forEach(doc => {
-    if (doc.status === 'processing') {
+    // Get processing info to check progress and status
+    const processingInfo = getProcessingInfo(doc)
+    const progress = processingInfo?.progress || 0
+    const currentTask = processingInfo?.currentTask || ''
+    
+    // Only add to processing queue if it's actually still processing
+    // (status is processing AND progress is less than 100% AND current task is not "completed")
+    if (doc.status === 'processing' && 
+        progress < 100 && 
+        currentTask !== 'completed') {
       processingDocumentIds.value.add(doc.id)
     }
   })

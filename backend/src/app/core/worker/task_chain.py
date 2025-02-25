@@ -467,3 +467,47 @@ class BriefTaskChain:
             logger.error(f"Failed to store task chain: {e}")
         
         return task_chain 
+
+    def get_all_task_ids(self) -> List[str]:
+        """
+        Get all possible task IDs associated with this brief.
+        This is used for cleanup purposes to ensure all related jobs can be reprocessed.
+        
+        Returns:
+            List[str]: List of task IDs that could be associated with this brief
+        """
+        # Get the brief ID as a string
+        brief_id_str = str(self.brief_id)
+        
+        # Generate the main brief processing job ID
+        task_ids = [f"process_brief_{brief_id_str}"]
+        
+        # Add standard task types associated with briefs
+        standard_tasks = [
+            'tracked_pages',
+            'serp_search',
+            'competitor_scraping',
+            'content_analysis', 
+            'keyword_extraction'
+        ]
+        
+        # Add each standard task
+        for task_type in standard_tasks:
+            task_ids.append(f"{task_type}_{brief_id_str}")
+        
+        # Add deterministic job IDs for related operations
+        deterministic_tasks = [
+            ('tracked_page', brief_id_str),
+            ('serp_search', brief_id_str),
+            ('competitor_scrape', brief_id_str),
+            ('analyze_content', brief_id_str),
+            ('extract_headings', brief_id_str),
+            ('extract_keywords', brief_id_str),
+            ('analyze_snapshot', brief_id_str)
+        ]
+        
+        # Add each deterministic task
+        for task_type, entity_id in deterministic_tasks:
+            task_ids.append(f"{task_type}_{entity_id}")
+        
+        return task_ids 

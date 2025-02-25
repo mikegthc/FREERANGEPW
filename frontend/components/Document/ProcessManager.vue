@@ -213,6 +213,30 @@ const fetchProcessingStatus = async (documentId: string) => {
       
       // Emit status update event with data
       emit('status-update', data)
+      
+      // Check if processing is complete and handle it immediately
+      if (data.status === 'completed' || data.status === 'failed') {
+        console.log('[DEBUG] Processing completed with status:', data.status)
+        
+        // Stop polling when processing is complete
+        stopPolling()
+        
+        // Emit appropriate event
+        if (data.status === 'completed') {
+          emit('processing-complete', data)
+        } else {
+          emit('processing-failed', data)
+        }
+        
+        // Auto-hide overlay after delay if processing completed successfully
+        if (data.status === 'completed') {
+          setTimeout(() => {
+            hideProcessingOverlay()
+            // Force a page refresh to update the UI
+            window.location.reload()
+          }, 3000)
+        }
+      }
     } else {
       console.error('[DEBUG] Error fetching processing status, status:', response.status)
     }
