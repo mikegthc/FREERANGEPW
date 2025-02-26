@@ -19,7 +19,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
-from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate
+from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate, Placement
 from src.app.models.serp import (
     CompetitorHeading,
     CompetitorPage,
@@ -40,7 +40,7 @@ from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts
 
 # Import our new task
-from src.app.core.worker.tasks.keyword_placement import analyze_and_create_keyword_placements as imported_analyze_and_create_keyword_placements
+# from src.app.core.worker.tasks.keyword_placement_fixed import analyze_and_create_keyword_placements
 
 asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
 
@@ -51,21 +51,6 @@ HTTP_TIMEOUT = 30.0  # seconds
 DB_TRANSACTION_TIMEOUT = 10.0  # seconds
 JOB_TIMEOUT = 600  # Match ARQ's default
 WAIT_TIMEOUT = JOB_TIMEOUT // 2  # Half the job timeout for waiting on results
-
-# Create a wrapper function with a different name to avoid conflicts
-async def analyze_and_create_keyword_placements(ctx, brief_id: int) -> str:
-    """
-    Wrapper for the analyze_and_create_keyword_placements function from the keyword_placement module.
-    This ensures the function is directly available in the functions module for ARQ to find.
-    
-    Args:
-        ctx: ARQ worker context
-        brief_id: ID of the brief to process
-        
-    Returns:
-        String message indicating the result of the operation
-    """
-    return await imported_analyze_and_create_keyword_placements(ctx, brief_id)
 
 class NetworkError(Exception):
     """Custom exception for network-related errors."""
@@ -2507,6 +2492,187 @@ async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
             logger.error(f"Error in analyze_page_snapshot: {str(e)}")
             await session.rollback()
             raise
+
+# Direct implementation of analyze_and_create_keyword_placements
+async def analyze_and_create_keyword_placements(ctx, brief_id: int) -> str:
+    """
+    ARQ task to analyze and create keyword placements for a brief.
+    
+    Args:
+        ctx: ARQ worker context
+        brief_id: ID of the brief to process
+        
+    Returns:
+        String message indicating the result of the operation
+    """
+    logger.info(f"Starting keyword placement analysis for brief [brief_id={brief_id}]")
+    
+    # Get job-specific timeouts
+    job_timeout, http_timeout = get_job_timeouts('analyze_and_create_keyword_placements')
+    logger.info(f"Using timeouts: job={job_timeout}s, http={http_timeout}s")
+    
+    # Get Redis connection from context
+    redis = ctx.get('redis')
+    if not redis:
+        logger.error(f"Redis connection not found in context [brief_id={brief_id}]")
+        return "Error: Redis connection not found"
+    
+    # Initialize progress tracker and get job ID
+    progress = JobProgress(redis)
+    job_id = ctx.get('job_id', f"keyword_placements_{brief_id}_{datetime.now(UTC).timestamp()}")
+    
+    # Update initial progress
+    await progress.update_progress(
+        job_id=job_id,
+        step="keyword_placement",
+        status="in_progress",
+        message="Starting keyword placement analysis",
+        details={
+            "progress": 0,
+            "brief_id": brief_id,
+            "errors": []
+        }
+    )
+    
+    try:
+        # Get database session
+        async with get_db_session() as db:
+            # Import the functions we need
+            from src.app.core.worker.tasks.keyword_placement import get_keyword_placements, create_placements_from_suggestions
+            
+            # Check if placements already exist
+            result = await db.execute(
+                select(Placement)
+                .join(TrackedPage, Placement.tracked_page_id == TrackedPage.id)
+                .where(TrackedPage.brief_id == brief_id)
+            )
+            existing_placements = result.scalars().all()
+            
+            if existing_placements:
+                logger.info(f"Placements already exist for brief {brief_id}, skipping")
+                
+                # Update progress
+                await progress.update_progress(
+                    job_id=job_id,
+                    step="keyword_placement",
+                    status="completed",
+                    message="Placements already exist",
+                    details={
+                        "progress": 100,
+                        "brief_id": brief_id,
+                        "errors": []
+                    }
+                )
+                
+                return f"Placements already exist for brief {brief_id}"
+            
+            # Update progress
+            await progress.update_progress(
+                job_id=job_id,
+                step="keyword_placement",
+                status="in_progress",
+                message="Getting keyword placement suggestions",
+                details={
+                    "progress": 25,
+                    "brief_id": brief_id,
+                    "errors": []
+                }
+            )
+            
+            # Get keyword placement suggestions with timeout
+            try:
+                suggestions_task = get_keyword_placements(brief_id, db)
+                suggestions = await asyncio.wait_for(suggestions_task, timeout=http_timeout)
+            except asyncio.TimeoutError:
+                error_msg = f"Timeout getting keyword placement suggestions after {http_timeout} seconds"
+                logger.error(error_msg)
+                
+                # Update progress with error
+                await progress.update_progress(
+                    job_id=job_id,
+                    step="keyword_placement",
+                    status="failed",
+                    message=error_msg,
+                    details={
+                        "progress": 25,
+                        "brief_id": brief_id,
+                        "errors": [error_msg]
+                    }
+                )
+                
+                return error_msg
+            
+            if not suggestions:
+                logger.warning(f"No keyword placement suggestions generated for brief {brief_id}")
+                
+                # Update progress
+                await progress.update_progress(
+                    job_id=job_id,
+                    step="keyword_placement",
+                    status="completed",
+                    message="No suggestions generated",
+                    details={
+                        "progress": 100,
+                        "brief_id": brief_id,
+                        "errors": ["No keyword placement suggestions could be generated"]
+                    }
+                )
+                
+                return f"No keyword placement suggestions generated for brief {brief_id}"
+            
+            # Update progress
+            await progress.update_progress(
+                job_id=job_id,
+                step="keyword_placement",
+                status="in_progress",
+                message="Creating placements from suggestions",
+                details={
+                    "progress": 75,
+                    "brief_id": brief_id,
+                    "errors": []
+                }
+            )
+            
+            # Create placements from suggestions
+            placements_created = await create_placements_from_suggestions(brief_id, suggestions, db)
+            
+            # Update progress
+            await progress.update_progress(
+                job_id=job_id,
+                step="keyword_placement",
+                status="completed",
+                message=f"Created {placements_created} placements",
+                details={
+                    "progress": 100,
+                    "brief_id": brief_id,
+                    "errors": []
+                }
+            )
+            
+            logger.info(f"Successfully created {placements_created} placements for brief {brief_id}")
+            return f"Successfully created {placements_created} placements for brief {brief_id}"
+    
+    except Exception as e:
+        error_msg = f"Error analyzing keyword placements for brief {brief_id}: {str(e)}"
+        logger.error(error_msg, exc_info=True)
+        
+        # Update progress with error
+        try:
+            await progress.update_progress(
+                job_id=job_id,
+                step="keyword_placement",
+                status="failed",
+                message=f"Failed to analyze keyword placements: {str(e)}",
+                details={
+                    "progress": 0,
+                    "brief_id": brief_id,
+                    "errors": [error_msg]
+                }
+            )
+        except Exception as progress_error:
+            logger.error(f"Failed to update progress: {str(progress_error)}")
+        
+        return error_msg
 
 # Define the ARQ functions to be exposed
 class WorkerSettings:
