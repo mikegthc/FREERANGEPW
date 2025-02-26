@@ -6,17 +6,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt, JWTError
+from pydantic import ValidationError
 
 from ..core.config import settings
 from ..core.db.database import get_db
 from ..core.exceptions.http_exceptions import ForbiddenException
 from ..core.logger import logging
-from ..core.security import TokenType, verify_token, oauth2_scheme, ALGORITHM
+from ..core.security import TokenType, verify_token, oauth2_scheme, ALGORITHM, SECRET_KEY
 from ..crud import crud_users
 from ..models.user import User
 from ..models.tenant import Tenant
 from ..models.tenant_user import TenantUser
 from arq.connections import Redis
+from arq.connections import RedisSettings
 
 logger = logging.getLogger(__name__)
 
@@ -124,8 +126,16 @@ async def get_arq_redis_connection() -> Redis:
     """
     from ..core.redis_pool import get_arq_redis
     
+    # Create Redis settings
+    redis_settings = RedisSettings(
+        host=settings.REDIS_QUEUE_HOST,
+        port=settings.REDIS_QUEUE_PORT,
+        password=settings.REDIS_PASSWORD,
+        database=settings.REDIS_DB
+    )
+    
     # Get the ARQ Redis connection
-    redis = await get_arq_redis()
+    redis = await get_arq_redis(redis_settings)
     
     try:
         yield redis

@@ -27,7 +27,7 @@ from src.app.core.worker.functions import (
     tracked_page_scrape,  # Add tracked page scraping
     analyze_page_snapshot,  # Add this function
     attach_missing_sections,  # Add the new function here
-    analyze_and_create_keyword_placements,  # Add keyword placement function
+    analyze_and_create_keyword_placements,  # Add keyword placement function with force parameter
 )
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
@@ -322,7 +322,7 @@ class WorkerSettings:
         analyze_page_snapshot,
         attach_missing_sections,
         fetch_page_performance,  # Add our new page performance task
-        analyze_and_create_keyword_placements,  # Add keyword placement function
+        analyze_and_create_keyword_placements,  # Add keyword placement function with force parameter
     ]
 
 # Configuration dictionary for direct usage (if needed)

@@ -842,6 +842,7 @@ async def delete_keyword_placement(
 @router.post("/{brief_id}/recalculate_placements", response_model=Dict[str, Any])
 async def recalculate_placements(
     brief_id: int,
+    force: bool = True,  # Default to True to force recalculation
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
     arq_redis: Redis = Depends(get_arq_redis_connection)
@@ -849,6 +850,7 @@ async def recalculate_placements(
     """
     Trigger recalculation of AI keyword placement suggestions.
     This will enqueue an ARQ task to analyze and create keyword placements.
+    If force=True, it will recalculate even if placements already exist.
     """
     # Verify brief exists
     stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
@@ -876,6 +878,7 @@ async def recalculate_placements(
     job = await arq_redis.enqueue_job(
         "analyze_and_create_keyword_placements",
         brief_id,
+        force,  # Pass the force parameter to the task
         _job_id=f"keyword_placements_{brief_id}_{datetime.now(UTC).timestamp()}"
     )
     

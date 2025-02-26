@@ -2494,18 +2494,19 @@ async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
             raise
 
 # Direct implementation of analyze_and_create_keyword_placements
-async def analyze_and_create_keyword_placements(ctx, brief_id: int) -> str:
+async def analyze_and_create_keyword_placements(ctx, brief_id: int, force: bool = False) -> str:
     """
     ARQ task to analyze and create keyword placements for a brief.
     
     Args:
         ctx: ARQ worker context
         brief_id: ID of the brief to process
+        force: If True, will recalculate placements even if they already exist
         
     Returns:
         String message indicating the result of the operation
     """
-    logger.info(f"Starting keyword placement analysis for brief [brief_id={brief_id}]")
+    logger.info(f"Starting keyword placement analysis for brief [brief_id={brief_id}, force={force}]")
     
     # Get job-specific timeouts
     job_timeout, http_timeout = get_job_timeouts('analyze_and_create_keyword_placements')
@@ -2548,8 +2549,8 @@ async def analyze_and_create_keyword_placements(ctx, brief_id: int) -> str:
             )
             existing_placements = result.scalars().all()
             
-            if existing_placements:
-                logger.info(f"Placements already exist for brief {brief_id}, skipping")
+            if existing_placements and not force:
+                logger.info(f"Placements already exist for brief {brief_id}, skipping (use force=True to override)")
                 
                 # Update progress
                 await progress.update_progress(
@@ -2565,6 +2566,15 @@ async def analyze_and_create_keyword_placements(ctx, brief_id: int) -> str:
                 )
                 
                 return f"Placements already exist for brief {brief_id}"
+            
+            # If we're forcing recalculation with existing placements, delete them first
+            if existing_placements and force:
+                logger.info(f"Force recalculation requested - removing {len(existing_placements)} existing placements for brief {brief_id}")
+                
+                for placement in existing_placements:
+                    await db.delete(placement)
+                
+                await db.commit()
             
             # Update progress
             await progress.update_progress(

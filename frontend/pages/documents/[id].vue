@@ -56,8 +56,8 @@
       <span class="text-xs">/</span>
       <h1 class="text-xs font-semibold truncate">
         {{
-          documentData?.title ||
-          `${documentData?.keyword} (${documentData?.language})`
+          (documentData as any)?.title || 
+          `${documentData?.keyword || 'Document'} (${documentData?.language || ''})`
         }}
       </h1>
     </div>
