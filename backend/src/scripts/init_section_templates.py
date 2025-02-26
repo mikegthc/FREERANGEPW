@@ -273,9 +273,9 @@ async def create_section_templates(db: AsyncSession):
     # Then create new templates
     for template_data in DEFAULT_TEMPLATES:
         try:
-                # Create new template
-                template = SectionTemplate(**template_data)
-                db.add(template)
+            # Create new template
+            template = SectionTemplate(**template_data)
+            db.add(template)
             print(f"Created template: {template_data['section_type']} - {template_data['language'].value}")
         except Exception as e:
             print(f"Error processing template {template_data['section_type']} - {template_data['language'].value}: {str(e)}")

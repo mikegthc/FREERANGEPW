@@ -37,25 +37,12 @@ from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.progress import JobProgress
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts
+
+# Import our new task
+from src.app.core.worker.tasks.keyword_placement import analyze_and_create_keyword_placements as imported_analyze_and_create_keyword_placements
 
 asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
-
-def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: str = "") -> str:
-    """
-    Generate a deterministic job ID that will be the same regardless of when it's created.
-    This ensures jobs are only enqueued once until they complete.
-    
-    Args:
-        job_type: Type of job (e.g., 'analyze_content', 'extract_headings')
-        entity_id: ID of the entity being processed (e.g., snapshot_id)
-        additional_context: Optional string to further specify the job context
-        
-    Returns:
-        A consistent job ID string
-    """
-    if additional_context:
-        return f"{job_type}_{entity_id}_{additional_context}"
-    return f"{job_type}_{entity_id}"
 
 # Constants for retries and timeouts
 MAX_RETRIES = 3
@@ -64,6 +51,21 @@ HTTP_TIMEOUT = 30.0  # seconds
 DB_TRANSACTION_TIMEOUT = 10.0  # seconds
 JOB_TIMEOUT = 600  # Match ARQ's default
 WAIT_TIMEOUT = JOB_TIMEOUT // 2  # Half the job timeout for waiting on results
+
+# Create a wrapper function with a different name to avoid conflicts
+async def analyze_and_create_keyword_placements(ctx, brief_id: int) -> str:
+    """
+    Wrapper for the analyze_and_create_keyword_placements function from the keyword_placement module.
+    This ensures the function is directly available in the functions module for ARQ to find.
+    
+    Args:
+        ctx: ARQ worker context
+        brief_id: ID of the brief to process
+        
+    Returns:
+        String message indicating the result of the operation
+    """
+    return await imported_analyze_and_create_keyword_placements(ctx, brief_id)
 
 class NetworkError(Exception):
     """Custom exception for network-related errors."""
@@ -1118,6 +1120,13 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 "analyze": "Analyzing performance metrics",
                 "generate": "Generating performance insights"
             }
+        },
+        "keyword_placement": {
+            "main": "Analyzing keyword placements",
+            "steps": {
+                "analyze": "Analyzing keyword placements",
+                "create": "Creating keyword placements"
+            }
         }
     }
     
@@ -1784,6 +1793,55 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     logger.info("No keywords to extract")
                     await task_chain.mark_task_complete(redis, 'keyword_extraction')
 
+                # Start keyword placement analysis
+                await task_chain.set_current_task(redis, 'keyword_placement')
+                
+                # Update progress in Redis
+                try:
+                    await progress.update_progress(
+                        job_id=job_id,
+                        step="keyword_placement",
+                        status="in_progress",
+                        message="Analyzing keyword placements",
+                        details={
+                            "progress": await calculate_progress(task_chain, redis),
+                            "brief_id": brief_id,
+                            "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
+                        }
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to update progress: {str(e)}")
+                
+                try:
+                    # Generate a deterministic job ID
+                    placement_job_id = get_deterministic_job_id("keyword_placement", brief_id)
+                    
+                    # Enqueue job for keyword placement analysis
+                    placement_job = await redis.enqueue_job(
+                        'analyze_and_create_keyword_placements',
+                        brief_id,
+                        _queue_name=queue_name,
+                        _job_id=placement_job_id
+                    )
+                    
+                    if placement_job is None:
+                        # Job is already in queue
+                        logger.info(f"Keyword placement job for brief {brief_id} already in queue or running")
+                        await task_chain.mark_task_complete(redis, 'keyword_placement')
+                    else:
+                        # Wait for the job to complete
+                        placement_result = await placement_job.result(timeout=WAIT_TIMEOUT)
+                        logger.info(f"Keyword placement completed: {placement_result}")
+                        await task_chain.mark_task_complete(redis, 'keyword_placement')
+                except Exception as e:
+                    error_msg = f"Keyword placement failed: {str(e)}"
+                    logger.error(error_msg)
+                    await task_chain.add_error(redis, 'keyword_placement', error_msg)
+                    
+                    # Continue with other tasks instead of failing completely
+                    await task_chain.mark_task_complete(redis, 'keyword_placement')
+                    logger.warning("Keyword placement failed, but continuing with other tasks")
+
                 # Update final status based on task chain state
                 brief.brief_metadata["task_chain"] = await task_chain.to_dict(redis)
                 
@@ -2033,6 +2091,10 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
     log = logger.bind(snapshot_id=snapshot_id, brief_id=brief_id, source=source)
     log.info("Starting keyword extraction")
     
+    # Get job-specific timeouts
+    job_timeout, http_timeout = get_job_timeouts('extract_keywords')
+    log.info(f"Using timeouts: job={job_timeout}s, http={http_timeout}s")
+    
     try:
         async with get_db_session() as session:
             # Get the snapshot based on source
@@ -2073,8 +2135,8 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
             if not brief:
                 raise ValueError(f"Brief with id {brief_id} not found")
             
-            # Initialize AI service
-            ai_service = AIService()
+            # Initialize AI service with longer timeout
+            ai_service = AIService(worker_ctx=ctx)
             
             # Prepare request
             request = KeywordExtractionRequest(
@@ -2084,8 +2146,16 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                 focus_keyword=brief.focus_keyword
             )
             
-            # Extract keywords
-            response = await ai_service.extract_keywords(request)
+            # Extract keywords with longer timeout
+            try:
+                # Use asyncio.wait_for to set a custom timeout for this specific operation
+                response = await asyncio.wait_for(
+                    ai_service.extract_keywords(request),
+                    timeout=http_timeout
+                )
+            except asyncio.TimeoutError:
+                log.error(f"Timeout extracting keywords after {http_timeout} seconds")
+                raise Exception(f"OpenAI API timeout after {http_timeout} seconds")
             
             if response.error:
                 log.error(f"Error extracting keywords: {response.error}")
@@ -2437,3 +2507,40 @@ async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
             logger.error(f"Error in analyze_page_snapshot: {str(e)}")
             await session.rollback()
             raise
+
+# Define the ARQ functions to be exposed
+class WorkerSettings:
+    """ARQ Worker Settings."""
+    functions = [
+        sample_background_task,
+        serp_api_search,
+        competitor_page_scrape,
+        extract_headings_from_snapshot,
+        analyze_competitor_content,
+        process_brief,
+        extract_keywords_from_snapshot,
+        tracked_page_scrape,
+        analyze_page_snapshot,
+        attach_missing_sections,
+        analyze_and_create_keyword_placements,  # Using the local wrapper function
+    ]
+    on_startup = startup
+    on_shutdown = shutdown
+    redis_settings = RedisSettings(
+        host=settings.REDIS_QUEUE_HOST,
+        port=settings.REDIS_QUEUE_PORT,
+        password=settings.REDIS_PASSWORD if hasattr(settings, 'REDIS_PASSWORD') and settings.REDIS_PASSWORD else None,
+        database=settings.REDIS_DB
+    )
+    job_timeout = 3600  # 1 hour default timeout
+    max_jobs = 10
+    keep_result = 3600  # 1 hour
+    poll_delay = 0.5  # 500ms
+    
+    # Custom job timeout handler
+    @staticmethod
+    def get_job_timeout(function_name: str) -> float:
+        """Get the timeout for a specific job function."""
+        from src.app.core.worker.utils import get_job_timeouts
+        job_timeout, _ = get_job_timeouts(function_name)
+        return job_timeout

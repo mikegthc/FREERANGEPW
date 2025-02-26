@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from arq.worker import Worker
 from loguru import logger
 
-from src.app.core.worker.functions import get_deterministic_job_id
+from src.app.core.worker.utils import get_deterministic_job_id
 from src.app.models.seo import Brief, PerformanceMetrics
 from src.app.models.tracked_page import TrackedPage
 from src.app.services.google_service import GoogleService

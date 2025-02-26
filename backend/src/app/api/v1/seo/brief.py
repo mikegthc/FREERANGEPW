@@ -3,7 +3,8 @@ from typing import List, Optional, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from src.app.core.db.database import get_db
-from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword, PerformanceMetrics, SectionTemplate, TrackedPage
+from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword, PerformanceMetrics, SectionTemplate, TrackedPage, PageSnapshot
+from src.app.models.keyword import Keyword
 from src.app.schemas.seo import (
     BriefCreateAPI, BriefCreateDB, BriefInDB, BriefUpdate,
     BriefOverview, BriefPerformance, BriefKeywordAnalysis,
@@ -25,6 +26,8 @@ from arq.connections import RedisSettings, create_pool
 from src.app.core.config import settings
 import json
 from sqlalchemy.orm import selectinload
+from bs4 import BeautifulSoup
+import random
 
 logger = logging.getLogger(__name__)
 
@@ -443,6 +446,70 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     result = await db.execute(stmt)
     section = result.scalar_one_or_none()
     
+    # Get tracked pages
+    tracked_pages = await brief.awaitable_attrs.tracked_pages
+    if not tracked_pages:
+        return BriefKeywordAnalysis(
+            section_text=section.content if section else f"Keyword analysis for '{brief.focus_keyword}'",
+            display=section.display if section else True,
+            keyword_number_1=False,
+            keyword_suggestions={
+                "competitors": [],
+                "data": []
+            },
+            keyword_placement_suggestions=[]
+        )
+    
+    # Get the first tracked page
+    tracked_page = tracked_pages[0]
+    
+    # Get the latest snapshot
+    stmt = select(PageSnapshot).where(
+        PageSnapshot.tracked_page_id == tracked_page.id
+    ).order_by(PageSnapshot.scraped_at.desc()).limit(1)
+    result = await db.execute(stmt)
+    snapshot = result.scalar_one_or_none()
+    
+    # Get keyword placement suggestions
+    keyword_placement_suggestions = []
+    
+    if snapshot:
+        # Get all placements for the brief
+        stmt = select(Placement).join(
+            SnapshotHeading, Placement.snapshot_heading_id == SnapshotHeading.id
+        ).join(
+            PageSnapshot, SnapshotHeading.snapshot_id == PageSnapshot.id
+        ).where(
+            PageSnapshot.tracked_page_id == tracked_page.id
+        ).order_by(SnapshotHeading.position, Placement.position)
+        result = await db.execute(stmt)
+        all_placements = result.scalars().all()
+        
+        # Group by heading
+        grouped_placements = {}
+        for placement in all_placements:
+            heading = await placement.awaitable_attrs.heading
+            brief_keyword = await placement.awaitable_attrs.brief_keyword
+            keyword = await brief_keyword.awaitable_attrs.keyword
+            
+            if heading.id not in grouped_placements:
+                grouped_placements[heading.id] = {
+                    "heading_id": heading.id,
+                    "text": heading.text,
+                    "type": f"h{heading.level}",
+                    "suggestions": []
+                }
+            
+            grouped_placements[heading.id]["suggestions"].append({
+                "suggestion": keyword.keyword_text,
+                "number": keyword.volume or 0,
+                "keyword_id": brief_keyword.id,
+                "manual": placement.manual,
+                "placement_id": placement.id
+            })
+        
+        keyword_placement_suggestions = list(grouped_placements.values())
+    
     return BriefKeywordAnalysis(
         section_text=section.content if section else f"Keyword analysis for '{brief.focus_keyword}'",
         display=section.display if section else True,
@@ -451,7 +518,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
             "competitors": [],
             "data": []
         },
-        keyword_placement_suggestions=[]
+        keyword_placement_suggestions=keyword_placement_suggestions
     )
 
 @router.get("/{brief_id}/competitor_analysis", response_model=BriefCompetitorAnalysis)
@@ -1112,3 +1179,190 @@ async def refresh_brief_performance(
         "message": "Performance data refresh has been scheduled",
         "job_id": job.job_id
     }
+
+@router.put("/{brief_id}/recalculate_placements", response_model=List[Dict[str, Any]])
+async def recalculate_placements(
+    brief_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Recalculate keyword placements for a brief."""
+    # Verify brief exists
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Get tracked pages
+    tracked_pages = await brief.awaitable_attrs.tracked_pages
+    if not tracked_pages:
+        raise HTTPException(status_code=400, detail="Brief has no tracked pages")
+    
+    # Get the first tracked page
+    tracked_page = tracked_pages[0]
+    
+    # Get the latest snapshot
+    stmt = select(PageSnapshot).where(
+        PageSnapshot.tracked_page_id == tracked_page.id
+    ).order_by(PageSnapshot.scraped_at.desc()).limit(1)
+    result = await db.execute(stmt)
+    snapshot = result.scalar_one_or_none()
+    
+    if not snapshot or not snapshot.raw_html:
+        raise HTTPException(status_code=400, detail="No HTML content available for analysis")
+    
+    # Get headings from the snapshot
+    stmt = select(SnapshotHeading).where(
+        SnapshotHeading.snapshot_id == snapshot.id
+    ).order_by(SnapshotHeading.position)
+    result = await db.execute(stmt)
+    headings = result.scalars().all()
+    
+    if not headings:
+        # Extract headings from HTML
+        html_content = snapshot.raw_html
+        soup = BeautifulSoup(html_content, 'html.parser')
+        
+        # Find all heading tags (h1-h6)
+        extracted_headings = []
+        position = 0
+        
+        for tag in soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']):
+            # Skip empty headings
+            text = tag.get_text(strip=True)
+            if not text:
+                continue
+                
+            # Get heading level from tag name (h1 -> 1, h2 -> 2, etc.)
+            level = int(tag.name[1])
+            
+            # Create new heading
+            heading = SnapshotHeading(
+                snapshot_id=snapshot.id,
+                level=level,
+                text=text[:255],  # Truncate to fit in String column
+                position=position
+            )
+            db.add(heading)
+            extracted_headings.append(heading)
+            position += 1
+        
+        if extracted_headings:
+            await db.commit()
+            # Refresh headings with IDs
+            for heading in extracted_headings:
+                await db.refresh(heading)
+            headings = extracted_headings
+    
+    if not headings:
+        raise HTTPException(status_code=400, detail="No headings found in the content")
+    
+    # Get keywords for the brief
+    stmt = select(BriefKeyword).where(
+        BriefKeyword.brief_id == brief_id,
+        BriefKeyword.suggested == True
+    ).join(Keyword).order_by(Keyword.volume.desc().nullslast())
+    result = await db.execute(stmt)
+    brief_keywords = result.scalars().all()
+    
+    if not brief_keywords:
+        raise HTTPException(status_code=400, detail="No keywords available for placement")
+    
+    # Delete existing placements
+    stmt = select(Placement).join(
+        SnapshotHeading, Placement.snapshot_heading_id == SnapshotHeading.id
+    ).join(
+        PageSnapshot, SnapshotHeading.snapshot_id == PageSnapshot.id
+    ).where(
+        PageSnapshot.tracked_page_id == tracked_page.id,
+        Placement.manual == False  # Only delete AI-suggested placements
+    )
+    result = await db.execute(stmt)
+    existing_placements = result.scalars().all()
+    
+    for placement in existing_placements:
+        await db.delete(placement)
+    
+    await db.commit()
+    
+    # Create new placements
+    # Sort headings by level and position
+    sorted_headings = sorted(headings, key=lambda h: (h.level, h.position))
+    
+    # Sort keywords by volume (higher volume = better keywords)
+    sorted_keywords = []
+    for kw in brief_keywords:
+        keyword = await kw.awaitable_attrs.keyword
+        sorted_keywords.append((kw, keyword))
+    
+    sorted_keywords.sort(key=lambda x: x[1].volume if x[1].volume else 0, reverse=True)
+    
+    # Simple algorithm: distribute keywords across headings
+    # In a real implementation, this would be more sophisticated
+    # using NLP to match keywords to relevant headings
+    keywords_per_heading = max(1, min(3, len(sorted_keywords) // len(sorted_headings)))
+    
+    # Create placements
+    placements = []
+    for i, heading in enumerate(sorted_headings):
+        # Get a slice of keywords for this heading
+        start_idx = (i * keywords_per_heading) % len(sorted_keywords)
+        heading_keywords = sorted_keywords[start_idx:start_idx + keywords_per_heading]
+        
+        # Ensure H1 gets the best keywords
+        if heading.level == 1 and sorted_keywords:
+            heading_keywords = sorted_keywords[:min(3, len(sorted_keywords))]
+        
+        # Create placements for each keyword
+        for pos, (brief_kw, _) in enumerate(heading_keywords):
+            placement = Placement(
+                brief_keyword_id=brief_kw.id,
+                snapshot_heading_id=heading.id,
+                manual=False,  # AI-suggested
+                tracked_page_id=tracked_page.id,
+                keyword_id=brief_kw.keyword_id,
+                position=pos,
+                date=datetime.now(UTC)
+            )
+            db.add(placement)
+            placements.append(placement)
+    
+    await db.commit()
+    
+    # Format response in the expected format
+    # Get all placements for the brief, including manual ones
+    stmt = select(Placement).join(
+        SnapshotHeading, Placement.snapshot_heading_id == SnapshotHeading.id
+    ).join(
+        PageSnapshot, SnapshotHeading.snapshot_id == PageSnapshot.id
+    ).where(
+        PageSnapshot.tracked_page_id == tracked_page.id
+    ).order_by(SnapshotHeading.position, Placement.position)
+    result = await db.execute(stmt)
+    all_placements = result.scalars().all()
+    
+    # Group by heading
+    grouped_placements = {}
+    for placement in all_placements:
+        heading = await placement.awaitable_attrs.heading
+        brief_keyword = await placement.awaitable_attrs.brief_keyword
+        keyword = await brief_keyword.awaitable_attrs.keyword
+        
+        if heading.id not in grouped_placements:
+            grouped_placements[heading.id] = {
+                "heading_id": heading.id,
+                "text": heading.text,
+                "type": f"h{heading.level}",
+                "suggestions": []
+            }
+        
+        grouped_placements[heading.id]["suggestions"].append({
+            "suggestion": keyword.keyword_text,
+            "number": keyword.volume or 0,
+            "keyword_id": brief_keyword.id,
+            "manual": placement.manual,
+            "placement_id": placement.id
+        })
+    
+    return list(grouped_placements.values())
