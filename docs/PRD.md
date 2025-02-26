@@ -73,6 +73,13 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
 - ✅ Page statuses (Active, Archived, Draft)
 - ✅ SEO brief creation and management
 - ✅ Structured brief sections
+  - ✅ Automatic section creation from templates
+  - ✅ Language-specific templates
+  - ✅ Dynamic placeholder replacement
+  - ✅ Editable section content
+  - ✅ Section visibility toggle
+  - ✅ Section heading customization
+  - ✅ In-place editing of section content
 - ✅ Keyword management and tracking
 - ✅ SERP tracking and analysis
 - ✅ Page snapshots and content tracking
@@ -122,6 +129,8 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - ✅ Section text updates
    - ✅ Template support
    - ✅ Multi-language support
+   - ✅ Section heading customization
+   - ✅ In-place content editing
 
 2. **Keyword**
    - ✅ Global keyword library
@@ -233,6 +242,48 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
    - ✅ Default content
    - ✅ Version tracking
    - ✅ Soft deletion support
+   - ✅ Automatic attachment to briefs during creation
+   - ✅ Dynamic placeholder replacement with brief data
+   - ✅ Support for multiple template versions
+   - ✅ Template selection based on brief language
+
+2. **Template Attachment Process**
+   - ✅ Automatic template selection based on brief language
+   - ✅ Fallback to English templates if language-specific template not available
+   - ✅ Dynamic placeholder replacement with brief metadata:
+     - ✅ `{{focus_keyword}}` - Brief's focus keyword
+     - ✅ `{{page_url}}` - URL of the tracked page
+     - ✅ `{{page_type}}` - Type of page (Product, Category, etc.)
+     - ✅ `{{country}}` - Target country code
+     - ✅ `{{language}}` - Brief language code
+     - ✅ `{{current_rank}}` - Current SERP ranking (if available)
+   - ✅ Section creation with replaced content
+   - ✅ Default visibility settings
+   - ✅ Timestamp tracking for creation and updates
+
+3. **Template Management**
+   - ✅ Admin interface for template creation and editing
+   - ✅ Version control for templates
+   - ✅ Language-specific template variants
+   - ✅ Template preview with sample data
+   - ✅ Template duplication and modification
+
+4. **Template Implementation Details**
+   - ✅ Templates are attached on-demand when sections are first requested
+   - ✅ Each section type (overview, performance, keyword_analysis, etc.) has its own template
+   - ✅ Templates are stored in the `SectionTemplate` table with language and section type
+   - ✅ When a section is requested for the first time:
+     - ✅ System checks if the section already exists for the brief
+     - ✅ If not, it fetches the appropriate template based on brief language and section type
+     - ✅ It replaces all placeholders with actual brief data
+     - ✅ It creates a new `BriefSection` with the processed content
+     - ✅ It associates the template ID with the section for tracking
+   - ✅ On subsequent requests, the system:
+     - ✅ Retrieves the existing section
+     - ✅ Updates any placeholders with current data
+     - ✅ Only saves changes if the content has been modified
+   - ✅ This lazy-loading approach ensures templates are only processed when needed
+   - ✅ Each section endpoint (`/overview`, `/performance`, etc.) follows this pattern
 
 ### Content Analysis System
 
@@ -386,11 +437,17 @@ Legend:
    - All SEO-related endpoints are prefixed with `/api/v1/seo/`
    - Primary endpoints:
      - `/seo/briefs/` - SEO brief management (auto-tenant)
+       - POST `/` - Create new brief with automatic template attachment
+       - GET `/{brief_id}/overview` - Get overview section with template-generated content
+       - PUT `/{brief_id}/section_text` - Update section text (edit template-generated content)
+       - PUT `/{brief_id}/section_display` - Update section display (toggle visibility)
+       - PUT `/{brief_id}/section_heading` - Update section heading (customize section title)
      - `/seo/tracked-pages/` - Page tracking (auto-tenant)
      - `/seo/brief-sections/` - Brief content sections
      - `/seo/keywords/` - Global keyword management
      - `/seo/brief-keywords/` - Brief-specific keywords
      - `/seo/serp/` - SERP tracking and analysis
+     - `/seo/templates/` - Section template management
 
 ### API Design Rules
 1. **Endpoint Location**
@@ -412,7 +469,16 @@ Legend:
 
 
 ## Next Steps
-- 
+- ✅ Implement automatic template attachment during brief creation
+- ✅ Add dynamic placeholder replacement in templates
+- ✅ Support language-specific templates with fallback
+- ✅ Implement section heading customization
+- ✅ Add in-place editing for section content
+- 🔄 Improve template management interface
+- 🔄 Add more dynamic placeholders for templates
+- 🔄 Implement template versioning and history
+- 🔄 Add template preview functionality
+- 🔄 Support custom template variables per tenant
 
 ## Technical Debt & Considerations
 - ✅ Implement proper tenant-user association
@@ -498,6 +564,3 @@ Legend:
 - `/api/v1/seo/serp_queries`
 - `/api/v1/seo/serp_entries`
 - `/api/v1/seo/competitor_pages`
-- `/api/v1/seo/snapshots`
-- `/api/v1/seo/metrics`
-

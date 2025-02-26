@@ -21,11 +21,12 @@
         :mode="mode" />
 
       <div
-        class="border rounded-lg my-8"
+        class="border rounded-lg my-8 relative"
         id="document_performance_monthly"
         v-show="previewState">
-        <div class="text-sm font-semibold border-b p-4">
-          Monthly SEO Performance Metrics
+        <div class="text-sm font-semibold border-b p-4 flex justify-between items-center">
+          <span>Monthly SEO Performance Metrics</span>
+
         </div>
         <div class="p-4">
           <ClientOnly>

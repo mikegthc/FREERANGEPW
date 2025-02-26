@@ -26,17 +26,19 @@ from src.app.core.worker.functions import (
     analyze_competitor_content,  # Add the new function
     tracked_page_scrape,  # Add tracked page scraping
     analyze_page_snapshot,  # Add this function
+    attach_missing_sections,  # Add the new function here
 )
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
 from src.app.services.firecrawl import FirecrawlService
 from src.app.core.redis_pool import get_arq_redis, close_redis_connections
+from app.core.worker.tasks.page_performance import fetch_page_performance
 
 # Constants for job management
 JOB_TIMEOUT = int(os.getenv('WORKER_JOB_TIMEOUT', '600'))  # 10 minutes default
 HEALTH_CHECK_INTERVAL = int(os.getenv('WORKER_HEALTH_CHECK_INTERVAL', '30'))
 MAX_JOBS = int(os.getenv('WORKER_MAX_JOBS', '10'))
-POLL_DELAY = float(os.getenv('WORKER_POLL_DELAY', '0.5'))
+POLL_DELAY = float(os.getenv('WORKER_POLL_DELAY', '3'))
 CLEANUP_INTERVAL = int(os.getenv('WORKER_CLEANUP_INTERVAL', '60'))
 # Reduce job result retention time to allow faster reprocessing
 JOB_RESULT_TTL = int(os.getenv('WORKER_JOB_RESULT_TTL', '60'))  # 1 minute default
@@ -308,6 +310,8 @@ class WorkerSettings:
         analyze_competitor_content,
         tracked_page_scrape,
         analyze_page_snapshot,
+        attach_missing_sections,
+        fetch_page_performance,  # Add our new page performance task
     ]
     
     redis_settings = REDIS_SETTINGS
@@ -317,7 +321,7 @@ class WorkerSettings:
     job_timeout = JOB_TIMEOUT
     keep_result = JOB_RESULT_TTL  # Reduced from JOB_TIMEOUT to JOB_RESULT_TTL
     poll_delay = POLL_DELAY
-    max_tries = 3
+    max_tries = 1
     
     # Queue settings
     queue_name = 'arq:queue'

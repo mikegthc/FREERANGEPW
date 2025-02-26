@@ -2,8 +2,7 @@
   <div>
     <div
       class="border border-dashed rounded-md"
-      :class="{ 'border-0': mode === 'preview' }"
-      v-if="!isEditing">
+      :class="{ 'border-0': mode === 'preview' }">
       <div
         class="flex justify-between items-center border-b border-dashed p-2"
         v-if="mode === 'edit'">
@@ -26,7 +25,7 @@
               :size="16" />
           </Button>
           <Button
-            v-if="previewState"
+            v-if="previewState && !isEditing"
             :variant="'ghost'"
             class="p-1 h-6"
             aria-label="Edit section">
@@ -39,14 +38,14 @@
       </div>
 
       <div
-        class="p-4 text-sm"
-        v-if="previewState">
+        v-if="previewState && !isEditing"
+        class="p-4 text-sm">
         <MarkdownViewer :markdown="sectionText" />
       </div>
     </div>
     <div
       class="relative"
-      v-else>
+      v-if="isEditing">
       <ClientOnly v-if="mode === 'edit'">
         <div class="absolute flex right-1 top-1 gap-3 px-2 py-1 z-50">
           <Button
@@ -121,36 +120,40 @@ const cancelEdit = () => {
 }
 
 const saveChanges = async () => {
+  // First, update the local state and exit editing mode
+  sectionText.value = editContent.value;
+  isEditing.value = false;
+  
   try {
-    const success = await updateSectionText(
+    // Then try to save to the backend
+    await updateSectionText(
       documentID,
       editContent.value,
       props.section
-    )
-    if (success) {
-      emit('update:editText', editContent.value)
-      isEditing.value = false // Close the dialog
-      sectionText.value = editContent.value
-      toast({
-        title: 'Success',
-        description: 'Section text has been updated.'
-      })
-    } else {
-      toast({
-        title: 'Error',
-        description: 'Failed to update section text. Please try again.',
-        variant: 'destructive'
-      })
-    }
+    );
+    
+    // Update parent component after successful save
+    emit('update:editText', editContent.value);
+    
+    // Show success toast
+    toast({
+      title: 'Success',
+      description: 'Section text has been updated.'
+    });
   } catch (error) {
-    console.error('Error saving changes:', error)
+    console.error('Error saving changes:', error);
+    
+    // Revert local state on error
+    sectionText.value = props.editText;
+    
+    // Show error toast
     toast({
       title: 'Error',
       description: 'Failed to update section text. Please try again.',
       variant: 'destructive'
-    })
+    });
   }
-}
+};
 
 const textChanged = computed(() => editContent.value === props.editText)
 
@@ -162,28 +165,43 @@ const handleDialogUpdate = (isOpen: boolean) => {
 }
 
 const togglePreview = async () => {
-  previewState.value = !previewState.value
-
+  // Update local state first
+  const newPreviewState = !previewState.value;
+  previewState.value = newPreviewState;
+  
+  // Notify parent component
+  emit('update:previewState', newPreviewState);
+  
   try {
-    emit('update:previewState', previewState.value)
-    const success = await updateSectionDisplay(
+    // Then try to save to the backend
+    await updateSectionDisplay(
       documentID,
-      previewState.value,
+      newPreviewState,
       props.section
-    )
+    );
+    
+    // Show success toast
     toast({
-      title: previewState.value
+      title: newPreviewState
         ? 'Section visible for preview'
         : 'Section hidden for preview'
-    })
-
-    emit('update:previewState', previewState.value)
+    });
   } catch (error) {
-    previewState.value = !previewState.value
+    console.error('Error toggling preview:', error);
+    
+    // Show error toast
     toast({
-      variant: 'destructive',
-      title: 'Server error'
-    })
+      title: 'Error',
+      description: 'Failed to update section display. Please try again.',
+      variant: 'destructive'
+    });
   }
-}
+};
+
+// Watch for changes to the editText prop
+watch(() => props.editText, (newText) => {
+  if (!isEditing.value) {
+    sectionText.value = newText;
+  }
+});
 </script>

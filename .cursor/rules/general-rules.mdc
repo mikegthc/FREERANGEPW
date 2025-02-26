@@ -8,3 +8,6 @@ alwaysApply: false
 
 - I will always run/restart the servers, workers. 
 - Always use automatic method for generating migration files.
+- I will always manage servers and workers, run them etc. all our servers have a --reload option, so when you do the change they automatically reload anyway.
+- when running python, always use poetry in /backend folder. 
+- never add/edit migration files yourself.

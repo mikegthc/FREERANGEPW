@@ -53,6 +53,9 @@ extruct = "^0.18.0"
 w3lib = "^2.3.1"
 colorlog = "^6.9.0"
 loguru = "^0.7.3"
+google-api-python-client = "^2.162.0"
+google-auth-httplib2 = "^0.2.0"
+google-auth-oauthlib = "^1.2.1"
 
 
 [build-system]
