@@ -114,7 +114,7 @@ class SerpApiRequest(BaseModel):
             "hl": self.hl,
             "api_key": settings.SERPAPI_KEY,
             "engine": "google",
-            "google_domain": self.google_domain,
+            #"google_domain": self.google_domain,
             "num": self.num_results
         }
 
