@@ -1,56 +1,93 @@
 import asyncio
-import logging
-from urllib.parse import urlparse
-from datetime import datetime, UTC, timedelta
-from typing import Optional, Dict, Any
 import json
-import httpx
-from bs4 import BeautifulSoup
+import logging
+from datetime import UTC, datetime, timedelta
+from typing import Any, AsyncGenerator, Dict, Optional
+from urllib.parse import urlparse
 
+import httpx
 import pytest
 import uvloop
-from arq.worker import Worker, Retry
-from arq.connections import RedisSettings, create_pool
-from serpapi import GoogleSearch
-from sqlalchemy import select, and_, or_, delete
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.exc import SQLAlchemyError
-from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import DateTime
-
-from src.app.core.config import settings
-from src.app.core.db.database import async_session
-from src.app.models.seo import Brief, BriefSection, Keyword, BriefKeyword, TrackedPage, PageSnapshot, SnapshotHeading
-from src.app.models.serp import (
-    CompetitorHeading,
-    CompetitorPage,
-    CompetitorSnapshot,
-    CompetitorSnapshotKeyword,
-    SerpQuery,
-    SerpEntry,
-    BriefCompetitor
-)
+from arq.connections import ArqRedis, RedisSettings, create_pool
+from arq.worker import Retry, Worker
+from bs4 import BeautifulSoup
+from fakeredis import FakeServer
+from fakeredis.aioredis import FakeConnection
+from fastapi import FastAPI
 from firecrawl import FirecrawlApp
-from src.app.services.firecrawl import FirecrawlService
-from src.app.services.ai_service import AIService, KeywordExtractionRequest, KeywordGenerationRequest, KeywordEmbeddingRequest, ContentAnalysisRequest
-from src.app.services.serp_service import SerpService, SerpApiRequest, SerpApiKeywordRequest, SerpApiKeywordResponse
-from src.app.services.semrush_service import SemrushService, SemrushKeywordRequest, SemrushKeywordResponse, SemrushKeywordDataRequest
+from httpx import AsyncClient
+from pydantic import BaseModel, Field, field_validator
+from redis.asyncio import ConnectionPool
+from serpapi import GoogleSearch
+from sqlalchemy import DateTime, and_, delete, or_, select
+from sqlalchemy.engine import create_engine
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+from src.app.core.config import settings
 from src.app.core.content_analyzer import ContentAnalyzer
-from src.app.models.seo import Tenant
-from src.app.models.user import User
+from src.app.core.db.database import async_session
+from src.app.core.worker.functions import (analyze_page_snapshot,
+                                           extract_keywords_from_snapshot,
+                                           generate_keywords_from_seed,
+                                           get_google_autocomplete_suggestions,
+                                           get_keyword_data,
+                                           get_keyword_embeddings,
+                                           get_keyword_intents,
+                                           get_related_keywords_semrush,
+                                           score_keywords,
+                                           process_brief)
+from src.app.models.enums import (CountryEnum, LanguageEnum, PageStatus,
+                                  PageType)
+from src.app.models.seo import (Brief, BriefKeyword, BriefSection, Keyword,
+                                PageSnapshot, SnapshotHeading, Tenant,
+                                TrackedPage)
+from src.app.models.serp import (BriefCompetitor, CompetitorHeading,
+                                 CompetitorPage, CompetitorSnapshot,
+                                 CompetitorSnapshotKeyword, SerpEntry,
+                                 SerpQuery)
 from src.app.models.tenant_user import TenantUser
-from src.app.models.enums import LanguageEnum, CountryEnum, PageStatus, PageType
-from src.app.core.worker.functions import (
-    score_keywords,
-    analyze_page_snapshot,
-    extract_keywords_from_snapshot,
-    get_keyword_intents,
-    get_keyword_embeddings,
-    get_keyword_data,
-    get_related_keywords_semrush,
-    get_google_autocomplete_suggestions,
-    generate_keywords_from_seed
-)
+from src.app.models.user import User
+from src.app.services.ai_service import (AIService, ContentAnalysisRequest,
+                                         KeywordEmbeddingRequest,
+                                         KeywordExtractionRequest,
+                                         KeywordGenerationRequest)
+from src.app.services.firecrawl import FirecrawlService
+from src.app.services.semrush_service import (SemrushKeywordDataRequest,
+                                              SemrushKeywordRequest,
+                                              SemrushKeywordResponse,
+                                              SemrushService)
+from src.app.services.serp_service import (SerpApiKeywordRequest,
+                                           SerpApiKeywordResponse,
+                                           SerpApiRequest, SerpService)
+
+
+@pytest.fixture(scope="session")
+async def fake_redis_pool() -> AsyncGenerator[ConnectionPool, None]:
+    """
+    Get instance of a fake redis.
+
+    :yield: FakeRedis instance.
+    """
+    server = FakeServer()
+    server.connected = True
+    pool = ConnectionPool(connection_class=FakeConnection, server=server)
+
+    yield pool
+
+    await pool.disconnect()
+
+@pytest.fixture(scope="session")
+async def fake_arq_redis(
+    fake_redis_pool: ConnectionPool,
+) -> AsyncGenerator[ConnectionPool, None]:
+    """
+    Get instance of a fake redis.
+
+    :yield: FakeRedis instance.
+    """
+    pool = ArqRedis(pool_or_conn=fake_redis_pool)
+
+    yield pool
 
 @pytest.fixture(scope="session")
 async def test_user():
@@ -246,6 +283,25 @@ async def test_brief(test_tenant, test_user):
         # Cleanup: First delete brief_keywords (handled by test_brief_keyword fixture)
         # Then delete the brief
         await session.delete(test_brief)
+        await session.commit()
+
+@pytest.fixture(scope="session")
+async def test_tracked_page(test_brief, test_tenant):
+    async with async_session() as session:
+        tracked_page = TrackedPage(
+            tenant_id=test_tenant.id,
+            brief_id=test_brief.id,
+            main_url="https://www.allianz.de/auto/kfz-versicherung/",
+            language=LanguageEnum.DE,
+            page_type=PageType.PRODUCT,
+            status=PageStatus.ACTIVE,
+        )
+        session.add(tracked_page)
+        await session.commit()
+        yield tracked_page
+        
+        # Cleanup
+        await session.delete(tracked_page)
         await session.commit()
 
 @pytest.fixture(scope="session")
@@ -515,3 +571,17 @@ async def test_generate_keywords_from_seed(test_brief, test_brief_keyword)-> Non
         
         await session.execute(delete(Keyword).where(Keyword.id.in_(kw_ids)))
         await session.commit()
+
+@pytest.mark.asyncio(loop_scope='session')
+async def test_process_brief(test_brief, test_brief_keyword, test_tracked_page, fake_arq_redis):
+    ctx = {
+        "ai_service": AIService(mock=True),
+        "firecrawl_service": FirecrawlService(mock=True),
+        "semrush_service": SemrushService(mock=True),
+        "serp_service": SerpService(mock=True),
+        "redis": fake_arq_redis,
+        'job_id': 'test_job_id'
+    }
+    print("ID ###", test_brief.id)
+    result = await process_brief(ctx, brief_id=test_brief.id)
+    assert result
