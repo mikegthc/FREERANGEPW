@@ -3,7 +3,7 @@ from typing import List, Optional, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from src.app.core.db.database import get_db
-from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword, PerformanceMetrics, SectionTemplate
+from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword, PerformanceMetrics, SectionTemplate, TrackedPage
 from src.app.schemas.seo import (
     BriefCreateAPI, BriefCreateDB, BriefInDB, BriefUpdate,
     BriefOverview, BriefPerformance, BriefKeywordAnalysis,
@@ -387,18 +387,44 @@ async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db
     result = await db.execute(stmt)
     section = result.scalar_one_or_none()
     
-    return BriefPerformance(
-        section_text=section.content if section else "Performance metrics will be available after processing",
-        display=section.display if section else True,
-        metrics=[{
-            "month": "January 2024",
-            "clicks": 0,
-            "impressions": 0,
-            "ctr": "0%",
-            "avg_positions": "0"
-        }],  # Add empty metrics array
-        insights="Performance insights will be available after processing"
+    # Get tracked page for this brief
+    tracked_page_result = await db.execute(
+        select(TrackedPage)
+        .where(TrackedPage.brief_id == brief_id)
+        .where(TrackedPage.is_deleted == False)  # noqa: E712
+        .limit(1)
     )
+    tracked_page = tracked_page_result.scalar_one_or_none()
+    
+    # Default response with empty metrics
+    performance_data = {
+        "section_text": section.content if section else "Performance metrics will be available after processing",
+        "display": section.display if section else True,
+        "metrics": [],
+        "insights": "Performance insights will be available after processing"
+    }
+    
+    # If we have a tracked page, try to get performance metrics
+    if tracked_page:
+        # Get performance metrics for this tracked page
+        performance_result = await db.execute(
+            select(PerformanceMetrics)
+            .where(PerformanceMetrics.tracked_page_id == tracked_page.id)
+            .order_by(PerformanceMetrics.id.desc())
+            .limit(1)
+        )
+        performance = performance_result.scalar_one_or_none()
+        
+        # If we have performance data, update the response
+        if performance:
+            try:
+                metrics_data = json.loads(performance.metrics)
+                performance_data["metrics"] = metrics_data
+                performance_data["insights"] = performance.insights or "No insights available."
+            except (json.JSONDecodeError, TypeError):
+                logger.warning(f"Failed to parse performance metrics for brief {brief_id}")
+    
+    return BriefPerformance(**performance_data)
 
 @router.get("/{brief_id}/keyword_analysis", response_model=BriefKeywordAnalysis)
 async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(get_db)):
@@ -1040,3 +1066,49 @@ async def attach_sections_to_brief(
             status_code=500,
             detail=f"Failed to start background task: {str(e)}"
         )
+
+@router.post("/{brief_id}/refresh_performance", response_model=Dict[str, Any])
+async def refresh_brief_performance(
+    brief_id: int,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """
+    Refresh performance data for a brief.
+    
+    This endpoint triggers a background task to fetch fresh performance data
+    from Google Search Console for a specific brief.
+    """
+    # Check if brief exists
+    brief = await db.get(Brief, brief_id)
+    if not brief:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Brief with ID {brief_id} not found"
+        )
+    
+    # Create Redis connection
+    redis_settings = RedisSettings(
+        host=settings.REDIS_HOST,
+        port=settings.REDIS_PORT,
+        password=settings.REDIS_PASSWORD,
+        database=settings.REDIS_DB
+    )
+    redis = await create_pool(redis_settings)
+    
+    # Enqueue the task to refresh performance data
+    job = await redis.enqueue_job(
+        'fetch_page_performance',
+        brief_id,
+        True,  # Force refresh
+        _job_id=f"fetch_page_performance_{brief_id}"
+    )
+    
+    # Close Redis connection
+    await redis.close()
+    
+    return {
+        "message": "Performance data refresh has been scheduled",
+        "job_id": job.job_id
+    }

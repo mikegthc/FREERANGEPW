@@ -32,6 +32,7 @@ from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
 from src.app.services.firecrawl import FirecrawlService
 from src.app.core.redis_pool import get_arq_redis, close_redis_connections
+from app.core.worker.tasks.page_performance import fetch_page_performance
 
 # Constants for job management
 JOB_TIMEOUT = int(os.getenv('WORKER_JOB_TIMEOUT', '600'))  # 10 minutes default
@@ -309,7 +310,8 @@ class WorkerSettings:
         analyze_competitor_content,
         tracked_page_scrape,
         analyze_page_snapshot,
-        attach_missing_sections,  # Add the new function here
+        attach_missing_sections,
+        fetch_page_performance,  # Add our new page performance task
     ]
     
     redis_settings = REDIS_SETTINGS

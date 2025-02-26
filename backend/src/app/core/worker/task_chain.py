@@ -45,7 +45,8 @@ class BriefTaskChain:
                 'serp_search': False,
                 'competitor_scraping': False,
                 'content_analysis': False,
-                'keyword_extraction': False
+                'keyword_extraction': False,
+                'page_performance': False
             },
             errors=[],
             progress=0,

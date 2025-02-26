@@ -1040,6 +1040,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
     3. Scraping competitor pages
     4. Analyzing competitor content
     5. Extracting keywords from competitor content
+    6. Fetching page performance metrics (running in parallel)
     
     This function is the central orchestrator for the entire brief processing workflow.
     It schedules and coordinates all jobs, ensuring they are executed in the correct order
@@ -1109,6 +1110,14 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 "rank": "Ranking keywords by relevance",
                 "group": "Grouping similar keywords"
             }
+        },
+        "page_performance": {
+            "main": "Fetching page performance metrics",
+            "steps": {
+                "fetch": "Retrieving Google Search Console data",
+                "analyze": "Analyzing performance metrics",
+                "generate": "Generating performance insights"
+            }
         }
     }
     
@@ -1177,12 +1186,13 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 await session.commit()
                 logger.info("Brief status updated to processing with task chain initialized")
                 
-                # First, ensure all section templates are attached
+                # First, ensure all section templates are attached as a non-blocking background task
                 try:
                     # Generate a deterministic job ID
                     attach_sections_job_id = get_deterministic_job_id("attach_sections", brief_id)
                     
-                    # Enqueue job to attach missing sections
+                    # Enqueue job to attach missing sections - no need to defer this operation
+                    # as it won't be awaited, so it's naturally non-blocking
                     attach_sections_job = await redis.enqueue_job(
                         "attach_missing_sections",
                         brief_id,
@@ -1193,9 +1203,39 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     if attach_sections_job is None:
                         logger.info(f"Section attachment job for brief {brief_id} already in queue or running")
                     else:
-                        logger.info(f"Queued section attachment job for brief {brief_id}")
+                        logger.info(f"Queued section attachment job for brief {brief_id} (background task)")
+                    
+                    # Important: We do NOT await the section attachment job completion
+                    # This ensures it won't block the main workflow
                 except Exception as e:
                     logger.warning(f"Error queueing section attachment job: {str(e)}")
+                    # Continue with processing even if this fails
+                
+                # Start page performance task as a properly tracked but non-blocking task
+                try:
+                    # Generate a deterministic job ID for page performance
+                    page_perf_job_id = get_deterministic_job_id("page_performance", brief_id)
+                    
+                    # Enqueue job to fetch page performance metrics
+                    # We don't need to explicitly defer this as we won't be awaiting it
+                    page_perf_job = await redis.enqueue_job(
+                        "fetch_page_performance",
+                        brief_id,
+                        _queue_name=queue_name,
+                        _job_id=page_perf_job_id
+                    )
+                    
+                    if page_perf_job is None:
+                        logger.info(f"Page performance job for brief {brief_id} already in queue or running")
+                    else:
+                        logger.info(f"Queued page performance job for brief {brief_id} (background task)")
+                    
+                    # The key difference: We add it to the task chain but mark it complete immediately
+                    # This keeps it in the task chain for tracking purposes but doesn't block execution
+                    await task_chain.update_task_status(redis, 'page_performance', True)
+                    logger.info(f"Marked page performance task as complete in task chain (running in background)")
+                except Exception as e:
+                    logger.warning(f"Error queueing page performance job: {str(e)}")
                     # Continue with processing even if this fails
                 
         # Next, update progress for tracked pages
