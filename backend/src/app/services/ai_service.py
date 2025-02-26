@@ -140,6 +140,28 @@ class AIService:
         
         return KeywordExtractionResponse(keywords=mock_keywords)
 
+    def _get_mock_intents(self, request: KeywordIntentRequest) -> KeywordIntentResponse:
+        """Generate mock intents for testing.
+        
+        Args:
+            request: Keyword intent request
+            
+        Returns:
+            KeywordIntentResponse with mock data
+        """
+        return KeywordIntentResponse(intents=['1']*len(request.keywords))
+
+    def _get_mock_embeddings(self, request: KeywordEmbeddingRequest) -> KeywordEmbeddingResponse:
+        """Generate mock embeddings for testing.
+        
+        Args:
+            request: Keyword embedding request
+            
+        Returns:
+            KeywordEmbeddingResponse with mock data
+        """
+        return KeywordEmbeddingResponse(similarity_scores=np.random.uniform(0, 1, len(request.keywords)).tolist())
+
     async def generate_keywords_from_seed(self, request: KeywordGenerationRequest) -> KeywordGenerationResponse:
         """Generate keywords from a seed keyword.
         """
@@ -210,6 +232,9 @@ class AIService:
         """
         try:
             logger.info(f"{'Mock ' if self.mock else ''}getting keyword intents for keywords: {', '.join(request.keywords)}")
+            
+            if self.mock:
+                return self._get_mock_intents(request)
             
             prompt = "\n".join(self.prompts["get_keyword_intents"]).format(
                 Language=request.language,
@@ -345,6 +370,8 @@ class AIService:
             return KeywordExtractionResponse(keywords=[], error=error_msg)
 
     async def get_keyword_embeddings(self, request: KeywordEmbeddingRequest, batch_size: int = 500) -> KeywordEmbeddingResponse:
+        if self.mock:
+            return self._get_mock_embeddings(request)
         try:
             response = await self.client.embeddings.create(input=request.focus_keyword, model=settings.OPENAI_EMBEDDING_MODEL)
             focus_keyword_embedding = response.data[0].embedding

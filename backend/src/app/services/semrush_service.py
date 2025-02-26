@@ -121,11 +121,13 @@ class SemrushService:
     
     def _get_mock_keywords(self, request: SemrushKeywordRequest) -> SemrushKeywordResponse:
         return SemrushKeywordResponse(
-            data=[SerpKeyword(keyword="mock_keyword_1"), SerpKeyword(keyword="mock_keyword_2")],
+            data=[{"keyword": keyword, "volume": 100, "kd": 10, "intents": "01"} for keyword in request.keywords],
             error=None
         )
     
     async def get_keyword_data(self, request: SemrushKeywordDataRequest, batch_size: int = 100) -> SemrushKeywordResponse:
+        if self.mock:
+            return self._get_mock_keyword_data(request)
         
         results = []
         for i in range(0, len(request.keywords), batch_size):
@@ -168,3 +170,10 @@ class SemrushService:
             data=results,
             error=None
         )
+
+    def _get_mock_keyword_data(self, request: SemrushKeywordDataRequest, batch_size: int = 100) -> SemrushKeywordResponse:
+        return SemrushKeywordResponse(
+            data=[{"keyword": keyword, "volume": 100, "kd": 10, "intents": "01"} for keyword in request.keywords],
+            error=None
+        )
+        
