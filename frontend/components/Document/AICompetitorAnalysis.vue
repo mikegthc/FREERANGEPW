@@ -81,15 +81,19 @@
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44">Page Type</TableHead>
-                    <TableCell>{{ competitor.page_type }}</TableCell>
+                    <TableCell>
+                      <Badge variant="outline" class="font-normal">
+                        {{ competitor.page_type }}
+                      </Badge>
+                    </TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44">Title</TableHead>
-                    <TableCell>{{ competitor.title }}</TableCell>
+                    <TableCell>{{ competitor.title || 'No title available' }}</TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44">Meta Description</TableHead>
-                    <TableCell>{{ competitor.meta_description }}</TableCell>
+                    <TableCell>{{ competitor.meta_description || 'No meta description available' }}</TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44">Headings Structure</TableHead>
@@ -116,28 +120,28 @@
                   <TableRow class="border-0">
                     <TableHead class="w-44">Images</TableHead>
                     <TableCell>
-                      <VueShowdown :markdown="competitor.images" />
+                      {{ competitor.images || 'No images found' }}
                     </TableCell>
                   </TableRow>
                 </TableBody>
                 <TableRow class="border-0">
                   <TableHead class="w-44">Tables</TableHead>
                   <TableCell>
-                    <VueShowdown :markdown="competitor.tables" />
+                    <VueShowdown :markdown="competitor.tables || 'No tables found'" />
                   </TableCell>
                 </TableRow>
                 <TableRow class="border-0">
                   <TableHead class="w-44">Internal Links</TableHead>
-                  <TableCell>{{ competitor.internal_links }}</TableCell>
+                  <TableCell>{{ competitor.internal_links || 0 }}</TableCell>
                 </TableRow>
                 <TableRow class="border-0">
                   <TableHead class="w-44">External Links</TableHead>
-                  <TableCell>{{ competitor.external_links }}</TableCell>
+                  <TableCell>{{ competitor.external_links || 0 }}</TableCell>
                 </TableRow>
                 <TableRow class="border-0">
                   <TableHead class="w-44">Key Findings</TableHead>
                   <TableCell>
-                    <VueShowdown :markdown="competitor.key_findings" />
+                    <VueShowdown :markdown="competitor.key_findings || 'No key findings available'" />
                   </TableCell>
                 </TableRow>
               </Table>

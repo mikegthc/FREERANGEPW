@@ -71,11 +71,11 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
         bc.id as brief_competitor_id,
         cp.url,
         'article' as page_type,
-        cs.page_metadata->>'title' as title,
+        COALESCE(cs.content_analysis->'seo_metrics'->'meta_tags'->>'title', cs.page_metadata->>'title', '') as title,
         COALESCE(cs.content_analysis->'content_elements'->'links'->>'external_count', '0')::int as external_links,
         COALESCE(cs.content_analysis->'content_elements'->'links'->>'internal_count', '0')::int as internal_links,
         cs.page_metadata as page_metadata,
-        cs.page_metadata->>'meta_description' as meta_description,
+        COALESCE(cs.content_analysis->'seo_metrics'->'meta_tags'->>'description', cs.page_metadata->>'meta_description', '') as meta_description,
         '' as key_findings,
         cs.updated_at::text as last_modified,
         COALESCE(cs.content_analysis->'content_elements'->'faqs'->>'items', '') as faqs,
@@ -97,7 +97,8 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
             'h4_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h4_count', '0'),
             'h5_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h5_count', '0'),
             'h6_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h6_count', '0')
-        )::text as heading_structure
+        )::text as heading_structure,
+        cs.content_analysis as content_analysis
     FROM brief_competitors bc
     JOIN competitor_pages cp ON cp.id = bc.competitor_page_id
     LEFT JOIN LATERAL (
@@ -164,10 +165,20 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
         if not competitor_dict.get('title') or competitor_dict['title'] == "":
             if isinstance(competitor_dict.get('page_metadata'), dict):
                 competitor_dict['title'] = competitor_dict['page_metadata'].get('title', "No title available")
+            # Try to get from content_analysis if available
+            if isinstance(competitor_dict.get('content_analysis'), dict):
+                meta_tags = competitor_dict['content_analysis'].get('seo_metrics', {}).get('meta_tags', {})
+                if meta_tags and meta_tags.get('title'):
+                    competitor_dict['title'] = meta_tags.get('title')
         
         if not competitor_dict.get('meta_description') or competitor_dict['meta_description'] == "":
             if isinstance(competitor_dict.get('page_metadata'), dict):
                 competitor_dict['meta_description'] = competitor_dict['page_metadata'].get('meta_description', "No meta description available")
+            # Try to get from content_analysis if available
+            if isinstance(competitor_dict.get('content_analysis'), dict):
+                meta_tags = competitor_dict['content_analysis'].get('seo_metrics', {}).get('meta_tags', {})
+                if meta_tags and meta_tags.get('description'):
+                    competitor_dict['meta_description'] = meta_tags.get('description')
         
         # Format heading structure in a more readable way
         if isinstance(competitor_dict.get('heading_structure'), str):
@@ -189,8 +200,53 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
                 else:
                     competitor_dict['heading_structure'] = "No headings found"
             except:
-                # Keep the original if parsing fails
-                pass
+                # Try to get from content_analysis if available
+                try:
+                    if isinstance(competitor_dict.get('content_analysis'), dict):
+                        heading_data = competitor_dict['content_analysis'].get('seo_metrics', {}).get('heading_structure', {})
+                        formatted_headings = []
+                        
+                        # Add each heading type with its count
+                        for h_type in range(1, 7):
+                            key = f"h{h_type}_count"
+                            count = heading_data.get(key, 0)
+                            if int(count) > 0:
+                                formatted_headings.append(f"**H{h_type}:** {count}")
+                        
+                        # Create a markdown formatted string
+                        if formatted_headings:
+                            competitor_dict['heading_structure'] = "\n".join(formatted_headings)
+                        else:
+                            competitor_dict['heading_structure'] = "No headings found"
+                    else:
+                        # Keep the original if parsing fails
+                        pass
+                except:
+                    # Keep the original if parsing fails
+                    pass
+        else:
+            # Try to get from content_analysis if available
+            try:
+                if isinstance(competitor_dict.get('content_analysis'), dict):
+                    heading_data = competitor_dict['content_analysis'].get('seo_metrics', {}).get('heading_structure', {})
+                    formatted_headings = []
+                    
+                    # Add each heading type with its count
+                    for h_type in range(1, 7):
+                        key = f"h{h_type}_count"
+                        count = heading_data.get(key, 0)
+                        if int(count) > 0:
+                            formatted_headings.append(f"**H{h_type}:** {count}")
+                    
+                    # Create a markdown formatted string
+                    if formatted_headings:
+                        competitor_dict['heading_structure'] = "\n".join(formatted_headings)
+                    else:
+                        competitor_dict['heading_structure'] = "No headings found"
+                else:
+                    competitor_dict['heading_structure'] = "No headings found"
+            except:
+                competitor_dict['heading_structure'] = "No headings found"
         
         # Format FAQs in a more readable way
         if competitor_dict.get('faqs'):
@@ -213,11 +269,55 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
                 else:
                     competitor_dict['faqs'] = "No FAQs found"
             except:
-                # If parsing fails, keep as is or set a default message
-                if not competitor_dict['faqs']:
-                    competitor_dict['faqs'] = "No FAQs found"
+                # Try to get from content_analysis if available
+                try:
+                    if isinstance(competitor_dict.get('content_analysis'), dict):
+                        faqs_data = competitor_dict['content_analysis'].get('content_elements', {}).get('faqs', {}).get('items', [])
+                        if isinstance(faqs_data, list) and faqs_data:
+                            formatted_faqs = []
+                            for i, faq in enumerate(faqs_data):
+                                if isinstance(faq, dict):
+                                    question = faq.get('question', '')
+                                    answer = faq.get('answer', '')
+                                    if question and answer:
+                                        formatted_faqs.append(f"**Q{i+1}: {question}**\n\n{answer}\n")
+                            
+                            if formatted_faqs:
+                                competitor_dict['faqs'] = "\n".join(formatted_faqs)
+                            else:
+                                competitor_dict['faqs'] = "No FAQs found"
+                        else:
+                            competitor_dict['faqs'] = "No FAQs found"
+                    else:
+                        competitor_dict['faqs'] = "No FAQs found"
+                except:
+                    # If parsing fails, keep as is or set a default message
+                    if not competitor_dict['faqs']:
+                        competitor_dict['faqs'] = "No FAQs found"
         else:
-            competitor_dict['faqs'] = "No FAQs found"
+            # Try to get from content_analysis if available
+            try:
+                if isinstance(competitor_dict.get('content_analysis'), dict):
+                    faqs_data = competitor_dict['content_analysis'].get('content_elements', {}).get('faqs', {}).get('items', [])
+                    if isinstance(faqs_data, list) and faqs_data:
+                        formatted_faqs = []
+                        for i, faq in enumerate(faqs_data):
+                            if isinstance(faq, dict):
+                                question = faq.get('question', '')
+                                answer = faq.get('answer', '')
+                                if question and answer:
+                                    formatted_faqs.append(f"**Q{i+1}: {question}**\n\n{answer}\n")
+                        
+                        if formatted_faqs:
+                            competitor_dict['faqs'] = "\n".join(formatted_faqs)
+                        else:
+                            competitor_dict['faqs'] = "No FAQs found"
+                    else:
+                        competitor_dict['faqs'] = "No FAQs found"
+                else:
+                    competitor_dict['faqs'] = "No FAQs found"
+            except:
+                competitor_dict['faqs'] = "No FAQs found"
         
         # Format images in a more readable way
         if competitor_dict.get('images'):
@@ -232,15 +332,29 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
             except:
                 # If parsing fails, try to get the count from content_analysis
                 try:
-                    image_count = int(competitor_dict.get('content_analysis', {}).get('content_elements', {}).get('images', {}).get('count', 0))
-                    if image_count > 0:
-                        competitor_dict['images'] = f"{image_count}"
+                    if isinstance(competitor_dict.get('content_analysis'), dict):
+                        image_count = competitor_dict['content_analysis'].get('content_elements', {}).get('images', {}).get('count', 0)
+                        if image_count > 0:
+                            competitor_dict['images'] = f"{image_count}"
+                        else:
+                            competitor_dict['images'] = "No images found"
                     else:
                         competitor_dict['images'] = "No images found"
                 except:
                     competitor_dict['images'] = "No images found"
         else:
-            competitor_dict['images'] = "No images found"
+            # Try to get from content_analysis if available
+            try:
+                if isinstance(competitor_dict.get('content_analysis'), dict):
+                    image_count = competitor_dict['content_analysis'].get('content_elements', {}).get('images', {}).get('count', 0)
+                    if image_count > 0:
+                        competitor_dict['images'] = f"{image_count}"
+                    else:
+                        competitor_dict['images'] = "No images found"
+                else:
+                    competitor_dict['images'] = "No images found"
+            except:
+                competitor_dict['images'] = "No images found"
         
         # Format tables in a more readable way
         if competitor_dict.get('tables'):
@@ -252,7 +366,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
                     for i, table in enumerate(tables_data):
                         if isinstance(table, dict):
                             rows = table.get('rows', 0)
-                            cols = table.get('cols', 0)
+                            cols = table.get('columns', 0)
                             caption = table.get('caption', '')
                             
                             table_info = f"**Table {i+1}:** {rows}x{cols}"
@@ -268,17 +382,76 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
                 else:
                     competitor_dict['tables'] = "No tables found"
             except:
-                # If parsing fails, keep as is or set a default message
-                if not competitor_dict['tables']:
+                # If parsing fails, try to get from content_analysis
+                try:
+                    if isinstance(competitor_dict.get('content_analysis'), dict):
+                        tables_data = competitor_dict['content_analysis'].get('content_elements', {}).get('tables', {}).get('details', [])
+                        if isinstance(tables_data, list) and tables_data:
+                            formatted_tables = []
+                            for i, table in enumerate(tables_data):
+                                if isinstance(table, dict):
+                                    rows = table.get('rows', 0)
+                                    cols = table.get('columns', 0)
+                                    caption = table.get('has_caption', False)
+                                    
+                                    table_info = f"**Table {i+1}:** {rows}x{cols}"
+                                    if caption:
+                                        table_info += " - Has caption"
+                                    
+                                    formatted_tables.append(table_info)
+                            
+                            if formatted_tables:
+                                competitor_dict['tables'] = "\n".join(formatted_tables)
+                            else:
+                                competitor_dict['tables'] = "No tables found"
+                        else:
+                            competitor_dict['tables'] = "No tables found"
+                    else:
+                        competitor_dict['tables'] = "No tables found"
+                except:
                     competitor_dict['tables'] = "No tables found"
         else:
-            competitor_dict['tables'] = "No tables found"
+            # Try to get from content_analysis if available
+            try:
+                if isinstance(competitor_dict.get('content_analysis'), dict):
+                    tables_data = competitor_dict['content_analysis'].get('content_elements', {}).get('tables', {}).get('details', [])
+                    if isinstance(tables_data, list) and tables_data:
+                        formatted_tables = []
+                        for i, table in enumerate(tables_data):
+                            if isinstance(table, dict):
+                                rows = table.get('rows', 0)
+                                cols = table.get('columns', 0)
+                                caption = table.get('has_caption', False)
+                                
+                                table_info = f"**Table {i+1}:** {rows}x{cols}"
+                                if caption:
+                                    table_info += " - Has caption"
+                                
+                                formatted_tables.append(table_info)
+                        
+                        if formatted_tables:
+                            competitor_dict['tables'] = "\n".join(formatted_tables)
+                        else:
+                            competitor_dict['tables'] = "No tables found"
+                    else:
+                        competitor_dict['tables'] = "No tables found"
+                else:
+                    competitor_dict['tables'] = "No tables found"
+            except:
+                competitor_dict['tables'] = "No tables found"
         
         # Generate key findings if not present
         if not competitor_dict.get('key_findings') or competitor_dict['key_findings'] == "":
             # Extract heading data
             heading_counts = {}
-            if isinstance(competitor_dict.get('heading_structure'), str):
+            if isinstance(competitor_dict.get('content_analysis'), dict):
+                heading_data = competitor_dict['content_analysis'].get('seo_metrics', {}).get('heading_structure', {})
+                for h_type in range(1, 7):
+                    key = f"h{h_type}_count"
+                    count = heading_data.get(key, 0)
+                    if int(count) > 0:
+                        heading_counts[f'h{h_type}'] = int(count)
+            elif isinstance(competitor_dict.get('heading_structure'), str):
                 for line in competitor_dict['heading_structure'].split('\n'):
                     if line.startswith('**H') and ':**' in line:
                         h_type = line[2]  # Extract the heading level (1-6)
@@ -287,29 +460,46 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
             
             # Count images, tables, and FAQs
             image_count = 0
-            if competitor_dict.get('images') and competitor_dict['images'] != "No images found":
-                # Extract count from the "Total Images: X" format
+            if isinstance(competitor_dict.get('content_analysis'), dict):
+                image_count = competitor_dict['content_analysis'].get('content_elements', {}).get('images', {}).get('count', 0)
+            elif competitor_dict.get('images') and competitor_dict['images'] != "No images found":
+                # Try to extract count from the images string
                 try:
-                    image_count_str = competitor_dict['images'].split("**Total Images:**")[1].strip()
-                    image_count = int(image_count_str)
+                    image_count = int(competitor_dict['images'])
                 except:
                     image_count = 0
             
             table_count = 0
-            if competitor_dict.get('tables') and competitor_dict['tables'] != "No tables found":
+            if isinstance(competitor_dict.get('content_analysis'), dict):
+                table_count = competitor_dict['content_analysis'].get('content_elements', {}).get('tables', {}).get('count', 0)
+            elif competitor_dict.get('tables') and competitor_dict['tables'] != "No tables found":
+                # Count the number of table entries
                 table_count = len(competitor_dict['tables'].split('\n'))
             
             faq_count = 0
-            if competitor_dict.get('faqs') and competitor_dict['faqs'] != "No FAQs found":
+            if isinstance(competitor_dict.get('content_analysis'), dict):
+                faq_count = competitor_dict['content_analysis'].get('content_elements', {}).get('faqs', {}).get('count', 0)
+            elif competitor_dict.get('faqs') and competitor_dict['faqs'] != "No FAQs found":
+                # Count the number of FAQ entries
                 faq_count = len(competitor_dict['faqs'].split('**Q'))
                 if faq_count > 0:
                     faq_count -= 1  # Adjust for the split
+            
+            # Get internal and external links
+            internal_links = competitor_dict.get('internal_links', 0)
+            external_links = competitor_dict.get('external_links', 0)
+            
+            # Get word count
+            word_count = competitor_dict.get('word_count', 0)
+            if isinstance(competitor_dict.get('content_analysis'), dict):
+                word_count_from_analysis = competitor_dict['content_analysis'].get('seo_metrics', {}).get('word_count')
+                if word_count_from_analysis:
+                    word_count = word_count_from_analysis
             
             # Generate key findings
             findings = []
             
             # Word count
-            word_count = competitor_dict.get('word_count', 0)
             if word_count > 0:
                 findings.append(f"- Content length: **{word_count} words**")
             
@@ -335,9 +525,6 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
                 findings.append(f"- Includes **{faq_count} FAQ{'s' if faq_count > 1 else ''}**")
             
             # Links
-            internal_links = competitor_dict.get('internal_links', 0)
-            external_links = competitor_dict.get('external_links', 0)
-            
             if internal_links > 0:
                 findings.append(f"- Contains **{internal_links} internal link{'s' if internal_links > 1 else ''}**")
             if external_links > 0:
