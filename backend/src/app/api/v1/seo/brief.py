@@ -572,6 +572,7 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
 @router.get("/{brief_id}/seo_structure", response_model=BriefSEOStructure)
 async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_db)):
     """Get SEO structure recommendations of a brief."""
+    # Get the brief
     stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
     result = await db.execute(stmt)
     brief = result.scalar_one_or_none()
@@ -586,35 +587,192 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
     result = await db.execute(stmt)
     section = result.scalar_one_or_none()
     
+    # Get the tracked page associated with this brief
+    stmt = select(TrackedPage).where(
+        TrackedPage.brief_id == brief_id,
+        TrackedPage.is_deleted == False
+    )
+    result = await db.execute(stmt)
+    tracked_page = result.scalar_one_or_none()
+    
+    if not tracked_page:
+        # Return default empty structure if no tracked page
+        return BriefSEOStructure(
+            section_text=section.content if section else "SEO structure recommendations will be available after processing",
+            display=section.display if section else True,
+            headlines=[],
+            social={
+                "og_title": "",
+                "og_description": "",
+                "og_type": "",
+                "og_image": "",
+                "og_url": "",
+                "og_site_name": ""
+            },
+            indexability={
+                "canonical_url": "",
+                "robots_txt": "",
+                "robots_meta_tag": "",
+                "x_robots_tag": "",
+                "sitemaps": []
+            },
+            meta={
+                "title": "",
+                "description": ""
+            },
+            cta=0,
+            images=[],
+            infographics=[],
+            external_links=[],
+            internal_links=[],
+            links=[]
+        )
+    
+    # Get the latest page snapshot
+    stmt = select(PageSnapshot).where(
+        PageSnapshot.tracked_page_id == tracked_page.id
+    ).order_by(PageSnapshot.scraped_at.desc()).limit(1)
+    result = await db.execute(stmt)
+    snapshot = result.scalar_one_or_none()
+    
+    if not snapshot or not snapshot.content_analysis:
+        # Return default empty structure if no snapshot or content analysis
+        return BriefSEOStructure(
+            section_text=section.content if section else "SEO structure recommendations will be available after processing",
+            display=section.display if section else True,
+            headlines=[],
+            social={
+                "og_title": "",
+                "og_description": "",
+                "og_type": "",
+                "og_image": "",
+                "og_url": "",
+                "og_site_name": ""
+            },
+            indexability={
+                "canonical_url": "",
+                "robots_txt": "",
+                "robots_meta_tag": "",
+                "x_robots_tag": "",
+                "sitemaps": []
+            },
+            meta={
+                "title": "",
+                "description": ""
+            },
+            cta=0,
+            images=[],
+            infographics=[],
+            external_links=[],
+            internal_links=[],
+            links=[]
+        )
+    
+    # Get headings from the snapshot
+    stmt = select(SnapshotHeading).where(
+        SnapshotHeading.snapshot_id == snapshot.id
+    ).order_by(SnapshotHeading.position)
+    result = await db.execute(stmt)
+    headings = result.scalars().all()
+    
+    # Format headings according to the expected schema
+    formatted_headlines = []
+    for heading in headings:
+        formatted_headlines.append({
+            "type": f"h{heading.level}",
+            "text": heading.text
+        })
+    
+    # Extract SEO data from content_analysis
+    content_analysis = snapshot.content_analysis or {}
+    seo_metrics = content_analysis.get("seo_metrics", {})
+    content_elements = content_analysis.get("content_elements", {})
+    structured_data = content_analysis.get("structured_data", {})
+    
+    # Extract social/OG data
+    social_data = {
+        "og_title": "",
+        "og_description": "",
+        "og_type": "",
+        "og_image": "",
+        "og_url": "",
+        "og_site_name": ""
+    }
+    
+    # Try to extract OpenGraph data if available
+    if "opengraph" in structured_data.get("by_type", {}):
+        og_data = structured_data["by_type"].get("opengraph", {})
+        social_data["og_title"] = og_data.get("og:title", "")
+        social_data["og_description"] = og_data.get("og:description", "")
+        social_data["og_type"] = og_data.get("og:type", "")
+        social_data["og_image"] = og_data.get("og:image", "")
+        social_data["og_url"] = og_data.get("og:url", "")
+        social_data["og_site_name"] = og_data.get("og:site_name", "")
+    
+    # Extract meta data
+    meta_tags = seo_metrics.get("meta_tags", {})
+    meta_data = {
+        "title": meta_tags.get("title", ""),
+        "description": meta_tags.get("description", "")
+    }
+    
+    # Extract indexability data
+    indexability_data = {
+        "canonical_url": meta_tags.get("canonical", ""),
+        "robots_txt": "",  # This might need to be extracted from another location
+        "robots_meta_tag": meta_tags.get("robots", ""),
+        "x_robots_tag": "",  # This might need to be extracted from HTTP headers
+        "sitemaps": []  # This might need to be extracted from another location
+    }
+    
+    # Extract images data
+    images_data = []
+    image_details = content_elements.get("images", {}).get("details", [])
+    for img in image_details:
+        images_data.append({
+            "alt": img.get("alt", ""),
+            "title": img.get("title", ""),
+            "url": img.get("src", "")
+        })
+    
+    # Extract links data
+    internal_links = []
+    external_links = []
+    
+    for link in content_elements.get("links", {}).get("internal_links", []):
+        internal_links.append({
+            "text": link.get("text", ""),
+            "url": link.get("href", ""),
+            "type": link.get("type", "text")
+        })
+    
+    for link in content_elements.get("links", {}).get("external_links", []):
+        external_links.append({
+            "text": link.get("text", ""),
+            "url": link.get("href", ""),
+            "type": link.get("type", "text")
+        })
+    
+    # Combine all links for the "links" field
+    all_links = internal_links + external_links
+    
+    # Get CTA count
+    cta_count = content_elements.get("ctas", {}).get("count", 0)
+    
+    # Build and return the complete response
     return BriefSEOStructure(
-        section_text=section.content if section else "SEO structure recommendations will be available after processing",
+        section_text=section.content if section else "SEO structure analysis of the page",
         display=section.display if section else True,
-        headlines=[],
-        social={
-            "og_title": "",
-            "og_description": "",
-            "og_type": "",
-            "og_image": "",
-            "og_url": "",
-            "og_site_name": ""
-        },
-        indexability={
-            "canonical_url": "",
-            "robots_txt": "",
-            "robots_meta_tag": "",
-            "x_robots_tag": "",
-            "sitemaps": []
-        },
-        meta={
-            "title": "",
-            "description": ""
-        },
-        cta=0,
-        images=[],
-        infographics=[],
-        external_links=[],
-        internal_links=[],
-        links=[]
+        headlines=formatted_headlines,
+        social=social_data,
+        indexability=indexability_data,
+        meta=meta_data,
+        cta=cta_count,
+        images=images_data,
+        infographics=[],  # We might need to identify these separately
+        external_links=external_links,
+        internal_links=internal_links,
+        links=all_links
     )
 
 @router.get("/{brief_id}/content_analysis", response_model=BriefContentAnalysis)
