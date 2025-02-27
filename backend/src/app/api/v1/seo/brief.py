@@ -5,6 +5,7 @@ from sqlalchemy import select
 from src.app.core.db.database import get_db
 from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword, PerformanceMetrics, SectionTemplate, TrackedPage, PageSnapshot
 from src.app.models.keyword import Keyword
+from src.app.models.tenant_user import TenantUser
 from src.app.schemas.seo import (
     BriefCreateAPI, BriefCreateDB, BriefInDB, BriefUpdate,
     BriefOverview, BriefPerformance, BriefKeywordAnalysis,
@@ -700,7 +701,34 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
     }
     
     # Try to extract OpenGraph data if available
-    if "opengraph" in structured_data.get("by_type", {}):
+    # First check if raw_data exists and contains opengraph data
+    if structured_data.get("raw_data", {}).get("opengraph"):
+        og_tags = structured_data["raw_data"]["opengraph"]
+        # OpenGraph data is typically a list of dictionaries with 'properties'
+        if og_tags and isinstance(og_tags, list) and len(og_tags) > 0:
+            # Get the first set of OpenGraph tags
+            og_properties = og_tags[0].get("properties", [])
+            
+            # Process the properties which are typically in format [{'property': 'og:title', 'content': 'Title Value'}, ...]
+            for prop in og_properties:
+                if isinstance(prop, dict) and 'property' in prop and 'content' in prop:
+                    prop_name = prop['property']
+                    prop_content = prop['content']
+                    
+                    if prop_name == 'og:title':
+                        social_data["og_title"] = prop_content
+                    elif prop_name == 'og:description':
+                        social_data["og_description"] = prop_content
+                    elif prop_name == 'og:type':
+                        social_data["og_type"] = prop_content
+                    elif prop_name == 'og:image':
+                        social_data["og_image"] = prop_content
+                    elif prop_name == 'og:url':
+                        social_data["og_url"] = prop_content
+                    elif prop_name == 'og:site_name':
+                        social_data["og_site_name"] = prop_content
+    # Fallback to the old method if raw_data is not available
+    elif "opengraph" in structured_data.get("by_type", {}):
         og_data = structured_data["by_type"].get("opengraph", {})
         social_data["og_title"] = og_data.get("og:title", "")
         social_data["og_description"] = og_data.get("og:description", "")
@@ -709,6 +737,11 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
         social_data["og_url"] = og_data.get("og:url", "")
         social_data["og_site_name"] = og_data.get("og:site_name", "")
     
+    # Ensure social data values are strings, not None
+    for key in social_data:
+        if social_data[key] is None:
+            social_data[key] = ""
+    
     # Extract meta data
     meta_tags = seo_metrics.get("meta_tags", {})
     meta_data = {
@@ -716,23 +749,35 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
         "description": meta_tags.get("description", "")
     }
     
+    # Ensure meta values are strings, not None
+    if meta_data["title"] is None:
+        meta_data["title"] = ""
+    if meta_data["description"] is None:
+        meta_data["description"] = ""
+    
     # Extract indexability data
     indexability_data = {
         "canonical_url": meta_tags.get("canonical", ""),
         "robots_txt": "",  # This might need to be extracted from another location
-        "robots_meta_tag": meta_tags.get("robots", ""),
+        "robots_meta_tag": meta_tags.get("robots", "") or "",
         "x_robots_tag": "",  # This might need to be extracted from HTTP headers
         "sitemaps": []  # This might need to be extracted from another location
     }
+    
+    # Ensure indexability values are strings, not None
+    if indexability_data["canonical_url"] is None:
+        indexability_data["canonical_url"] = ""
+    if indexability_data["robots_meta_tag"] is None:
+        indexability_data["robots_meta_tag"] = ""
     
     # Extract images data
     images_data = []
     image_details = content_elements.get("images", {}).get("details", [])
     for img in image_details:
         images_data.append({
-            "alt": img.get("alt", ""),
-            "title": img.get("title", ""),
-            "url": img.get("src", "")
+            "alt": img.get("alt", "") or "",
+            "title": img.get("title", "") or "",
+            "url": img.get("src", "") or ""
         })
     
     # Extract links data
@@ -741,16 +786,16 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
     
     for link in content_elements.get("links", {}).get("internal_links", []):
         internal_links.append({
-            "text": link.get("text", ""),
-            "url": link.get("href", ""),
-            "type": link.get("type", "text")
+            "text": link.get("text", "") or "",
+            "url": link.get("href", "") or "",
+            "type": link.get("type", "text") or "text"
         })
     
     for link in content_elements.get("links", {}).get("external_links", []):
         external_links.append({
-            "text": link.get("text", ""),
-            "url": link.get("href", ""),
-            "type": link.get("type", "text")
+            "text": link.get("text", "") or "",
+            "url": link.get("href", "") or "",
+            "type": link.get("type", "text") or "text"
         })
     
     # Combine all links for the "links" field
