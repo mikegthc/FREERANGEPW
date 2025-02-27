@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 
 from src.app.models.seo import Brief, BriefSection
-from src.app.models.serp import BriefCompetitor, CompetitorPage, CompetitorSnapshot
+from src.app.models.serp import BriefCompetitor, CompetitorPage, CompetitorSnapshot, CompetitorHeading
 from src.app.schemas.competitor_analysis import CompetitorAnalysisResponse
 
 
@@ -90,14 +90,29 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
         ROW_NUMBER() OVER (ORDER BY bc.is_primary DESC, bc.latest_rank) as number,
         bc.is_primary as position,
         TRUE as domestic,
-        jsonb_build_object(
-            'h1_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h1_count', '0'),
-            'h2_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h2_count', '0'),
-            'h3_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h3_count', '0'),
-            'h4_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h4_count', '0'),
-            'h5_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h5_count', '0'),
-            'h6_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h6_count', '0')
-        )::text as heading_structure,
+        (
+            SELECT 
+                COALESCE(
+                    jsonb_agg(
+                        jsonb_build_object(
+                            'level', ch.level,
+                            'text', ch.text,
+                            'position', ch.position
+                        )
+                        ORDER BY ch.position
+                    ),
+                    jsonb_build_object(
+                        'h1_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h1_count', '0'),
+                        'h2_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h2_count', '0'),
+                        'h3_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h3_count', '0'),
+                        'h4_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h4_count', '0'),
+                        'h5_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h5_count', '0'),
+                        'h6_count', COALESCE(cs.content_analysis->'seo_metrics'->'heading_structure'->>'h6_count', '0')
+                    )
+                )
+            FROM competitor_headings ch
+            WHERE ch.competitor_snapshot_id = cs.id AND ch.is_deleted = FALSE
+        ) as heading_structure,
         cs.content_analysis as content_analysis
     FROM brief_competitors bc
     JOIN competitor_pages cp ON cp.id = bc.competitor_page_id
@@ -180,73 +195,314 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
                 if meta_tags and meta_tags.get('description'):
                     competitor_dict['meta_description'] = meta_tags.get('description')
         
-        # Format heading structure in a more readable way
-        if isinstance(competitor_dict.get('heading_structure'), str):
+        # Process heading structure
+        if isinstance(competitor_dict.get('heading_structure'), dict):
+            # Already a JSON object with counts, convert to array format with actual headings if possible
+            heading_data = competitor_dict['heading_structure']
+            
+            # Check if we have actual heading data from the database
+            if 'h1_count' in heading_data:
+                # We only have counts, create placeholder entries
+                headings_array = []
+                
+                # Query the actual headings from the database
+                headings_query = text("""
+                SELECT level, text, position
+                FROM competitor_headings
+                WHERE competitor_snapshot_id = :snapshot_id AND is_deleted = FALSE
+                ORDER BY position
+                """)
+                
+                try:
+                    headings_result = await db.execute(headings_query, {"snapshot_id": competitor_dict['id']})
+                    headings_rows = headings_result.fetchall()
+                    
+                    if headings_rows:
+                        # We have actual headings from the database
+                        for heading_row in headings_rows:
+                            headings_array.append({
+                                "level": heading_row.level,
+                                "text": heading_row.text,
+                                "position": heading_row.position
+                            })
+                    else:
+                        # No actual headings found, use counts to create placeholders
+                        for h_type in range(1, 7):
+                            key = f"h{h_type}_count"
+                            count = int(heading_data.get(key, "0"))
+                            if count > 0:
+                                # Try to get actual headings from content_analysis if available
+                                actual_headings = []
+                                if isinstance(competitor_dict.get('content_analysis'), dict):
+                                    content_headings = competitor_dict['content_analysis'].get('content_elements', {}).get('headings', {}).get('items', [])
+                                    if isinstance(content_headings, list):
+                                        for heading in content_headings:
+                                            if isinstance(heading, dict) and heading.get('level') == h_type:
+                                                actual_headings.append(heading.get('text', ''))
+                                
+                                # Create entries with actual headings if available, otherwise use placeholders
+                                for i in range(count):
+                                    heading_text = f"Heading {h_type}.{i+1}"
+                                    if i < len(actual_headings) and actual_headings[i]:
+                                        heading_text = actual_headings[i]
+                                    
+                                    headings_array.append({
+                                        "level": h_type,
+                                        "text": heading_text,
+                                        "position": len(headings_array)
+                                    })
+                except Exception as e:
+                    # If query fails, use counts to create placeholders
+                    for h_type in range(1, 7):
+                        key = f"h{h_type}_count"
+                        count = int(heading_data.get(key, "0"))
+                        if count > 0:
+                            for i in range(count):
+                                headings_array.append({
+                                    "level": h_type,
+                                    "text": f"Heading {h_type}.{i+1}",
+                                    "position": len(headings_array)
+                                })
+                
+                competitor_dict['heading_structure'] = headings_array
+        elif isinstance(competitor_dict.get('heading_structure'), str):
             import json
             try:
+                # Try to parse as JSON
                 heading_data = json.loads(competitor_dict['heading_structure'])
-                formatted_headings = []
                 
-                # Add each heading type with its count
-                for h_type in range(1, 7):
-                    key = f"h{h_type}_count"
-                    count = heading_data.get(key, "0")
-                    if int(count) > 0:
-                        formatted_headings.append(f"**H{h_type}:** {count}")
-                
-                # Create a markdown formatted string
-                if formatted_headings:
-                    competitor_dict['heading_structure'] = "\n".join(formatted_headings)
+                # Check if it's an array of heading objects
+                if isinstance(heading_data, list):
+                    # Already in the correct format, keep as is
+                    competitor_dict['heading_structure'] = heading_data
                 else:
-                    competitor_dict['heading_structure'] = "No headings found"
+                    # It's the fallback object with counts, convert to array format
+                    headings_array = []
+                    
+                    # Query the actual headings from the database
+                    headings_query = text("""
+                    SELECT level, text, position
+                    FROM competitor_headings
+                    WHERE competitor_snapshot_id = :snapshot_id AND is_deleted = FALSE
+                    ORDER BY position
+                    """)
+                    
+                    try:
+                        headings_result = await db.execute(headings_query, {"snapshot_id": competitor_dict['id']})
+                        headings_rows = headings_result.fetchall()
+                        
+                        if headings_rows:
+                            # We have actual headings from the database
+                            for heading_row in headings_rows:
+                                headings_array.append({
+                                    "level": heading_row.level,
+                                    "text": heading_row.text,
+                                    "position": heading_row.position
+                                })
+                        else:
+                            # No actual headings found, use counts to create placeholders
+                            # Try to get actual headings from content_analysis if available
+                            actual_headings_by_level = {}
+                            if isinstance(competitor_dict.get('content_analysis'), dict):
+                                content_headings = competitor_dict['content_analysis'].get('content_elements', {}).get('headings', {}).get('items', [])
+                                if isinstance(content_headings, list):
+                                    for heading in content_headings:
+                                        if isinstance(heading, dict) and 'level' in heading and 'text' in heading:
+                                            level = heading['level']
+                                            if level not in actual_headings_by_level:
+                                                actual_headings_by_level[level] = []
+                                            actual_headings_by_level[level].append(heading['text'])
+                            
+                            for h_type in range(1, 7):
+                                key = f"h{h_type}_count"
+                                count = int(heading_data.get(key, "0"))
+                                if count > 0:
+                                    # Create entries with actual headings if available, otherwise use placeholders
+                                    actual_headings = actual_headings_by_level.get(h_type, [])
+                                    for i in range(count):
+                                        heading_text = f"Heading {h_type}.{i+1}"
+                                        if i < len(actual_headings) and actual_headings[i]:
+                                            heading_text = actual_headings[i]
+                                        
+                                        headings_array.append({
+                                            "level": h_type,
+                                            "text": heading_text,
+                                            "position": len(headings_array)
+                                        })
+                    except Exception as e:
+                        # If query fails, use counts to create placeholders
+                        for h_type in range(1, 7):
+                            key = f"h{h_type}_count"
+                            count = int(heading_data.get(key, "0"))
+                            if count > 0:
+                                for i in range(count):
+                                    headings_array.append({
+                                        "level": h_type,
+                                        "text": f"Heading {h_type}.{i+1}",
+                                        "position": len(headings_array)
+                                    })
+                    
+                    competitor_dict['heading_structure'] = headings_array
             except:
                 # Try to get from content_analysis if available
                 try:
                     if isinstance(competitor_dict.get('content_analysis'), dict):
                         heading_data = competitor_dict['content_analysis'].get('seo_metrics', {}).get('heading_structure', {})
-                        formatted_headings = []
                         
-                        # Add each heading type with its count
-                        for h_type in range(1, 7):
-                            key = f"h{h_type}_count"
-                            count = heading_data.get(key, 0)
-                            if int(count) > 0:
-                                formatted_headings.append(f"**H{h_type}:** {count}")
+                        # Query the actual headings from the database
+                        headings_query = text("""
+                        SELECT level, text, position
+                        FROM competitor_headings
+                        WHERE competitor_snapshot_id = :snapshot_id AND is_deleted = FALSE
+                        ORDER BY position
+                        """)
                         
-                        # Create a markdown formatted string
-                        if formatted_headings:
-                            competitor_dict['heading_structure'] = "\n".join(formatted_headings)
-                        else:
-                            competitor_dict['heading_structure'] = "No headings found"
+                        headings_array = []
+                        
+                        try:
+                            headings_result = await db.execute(headings_query, {"snapshot_id": competitor_dict['id']})
+                            headings_rows = headings_result.fetchall()
+                            
+                            if headings_rows:
+                                # We have actual headings from the database
+                                for heading_row in headings_rows:
+                                    headings_array.append({
+                                        "level": heading_row.level,
+                                        "text": heading_row.text,
+                                        "position": heading_row.position
+                                    })
+                            else:
+                                # No actual headings found, use counts to create placeholders
+                                content_headings = competitor_dict['content_analysis'].get('content_elements', {}).get('headings', {}).get('items', [])
+                                
+                                actual_headings_by_level = {}
+                                
+                                # Extract actual headings if available
+                                if isinstance(content_headings, list):
+                                    for heading in content_headings:
+                                        if isinstance(heading, dict) and 'level' in heading and 'text' in heading:
+                                            level = heading['level']
+                                            if level not in actual_headings_by_level:
+                                                actual_headings_by_level[level] = []
+                                            actual_headings_by_level[level].append(heading['text'])
+                                
+                                # Add each heading type with its count
+                                for h_type in range(1, 7):
+                                    key = f"h{h_type}_count"
+                                    count = int(heading_data.get(key, 0))
+                                    if count > 0:
+                                        # Create entries with actual headings if available, otherwise use placeholders
+                                        actual_headings = actual_headings_by_level.get(h_type, [])
+                                        for i in range(count):
+                                            heading_text = f"Heading {h_type}.{i+1}"
+                                            if i < len(actual_headings) and actual_headings[i]:
+                                                heading_text = actual_headings[i]
+                                            
+                                            headings_array.append({
+                                                "level": h_type,
+                                                "text": heading_text,
+                                                "position": len(headings_array)
+                                            })
+                        except Exception as e:
+                            # If query fails, use counts to create placeholders
+                            for h_type in range(1, 7):
+                                key = f"h{h_type}_count"
+                                count = int(heading_data.get(key, 0))
+                                if count > 0:
+                                    for i in range(count):
+                                        headings_array.append({
+                                            "level": h_type,
+                                            "text": f"Heading {h_type}.{i+1}",
+                                            "position": len(headings_array)
+                                        })
+                        
+                        competitor_dict['heading_structure'] = headings_array
                     else:
-                        # Keep the original if parsing fails
-                        pass
+                        # Default empty array
+                        competitor_dict['heading_structure'] = []
                 except:
-                    # Keep the original if parsing fails
-                    pass
+                    # Default empty array
+                    competitor_dict['heading_structure'] = []
         else:
             # Try to get from content_analysis if available
             try:
                 if isinstance(competitor_dict.get('content_analysis'), dict):
                     heading_data = competitor_dict['content_analysis'].get('seo_metrics', {}).get('heading_structure', {})
-                    formatted_headings = []
                     
-                    # Add each heading type with its count
-                    for h_type in range(1, 7):
-                        key = f"h{h_type}_count"
-                        count = heading_data.get(key, 0)
-                        if int(count) > 0:
-                            formatted_headings.append(f"**H{h_type}:** {count}")
+                    # Query the actual headings from the database
+                    headings_query = text("""
+                    SELECT level, text, position
+                    FROM competitor_headings
+                    WHERE competitor_snapshot_id = :snapshot_id AND is_deleted = FALSE
+                    ORDER BY position
+                    """)
                     
-                    # Create a markdown formatted string
-                    if formatted_headings:
-                        competitor_dict['heading_structure'] = "\n".join(formatted_headings)
-                    else:
-                        competitor_dict['heading_structure'] = "No headings found"
+                    headings_array = []
+                    
+                    try:
+                        headings_result = await db.execute(headings_query, {"snapshot_id": competitor_dict['id']})
+                        headings_rows = headings_result.fetchall()
+                        
+                        if headings_rows:
+                            # We have actual headings from the database
+                            for heading_row in headings_rows:
+                                headings_array.append({
+                                    "level": heading_row.level,
+                                    "text": heading_row.text,
+                                    "position": heading_row.position
+                                })
+                        else:
+                            # No actual headings found, use counts to create placeholders
+                            content_headings = competitor_dict['content_analysis'].get('content_elements', {}).get('headings', {}).get('items', [])
+                            
+                            actual_headings_by_level = {}
+                            
+                            # Extract actual headings if available
+                            if isinstance(content_headings, list):
+                                for heading in content_headings:
+                                    if isinstance(heading, dict) and 'level' in heading and 'text' in heading:
+                                        level = heading['level']
+                                        if level not in actual_headings_by_level:
+                                            actual_headings_by_level[level] = []
+                                        actual_headings_by_level[level].append(heading['text'])
+                            
+                            # Add each heading type with its count
+                            for h_type in range(1, 7):
+                                key = f"h{h_type}_count"
+                                count = int(heading_data.get(key, 0))
+                                if count > 0:
+                                    # Create entries with actual headings if available, otherwise use placeholders
+                                    actual_headings = actual_headings_by_level.get(h_type, [])
+                                    for i in range(count):
+                                        heading_text = f"Heading {h_type}.{i+1}"
+                                        if i < len(actual_headings) and actual_headings[i]:
+                                            heading_text = actual_headings[i]
+                                        
+                                        headings_array.append({
+                                            "level": h_type,
+                                            "text": heading_text,
+                                            "position": len(headings_array)
+                                        })
+                    except Exception as e:
+                        # If query fails, use counts to create placeholders
+                        for h_type in range(1, 7):
+                            key = f"h{h_type}_count"
+                            count = int(heading_data.get(key, 0))
+                            if count > 0:
+                                for i in range(count):
+                                    headings_array.append({
+                                        "level": h_type,
+                                        "text": f"Heading {h_type}.{i+1}",
+                                        "position": len(headings_array)
+                                    })
+                    
+                    competitor_dict['heading_structure'] = headings_array
                 else:
-                    competitor_dict['heading_structure'] = "No headings found"
+                    # Default empty array
+                    competitor_dict['heading_structure'] = []
             except:
-                competitor_dict['heading_structure'] = "No headings found"
+                # Default empty array
+                competitor_dict['heading_structure'] = []
         
         # Format FAQs in a more readable way
         if competitor_dict.get('faqs'):

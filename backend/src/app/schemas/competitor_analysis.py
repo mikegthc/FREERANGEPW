@@ -1,5 +1,12 @@
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Union
 from pydantic import BaseModel, Field
+
+
+class HeadingItem(BaseModel):
+    """Schema for a heading item in the heading structure"""
+    level: int
+    text: str
+    position: int
 
 
 class Competitor(BaseModel):
@@ -25,7 +32,7 @@ class Competitor(BaseModel):
     number: int
     position: int
     domestic: bool
-    heading_structure: str
+    heading_structure: Union[str, List[HeadingItem]]
 
 
 class CompetitorAnalysisResponse(BaseModel):
