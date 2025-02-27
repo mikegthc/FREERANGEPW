@@ -1,0 +1,35 @@
+from typing import List, Dict, Any, Optional
+from pydantic import BaseModel, Field
+
+
+class Competitor(BaseModel):
+    """Schema for competitor data"""
+    internal_links: int
+    id: int
+    page_type: str
+    title: str
+    external_links: int
+    page_metadata: Dict[str, Any]
+    meta_description: str
+    key_findings: str
+    last_modified: str       # ISO formatted datetime string
+    faqs: str
+    date_created: str        # ISO formatted datetime string
+    cta_position: str
+    word_count: int
+    name: str
+    ranking: int
+    images: str
+    url: str
+    tables: str
+    number: int
+    position: int
+    domestic: bool
+    heading_structure: str
+
+
+class CompetitorAnalysisResponse(BaseModel):
+    """Response schema for competitor analysis endpoint"""
+    display: bool
+    section_text: str
+    competitors: List[Competitor] = Field(default_factory=list) 

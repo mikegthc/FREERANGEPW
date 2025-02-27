@@ -32,7 +32,7 @@ class PageSnapshotCreate(PageSnapshotBase):
     """Schema for creating a page snapshot."""
     tracked_page_id: Optional[int] = None
     raw_html: Optional[str] = None
-    page_metadata: Optional[Dict[str, Any]] = None
+    page_metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
 # Update Schemas

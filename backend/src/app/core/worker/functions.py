@@ -2273,6 +2273,7 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
                     content_hash="",
                     status="failed",
                     error_message=str(e),
+                    page_metadata={},  # Ensure page_metadata is never null for failed snapshots
                     scraped_at=now,
                     created_at=now,
                     updated_at=now
@@ -2298,7 +2299,7 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
                     "llm_extraction": data.get('llm_extraction'),
                     "screenshot": data.get('screenshot'),
                     "additional_screenshots": data.get('actions', {}).get('screenshots', [])
-                },
+                } if data else {},  # Ensure page_metadata is never null
                 scraped_at=now,
                 created_at=now,
                 updated_at=now

@@ -27,6 +27,7 @@ import json
 from sqlalchemy.orm import selectinload
 from bs4 import BeautifulSoup
 import random
+from src.app.crud.competitor_analysis import get_competitor_analysis
 
 logger = logging.getLogger(__name__)
 
@@ -529,20 +530,29 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
     
-    # Get section data
-    stmt = select(BriefSection).where(
-        BriefSection.brief_id == brief_id,
-        BriefSection.name == "competitor_analysis"
-    )
-    result = await db.execute(stmt)
-    section = result.scalar_one_or_none()
+    # Use the new service function to get competitor analysis data
+    competitor_analysis = await get_competitor_analysis(brief_id, db)
     
+    # Convert Competitor objects to dictionaries
+    competitors_dict = []
+    for competitor in competitor_analysis.competitors:
+        # Use model_dump() to convert Pydantic model to dict
+        if hasattr(competitor, 'model_dump'):
+            competitors_dict.append(competitor.model_dump())
+        # Fallback for older Pydantic versions or if it's already a dict
+        elif hasattr(competitor, 'dict'):
+            competitors_dict.append(competitor.dict())
+        else:
+            # If it's already a dict or has a __dict__ attribute
+            competitors_dict.append(dict(competitor))
+    
+    # Convert from CompetitorAnalysisResponse to BriefCompetitorAnalysis
     return BriefCompetitorAnalysis(
-        section_text=section.content if section else "Competitor analysis will be available after processing",
-        display=section.display if section else True,
-        competitors=[],
-        average_word_count=None,
-        common_topics=[]
+        section_text=competitor_analysis.section_text,
+        display=competitor_analysis.display,
+        competitors=competitors_dict,
+        average_word_count=None,  # Not implemented yet
+        common_topics=[]  # Not implemented yet
     )
 
 @router.get("/{brief_id}/seo_structure", response_model=BriefSEOStructure)
