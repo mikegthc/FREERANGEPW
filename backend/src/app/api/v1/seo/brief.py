@@ -700,42 +700,48 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
         "og_site_name": ""
     }
     
-    # Try to extract OpenGraph data if available
-    # First check if raw_data exists and contains opengraph data
-    if structured_data.get("raw_data", {}).get("opengraph"):
-        og_tags = structured_data["raw_data"]["opengraph"]
-        # OpenGraph data is typically a list of dictionaries with 'properties'
-        if og_tags and isinstance(og_tags, list) and len(og_tags) > 0:
-            # Get the first set of OpenGraph tags
-            og_properties = og_tags[0].get("properties", [])
+    # Extract OpenGraph data from content_analysis
+    if "structured_data" in content_analysis and "by_type" in content_analysis["structured_data"]:
+        structured_data = content_analysis["structured_data"]
+        
+        # Check if opengraph data exists in by_type
+        if "opengraph" in structured_data["by_type"]:
+            og_data = structured_data["by_type"]["opengraph"]
             
-            # Process the properties which are typically in format [{'property': 'og:title', 'content': 'Title Value'}, ...]
-            for prop in og_properties:
-                if isinstance(prop, dict) and 'property' in prop and 'content' in prop:
-                    prop_name = prop['property']
-                    prop_content = prop['content']
-                    
-                    if prop_name == 'og:title':
-                        social_data["og_title"] = prop_content
-                    elif prop_name == 'og:description':
-                        social_data["og_description"] = prop_content
-                    elif prop_name == 'og:type':
-                        social_data["og_type"] = prop_content
-                    elif prop_name == 'og:image':
-                        social_data["og_image"] = prop_content
-                    elif prop_name == 'og:url':
-                        social_data["og_url"] = prop_content
-                    elif prop_name == 'og:site_name':
-                        social_data["og_site_name"] = prop_content
-    # Fallback to the old method if raw_data is not available
-    elif "opengraph" in structured_data.get("by_type", {}):
-        og_data = structured_data["by_type"].get("opengraph", {})
-        social_data["og_title"] = og_data.get("og:title", "")
-        social_data["og_description"] = og_data.get("og:description", "")
-        social_data["og_type"] = og_data.get("og:type", "")
-        social_data["og_image"] = og_data.get("og:image", "")
-        social_data["og_url"] = og_data.get("og:url", "")
-        social_data["og_site_name"] = og_data.get("og:site_name", "")
+            # Map OpenGraph properties to our response format
+            if isinstance(og_data, dict):
+                # Direct mapping of properties
+                social_data["og_title"] = og_data.get("og:title", "")
+                social_data["og_description"] = og_data.get("og:description", "")
+                social_data["og_type"] = og_data.get("og:type", "")
+                social_data["og_image"] = og_data.get("og:image", "")
+                social_data["og_url"] = og_data.get("og:url", "")
+                social_data["og_site_name"] = og_data.get("og:site_name", "")
+    
+    # Fallback: If no OpenGraph data found in content_analysis, try to extract directly from HTML
+    if not any(social_data.values()):
+        # Parse HTML with BeautifulSoup
+        soup = BeautifulSoup(snapshot.raw_html, 'html.parser')
+        
+        # Find all meta tags with property attributes (OpenGraph uses these)
+        og_tags = soup.find_all('meta', property=lambda x: x and x.startswith('og:'))
+        
+        for tag in og_tags:
+            prop = tag.get('property', '')
+            content = tag.get('content', '')
+            
+            if prop == 'og:title':
+                social_data["og_title"] = content
+            elif prop == 'og:description':
+                social_data["og_description"] = content
+            elif prop == 'og:type':
+                social_data["og_type"] = content
+            elif prop == 'og:image':
+                social_data["og_image"] = content
+            elif prop == 'og:url':
+                social_data["og_url"] = content
+            elif prop == 'og:site_name':
+                social_data["og_site_name"] = content
     
     # Ensure social data values are strings, not None
     for key in social_data:
