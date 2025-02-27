@@ -32,7 +32,9 @@ TEMPLATE_TEXTS = {
 
 **Language:** {{language}}
 
-Currently ranking **{{current_rank}}** in **{{country}}** for the keyword **{{focus_keyword}}** in **{{language}}** language search results.""",
+Currently ranking **{{current_rank}}** in **{{country}}** for the keyword **{{focus_keyword}}** in **{{language}}** language search results.
+
+*Note: Ranking data is based on the most recent SERP analysis and may change over time.*""",
 
     "keyword_analysis": """The keyword '{{focus_keyword}}' and other related keywords have been analyzed in comparison with the content of the top ranking competitors on Google, identifying how many times each keyword has been used on their pages, along with search intent, search volume, and keyword difficulty for each keyword.""",
 
@@ -59,7 +61,9 @@ DE_TEMPLATE_TEXTS = {
 
 **Sprache:** {{language}}
 
-Aktuell auf Rang **{{current_rank}}** in **{{country}}** für das Keyword **{{focus_keyword}}** in den **{{language}}** Sprachsuchergebnissen.""",
+Aktuell auf Rang **{{current_rank}}** in **{{country}}** für das Keyword **{{focus_keyword}}** in den **{{language}}** Sprachsuchergebnissen.
+
+*Hinweis: Die Ranking-Daten basieren auf der neuesten SERP-Analyse und können sich im Laufe der Zeit ändern.*""",
 
     "keyword_analysis": """Das Keyword '{{focus_keyword}}' und andere verwandte Keywords wurden im Vergleich mit dem Inhalt der Top-Ranking-Wettbewerber auf Google analysiert, wobei ermittelt wurde, wie oft jedes Keyword auf deren Seiten verwendet wurde, zusammen mit Suchabsicht, Suchvolumen und Keyword-Schwierigkeit für jedes Keyword.""",
 
@@ -86,7 +90,9 @@ CS_TEMPLATE_TEXTS = {
 
 **Jazyk:** {{language}}
 
-V současné době je na **{{current_rank}}** pozici v **{{country}}** pro klíčové slovo **{{focus_keyword}}** ve výsledcích vyhledávání v jazyce **{{language}}**.""",
+V současné době je na **{{current_rank}}** pozici v **{{country}}** pro klíčové slovo **{{focus_keyword}}** ve výsledcích vyhledávání v jazyce **{{language}}**.
+
+*Poznámka: Údaje o pořadí jsou založeny na nejnovější analýze SERP a mohou se v průběhu času měnit.*""",
 
     "keyword_analysis": """Klíčové slovo '{{focus_keyword}}' a další související klíčová slova byla analyzována ve srovnání s obsahem nejlépe hodnocených konkurentů na Googlu, přičemž bylo zjištěno, kolikrát bylo každé klíčové slovo použito na jejich stránkách, spolu s vyhledávacím záměrem, objemem vyhledávání a obtížností klíčového slova pro každé klíčové slovo.""",
 

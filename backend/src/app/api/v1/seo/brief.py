@@ -315,7 +315,14 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
             if "{{language}}" in content:
                 content = content.replace("{{language}}", brief.language.value if brief.language else "")
             if "{{current_rank}}" in content:
-                content = content.replace("{{current_rank}}", str(ranking or "N/A"))
+                # Check if we have tracked_page_rank in brief_metadata
+                tracked_page_rank = None
+                if brief.brief_metadata and "tracked_page_rank" in brief.brief_metadata:
+                    tracked_page_rank = brief.brief_metadata["tracked_page_rank"]
+                
+                # Use tracked_page_rank if available, otherwise use ranking or default to "N/A"
+                rank_value = tracked_page_rank if tracked_page_rank is not None else (ranking or "N/A")
+                content = content.replace("{{current_rank}}", str(rank_value))
         else:
             # fail by returning no template found error
             raise HTTPException(status_code=404, detail="No template found for this language")
@@ -349,7 +356,14 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
         if "{{language}}" in content:
             content = content.replace("{{language}}", brief.language.value if brief.language else "")
         if "{{current_rank}}" in content:
-            content = content.replace("{{current_rank}}", str(ranking or "N/A"))
+            # Check if we have tracked_page_rank in brief_metadata
+            tracked_page_rank = None
+            if brief.brief_metadata and "tracked_page_rank" in brief.brief_metadata:
+                tracked_page_rank = brief.brief_metadata["tracked_page_rank"]
+            
+            # Use tracked_page_rank if available, otherwise use ranking or default to "N/A"
+            rank_value = tracked_page_rank if tracked_page_rank is not None else (ranking or "N/A")
+            content = content.replace("{{current_rank}}", str(rank_value))
         
         # Only update if content has changed
         if content != section.content:

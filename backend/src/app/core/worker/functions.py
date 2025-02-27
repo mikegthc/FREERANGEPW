@@ -266,8 +266,8 @@ async def attach_missing_sections(ctx: Worker, brief_id: int) -> str:
                         content = content.replace("{{country}}", brief.country.value if brief.country else "")
                     if "{{language}}" in content:
                         content = content.replace("{{language}}", brief.language.value if brief.language else "")
-                    if "{{current_rank}}" in content:
-                        content = content.replace("{{current_rank}}", str(ranking or "N/A"))
+                    # Do NOT replace {{current_rank}} - keep it as a placeholder for frontend rendering
+                    # This allows the ranking to be updated dynamically without changing the section text
                     
                     # Create and save the section
                     section = BriefSection(
@@ -348,11 +348,26 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                     google_domain="google.com" if brief.country.value == "US" else f"google.{brief.country.value.lower()}"
                 )
 
+                # Temporarily override the num_results to a higher value to find the tracked page
+                # We'll still only process the top 5 as competitors
+                serp_request_dict = serp_request.to_params()
+                serp_request_dict["num"] = 50  # Increase to 50 to have a better chance of finding the tracked page
+
+                # Get the tracked page URL if available
+                tracked_page_query = select(TrackedPage).where(
+                    TrackedPage.brief_id == brief_id,
+                    TrackedPage.is_deleted == False
+                ).limit(1)
+                tracked_page_result = await session.execute(tracked_page_query)
+                tracked_page = tracked_page_result.scalar_one_or_none()
+                tracked_page_url = tracked_page.main_url if tracked_page else None
+                
                 # Use SERP service for API call
                 serp_service = SerpService(worker_ctx=ctx)
                 try:
                     logger.info(f"Performing SERP search for brief {brief_id} with query: {brief.focus_keyword}")
-                    response = await serp_service.search(serp_request)
+                    # Pass the modified request dictionary with increased num_results
+                    response = await serp_service.search(serp_request_dict)
                     await serp_service.close()
                     
                     if response.error:
@@ -373,8 +388,27 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                         logger.warning(f"No organic results found for brief {brief_id}")
                         return f"No organic results found for brief {brief_id}"
 
+                    # Find the tracked page's position in the results if available
+                    tracked_page_position = None
+                    if tracked_page_url:
+                        for i, result in enumerate(organic_results, start=1):
+                            result_url = result.get("link", "")
+                            # Check if the tracked page URL is in the result URL
+                            # We use 'in' instead of exact match to handle variations like www vs non-www, trailing slashes, etc.
+                            if tracked_page_url in result_url or result_url in tracked_page_url:
+                                tracked_page_position = i
+                                logger.info(f"Found tracked page {tracked_page_url} at position {i} in SERP results")
+                                break
+                        
+                        if tracked_page_position is None:
+                            logger.info(f"Tracked page {tracked_page_url} not found in the top 50 SERP results")
+                    
                     # Create records
                     logger.info(f"Found {len(organic_results)} organic results for brief {brief_id}")
+                    
+                    # Only process the top 5 results as competitors
+                    top_organic_results = organic_results[:5]
+                    logger.info(f"Processing top 5 results as competitors")
                     
                     # Create SERP query record
                     serp_query = SerpQuery(
@@ -393,7 +427,7 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                     entries_created = 0
                     competitors_created = []  # Track competitors that were created
                     
-                    for i, result in enumerate(organic_results, start=1):
+                    for i, result in enumerate(top_organic_results, start=1):
                         competitor_url = result.get("link")
                         if not competitor_url:
                             logger.warning(f"Missing URL in result {i} for brief {brief_id}")
@@ -461,7 +495,10 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                         **(brief.brief_metadata or {}),
                         "serp_results": entries_created,
                         "completed_at": datetime.now(UTC).isoformat(),
-                        "processing_time": (datetime.now(UTC) - brief.created_at).total_seconds()
+                        "processing_time": (datetime.now(UTC) - brief.created_at).total_seconds(),
+                        "tracked_page_rank": tracked_page_position,  # Store the tracked page's position
+                        "tracked_page_url": tracked_page_url,  # Store the tracked page URL for reference
+                        "serp_date": datetime.now(UTC).isoformat()  # Store the date of the SERP search
                     }
 
                     await session.commit()
@@ -1315,6 +1352,9 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     error_msg = f"Some tracked pages failed: {', '.join(failed_pages)}"
                     await task_chain.add_error(redis, 'tracked_pages', error_msg)
                     logger.error(error_msg)
+                    # Continue processing even if some tracked pages fail
+                    await task_chain.mark_task_complete(redis, 'tracked_pages')
+                    logger.info("Continuing processing despite tracked page failures")
                 else:
                     await task_chain.mark_task_complete(redis, 'tracked_pages')
                     logger.info("All tracked pages processed successfully")
@@ -2242,257 +2282,368 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
     """Scrape and analyze a tracked page."""
     logger.info(f"Starting tracked page scrape [tracked_page_id={tracked_page_id}]")
     
-    async with get_db_session() as session:
-        try:
-            # Get tracked page
-            tracked_page = await session.get(TrackedPage, tracked_page_id)
-            if not tracked_page:
-                raise ValueError(f"Tracked page {tracked_page_id} not found")
-            
-            # Initialize scraping service
-            scraping_service = FirecrawlService()
-            
-            now = datetime.now(UTC)
-            
-            # Scrape the page
+    try:
+        async with get_db_session() as session:
             try:
-                response = await scraping_service.scrape_url(tracked_page.main_url)
-                if not response.get('success'):
-                    raise Exception(response.get('error', 'Unknown scraping error'))
+                # Get tracked page
+                tracked_page = await session.get(TrackedPage, tracked_page_id)
+                if not tracked_page:
+                    logger.error(f"Tracked page {tracked_page_id} not found")
+                    return f"Error: Tracked page {tracked_page_id} not found"
                 
-                data = response.get('data', {})
-                logger.info(f"Successfully scraped page {tracked_page.main_url}")
-            except Exception as e:
-                logger.error(f"Failed to scrape page {tracked_page.main_url}: {str(e)}")
-                # Create failed snapshot
-                snapshot = PageSnapshot(
-                    tracked_page_id=tracked_page_id,
-                    url=tracked_page.main_url,
-                    title=tracked_page.title or "",
-                    content="",
-                    content_hash="",
-                    status="failed",
-                    error_message=str(e),
-                    page_metadata={},  # Ensure page_metadata is never null for failed snapshots
-                    scraped_at=now,
-                    created_at=now,
-                    updated_at=now
-                )
-                session.add(snapshot)
-                await session.commit()
-                return f"Failed to scrape page: {str(e)}"
-            
-            # Create successful snapshot
-            snapshot = PageSnapshot(
-                tracked_page_id=tracked_page_id,
-                url=tracked_page.main_url,
-                title=data.get('metadata', {}).get('title', tracked_page.title or ""),
-                content=data.get('markdown', ''),
-                raw_html=data.get('rawHtml', ''),
-                markdown_content=data.get('markdown', ''),
-                content_hash=str(hash(data.get('rawHtml', ''))),
-                status="completed",
-                error_message=None,
-                page_metadata={
-                    "links": data.get('links', []),
-                    "warnings": data.get('warning'),
-                    "llm_extraction": data.get('llm_extraction'),
-                    "screenshot": data.get('screenshot'),
-                    "additional_screenshots": data.get('actions', {}).get('screenshots', [])
-                } if data else {},  # Ensure page_metadata is never null
-                scraped_at=now,
-                created_at=now,
-                updated_at=now
-            )
-            session.add(snapshot)
-            await session.flush()  # Get the snapshot ID
-            
-            # Queue analysis tasks in parallel
-            redis = ctx['redis']
-            queue_name = 'arq:queue'  # Use consistent queue name
-            
-            # Queue heading extraction task
-            heading_job_id = get_deterministic_job_id("extract_headings", snapshot.id)
-            heading_job = await redis.enqueue_job(
-                'extract_headings_from_snapshot',
-                snapshot.id,
-                _queue_name=queue_name,
-                _job_id=heading_job_id
-            )
-            if heading_job:
-                logger.info(f"Queued heading extraction for snapshot {snapshot.id}")
-            else:
-                logger.info(f"Heading extraction already queued for snapshot {snapshot.id}")
-            
-            # Queue content analysis task
-            analysis_job_id = get_deterministic_job_id("analyze_snapshot", snapshot.id)
-            analysis_job = await redis.enqueue_job(
-                'analyze_page_snapshot',
-                snapshot.id,
-                _queue_name=queue_name,
-                _job_id=analysis_job_id
-            )
-            if analysis_job:
-                logger.info(f"Queued content analysis for snapshot {snapshot.id}")
-            else:
-                logger.info(f"Content analysis already queued for snapshot {snapshot.id}")
-            
-            # Get brief ID for keyword extraction
-            brief = await tracked_page.awaitable_attrs.brief
-            if brief:
-                # Queue keyword extraction with source=tracked_page
-                keyword_job_id = get_deterministic_job_id("extract_keywords", snapshot.id, f"brief_{brief.id}")
-                keyword_job = await redis.enqueue_job(
-                    'extract_keywords_from_snapshot',
-                    snapshot.id,
-                    brief.id,
-                    source='tracked_page',
-                    _queue_name=queue_name,
-                    _job_id=keyword_job_id
-                )
-                if keyword_job:
-                    logger.info(f"Queued keyword extraction for snapshot {snapshot.id}")
-                else:
-                    logger.info(f"Keyword extraction already queued for snapshot {snapshot.id}")
-            
-            await session.commit()
-            return f"Successfully created and queued analysis for snapshot {snapshot.id}"
-            
-        except Exception as e:
-            logger.error(f"Error in tracked_page_scrape: {str(e)}")
-            await session.rollback()
-            raise
+                # Initialize scraping service
+                scraping_service = FirecrawlService()
+                
+                now = datetime.now(UTC)
+                
+                # Scrape the page
+                try:
+                    response = await scraping_service.scrape_url(tracked_page.main_url)
+                    if not response.get('success'):
+                        raise Exception(response.get('error', 'Unknown scraping error'))
+                    
+                    data = response.get('data', {})
+                    logger.info(f"Successfully scraped page {tracked_page.main_url}")
+                except Exception as e:
+                    logger.error(f"Failed to scrape page {tracked_page.main_url}: {str(e)}")
+                    # Create failed snapshot
+                    snapshot = PageSnapshot(
+                        tracked_page_id=tracked_page_id,
+                        url=tracked_page.main_url,
+                        title=tracked_page.title or "",
+                        content="",
+                        content_hash="",
+                        status="failed",
+                        error_message=str(e),
+                        page_metadata={},  # Ensure page_metadata is never null for failed snapshots
+                        content_analysis={  # Ensure content_analysis is never null
+                            "version": "1.0",
+                            "analyzed_at": None,
+                            "structured_data": {
+                                "schemas_found": [],
+                                "by_type": {},
+                                "counts": {
+                                    "json_ld": 0,
+                                    "microdata": 0,
+                                    "rdfa": 0
+                                },
+                                "summary": ""
+                            },
+                            "content_elements": {
+                                "faqs": {
+                                    "count": 0,
+                                    "items": [],
+                                    "has_schema_markup": False
+                                },
+                                "images": {
+                                    "count": 0,
+                                    "with_alt": 0,
+                                    "details": []
+                                },
+                                "tables": {
+                                    "count": 0,
+                                    "with_headers": 0,
+                                    "details": []
+                                },
+                                "links": {
+                                    "internal_count": 0,
+                                    "external_count": 0,
+                                    "internal_links": [],
+                                    "external_links": []
+                                },
+                                "ctas": {
+                                    "count": 0,
+                                    "items": [],
+                                    "by_section": {}
+                                }
+                            },
+                            "seo_metrics": {
+                                "text_html_ratio": None,
+                                "word_count": 0,
+                                "heading_structure": {
+                                    "h1_count": 0,
+                                    "h2_count": 0,
+                                    "h3_count": 0,
+                                    "h4_count": 0,
+                                    "h5_count": 0,
+                                    "h6_count": 0
+                                },
+                                "keyword_density": {},
+                                "meta_tags": {
+                                    "title": None,
+                                    "description": None,
+                                    "robots": None,
+                                    "canonical": None
+                                }
+                            },
+                            "performance_metrics": {
+                                "load_time": None,
+                                "page_size": None,
+                                "resource_counts": {
+                                    "scripts": 0,
+                                    "stylesheets": 0,
+                                    "images": 0,
+                                    "fonts": 0
+                                }
+                            }
+                        },
+                        scraped_at=now,
+                        created_at=now,
+                        updated_at=now
+                    )
+                    try:
+                        session.add(snapshot)
+                        await session.commit()
+                        logger.info(f"Created failed snapshot for {tracked_page.main_url}")
+                    except Exception as db_error:
+                        logger.error(f"Failed to save failed snapshot: {str(db_error)}")
+                        await session.rollback()
+                    return f"Failed to scrape page: {str(e)}"
+                
+                # Create successful snapshot
+                try:
+                    snapshot = PageSnapshot(
+                        tracked_page_id=tracked_page_id,
+                        url=tracked_page.main_url,
+                        title=data.get('metadata', {}).get('title', tracked_page.title or ""),
+                        content=data.get('markdown', ''),
+                        raw_html=data.get('rawHtml', ''),
+                        markdown_content=data.get('markdown', ''),
+                        content_hash=str(hash(data.get('rawHtml', ''))),
+                        status="completed",
+                        error_message=None,
+                        page_metadata={
+                            "links": data.get('links', []),
+                            "warnings": data.get('warning'),
+                            "llm_extraction": data.get('llm_extraction'),
+                            "screenshot": data.get('screenshot'),
+                            "additional_screenshots": data.get('actions', {}).get('screenshots', [])
+                        } if data else {},  # Ensure page_metadata is never null
+                        scraped_at=now,
+                        created_at=now,
+                        updated_at=now
+                    )
+                    session.add(snapshot)
+                    await session.flush()  # Get the snapshot ID
+                    logger.info(f"Created successful snapshot for {tracked_page.main_url}")
+                except Exception as snapshot_error:
+                    logger.error(f"Failed to create snapshot: {str(snapshot_error)}")
+                    return f"Failed to create snapshot: {str(snapshot_error)}"
+                
+                # Queue analysis tasks in parallel
+                try:
+                    redis = ctx['redis']
+                    queue_name = 'arq:queue'  # Use consistent queue name
+                    
+                    # Queue heading extraction task
+                    heading_job_id = get_deterministic_job_id("extract_headings", snapshot.id)
+                    heading_job = await redis.enqueue_job(
+                        'extract_headings_from_snapshot',
+                        snapshot.id,
+                        _queue_name=queue_name,
+                        _job_id=heading_job_id
+                    )
+                    if heading_job:
+                        logger.info(f"Queued heading extraction for snapshot {snapshot.id}")
+                    else:
+                        logger.info(f"Heading extraction already queued for snapshot {snapshot.id}")
+                    
+                    # Queue content analysis task
+                    analysis_job_id = get_deterministic_job_id("analyze_snapshot", snapshot.id)
+                    analysis_job = await redis.enqueue_job(
+                        'analyze_page_snapshot',
+                        snapshot.id,
+                        _queue_name=queue_name,
+                        _job_id=analysis_job_id
+                    )
+                    if analysis_job:
+                        logger.info(f"Queued content analysis for snapshot {snapshot.id}")
+                    else:
+                        logger.info(f"Content analysis already queued for snapshot {snapshot.id}")
+                    
+                    # Get brief ID for keyword extraction
+                    brief = await tracked_page.awaitable_attrs.brief
+                    if brief:
+                        # Queue keyword extraction with source=tracked_page
+                        keyword_job_id = get_deterministic_job_id("extract_keywords", snapshot.id, f"brief_{brief.id}")
+                        keyword_job = await redis.enqueue_job(
+                            'extract_keywords_from_snapshot',
+                            snapshot.id,
+                            brief.id,
+                            source='tracked_page',
+                            _queue_name=queue_name,
+                            _job_id=keyword_job_id
+                        )
+                        if keyword_job:
+                            logger.info(f"Queued keyword extraction for snapshot {snapshot.id}")
+                        else:
+                            logger.info(f"Keyword extraction already queued for snapshot {snapshot.id}")
+                except Exception as queue_error:
+                    logger.error(f"Failed to queue analysis tasks: {str(queue_error)}")
+                    # Continue processing even if queueing fails
+                
+                try:
+                    await session.commit()
+                    return f"Successfully created and queued analysis for snapshot {snapshot.id}"
+                except Exception as commit_error:
+                    logger.error(f"Failed to commit changes: {str(commit_error)}")
+                    await session.rollback()
+                    return f"Failed to commit changes: {str(commit_error)}"
+                    
+            except Exception as session_error:
+                logger.error(f"Error in tracked_page_scrape session: {str(session_error)}")
+                await session.rollback()
+                return f"Error in tracked page scrape: {str(session_error)}"
+                
+    except Exception as outer_error:
+        logger.error(f"Critical error in tracked_page_scrape: {str(outer_error)}")
+        return f"Critical error in tracked page scrape: {str(outer_error)}"
 
 async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
     """Analyze a page snapshot's content."""
     logger.info(f"Starting content analysis [snapshot_id={snapshot_id}]")
     
-    async with get_db_session() as session:
-        try:
-            # Get snapshot
-            snapshot = await session.get(PageSnapshot, snapshot_id)
-            if not snapshot:
-                raise ValueError(f"Snapshot {snapshot_id} not found")
-            
-            now = datetime.now(UTC)
-            
+    try:
+        async with get_db_session() as session:
             try:
-                # Create analyzer instance
-                analyzer = ContentAnalyzer(snapshot.raw_html, snapshot.url)
+                # Get snapshot
+                snapshot = await session.get(PageSnapshot, snapshot_id)
+                if not snapshot:
+                    logger.error(f"Snapshot {snapshot_id} not found")
+                    return f"Error: Snapshot {snapshot_id} not found"
                 
-                # Run analyses
-                structured_data = analyzer.analyze_structured_data()
-                visual_elements = analyzer.analyze_visual_elements()
-                cta_positions = analyzer.find_cta_positions()
-                faq_analysis = analyzer.analyze_faqs()
+                now = datetime.now(UTC)
                 
-                # Calculate word count and text/HTML ratio
-                text_content = analyzer.soup.get_text(strip=True)
-                word_count = len(text_content.split())
-                text_html_ratio = len(text_content) / len(snapshot.raw_html) if snapshot.raw_html else None
-                
-                # Count headings
-                heading_counts = {
-                    f'h{i}_count': len(analyzer.soup.find_all(f'h{i}'))
-                    for i in range(1, 7)
-                }
-                
-                # Extract meta tags
-                meta_tags = {
-                    'title': analyzer.soup.title.string if analyzer.soup.title else None,
-                    'description': analyzer.soup.find('meta', {'name': 'description'})['content'] if analyzer.soup.find('meta', {'name': 'description'}) else None,
-                    'robots': analyzer.soup.find('meta', {'name': 'robots'})['content'] if analyzer.soup.find('meta', {'name': 'robots'}) else None,
-                    'canonical': analyzer.soup.find('link', {'rel': 'canonical'})['href'] if analyzer.soup.find('link', {'rel': 'canonical'}) else None
-                }
-                
-                # Count resources
-                resource_counts = {
-                    'scripts': len(analyzer.soup.find_all('script')),
-                    'stylesheets': len(analyzer.soup.find_all('link', {'rel': 'stylesheet'})),
-                    'images': len(analyzer.soup.find_all('img')),
-                    'fonts': len(analyzer.soup.find_all('link', {'rel': ['preload', 'stylesheet'], 'as': 'font'}))
-                }
-                
-                # Store all analysis data in the new structured format
-                snapshot.content_analysis = {
-                    'version': '1.0',
-                    'analyzed_at': now.isoformat(),
-                    'structured_data': {
-                        'schemas_found': structured_data['schemas_found'],
-                        'by_type': structured_data['by_type'],
-                        'counts': structured_data['counts'],
-                        'summary': structured_data['summary']
-                    },
-                    'content_elements': {
-                        'faqs': {
-                            'count': faq_analysis['count'],
-                            'items': faq_analysis['faqs'],
-                            'has_schema_markup': faq_analysis['has_schema_markup']
-                        },
-                        'images': {
-                            'count': visual_elements['images']['count'],
-                            'with_alt': visual_elements['images']['with_alt'],
-                            'details': visual_elements['images']['details']
-                        },
-                        'tables': {
-                            'count': visual_elements['tables']['count'],
-                            'with_headers': len([t for t in visual_elements['tables']['details'] if t['has_header']]),
-                            'details': visual_elements['tables']['details']
-                        },
-                        'links': {
-                            'internal_count': visual_elements['links']['internal_count'],
-                            'external_count': visual_elements['links']['external_count'],
-                            'internal_links': visual_elements['links']['internal_links'],
-                            'external_links': visual_elements['links']['external_links']
-                        },
-                        'ctas': {
-                            'count': len(cta_positions),
-                            'items': cta_positions,
-                            'by_section': {}  # Group CTAs by section if needed
-                        }
-                    },
-                    'seo_metrics': {
-                        'text_html_ratio': text_html_ratio,
-                        'word_count': word_count,
-                        'heading_structure': heading_counts,
-                        'keyword_density': {},  # To be filled by keyword analysis
-                        'meta_tags': meta_tags
-                    },
-                    'performance_metrics': {
-                        'load_time': None,  # Would need real browser data
-                        'page_size': len(snapshot.raw_html),
-                        'resource_counts': resource_counts
+                try:
+                    # Create analyzer instance
+                    analyzer = ContentAnalyzer(snapshot.raw_html, snapshot.url)
+                    
+                    # Run analyses
+                    structured_data = analyzer.analyze_structured_data()
+                    visual_elements = analyzer.analyze_visual_elements()
+                    cta_positions = analyzer.find_cta_positions()
+                    faq_analysis = analyzer.analyze_faqs()
+                    
+                    # Calculate word count and text/HTML ratio
+                    text_content = analyzer.soup.get_text(strip=True)
+                    word_count = len(text_content.split())
+                    text_html_ratio = len(text_content) / len(snapshot.raw_html) if snapshot.raw_html else None
+                    
+                    # Count headings
+                    heading_counts = {
+                        f'h{i}_count': len(analyzer.soup.find_all(f'h{i}'))
+                        for i in range(1, 7)
                     }
-                }
+                    
+                    # Extract meta tags
+                    meta_tags = {
+                        'title': analyzer.soup.title.string if analyzer.soup.title else None,
+                        'description': analyzer.soup.find('meta', {'name': 'description'})['content'] if analyzer.soup.find('meta', {'name': 'description'}) else None,
+                        'robots': analyzer.soup.find('meta', {'name': 'robots'})['content'] if analyzer.soup.find('meta', {'name': 'robots'}) else None,
+                        'canonical': analyzer.soup.find('link', {'rel': 'canonical'})['href'] if analyzer.soup.find('link', {'rel': 'canonical'}) else None
+                    }
+                    
+                    # Count resources
+                    resource_counts = {
+                        'scripts': len(analyzer.soup.find_all('script')),
+                        'stylesheets': len(analyzer.soup.find_all('link', {'rel': 'stylesheet'})),
+                        'images': len(analyzer.soup.find_all('img')),
+                        'fonts': len(analyzer.soup.find_all('link', {'rel': ['preload', 'stylesheet'], 'as': 'font'}))
+                    }
+                    
+                    # Store all analysis data in the new structured format
+                    snapshot.content_analysis = {
+                        'version': '1.0',
+                        'analyzed_at': now.isoformat(),
+                        'structured_data': {
+                            'schemas_found': structured_data['schemas_found'],
+                            'by_type': structured_data['by_type'],
+                            'counts': structured_data['counts'],
+                            'summary': structured_data['summary']
+                        },
+                        'content_elements': {
+                            'faqs': {
+                                'count': faq_analysis['count'],
+                                'items': faq_analysis['faqs'],
+                                'has_schema_markup': faq_analysis['has_schema_markup']
+                            },
+                            'images': {
+                                'count': visual_elements['images']['count'],
+                                'with_alt': visual_elements['images']['with_alt'],
+                                'details': visual_elements['images']['details']
+                            },
+                            'tables': {
+                                'count': visual_elements['tables']['count'],
+                                'with_headers': len([t for t in visual_elements['tables']['details'] if t['has_header']]),
+                                'details': visual_elements['tables']['details']
+                            },
+                            'links': {
+                                'internal_count': visual_elements['links']['internal_count'],
+                                'external_count': visual_elements['links']['external_count'],
+                                'internal_links': visual_elements['links']['internal_links'],
+                                'external_links': visual_elements['links']['external_links']
+                            },
+                            'ctas': {
+                                'count': len(cta_positions),
+                                'items': cta_positions,
+                                'by_section': {}  # Group CTAs by section if needed
+                            }
+                        },
+                        'seo_metrics': {
+                            'text_html_ratio': text_html_ratio,
+                            'word_count': word_count,
+                            'heading_structure': heading_counts,
+                            'keyword_density': {},  # To be filled by keyword analysis
+                            'meta_tags': meta_tags
+                        },
+                        'performance_metrics': {
+                            'load_time': None,  # Would need real browser data
+                            'page_size': len(snapshot.raw_html),
+                            'resource_counts': resource_counts
+                        }
+                    }
+                    
+                    snapshot.analyzed_at = now
+                    snapshot.status = "analyzed"
+                    
+                    try:
+                        await session.commit()
+                        logger.info(f"Successfully analyzed snapshot {snapshot_id}")
+                        
+                        # Log some key metrics
+                        logger.info(f"Content Analysis Summary for {snapshot.url}:")
+                        logger.info(f"- Word Count: {word_count}")
+                        logger.info(f"- Images: {visual_elements['images']['count']} ({visual_elements['images']['with_alt']} with alt text)")
+                        logger.info(f"- Links: {visual_elements['links']['internal_count']} internal, {visual_elements['links']['external_count']} external")
+                        logger.info(f"- FAQs: {faq_analysis['count']}")
+                        logger.info(f"- CTAs: {len(cta_positions)}")
+                        logger.info(f"- Schema.org types: {', '.join(structured_data['schemas_found'])}")
+                        
+                        return f"Successfully analyzed snapshot {snapshot_id}"
+                    except Exception as commit_error:
+                        logger.error(f"Failed to commit analysis results: {str(commit_error)}")
+                        await session.rollback()
+                        return f"Failed to commit analysis results: {str(commit_error)}"
+                    
+                except Exception as analysis_error:
+                    logger.error(f"Failed to analyze snapshot {snapshot_id}: {str(analysis_error)}")
+                    try:
+                        snapshot.status = "analysis_failed"
+                        snapshot.error_message = f"Analysis failed: {str(analysis_error)}"
+                        await session.commit()
+                    except Exception as commit_error:
+                        logger.error(f"Failed to update snapshot status: {str(commit_error)}")
+                        await session.rollback()
+                    return f"Failed to analyze snapshot: {str(analysis_error)}"
+                    
+            except Exception as session_error:
+                logger.error(f"Error in analyze_page_snapshot session: {str(session_error)}")
+                await session.rollback()
+                return f"Error in analyze_page_snapshot: {str(session_error)}"
                 
-                snapshot.analyzed_at = now
-                snapshot.status = "analyzed"
-                
-                await session.commit()
-                logger.info(f"Successfully analyzed snapshot {snapshot_id}")
-                
-                # Log some key metrics
-                logger.info(f"Content Analysis Summary for {snapshot.url}:")
-                logger.info(f"- Word Count: {word_count}")
-                logger.info(f"- Images: {visual_elements['images']['count']} ({visual_elements['images']['with_alt']} with alt text)")
-                logger.info(f"- Links: {visual_elements['links']['internal_count']} internal, {visual_elements['links']['external_count']} external")
-                logger.info(f"- FAQs: {faq_analysis['count']}")
-                logger.info(f"- CTAs: {len(cta_positions)}")
-                logger.info(f"- Schema.org types: {', '.join(structured_data['schemas_found'])}")
-                
-                return f"Successfully analyzed snapshot {snapshot_id}"
-                
-            except Exception as e:
-                logger.error(f"Failed to analyze snapshot {snapshot_id}: {str(e)}")
-                snapshot.status = "analysis_failed"
-                snapshot.error_message = f"Analysis failed: {str(e)}"
-                await session.commit()
-                return f"Failed to analyze snapshot: {str(e)}"
-                
-        except Exception as e:
-            logger.error(f"Error in analyze_page_snapshot: {str(e)}")
-            await session.rollback()
-            raise
+    except Exception as outer_error:
+        logger.error(f"Critical error in analyze_page_snapshot: {str(outer_error)}")
+        return f"Critical error in analyze_page_snapshot: {str(outer_error)}"
 
 # Direct implementation of analyze_and_create_keyword_placements
 async def analyze_and_create_keyword_placements(ctx, brief_id: int, force: bool = False) -> str:
