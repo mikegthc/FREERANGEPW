@@ -27,6 +27,7 @@ from src.app.core.worker.functions import (
     tracked_page_scrape,  # Add tracked page scraping
     analyze_page_snapshot,  # Add this function
     attach_missing_sections,  # Add the new function here
+    analyze_and_create_keyword_placements,  # Add keyword placement function with force parameter
 )
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
@@ -299,8 +300,17 @@ async def on_job_end(ctx: Dict[str, Any]) -> None:
         logger.bind(**log_ctx).info("Job completed successfully")
 
 class WorkerSettings:
-    """ARQ Worker settings with optimized concurrency and timeout controls."""
-    
+    """ARQ worker settings."""
+    redis_settings = REDIS_SETTINGS
+    job_timeout = JOB_TIMEOUT
+    health_check_interval = HEALTH_CHECK_INTERVAL
+    max_jobs = MAX_JOBS
+    poll_delay = POLL_DELAY
+    keep_result_forever = False
+    keep_result = JOB_RESULT_TTL
+    on_startup = startup
+    on_shutdown = shutdown
+    handle_signals = not ENABLE_HOT_RELOAD  # Disable signal handling in development for hot reload
     functions = [
         process_brief,
         serp_api_search,
@@ -312,49 +322,8 @@ class WorkerSettings:
         analyze_page_snapshot,
         attach_missing_sections,
         fetch_page_performance,  # Add our new page performance task
+        analyze_and_create_keyword_placements,  # Add keyword placement function with force parameter
     ]
-    
-    redis_settings = REDIS_SETTINGS
-    
-    # Worker performance settings - optimized for connection handling
-    max_jobs = int(os.getenv('WORKER_MAX_JOBS', '3'))  # Reduced from 5 to 3 to prevent connection overload
-    job_timeout = JOB_TIMEOUT
-    keep_result = JOB_RESULT_TTL  # Reduced from JOB_TIMEOUT to JOB_RESULT_TTL
-    poll_delay = POLL_DELAY
-    max_tries = 1
-    
-    # Queue settings
-    queue_name = 'arq:queue'
-    queue_read_limit = max_jobs * 2  # Limit queue reads to prevent connection spikes
-    
-    # Health check settings
-    health_check_interval = HEALTH_CHECK_INTERVAL
-    health_check_key = 'arq:worker:default:health'
-    
-    # Job settings
-    allow_abort_jobs = True
-    retry_jobs = True
-    keep_job_info = True
-    job_completion_wait = JOB_TIMEOUT // 2
-    handle_signals = True
-    max_burst_jobs = max_jobs
-    max_tries_for_job_ids = True
-    watch_queue = True
-    
-    # Development settings
-    watch_path = './src' if ENABLE_HOT_RELOAD else None
-    reload_worker = ENABLE_HOT_RELOAD
-    
-    # Job locking settings
-    job_lock_timeout = JOB_TIMEOUT
-    force_unlock_on_timeout = True
-    cleanup_interval = CLEANUP_INTERVAL
-    
-    # Lifecycle hooks
-    on_startup = startup
-    on_shutdown = shutdown
-    on_job_start = on_job_start
-    on_job_end = on_job_end
 
 # Configuration dictionary for direct usage (if needed)
 CONFIG = {

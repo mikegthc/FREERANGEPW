@@ -3,7 +3,8 @@ from typing import List, Optional, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from src.app.core.db.database import get_db
-from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword, PerformanceMetrics, SectionTemplate, TrackedPage
+from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword, PerformanceMetrics, SectionTemplate, TrackedPage, PageSnapshot
+from src.app.models.keyword import Keyword
 from src.app.schemas.seo import (
     BriefCreateAPI, BriefCreateDB, BriefInDB, BriefUpdate,
     BriefOverview, BriefPerformance, BriefKeywordAnalysis,
@@ -12,19 +13,21 @@ from src.app.schemas.seo import (
     KeywordPlacementCreate, KeywordPlacementResponse,
     SectionHeadingUpdate
 )
-from src.app.api.dependencies import get_current_user
+from src.app.api.dependencies import get_current_user, get_default_tenant, get_arq_redis_connection
 from src.app.models.user import User
 from src.app.crud.seo import crud_briefs
 import logging
 from datetime import datetime, UTC
 from src.app.models.tenant import Tenant
-from src.app.api.dependencies import get_default_tenant
-from src.app.models.tenant_user import TenantUser
 from src.app.core.worker.progress import JobProgress
-from arq.connections import RedisSettings, create_pool
+from arq.connections import RedisSettings, create_pool, Redis
 from src.app.core.config import settings
+from src.app.core.redis_pool import get_arq_redis
 import json
 from sqlalchemy.orm import selectinload
+from bs4 import BeautifulSoup
+import random
+from src.app.crud.competitor_analysis import get_competitor_analysis
 
 logger = logging.getLogger(__name__)
 
@@ -443,6 +446,70 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     result = await db.execute(stmt)
     section = result.scalar_one_or_none()
     
+    # Get tracked pages
+    tracked_pages = await brief.awaitable_attrs.tracked_pages
+    if not tracked_pages:
+        return BriefKeywordAnalysis(
+            section_text=section.content if section else f"Keyword analysis for '{brief.focus_keyword}'",
+            display=section.display if section else True,
+            keyword_number_1=False,
+            keyword_suggestions={
+                "competitors": [],
+                "data": []
+            },
+            keyword_placement_suggestions=[]
+        )
+    
+    # Get the first tracked page
+    tracked_page = tracked_pages[0]
+    
+    # Get the latest snapshot
+    stmt = select(PageSnapshot).where(
+        PageSnapshot.tracked_page_id == tracked_page.id
+    ).order_by(PageSnapshot.scraped_at.desc()).limit(1)
+    result = await db.execute(stmt)
+    snapshot = result.scalar_one_or_none()
+    
+    # Get keyword placement suggestions
+    keyword_placement_suggestions = []
+    
+    if snapshot:
+        # Get all placements for the brief
+        stmt = select(Placement).join(
+            SnapshotHeading, Placement.snapshot_heading_id == SnapshotHeading.id
+        ).join(
+            PageSnapshot, SnapshotHeading.snapshot_id == PageSnapshot.id
+        ).where(
+            PageSnapshot.tracked_page_id == tracked_page.id
+        ).order_by(SnapshotHeading.position, Placement.position)
+        result = await db.execute(stmt)
+        all_placements = result.scalars().all()
+        
+        # Group by heading
+        grouped_placements = {}
+        for placement in all_placements:
+            heading = await placement.awaitable_attrs.heading
+            brief_keyword = await placement.awaitable_attrs.brief_keyword
+            keyword = await brief_keyword.awaitable_attrs.keyword
+            
+            if heading.id not in grouped_placements:
+                grouped_placements[heading.id] = {
+                    "heading_id": heading.id,
+                    "text": heading.text,
+                    "type": f"h{heading.level}",
+                    "suggestions": []
+                }
+            
+            grouped_placements[heading.id]["suggestions"].append({
+                "suggestion": keyword.keyword_text,
+                "number": keyword.volume or 0,
+                "keyword_id": brief_keyword.id,
+                "manual": placement.manual,
+                "placement_id": placement.id
+            })
+        
+        keyword_placement_suggestions = list(grouped_placements.values())
+    
     return BriefKeywordAnalysis(
         section_text=section.content if section else f"Keyword analysis for '{brief.focus_keyword}'",
         display=section.display if section else True,
@@ -451,7 +518,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
             "competitors": [],
             "data": []
         },
-        keyword_placement_suggestions=[]
+        keyword_placement_suggestions=keyword_placement_suggestions
     )
 
 @router.get("/{brief_id}/competitor_analysis", response_model=BriefCompetitorAnalysis)
@@ -463,20 +530,29 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
     
-    # Get section data
-    stmt = select(BriefSection).where(
-        BriefSection.brief_id == brief_id,
-        BriefSection.name == "competitor_analysis"
-    )
-    result = await db.execute(stmt)
-    section = result.scalar_one_or_none()
+    # Use the new service function to get competitor analysis data
+    competitor_analysis = await get_competitor_analysis(brief_id, db)
     
+    # Convert Competitor objects to dictionaries
+    competitors_dict = []
+    for competitor in competitor_analysis.competitors:
+        # Use model_dump() to convert Pydantic model to dict
+        if hasattr(competitor, 'model_dump'):
+            competitors_dict.append(competitor.model_dump())
+        # Fallback for older Pydantic versions or if it's already a dict
+        elif hasattr(competitor, 'dict'):
+            competitors_dict.append(competitor.dict())
+        else:
+            # If it's already a dict or has a __dict__ attribute
+            competitors_dict.append(dict(competitor))
+    
+    # Convert from CompetitorAnalysisResponse to BriefCompetitorAnalysis
     return BriefCompetitorAnalysis(
-        section_text=section.content if section else "Competitor analysis will be available after processing",
-        display=section.display if section else True,
-        competitors=[],
-        average_word_count=None,
-        common_topics=[]
+        section_text=competitor_analysis.section_text,
+        display=competitor_analysis.display,
+        competitors=competitors_dict,
+        average_word_count=None,  # Not implemented yet
+        common_topics=[]  # Not implemented yet
     )
 
 @router.get("/{brief_id}/seo_structure", response_model=BriefSEOStructure)
@@ -760,16 +836,67 @@ async def delete_keyword_placement(
     current_user: User = Depends(get_current_user)
 ):
     """Delete a keyword placement."""
+    # Verify placement exists
     stmt = select(Placement).where(Placement.id == placement_id)
     result = await db.execute(stmt)
     placement = result.scalar_one_or_none()
-    
     if not placement:
         raise HTTPException(status_code=404, detail="Placement not found")
     
+    # Delete placement
     await db.delete(placement)
     await db.commit()
-    return
+    
+    return None
+
+@router.post("/{brief_id}/recalculate_placements", response_model=Dict[str, Any])
+async def recalculate_placements(
+    brief_id: int,
+    force: bool = True,  # Default to True to force recalculation
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    arq_redis: Redis = Depends(get_arq_redis_connection)
+):
+    """
+    Trigger recalculation of AI keyword placement suggestions.
+    This will enqueue an ARQ task to analyze and create keyword placements.
+    If force=True, it will recalculate even if placements already exist.
+    """
+    # Verify brief exists
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Check if brief has keywords
+    stmt = select(BriefKeyword).where(
+        BriefKeyword.brief_id == brief_id,
+        BriefKeyword.is_deleted == False
+    )
+    result = await db.execute(stmt)
+    keywords = result.scalars().all()
+    if not keywords:
+        raise HTTPException(status_code=400, detail="Brief has no keywords")
+    
+    # Check if brief has tracked pages
+    tracked_pages = await brief.awaitable_attrs.tracked_pages
+    if not tracked_pages:
+        raise HTTPException(status_code=400, detail="Brief has no tracked pages")
+    
+    # Enqueue ARQ task
+    job = await arq_redis.enqueue_job(
+        "analyze_and_create_keyword_placements",
+        brief_id,
+        force,  # Pass the force parameter to the task
+        _job_id=f"keyword_placements_{brief_id}_{datetime.now(UTC).timestamp()}"
+    )
+    
+    return {
+        "status": "success",
+        "message": "Keyword placement analysis triggered",
+        "job_id": job.job_id
+    }
 
 @router.get("/{brief_id}/processing-status", response_model=Dict[str, Any])
 async def get_brief_processing_status(

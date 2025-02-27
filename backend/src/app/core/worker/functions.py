@@ -19,7 +19,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
-from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate
+from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate, Placement
 from src.app.models.serp import (
     CompetitorHeading,
     CompetitorPage,
@@ -37,25 +37,12 @@ from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.progress import JobProgress
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts
+
+# Import our new task
+# from src.app.core.worker.tasks.keyword_placement_fixed import analyze_and_create_keyword_placements
 
 asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
-
-def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: str = "") -> str:
-    """
-    Generate a deterministic job ID that will be the same regardless of when it's created.
-    This ensures jobs are only enqueued once until they complete.
-    
-    Args:
-        job_type: Type of job (e.g., 'analyze_content', 'extract_headings')
-        entity_id: ID of the entity being processed (e.g., snapshot_id)
-        additional_context: Optional string to further specify the job context
-        
-    Returns:
-        A consistent job ID string
-    """
-    if additional_context:
-        return f"{job_type}_{entity_id}_{additional_context}"
-    return f"{job_type}_{entity_id}"
 
 # Constants for retries and timeouts
 MAX_RETRIES = 3
@@ -1118,6 +1105,13 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 "analyze": "Analyzing performance metrics",
                 "generate": "Generating performance insights"
             }
+        },
+        "keyword_placement": {
+            "main": "Analyzing keyword placements",
+            "steps": {
+                "analyze": "Analyzing keyword placements",
+                "create": "Creating keyword placements"
+            }
         }
     }
     
@@ -1784,6 +1778,55 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     logger.info("No keywords to extract")
                     await task_chain.mark_task_complete(redis, 'keyword_extraction')
 
+                # Start keyword placement analysis
+                await task_chain.set_current_task(redis, 'keyword_placement')
+                
+                # Update progress in Redis
+                try:
+                    await progress.update_progress(
+                        job_id=job_id,
+                        step="keyword_placement",
+                        status="in_progress",
+                        message="Analyzing keyword placements",
+                        details={
+                            "progress": await calculate_progress(task_chain, redis),
+                            "brief_id": brief_id,
+                            "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
+                        }
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to update progress: {str(e)}")
+                
+                try:
+                    # Generate a deterministic job ID
+                    placement_job_id = get_deterministic_job_id("keyword_placement", brief_id)
+                    
+                    # Enqueue job for keyword placement analysis
+                    placement_job = await redis.enqueue_job(
+                        'analyze_and_create_keyword_placements',
+                        brief_id,
+                        _queue_name=queue_name,
+                        _job_id=placement_job_id
+                    )
+                    
+                    if placement_job is None:
+                        # Job is already in queue
+                        logger.info(f"Keyword placement job for brief {brief_id} already in queue or running")
+                        await task_chain.mark_task_complete(redis, 'keyword_placement')
+                    else:
+                        # Wait for the job to complete
+                        placement_result = await placement_job.result(timeout=WAIT_TIMEOUT)
+                        logger.info(f"Keyword placement completed: {placement_result}")
+                        await task_chain.mark_task_complete(redis, 'keyword_placement')
+                except Exception as e:
+                    error_msg = f"Keyword placement failed: {str(e)}"
+                    logger.error(error_msg)
+                    await task_chain.add_error(redis, 'keyword_placement', error_msg)
+                    
+                    # Continue with other tasks instead of failing completely
+                    await task_chain.mark_task_complete(redis, 'keyword_placement')
+                    logger.warning("Keyword placement failed, but continuing with other tasks")
+
                 # Update final status based on task chain state
                 brief.brief_metadata["task_chain"] = await task_chain.to_dict(redis)
                 
@@ -2033,6 +2076,10 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
     log = logger.bind(snapshot_id=snapshot_id, brief_id=brief_id, source=source)
     log.info("Starting keyword extraction")
     
+    # Get job-specific timeouts
+    job_timeout, http_timeout = get_job_timeouts('extract_keywords')
+    log.info(f"Using timeouts: job={job_timeout}s, http={http_timeout}s")
+    
     try:
         async with get_db_session() as session:
             # Get the snapshot based on source
@@ -2073,8 +2120,8 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
             if not brief:
                 raise ValueError(f"Brief with id {brief_id} not found")
             
-            # Initialize AI service
-            ai_service = AIService()
+            # Initialize AI service with longer timeout
+            ai_service = AIService(worker_ctx=ctx)
             
             # Prepare request
             request = KeywordExtractionRequest(
@@ -2084,8 +2131,16 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                 focus_keyword=brief.focus_keyword
             )
             
-            # Extract keywords
-            response = await ai_service.extract_keywords(request)
+            # Extract keywords with longer timeout
+            try:
+                # Use asyncio.wait_for to set a custom timeout for this specific operation
+                response = await asyncio.wait_for(
+                    ai_service.extract_keywords(request),
+                    timeout=http_timeout
+                )
+            except asyncio.TimeoutError:
+                log.error(f"Timeout extracting keywords after {http_timeout} seconds")
+                raise Exception(f"OpenAI API timeout after {http_timeout} seconds")
             
             if response.error:
                 log.error(f"Error extracting keywords: {response.error}")
@@ -2218,6 +2273,7 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
                     content_hash="",
                     status="failed",
                     error_message=str(e),
+                    page_metadata={},  # Ensure page_metadata is never null for failed snapshots
                     scraped_at=now,
                     created_at=now,
                     updated_at=now
@@ -2243,7 +2299,7 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
                     "llm_extraction": data.get('llm_extraction'),
                     "screenshot": data.get('screenshot'),
                     "additional_screenshots": data.get('actions', {}).get('screenshots', [])
-                },
+                } if data else {},  # Ensure page_metadata is never null
                 scraped_at=now,
                 created_at=now,
                 updated_at=now
@@ -2437,3 +2493,231 @@ async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
             logger.error(f"Error in analyze_page_snapshot: {str(e)}")
             await session.rollback()
             raise
+
+# Direct implementation of analyze_and_create_keyword_placements
+async def analyze_and_create_keyword_placements(ctx, brief_id: int, force: bool = False) -> str:
+    """
+    ARQ task to analyze and create keyword placements for a brief.
+    
+    Args:
+        ctx: ARQ worker context
+        brief_id: ID of the brief to process
+        force: If True, will recalculate placements even if they already exist
+        
+    Returns:
+        String message indicating the result of the operation
+    """
+    logger.info(f"Starting keyword placement analysis for brief [brief_id={brief_id}, force={force}]")
+    
+    # Get job-specific timeouts
+    job_timeout, http_timeout = get_job_timeouts('analyze_and_create_keyword_placements')
+    logger.info(f"Using timeouts: job={job_timeout}s, http={http_timeout}s")
+    
+    # Get Redis connection from context
+    redis = ctx.get('redis')
+    if not redis:
+        logger.error(f"Redis connection not found in context [brief_id={brief_id}]")
+        return "Error: Redis connection not found"
+    
+    # Initialize progress tracker and get job ID
+    progress = JobProgress(redis)
+    job_id = ctx.get('job_id', f"keyword_placements_{brief_id}_{datetime.now(UTC).timestamp()}")
+    
+    # Update initial progress
+    await progress.update_progress(
+        job_id=job_id,
+        step="keyword_placement",
+        status="in_progress",
+        message="Starting keyword placement analysis",
+        details={
+            "progress": 0,
+            "brief_id": brief_id,
+            "errors": []
+        }
+    )
+    
+    try:
+        # Get database session
+        async with get_db_session() as db:
+            # Import the functions we need
+            from src.app.core.worker.tasks.keyword_placement import get_keyword_placements, create_placements_from_suggestions
+            
+            # Check if placements already exist
+            result = await db.execute(
+                select(Placement)
+                .join(TrackedPage, Placement.tracked_page_id == TrackedPage.id)
+                .where(TrackedPage.brief_id == brief_id)
+            )
+            existing_placements = result.scalars().all()
+            
+            if existing_placements and not force:
+                logger.info(f"Placements already exist for brief {brief_id}, skipping (use force=True to override)")
+                
+                # Update progress
+                await progress.update_progress(
+                    job_id=job_id,
+                    step="keyword_placement",
+                    status="completed",
+                    message="Placements already exist",
+                    details={
+                        "progress": 100,
+                        "brief_id": brief_id,
+                        "errors": []
+                    }
+                )
+                
+                return f"Placements already exist for brief {brief_id}"
+            
+            # If we're forcing recalculation with existing placements, delete them first
+            if existing_placements and force:
+                logger.info(f"Force recalculation requested - removing {len(existing_placements)} existing placements for brief {brief_id}")
+                
+                for placement in existing_placements:
+                    await db.delete(placement)
+                
+                await db.commit()
+            
+            # Update progress
+            await progress.update_progress(
+                job_id=job_id,
+                step="keyword_placement",
+                status="in_progress",
+                message="Getting keyword placement suggestions",
+                details={
+                    "progress": 25,
+                    "brief_id": brief_id,
+                    "errors": []
+                }
+            )
+            
+            # Get keyword placement suggestions with timeout
+            try:
+                suggestions_task = get_keyword_placements(brief_id, db)
+                suggestions = await asyncio.wait_for(suggestions_task, timeout=http_timeout)
+            except asyncio.TimeoutError:
+                error_msg = f"Timeout getting keyword placement suggestions after {http_timeout} seconds"
+                logger.error(error_msg)
+                
+                # Update progress with error
+                await progress.update_progress(
+                    job_id=job_id,
+                    step="keyword_placement",
+                    status="failed",
+                    message=error_msg,
+                    details={
+                        "progress": 25,
+                        "brief_id": brief_id,
+                        "errors": [error_msg]
+                    }
+                )
+                
+                return error_msg
+            
+            if not suggestions:
+                logger.warning(f"No keyword placement suggestions generated for brief {brief_id}")
+                
+                # Update progress
+                await progress.update_progress(
+                    job_id=job_id,
+                    step="keyword_placement",
+                    status="completed",
+                    message="No suggestions generated",
+                    details={
+                        "progress": 100,
+                        "brief_id": brief_id,
+                        "errors": ["No keyword placement suggestions could be generated"]
+                    }
+                )
+                
+                return f"No keyword placement suggestions generated for brief {brief_id}"
+            
+            # Update progress
+            await progress.update_progress(
+                job_id=job_id,
+                step="keyword_placement",
+                status="in_progress",
+                message="Creating placements from suggestions",
+                details={
+                    "progress": 75,
+                    "brief_id": brief_id,
+                    "errors": []
+                }
+            )
+            
+            # Create placements from suggestions
+            placements_created = await create_placements_from_suggestions(brief_id, suggestions, db)
+            
+            # Update progress
+            await progress.update_progress(
+                job_id=job_id,
+                step="keyword_placement",
+                status="completed",
+                message=f"Created {placements_created} placements",
+                details={
+                    "progress": 100,
+                    "brief_id": brief_id,
+                    "errors": []
+                }
+            )
+            
+            logger.info(f"Successfully created {placements_created} placements for brief {brief_id}")
+            return f"Successfully created {placements_created} placements for brief {brief_id}"
+    
+    except Exception as e:
+        error_msg = f"Error analyzing keyword placements for brief {brief_id}: {str(e)}"
+        logger.error(error_msg, exc_info=True)
+        
+        # Update progress with error
+        try:
+            await progress.update_progress(
+                job_id=job_id,
+                step="keyword_placement",
+                status="failed",
+                message=f"Failed to analyze keyword placements: {str(e)}",
+                details={
+                    "progress": 0,
+                    "brief_id": brief_id,
+                    "errors": [error_msg]
+                }
+            )
+        except Exception as progress_error:
+            logger.error(f"Failed to update progress: {str(progress_error)}")
+        
+        return error_msg
+
+# Define the ARQ functions to be exposed
+class WorkerSettings:
+    """ARQ Worker Settings."""
+    functions = [
+        sample_background_task,
+        serp_api_search,
+        competitor_page_scrape,
+        extract_headings_from_snapshot,
+        analyze_competitor_content,
+        process_brief,
+        extract_keywords_from_snapshot,
+        tracked_page_scrape,
+        analyze_page_snapshot,
+        attach_missing_sections,
+        analyze_and_create_keyword_placements,  # Using the local wrapper function
+    ]
+    on_startup = startup
+    on_shutdown = shutdown
+    redis_settings = RedisSettings(
+        host=settings.REDIS_QUEUE_HOST,
+        port=settings.REDIS_QUEUE_PORT,
+        password=settings.REDIS_PASSWORD if hasattr(settings, 'REDIS_PASSWORD') and settings.REDIS_PASSWORD else None,
+        database=settings.REDIS_DB
+    )
+    job_timeout = 3600  # 1 hour default timeout
+    max_jobs = 10
+    keep_result = 3600  # 1 hour
+    poll_delay = 0.5  # 500ms
+    
+    # Custom job timeout handler
+    @staticmethod
+    def get_job_timeout(function_name: str) -> float:
+        """Get the timeout for a specific job function."""
+        from src.app.core.worker.utils import get_job_timeouts
+        job_timeout, _ = get_job_timeouts(function_name)
+        return job_timeout

@@ -529,13 +529,29 @@ export const useDocumentStore = defineStore('documents', () => {
       const data: any = await $fetch(
         `/api/documents/${document_id}/recalculate_placements`,
         {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' }
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: { force: true }
         }
       )
+      
+      toast({
+        title: 'Success',
+        description: 'Keyword placement analysis triggered successfully',
+        variant: 'default'
+      })
+      
       return data
-    } catch (error) {
-      return false
+    } catch (error: any) {
+      console.error('[DEBUG] Error recalculating placements:', error)
+      
+      toast({
+        title: 'Error',
+        description: error?.data?.message || 'Failed to recalculate keyword placements',
+        variant: 'destructive'
+      })
+      
+      return null
     }
   }
 

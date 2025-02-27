@@ -30,6 +30,11 @@ class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
                 raise HTTPException(status_code=404, detail="Tracked page not found")
 
         obj_in_data = obj_in.model_dump()
+        
+        # Ensure page_metadata is never null
+        if obj_in_data.get('page_metadata') is None:
+            obj_in_data['page_metadata'] = {}
+            
         db_obj = self.model(**obj_in_data, created_by_id=owner_id)
         db.add(db_obj)
         await db.commit()
