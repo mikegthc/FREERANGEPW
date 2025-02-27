@@ -33,12 +33,9 @@
         :loading="competitorLoading"
         :mode="mode"
         v-if="!competitorError" />
-      <DocumentAIContentAnalysis
-        :mode="mode"
-        :data="contentData"
-        v-if="contentData !== null && !contentError" />
-      <DocumentAISEOStructure
+      <SEOStructure
         :data="seoStructureData"
+        :document-id="documentID"
         :loading="seoStructureLoading"
         :mode="mode"
         v-if="!seoStructureError" />
@@ -122,6 +119,7 @@ import type { DocumentItem } from '~/store/document'
 import { LucideRotateCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import ProcessManager from '~/components/Document/ProcessManager.vue'
+import { SEOStructure } from '~/components/Document'
 
 const mode = defineModel({ default: 'edit' })
 
@@ -138,7 +136,6 @@ const {
   getDocumentPerformance,
   getDocumentKeywordAnalysis,
   getDocumentCompetitorAnalysis,
-  getDocumentContentAnalysis,
   getDocumentSEOStructure
 } = useDocumentStore()
 
@@ -148,21 +145,18 @@ const overviewData = ref<null | DocumentOverview>(null)
 const performanceData = ref(null)
 const keywordData = ref<DocumentKeywordAnalysis | null>(null)
 const competitorData = ref(null)
-const contentData = ref(null)
 const seoStructureData = ref(null)
 
 const overviewLoading = ref(true)
 const performanceLoading = ref(true)
 const keywordLoading = ref(true)
 const competitorLoading = ref(true)
-const contentLoading = ref(true)
 const seoStructureLoading = ref(true)
 
 const overviewError = ref(false)
 const performanceError = ref(false)
 const keywordError = ref(false)
 const competitorError = ref(false)
-const contentError = ref(false)
 const seoStructureError = ref(false)
 
 const keywordNumber1 = ref(false)
@@ -213,11 +207,6 @@ onMounted(async () => {
     competitorError.value = competitorResponse.error
     sectionContentLoaded()
     competitorLoading.value = false
-    const contentResponse = await getDocumentContentAnalysis(documentID)
-    contentData.value = contentResponse.data
-    contentError.value = contentResponse.error
-    sectionContentLoaded()
-    contentLoading.value = false
     const seoStructureResponse = await getDocumentSEOStructure(documentID)
     seoStructureData.value = seoStructureResponse.data
     seoStructureError.value = seoStructureResponse.error

@@ -329,24 +329,24 @@ async def analyze_and_create_keyword_placements(ctx, brief_id: int, force: bool 
         logger.error(f"Redis connection not found in context [brief_id={brief_id}]")
         return "Error: Redis connection not found"
     
-    # Initialize progress tracker
+    # Initialize progress tracker and get job ID
     progress = JobProgress(redis)
-    job_id = ctx.get('job_id')
+    job_id = ctx.get('job_id', get_deterministic_job_id("keyword_placement", brief_id))
+    
+    # Update initial progress
+    await progress.update_progress(
+        job_id=job_id,
+        step="keyword_placement",
+        status="in_progress",
+        message="Starting keyword placement analysis",
+        details={
+            "progress": 0,
+            "brief_id": brief_id,
+            "errors": []
+        }
+    )
     
     try:
-        # Update progress
-        await progress.update_progress(
-            job_id=job_id,
-            step="keyword_placement",
-            status="in_progress",
-            message="Analyzing keyword placements",
-            details={
-                "progress": 0,
-                "brief_id": brief_id,
-                "errors": []
-            }
-        )
-        
         # Get database session
         async with get_db_session() as db:
             # Check if placements already exist and skip if not forced

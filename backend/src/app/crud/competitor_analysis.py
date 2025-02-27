@@ -226,7 +226,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
                 images_data = json.loads(competitor_dict['images'])
                 if isinstance(images_data, list) and images_data:
                     image_count = len(images_data)
-                    competitor_dict['images'] = f"**Total Images:** {image_count}"
+                    competitor_dict['images'] = f"{image_count}"
                 else:
                     competitor_dict['images'] = "No images found"
             except:
@@ -234,7 +234,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
                 try:
                     image_count = int(competitor_dict.get('content_analysis', {}).get('content_elements', {}).get('images', {}).get('count', 0))
                     if image_count > 0:
-                        competitor_dict['images'] = f"**Total Images:** {image_count}"
+                        competitor_dict['images'] = f"{image_count}"
                     else:
                         competitor_dict['images'] = "No images found"
                 except:
