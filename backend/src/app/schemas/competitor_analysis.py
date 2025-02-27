@@ -21,14 +21,17 @@ class Competitor(BaseModel):
     key_findings: str
     last_modified: str       # ISO formatted datetime string
     faqs: str
+    faq_count: Optional[int] = 0
     date_created: str        # ISO formatted datetime string
     cta_position: str
     word_count: int
     name: str
     ranking: int
     images: str
+    image_count: Optional[int] = 0
     url: str
     tables: str
+    table_count: Optional[int] = 0
     number: int
     position: int
     domestic: bool

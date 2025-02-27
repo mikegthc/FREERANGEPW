@@ -127,7 +127,7 @@
     </Accordion>
   </div>
 
-  <div
+  <!-- <div
     class="w-full border color-border rounded-md color-bg"
     v-if="!minimizeState"
     :style="{ gridColumn: columnNumber, gridRow: 4 }">
@@ -145,14 +145,19 @@
           <DocumentCompetitorAnalysisGridIItemCollapse
             :modelValue="collapseOpenStates.faq"
             @update:modelValue="collapseModelUpdated($event, 'faq')">
-            <MarkdownViewer
-              :markdown="item.faqs"
-              class="text-xs" />
+            <div class="text-xs p-2">
+              {{ item.faq_count || 0 }} FAQ{{ item.faq_count !== 1 ? 's' : '' }}
+              <div v-if="item.faq_count > 0">
+                <MarkdownViewer
+                  :markdown="item.faqs"
+                  class="text-xs mt-2" />
+              </div>
+            </div>
           </DocumentCompetitorAnalysisGridIItemCollapse>
         </AccordionContent>
       </AccordionItem>
     </Accordion>
-  </div>
+  </div> -->
 
   <div
     class="w-full border color-border rounded-md color-bg"
@@ -174,9 +179,9 @@
           <DocumentCompetitorAnalysisGridIItemCollapse
             :modelValue="collapseOpenStates.images"
             @update:modelValue="collapseModelUpdated($event, 'images')">
-            <MarkdownViewer
-              :markdown="item.images"
-              class="text-xs" />
+            <div class="text-xs p-2">
+              {{ item.image_count || 0 }} image{{ item.image_count !== 1 ? 's' : '' }}
+            </div>
           </DocumentCompetitorAnalysisGridIItemCollapse>
         </AccordionContent>
       </AccordionItem>
@@ -203,9 +208,9 @@
           <DocumentCompetitorAnalysisGridIItemCollapse
             :modelValue="collapseOpenStates.tables"
             @update:modelValue="collapseModelUpdated($event, 'tables')">
-            <MarkdownViewer
-              :markdown="item.tables"
-              class="text-xs" />
+            <div class="text-xs p-2">
+              {{ item.table_count || 0 }} table{{ item.table_count !== 1 ? 's' : '' }}
+            </div>
           </DocumentCompetitorAnalysisGridIItemCollapse>
         </AccordionContent>
       </AccordionItem>

@@ -133,14 +133,20 @@
                   <TableRow class="border-0">
                     <TableHead class="w-44">Images</TableHead>
                     <TableCell>
-                      {{ competitor.images || 'No images found' }}
+                      {{ competitor.image_count || 0 }} image{{ competitor.image_count !== 1 ? 's' : '' }}
                     </TableCell>
                   </TableRow>
                 </TableBody>
                 <TableRow class="border-0">
                   <TableHead class="w-44">Tables</TableHead>
                   <TableCell>
-                    <VueShowdown :markdown="competitor.tables || 'No tables found'" />
+                    {{ competitor.table_count || 0 }} table{{ competitor.table_count !== 1 ? 's' : '' }}
+                  </TableCell>
+                </TableRow>
+                <TableRow class="border-0">
+                  <TableHead class="w-44">FAQs</TableHead>
+                  <TableCell>
+                    {{ competitor.faq_count || 0 }} FAQ{{ competitor.faq_count !== 1 ? 's' : '' }}
                   </TableCell>
                 </TableRow>
                 <TableRow class="border-0">
