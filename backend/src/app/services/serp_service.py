@@ -228,7 +228,19 @@ class SerpService:
             error_msg = f"Unexpected error in SERP search: {str(e)}"
             logger.error(error_msg)
             return SerpApiResponse(error=error_msg)
-    
+    def _get_mock_keywords(self, request: SerpApiKeywordRequest) -> SerpApiKeywordResponse:
+        """Generate mock SERP results from stored JSON file.
+        
+        Args:
+            request: SERP API keyword request
+            
+        Returns:
+            SERP API keyword response with organic results or error
+        """
+        return SerpApiKeywordResponse(
+            keywords=["mock_keyword1", "mock_keyword2", "mock_keyword3"],
+            error=None
+        )
     async def get_autocomplete_suggestions(self, request: SerpApiKeywordRequest) -> SerpApiKeywordResponse:
         """Get autocomplete suggestions for a query."""
         try:

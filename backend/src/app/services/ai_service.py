@@ -140,6 +140,18 @@ class AIService:
         
         return KeywordExtractionResponse(keywords=mock_keywords)
 
+    def _get_mock_generation(self, request: KeywordGenerationRequest) -> KeywordGenerationResponse:
+        """Generate mock generation for testing.
+        
+        Args:
+            request: Keyword generation request
+            
+        Returns:
+            KeywordGenerationResponse with mock data
+        """
+        return KeywordGenerationResponse(
+            keywords=[{"keyword": "mock_generated_kw1", "intent": "1"}, {"keyword": "mock_generated_kw2", "intent": "2"}],
+            error=None)
     def _get_mock_intents(self, request: KeywordIntentRequest) -> KeywordIntentResponse:
         """Generate mock intents for testing.
         
@@ -169,7 +181,7 @@ class AIService:
             logger.info(f"{'Mock ' if self.mock else ''}generating keywords from seed: {request.seed_keyword}")
             
             if self.mock:
-                return self._get_mock_keywords(request)
+                return self._get_mock_generation(request)
 
             prompt1 = "\n".join(self.prompts["seeded_generation_with_intent_alignment"]).format(
                 Keyword=request.seed_keyword,

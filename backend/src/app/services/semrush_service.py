@@ -120,8 +120,13 @@ class SemrushService:
 
     
     def _get_mock_keywords(self, request: SemrushKeywordRequest) -> SemrushKeywordResponse:
+        if isinstance(request.keyword, str):
+            return SemrushKeywordResponse(
+                data=[{"keyword": request.keyword, "volume": 100, "kd": 10, "intents": "01"}],
+                error=None
+            )    
         return SemrushKeywordResponse(
-            data=[{"keyword": keyword, "volume": 100, "kd": 10, "intents": "01"} for keyword in request.keywords],
+            data=[{"keyword": keyword, "volume": 100, "kd": 10, "intents": "01"} for keyword in request.keyword],
             error=None
         )
     

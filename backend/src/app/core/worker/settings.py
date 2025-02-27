@@ -26,17 +26,27 @@ from src.app.core.worker.functions import (
     analyze_competitor_content,  # Add the new function
     tracked_page_scrape,  # Add tracked page scraping
     analyze_page_snapshot,  # Add this function
+    extract_keywords,
+    calculate_competitor_usage_and_gap,
+    get_related_keywords_semrush,
+    get_google_autocomplete_suggestions,
+    generate_keywords_from_seed,
+    get_keyword_intents,
+    get_keyword_embeddings,
+    score_keywords,
+    get_keyword_data_from_semrush,
 )
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
 from src.app.services.firecrawl import FirecrawlService
+from src.app.services.semrush_service import SemrushService
 from src.app.core.redis_pool import get_arq_redis, close_redis_connections
 
 # Constants for job management
 JOB_TIMEOUT = int(os.getenv('WORKER_JOB_TIMEOUT', '600'))  # 10 minutes default
 HEALTH_CHECK_INTERVAL = int(os.getenv('WORKER_HEALTH_CHECK_INTERVAL', '30'))
 MAX_JOBS = int(os.getenv('WORKER_MAX_JOBS', '10'))
-POLL_DELAY = float(os.getenv('WORKER_POLL_DELAY', '0.5'))
+POLL_DELAY = float(os.getenv('WORKER_POLL_DELAY', '5'))
 CLEANUP_INTERVAL = int(os.getenv('WORKER_CLEANUP_INTERVAL', '60'))
 # Reduce job result retention time to allow faster reprocessing
 JOB_RESULT_TTL = int(os.getenv('WORKER_JOB_RESULT_TTL', '60'))  # 1 minute default
@@ -166,7 +176,7 @@ async def startup(ctx: Dict[str, Any]) -> None:
         ctx['ai_service'] = AIService(worker_ctx=ctx)
         ctx['serp_service'] = SerpService(worker_ctx=ctx)
         ctx['firecrawl_service'] = FirecrawlService()
-        
+        ctx['semrush_service'] = SemrushService(worker_ctx=ctx)
         # Initialize competitor scraping semaphore
         try:
             concurrency_limit = int(settings.WORKER_COMPETITOR_CONCURRENCY)
@@ -308,6 +318,15 @@ class WorkerSettings:
         analyze_competitor_content,
         tracked_page_scrape,
         analyze_page_snapshot,
+        extract_keywords,
+        calculate_competitor_usage_and_gap,
+        get_related_keywords_semrush,
+        get_google_autocomplete_suggestions,
+        generate_keywords_from_seed,
+        get_keyword_intents,
+        get_keyword_embeddings,
+        score_keywords,
+        get_keyword_data_from_semrush,
     ]
     
     redis_settings = REDIS_SETTINGS

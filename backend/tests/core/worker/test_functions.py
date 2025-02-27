@@ -30,12 +30,13 @@ from src.app.core.worker.functions import (analyze_page_snapshot,
                                            extract_keywords_from_snapshot,
                                            generate_keywords_from_seed,
                                            get_google_autocomplete_suggestions,
-                                           get_keyword_data,
+                                           get_keyword_data_from_semrush,
                                            get_keyword_embeddings,
                                            get_keyword_intents,
                                            get_related_keywords_semrush,
                                            score_keywords,
-                                           process_brief)
+                                           process_brief,
+                                           calculate_competitor_usage_and_gap)
 from src.app.models.enums import (CountryEnum, LanguageEnum, PageStatus,
                                   PageType)
 from src.app.models.seo import (Brief, BriefKeyword, BriefSection, Keyword,
@@ -60,7 +61,14 @@ from src.app.services.serp_service import (SerpApiKeywordRequest,
                                            SerpApiKeywordResponse,
                                            SerpApiRequest, SerpService)
 
-
+mock_value: bool = True
+ctx = {
+    "ai_service": AIService(mock=mock_value),
+    "firecrawl_service": FirecrawlService(mock=mock_value),
+    "semrush_service": SemrushService(mock=mock_value),
+    "serp_service": SerpService(mock=mock_value),
+    'job_id': 'test_job_id'
+}
 @pytest.fixture(scope="session")
 async def fake_redis_pool() -> AsyncGenerator[ConnectionPool, None]:
     """
@@ -345,10 +353,61 @@ async def test_tracked_page(test_snapshot, test_brief, test_tenant):
         await session.delete(tracked_page)
         await session.commit()
 
+@pytest.fixture(scope="session")
+async def test_serp_query(test_brief):
+    async with async_session() as session:
+        serp_query = SerpQuery(
+            brief_id=test_brief.id,
+            query="insurance",
+            location="US",
+            language="en",
+            device=DeviceEnum.DESKTOP,
+        )
+        session.add(serp_query)
+        await session.commit()
+        yield serp_query
+        
+        # Cleanup
+        await session.delete(serp_query)
+        await session.commit()
+
+@pytest.fixture(scope="session")
+async def test_serp_entry(test_serp_query):
+    async with async_session() as session:
+        serp_entries = []
+        for i in range(5):
+            serp_entry = SerpEntry(
+                serp_query_id=test_serp_query.id,
+                position=i+1,
+                title=f"Test Title {i}",
+                url=f"https://www.example.com/{i}",
+            )
+            session.add(serp_entry)
+            await session.commit()
+        yield serp_entries
+        
+        # Cleanup
+        for serp_entry in serp_entries:
+            await session.delete(serp_entry)
+        await session.commit()
+
+@pytest.fixture(scope="session")
+async def test_competitor_snapshot(test_serp_entry, test_brief):
+    async with async_session() as session:
+        for entry in test_serp_entry:
+            competitor_page = CompetitorPage(
+                tenant_id=test_tenant.id,
+                brief_id=test_brief.id,
+                main_url=entry.url,
+                language=LanguageEnum.DE,
+                page_type=PageType.PRODUCT,
+                status=PageStatus.ACTIVE,
+            )
+            session.add(competitor_page)
+            await session.commit()
 @pytest.mark.asyncio(loop_scope="session")
 async def test_score_keywords(test_brief, test_brief_keyword) -> None:
     async with async_session() as session:
-        ctx = {}
         result = await score_keywords(ctx, test_brief.id)
         assert "Scored keywords" in result
 
@@ -361,9 +420,6 @@ async def test_score_keywords(test_brief, test_brief_keyword) -> None:
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_analyze_page_snapshot(test_snapshot) -> None:
-    ctx = {
-        "analysis_service": AIService()
-    }
     result = await analyze_page_snapshot(ctx, test_snapshot.id)
     assert "Successfully" in result
     async with async_session() as session:
@@ -372,9 +428,6 @@ async def test_analyze_page_snapshot(test_snapshot) -> None:
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_extract_keywords_from_snapshot(test_snapshot, test_brief) -> None:
-    ctx = {
-        "analysis_service": AIService()
-    }
     result = await extract_keywords_from_snapshot(ctx, snapshot_id=test_snapshot.id, source='domestic', brief_id=test_brief.id)
     
     assert "Successfully" in result
@@ -400,9 +453,6 @@ async def test_extract_keywords_from_snapshot(test_snapshot, test_brief) -> None
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_get_keyword_intents(test_brief, test_brief_keyword_no_intent) -> None:
-    ctx = {
-        "ai_service": AIService()
-    }
 
     result = await get_keyword_intents(ctx, brief_id=test_brief.id, keyword_ids=test_brief_keyword_no_intent)
     assert "Error" not in result
@@ -429,9 +479,7 @@ async def test_get_keyword_intents(test_brief, test_brief_keyword_no_intent) -> 
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_get_keyword_embeddings(test_brief, test_brief_keyword_no_intent) -> None:
-    ctx = {
-        "ai_service": AIService()
-    }
+
     result = await get_keyword_embeddings(ctx, brief_id=test_brief.id, keyword_ids=test_brief_keyword_no_intent)
     assert "Error" not in result
 
@@ -460,10 +508,8 @@ async def test_get_keyword_embeddings(test_brief, test_brief_keyword_no_intent) 
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_get_keyword_data(test_brief, test_brief_keyword_no_intent) -> None:
-    ctx = {
-        "semrush_service": SemrushService()
-    }
-    result = await get_keyword_data(ctx, brief_id= test_brief.id, keyword_ids=test_brief_keyword_no_intent)
+
+    result = await get_keyword_data_from_semrush(ctx, brief_id= test_brief.id, keyword_ids=test_brief_keyword_no_intent)
     assert "Error" not in result
 
     async with async_session() as session:
@@ -492,9 +538,7 @@ async def test_get_keyword_data(test_brief, test_brief_keyword_no_intent) -> Non
 
 @pytest.mark.asyncio(loop_scope="session")
 async def test_get_related_keywords_semrush(test_brief) -> None:
-    ctx = {
-        "semrush_service": SemrushService()
-    }
+    
     result = await get_related_keywords_semrush(ctx, brief_id= test_brief.id)
     assert "Error" not in result
 
@@ -521,9 +565,7 @@ async def test_get_related_keywords_semrush(test_brief) -> None:
 
 @pytest.mark.asyncio(loop_scope='session')
 async def test_get_google_autocomplete_suggestions(test_brief) -> None:
-    ctx = {
-        "serp_service": SerpService()
-    }
+
     result = await get_google_autocomplete_suggestions(ctx, brief_id=test_brief.id)
     assert result
     async with async_session() as session:
@@ -547,9 +589,6 @@ async def test_get_google_autocomplete_suggestions(test_brief) -> None:
 
 @pytest.mark.asyncio(loop_scope='session')
 async def test_generate_keywords_from_seed(test_brief, test_brief_keyword)-> None:
-    ctx = {
-        "ai_service": AIService()
-    }
     
     result = await generate_keywords_from_seed(ctx, brief_id=test_brief.id, seed_keyword_id=test_brief_keyword[1])
     assert result
@@ -573,15 +612,14 @@ async def test_generate_keywords_from_seed(test_brief, test_brief_keyword)-> Non
         await session.commit()
 
 @pytest.mark.asyncio(loop_scope='session')
+async def test_calculate_competitor_usage_and_gap():
+    result = await calculate_competitor_usage_and_gap(ctx, brief_id=test_brief.id)
+    assert "Error" not in result
+
+@pytest.mark.asyncio(loop_scope='session')
 async def test_process_brief(test_brief, test_brief_keyword, test_tracked_page, fake_arq_redis):
-    ctx = {
-        "ai_service": AIService(mock=True),
-        "firecrawl_service": FirecrawlService(mock=True),
-        "semrush_service": SemrushService(mock=True),
-        "serp_service": SerpService(mock=True),
-        "redis": fake_arq_redis,
-        'job_id': 'test_job_id'
-    }
+
     print("ID ###", test_brief.id)
+    ctx['redis'] = fake_arq_redis
     result = await process_brief(ctx, brief_id=test_brief.id)
     assert result
