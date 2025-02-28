@@ -315,9 +315,9 @@ const processingDocumentIds = ref<Set<string>>(new Set())
 
 // Start polling for document updates
 const startPolling = () => {
-  // Poll every 3 seconds
+  // Poll every 2 seconds (reduced from 3 seconds)
   if (!pollingInterval.value) {
-    pollingInterval.value = window.setInterval(pollDocumentUpdates, 3000)
+    pollingInterval.value = window.setInterval(pollDocumentUpdates, 2000)
     console.log('[DEBUG] Started polling for document updates')
   }
 }
@@ -341,22 +341,12 @@ const pollDocumentUpdates = async () => {
   // Check for documents that have completed or failed
   documentStore.documents.forEach(doc => {
     if (processingDocumentIds.value.has(doc.id)) {
-      // Get processing info to check progress
-      const processingInfo = getProcessingInfo(doc)
-      const progress = processingInfo?.progress || 0
-      const currentTask = processingInfo?.currentTask || ''
-      
       // Check if document is completed or failed
-      const isCompleted = 
-        doc.status === 'completed' || 
-        progress >= 100 || 
-        currentTask === 'completed' || 
-        processingInfo?.currentTask === 'completed';
-      
-      const isFailed = doc.status === 'failed';
+      const isCompleted = doc.status === 'completed' || doc.status === 'completed_with_warnings'
+      const isFailed = doc.status === 'failed'
       
       // If document is completed or failed, remove from processing queue
-      if (isCompleted || isFailed || doc.status !== 'processing') {
+      if (isCompleted || isFailed) {
         // Remove from processing queue
         processingDocumentIds.value.delete(doc.id)
         
@@ -369,6 +359,9 @@ const pollDocumentUpdates = async () => {
       }
     }
   })
+  
+  // Force table to refresh
+  table.value.getRowModel()
   
   // Show consolidated toasts if needed
   if (completedDocs.length === 1) {
@@ -1031,6 +1024,14 @@ const reprocessDocument = async (document_id: string) => {
       
       // Start polling if not already polling
       startPolling()
+      
+      // Update the document status in the store to show it's processing
+      const docIndex = documentStore.documents.findIndex(doc => doc.id === document_id)
+      if (docIndex !== -1) {
+        documentStore.documents[docIndex].status = 'processing'
+        // Force table to refresh
+        table.value.getRowModel()
+      }
       
       // Trigger the fetch but don't await it
       documentStore.fetchDocuments()

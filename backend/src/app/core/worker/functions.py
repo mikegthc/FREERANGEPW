@@ -1090,66 +1090,6 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
     # Store the Redis connection for reuse
     redis = ctx['redis']
     
-    # Define task step descriptions for better UX
-    task_descriptions = {
-        "initializing": "Setting up the brief processing",
-        "tracked_pages": {
-            "main": "Processing target pages",
-            "steps": {
-                "fetch": "Fetching website content",
-                "parse": "Parsing HTML content",
-                "analyze": "Analyzing page structure"
-            }
-        },
-        "serp_search": {
-            "main": "Searching for competitors",
-            "steps": {
-                "query": "Building search queries",
-                "request": "Sending search requests",
-                "parse": "Parsing search results"
-            }
-        },
-        "competitor_scraping": {
-            "main": "Scraping competitor websites",
-            "steps": {
-                "fetch": "Downloading competitor content",
-                "parse": "Extracting competitor data",
-                "analyze": "Analyzing competitor structure"
-            }
-        },
-        "content_analysis": {
-            "main": "Analyzing content quality",
-            "steps": {
-                "extract": "Extracting meaningful content",
-                "analyze": "Analyzing content patterns",
-                "score": "Scoring content quality"
-            }
-        },
-        "keyword_extraction": {
-            "main": "Finding relevant keywords",
-            "steps": {
-                "extract": "Extracting potential keywords",
-                "rank": "Ranking keywords by relevance",
-                "group": "Grouping similar keywords"
-            }
-        },
-        "page_performance": {
-            "main": "Fetching page performance metrics",
-            "steps": {
-                "fetch": "Retrieving Google Search Console data",
-                "analyze": "Analyzing performance metrics",
-                "generate": "Generating performance insights"
-            }
-        },
-        "keyword_placement": {
-            "main": "Analyzing keyword placements",
-            "steps": {
-                "analyze": "Analyzing keyword placements",
-                "create": "Creating keyword placements"
-            }
-        }
-    }
-    
     # Check Redis connection and reconnect if needed
     try:
         # Test Redis connection with a ping
@@ -1183,17 +1123,15 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
     logger.info(f"Using queue name: {queue_name}")
     
     try:
-        # Update initial progress in Redis
+        # Update initial progress in Redis - SIMPLIFIED
         try:
             await progress.update_progress(
                 job_id=job_id,
-                step="initializing",
+                step="started",
                 status="in_progress",
                 message="Starting brief processing",
                 details={
-                    "progress": 0,
-                    "brief_id": brief_id,
-                    "errors": []
+                    "brief_id": brief_id
                 }
             )
         except Exception as e:
@@ -1269,22 +1207,6 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 
         # Next, update progress for tracked pages
         await task_chain.set_current_task(redis, 'tracked_pages')
-        
-        # Update progress in Redis
-        try:
-            await progress.update_progress(
-                job_id=job_id,
-                step="tracked_pages",
-                status="in_progress",
-                message="Processing tracked pages",
-                details={
-                    "progress": await calculate_progress(task_chain, redis),
-                    "brief_id": brief_id,
-                    "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
-                }
-            )
-        except Exception as e:
-            logger.error(f"Failed to update progress: {str(e)}")
         
         tracked_pages = await get_tracked_pages(brief_id)
         tracked_page_tasks = []
@@ -1375,22 +1297,6 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
         await task_chain.set_current_task(redis, 'serp_search')
         logger.info(f"Starting SERP search [brief_id={brief_id}]")
         
-        # Update progress in Redis
-        try:
-            await progress.update_progress(
-                job_id=job_id,
-                step="serp_search",
-                status="in_progress",
-                message="Searching for competitors in search results",
-                details={
-                    "progress": await calculate_progress(task_chain, redis),
-                    "brief_id": brief_id,
-                    "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
-                }
-            )
-        except Exception as e:
-            logger.error(f"Failed to update progress: {str(e)}")
-        
         try:
             # Safely enqueue SERP job with retry logic
             max_retries = 3
@@ -1434,11 +1340,10 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 try:
                     await progress.update_progress(
                         job_id=job_id,
-                        step="serp_search",
+                        step="failed",
                         status="failed",
                         message=f"Failed to start SERP search: {error_msg}",
                         details={
-                            "progress": await calculate_progress(task_chain, redis),
                             "brief_id": brief_id,
                             "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
                         }
@@ -1471,11 +1376,10 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     try:
                         await progress.update_progress(
                             job_id=job_id,
-                            step="serp_search",
+                            step="failed",
                             status="failed",
                             message=f"SERP search failed: {error_msg}",
                             details={
-                                "progress": await calculate_progress(task_chain, redis),
                                 "brief_id": brief_id,
                                 "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
                             }
@@ -1489,22 +1393,6 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
             
             # Queue competitor scraping
             await task_chain.set_current_task(redis, 'competitor_scraping')
-            
-            # Update progress in Redis
-            try:
-                await progress.update_progress(
-                    job_id=job_id,
-                    step="competitor_scraping",
-                    status="in_progress",
-                    message="Scraping competitor content",
-                    details={
-                        "progress": await calculate_progress(task_chain, redis),
-                        "brief_id": brief_id,
-                        "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
-                    }
-                )
-            except Exception as e:
-                logger.error(f"Failed to update progress: {str(e)}")
             
             # Get competitor pages from SERP results
             async with get_db_session() as session:
@@ -1591,22 +1479,6 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
 
                 # Start content analysis
                 await task_chain.set_current_task(redis, 'content_analysis')
-                
-                # Update progress in Redis
-                try:
-                    await progress.update_progress(
-                        job_id=job_id,
-                        step="content_analysis",
-                        status="in_progress",
-                        message="Analyzing content and extracting insights",
-                        details={
-                            "progress": await calculate_progress(task_chain, redis),
-                            "brief_id": brief_id,
-                            "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
-                        }
-                    )
-                except Exception as e:
-                    logger.error(f"Failed to update progress: {str(e)}")
                 
                 analysis_tasks = []
                 
@@ -1704,22 +1576,6 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
 
                 # Start keyword extraction
                 await task_chain.set_current_task(redis, 'keyword_extraction')
-                
-                # Update progress in Redis
-                try:
-                    await progress.update_progress(
-                        job_id=job_id,
-                        step="keyword_extraction",
-                        status="in_progress",
-                        message="Extracting and analyzing keywords",
-                        details={
-                            "progress": await calculate_progress(task_chain, redis),
-                            "brief_id": brief_id,
-                            "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
-                        }
-                    )
-                except Exception as e:
-                    logger.error(f"Failed to update progress: {str(e)}")
                 
                 keyword_tasks = []
                 # FIX: Query for actual snapshot IDs first for keyword extraction
@@ -1819,22 +1675,6 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 # Start keyword placement analysis
                 await task_chain.set_current_task(redis, 'keyword_placement')
                 
-                # Update progress in Redis
-                try:
-                    await progress.update_progress(
-                        job_id=job_id,
-                        step="keyword_placement",
-                        status="in_progress",
-                        message="Analyzing keyword placements",
-                        details={
-                            "progress": await calculate_progress(task_chain, redis),
-                            "brief_id": brief_id,
-                            "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
-                        }
-                    )
-                except Exception as e:
-                    logger.error(f"Failed to update progress: {str(e)}")
-                
                 try:
                     # Generate a deterministic job ID
                     placement_job_id = get_deterministic_job_id("keyword_placement", brief_id)
@@ -1889,7 +1729,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         # First commit the database changes
                         await session.commit()
                         
-                        # Then update final progress in Redis
+                        # Then update final progress in Redis - SIMPLIFIED
                         try:
                             await progress.update_progress(
                                 job_id=job_id,
@@ -1897,7 +1737,6 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                 status="completed",
                                 message="Brief processing completed with warnings",
                                 details={
-                                    "progress": 100,
                                     "brief_id": brief_id,
                                     "warnings": errors,
                                     "completed_at": brief.completed_at.isoformat()
@@ -1940,7 +1779,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         # First commit the database changes
                         await session.commit()
                         
-                        # Then update final progress in Redis
+                        # Then update final progress in Redis - SIMPLIFIED
                         try:
                             await progress.update_progress(
                                 job_id=job_id,
@@ -1948,7 +1787,6 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                 status="completed",
                                 message="Brief processing completed successfully",
                                 details={
-                                    "progress": 100,
                                     "brief_id": brief_id,
                                     "completed_at": brief.completed_at.isoformat()
                                 }
@@ -1990,7 +1828,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                         # First commit the database changes
                         await session.commit()
                         
-                        # Then update final progress in Redis with error
+                        # Then update final progress in Redis with error - SIMPLIFIED
                         try:
                             await progress.update_progress(
                                 job_id=job_id,
@@ -1998,7 +1836,6 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                                 status="failed",
                                 message=f"Brief processing failed: {brief.brief_metadata['error_message']}",
                                 details={
-                                    "progress": await calculate_progress(task_chain, redis),
                                     "brief_id": brief_id,
                                     "errors": errors
                                 }
@@ -2064,25 +1901,22 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
         error_msg = f"Brief processing failed: {str(e)}"
         logger.error(error_msg)
         
-        # Update progress in Redis with error
+        # Update progress in Redis with error - SIMPLIFIED
         try:
             # Handle the case where task_chain is None
-            progress_value = 0
             errors = []
             if task_chain:
                 try:
-                    progress_value = await calculate_progress(task_chain, redis)
                     errors = (await task_chain.get_task_chain(redis)).get("errors", [])
                 except Exception as calc_error:
                     logger.error(f"Error getting task chain data: {str(calc_error)}")
             
             await progress.update_progress(
                 job_id=job_id,
-                step="error",
+                step="failed",
                 status="failed",
                 message=error_msg,
                 details={
-                    "progress": progress_value,
                     "brief_id": brief_id,
                     "errors": errors or [{"task": "process_brief", "error": str(e), "timestamp": datetime.now(UTC).isoformat()}]
                 }
