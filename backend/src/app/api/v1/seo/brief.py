@@ -28,7 +28,7 @@ from sqlalchemy.orm import selectinload
 from bs4 import BeautifulSoup
 import random
 from src.app.crud.competitor_analysis import get_competitor_analysis
-
+from src.app.crud.keyword import brief_keyword as brief_keyword_crud
 logger = logging.getLogger(__name__)
 
 router = APIRouter(
@@ -524,13 +524,21 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         
         keyword_placement_suggestions = list(grouped_placements.values())
     
+    brief_keywords = await brief_keyword_crud.get_by_brief_for_frontend(
+        db,
+        brief_id=brief_id,
+        skip=0,
+        limit=None
+    )
+    if not brief_keywords:
+        logger.warning(f"No brief keywords found for brief {brief_id}")
     return BriefKeywordAnalysis(
         section_text=section.content if section else f"Keyword analysis for '{brief.focus_keyword}'",
         display=section.display if section else True,
         keyword_number_1=False,
         keyword_suggestions={
             "competitors": [],
-            "data": []
+            "data": brief_keywords
         },
         keyword_placement_suggestions=keyword_placement_suggestions
     )
