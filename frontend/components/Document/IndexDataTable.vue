@@ -10,42 +10,6 @@
       <CreateForm />
     </div>
 
-    <!-- Processing Queue Overview -->
-    <div v-if="processingDocumentIds.size > 0" class="mb-4">
-      <div class="rounded-md border p-4 bg-muted/20">
-        <div class="flex justify-between items-center mb-2">
-          <div class="flex items-center gap-2">
-            <LucideLoader2 class="h-4 w-4 text-primary animate-spin" />
-            <h3 class="text-sm font-medium">Processing Queue</h3>
-          </div>
-          <Badge>{{ processingDocumentIds.size }} Document(s)</Badge>
-        </div>
-        <div class="space-y-2">
-          <div 
-            v-for="docId in Array.from(processingDocumentIds)" 
-            :key="docId" 
-            class="flex items-center justify-between p-2 rounded-md hover:bg-muted/50 cursor-pointer"
-            @click="showProcessingDetailsForDoc(docId)">
-            <div class="flex items-center gap-2">
-              <div class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></div>
-              <span class="text-sm truncate max-w-[200px]">
-                {{ getDocumentTitle(docId) }}
-              </span>
-            </div>
-            <div class="flex items-center gap-3">
-              <span class="text-xs text-muted-foreground whitespace-nowrap max-w-[200px] truncate">
-                {{ getDocumentStepDescription(docId) }}
-              </span>
-              <span class="text-xs text-muted-foreground min-w-[30px] text-right">
-                {{ getDocumentProgress(docId) }}%
-              </span>
-              <Progress class="w-16 h-1.5" :value="getDocumentProgress(docId)" />
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <div class="rounded-md border">
       <Table class="color-bg rounded-lg shadow-sm">
         <TableHeader>
@@ -182,95 +146,6 @@
           variant="destructive"
           @click="confirmDelete">
           Delete
-        </Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>
-
-  <!-- Processing Details Dialog -->
-  <Dialog
-    :open="showProcessingDetails"
-    @update:open="showProcessingDetails = false">
-    <DialogContent class="sm:max-w-md">
-      <DialogHeader>
-        <DialogTitle>Processing Document</DialogTitle>
-        <DialogDescription>
-          {{ currentProcessingDoc?.title || 'Document' }} is being processed
-        </DialogDescription>
-      </DialogHeader>
-      
-      <div class="space-y-4 py-4">
-        <!-- Overall progress indicator -->
-        <div class="mb-4">
-          <div class="flex justify-between items-center mb-2">
-            <span class="text-sm font-medium">Overall Progress</span>
-            <span class="text-sm text-muted-foreground">{{ getOverallProgress() }}%</span>
-          </div>
-          <Progress :value="getOverallProgress()" class="h-2" />
-        </div>
-        
-        <!-- Processing steps with status indicators -->
-        <div class="space-y-3">
-          <div v-for="(step, index) in processingSteps" :key="index" 
-               class="flex items-center gap-3 p-2 rounded-md" 
-               :class="getStepClass(step, currentProcessingDoc)">
-            <div class="flex-shrink-0">
-              <div v-if="step.completed" class="h-8 w-8 rounded-full bg-green-100 flex items-center justify-center">
-                <LucideCheckCircle2 class="h-5 w-5 text-green-600" />
-              </div>
-              <div v-else-if="step.active" class="h-8 w-8 rounded-full bg-blue-100 flex items-center justify-center">
-                <LucideLoader2 class="h-5 w-5 text-blue-600 animate-spin" />
-              </div>
-              <div v-else class="h-8 w-8 rounded-full bg-muted flex items-center justify-center">
-                <span class="text-sm font-medium">{{ index + 1 }}</span>
-              </div>
-            </div>
-            <div class="flex-1">
-              <h4 class="text-sm font-medium">{{ step.name }}</h4>
-              <p class="text-xs text-muted-foreground">{{ getStepDescriptionText(step) }}</p>
-            </div>
-            <div v-if="step.active">
-              <Progress :value="getStepProgress(step, currentProcessingDoc)" class="w-16 h-2" />
-            </div>
-          </div>
-        </div>
-        
-        <!-- Current activity details when available -->
-        <div v-if="getCurrentActivityDetails()" class="mt-4 p-3 rounded-md border bg-accent/10">
-          <h4 class="text-sm font-medium mb-1">Current Activity</h4>
-          <p class="text-sm">{{ getCurrentActivityDetails() }}</p>
-        </div>
-        
-        <!-- Estimated time remaining -->
-        <div v-if="getEstimatedTimeRemaining()" class="flex justify-between items-center text-sm mt-4">
-          <span class="text-muted-foreground">Estimated time remaining:</span>
-          <span class="font-medium">{{ getEstimatedTimeRemaining() }}</span>
-        </div>
-        
-        <!-- Errors section if any -->
-        <div v-if="processingErrors.length > 0" class="mt-4">
-          <Alert variant="destructive">
-            <AlertTitle>Processing Errors</AlertTitle>
-            <AlertDescription>
-              <ul class="list-disc pl-4 space-y-1 text-sm">
-                <li v-for="(error, i) in processingErrors" :key="i">
-                  {{ error.task }}: {{ error.error }}
-                </li>
-              </ul>
-            </AlertDescription>
-          </Alert>
-        </div>
-      </div>
-      
-      <DialogFooter>
-        <Button v-if="processingErrors.length > 0" 
-                @click="currentProcessingDoc && currentProcessingDoc.id ? reprocessDocument(currentProcessingDoc.id) : null" 
-                variant="default">
-          <LucideRotateCw class="h-4 w-4 mr-2" />
-          Retry Processing
-        </Button>
-        <Button @click="showProcessingDetails = false" variant="outline">
-          Close
         </Button>
       </DialogFooter>
     </DialogContent>
@@ -666,42 +541,11 @@ const getProcessingInfo = (doc: ApiDocument) => {
     
     if (matchingStep) {
       stepDescription = matchingStep.description
-      
-      // Add sub-step description if we can identify it
-      if (taskDetails.sub_step) {
-        const subStepKey = taskDetails.sub_step
-        // For each step, check if we have specific substep descriptions
-        switch (matchingStep.taskIdentifier) {
-          case 'serp_search':
-            if (subStepKey === 'query') stepDescription = 'Preparing search query'
-            else if (subStepKey === 'request') stepDescription = 'Searching for competitors'
-            else if (subStepKey === 'parse') stepDescription = 'Processing search results'
-            break
-          case 'competitor_scraping':
-            if (subStepKey === 'fetch') stepDescription = 'Downloading competitor content'
-            else if (subStepKey === 'parse') stepDescription = 'Analyzing competitor content'
-            break
-          // Add more specific substep descriptions for other tasks
-        }
-      }
     }
   }
   
-  // Calculate progress based on task chain and matching step
+  // Calculate progress based on task chain
   let calculatedProgress = taskChain.progress || 0
-  
-  // If we have a specific sub-progress, use it within the task's range
-  if (taskDetails.sub_progress !== undefined) {
-    // Map the task-specific progress (0-100) to the overall progress
-    const matchingStep = processingSteps.find(step => 
-      (taskChain.current_task || '').includes(step.taskIdentifier)
-    )
-    
-    if (matchingStep) {
-      const [min, max] = matchingStep.progressRange
-      calculatedProgress = min + ((max - min) * (taskDetails.sub_progress / 100))
-    }
-  }
 
   return {
     progress: Math.round(calculatedProgress),
@@ -720,6 +564,58 @@ const getInitials = (name: string) => {
     .toUpperCase()
     .slice(0, 2)
 }
+
+// Define processing steps based on backend task chain
+const processingSteps = [
+  { 
+    name: 'Initialization', 
+    description: 'Starting document processing',
+    taskIdentifier: 'initializing',
+    progressRange: [0, 5],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'Tracked Pages', 
+    description: 'Processing tracked pages and content',
+    taskIdentifier: 'tracked_pages',
+    progressRange: [5, 20],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'SERP Analysis', 
+    description: 'Searching for competitors in search results',
+    taskIdentifier: 'serp_search',
+    progressRange: [20, 40],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'Competitor Scraping', 
+    description: 'Scraping competitor content',
+    taskIdentifier: 'competitor_scraping',
+    progressRange: [40, 60],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'Content Analysis', 
+    description: 'Analyzing content and extracting insights',
+    taskIdentifier: 'content_analysis',
+    progressRange: [60, 80],
+    completed: false,
+    active: false
+  },
+  { 
+    name: 'Keyword Extraction', 
+    description: 'Extracting and analyzing keywords',
+    taskIdentifier: 'keyword_extraction',
+    progressRange: [80, 100],
+    completed: false,
+    active: false
+  }
+]
 
 const columns: ColumnDef<ApiDocument>[] = [
   {
@@ -745,11 +641,7 @@ const columns: ColumnDef<ApiDocument>[] = [
       }, [
         h('div', {
           class: `w-3 h-3 rounded-full ${status === 'processing' ? 'animate-pulse' : ''} ${statusColor}`
-        }),
-        // Only show a tiny progress indicator for processing status
-        status === 'processing' && processingInfo && h('div', { class: 'ml-2 text-xs text-muted-foreground' }, 
-          `${processingInfo.progress}%`
-        )
+        })
       ])
     }
   },
@@ -1132,52 +1024,25 @@ const dialogDescription = computed(() => {
 
 const reprocessDocument = async (document_id: string) => {
   try {
-    // Try to use the global processManager if available
-    if (window && (window as any).processManager) {
-      const success = await api.reprocessDocument(document_id)
-      if (success) {
-        // Add document to the set of processing documents
-        processingDocumentIds.value.add(document_id)
-        
-        // Start polling if not already polling
-        startPolling()
-        
-        // Just trigger the fetch but don't await it or treat it as callable
-        documentStore.fetchDocuments()
-        
-        // Use the global processManager to show the processing UI
-        ;(window as any).processManager.trackDocumentProcessing(document_id)
-        
-        toast({
-          title: 'Processing Started',
-          description: 'Document reprocessing has been initiated',
-        })
-        
-        return true
-      }
-      return false
-    } else {
-      // Fall back to the old behavior if processManager is not available
-      const response = await api.reprocessDocument(document_id)
-      if (response) {
-        // Add document to the set of processing documents
-        processingDocumentIds.value.add(document_id)
-        
-        // Start polling if not already polling
-        startPolling()
-        
-        // Just trigger the fetch but don't await it or treat it as callable
-        documentStore.fetchDocuments()
-        
-        toast({
-          title: 'Processing Started',
-          description: 'Document reprocessing has been initiated',
-        })
-        
-        return true
-      }
-      return false
+    const response = await api.reprocessDocument(document_id)
+    if (response) {
+      // Add document to the set of processing documents
+      processingDocumentIds.value.add(document_id)
+      
+      // Start polling if not already polling
+      startPolling()
+      
+      // Trigger the fetch but don't await it
+      documentStore.fetchDocuments()
+      
+      toast({
+        title: 'Processing Started',
+        description: 'Document reprocessing has been initiated',
+      })
+      
+      return true
     }
+    return false
   } catch (error) {
     console.error('[DEBUG] Error reprocessing document:', error)
     toast({
@@ -1208,193 +1073,5 @@ const getStatusLabel = (status: string) => {
     not_started: 'Not Started'
   }
   return statusMap[status.toLowerCase()] || status
-}
-
-// Format relative time
-const formatTimeAgo = (timestamp?: string) => {
-  if (!timestamp) return ''
-  
-  const date = new Date(timestamp)
-  const now = new Date()
-  const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000)
-  
-  if (diffInSeconds < 60) return 'just now'
-  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} minutes ago`
-  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours ago`
-  return `${Math.floor(diffInSeconds / 86400)} days ago`
-}
-
-// Helper to get document title by ID
-const getDocumentTitle = (docId: string) => {
-  const doc = documentStore.documents.find(d => d.id === docId)
-  return doc ? doc.title : 'Document'
-}
-
-// Helper to get document progress by ID
-const getDocumentProgress = (docId: string) => {
-  const doc = documentStore.documents.find(d => d.id === docId)
-  if (!doc) return 0
-  
-  const processingInfo = getProcessingInfo(doc)
-  return processingInfo?.progress || 0
-}
-
-// Processing Details Dialog
-const showProcessingDetails = ref(false)
-const currentProcessingDoc = ref<ApiDocument | null>(null)
-
-// Define processing steps based on backend task chain
-const processingSteps = [
-  { 
-    name: 'Initialization', 
-    description: 'Starting document processing',
-    taskIdentifier: 'initializing',
-    progressRange: [0, 5],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'Tracked Pages', 
-    description: 'Processing tracked pages and content',
-    taskIdentifier: 'tracked_pages',
-    progressRange: [5, 20],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'SERP Analysis', 
-    description: 'Searching for competitors in search results',
-    taskIdentifier: 'serp_search',
-    progressRange: [20, 40],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'Competitor Scraping', 
-    description: 'Scraping competitor content',
-    taskIdentifier: 'competitor_scraping',
-    progressRange: [40, 60],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'Content Analysis', 
-    description: 'Analyzing content and extracting insights',
-    taskIdentifier: 'content_analysis',
-    progressRange: [60, 80],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'Keyword Extraction', 
-    description: 'Extracting and analyzing keywords',
-    taskIdentifier: 'keyword_extraction',
-    progressRange: [80, 100],
-    completed: false,
-    active: false
-  }
-]
-
-// Computed property for processing errors
-const processingErrors = computed(() => {
-  if (!currentProcessingDoc.value) return []
-  
-  return currentProcessingDoc.value.brief_metadata?.errors || 
-         currentProcessingDoc.value.brief_metadata?.task_chain?.errors || []
-})
-
-// Show processing details for a document
-const showProcessingDetailsForDoc = (docId: string) => {
-  const doc = documentStore.documents.find(d => d.id === docId)
-  if (doc) {
-    currentProcessingDoc.value = doc
-    showProcessingDetails.value = true
-  }
-}
-
-// Determine if a step is active or completed
-const getStepClass = (step: any, doc: ApiDocument | null) => {
-  if (!doc) return ''
-  
-  const progress = doc.brief_metadata?.processing_progress || 
-                  doc.brief_metadata?.task_chain?.progress || 0
-  const currentTask = doc.brief_metadata?.current_task || 
-                     doc.brief_metadata?.task_chain?.current_task || ''
-  
-  // Set active/completed states based on progress
-  step.active = (progress >= step.progressRange[0] && progress < step.progressRange[1]) ||
-                currentTask.includes(step.taskIdentifier)
-  step.completed = progress >= step.progressRange[1]
-  
-  return step.active ? 'bg-blue-50 dark:bg-blue-900/10' : 
-         step.completed ? 'bg-green-50 dark:bg-green-900/10' : ''
-}
-
-// Get progress percentage for a specific step
-const getStepProgress = (step: any, doc: ApiDocument | null) => {
-  if (!doc) return 0
-  
-  const progress = doc.brief_metadata?.processing_progress || 
-                  doc.brief_metadata?.task_chain?.progress || 0
-  
-  if (progress < step.progressRange[0]) return 0
-  if (progress >= step.progressRange[1]) return 100
-  
-  // Calculate relative progress within this step
-  const stepRange = step.progressRange[1] - step.progressRange[0]
-  const stepProgress = progress - step.progressRange[0]
-  return (stepProgress / stepRange) * 100
-}
-
-// Helper to get document step description by ID
-const getDocumentStepDescription = (docId: string) => {
-  const doc = documentStore.documents.find(d => d.id === docId)
-  if (!doc) return ''
-  
-  const processingInfo = getProcessingInfo(doc)
-  return processingInfo?.stepDescription || ''
-}
-
-// Helper to get overall progress
-const getOverallProgress = () => {
-  if (!currentProcessingDoc.value) return 0
-  
-  const progress = currentProcessingDoc.value.brief_metadata?.processing_progress || 
-                    currentProcessingDoc.value.brief_metadata?.task_chain?.progress || 0
-  return Math.round(progress)
-}
-
-// Helper to get step description text
-const getStepDescriptionText = (step: any) => {
-  if (!step) return ''
-  return step.description
-}
-
-// Helper to get current activity details
-const getCurrentActivityDetails = () => {
-  if (!currentProcessingDoc.value) return ''
-  
-  const processingInfo = getProcessingInfo(currentProcessingDoc.value)
-  return processingInfo?.stepDescription || ''
-}
-
-// Helper to get estimated time remaining
-const getEstimatedTimeRemaining = () => {
-  if (!currentProcessingDoc.value) return ''
-  
-  const processingInfo = getProcessingInfo(currentProcessingDoc.value)
-  if (!processingInfo || !processingInfo.currentTask) return ''
-  
-  const now = new Date()
-  const currentTaskDate = new Date(processingInfo.currentTask)
-  const remainingTime = currentTaskDate.getTime() - now.getTime()
-  
-  if (remainingTime <= 0) return 'Completed'
-  
-  const diffInSeconds = Math.floor(remainingTime / 1000)
-  if (diffInSeconds < 60) return 'just now'
-  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} minutes`
-  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours`
-  return `${Math.floor(diffInSeconds / 86400)} days`
 }
 </script>
