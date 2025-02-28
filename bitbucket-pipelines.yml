@@ -297,7 +297,7 @@ pipelines:
                   --exclude=docker/data/
                   --exclude=docker/src/
                   --exclude=docker/nginx/certs/
-                  --exclude=docker/acme/
+                  --exclude=docker/nginx/acme/
 
             # run deploy script
             - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
