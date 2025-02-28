@@ -37,7 +37,7 @@ class SemrushKeywordDataRequest(BaseModel):
 
     def to_params(self) -> Dict[str, Any]:
         return {
-            "type": "phrase_this",
+            "type": "phrase_these",
             "key": settings.SEMRUSH_API_KEY,
             "phrase": ";".join(self.keywords),
             "database": self.database,
@@ -130,7 +130,7 @@ class SemrushService:
             error=None
         )
     
-    async def get_keyword_data(self, request: SemrushKeywordDataRequest, batch_size: int = 50) -> SemrushKeywordResponse:
+    async def get_keyword_data(self, request: SemrushKeywordDataRequest, batch_size: int = 25) -> SemrushKeywordResponse:
         if self.mock:
             return self._get_mock_keyword_data(request)
         
