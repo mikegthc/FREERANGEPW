@@ -482,7 +482,7 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                         # Create BriefCompetitor relationship directly
                         await brief.add_competitor(
                             competitor_page=competitor,
-                            is_primary=(i <= 3),  # Top 3 results are primary competitors
+                            is_primary=(i <= 5),  # Top 5 results are primary competitors
                             source="serp"
                         )
 
