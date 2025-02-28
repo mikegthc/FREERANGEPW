@@ -290,7 +290,14 @@ pipelines:
                 SERVER: $HOST
                 REMOTE_PATH: $REMOTE_PATH
                 LOCAL_PATH: './docker'
-                EXTRA_ARGS: '--exclude=.env.example --exclude=.gitignore --exclude=docker/include/ --exclude=docker/data/' # Ignore these
+                EXTRA_ARGS: >
+                  --exclude=.env.example
+                  --exclude=.gitignore
+                  --exclude=docker/include/
+                  --exclude=docker/data/
+                  --exclude=docker/src/
+                  --exclude=docker/nginx/certs/
+                  --exclude=docker/acme/
 
             # run deploy script
             - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
