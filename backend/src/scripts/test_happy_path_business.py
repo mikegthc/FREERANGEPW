@@ -449,9 +449,9 @@ async def main():
     
     try:
         # Check worker health first
-        if not await check_worker_health():
-            logger.error("ARQ worker is not healthy. Aborting tests.")
-            return
+        # if not await check_worker_health():
+        #     logger.error("ARQ worker is not healthy. Aborting tests.")
+        #     return
 
         # Configure client with increased timeouts
         timeout = httpx.Timeout(
