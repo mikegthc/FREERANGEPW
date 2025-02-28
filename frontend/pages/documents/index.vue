@@ -23,16 +23,6 @@
         <DocumentsCreateForm @document-created="onDocumentCreated" />
       </DialogContent>
     </Dialog>
-    
-    <!-- Add ProcessManager for handling document processing UI -->
-    <ProcessManager ref="processManager" />
-    
-    <!-- Debug button to test ProcessManager -->
-    <div class="fixed bottom-4 right-4 z-50">
-      <Button @click="testProcessManager" variant="outline" size="sm">
-        Test Processing UI
-      </Button>
-    </div>
   </div>
 </template>
 
@@ -50,71 +40,22 @@ import { useDocumentStore } from '~/store/document'
 import DocumentsCreateForm from '~/components/Document/CreateForm.vue'
 import DocumentsIndexDataTable from '~/components/Document/IndexDataTable.vue'
 import DocumentsIndexDataTableSkeleton from '~/components/Document/IndexDataTableSkeleton.vue'
-import { ProcessManager } from '~/components/Document'
 import { useToast } from '~/components/ui/toast'
 
 const { toast } = useToast()
 const documentStore = useDocumentStore()
 const showCreateDialog = ref(false)
-const processManager = ref<InstanceType<typeof ProcessManager> | null>(null)
 
 // Use computed properties to access the store state
 const isLoading = computed(() => documentStore.isLoading)
 const documentsFetched = computed(() => documentStore.documentsFetched)
-
-// Test function to manually trigger the ProcessManager
-const testProcessManager = () => {
-  if (processManager.value) {
-    toast({
-      title: 'Testing ProcessManager',
-      description: 'Showing processing UI'
-    })
-    processManager.value.showProcessingOverlay(true)
-  } else {
-    toast({
-      title: 'Error',
-      description: 'ProcessManager not initialized',
-      variant: 'destructive'
-    })
-  }
-}
 
 // Handle document creation
 const onDocumentCreated = (documentId: string) => {
   showCreateDialog.value = false
   // Refresh the documents list
   documentStore.fetchDocuments()
-  
-  // If we have a document ID and processManager is available, 
-  // start tracking the processing
-  if (documentId && processManager.value) {
-    processManager.value.trackDocumentProcessing(documentId)
-  }
 }
-
-// Make the processManager available to the window object for use by the DataTable component
-onMounted(() => {
-  nextTick(() => {
-    if (window) {
-      // Add type definition to avoid TypeScript errors
-      interface CustomWindow extends Window {
-        processManager?: InstanceType<typeof ProcessManager> | null
-      }
-      
-      // Set global access to processManager
-      (window as CustomWindow).processManager = processManager.value
-      console.log('[DEBUG] ProcessManager exposed to window:', processManager.value)
-    }
-  })
-})
-
-// Watch for changes to the processManager ref and update the window reference
-watch(processManager, (newVal) => {
-  if (window && newVal) {
-    (window as any).processManager = newVal
-    console.log('[DEBUG] ProcessManager updated in window:', newVal)
-  }
-}, { immediate: true })
 </script>
 
 <style>
