@@ -13,11 +13,12 @@
       v-if="!loading && data">
       <DocumentEditSection
         v-if="data?.section_text"
-        section-title="Section"
+        :section-title="sectionTitle || 'Overview'"
         :editText="data?.section_text.trim()"
         :mode="mode"
         :previewState="previewState"
         @update:preview-state="updatePreviewState"
+        @update:section-title="updateSectionTitle"
         section="overview" />
     </div>
     <DocumentSectionLoader
@@ -39,19 +40,28 @@ const props = defineProps<{
 }>()
 
 const previewState = ref(false)
+const sectionTitle = ref('Overview') // Default title
 
+// Initialize values when props change
 watch(
   props,
-  async (newProps) => {
+  (newProps) => {
     if (newProps.data && newProps.data.display) {
       previewState.value = newProps.data.display
     }
-  },
-  { once: true }
+    if (newProps.data?.heading) {
+      sectionTitle.value = newProps.data.heading
+    }
+  }
 )
 
 const updatePreviewState = (newState: boolean) => {
   previewState.value = newState
 }
+
+const updateSectionTitle = (newTitle: string) => {
+  sectionTitle.value = newTitle
+}
+
 const mode = computed(() => props.mode)
 </script>

@@ -16,12 +16,13 @@ declare interface Competitor {
   markdown_content: string
   title: string
   internal_links: number
-  heading_structure?: string
+  heading_structure?: string | any[]
   page_metadata: PageMetadata
   meta_description: string
   external_links: number
   last_modified: string
   faqs: string
+  faq_count?: number
   key_findings: string
   date_created: string
   cta_position: string
@@ -29,8 +30,10 @@ declare interface Competitor {
   name: string
   ranking: number
   images: string
+  image_count?: number
   url: string
   tables: string
+  table_count?: number
 }
 
 declare interface PageMetadata {

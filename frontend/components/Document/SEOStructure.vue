@@ -93,7 +93,7 @@
               </div>
 
               <div class="p-3">
-                <DocumentSeoStuctureHeadlineItem
+                <SeoStuctureHeadlineItem
                   :headline="headline"
                   v-for="(headline, index) in data.headlines"
                   :key="index" />
@@ -296,6 +296,8 @@
 
 <script lang="ts" setup>
 import { LucideShapes } from 'lucide-vue-next'
+import SeoStuctureHeadlineItem from './SeoStuctureHeadlineItem.vue'
+
 const props = defineProps<{
   data: DocumentSEOStructure | null
   documentId: string

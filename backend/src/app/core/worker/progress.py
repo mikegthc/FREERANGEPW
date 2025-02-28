@@ -18,19 +18,18 @@ class JobProgress:
         step: str,
         status: str,
         message: str,
-        details: Optional[Dict[str, Any]] = None,
-        progress: Optional[float] = None
+        details: Optional[Dict[str, Any]] = None
     ) -> bool:
         """
         Update the progress of a job in Redis with connection safety.
+        Simplified to only track basic status.
         
         Args:
             job_id: Unique job identifier
-            step: Current processing step (e.g. "serp_search", "content_analysis")
+            step: Current processing step (e.g. "started", "completed", "failed")
             status: Status of the step ("pending", "in_progress", "completed", "failed")
             message: User-friendly status message
-            details: Optional dictionary with additional details/metrics
-            progress: Progress percentage (0-100)
+            details: Optional dictionary with additional details
             
         Returns:
             bool: Success status
@@ -44,26 +43,6 @@ class JobProgress:
             async with self._semaphore:
                 progress_key = f"job:progress:{job_id}"
                 
-                # Get existing progress data if any
-                existing_data = await self.redis.get(progress_key)
-                if existing_data:
-                    try:
-                        progress_data = json.loads(existing_data)
-                        # Keep history of steps
-                        history = progress_data.get("history", [])
-                        if progress_data.get("step") != step or progress_data.get("status") != status:
-                            history.append({
-                                "step": progress_data["step"],
-                                "status": progress_data["status"],
-                                "message": progress_data["message"],
-                                "timestamp": progress_data["updated_at"]
-                            })
-                    except json.JSONDecodeError:
-                        logger.warning(f"Invalid JSON in progress data for job {job_id}")
-                        history = []
-                else:
-                    history = []
-                
                 # Create new progress data
                 progress_data = {
                     "job_id": job_id,
@@ -71,12 +50,8 @@ class JobProgress:
                     "status": status,
                     "message": message,
                     "details": details or {},
-                    "history": history[-5:],  # Keep last 5 steps
                     "updated_at": datetime.now(timezone.utc).isoformat()
                 }
-                
-                if progress is not None:
-                    progress_data["progress"] = float(progress)
                 
                 # Store in Redis with TTL
                 await self.redis.set(

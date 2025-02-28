@@ -127,7 +127,7 @@
     </Accordion>
   </div>
 
-  <div
+  <!-- <div
     class="w-full border color-border rounded-md color-bg"
     v-if="!minimizeState"
     :style="{ gridColumn: columnNumber, gridRow: 4 }">
@@ -145,14 +145,19 @@
           <DocumentCompetitorAnalysisGridIItemCollapse
             :modelValue="collapseOpenStates.faq"
             @update:modelValue="collapseModelUpdated($event, 'faq')">
-            <MarkdownViewer
-              :markdown="item.faqs"
-              class="text-xs" />
+            <div class="text-xs p-2">
+              {{ item.faq_count || 0 }} FAQ{{ item.faq_count !== 1 ? 's' : '' }}
+              <div v-if="item.faq_count > 0">
+                <MarkdownViewer
+                  :markdown="item.faqs"
+                  class="text-xs mt-2" />
+              </div>
+            </div>
           </DocumentCompetitorAnalysisGridIItemCollapse>
         </AccordionContent>
       </AccordionItem>
     </Accordion>
-  </div>
+  </div> -->
 
   <div
     class="w-full border color-border rounded-md color-bg"
@@ -174,9 +179,9 @@
           <DocumentCompetitorAnalysisGridIItemCollapse
             :modelValue="collapseOpenStates.images"
             @update:modelValue="collapseModelUpdated($event, 'images')">
-            <MarkdownViewer
-              :markdown="item.images"
-              class="text-xs" />
+            <div class="text-xs p-2">
+              {{ item.image_count || 0 }} image{{ item.image_count !== 1 ? 's' : '' }}
+            </div>
           </DocumentCompetitorAnalysisGridIItemCollapse>
         </AccordionContent>
       </AccordionItem>
@@ -203,9 +208,9 @@
           <DocumentCompetitorAnalysisGridIItemCollapse
             :modelValue="collapseOpenStates.tables"
             @update:modelValue="collapseModelUpdated($event, 'tables')">
-            <MarkdownViewer
-              :markdown="item.tables"
-              class="text-xs" />
+            <div class="text-xs p-2">
+              {{ item.table_count || 0 }} table{{ item.table_count !== 1 ? 's' : '' }}
+            </div>
           </DocumentCompetitorAnalysisGridIItemCollapse>
         </AccordionContent>
       </AccordionItem>
@@ -261,27 +266,41 @@ const emit = defineEmits([
 const formattedHeadline = ref('')
 
 watchEffect(async () => {
-  if (!props.item.heading_structure) {
+  if (!props.item.heading_structure || !Array.isArray(props.item.heading_structure)) {
     formattedHeadline.value = ''
     return
   }
 
-  let html = await marked.parse(props.item.heading_structure)
-
-  html = html.replace(/H([1-6]):/g, (match, level) => {
-    const margin = (parseInt(level) - 1) * 0.5
-    const colorClass =
-      level === '1'
-        ? 'color-text-success'
-        : level === '2'
-        ? 'color-text-warning'
-        : level === '3'
-        ? 'color-text-info'
-        : ''
-    return `<span class="${colorClass}" style="margin-left:${margin}em">H${level}:</span>`
-  })
-
-  formattedHeadline.value = html
+  try {
+    // Process the heading structure array
+    let headingsHtml = '<div class="text-xs heading-structure">'
+    
+    props.item.heading_structure.forEach((heading) => {
+      const level = heading.level || 1
+      const text = heading.text || ''
+      const margin = (level - 1) * 0.5
+      
+      const colorClass =
+        level === 1
+          ? 'color-text-success'
+          : level === 2
+          ? 'color-text-warning'
+          : level === 3
+          ? 'color-text-info'
+          : ''
+      
+      headingsHtml += `<div class="heading-item h${level}" style="margin-left:${margin}em">
+        <span class="heading-tag ${colorClass}">H${level}</span>
+        <span class="heading-text">${text}</span>
+      </div>`
+    })
+    
+    headingsHtml += '</div>'
+    formattedHeadline.value = headingsHtml
+  } catch (error) {
+    console.error('Error formatting headings:', error)
+    formattedHeadline.value = '<div class="text-xs">Error displaying headings</div>'
+  }
 })
 
 const accordionModelUpdated = (
@@ -309,3 +328,74 @@ const toggleMinimize = (number: number) => {
   minimizeState.value = !minimizeState.value
 }
 </script>
+
+<style scoped>
+.heading-structure {
+  max-height: 400px;
+  overflow-y: auto;
+  padding: 0.5rem;
+}
+
+.heading-item {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 0.5rem;
+  position: relative;
+}
+
+.heading-tag {
+  display: inline-block;
+  min-width: 2rem;
+  margin-right: 0.5rem;
+  font-weight: bold;
+}
+
+.heading-text {
+  flex: 1;
+  word-break: break-word;
+}
+
+/* Indentation and connecting lines for different heading levels */
+.heading-item.h2,
+.heading-item.h3,
+.heading-item.h4,
+.heading-item.h5,
+.heading-item.h6 {
+  position: relative;
+  padding-left: 1rem;
+}
+
+.heading-item.h2::before,
+.heading-item.h3::before,
+.heading-item.h4::before,
+.heading-item.h5::before,
+.heading-item.h6::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-color: rgba(128, 128, 128, 0.3);
+}
+
+.heading-item.h2::after,
+.heading-item.h3::after,
+.heading-item.h4::after,
+.heading-item.h5::after,
+.heading-item.h6::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0.6rem;
+  width: 0.5rem;
+  height: 1px;
+  background-color: rgba(128, 128, 128, 0.3);
+}
+
+.text-top-bottom {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  transform: rotate(180deg);
+}
+</style>

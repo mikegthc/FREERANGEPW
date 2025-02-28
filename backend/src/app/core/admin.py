@@ -12,7 +12,7 @@ from src.app.models.user import User
 from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
 from src.app.models.tracked_page import TrackedPage
-from src.app.models.seo import Brief, BriefSection, SectionTemplate
+from src.app.models.seo import Brief, BriefSection, SectionTemplate, Placement
 from src.app.core.db.database import engine, async_session
 from src.app.crud.crud_users import crud_users
 from src.app.core.config import settings
@@ -359,6 +359,7 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
         'brief',
         'snapshots',
         'performance_metrics',
+        'placements',
     ]
     column_searchable_list = [
         TrackedPage.main_url,
@@ -396,12 +397,16 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
             for snapshot in (m.snapshots or [])
         ]) if m.snapshots else "-",
         'performance_metrics': lambda m, a: "\n".join([
-            f"• {metric.timeframe_start.strftime('%Y-%m-%d')} to {metric.timeframe_end.strftime('%Y-%m-%d')}"
+            f"• {metric.date.strftime('%Y-%m-%d')}"
             for metric in (m.performance_metrics or [])
         ]) if m.performance_metrics else "-",
-        TrackedPage.language: lambda m, a: m.language.upper() if m.language else "-",
-        TrackedPage.page_type: lambda m, a: m.page_type.title() if m.page_type else "-",
-        TrackedPage.status: lambda m, a: f'<span class="badge bg-{m.status.lower()}">{m.status.title()}</span>' if m.status else "-",
+        'placements': lambda m, a: "\n".join([
+            f"• {placement.keyword.keyword_text} (Position: {placement.position})"
+            for placement in (m.placements or [])
+        ]) if m.placements else "-",
+        TrackedPage.language: lambda m, a: m.language.value.upper() if m.language else "-",
+        TrackedPage.page_type: lambda m, a: m.page_type.value.title() if m.page_type else "-",
+        TrackedPage.status: lambda m, a: f'<span class="badge bg-{m.status.value.lower()}">{m.status.value.title()}</span>' if m.status else "-",
     }
     
     column_labels = {
@@ -414,6 +419,7 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
         'brief': "Brief",
         'snapshots': "Snapshots",
         'performance_metrics': "Metrics",
+        'placements': "Placements",
     }
     
     can_create = True
@@ -428,7 +434,8 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
             selectinload(TrackedPage.tenant),
             selectinload(TrackedPage.brief),
             selectinload(TrackedPage.snapshots),
-            selectinload(TrackedPage.performance_metrics)
+            selectinload(TrackedPage.performance_metrics),
+            selectinload(TrackedPage.placements).selectinload(Placement.keyword)
         )
 
 

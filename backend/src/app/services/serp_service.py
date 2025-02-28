@@ -127,16 +127,23 @@ class SerpService:
         """Async context manager exit."""
         await self.close()
         
-    def _get_mock_results(self, request: SerpApiRequest) -> SerpApiResponse:
-        """Generate mock SERP results from stored JSON file.
+    def _get_mock_results(self, request: SerpApiRequest | Dict[str, Any]) -> SerpApiResponse:
+        """
+        Generate mock SERP results from stored JSON file.
         
         Args:
-            request: SERP API request
+            request: Either a SerpApiRequest object or a dictionary of parameters
             
         Returns:
             SerpApiResponse with mock data from serp.json
         """
         try:
+            # Extract num_results from either object or dict
+            if isinstance(request, dict):
+                num_results = request.get("num", 5)
+            else:
+                num_results = request.num_results
+                
             # Load mock data from JSON file using absolute path
             mock_file = PROJECT_ROOT / "backend" / "data" / "serp.json"
             logger.info(f"Looking for mock file at: {mock_file}")
@@ -154,8 +161,8 @@ class SerpService:
 
             # Extract organic results and raw data
             organic_results = mock_data.get("organic_results", [])
-            if request.num_results < len(organic_results):
-                organic_results = organic_results[:request.num_results]
+            if num_results < len(organic_results):
+                organic_results = organic_results[:num_results]
 
             logger.info(f"Successfully loaded mock data with {len(organic_results)} results")
             return SerpApiResponse(
@@ -171,19 +178,35 @@ class SerpService:
                 raw_data={}
             )
 
-    async def search(self, request: SerpApiRequest) -> SerpApiResponse:
-        """Perform a SERP search."""
-        try:
-            logger.info(f"{'Mock ' if self.mock else ''}performing SERP search for query: {request.query}")
+    async def search(self, request: SerpApiRequest | Dict[str, Any]) -> SerpApiResponse:
+        """
+        Perform a SERP search.
+        
+        Args:
+            request: Either a SerpApiRequest object or a dictionary of parameters
             
-            if self.mock:
-                return self._get_mock_results(request)
+        Returns:
+            SerpApiResponse with search results
+        """
+        try:
+            # Handle dictionary input by converting to params directly
+            if isinstance(request, dict):
+                params = request
+                query = params.get("q", "unknown query")
+                logger.info(f"{'Mock ' if self.mock else ''}performing SERP search for query: {query}")
+            else:
+                # It's a SerpApiRequest object
+                params = request.to_params()
+                logger.info(f"{'Mock ' if self.mock else ''}performing SERP search for query: {request.query}")
+                
+                if self.mock:
+                    return self._get_mock_results(request)
             
             # Make API call
             try:
                 response = await self.client.get(
                     'https://serpapi.com/search',
-                    params=request.to_params(),
+                    params=params,
                     timeout=HTTP_TIMEOUT,
                     follow_redirects=True
                 )

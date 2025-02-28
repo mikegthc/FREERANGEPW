@@ -81,23 +81,40 @@
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44">Page Type</TableHead>
-                    <TableCell>{{ competitor.page_type }}</TableCell>
-                  </TableRow>
-                  <TableRow class="border-0">
-                    <TableHead class="w-44">Title</TableHead>
-                    <TableCell>{{ competitor.title }}</TableCell>
-                  </TableRow>
-                  <TableRow class="border-0">
-                    <TableHead class="w-44">Meta Description</TableHead>
-                    <TableCell>{{ competitor.meta_description }}</TableCell>
-                  </TableRow>
-                  <TableRow class="border-0">
-                    <TableHead class="w-44">Headings Structure</TableHead>
                     <TableCell>
-                      <VueShowdown :markdown="competitor.heading_structure" />
+                      <Badge variant="outline" class="font-normal">
+                        {{ competitor.page_type }}
+                      </Badge>
                     </TableCell>
                   </TableRow>
                   <TableRow class="border-0">
+                    <TableHead class="w-44">Title</TableHead>
+                    <TableCell>{{ competitor.title || 'No title available' }}</TableCell>
+                  </TableRow>
+                  <TableRow class="border-0">
+                    <TableHead class="w-44">Meta Description</TableHead>
+                    <TableCell>{{ competitor.meta_description || 'No meta description available' }}</TableCell>
+                  </TableRow>
+                  <TableRow class="border-0">
+                    <TableHead class="w-44 align-top">Headings Structure</TableHead>
+                    <TableCell>
+                      <div class="heading-structure">
+                        <div v-if="Array.isArray(competitor.heading_structure) && competitor.heading_structure.length > 0">
+                          <div 
+                            v-for="(heading, index) in competitor.heading_structure" 
+                            :key="index"
+                            class="heading-item"
+                            :class="`h${(heading as Heading).level}`"
+                          >
+                            <span class="heading-tag">H{{ (heading as Heading).level }}</span>
+                            <span class="heading-text">{{ (heading as Heading).text }}</span>
+                          </div>
+                        </div>
+                        <div v-else>No headings found</div>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                  <!-- <TableRow class="border-0">
                     <TableHead class="w-44">FAQs</TableHead>
                     <TableCell>
                       <VueShowdown :markdown="competitor.faqs" />
@@ -108,7 +125,7 @@
                     <TableCell>
                       <VueShowdown :markdown="competitor.cta_position" />
                     </TableCell>
-                  </TableRow>
+                  </TableRow> -->
                   <TableRow class="border-0">
                     <TableHead class="w-44">Word Count</TableHead>
                     <TableCell>{{ competitor.word_count }}</TableCell>
@@ -116,28 +133,34 @@
                   <TableRow class="border-0">
                     <TableHead class="w-44">Images</TableHead>
                     <TableCell>
-                      <VueShowdown :markdown="competitor.images" />
+                      {{ competitor.image_count || 0 }} image{{ competitor.image_count !== 1 ? 's' : '' }}
                     </TableCell>
                   </TableRow>
                 </TableBody>
                 <TableRow class="border-0">
                   <TableHead class="w-44">Tables</TableHead>
                   <TableCell>
-                    <VueShowdown :markdown="competitor.tables" />
+                    {{ competitor.table_count || 0 }} table{{ competitor.table_count !== 1 ? 's' : '' }}
                   </TableCell>
                 </TableRow>
+                <!-- <TableRow class="border-0">
+                  <TableHead class="w-44">FAQs</TableHead>
+                  <TableCell>
+                    {{ competitor.faq_count || 0 }} FAQ{{ competitor.faq_count !== 1 ? 's' : '' }}
+                  </TableCell>
+                </TableRow> -->
                 <TableRow class="border-0">
                   <TableHead class="w-44">Internal Links</TableHead>
-                  <TableCell>{{ competitor.internal_links }}</TableCell>
+                  <TableCell>{{ competitor.internal_links || 0 }}</TableCell>
                 </TableRow>
                 <TableRow class="border-0">
                   <TableHead class="w-44">External Links</TableHead>
-                  <TableCell>{{ competitor.external_links }}</TableCell>
+                  <TableCell>{{ competitor.external_links || 0 }}</TableCell>
                 </TableRow>
                 <TableRow class="border-0">
                   <TableHead class="w-44">Key Findings</TableHead>
                   <TableCell>
-                    <VueShowdown :markdown="competitor.key_findings" />
+                    <VueShowdown :markdown="competitor.key_findings || 'No key findings available'" />
                   </TableCell>
                 </TableRow>
               </Table>
@@ -163,6 +186,13 @@ import {
 } from 'lucide-vue-next'
 import { VueShowdown } from 'vue-showdown'
 
+// Define the heading interface
+interface Heading {
+  level: number;
+  text: string;
+  position: number;
+}
+
 const props = defineProps<{
   data?: DocumenCompetitorAnalysis | null
   documentId: string
@@ -170,7 +200,7 @@ const props = defineProps<{
   mode: string
 }>()
 
-let competitors: Competitor[] = []
+let competitors: any[] = []
 
 const mode = computed(() => props.mode)
 
@@ -200,7 +230,7 @@ watch(
   (newValue) => {
     if (newValue === 'preview') {
       if (Array.isArray(competitors)) {
-        competitors.forEach((competitor: Competitor) => {
+        competitors.forEach((competitor: any) => {
           accordion.value[competitor.number!] = competitor.number!.toString()
         })
       }
@@ -209,4 +239,108 @@ watch(
 )
 </script>
 
-<style scoped></style>
+<style scoped>
+.heading-structure {
+  overflow-y: auto;
+  padding: 0.5rem;
+  border-radius: 0.25rem;
+}
+
+.heading-item {
+  /* margin-bottom: 0.5rem; */
+  display: flex;
+  align-items: flex-start;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  transition: background-color 0.2s;
+}
+
+.heading-item:hover {
+  background-color: rgba(0, 0, 0, 0.05);
+}
+
+.heading-tag {
+  display: inline-block;
+  min-width: 2.5rem;
+  font-weight: bold;
+  margin-right: 0.5rem;
+  color: #666;
+  font-size: 0.85rem;
+  background-color: rgba(0, 0, 0, 0.05);
+  padding: 0.1rem 0.3rem;
+  border-radius: 0.25rem;
+  text-align: center;
+}
+
+.heading-text {
+  flex: 1;
+  line-height: 1.4;
+}
+
+/* Indentation based on heading level */
+.heading-item.h1 {
+  margin-left: 0;
+  font-weight: bold;
+}
+
+.heading-item.h2,
+.heading-item.h3,
+.heading-item.h4,
+.heading-item.h5,
+.heading-item.h6 {
+  position: relative;
+}
+
+.heading-item.h2::before,
+.heading-item.h3::before,
+.heading-item.h4::before,
+.heading-item.h5::before,
+.heading-item.h6::before {
+  content: '';
+  position: absolute;
+  left: -1rem;
+  top: 0.7rem;
+  width: 0.75rem;
+  height: 1px;
+  background-color: #ddd;
+}
+
+.heading-item.h2::after,
+.heading-item.h3::after,
+.heading-item.h4::after,
+.heading-item.h5::after,
+.heading-item.h6::after {
+  content: '';
+  position: absolute;
+  left: -1rem;
+  top: 0;
+  width: 1px;
+  height: 0.7rem;
+  background-color: #ddd;
+}
+
+/* Indentation based on heading level */
+.heading-item.h2 {
+  margin-left: 1.5rem;
+}
+
+.heading-item.h3 {
+  margin-left: 3rem;
+}
+
+.heading-item.h4 {
+  margin-left: 4.5rem;
+  font-size: 0.95rem;
+}
+
+.heading-item.h5 {
+  margin-left: 6rem;
+  font-size: 0.9rem;
+}
+
+.heading-item.h6 {
+  margin-left: 7.5rem;
+  font-size: 0.85rem;
+  color: #666;
+}
+</style>

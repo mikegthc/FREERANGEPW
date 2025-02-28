@@ -447,12 +447,54 @@ class ContentAnalyzer:
                         'properties': properties
                     })
             
+            # Process Open Graph tags - FIXED VERSION
+            og_dict = {}
+            
+            # First try to extract directly from the soup as a fallback
+            og_meta_tags = self.soup.find_all('meta', property=lambda x: x and x.startswith('og:'))
+            if og_meta_tags:
+                for tag in og_meta_tags:
+                    prop = tag.get('property', '')
+                    content = tag.get('content', '')
+                    if prop and content:
+                        og_dict[prop] = content
+            
+            # Then try to process from extruct data if available
+            if data.get('opengraph'):
+                for og_set in data.get('opengraph', []):
+                    # Handle different structures that extruct might return
+                    if isinstance(og_set, dict):
+                        # Case 1: Dictionary with properties key containing list of property-content pairs
+                        if 'properties' in og_set and isinstance(og_set['properties'], list):
+                            for prop in og_set['properties']:
+                                if isinstance(prop, dict) and 'property' in prop and 'content' in prop:
+                                    og_dict[prop['property']] = prop['content']
+                        
+                        # Case 2: Dictionary with direct property-content pairs
+                        elif 'properties' in og_set and isinstance(og_set['properties'], dict):
+                            for prop, content in og_set['properties'].items():
+                                og_dict[prop] = content
+                        
+                        # Case 3: Dictionary with direct og: prefixed keys
+                        else:
+                            for prop, content in og_set.items():
+                                if prop.startswith('og:'):
+                                    og_dict[prop] = content
+            
+            # Add to by_type for consistent access
+            if og_dict:
+                results['by_type']['opengraph'] = og_dict
+                
+                # Also add 'website' to schemas_found if we have OpenGraph data
+                if 'og:type' in og_dict and og_dict['og:type'] == 'website' and 'website' not in results['schemas_found']:
+                    results['schemas_found'].append('website')
+            
             # Add summary statistics
             results['summary'] = {
                 'total_schemas': len(results['schemas_found']),
                 'schema_types': results['schemas_found'],
                 'implementation_counts': {
-                    schema_type: len(instances)
+                    schema_type: len(instances) if isinstance(instances, list) else 1
                     for schema_type, instances in results['by_type'].items()
                 }
             }

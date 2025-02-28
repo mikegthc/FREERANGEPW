@@ -252,12 +252,13 @@ class BriefSectionBase(BaseModel):
 class BriefOverview(BriefSectionBase):
     """Overview section of a brief."""
     title: str
-    description: str
+    description: Optional[str] = None
     status: str
-    priority: int
+    priority: Optional[int] = None
     focus_keyword: str
     country: str
     language: str
+    ranking: int = 0  # Default to 0 if no ranking data is available
     url: Optional[str] = None
     brief_metadata: Dict[str, Any] = Field(default_factory=dict)
 
@@ -332,6 +333,12 @@ class SectionTextUpdate(BaseModel):
 class SectionDisplayUpdate(BaseModel):
     """Schema for updating section display status."""
     status: bool
+    section: str
+
+
+class SectionHeadingUpdate(BaseModel):
+    """Schema for updating section heading."""
+    heading: str
     section: str
 
 

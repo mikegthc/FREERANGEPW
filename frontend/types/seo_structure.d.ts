@@ -55,7 +55,7 @@ declare interface SEOStructureInfographic {
 }
 
 declare interface SEOStructureLink {
-  text: sting
+  text: string
   url: string
   type: string
 }

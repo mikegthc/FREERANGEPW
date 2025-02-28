@@ -43,12 +43,13 @@ from src.app.services.serp_service import SerpService
 from src.app.services.firecrawl import FirecrawlService
 from src.app.services.semrush_service import SemrushService
 from src.app.core.redis_pool import get_arq_redis, close_redis_connections
+from src.app.core.worker.tasks.page_performance import fetch_page_performance
 
 # Constants for job management
 JOB_TIMEOUT = int(os.getenv('WORKER_JOB_TIMEOUT', '600'))  # 10 minutes default
 HEALTH_CHECK_INTERVAL = int(os.getenv('WORKER_HEALTH_CHECK_INTERVAL', '30'))
 MAX_JOBS = int(os.getenv('WORKER_MAX_JOBS', '10'))
-POLL_DELAY = float(os.getenv('WORKER_POLL_DELAY', '5'))
+POLL_DELAY = float(os.getenv('WORKER_POLL_DELAY', '3'))
 CLEANUP_INTERVAL = int(os.getenv('WORKER_CLEANUP_INTERVAL', '60'))
 # Reduce job result retention time to allow faster reprocessing
 JOB_RESULT_TTL = int(os.getenv('WORKER_JOB_RESULT_TTL', '60'))  # 1 minute default
@@ -309,8 +310,17 @@ async def on_job_end(ctx: Dict[str, Any]) -> None:
         logger.bind(**log_ctx).info("Job completed successfully")
 
 class WorkerSettings:
-    """ARQ Worker settings with optimized concurrency and timeout controls."""
-    
+    """ARQ worker settings."""
+    redis_settings = REDIS_SETTINGS
+    job_timeout = JOB_TIMEOUT
+    health_check_interval = HEALTH_CHECK_INTERVAL
+    max_jobs = MAX_JOBS
+    poll_delay = POLL_DELAY
+    keep_result_forever = False
+    keep_result = JOB_RESULT_TTL
+    on_startup = startup
+    on_shutdown = shutdown
+    handle_signals = not ENABLE_HOT_RELOAD  # Disable signal handling in development for hot reload
     functions = [
         process_brief,
         serp_api_search,
@@ -329,49 +339,10 @@ class WorkerSettings:
         get_keyword_embeddings,
         score_keywords,
         get_keyword_data_from_semrush,
+        attach_missing_sections,
+        fetch_page_performance,  # Add our new page performance task
+        analyze_and_create_keyword_placements,  # Add keyword placement function with force parameter
     ]
-    
-    redis_settings = REDIS_SETTINGS
-    
-    # Worker performance settings - optimized for connection handling
-    max_jobs = int(os.getenv('WORKER_MAX_JOBS', '3'))  # Reduced from 5 to 3 to prevent connection overload
-    job_timeout = JOB_TIMEOUT
-    keep_result = JOB_RESULT_TTL  # Reduced from JOB_TIMEOUT to JOB_RESULT_TTL
-    poll_delay = POLL_DELAY
-    max_tries = 3
-    
-    # Queue settings
-    queue_name = 'arq:queue'
-    queue_read_limit = max_jobs * 2  # Limit queue reads to prevent connection spikes
-    
-    # Health check settings
-    health_check_interval = HEALTH_CHECK_INTERVAL
-    health_check_key = 'arq:worker:default:health'
-    
-    # Job settings
-    allow_abort_jobs = True
-    retry_jobs = True
-    keep_job_info = True
-    job_completion_wait = JOB_TIMEOUT // 2
-    handle_signals = True
-    max_burst_jobs = max_jobs
-    max_tries_for_job_ids = True
-    watch_queue = True
-    
-    # Development settings
-    watch_path = './src' if ENABLE_HOT_RELOAD else None
-    reload_worker = ENABLE_HOT_RELOAD
-    
-    # Job locking settings
-    job_lock_timeout = JOB_TIMEOUT
-    force_unlock_on_timeout = True
-    cleanup_interval = CLEANUP_INTERVAL
-    
-    # Lifecycle hooks
-    on_startup = startup
-    on_shutdown = shutdown
-    on_job_start = on_job_start
-    on_job_end = on_job_end
 
 # Configuration dictionary for direct usage (if needed)
 CONFIG = {

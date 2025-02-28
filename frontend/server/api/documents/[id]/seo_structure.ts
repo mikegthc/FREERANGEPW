@@ -14,15 +14,16 @@ export default defineEventHandler(async (event) => {
         // Authorization: `Bearer ${token}`
       }
     })
-    console.log(response)
+    console.log('[DEBUG] SEO Structure API response:', response.status)
 
     if (response.ok) {
-      return response
+      const data = await response.json()
+      return data
     } else {
       return new Response(
         JSON.stringify({
           detail:
-            'We’re having trouble retrieving seo structure data right now. Please try again later.'
+            "We're having trouble retrieving seo structure data right now. Please try again later."
         }),
         {
           status: 500,
@@ -32,6 +33,9 @@ export default defineEventHandler(async (event) => {
     }
   } catch (error) {
     // TypeError: Failed to fetch
-    console.error('There was an error', error)
+    console.error('There was an error fetching SEO Structure data:', error)
+    return {
+      detail: 'Failed to fetch SEO Structure data'
+    }
   }
 })
