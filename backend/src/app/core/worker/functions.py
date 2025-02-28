@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 from loguru import logger
 import re
 
+from src.app.models.enums import LanguageEnum
 import uvloop
 from arq.worker import Worker, Retry
 from arq.connections import RedisSettings, create_pool
@@ -42,7 +43,18 @@ from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts
 from src.app.core.worker.tasks.keyword_placement import analyze_and_create_keyword_placements
-
+from src.app.core.worker.tasks.keyword_extraction import (
+    extract_keywords,
+    extract_keywords_from_snapshot,  # Keyword extraction function
+    calculate_competitor_usage_and_gap,
+    get_related_keywords_semrush,
+    get_google_autocomplete_suggestions,
+    generate_keywords_from_seed,
+    get_keyword_intents,
+    get_keyword_embeddings,
+    score_keywords,
+    get_keyword_data_from_semrush,
+)
 asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
 
 # Constants for retries and timeouts
@@ -218,7 +230,7 @@ async def attach_missing_sections(ctx: Worker, brief_id: int) -> str:
             # Fallback to English templates if needed
             if not templates:
                 fallback_query = select(SectionTemplate).where(
-                    SectionTemplate.language == 'en',
+                    SectionTemplate.language == LanguageEnum.EN,
                     SectionTemplate.is_deleted == False
                 ).order_by(SectionTemplate.section_type)
                 fallback_result = await db.execute(fallback_query)

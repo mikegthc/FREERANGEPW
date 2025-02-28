@@ -4,7 +4,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from src.app.core.db.database import get_db
 from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword, PerformanceMetrics, SectionTemplate, TrackedPage, PageSnapshot
-from src.app.models.keyword import Keyword
 from src.app.models.tenant_user import TenantUser
 from src.app.schemas.seo import (
     BriefCreateAPI, BriefCreateDB, BriefInDB, BriefUpdate,

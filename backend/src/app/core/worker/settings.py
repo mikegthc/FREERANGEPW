@@ -25,6 +25,7 @@ from src.app.core.worker.functions import (
     analyze_competitor_content,  # Add the new function
     tracked_page_scrape,  # Add tracked page scraping
     analyze_page_snapshot,  # Add this function
+    attach_missing_sections,  # Add the new function here
 )
 from src.app.core.worker.tasks.keyword_extraction import (
     extract_keywords,
@@ -38,12 +39,13 @@ from src.app.core.worker.tasks.keyword_extraction import (
     score_keywords,
     get_keyword_data_from_semrush,
 )
+from src.app.core.worker.tasks.page_performance import fetch_page_performance
+from src.app.core.worker.tasks.keyword_placement import analyze_and_create_keyword_placements
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
 from src.app.services.firecrawl import FirecrawlService
 from src.app.services.semrush_service import SemrushService
 from src.app.core.redis_pool import get_arq_redis, close_redis_connections
-from src.app.core.worker.tasks.page_performance import fetch_page_performance
 
 # Constants for job management
 JOB_TIMEOUT = int(os.getenv('WORKER_JOB_TIMEOUT', '600'))  # 10 minutes default
@@ -343,6 +345,14 @@ class WorkerSettings:
         fetch_page_performance,  # Add our new page performance task
         analyze_and_create_keyword_placements,  # Add keyword placement function with force parameter
     ]
+    
+    # Custom job timeout handler
+    @staticmethod
+    def get_job_timeout(function_name: str) -> float:
+        """Get the timeout for a specific job function."""
+        from src.app.core.worker.utils import get_job_timeouts
+        job_timeout, _ = get_job_timeouts(function_name)
+        return job_timeout
 
 # Configuration dictionary for direct usage (if needed)
 CONFIG = {
