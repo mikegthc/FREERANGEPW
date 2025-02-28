@@ -33,6 +33,7 @@ from src.app.services.semrush_service import (
     SemrushService,
 )
 from src.app.services.serp_service import SerpApiKeywordRequest
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts
 
 # Constants for retries and timeouts
 MAX_RETRIES = 3
@@ -42,23 +43,6 @@ DB_TRANSACTION_TIMEOUT = 10.0  # seconds
 JOB_TIMEOUT = 600  # Match ARQ's default
 WAIT_TIMEOUT = JOB_TIMEOUT // 2  # Half the job timeout for waiting on results
 queue_name = 'arq:queue'
-
-def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: str = "") -> str:
-    """
-    Generate a deterministic job ID that will be the same regardless of when it's created.
-    This ensures jobs are only enqueued once until they complete.
-
-    Args:
-        job_type: Type of job (e.g., 'analyze_content', 'extract_headings')
-        entity_id: ID of the entity being processed (e.g., snapshot_id)
-        additional_context: Optional string to further specify the job context
-
-    Returns:
-        A consistent job ID string
-    """
-    if additional_context:
-        return f"{job_type}_{entity_id}_{additional_context}"
-    return f"{job_type}_{entity_id}"
 
 async def extract_keywords_from_snapshot(
     ctx: Worker,
