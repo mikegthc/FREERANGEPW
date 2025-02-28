@@ -190,7 +190,7 @@ async def extract_keywords_from_snapshot(
                     continue
 
             await session.commit()
-            return f"Successfully extracted keywords from {source} snapshot {snapshot_id}"
+            return f"Successfully extracted {len(response.keywords)} keywords from {source} snapshot {snapshot_id}"
 
     except Exception as e:
         logger.error(f"Error in keyword extraction: {str(e)}")
@@ -232,15 +232,10 @@ async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int) -> lis
             for keyword_data in response.keywords:
                 keyword_text = keyword_data.strip().lower()
 
-                stmt = select(Keyword).where(
-                    Keyword.keyword_text == keyword_text,
-                    Keyword.language == brief.language.value.lower()
-                )
-                result = await session.execute(stmt)
-                keyword = result.scalar_one_or_none()
-                if not keyword:
-                    try:
-                        keyword = Keyword(
+                try:
+                    stmt = (
+                        pg_insert(Keyword)
+                        .values(
                             keyword_text=keyword_text,
                             language=brief.language.value.lower(),
                             volume=None,
@@ -250,41 +245,40 @@ async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int) -> lis
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC)
                         )
-                        session.add(keyword)
-                        await session.flush()
-                        logger.info(f"Created new keyword: {keyword_text}")
-                    except Exception as e:
-                        if "unique constraint" in str(e).lower():
-                            stmt = select(Keyword).where(
-                                Keyword.keyword_text == keyword_text,
-                                Keyword.language == brief.language.value.lower()
-                            )
-                            result = await session.execute(stmt)
-                            keyword = result.scalar_one_or_none()
-                            if not keyword:
-                                raise  # Re-raise if we still can't find it
-                        else:
-                            raise
-                # Create or update BriefKeyword for tracked page
-                stmt = select(BriefKeyword).where(
-                    BriefKeyword.brief_id == brief_id,
-                    BriefKeyword.keyword_id == keyword.id,
-                )
-                result = await session.execute(stmt)
-                brief_keyword = result.scalar_one_or_none()
-
-                if not brief_keyword:
-                    brief_keyword = BriefKeyword(
+                        .on_conflict_do_nothing(
+                            constraint='uq_keyword_text_language'
+                        )
+                        .returning(Keyword.id)
+                    )
+                    result = await session.execute(stmt)
+                    keyword_id = result.scalar_one_or_none()
+                    # If keyword_id is None, it means the keyword already exists, so get its ID
+                    if keyword_id is None:
+                        stmt = select(Keyword.id).where(Keyword.keyword_text == keyword_text)
+                        result = await session.execute(stmt)
+                        keyword_id = result.scalar_one()
+                    logger.debug(f"Created new keyword: {keyword_text}")
+                except Exception as e:
+                    logger.error(f"Error creating keyword {keyword_text}: {e}")
+                    raise
+                
+                stmt = (
+                    pg_insert(BriefKeyword)
+                    .values(
                         brief_id=brief_id,
-                        keyword_id=keyword.id,
+                        keyword_id=keyword_id,
                         created_at=datetime.now(UTC),
                         updated_at=datetime.now(UTC)
                     )
-                    session.add(brief_keyword)
-                    logger.info(f"Created new brief-keyword link for: {keyword_text}")
-                keyword_ids.append(keyword.id)
+                    .on_conflict_do_nothing(
+                        index_elements=["brief_id", "keyword_id"],)
+                )
+                await session.execute(stmt)
+                logger.debug(f"Created new brief-keyword link for: {keyword_text}")
+                keyword_ids.append(keyword_id)
 
             await session.commit()
+            logger.info(f"Successfully fetched {len(keyword_ids)} keywords google autocomplete for brief {brief_id}")
             return keyword_ids
     except Exception as e:
         logger.error(f"Error getting autocomplete suggestions: {str(e)}")
@@ -336,57 +330,48 @@ async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_i
                 raise Retry(defer=RETRY_DELAY)
             for keyword_data in response.keywords:
                 keyword_text = keyword_data["keyword"].strip().lower()
-                stmt = select(Keyword).where(
-                    Keyword.keyword_text == keyword_text,
-                    Keyword.language == language
-                )
-                result = await session.execute(stmt)
-                keyword = result.scalar_one_or_none()
-                if not keyword:
-                    try:
-                        keyword = Keyword(
-                            keyword_text=keyword_text,
-                            language=language,
-                            volume=None,
-                            kd=None,
-                            score=None,
-                            competitor_usage=None,
-                            created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC)
-                        )
-                        session.add(keyword)
-                        await session.flush()
-                        logger.info(f"Created new keyword: {keyword_text}")
-                    except Exception as e:
-                        if "unique constraint" in str(e).lower():
-                            stmt = select(Keyword).where(
-                                Keyword.keyword_text == keyword_text,
-                                Keyword.language == brief.language.value.lower()
-                            )
-                            result = await session.execute(stmt)
-                            keyword = result.scalar_one_or_none()
-                            if not keyword:
-                                raise  # Re-raise if we still can't find it
-                        else:
-                            raise
-                stmt = select(BriefKeyword).where(
-                    BriefKeyword.brief_id == brief_id,
-                    BriefKeyword.keyword_id == keyword.id,
-                )
-                result = await session.execute(stmt)
-                brief_keyword = result.scalar_one_or_none()
-
-                if not brief_keyword:
-                    brief_keyword = BriefKeyword(
-                        brief_id=brief_id,
-                        keyword_id=keyword.id,
-                        intent=keyword_data["intent"],
+                stmt = (
+                    pg_insert(Keyword)
+                    .values(
+                        keyword_text=keyword_text,
+                        language=brief.language.value.lower(),
+                        volume=None,
+                        kd=None,
+                        score=None,
+                        competitor_usage=None,
                         created_at=datetime.now(UTC),
                         updated_at=datetime.now(UTC)
                     )
-                    session.add(brief_keyword)
-                    logger.info(f"Created new brief-keyword link for: {keyword_text}")
-            return f"Successfully generated keywords from seed: {seed_keyword_id}"
+                    .on_conflict_do_nothing(
+                        constraint='uq_keyword_text_language'
+                    )
+                    .returning(Keyword.id)
+                )
+                result = await session.execute(stmt)
+                keyword_id = result.scalar_one_or_none()
+                # If keyword_id is None, it means the keyword already exists, so get its ID
+                if keyword_id is None:
+                    stmt = select(Keyword.id).where(Keyword.keyword_text == keyword_text)
+                    result = await session.execute(stmt)
+                    keyword_id = result.scalar_one()
+                if not keyword_id:
+                    logger.warning(f"Failed to create keyword: {keyword_text}")
+                    continue
+                logger.debug(f"Created new keyword: {keyword_text}")
+                stmt = (
+                    pg_insert(BriefKeyword)
+                    .values(
+                        brief_id=brief_id,
+                        keyword_id=keyword_id,
+                        created_at=datetime.now(UTC),
+                        updated_at=datetime.now(UTC)
+                    )
+                    .on_conflict_do_nothing(
+                        index_elements=["brief_id", "keyword_id"],)
+                )
+                await session.execute(stmt)
+                logger.debug(f"Created new brief-keyword link for: {keyword_text}")
+            return f"Successfully generated {len(response.keywords)} keywords from seed: {seed_keyword_id}"
     except Exception as e:
         logger.error(f"Error generating keywords from seed: {str(e)}")
         raise

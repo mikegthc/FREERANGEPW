@@ -316,6 +316,9 @@ class Keyword(Base):
     """Global keyword library."""
 
     __tablename__ = "keyword"
+    __table_args__ = (
+        UniqueConstraint('keyword_text', 'language', name='uq_keyword_text_language'),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     keyword_text: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
@@ -330,7 +333,6 @@ class Keyword(Base):
     # Relationships
     brief_keywords = relationship("BriefKeyword", back_populates="keyword")
     placements = relationship("Placement", back_populates="keyword")
-
 
 class BriefKeyword(Base):
     """Keywords associated with a brief."""
