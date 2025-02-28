@@ -40,6 +40,17 @@ export interface KeywordPlacement {
   status?: boolean
 }
 
+export interface ProcessingStatus {
+  status: string
+  message: string
+  details: {
+    brief_id?: number
+    started_at?: string
+    completed_at?: string
+    error_message?: string
+  }
+}
+
 export const useApi = () => {
   const config = useRuntimeConfig()
   
@@ -78,6 +89,13 @@ export const useApi = () => {
       return await $fetch<{ message: string }>(`/api/documents/${id}/reprocess`, {
         ...defaultOptions,
         method: 'POST' as const
+      })
+    },
+
+    async getProcessingStatus(id: string) {
+      return $fetch<ProcessingStatus>(`/api/documents/${id}/processing-status`, {
+        ...defaultOptions,
+        method: 'GET'
       })
     },
 

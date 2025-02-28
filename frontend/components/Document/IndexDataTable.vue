@@ -10,42 +10,6 @@
       <CreateForm />
     </div>
 
-    <!-- Processing Queue Overview -->
-    <div v-if="processingDocumentIds.size > 0" class="mb-4">
-      <div class="rounded-md border p-4 bg-muted/20">
-        <div class="flex justify-between items-center mb-2">
-          <div class="flex items-center gap-2">
-            <LucideLoader2 class="h-4 w-4 text-primary animate-spin" />
-            <h3 class="text-sm font-medium">Processing Queue</h3>
-          </div>
-          <Badge>{{ processingDocumentIds.size }} Document(s)</Badge>
-        </div>
-        <div class="space-y-2">
-          <div 
-            v-for="docId in Array.from(processingDocumentIds)" 
-            :key="docId" 
-            class="flex items-center justify-between p-2 rounded-md hover:bg-muted/50 cursor-pointer"
-            @click="showProcessingDetailsForDoc(docId)">
-            <div class="flex items-center gap-2">
-              <div class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></div>
-              <span class="text-sm truncate max-w-[200px]">
-                {{ getDocumentTitle(docId) }}
-              </span>
-            </div>
-            <div class="flex items-center gap-3">
-              <span class="text-xs text-muted-foreground whitespace-nowrap max-w-[200px] truncate">
-                {{ getDocumentStepDescription(docId) }}
-              </span>
-              <span class="text-xs text-muted-foreground min-w-[30px] text-right">
-                {{ getDocumentProgress(docId) }}%
-              </span>
-              <Progress class="w-16 h-1.5" :value="getDocumentProgress(docId)" />
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <div class="rounded-md border">
       <Table class="color-bg rounded-lg shadow-sm">
         <TableHeader>
@@ -182,95 +146,6 @@
           variant="destructive"
           @click="confirmDelete">
           Delete
-        </Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>
-
-  <!-- Processing Details Dialog -->
-  <Dialog
-    :open="showProcessingDetails"
-    @update:open="showProcessingDetails = false">
-    <DialogContent class="sm:max-w-md">
-      <DialogHeader>
-        <DialogTitle>Processing Document</DialogTitle>
-        <DialogDescription>
-          {{ currentProcessingDoc?.title || 'Document' }} is being processed
-        </DialogDescription>
-      </DialogHeader>
-      
-      <div class="space-y-4 py-4">
-        <!-- Overall progress indicator -->
-        <div class="mb-4">
-          <div class="flex justify-between items-center mb-2">
-            <span class="text-sm font-medium">Overall Progress</span>
-            <span class="text-sm text-muted-foreground">{{ getOverallProgress() }}%</span>
-          </div>
-          <Progress :value="getOverallProgress()" class="h-2" />
-        </div>
-        
-        <!-- Processing steps with status indicators -->
-        <div class="space-y-3">
-          <div v-for="(step, index) in processingSteps" :key="index" 
-               class="flex items-center gap-3 p-2 rounded-md" 
-               :class="getStepClass(step, currentProcessingDoc)">
-            <div class="flex-shrink-0">
-              <div v-if="step.completed" class="h-8 w-8 rounded-full bg-green-100 flex items-center justify-center">
-                <LucideCheckCircle2 class="h-5 w-5 text-green-600" />
-              </div>
-              <div v-else-if="step.active" class="h-8 w-8 rounded-full bg-blue-100 flex items-center justify-center">
-                <LucideLoader2 class="h-5 w-5 text-blue-600 animate-spin" />
-              </div>
-              <div v-else class="h-8 w-8 rounded-full bg-muted flex items-center justify-center">
-                <span class="text-sm font-medium">{{ index + 1 }}</span>
-              </div>
-            </div>
-            <div class="flex-1">
-              <h4 class="text-sm font-medium">{{ step.name }}</h4>
-              <p class="text-xs text-muted-foreground">{{ getStepDescriptionText(step) }}</p>
-            </div>
-            <div v-if="step.active">
-              <Progress :value="getStepProgress(step, currentProcessingDoc)" class="w-16 h-2" />
-            </div>
-          </div>
-        </div>
-        
-        <!-- Current activity details when available -->
-        <div v-if="getCurrentActivityDetails()" class="mt-4 p-3 rounded-md border bg-accent/10">
-          <h4 class="text-sm font-medium mb-1">Current Activity</h4>
-          <p class="text-sm">{{ getCurrentActivityDetails() }}</p>
-        </div>
-        
-        <!-- Estimated time remaining -->
-        <div v-if="getEstimatedTimeRemaining()" class="flex justify-between items-center text-sm mt-4">
-          <span class="text-muted-foreground">Estimated time remaining:</span>
-          <span class="font-medium">{{ getEstimatedTimeRemaining() }}</span>
-        </div>
-        
-        <!-- Errors section if any -->
-        <div v-if="processingErrors.length > 0" class="mt-4">
-          <Alert variant="destructive">
-            <AlertTitle>Processing Errors</AlertTitle>
-            <AlertDescription>
-              <ul class="list-disc pl-4 space-y-1 text-sm">
-                <li v-for="(error, i) in processingErrors" :key="i">
-                  {{ error.task }}: {{ error.error }}
-                </li>
-              </ul>
-            </AlertDescription>
-          </Alert>
-        </div>
-      </div>
-      
-      <DialogFooter>
-        <Button v-if="processingErrors.length > 0" 
-                @click="currentProcessingDoc && currentProcessingDoc.id ? reprocessDocument(currentProcessingDoc.id) : null" 
-                variant="default">
-          <LucideRotateCw class="h-4 w-4 mr-2" />
-          Retry Processing
-        </Button>
-        <Button @click="showProcessingDetails = false" variant="outline">
-          Close
         </Button>
       </DialogFooter>
     </DialogContent>
@@ -438,11 +313,29 @@ const api = useApi()
 const pollingInterval = ref<number | null>(null)
 const processingDocumentIds = ref<Set<string>>(new Set())
 
+// Add a reactive reference to track document statuses
+const documentStatuses = ref<Record<string, string>>({})
+
+// Helper function to update document status
+const updateDocumentStatus = (docId: string, newStatus: string) => {
+  const docIndex = documentStore.documents.findIndex(doc => doc.id === docId)
+  if (docIndex !== -1) {
+    console.log(`[DEBUG] Updating document ${docId} status from ${documentStore.documents[docIndex].status} to ${newStatus}`)
+    documentStore.documents[docIndex].status = newStatus
+    // Also update our reactive reference
+    documentStatuses.value[docId] = newStatus
+    console.log(`[DEBUG] Document status after update: ${documentStore.documents[docIndex].status}`)
+    return true
+  }
+  console.log(`[DEBUG] Document ${docId} not found in store, cannot update status`)
+  return false
+}
+
 // Start polling for document updates
 const startPolling = () => {
-  // Poll every 3 seconds
+  // Poll every 2 seconds (reduced from 3 seconds)
   if (!pollingInterval.value) {
-    pollingInterval.value = window.setInterval(pollDocumentUpdates, 3000)
+    pollingInterval.value = window.setInterval(pollDocumentUpdates, 4000)
     console.log('[DEBUG] Started polling for document updates')
   }
 }
@@ -456,44 +349,90 @@ const pollDocumentUpdates = async () => {
   
   console.log('[DEBUG] Polling for document updates, tracking:', Array.from(processingDocumentIds.value))
   
-  // Fetch latest documents data
-  await documentStore.fetchDocuments()
+  // Check the current status of all documents in the processing queue
+  for (const docId of Array.from(processingDocumentIds.value)) {
+    const docIndex = documentStore.documents.findIndex(doc => doc.id === docId)
+    if (docIndex !== -1) {
+      console.log(`[DEBUG] Document ${docId} current status before API call:`, documentStore.documents[docIndex].status)
+      console.log(`[DEBUG] Document ${docId} current status in reactive ref:`, documentStatuses.value[docId])
+    }
+  }
   
   // Track completed documents to show a single toast at the end
   const completedDocs: string[] = []
   const failedDocs: string[] = []
   
-  // Check for documents that have completed or failed
-  documentStore.documents.forEach(doc => {
-    if (processingDocumentIds.value.has(doc.id)) {
-      // Get processing info to check progress
-      const processingInfo = getProcessingInfo(doc)
-      const progress = processingInfo?.progress || 0
-      const currentTask = processingInfo?.currentTask || ''
+  // Check each processing document individually using the processing-status endpoint
+  const statusChecks = Array.from(processingDocumentIds.value).map(async (docId) => {
+    try {
+      // Use the API to get the processing status for this specific document
+      const status = await api.getProcessingStatus(docId)
       
-      // Check if document is completed or failed
-      const isCompleted = 
-        doc.status === 'completed' || 
-        progress >= 100 || 
-        currentTask === 'completed' || 
-        processingInfo?.currentTask === 'completed';
+      console.log(`[DEBUG] Status for document ${docId}:`, status)
       
-      const isFailed = doc.status === 'failed';
-      
-      // If document is completed or failed, remove from processing queue
-      if (isCompleted || isFailed || doc.status !== 'processing') {
-        // Remove from processing queue
-        processingDocumentIds.value.delete(doc.id)
-        
-        // Add to appropriate list for toast notification
-        if (isFailed) {
-          failedDocs.push(doc.title)
-        } else if (isCompleted) {
-          completedDocs.push(doc.title)
-        }
+      if (!status) {
+        console.log(`[DEBUG] No status returned for document ${docId}`)
+        return
       }
+      
+      // Find the document in the store
+      const docIndex = documentStore.documents.findIndex(doc => doc.id === docId)
+      if (docIndex === -1) {
+        console.log(`[DEBUG] Document ${docId} not found in store`)
+        return
+      }
+      
+      const doc = documentStore.documents[docIndex]
+      console.log(`[DEBUG] Current status for document ${docId}:`, documentStatuses.value[docId])
+      
+      // Update document status based on the processing status response
+      if (status.status === 'completed' || status.status === 'completed_with_warnings') {
+        console.log(`[DEBUG] Document ${docId} completed, updating status to ${status.status}`)
+        // Document is completed - use the helper function
+        updateDocumentStatus(docId, status.status)
+        processingDocumentIds.value.delete(docId)
+        completedDocs.push(doc.title)
+      } else if (status.status === 'failed') {
+        console.log(`[DEBUG] Document ${docId} failed, updating status`)
+        // Document failed - use the helper function
+        updateDocumentStatus(docId, 'failed')
+        processingDocumentIds.value.delete(docId)
+        failedDocs.push(doc.title)
+      } else {
+        console.log(`[DEBUG] Document ${docId} still processing, status: ${status.status}`)
+      }
+    } catch (error) {
+      console.error(`[DEBUG] Error checking status for document ${docId}:`, error)
     }
   })
+  
+  // Wait for all status checks to complete
+  await Promise.all(statusChecks)
+  
+  // Force table to refresh
+  table.value.getRowModel()
+  console.log('[DEBUG] Table refreshed after status updates')
+  
+  // Check if the document status is properly reflected in the table
+  for (const docId of Array.from(processingDocumentIds.value)) {
+    console.log(`[DEBUG] Document ${docId} status in reactive ref after refresh:`, documentStatuses.value[docId])
+    const docIndex = documentStore.documents.findIndex(doc => doc.id === docId)
+    if (docIndex !== -1) {
+      console.log(`[DEBUG] Document ${docId} status in store after refresh:`, documentStore.documents[docIndex].status)
+    }
+  }
+  
+  // Also check completed documents
+  for (const title of completedDocs) {
+    const doc = documentStore.documents.find(doc => doc.title === title)
+    if (doc) {
+      console.log(`[DEBUG] Completed document ${doc.id} status in reactive ref:`, documentStatuses.value[doc.id])
+      console.log(`[DEBUG] Completed document ${doc.id} status in store after refresh:`, doc.status)
+      // Double-check the status color
+      const statusColor = getStatusColor(documentStatuses.value[doc.id] || doc.status, doc.brief_metadata)
+      console.log(`[DEBUG] Status color for completed document ${doc.id}:`, statusColor)
+    }
+  }
   
   // Show consolidated toasts if needed
   if (completedDocs.length === 1) {
@@ -502,6 +441,12 @@ const pollDocumentUpdates = async () => {
       description: `${completedDocs[0]} processing has completed successfully`,
       variant: 'default'
     })
+    
+    // Check document status after toast
+    const doc = documentStore.documents.find(doc => doc.title === completedDocs[0])
+    if (doc) {
+      console.log(`[DEBUG] Document ${doc.id} status after toast:`, doc.status)
+    }
   } else if (completedDocs.length > 1) {
     toast({
       title: 'Processing Complete',
@@ -544,22 +489,16 @@ onUnmounted(() => {
   stopPolling()
 })
 
-// Fetch documents when component mounts
+// Initialize document statuses on mount
 onMounted(async () => {
   await documentStore.fetchDocuments()
   
-  // Check for any documents that are already processing
+  // Initialize document statuses
   documentStore.documents.forEach(doc => {
-    // Get processing info to check progress and status
-    const processingInfo = getProcessingInfo(doc)
-    const progress = processingInfo?.progress || 0
-    const currentTask = processingInfo?.currentTask || ''
+    documentStatuses.value[doc.id] = doc.status
     
     // Only add to processing queue if it's actually still processing
-    // (status is processing AND progress is less than 100% AND current task is not "completed")
-    if (doc.status === 'processing' && 
-        progress < 100 && 
-        currentTask !== 'completed') {
+    if (doc.status === 'processing') {
       processingDocumentIds.value.add(doc.id)
     }
   })
@@ -573,8 +512,23 @@ onMounted(async () => {
 // Watch for changes in documents and refresh table
 watch(
   () => documentStore.documents,
-  () => {
+  (newDocs, oldDocs) => {
+    console.log('[DEBUG] Documents changed, refreshing table')
+    
+    // Check if any document status has changed
+    if (oldDocs) {
+      for (let i = 0; i < newDocs.length; i++) {
+        const newDoc = newDocs[i]
+        const oldDoc = oldDocs.find(doc => doc.id === newDoc.id)
+        if (oldDoc && oldDoc.status !== newDoc.status) {
+          console.log(`[DEBUG] Document ${newDoc.id} status changed from ${oldDoc.status} to ${newDoc.status}`)
+        }
+      }
+    }
+    
+    // Force table to refresh
     table.value.getRowModel()
+    console.log('[DEBUG] Table refreshed after documents changed')
   },
   { deep: true }
 )
@@ -612,8 +566,11 @@ const getStatusIcon = (status: string) => {
 }
 
 const getStatusColor = (status: string, metadata?: BriefMetadata) => {
+  console.log(`[DEBUG] Getting status color for status: ${status}`, metadata)
+  
   // If there are errors in metadata, show as failed regardless of status
   if (metadata?.task_chain?.errors && metadata.task_chain.errors.length > 0) {
+    console.log('[DEBUG] Found errors in task_chain, returning red')
     return 'bg-red-500'
   }
 
@@ -624,92 +581,29 @@ const getStatusColor = (status: string, metadata?: BriefMetadata) => {
     failed: 'bg-red-500',
     not_started: 'bg-gray-400'
   }
-  return statusMap[status.toLowerCase()] || 'bg-gray-400'
+  
+  const color = statusMap[status.toLowerCase()] || 'bg-gray-400'
+  console.log(`[DEBUG] Status color for ${status}: ${color}`)
+  return color
 }
 
 const getProcessingInfo = (doc: ApiDocument) => {
-  // Check for processing_progress directly in brief_metadata (set by our polling)
-  if (doc.brief_metadata?.processing_progress !== undefined) {
+  // We only need to check for errors now
+  if (doc.brief_metadata?.errors && doc.brief_metadata.errors.length > 0) {
     return {
-      progress: doc.brief_metadata.processing_progress,
-      currentTask: doc.brief_metadata.current_task,
-      hasErrors: doc.brief_metadata.errors && doc.brief_metadata.errors.length > 0,
-      firstError: doc.brief_metadata.errors && doc.brief_metadata.errors.length > 0 
-        ? doc.brief_metadata.errors[0].error 
-        : null
+      firstError: doc.brief_metadata.errors[0].error
     }
   }
 
   // Fall back to task_chain if available
   const taskChain = doc.brief_metadata?.task_chain
-  if (!taskChain) return null
-
-  // Get task details from brief_metadata if available
-  const taskDetails = taskChain.task_details || {} as {
-    main_task: string;
-    description: string;
-    sub_step: string;
-    sub_progress: number;
-    updated_at: string;
-  };
-  let stepDescription = ''
-  
-  // Use the detailed description from task_details if available
-  if (taskDetails.description) {
-    stepDescription = taskDetails.description
-  } else {
-    // Map the current task to our progress steps
-    const currentTaskId = taskChain.current_task || ''
-    const matchingStep = processingSteps.find(step => 
-      currentTaskId.includes(step.taskIdentifier)
-    )
-    
-    if (matchingStep) {
-      stepDescription = matchingStep.description
-      
-      // Add sub-step description if we can identify it
-      if (taskDetails.sub_step) {
-        const subStepKey = taskDetails.sub_step
-        // For each step, check if we have specific substep descriptions
-        switch (matchingStep.taskIdentifier) {
-          case 'serp_search':
-            if (subStepKey === 'query') stepDescription = 'Preparing search query'
-            else if (subStepKey === 'request') stepDescription = 'Searching for competitors'
-            else if (subStepKey === 'parse') stepDescription = 'Processing search results'
-            break
-          case 'competitor_scraping':
-            if (subStepKey === 'fetch') stepDescription = 'Downloading competitor content'
-            else if (subStepKey === 'parse') stepDescription = 'Analyzing competitor content'
-            break
-          // Add more specific substep descriptions for other tasks
-        }
-      }
-    }
-  }
-  
-  // Calculate progress based on task chain and matching step
-  let calculatedProgress = taskChain.progress || 0
-  
-  // If we have a specific sub-progress, use it within the task's range
-  if (taskDetails.sub_progress !== undefined) {
-    // Map the task-specific progress (0-100) to the overall progress
-    const matchingStep = processingSteps.find(step => 
-      (taskChain.current_task || '').includes(step.taskIdentifier)
-    )
-    
-    if (matchingStep) {
-      const [min, max] = matchingStep.progressRange
-      calculatedProgress = min + ((max - min) * (taskDetails.sub_progress / 100))
+  if (taskChain?.errors && taskChain.errors.length > 0) {
+    return {
+      firstError: taskChain.errors[0].error
     }
   }
 
-  return {
-    progress: Math.round(calculatedProgress),
-    currentTask: taskChain.current_task || '',
-    stepDescription: stepDescription,
-    hasErrors: taskChain.errors && taskChain.errors.length > 0,
-    firstError: taskChain.errors && taskChain.errors.length > 0 ? taskChain.errors[0].error : null
-  }
+  return null
 }
 
 const getInitials = (name: string) => {
@@ -727,15 +621,18 @@ const columns: ColumnDef<ApiDocument>[] = [
     header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
-      const status = row.getValue('status') as string
+      // Use our reactive reference instead of row.getValue
+      const status = documentStatuses.value[doc.id] || row.getValue('status') as string
+      console.log(`[DEBUG] Rendering status cell for document ${doc.id}, status from reactive ref: ${status}, from row: ${row.getValue('status')}`)
+      
       const statusColor = getStatusColor(status, doc.brief_metadata)
       const processingInfo = getProcessingInfo(doc)
       
-      // Create a more informative tooltip
-      const tooltip = processingInfo?.hasErrors && processingInfo.firstError
+      // Create a simple tooltip that just shows status or error
+      const tooltip = processingInfo?.firstError
         ? `Error: ${processingInfo.firstError}`
-        : processingInfo?.currentTask
-          ? `${processingInfo?.stepDescription || ''} (${processingInfo.progress}%)`
+        : status === 'processing' 
+          ? 'Processing document...' 
           : getStatusLabel(status)
 
       // Use a single light indicator as requested
@@ -745,11 +642,7 @@ const columns: ColumnDef<ApiDocument>[] = [
       }, [
         h('div', {
           class: `w-3 h-3 rounded-full ${status === 'processing' ? 'animate-pulse' : ''} ${statusColor}`
-        }),
-        // Only show a tiny progress indicator for processing status
-        status === 'processing' && processingInfo && h('div', { class: 'ml-2 text-xs text-muted-foreground' }, 
-          `${processingInfo.progress}%`
-        )
+        })
       ])
     }
   },
@@ -1132,52 +1025,36 @@ const dialogDescription = computed(() => {
 
 const reprocessDocument = async (document_id: string) => {
   try {
-    // Try to use the global processManager if available
-    if (window && (window as any).processManager) {
-      const success = await api.reprocessDocument(document_id)
-      if (success) {
-        // Add document to the set of processing documents
-        processingDocumentIds.value.add(document_id)
-        
-        // Start polling if not already polling
-        startPolling()
-        
-        // Just trigger the fetch but don't await it or treat it as callable
-        documentStore.fetchDocuments()
-        
-        // Use the global processManager to show the processing UI
-        ;(window as any).processManager.trackDocumentProcessing(document_id)
-        
-        toast({
-          title: 'Processing Started',
-          description: 'Document reprocessing has been initiated',
-        })
-        
-        return true
-      }
-      return false
-    } else {
-      // Fall back to the old behavior if processManager is not available
-      const response = await api.reprocessDocument(document_id)
-      if (response) {
-        // Add document to the set of processing documents
-        processingDocumentIds.value.add(document_id)
-        
-        // Start polling if not already polling
-        startPolling()
-        
-        // Just trigger the fetch but don't await it or treat it as callable
-        documentStore.fetchDocuments()
-        
-        toast({
-          title: 'Processing Started',
-          description: 'Document reprocessing has been initiated',
-        })
-        
-        return true
-      }
-      return false
+    console.log(`[DEBUG] Starting reprocessing for document ${document_id}`)
+    const response = await api.reprocessDocument(document_id)
+    console.log(`[DEBUG] Reprocess API response:`, response)
+    
+    if (response) {
+      // Add document to the set of processing documents
+      processingDocumentIds.value.add(document_id)
+      console.log(`[DEBUG] Added document ${document_id} to processing queue:`, Array.from(processingDocumentIds.value))
+      
+      // Start polling if not already polling
+      startPolling()
+      
+      // Update the document status in the store to show it's processing
+      updateDocumentStatus(document_id, 'processing')
+      
+      // Force table to refresh
+      table.value.getRowModel()
+      console.log(`[DEBUG] Forced table refresh after status update`)
+      
+      // Trigger the fetch but don't await it
+      documentStore.fetchDocuments()
+      
+      toast({
+        title: 'Processing Started',
+        description: 'Document reprocessing has been initiated',
+      })
+      
+      return true
     }
+    return false
   } catch (error) {
     console.error('[DEBUG] Error reprocessing document:', error)
     toast({
@@ -1208,193 +1085,5 @@ const getStatusLabel = (status: string) => {
     not_started: 'Not Started'
   }
   return statusMap[status.toLowerCase()] || status
-}
-
-// Format relative time
-const formatTimeAgo = (timestamp?: string) => {
-  if (!timestamp) return ''
-  
-  const date = new Date(timestamp)
-  const now = new Date()
-  const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000)
-  
-  if (diffInSeconds < 60) return 'just now'
-  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} minutes ago`
-  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours ago`
-  return `${Math.floor(diffInSeconds / 86400)} days ago`
-}
-
-// Helper to get document title by ID
-const getDocumentTitle = (docId: string) => {
-  const doc = documentStore.documents.find(d => d.id === docId)
-  return doc ? doc.title : 'Document'
-}
-
-// Helper to get document progress by ID
-const getDocumentProgress = (docId: string) => {
-  const doc = documentStore.documents.find(d => d.id === docId)
-  if (!doc) return 0
-  
-  const processingInfo = getProcessingInfo(doc)
-  return processingInfo?.progress || 0
-}
-
-// Processing Details Dialog
-const showProcessingDetails = ref(false)
-const currentProcessingDoc = ref<ApiDocument | null>(null)
-
-// Define processing steps based on backend task chain
-const processingSteps = [
-  { 
-    name: 'Initialization', 
-    description: 'Starting document processing',
-    taskIdentifier: 'initializing',
-    progressRange: [0, 5],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'Tracked Pages', 
-    description: 'Processing tracked pages and content',
-    taskIdentifier: 'tracked_pages',
-    progressRange: [5, 20],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'SERP Analysis', 
-    description: 'Searching for competitors in search results',
-    taskIdentifier: 'serp_search',
-    progressRange: [20, 40],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'Competitor Scraping', 
-    description: 'Scraping competitor content',
-    taskIdentifier: 'competitor_scraping',
-    progressRange: [40, 60],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'Content Analysis', 
-    description: 'Analyzing content and extracting insights',
-    taskIdentifier: 'content_analysis',
-    progressRange: [60, 80],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'Keyword Extraction', 
-    description: 'Extracting and analyzing keywords',
-    taskIdentifier: 'keyword_extraction',
-    progressRange: [80, 100],
-    completed: false,
-    active: false
-  }
-]
-
-// Computed property for processing errors
-const processingErrors = computed(() => {
-  if (!currentProcessingDoc.value) return []
-  
-  return currentProcessingDoc.value.brief_metadata?.errors || 
-         currentProcessingDoc.value.brief_metadata?.task_chain?.errors || []
-})
-
-// Show processing details for a document
-const showProcessingDetailsForDoc = (docId: string) => {
-  const doc = documentStore.documents.find(d => d.id === docId)
-  if (doc) {
-    currentProcessingDoc.value = doc
-    showProcessingDetails.value = true
-  }
-}
-
-// Determine if a step is active or completed
-const getStepClass = (step: any, doc: ApiDocument | null) => {
-  if (!doc) return ''
-  
-  const progress = doc.brief_metadata?.processing_progress || 
-                  doc.brief_metadata?.task_chain?.progress || 0
-  const currentTask = doc.brief_metadata?.current_task || 
-                     doc.brief_metadata?.task_chain?.current_task || ''
-  
-  // Set active/completed states based on progress
-  step.active = (progress >= step.progressRange[0] && progress < step.progressRange[1]) ||
-                currentTask.includes(step.taskIdentifier)
-  step.completed = progress >= step.progressRange[1]
-  
-  return step.active ? 'bg-blue-50 dark:bg-blue-900/10' : 
-         step.completed ? 'bg-green-50 dark:bg-green-900/10' : ''
-}
-
-// Get progress percentage for a specific step
-const getStepProgress = (step: any, doc: ApiDocument | null) => {
-  if (!doc) return 0
-  
-  const progress = doc.brief_metadata?.processing_progress || 
-                  doc.brief_metadata?.task_chain?.progress || 0
-  
-  if (progress < step.progressRange[0]) return 0
-  if (progress >= step.progressRange[1]) return 100
-  
-  // Calculate relative progress within this step
-  const stepRange = step.progressRange[1] - step.progressRange[0]
-  const stepProgress = progress - step.progressRange[0]
-  return (stepProgress / stepRange) * 100
-}
-
-// Helper to get document step description by ID
-const getDocumentStepDescription = (docId: string) => {
-  const doc = documentStore.documents.find(d => d.id === docId)
-  if (!doc) return ''
-  
-  const processingInfo = getProcessingInfo(doc)
-  return processingInfo?.stepDescription || ''
-}
-
-// Helper to get overall progress
-const getOverallProgress = () => {
-  if (!currentProcessingDoc.value) return 0
-  
-  const progress = currentProcessingDoc.value.brief_metadata?.processing_progress || 
-                    currentProcessingDoc.value.brief_metadata?.task_chain?.progress || 0
-  return Math.round(progress)
-}
-
-// Helper to get step description text
-const getStepDescriptionText = (step: any) => {
-  if (!step) return ''
-  return step.description
-}
-
-// Helper to get current activity details
-const getCurrentActivityDetails = () => {
-  if (!currentProcessingDoc.value) return ''
-  
-  const processingInfo = getProcessingInfo(currentProcessingDoc.value)
-  return processingInfo?.stepDescription || ''
-}
-
-// Helper to get estimated time remaining
-const getEstimatedTimeRemaining = () => {
-  if (!currentProcessingDoc.value) return ''
-  
-  const processingInfo = getProcessingInfo(currentProcessingDoc.value)
-  if (!processingInfo || !processingInfo.currentTask) return ''
-  
-  const now = new Date()
-  const currentTaskDate = new Date(processingInfo.currentTask)
-  const remainingTime = currentTaskDate.getTime() - now.getTime()
-  
-  if (remainingTime <= 0) return 'Completed'
-  
-  const diffInSeconds = Math.floor(remainingTime / 1000)
-  if (diffInSeconds < 60) return 'just now'
-  if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} minutes`
-  if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours`
-  return `${Math.floor(diffInSeconds / 86400)} days`
 }
 </script>

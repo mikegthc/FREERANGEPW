@@ -1131,12 +1131,10 @@ async def get_brief_processing_status(
     """
     Get the current processing status of a brief.
     
-    Returns a JSON with:
-    - Current step
-    - Status
-    - Progress message
-    - Detailed metrics
-    - Step history
+    Returns a simplified JSON with:
+    - Status (not_started, processing, completed, failed)
+    - Message
+    - Basic details
     """
     try:
         # Verify brief exists and user has access
@@ -1163,187 +1161,46 @@ async def get_brief_processing_status(
         # Get the job ID from brief metadata or construct it
         job_id = f"brief_process_{brief_id}_{int(brief.started_at.timestamp())}" if brief.started_at else None
         
-        # Task step definitions for better UX
-        task_steps = {
-            "tracked_pages": {
-                "name": "Processing Target Pages",
-                "description": "Analyzing your target pages and content",
-                "progressRange": [5, 20],
-                "steps": {
-                    "fetch": "Fetching website content",
-                    "parse": "Parsing HTML content",
-                    "analyze": "Analyzing page structure"
-                }
-            },
-            "serp_search": {
-                "name": "SERP Analysis",
-                "description": "Searching for competitors in search results",
-                "progressRange": [20, 40],
-                "steps": {
-                    "query": "Building search queries",
-                    "request": "Sending search requests",
-                    "parse": "Parsing search results"
-                }
-            },
-            "competitor_scraping": {
-                "name": "Competitor Scraping",
-                "description": "Scraping competitor websites",
-                "progressRange": [40, 60],
-                "steps": {
-                    "fetch": "Downloading competitor content",
-                    "parse": "Extracting competitor data",
-                    "analyze": "Analyzing competitor structure"
-                }
-            },
-            "content_analysis": {
-                "name": "Content Analysis",
-                "description": "Analyzing content quality",
-                "progressRange": [60, 80],
-                "steps": {
-                    "extract": "Extracting meaningful content",
-                    "analyze": "Analyzing content patterns",
-                    "score": "Scoring content quality"
-                }
-            },
-            "keyword_extraction": {
-                "name": "Keyword Extraction",
-                "description": "Finding relevant keywords",
-                "progressRange": [80, 100],
-                "steps": {
-                    "extract": "Extracting potential keywords",
-                    "rank": "Ranking keywords by relevance",
-                    "group": "Grouping similar keywords"
-                }
-            }
-        }
-        
+        # If no job ID, the brief hasn't started processing
         if not job_id:
             return {
                 "status": "not_started",
                 "message": "Brief processing has not started",
-                "details": {},
-                "task_steps": task_steps
+                "details": {}
             }
-        
-        # Initialize progress tracker and get status
-        progress = JobProgress(redis)
-        status_data = await progress.get_progress(job_id)
         
         # Check if there's an active ARQ job for this brief
         job_key = f"arq:job:{job_id}"
         job_exists = await redis.exists(job_key)
         
-        # Get task chain data for more detailed progress
-        task_chain_key = f"brief:{brief_id}:task_chain"
-        task_chain_data = await redis.hgetall(task_chain_key)
-        
-        # Process task chain data
-        task_chain_details = {}
-        if task_chain_data:
-            try:
-                # Extract common fields
-                for key, value in task_chain_data.items():
-                    key_str = key.decode('utf-8') if isinstance(key, bytes) else key
-                    
-                    # Parse JSON fields
-                    if key_str in ["tasks", "errors", "task_details"]:
-                        value_str = value.decode('utf-8') if isinstance(value, bytes) else value
-                        task_chain_details[key_str] = json.loads(value_str)
-                    else:
-                        # For non-JSON fields, just decode
-                        value_str = value.decode('utf-8') if isinstance(value, bytes) else value
-                        task_chain_details[key_str] = value_str
-            except Exception as e:
-                logger.error(f"Error parsing task chain data: {e}")
-        
-        # If there's an active job but no progress data, the job might have just started
-        if job_exists and not status_data:
-            logger.info(f"Active job found for brief {brief_id} but no progress data yet")
+        # If there's an active job, the brief is processing
+        if job_exists:
             return {
                 "status": "processing",
-                "message": "Brief processing has started but no progress data available yet",
+                "message": "Brief is currently being processed",
                 "details": {
-                    "brief_status": "processing",  # Override database status
+                    "brief_id": brief_id,
                     "started_at": brief.started_at.isoformat() if brief.started_at else None
-                },
-                "brief_metadata": {
-                    "task_chain": {
-                        "progress": 0,
-                        "current_task": "initializing",
-                        "errors": [],
-                        "task_details": task_chain_details.get("task_details", {})
-                    }
-                },
-                "task_steps": task_steps
+                }
             }
         
-        if status_data:
-            # Determine current task and step
-            current_task = status_data.get("step") or task_chain_details.get("current_task", "")
-            
-            # Determine appropriate task name and description based on the current task
-            task_info = None
-            for task_key, task_data in task_steps.items():
-                if task_key in current_task:
-                    task_info = task_data
-                    break
-            
-            # Create human-readable progress message
-            progress_value = status_data.get("details", {}).get("progress", 0)
-            progress_message = "Processing..."
-            
-            if task_info:
-                # Get more specific step information
-                sub_step = ""
-                for step_key, step_desc in task_info.get("steps", {}).items():
-                    if step_key in current_task:
-                        sub_step = step_desc
-                        break
-                
-                if sub_step:
-                    progress_message = f"{task_info['name']}: {sub_step} ({progress_value}%)"
-                else:
-                    progress_message = f"{task_info['name']} ({progress_value}%)"
-            
-            # Add task details from Redis if available
-            detailed_task_info = task_chain_details.get("task_details", {})
-            if detailed_task_info:
-                if "description" in detailed_task_info and detailed_task_info["description"]:
-                    progress_message = f"{detailed_task_info['description']} ({progress_value}%)"
-            
-            # If we have progress data, return it (overriding database status if needed)
-            return {
-                **status_data,
-                "human_readable_progress": progress_message,
-                "brief_metadata": {
-                    "task_chain": {
-                        "progress": status_data.get("details", {}).get("progress", 0),
-                        "current_task": current_task,
-                        "errors": status_data.get("details", {}).get("errors", []),
-                        "task_details": task_chain_details.get("task_details", {})
-                    }
-                },
-                "task_steps": task_steps
-            }
-        
-        # If no progress data but brief is marked as processing
+        # If no active job but brief is marked as processing in DB
         if brief.status == "processing":
             return {
                 "status": "processing",
-                "message": "Brief is being processed but no detailed status available",
+                "message": "Brief is being processed",
                 "details": {
-                    "brief_status": brief.status,
+                    "brief_id": brief_id,
                     "started_at": brief.started_at.isoformat() if brief.started_at else None
-                },
-                "task_steps": task_steps
+                }
             }
         
-        # If no progress data and brief is completed/failed
+        # If brief is completed or failed
         return {
             "status": brief.status,
             "message": f"Brief processing {brief.status}",
             "details": {
-                "brief_status": brief.status,
+                "brief_id": brief_id,
                 "started_at": brief.started_at.isoformat() if brief.started_at else None,
                 "completed_at": brief.completed_at.isoformat() if brief.completed_at else None,
                 "error_message": (
@@ -1351,8 +1208,7 @@ async def get_brief_processing_status(
                     if brief.brief_metadata and "error_message" in brief.brief_metadata 
                     else None
                 )
-            },
-            "task_steps": task_steps
+            }
         }
 
     except Exception as e:
