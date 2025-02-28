@@ -241,10 +241,13 @@ pipelines:
             - docker
           script:
             # create .env file
-            - bash scripts/deploy/generate-env.sh
+            - bash docker/scripts/generate-env.sh
 
             # Check .env file
             - cat docker/.env
+
+            - cp docker/.env backend
+            - cp docker/.env frontend
 
             - echo "Setting up environment variables..."
             - export BACKEND_REPOSITORY_URI=$AWS_ECR_BACKEND_REPOSITORY
