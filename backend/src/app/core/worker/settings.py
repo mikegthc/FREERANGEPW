@@ -21,12 +21,14 @@ from src.app.core.worker.functions import (
     process_brief,  # Main orchestrator function
     serp_api_search,  # Internal function
     competitor_page_scrape,  # Internal function
-    extract_keywords_from_snapshot,  # Keyword extraction function
     extract_headings_from_snapshot,  # Heading extraction function
     analyze_competitor_content,  # Add the new function
     tracked_page_scrape,  # Add tracked page scraping
     analyze_page_snapshot,  # Add this function
+)
+from src.app.core.worker.tasks.keyword_extraction import (
     extract_keywords,
+    extract_keywords_from_snapshot,  # Keyword extraction function
     calculate_competitor_usage_and_gap,
     get_related_keywords_semrush,
     get_google_autocomplete_suggestions,
