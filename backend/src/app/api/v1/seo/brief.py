@@ -545,7 +545,6 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         "domestic": False
         }
         for c in competitors]
-    print(competitors_dicts)
     result = await db.execute(
         select(Brief)
         .where(Brief.id == brief_id, Brief.is_deleted == False)
