@@ -26,17 +26,28 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.app.core.config import settings
 from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.db.database import async_session
-from src.app.core.worker.functions import (analyze_page_snapshot,
-                                           extract_keywords_from_snapshot,
-                                           generate_keywords_from_seed,
-                                           get_google_autocomplete_suggestions,
-                                           get_keyword_data_from_semrush,
-                                           get_keyword_embeddings,
-                                           get_keyword_intents,
-                                           get_related_keywords_semrush,
-                                           score_keywords,
-                                           process_brief,
-                                           calculate_competitor_usage_and_gap)
+from src.app.core.worker.functions import (
+    process_brief,  # Main orchestrator function
+    serp_api_search,  # Internal function
+    competitor_page_scrape,  # Internal function
+    extract_headings_from_snapshot,  # Heading extraction function
+    analyze_competitor_content,  # Add the new function
+    tracked_page_scrape,  # Add tracked page scraping
+    analyze_page_snapshot,  # Add this function
+    attach_missing_sections,  # Add the new function here
+)
+from src.app.core.worker.tasks.keyword_extraction import (
+    extract_keywords,
+    extract_keywords_from_snapshot,  # Keyword extraction function
+    calculate_competitor_usage_and_gap,
+    get_related_keywords_semrush,
+    get_google_autocomplete_suggestions,
+    generate_keywords_from_seed,
+    get_keyword_intents,
+    get_keyword_embeddings,
+    score_keywords,
+    get_keyword_data_from_semrush,
+)
 from src.app.models.enums import (CountryEnum, LanguageEnum, PageStatus,
                                   PageType)
 from src.app.models.seo import (Brief, BriefKeyword, BriefSection, Keyword,
@@ -61,7 +72,7 @@ from src.app.services.serp_service import (SerpApiKeywordRequest,
                                            SerpApiKeywordResponse,
                                            SerpApiRequest, SerpService)
 
-mock_value: bool = True
+mock_value: bool = False
 ctx = {
     "ai_service": AIService(mock=mock_value),
     "firecrawl_service": FirecrawlService(mock=mock_value),
