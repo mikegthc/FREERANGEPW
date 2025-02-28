@@ -1,0 +1,9 @@
+# Docker
+.env
+
+nginx/acme/
+nginx/certs/
+nginx/html/
+nginx/vhost/
+
+data/

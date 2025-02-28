@@ -1,0 +1,158 @@
+name: az-ai-marketing-suite
+
+services:
+  postgres:
+    image: postgres:13
+    restart: unless-stopped
+    container_name: postgres
+    hostname: postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      TZ: Europe/Berlin
+    expose:
+      - "5432"
+    volumes:
+      - type: volume
+        source: postgres
+        target: /var/lib/postgresql/data
+  
+  redis:
+    image: redis:alpine
+    container_name: redis
+    hostname: redis
+    volumes:
+      - type: volume
+        source: redis
+        target: /data
+    expose:
+      - "6379"
+  
+  az-ai-marketing-suite-backend:
+    image: ${BACKEND_IMAGE}
+    container_name: az-ai-marketing-suite-backend
+    hostname: az-ai-marketing-suite-backend
+    restart: unless-stopped
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    ports:
+      - 8000:8000
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - ../docker/data:/data  # Volume for Celery schedule persistence
+      - ../backend/src/app:/code/app
+      - ../backend/src/.env:/code/.env
+    develop:
+      watch:
+        - action: sync
+          path: ./src/
+          target: /src/
+    env_file:
+      - .env
+    environment:
+      PYTHONPATH: ./src
+      POSTGRES_SERVER: postgres
+      REDIS_CACHE_HOST: redis
+      REDIS_QUEUE_HOST: redis
+      SERPAPI_API_KEY: ${SERPAPI_API_KEY}
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      VIRTUAL_HOST: ${BACKEND_HOST}
+      VIRTUAL_PORT: 8000
+      VIRTUAL_PATH: / # required for feature branches
+      LETSENCRYPT_HOST: ${BACKEND_HOST}
+    depends_on:
+      - postgres
+      - redis
+  worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    command: arq app.core.worker.settings.WorkerSettings
+    environment:
+      PYTHONPATH: ./src
+      POSTGRES_SERVER: postgres
+      REDIS_CACHE_HOST: redis
+      REDIS_QUEUE_HOST: redis
+      SERPAPI_API_KEY: ${SERPAPI_API_KEY}
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+    env_file:
+      - .env
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ../backend/src/app:/src/app
+      - ../backend/src/.env:/src/.env
+
+  az-ai-marketing-suite-frontend:
+    image: ${FRONTEND_IMAGE}
+    container_name: az-ai-marketing-suite-frontend
+    hostname: az-ai-marketing-suite-frontend
+    restart: unless-stopped
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    ports:
+      - 3000:3000
+    env_file:
+      - .env
+    environment:
+      VIRTUAL_HOST: ${FRONTEND_HOST}
+      VIRTUAL_PORT: 3000
+      VIRTUAL_PATH: / # required for feature branches
+      LETSENCRYPT_HOST: ${FRONTEND_HOST}
+
+  nginx-proxy:
+    image: nginxproxy/nginx-proxy:1.6
+    container_name: nginx-proxy
+    hostname: nginx-proxy
+    restart: unless-stopped
+    privileged: true
+    ports:
+      - 80:80
+      - 443:443
+    environment:
+      TRUST_DOWNSTREAM_PROXY: false
+      DEFAULT_HOST: ${FRONTEND_HOST}
+    volumes:
+      - type: volume
+        source: nginx-proxy
+        target: /data
+      - ./nginx/certs:/etc/nginx/certs
+      - ./nginx/vhost:/etc/nginx/vhost.d
+      - ./nginx/html:/usr/share/nginx/html
+      - ./nginx/proxy/custom_proxy.conf:/etc/nginx/conf.d/custom_proxy.conf:ro
+      - /var/run/docker.sock:/tmp/docker.sock:ro
+    depends_on:
+      - az-ai-marketing-suite-frontend
+      - az-ai-marketing-suite-backend
+      
+  nginx-proxy-acme:
+    image: nginxproxy/acme-companion:2.4
+    container_name: nginx-proxy-acme
+    hostname: nginx-proxy-acme
+    restart: unless-stopped
+    volumes_from:
+      - nginx-proxy:np
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./nginx/acme:/etc/acme.sh
+    environment:
+      DEFAULT_EMAIL: ${DEFAULT_EMAIL}
+
+volumes:
+  postgres:
+    name: postgres
+  redis:
+    name: redis
+  nginx-proxy:
+    name: nginx-proxy
+
+networks:
+  default:
+    name: az-ai-marketing-suite
+    driver: bridge
