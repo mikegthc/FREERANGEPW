@@ -149,7 +149,9 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
             .where(
                 self.model.brief_id == brief_id,
                 self.model.is_deleted.is_(False)
-            ).offset(skip).limit(limit)
+            )
+            .order_by(self.model.score.desc())
+            .offset(skip).limit(limit)
         )
         result = await db.execute(query)
         keywords = result.all()
