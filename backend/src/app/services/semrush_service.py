@@ -130,7 +130,7 @@ class SemrushService:
             error=None
         )
     
-    async def get_keyword_data(self, request: SemrushKeywordDataRequest, batch_size: int = 100) -> SemrushKeywordResponse:
+    async def get_keyword_data(self, request: SemrushKeywordDataRequest, batch_size: int = 50) -> SemrushKeywordResponse:
         if self.mock:
             return self._get_mock_keyword_data(request)
         
