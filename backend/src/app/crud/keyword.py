@@ -148,7 +148,6 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
             .join(Keyword, self.model.keyword_id == Keyword.id)
             .where(
                 self.model.brief_id == brief_id,
-                self.model.is_deleted.is_(False)
             )
             .order_by(self.model.score.desc())
             .offset(skip).limit(limit)
@@ -159,6 +158,7 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
             {
                 "keyword": kw_text,
                 "volume": brief_kw.volume,
+                "id": brief_kw.id,
                 "kd": brief_kw.kd,
                 "intents": await numerical_intent_to_letters(brief_kw.intent),
                 "values": await usage_to_single_vector(brief_kw),
@@ -192,6 +192,8 @@ async def usage_to_single_vector(brief_keyword: BriefKeyword) -> List[int]:
         return []
 
 async def has_gap(brief_keyword: BriefKeyword) -> bool:
+    if not brief_keyword.competitor_usage:
+        return False
     if not brief_keyword.competitor_usage["domestic_usage"] and any(brief_keyword.competitor_usage["competitor_usage"]):
         return True
     return False

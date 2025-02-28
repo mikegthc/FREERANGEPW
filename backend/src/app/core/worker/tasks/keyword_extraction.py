@@ -171,9 +171,6 @@ async def extract_keywords_from_snapshot(
                         .values(
                             brief_id=brief_id,
                             keyword_id=keyword_id,
-                            score=keyword_data["relevance_score"],
-                            suggested=True,
-                            ai_suggested=True,
                             is_primary=False,
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC),
@@ -182,9 +179,6 @@ async def extract_keywords_from_snapshot(
                         .on_conflict_do_update(
                             index_elements=['brief_id', 'keyword_id'],
                             set_={
-                                'score': keyword_data["relevance_score"],
-                                'suggested': True,
-                                'ai_suggested': True,
                                 'updated_at': datetime.now(UTC)
                             }
                         )
@@ -252,8 +246,6 @@ async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int) -> lis
                             volume=None,
                             kd=None,
                             score=None,
-                            suggested=False,
-                            ai_suggested=False,
                             competitor_usage=None,
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC)
@@ -285,8 +277,6 @@ async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int) -> lis
                     brief_keyword = BriefKeyword(
                         brief_id=brief_id,
                         keyword_id=keyword.id,
-                        suggested=True,
-                        ai_suggested=True,
                         created_at=datetime.now(UTC),
                         updated_at=datetime.now(UTC)
                     )
@@ -360,8 +350,6 @@ async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_i
                             volume=None,
                             kd=None,
                             score=None,
-                            suggested=False,
-                            ai_suggested=False,
                             competitor_usage=None,
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC)
@@ -393,8 +381,6 @@ async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_i
                         brief_id=brief_id,
                         keyword_id=keyword.id,
                         intent=keyword_data["intent"],
-                        suggested=True,
-                        ai_suggested=True,
                         created_at=datetime.now(UTC),
                         updated_at=datetime.now(UTC)
                     )
@@ -1051,7 +1037,7 @@ async def score_keywords(ctx: Worker, brief_id: int) -> str:
 
     logger.info(f"Scoring keywords for brief {brief_id}")
     try:
-        async with async_session() as session:
+        async with get_db_session() as session:
             # get brief
             stmt = select(Brief).where(Brief.id == brief_id)
             result = await session.execute(stmt)
@@ -1076,17 +1062,30 @@ async def score_keywords(ctx: Worker, brief_id: int) -> str:
                 raise ValueError(f"No keywords found for brief {brief_id}")
             for keyword in keywords:
                 if primary_intent and keyword.intent:
-                    intent_score = any(intent in keyword.intent for intent in primary_intent)
+                    intent_score = 1 if any(intent in keyword.intent for intent in primary_intent) else 0
                 else:
                     intent_score = 0
                 volume_score = keyword.volume if keyword.volume else 0
-                volume_score = np.log(volume_score + 1)/6
+                volume_score = np.log10(volume_score + 1)/6
                 cosine_similarity_score = max(keyword.cosine_similarity - 0.4, 0)/0.6
                 gap = any(keyword.competitor_usage["competitor_usage"]) and \
                     keyword.competitor_usage["domestic_usage"] == 0
                 score = np.dot([intent_score, volume_score, cosine_similarity_score, gap],
                                 settings.KEYWORD_SCORING_WEIGHTS)
                 keyword.score = score
+            await session.commit()
+
+            # mark top 100 keywords as suggested
+            stmt = select(BriefKeyword).where(BriefKeyword.brief_id == brief_id).order_by(BriefKeyword.score.desc()).limit(100)
+            result = await session.execute(stmt)
+            keywords = result.scalars().all()
+            if not keywords:
+                logger.error(f"No keywords found for brief {brief_id}")
+                raise ValueError(f"No keywords found for brief {brief_id}")
+            for keyword in keywords:
+                keyword.suggested = True
+                keyword.ai_suggested = True
+                session.add(keyword)
             await session.commit()
             logger.info(f"Scored keywords for brief {brief_id}")
             return f"Scored keywords for brief {brief_id}"
@@ -1150,7 +1149,7 @@ async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int) -> str:
                 .where(TrackedPage.brief_id == brief_id)
             )
             result = await session.execute(stmt)
-            tracked_snapshot = result.scalar_one_or_none()
+            tracked_snapshot = result.scalars().first()
             if not tracked_snapshot:
                 logger.info(f"No tracked page snapshot found for brief {brief_id}")
                 raise ValueError(f"No tracked page snapshot found for brief {brief_id}")
