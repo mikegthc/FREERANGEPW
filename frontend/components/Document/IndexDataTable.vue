@@ -313,11 +313,29 @@ const api = useApi()
 const pollingInterval = ref<number | null>(null)
 const processingDocumentIds = ref<Set<string>>(new Set())
 
+// Add a reactive reference to track document statuses
+const documentStatuses = ref<Record<string, string>>({})
+
+// Helper function to update document status
+const updateDocumentStatus = (docId: string, newStatus: string) => {
+  const docIndex = documentStore.documents.findIndex(doc => doc.id === docId)
+  if (docIndex !== -1) {
+    console.log(`[DEBUG] Updating document ${docId} status from ${documentStore.documents[docIndex].status} to ${newStatus}`)
+    documentStore.documents[docIndex].status = newStatus
+    // Also update our reactive reference
+    documentStatuses.value[docId] = newStatus
+    console.log(`[DEBUG] Document status after update: ${documentStore.documents[docIndex].status}`)
+    return true
+  }
+  console.log(`[DEBUG] Document ${docId} not found in store, cannot update status`)
+  return false
+}
+
 // Start polling for document updates
 const startPolling = () => {
   // Poll every 2 seconds (reduced from 3 seconds)
   if (!pollingInterval.value) {
-    pollingInterval.value = window.setInterval(pollDocumentUpdates, 2000)
+    pollingInterval.value = window.setInterval(pollDocumentUpdates, 4000)
     console.log('[DEBUG] Started polling for document updates')
   }
 }
@@ -331,37 +349,90 @@ const pollDocumentUpdates = async () => {
   
   console.log('[DEBUG] Polling for document updates, tracking:', Array.from(processingDocumentIds.value))
   
-  // Fetch latest documents data
-  await documentStore.fetchDocuments()
+  // Check the current status of all documents in the processing queue
+  for (const docId of Array.from(processingDocumentIds.value)) {
+    const docIndex = documentStore.documents.findIndex(doc => doc.id === docId)
+    if (docIndex !== -1) {
+      console.log(`[DEBUG] Document ${docId} current status before API call:`, documentStore.documents[docIndex].status)
+      console.log(`[DEBUG] Document ${docId} current status in reactive ref:`, documentStatuses.value[docId])
+    }
+  }
   
   // Track completed documents to show a single toast at the end
   const completedDocs: string[] = []
   const failedDocs: string[] = []
   
-  // Check for documents that have completed or failed
-  documentStore.documents.forEach(doc => {
-    if (processingDocumentIds.value.has(doc.id)) {
-      // Check if document is completed or failed
-      const isCompleted = doc.status === 'completed' || doc.status === 'completed_with_warnings'
-      const isFailed = doc.status === 'failed'
+  // Check each processing document individually using the processing-status endpoint
+  const statusChecks = Array.from(processingDocumentIds.value).map(async (docId) => {
+    try {
+      // Use the API to get the processing status for this specific document
+      const status = await api.getProcessingStatus(docId)
       
-      // If document is completed or failed, remove from processing queue
-      if (isCompleted || isFailed) {
-        // Remove from processing queue
-        processingDocumentIds.value.delete(doc.id)
-        
-        // Add to appropriate list for toast notification
-        if (isFailed) {
-          failedDocs.push(doc.title)
-        } else if (isCompleted) {
-          completedDocs.push(doc.title)
-        }
+      console.log(`[DEBUG] Status for document ${docId}:`, status)
+      
+      if (!status) {
+        console.log(`[DEBUG] No status returned for document ${docId}`)
+        return
       }
+      
+      // Find the document in the store
+      const docIndex = documentStore.documents.findIndex(doc => doc.id === docId)
+      if (docIndex === -1) {
+        console.log(`[DEBUG] Document ${docId} not found in store`)
+        return
+      }
+      
+      const doc = documentStore.documents[docIndex]
+      console.log(`[DEBUG] Current status for document ${docId}:`, documentStatuses.value[docId])
+      
+      // Update document status based on the processing status response
+      if (status.status === 'completed' || status.status === 'completed_with_warnings') {
+        console.log(`[DEBUG] Document ${docId} completed, updating status to ${status.status}`)
+        // Document is completed - use the helper function
+        updateDocumentStatus(docId, status.status)
+        processingDocumentIds.value.delete(docId)
+        completedDocs.push(doc.title)
+      } else if (status.status === 'failed') {
+        console.log(`[DEBUG] Document ${docId} failed, updating status`)
+        // Document failed - use the helper function
+        updateDocumentStatus(docId, 'failed')
+        processingDocumentIds.value.delete(docId)
+        failedDocs.push(doc.title)
+      } else {
+        console.log(`[DEBUG] Document ${docId} still processing, status: ${status.status}`)
+      }
+    } catch (error) {
+      console.error(`[DEBUG] Error checking status for document ${docId}:`, error)
     }
   })
   
+  // Wait for all status checks to complete
+  await Promise.all(statusChecks)
+  
   // Force table to refresh
   table.value.getRowModel()
+  console.log('[DEBUG] Table refreshed after status updates')
+  
+  // Check if the document status is properly reflected in the table
+  for (const docId of Array.from(processingDocumentIds.value)) {
+    console.log(`[DEBUG] Document ${docId} status in reactive ref after refresh:`, documentStatuses.value[docId])
+    const docIndex = documentStore.documents.findIndex(doc => doc.id === docId)
+    if (docIndex !== -1) {
+      console.log(`[DEBUG] Document ${docId} status in store after refresh:`, documentStore.documents[docIndex].status)
+    }
+  }
+  
+  // Also check completed documents
+  for (const title of completedDocs) {
+    const doc = documentStore.documents.find(doc => doc.title === title)
+    if (doc) {
+      console.log(`[DEBUG] Completed document ${doc.id} status in reactive ref:`, documentStatuses.value[doc.id])
+      console.log(`[DEBUG] Completed document ${doc.id} status in store after refresh:`, doc.status)
+      // Double-check the status color
+      const statusColor = getStatusColor(documentStatuses.value[doc.id] || doc.status, doc.brief_metadata)
+      console.log(`[DEBUG] Status color for completed document ${doc.id}:`, statusColor)
+    }
+  }
   
   // Show consolidated toasts if needed
   if (completedDocs.length === 1) {
@@ -370,6 +441,12 @@ const pollDocumentUpdates = async () => {
       description: `${completedDocs[0]} processing has completed successfully`,
       variant: 'default'
     })
+    
+    // Check document status after toast
+    const doc = documentStore.documents.find(doc => doc.title === completedDocs[0])
+    if (doc) {
+      console.log(`[DEBUG] Document ${doc.id} status after toast:`, doc.status)
+    }
   } else if (completedDocs.length > 1) {
     toast({
       title: 'Processing Complete',
@@ -412,22 +489,16 @@ onUnmounted(() => {
   stopPolling()
 })
 
-// Fetch documents when component mounts
+// Initialize document statuses on mount
 onMounted(async () => {
   await documentStore.fetchDocuments()
   
-  // Check for any documents that are already processing
+  // Initialize document statuses
   documentStore.documents.forEach(doc => {
-    // Get processing info to check progress and status
-    const processingInfo = getProcessingInfo(doc)
-    const progress = processingInfo?.progress || 0
-    const currentTask = processingInfo?.currentTask || ''
+    documentStatuses.value[doc.id] = doc.status
     
     // Only add to processing queue if it's actually still processing
-    // (status is processing AND progress is less than 100% AND current task is not "completed")
-    if (doc.status === 'processing' && 
-        progress < 100 && 
-        currentTask !== 'completed') {
+    if (doc.status === 'processing') {
       processingDocumentIds.value.add(doc.id)
     }
   })
@@ -441,8 +512,23 @@ onMounted(async () => {
 // Watch for changes in documents and refresh table
 watch(
   () => documentStore.documents,
-  () => {
+  (newDocs, oldDocs) => {
+    console.log('[DEBUG] Documents changed, refreshing table')
+    
+    // Check if any document status has changed
+    if (oldDocs) {
+      for (let i = 0; i < newDocs.length; i++) {
+        const newDoc = newDocs[i]
+        const oldDoc = oldDocs.find(doc => doc.id === newDoc.id)
+        if (oldDoc && oldDoc.status !== newDoc.status) {
+          console.log(`[DEBUG] Document ${newDoc.id} status changed from ${oldDoc.status} to ${newDoc.status}`)
+        }
+      }
+    }
+    
+    // Force table to refresh
     table.value.getRowModel()
+    console.log('[DEBUG] Table refreshed after documents changed')
   },
   { deep: true }
 )
@@ -480,8 +566,11 @@ const getStatusIcon = (status: string) => {
 }
 
 const getStatusColor = (status: string, metadata?: BriefMetadata) => {
+  console.log(`[DEBUG] Getting status color for status: ${status}`, metadata)
+  
   // If there are errors in metadata, show as failed regardless of status
   if (metadata?.task_chain?.errors && metadata.task_chain.errors.length > 0) {
+    console.log('[DEBUG] Found errors in task_chain, returning red')
     return 'bg-red-500'
   }
 
@@ -492,61 +581,29 @@ const getStatusColor = (status: string, metadata?: BriefMetadata) => {
     failed: 'bg-red-500',
     not_started: 'bg-gray-400'
   }
-  return statusMap[status.toLowerCase()] || 'bg-gray-400'
+  
+  const color = statusMap[status.toLowerCase()] || 'bg-gray-400'
+  console.log(`[DEBUG] Status color for ${status}: ${color}`)
+  return color
 }
 
 const getProcessingInfo = (doc: ApiDocument) => {
-  // Check for processing_progress directly in brief_metadata (set by our polling)
-  if (doc.brief_metadata?.processing_progress !== undefined) {
+  // We only need to check for errors now
+  if (doc.brief_metadata?.errors && doc.brief_metadata.errors.length > 0) {
     return {
-      progress: doc.brief_metadata.processing_progress,
-      currentTask: doc.brief_metadata.current_task,
-      hasErrors: doc.brief_metadata.errors && doc.brief_metadata.errors.length > 0,
-      firstError: doc.brief_metadata.errors && doc.brief_metadata.errors.length > 0 
-        ? doc.brief_metadata.errors[0].error 
-        : null
+      firstError: doc.brief_metadata.errors[0].error
     }
   }
 
   // Fall back to task_chain if available
   const taskChain = doc.brief_metadata?.task_chain
-  if (!taskChain) return null
-
-  // Get task details from brief_metadata if available
-  const taskDetails = taskChain.task_details || {} as {
-    main_task: string;
-    description: string;
-    sub_step: string;
-    sub_progress: number;
-    updated_at: string;
-  };
-  let stepDescription = ''
-  
-  // Use the detailed description from task_details if available
-  if (taskDetails.description) {
-    stepDescription = taskDetails.description
-  } else {
-    // Map the current task to our progress steps
-    const currentTaskId = taskChain.current_task || ''
-    const matchingStep = processingSteps.find(step => 
-      currentTaskId.includes(step.taskIdentifier)
-    )
-    
-    if (matchingStep) {
-      stepDescription = matchingStep.description
+  if (taskChain?.errors && taskChain.errors.length > 0) {
+    return {
+      firstError: taskChain.errors[0].error
     }
   }
-  
-  // Calculate progress based on task chain
-  let calculatedProgress = taskChain.progress || 0
 
-  return {
-    progress: Math.round(calculatedProgress),
-    currentTask: taskChain.current_task || '',
-    stepDescription: stepDescription,
-    hasErrors: taskChain.errors && taskChain.errors.length > 0,
-    firstError: taskChain.errors && taskChain.errors.length > 0 ? taskChain.errors[0].error : null
-  }
+  return null
 }
 
 const getInitials = (name: string) => {
@@ -558,73 +615,24 @@ const getInitials = (name: string) => {
     .slice(0, 2)
 }
 
-// Define processing steps based on backend task chain
-const processingSteps = [
-  { 
-    name: 'Initialization', 
-    description: 'Starting document processing',
-    taskIdentifier: 'initializing',
-    progressRange: [0, 5],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'Tracked Pages', 
-    description: 'Processing tracked pages and content',
-    taskIdentifier: 'tracked_pages',
-    progressRange: [5, 20],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'SERP Analysis', 
-    description: 'Searching for competitors in search results',
-    taskIdentifier: 'serp_search',
-    progressRange: [20, 40],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'Competitor Scraping', 
-    description: 'Scraping competitor content',
-    taskIdentifier: 'competitor_scraping',
-    progressRange: [40, 60],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'Content Analysis', 
-    description: 'Analyzing content and extracting insights',
-    taskIdentifier: 'content_analysis',
-    progressRange: [60, 80],
-    completed: false,
-    active: false
-  },
-  { 
-    name: 'Keyword Extraction', 
-    description: 'Extracting and analyzing keywords',
-    taskIdentifier: 'keyword_extraction',
-    progressRange: [80, 100],
-    completed: false,
-    active: false
-  }
-]
-
 const columns: ColumnDef<ApiDocument>[] = [
   {
     accessorKey: 'status',
     header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
-      const status = row.getValue('status') as string
+      // Use our reactive reference instead of row.getValue
+      const status = documentStatuses.value[doc.id] || row.getValue('status') as string
+      console.log(`[DEBUG] Rendering status cell for document ${doc.id}, status from reactive ref: ${status}, from row: ${row.getValue('status')}`)
+      
       const statusColor = getStatusColor(status, doc.brief_metadata)
       const processingInfo = getProcessingInfo(doc)
       
-      // Create a more informative tooltip
-      const tooltip = processingInfo?.hasErrors && processingInfo.firstError
+      // Create a simple tooltip that just shows status or error
+      const tooltip = processingInfo?.firstError
         ? `Error: ${processingInfo.firstError}`
-        : processingInfo?.currentTask
-          ? `${processingInfo?.stepDescription || ''} (${processingInfo.progress}%)`
+        : status === 'processing' 
+          ? 'Processing document...' 
           : getStatusLabel(status)
 
       // Use a single light indicator as requested
@@ -1017,21 +1025,24 @@ const dialogDescription = computed(() => {
 
 const reprocessDocument = async (document_id: string) => {
   try {
+    console.log(`[DEBUG] Starting reprocessing for document ${document_id}`)
     const response = await api.reprocessDocument(document_id)
+    console.log(`[DEBUG] Reprocess API response:`, response)
+    
     if (response) {
       // Add document to the set of processing documents
       processingDocumentIds.value.add(document_id)
+      console.log(`[DEBUG] Added document ${document_id} to processing queue:`, Array.from(processingDocumentIds.value))
       
       // Start polling if not already polling
       startPolling()
       
       // Update the document status in the store to show it's processing
-      const docIndex = documentStore.documents.findIndex(doc => doc.id === document_id)
-      if (docIndex !== -1) {
-        documentStore.documents[docIndex].status = 'processing'
-        // Force table to refresh
-        table.value.getRowModel()
-      }
+      updateDocumentStatus(document_id, 'processing')
+      
+      // Force table to refresh
+      table.value.getRowModel()
+      console.log(`[DEBUG] Forced table refresh after status update`)
       
       // Trigger the fetch but don't await it
       documentStore.fetchDocuments()

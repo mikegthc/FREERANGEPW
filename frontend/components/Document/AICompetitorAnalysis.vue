@@ -143,12 +143,12 @@
                     {{ competitor.table_count || 0 }} table{{ competitor.table_count !== 1 ? 's' : '' }}
                   </TableCell>
                 </TableRow>
-                <TableRow class="border-0">
+                <!-- <TableRow class="border-0">
                   <TableHead class="w-44">FAQs</TableHead>
                   <TableCell>
                     {{ competitor.faq_count || 0 }} FAQ{{ competitor.faq_count !== 1 ? 's' : '' }}
                   </TableCell>
-                </TableRow>
+                </TableRow> -->
                 <TableRow class="border-0">
                   <TableHead class="w-44">Internal Links</TableHead>
                   <TableCell>{{ competitor.internal_links || 0 }}</TableCell>
