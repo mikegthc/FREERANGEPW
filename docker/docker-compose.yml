@@ -17,7 +17,7 @@ services:
       - type: volume
         source: postgres
         target: /var/lib/postgresql/data
-  
+
   redis:
     image: redis:alpine
     container_name: redis
@@ -28,7 +28,7 @@ services:
         target: /data
     expose:
       - "6379"
-  
+
   az-ai-marketing-suite-backend:
     image: ${BACKEND_IMAGE}
     container_name: az-ai-marketing-suite-backend
@@ -42,8 +42,8 @@ services:
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     volumes:
       - ../docker/data:/data  # Volume for Celery schedule persistence
-      - ../backend/src/app:/code/app
-      - ../backend/src/.env:/code/.env
+      #- ../docker/src/app:/code/app
+      #- ../docker/src/.env:/code/.env
     develop:
       watch:
         - action: sync
@@ -67,6 +67,10 @@ services:
       - postgres
       - redis
   worker:
+    image: ${BACKEND_IMAGE}
+    container_name: az-ai-marketing-suite-worker
+    hostname: az-ai-marketing-suite-worker
+    restart: unless-stopped
     build:
       context: ../backend
       dockerfile: Dockerfile
@@ -84,9 +88,6 @@ services:
     depends_on:
       - postgres
       - redis
-    volumes:
-      - ../backend/src/app:/src/app
-      - ../backend/src/.env:/src/.env
 
   az-ai-marketing-suite-frontend:
     image: ${FRONTEND_IMAGE}
@@ -130,7 +131,7 @@ services:
     depends_on:
       - az-ai-marketing-suite-frontend
       - az-ai-marketing-suite-backend
-      
+
   nginx-proxy-acme:
     image: nginxproxy/acme-companion:2.4
     container_name: nginx-proxy-acme
