@@ -81,7 +81,6 @@ async def extract_keywords_from_snapshot(
                 else:
                     stmt = select(BriefKeyword).where(
                         BriefKeyword.brief_id == brief_id,
-                        BriefKeyword.source == 'tracked_page'
                     ).limit(1)
 
                 result = await session.execute(stmt)
