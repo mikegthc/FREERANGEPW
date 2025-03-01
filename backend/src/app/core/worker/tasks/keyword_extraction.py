@@ -402,7 +402,6 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
                 BriefKeyword.brief_id == brief_id,
                 BriefKeyword.is_primary.is_(True)
             )
-
             result = await session.execute(stmt)
             focus_keyword = result.scalar_one_or_none()
             if not focus_keyword:
@@ -440,8 +439,8 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
                     )
                     session.add(focus_keyword)
                     await session.commit()
+            
             # step 1: queue jobs for extracting keywords from competitor snapshots
-
             stmt = (
                 select(CompetitorPage)
                 .join(BriefCompetitor)
@@ -532,36 +531,38 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
                 logger.info(f"Queued job for getting related keywords from semrush: {brief_id}")
             else:
                 logger.error("Failed to queue job for getting related keywords")
-            # step 3: queue job for getting google autocomplete suggestions and wait for it to finish
-            job = await redis.enqueue_job(
-                "get_google_autocomplete_suggestions",
-                brief_id,
-                _queue_name=queue_name,
-                _job_id=f"google_autocomplete_suggestions_{brief_id}"
-            )
-            if job:
-                logger.info(f"Queued job for getting google autocomplete suggestions: {brief_id}")
-                autocomplete_keyword_ids = await job.result(timeout=180)
-            else:
-                logger.error("Failed to queue job for getting google autocomplete suggestions")
-            # step 4: queue job for generating keywords from seed (input from step 3)
-            for keyword_id in autocomplete_keyword_ids:
-                job = await redis.enqueue_job(
-                    "generate_keywords_from_seed",
-                    brief_id,
-                    keyword_id,
-                    _queue_name=queue_name,
-                    _job_id=f"generate_keywords_{brief_id}_{keyword_id}"
-                )
-                if job:
-                    keyword_jobs.append(job)
-                    logger.info(f"Queued job for generating keyword: {keyword_id}")
-                else:
-                    logger.error(f"Failed to queue job for generating keyword: {keyword_id}")
+            # # step 3: queue job for getting google autocomplete suggestions and wait for it to finish
+            # job = await redis.enqueue_job(
+            #     "get_google_autocomplete_suggestions",
+            #     brief_id,
+            #     _queue_name=queue_name,
+            #     _job_id=f"google_autocomplete_suggestions_{brief_id}"
+            # )
+            # if job:
+            #     logger.info(f"Queued job for getting google autocomplete suggestions: {brief_id}")
+            #     autocomplete_keyword_ids = await job.result(timeout=180)
+            # else:
+            #     logger.error("Failed to queue job for getting google autocomplete suggestions")
+            # # step 4: queue job for generating keywords from seed (input from step 3)
+            # for keyword_id in autocomplete_keyword_ids:
+            #     job = await redis.enqueue_job(
+            #         "generate_keywords_from_seed",
+            #         brief_id,
+            #         keyword_id,
+            #         _queue_name=queue_name,
+            #         _job_id=f"generate_keywords_{brief_id}_{keyword_id}"
+            #     )
+            #     if job:
+            #         keyword_jobs.append(job)
+            #         logger.info(f"Queued job for generating keyword: {keyword_id}")
+            #     else:
+            #         logger.error(f"Failed to queue job for generating keyword: {keyword_id}")
+            
             # step 5: wait for all jobs to finish
             for job in keyword_jobs:
                 if not isinstance(job, bool):
                     await job.result(timeout=180)
+            
             # step 6: queue job for getting keyword data from semrush
             kw_query = (
                 select(Keyword.id)
@@ -591,31 +592,31 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
                 logger.info(f"Queued job for getting keyword data: {brief_id}")
             else:
                 logger.error("Failed to queue job for getting keyword data")
-            # step 7: queue job for getting keyword embeddings from openai
-            kw_query = (
-                select(Keyword.id)
-                .join(BriefKeyword, Keyword.id == BriefKeyword.keyword_id)
-                .where(
-                    BriefKeyword.brief_id == brief_id,
-                    BriefKeyword.cosine_similarity.is_(None)
-                ).distinct()
-            )
-            kw_results = await session.execute(kw_query)
-            keyword_ids = [row[0] for row in kw_results.all()]
-            brief = await session.get(Brief, brief_id)
-            focus_keyword = brief.focus_keyword
-            job = await redis.enqueue_job(
-                "get_keyword_embeddings",
-                brief_id,
-                keyword_ids,
-                _queue_name=queue_name,
-                _job_id=f"get_keyword_data_{brief_id}"
-            )
-            if job:
-                keyword_data_jobs.append(job)
-                logger.info(f"Queued job for getting keyword embeddings: {brief_id}")
-            else:
-                logger.error("Failed to queue job for getting keyword embeddings")
+            # # step 7: queue job for getting keyword embeddings from openai
+            # kw_query = (
+            #     select(Keyword.id)
+            #     .join(BriefKeyword, Keyword.id == BriefKeyword.keyword_id)
+            #     .where(
+            #         BriefKeyword.brief_id == brief_id,
+            #         BriefKeyword.cosine_similarity.is_(None)
+            #     ).distinct()
+            # )
+            # kw_results = await session.execute(kw_query)
+            # keyword_ids = [row[0] for row in kw_results.all()]
+            # brief = await session.get(Brief, brief_id)
+            # focus_keyword = brief.focus_keyword
+            # job = await redis.enqueue_job(
+            #     "get_keyword_embeddings",
+            #     brief_id,
+            #     keyword_ids,
+            #     _queue_name=queue_name,
+            #     _job_id=f"get_keyword_data_{brief_id}"
+            # )
+            # if job:
+            #     keyword_data_jobs.append(job)
+            #     logger.info(f"Queued job for getting keyword embeddings: {brief_id}")
+            # else:
+            #     logger.error("Failed to queue job for getting keyword embeddings")
             # step 8: get missing keyword intent
             kw_query = (
                 select(Keyword.id)
@@ -1052,10 +1053,10 @@ async def score_keywords(ctx: Worker, brief_id: int) -> str:
                     intent_score = 0
                 volume_score = keyword.volume if keyword.volume else 0
                 volume_score = np.log10(volume_score + 1)/6
-                cosine_similarity_score = max(keyword.cosine_similarity - 0.4, 0)/0.6
+                # cosine_similarity_score = max(keyword.cosine_similarity - 0.4, 0)/0.6
                 gap = any(keyword.competitor_usage["competitor_usage"]) and \
                     keyword.competitor_usage["domestic_usage"] == 0
-                score = np.dot([intent_score, volume_score, cosine_similarity_score, gap],
+                score = np.dot([intent_score, volume_score, gap],
                                 settings.KEYWORD_SCORING_WEIGHTS)
                 keyword.score = score
             await session.commit()
@@ -1096,7 +1097,7 @@ async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int) -> str:
             stmt = (
                 select(BriefKeyword, Keyword.keyword_text)
                 .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                .where(BriefKeyword.brief_id == brief_id, BriefKeyword.competitor_usage.is_(None))
+                .where(BriefKeyword.brief_id == brief_id)
             )
             result = await session.execute(stmt)
             keywords = result.all()

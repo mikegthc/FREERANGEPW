@@ -19,7 +19,7 @@ RETRY_DELAY = 5  # seconds
 class SemrushKeywordRequest(BaseModel):
     keyword: str = Field(..., description="The search query")
     database: str = Field(..., description="The country code")
-    keyword_count: int = Field(default=40, description="The number of keywords to retrieve")
+    keyword_count: int = Field(default=100, description="The number of keywords to retrieve")
     
     def to_params(self) -> Dict[str, Any]:
         return {
@@ -133,15 +133,16 @@ class SemrushService:
     async def get_keyword_data(self, request: SemrushKeywordDataRequest, batch_size: int = 25) -> SemrushKeywordResponse:
         if self.mock:
             return self._get_mock_keyword_data(request)
-        
         results = []
         for i in range(0, len(request.keywords), batch_size):
             try:
                 batch = request.keywords[i:i + batch_size]
                 try:
+                    params = request.to_params()
+                    params["phrase"] = ";".join(batch)
                     response = await self.client.get(
                         settings.SEMRUSH_API_URL, 
-                        params=request.to_params(), 
+                        params=params, 
                         follow_redirects=True
                     )
                     response.raise_for_status()

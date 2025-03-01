@@ -98,7 +98,7 @@ class Settings(BaseSettings):
     # Files
     PROMPT_FILE: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "prompts.json")
 
-    KEYWORD_SCORING_WEIGHTS: List[float] = [0.4, 0.3, 0.2, 0.1]
+    KEYWORD_SCORING_WEIGHTS: List[float] = [0.5, 0.3, 0.2]
     model_config = {
         "case_sensitive": True,
         "env_file": os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), ".env"),
