@@ -68,7 +68,7 @@ class SemrushService:
     async def get_related_keywords(self, request: SemrushKeywordRequest) -> SemrushKeywordResponse:
         """Get keywords for a query."""
         try:
-            logger.info(f"{'Mock ' if self.mock else ''}getting keywords for query: {request.keyword}")
+            logger.info(f"{'Mock ' if self.mock else ''}getting keywords for query: {request}")
             
             if self.mock:
                 return self._get_mock_keywords(request)
@@ -89,6 +89,7 @@ class SemrushService:
 
             results = []
             csv_data = response.text
+            logger.debug(f"CSV data: {len(csv_data.split('\n'))} lines")
             reader = csv.DictReader(io.StringIO(csv_data), delimiter=';')
             for row in reader:
                 row_values = list(row.values())
@@ -155,6 +156,7 @@ class SemrushService:
 
                 # Process CSV data from SEMrush
                 csv_data = response.text
+                logger.debug(f"CSV data: {len(csv_data.split('\n'))} lines")
                 reader = csv.DictReader(io.StringIO(csv_data), delimiter=';')
                 for row in reader:
                     row_values = list(row.values())
