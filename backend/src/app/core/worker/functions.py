@@ -1632,6 +1632,39 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     logger.error(error_msg)
                     await task_chain.add_error(redis, 'keyword_extraction', error_msg)
                             
+                                # Start keyword placement analysis
+                await task_chain.set_current_task(redis, 'keyword_placement')
+                
+                try:
+                    # Generate a deterministic job ID
+                    placement_job_id = get_deterministic_job_id("keyword_placement", brief_id)
+                    
+                    # Enqueue job for keyword placement analysis
+                    placement_job = await redis.enqueue_job(
+                        'analyze_and_create_keyword_placements',
+                        brief_id,
+                        _queue_name=queue_name,
+                        _job_id=placement_job_id
+                    )
+                    
+                    if placement_job is None:
+                        # Job is already in queue
+                        logger.info(f"Keyword placement job for brief {brief_id} already in queue or running")
+                        await task_chain.mark_task_complete(redis, 'keyword_placement')
+                    else:
+                        # Wait for the job to complete
+                        placement_result = await placement_job.result(timeout=WAIT_TIMEOUT)
+                        logger.info(f"Keyword placement completed: {placement_result}")
+                        await task_chain.mark_task_complete(redis, 'keyword_placement')
+                except Exception as e:
+                    error_msg = f"Keyword placement failed: {str(e)}"
+                    logger.error(error_msg)
+                    await task_chain.add_error(redis, 'keyword_placement', error_msg)
+                    
+                    # Continue with other tasks instead of failing completely
+                    await task_chain.mark_task_complete(redis, 'keyword_placement')
+                    logger.warning("Keyword placement failed, but continuing with other tasks")
+                
                 # Update final status based on task chain state
                 brief.brief_metadata["task_chain"] = await task_chain.to_dict(redis)
                 
