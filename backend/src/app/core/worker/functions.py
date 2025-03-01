@@ -41,20 +41,8 @@ from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.progress import JobProgress
-from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts
-from src.app.core.worker.tasks.keyword_placement import analyze_and_create_keyword_placements
-from src.app.core.worker.tasks.keyword_extraction import (
-    extract_keywords,
-    extract_keywords_from_snapshot,  # Keyword extraction function
-    calculate_competitor_usage_and_gap,
-    get_related_keywords_semrush,
-    get_google_autocomplete_suggestions,
-    generate_keywords_from_seed,
-    get_keyword_intents,
-    get_keyword_embeddings,
-    score_keywords,
-    get_keyword_data_from_semrush,
-)
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
+
 asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
 
 # Constants for retries and timeouts
@@ -1008,32 +996,7 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int) -> str:
         raise
 
 
-async def get_tracked_pages(brief_id: int) -> List[TrackedPage]:
-    """
-    Get all active tracked pages for a brief.
-    
-    Args:
-        brief_id: ID of the brief to get tracked pages for
-        
-    Returns:
-        List of TrackedPage objects
-    """
-    logger.info(f"Fetching tracked pages for brief {brief_id}")
-    
-    async with get_db_session() as session:
-        stmt = (
-            select(TrackedPage)
-            .where(
-                TrackedPage.brief_id == brief_id,
-                TrackedPage.is_deleted == False
-            )
-            .order_by(TrackedPage.created_at.desc())
-        )
-        result = await session.execute(stmt)
-        tracked_pages = result.scalars().all()
-        
-        logger.info(f"Found {len(tracked_pages)} tracked pages for brief {brief_id}")
-        return tracked_pages
+
 
 
 async def calculate_progress(task_chain: BriefTaskChain, redis) -> int:
@@ -2085,23 +2048,6 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
                     else:
                         logger.info(f"Content analysis already queued for snapshot {snapshot.id}")
                     
-                    # Get brief ID for keyword extraction
-                    brief = await tracked_page.awaitable_attrs.brief
-                    if brief:
-                        # Queue keyword extraction with source=tracked_page
-                        keyword_job_id = get_deterministic_job_id("extract_keywords", snapshot.id, f"brief_{brief.id}")
-                        keyword_job = await redis.enqueue_job(
-                            'extract_keywords_from_snapshot',
-                            snapshot.id,
-                            brief.id,
-                            source='tracked_page',
-                            _queue_name=queue_name,
-                            _job_id=keyword_job_id
-                        )
-                        if keyword_job:
-                            logger.info(f"Queued keyword extraction for snapshot {snapshot.id}")
-                        else:
-                            logger.info(f"Keyword extraction already queued for snapshot {snapshot.id}")
                 except Exception as queue_error:
                     logger.error(f"Failed to queue analysis tasks: {str(queue_error)}")
                     # Continue processing even if queueing fails

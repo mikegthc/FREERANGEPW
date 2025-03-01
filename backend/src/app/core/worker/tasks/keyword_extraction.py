@@ -33,7 +33,7 @@ from src.app.services.semrush_service import (
     SemrushService,
 )
 from src.app.services.serp_service import SerpApiKeywordRequest
-from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
 
 # Constants for retries and timeouts
 MAX_RETRIES = 3
@@ -462,6 +462,49 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
             competitors = result.scalars().all()
             logger.info(f"Found {len(competitors)} competitors to extract keywords from for brief {brief_id}")
             keyword_jobs = []
+
+            max_retries = 3
+            retry_count = 0
+            job = None
+            job_already_queued = False  # Flag to track if job is already in queue
+            tracked_pages = await get_tracked_pages(brief_id)
+            for tracked_page in tracked_pages:
+                result = await session.execute(
+                    select(PageSnapshot)
+                    .where(
+                        PageSnapshot.tracked_page_id == tracked_page.id
+                    )
+                )
+                tracked_page_snapshot = result.scalar_one_or_none()
+                if not tracked_page_snapshot:
+                    logger.info(f"No snapshot found for tracked page {tracked_page.id}, skipping")
+                    continue
+                while retry_count < max_retries and job is None and not job_already_queued:
+                    try:
+                        # Queue keyword extraction with source=tracked_page
+                        keyword_job_id = get_deterministic_job_id("extract_keywords_from_snapshot_", tracked_page_snapshot.id, f"brief_{brief.id}")
+                        keyword_job = await redis.enqueue_job(
+                            'extract_keywords_from_snapshot',
+                            tracked_page_snapshot.id,
+                            brief.id,
+                            source='tracked_page',
+                            _queue_name=queue_name,
+                            _job_id=keyword_job_id
+                        )
+                        if keyword_job:
+                            logger.info(f"Queued keyword extraction for tracked page snapshot {tracked_page_snapshot.id}")
+                            keyword_jobs.append(keyword_job)
+
+                        else:
+                            logger.info(f"Keyword extraction already queued for tracked page snapshot {tracked_page_snapshot.id}")
+                            break
+                    except Exception as enqueue_error:
+                        retry_count += 1
+                        logger.error(f"Error enqueueing keyword extraction job \
+                            (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
+                        await asyncio.sleep(1)  # Short delay before retry
+
+                
             for competitor in competitors:
                 try:
                     is_black_listed = False
@@ -500,7 +543,7 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
                         try:
                             # Generate a deterministic job ID
                             keyword_job_id = get_deterministic_job_id(
-                                "extract_keywords",
+                                "extract_keywords_from_snapshot",
                                 snapshot.id,
                                 f"brief_{brief_id}"
                             )

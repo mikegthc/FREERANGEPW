@@ -1,5 +1,9 @@
 """Utility functions for worker tasks."""
-from typing import Optional, Dict, Any, Tuple
+from typing import Optional, Dict, Any, Tuple, List
+from src.app.models.seo import TrackedPage
+from src.app.core.worker.db import get_db_session
+from loguru import logger
+from sqlalchemy import or_, select
 
 def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: str = "") -> str:
     """
@@ -53,3 +57,30 @@ def get_job_timeouts(job_type: str) -> Tuple[float, float]:
     }
     
     return timeouts.get(job_type, (default_job_timeout, default_http_timeout)) 
+
+async def get_tracked_pages(brief_id: int) -> List[TrackedPage]:
+    """
+    Get all active tracked pages for a brief.
+    
+    Args:
+        brief_id: ID of the brief to get tracked pages for
+        
+    Returns:
+        List of TrackedPage objects
+    """
+    logger.info(f"Fetching tracked pages for brief {brief_id}")
+    
+    async with get_db_session() as session:
+        stmt = (
+            select(TrackedPage)
+            .where(
+                TrackedPage.brief_id == brief_id,
+                TrackedPage.is_deleted == False
+            )
+            .order_by(TrackedPage.created_at.desc())
+        )
+        result = await session.execute(stmt)
+        tracked_pages = result.scalars().all()
+        
+        logger.info(f"Found {len(tracked_pages)} tracked pages for brief {brief_id}")
+        return tracked_pages
