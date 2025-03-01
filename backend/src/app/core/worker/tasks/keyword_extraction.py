@@ -65,7 +65,9 @@ async def extract_keywords_from_snapshot(
                 snapshot = await session.get(PageSnapshot, snapshot_id)
                 if not snapshot:
                     raise ValueError(f"PageSnapshot with id {snapshot_id} not found")
-
+            if not snapshot.markdown_content:
+                logger.warning(f"No markdown content found for snapshot {snapshot_id}")
+                return "No markdown content found"
             # Check if keywords have already been extracted
             if (
                 snapshot.page_metadata
@@ -203,7 +205,7 @@ async def extract_keywords_from_snapshot(
             return f"Successfully extracted {processed_keywords} keywords from {source} snapshot {snapshot_id}"
 
     except Exception as e:
-        logger.error(f"Error in keyword extraction: {str(e)}")
+        logger.error(f"Error in keyword extraction: {str(e)} - for snapshot_id {snapshot_id}")
         if isinstance(e, Retry):
             raise
         raise Exception(f"Failed to extract keywords: {str(e)}")
@@ -726,11 +728,12 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int) -> str:
                 logger.info("Semrush service not configured")
 
             # Get related keywords
-            logger.info(f"Getting semrush related keywords for brief {brief_id} and keyword {brief.focus_keyword}")
             request = SemrushKeywordRequest(
                 keyword=brief.focus_keyword,
                 database=brief.country.value.lower()
             )
+            logger.info(f"Getting semrush related keywords for brief {brief_id} and request {request}")
+
             related_keywords = await semrush_service.get_related_keywords(request)
             if related_keywords.error:
                 logger.error(f"Error getting semrush related keywords for brief {brief_id}: {related_keywords.error}")
@@ -854,6 +857,7 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, keyword_ids:
             semrush_service = ctx.get('semrush_service')
             if not semrush_service:
                 raise ValueError("Semrush service not configured")
+            logger.info(f"Getting keyword data for brief {brief_id} and request {request}")
             response = await semrush_service.get_keyword_data(request)
             if not response:
                 logger.info(f"No keyword data found for brief {brief_id} and keywords {keyword_ids}")
