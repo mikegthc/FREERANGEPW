@@ -29,6 +29,8 @@ class FirecrawlService:
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json"
         }
+        self.max_retries = 3
+        self.retry_delay = 5
 
     def _get_mock_content(self, url: str) -> Dict[str, Any]:
         """Generate mock content for testing.
