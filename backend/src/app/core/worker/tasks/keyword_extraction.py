@@ -1214,10 +1214,9 @@ async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int) -> str:
                 logger.info(f"No tracked page snapshot found for brief {brief_id}")
                 raise ValueError(f"No tracked page snapshot found for brief {brief_id}")
             for brief_keyword, keyword_text in keywords:
-                pattern = re.compile(f"\b{keyword_text}\b", re.IGNORECASE)
-                values = [len(re.findall(pattern, competitor.markdown_content)) for competitor in competitors]
+                values = [len(re.findall(rf'\b{re.escape(keyword_text)}\b', competitor.markdown_content)) for competitor in competitors]
                 brief_keyword.competitor_usage = {"competitor_usage": values,
-                            "domestic_usage": len(re.findall(pattern, tracked_snapshot.markdown_content))}
+                            "domestic_usage": len(re.findall(rf'\b{re.escape(keyword_text)}\b', tracked_snapshot.markdown_content))}
             await session.commit()
             return "✅ Successfully calculated competitor usage and gap"
     except Exception as e:
