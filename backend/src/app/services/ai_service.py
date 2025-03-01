@@ -3,6 +3,7 @@ import logging
 from typing import Optional, Dict, Any, List
 import json
 import numpy as np
+from numpy._core.defchararray import str_len
 from openai import OpenAI, AsyncOpenAI
 from pydantic import BaseModel, Field
 from arq.worker import Retry
@@ -26,7 +27,7 @@ class KeywordExtractionRequest(BaseModel):
 
 class KeywordExtractionResponse(BaseModel):
     """Response model for keyword extraction."""
-    keywords: List[Dict[str, Any]] = Field(default_factory=list)
+    keywords: List[str] = Field(default_factory=list)
     error: Optional[str] = None
 
 class KeywordGenerationRequest(BaseModel):
@@ -116,27 +117,15 @@ class AIService:
             KeywordExtractionResponse with mock data
         """
         mock_keywords = [
-            {
-                "keyword": "mock keyword 1",
-                "relevance_score": 0.95,
-                "frequency": 3,
-                "context": "Found in headings and body"
-            },
-            {
-                "keyword": "mock keyword 2",
-                "relevance_score": 0.85,
-                "frequency": 2,
-                "context": "Found in body text"
-            }
+            "mock keyword 1",
+            "mock keyword 2",
+            "mock keyword 3"
         ]
         
         if request.focus_keyword:
-            mock_keywords.append({
-                "keyword": request.focus_keyword,
-                "relevance_score": 1.0,
-                "frequency": 5,
-                "context": "Primary focus keyword"
-            })
+            mock_keywords.append(
+                request.focus_keyword,
+            )
         
         return KeywordExtractionResponse(keywords=mock_keywords)
 
@@ -304,45 +293,51 @@ class AIService:
                 return self._get_mock_keywords(request)
             
             # Prepare the prompt
-            system_prompt = f"""You are an expert SEO analyst. Your task is to extract relevant keywords from content and return them in a specific JSON format.
-            Focus on terms that are:
-            1. Semantically relevant to the topic
-            2. Have good search potential
-            3. Are contextually appropriate
-            
-            If a focus keyword is provided, ensure it and its variations are included.
-            The content is in {request.language} language.
-            
-            IMPORTANT: Your response must be a valid JSON array containing objects with these exact keys:
-            - keyword (string)
-            - relevance_score (float between 0 and 1)
-            - frequency (integer)
-            - context (string)
-            """
-            
-            user_prompt = f"""Extract up to {request.max_keywords} keywords from this content:
-
-            {request.content}
-            
-            Focus keyword (if any): {request.focus_keyword if request.focus_keyword else 'None'}
-            
-            Return ONLY a JSON array in this exact format (no other text):
-            [
-                {{
-                    "keyword": "example keyword",
-                    "relevance_score": 0.95,
-                    "frequency": 3,
-                    "context": "Found in title and body"
-                }}
-            ]"""
+            prompt = f"""
+                You are an experienced SEO manager at Allianz tasked with optimizing content for a specific focus keyword. Your goal is to analyze website
+                content, extract relevant keywords, enrich the keyword list, and filter out branded or trademark keywords such as the ones you will be given.
+                
+                Here is the website content (in markdown format):
+                
+                
+                <content>
+                {request.content}
+                </content>
+                
+                Here are the key details for this task:
+                
+                Focus Keyword: <focus_keyword>{request.focus_keyword}</focus_keyword>
+                Document Language: <language>{request.language}</language>
+                Seed List of Branded Keywords: <branded>{settings.BRAND_NAMES}</branded>
+                Please follow these steps to complete the task:
+                
+                1. Read and Understand the Article:
+                    - Carefully read the entire article to understand its core
+                    topics and main ideas.
+                    
+                2. Extract Keywords:
+                    - Identify relevant long-tail and short-tail keywords directly mentioned on the page (e.g., headings, subheadings, body text, metadata, and alt tags).
+                    - Avoid common stop words like 'the,' 'and,' or 'with.' or similiar in the language or country provided to you.
+                    - Focus on terms that accurately reflect the key concepts discussed.
+                    - Exclude overly generic terms unless they are critical to the topic.
+                    
+                3. Enrich the Keyword List:
+                    - Use context and semantic relationships to generate related keywords (e.g., synonyms, alternative phrasing, and user intent).
+                    - Prioritize long-tail phrases when they better capture core ideas (e.g., 'benefits of electric vehicles' instead of 'electric vehicles').
+                    - Expand the list with relevant terms that users might search for when looking for content like this.
+                    - For each extracted keyword, note synonyms, alternative phrasings, and related terms.
+                    
+                4. Output Formatting:
+                    - Each keyword or phrase (single or multiple words) should be returned on a single line without any other formatting.
+                    - Do not include numbers, bullet points, or additional characters before the keywords.
+                    - Return only keywords, nothing else."""
             
             # Make API call using the official client
             try:
                 completion = await self.client.chat.completions.create(
                     model=settings.OPENAI_MODEL,
                     messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt}
+                        {"role": "user", "content": prompt}
                     ],
                     temperature=0.3  # Lower temperature for more focused results
                 )
@@ -354,17 +349,9 @@ class AIService:
                 
             # Extract the JSON string from the response
             try:
-                content = completion.choices[0].message.content
-                # Handle potential JSON string within the content
-                if content.startswith('```json'):
-                    content = content.split('```json')[1].split('```')[0].strip()
-                elif content.startswith('[') and content.endswith(']'):
-                    content = content.strip()
-                keywords_json = json.loads(content)
-                if not isinstance(keywords_json, list):
-                    # If we got a JSON object with a keywords array
-                    keywords_json = keywords_json.get('keywords', [])
-                return KeywordExtractionResponse(keywords=keywords_json)
+                results = completion.choices[0].message.content
+                keywords = [kw.strip().lower() for kw in results.split("\n")]
+                return KeywordExtractionResponse(keywords=keywords)
             except (KeyError, json.JSONDecodeError) as e:
                 logger.error(f"Error parsing OpenAI response: {str(e)}")
                 return KeywordExtractionResponse(

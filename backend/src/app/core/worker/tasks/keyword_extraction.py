@@ -102,7 +102,7 @@ async def extract_keywords_from_snapshot(
             request = KeywordExtractionRequest(
                 content=snapshot.markdown_content,
                 language=brief.language.value,
-                max_keywords=20,  # Adjust as needed
+                max_keywords=50,  # Adjust as needed
                 focus_keyword=brief.focus_keyword
             )
 
@@ -120,77 +120,87 @@ async def extract_keywords_from_snapshot(
             }
 
             # Store keywords in the Keyword table and link them to the snapshot
-            for keyword_data in response.keywords:
-                keyword_text = keyword_data["keyword"].strip().lower()  # Normalize keyword text
-
-                try:
-                    # Use PostgreSQL-specific insert with ON CONFLICT
-                    stmt = (
-                        pg_insert(Keyword)
-                        .values(
-                            keyword_text=keyword_text,
-                            language=brief.language.value.lower(),
-                            created_at=datetime.now(UTC),
-                            is_deleted=False
-                        )
-                        .on_conflict_do_nothing(
-                            index_elements=['keyword_text']
-                        )
-                        .returning(Keyword.id)
-                    )
-                    result = await session.execute(stmt)
-                    keyword_id = result.scalar_one_or_none()
-
-                    # If keyword_id is None, it means the keyword already exists, so get its ID
-                    if keyword_id is None:
-                        stmt = select(Keyword.id).where(Keyword.keyword_text == keyword_text)
-                        result = await session.execute(stmt)
-                        keyword_id = result.scalar_one()
-
-                    # Create snapshot-keyword link if not exists
-                    if source == 'competitor':
-                        snapshot_keyword_stmt = (
-                            pg_insert(CompetitorSnapshotKeyword)
+            processed_keywords = 0
+            async with get_db_session() as keyword_session:
+                for keyword_text in response.keywords:
+                # Use a separate transaction for each keyword
+                    try:
+                        # Use PostgreSQL-specific insert with ON CONFLICT
+                        stmt = (
+                            pg_insert(Keyword)
                             .values(
-                                competitor_snapshot_id=snapshot.id,
+                                keyword_text=keyword_text,
+                                language=brief.language.value.lower(),
+                                created_at=datetime.now(UTC),
+                                is_deleted=False
+                            )
+                            .on_conflict_do_nothing(
+                                constraint='uq_keyword_text_language'
+                            )
+                            .returning(Keyword.id)
+                        )
+                        result = await keyword_session.execute(stmt)
+                        keyword_id = result.scalar_one_or_none()
+
+                        # If keyword_id is None, it means the keyword already exists, so get its ID
+                        if keyword_id is None:
+                            stmt = select(Keyword.id).where(
+                                Keyword.keyword_text == keyword_text,
+                                Keyword.language == brief.language.value.lower()
+                                )
+                            result = await keyword_session.execute(stmt)
+                            keyword_id = result.scalar_one()
+
+                        # Create snapshot-keyword link if not exists
+                        if source == 'competitor':
+                            snapshot_keyword_stmt = (
+                                pg_insert(CompetitorSnapshotKeyword)
+                                .values(
+                                    competitor_snapshot_id=snapshot.id,
+                                    keyword_id=keyword_id,
+                                    created_at=datetime.now(UTC),
+                                    updated_at=datetime.now(UTC),
+                                    coverage_score=0.0,
+                                    is_deleted=False
+                                )
+                                .on_conflict_do_nothing(
+                                    constraint='uq_competitor_snapshot_keyword'
+                                )
+                            )
+                            await keyword_session.execute(snapshot_keyword_stmt)
+
+                        # Create brief-keyword link if not exists
+                        brief_keyword_stmt = (
+                            pg_insert(BriefKeyword)
+                            .values(
+                                brief_id=brief_id,
                                 keyword_id=keyword_id,
-                                coverage_score=keyword_data["relevance_score"],
+                                is_primary=False,
                                 created_at=datetime.now(UTC),
                                 updated_at=datetime.now(UTC),
                                 is_deleted=False
                             )
-                            .on_conflict_do_nothing(
-                                constraint='uq_competitor_snapshot_keyword'
+                            .on_conflict_do_update(
+                                index_elements=['brief_id', 'keyword_id'],
+                                set_={
+                                    'updated_at': datetime.now(UTC)
+                                }
                             )
                         )
-                        await session.execute(snapshot_keyword_stmt)
+                        await keyword_session.execute(brief_keyword_stmt)
+                        
+                        # Commit changes for this keyword
+                        await keyword_session.commit()
+                        processed_keywords += 1
 
-                    # Create brief-keyword link if not exists
-                    brief_keyword_stmt = (
-                        pg_insert(BriefKeyword)
-                        .values(
-                            brief_id=brief_id,
-                            keyword_id=keyword_id,
-                            is_primary=False,
-                            created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC),
-                            is_deleted=False
-                        )
-                        .on_conflict_do_update(
-                            index_elements=['brief_id', 'keyword_id'],
-                            set_={
-                                'updated_at': datetime.now(UTC)
-                            }
-                        )
-                    )
-                    await session.execute(brief_keyword_stmt)
+                    except Exception as e:
+                        await keyword_session.rollback()
+                        # No need to rollback explicitly - it will be handled by the context manager
+                        logger.error(f"Error processing keyword '{keyword_text}': {str(e)}")
 
-                except Exception as e:
-                    logger.error(f"Error processing keyword '{keyword_text}': {str(e)}")
-                    continue
-
+            # Update the snapshot metadata
             await session.commit()
-            return f"Successfully extracted {len(response.keywords)} keywords from {source} snapshot {snapshot_id}"
+            return f"Successfully extracted {processed_keywords} keywords from {source} snapshot {snapshot_id}"
 
     except Exception as e:
         logger.error(f"Error in keyword extraction: {str(e)}")
@@ -452,6 +462,14 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
             keyword_jobs = []
             for competitor in competitors:
                 try:
+                    is_black_listed = False
+                    for domain_name in settings.DOMAIN_BLACKLIST:
+                        if domain_name in competitor.url:
+                            is_black_listed = True
+                            break
+                    if is_black_listed:
+                        logger.info(f"Competitor page {competitor.url} is black listed, skipping keyword extraction")
+                        continue
                     # Get the latest snapshot for this competitor page
                     snapshot_query = (
                         select(CompetitorSnapshot)
@@ -577,7 +595,7 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
                 ).distinct()
             )
             kw_results = await session.execute(kw_query)
-            keyword_ids = [row[0] for row in kw_results.all()]
+            keyword_ids = kw_results.scalars().all()
 
             keyword_data_jobs = []
             job = await redis.enqueue_job(
@@ -719,6 +737,14 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int) -> str:
                 raise Exception(f"Semrush API error: {related_keywords.error}")
             # Store related keywords in database
             for keyword in related_keywords.data:
+                branded = False
+                for brand_name in settings.BRAND_NAMES:
+                    if brand_name in keyword["keyword"]:
+                        branded = True
+                        break
+                if branded:
+                    logger.debug(f"Skipping branded keyword: {keyword['keyword']}")
+                    continue
                 keyword_text = keyword["keyword"]
                 stmt = select(Keyword).where(
                     Keyword.keyword_text == keyword_text,
@@ -955,8 +981,10 @@ async def get_keyword_intents(ctx: Worker, brief_id: int, keyword_ids: list[Any]
     Returns:
         str: Status message
     """
-
-    logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
+    if not keyword_ids:
+        logger.info(f"No keywords given for intention extraction, skipping")
+        return f"Skipped intention extraction for brief {brief_id}"
+    logger.info(f"Getting keyword intents for brief {brief_id} and keywords {keyword_ids}")
     try:
         async with async_session() as session:
             # get brief

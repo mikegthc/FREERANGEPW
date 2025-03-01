@@ -99,6 +99,14 @@ class Settings(BaseSettings):
     PROMPT_FILE: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "prompts.json")
 
     KEYWORD_SCORING_WEIGHTS: List[float] = [0.5, 0.3, 0.2]
+
+    DOMAIN_BLACKLIST: List[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de"]
+
+    BRAND_NAMES: List[str] = ["AXA", "HUK", "Coburg", "HUK24", "Siemens", "R+V", "DEVK", "ERGO", "LVM", "VHV", 
+                    "Zurich Versicherung", "ADAC", "Adler", "ADMIRAL", "Barmenia", "Bavaria Direkt", 
+                    "Bayerische Beamten Versicherung", "Continental", "DA Direkt", "DBV", "DEBEKA", 
+                    "Gothaer", "Helvetia", "Itzehoer", "Lippische", "Mecklenburgische", "Nürsberger", 
+                    "Iduna", "Sparkasse", "Universia", "kfz24", "kfz 24","check24", "tk"]
     model_config = {
         "case_sensitive": True,
         "env_file": os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), ".env"),
