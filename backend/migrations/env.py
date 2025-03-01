@@ -32,6 +32,12 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
+section = config.config_ini_section
+config.set_section_option(section, "POSTGRES_SERVER", settings.POSTGRES_SERVER)
+config.set_section_option(section, "POSTGRES_USER", settings.POSTGRES_USER)
+config.set_section_option(section, "POSTGRES_PASSWORD", settings.POSTGRES_PASSWORD)
+config.set_section_option(section, "POSTGRES_DB", settings.POSTGRES_DB)
+
 # add your model's MetaData object here
 # for 'autogenerate' support
 target_metadata = Base.metadata
