@@ -7,3 +7,4 @@ nginx/html/
 nginx/vhost/
 
 data/
+postgres-data/
