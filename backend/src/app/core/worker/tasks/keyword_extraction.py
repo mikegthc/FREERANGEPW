@@ -878,7 +878,7 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, keyword_ids:
         str: Status message
     """
 
-    logger.info(f"Getting keyword data for brief {brief_id} and keywords {keyword_ids}")
+    logger.debug(f"Getting keyword data for brief {brief_id} and {len(keyword_ids)} keywords")
     try:
         async with async_session() as session:
             brief = await session.get(Brief, brief_id)
@@ -900,7 +900,6 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, keyword_ids:
             semrush_service = ctx.get('semrush_service')
             if not semrush_service:
                 raise ValueError("Semrush service not configured")
-            logger.info(f"Getting keyword data for brief {brief_id} and request {request}")
             response = await semrush_service.get_keyword_data(request)
             if not response:
                 logger.info(f"No keyword data found for brief {brief_id} and keywords {keyword_ids}")
