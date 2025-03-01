@@ -267,7 +267,15 @@ const props = defineProps<{
   loading?: boolean
 }>()
 
-const tableData = ref(props.data)
+const tableData = ref([...props.data])
+watch(
+  () => props.data,
+  (newData) => {
+    tableData.value = [...newData]
+  },
+  { deep: true }
+)
+
 const competitors = ref(props.competitors)
 
 const advancedMode = props.mode === 'advanced'
