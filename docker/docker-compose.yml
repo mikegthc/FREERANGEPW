@@ -1,56 +1,22 @@
 name: az-ai-marketing-suite
-
-services:  
-  db:
-    image: postgres:13
-    container_name: db
-    hostname: db
-    env_file:
-      - .env
-    volumes:
-      - ./postgres-data:/var/lib/postgresql/data
-    ports:
-      - 5432:5432
-
-  redis:
-    image: redis:alpine
-    container_name: redis
-    hostname: redis
-    volumes:
-      - type: volume
-        source: redis
-        target: /data
-    expose:
-      - "6379"
-
-  az-ai-marketing-suite-backend:
-    image: ${BACKEND_IMAGE}
-    container_name: az-ai-marketing-suite-backend
-    hostname: az-ai-marketing-suite-backend
-    restart: unless-stopped
+services:
+  backend:
+    container_name: backend
+    hostname: backend
     build:
       context: ../backend
       dockerfile: Dockerfile
-    ports:
-      - 8000:8000
+    # -------- replace with comment to run with gunicorn --------
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-    volumes:
-      - ../docker/data:/data
-    develop:
-      watch:
-        - action: sync
-          path: ./src/
-          target: /src/
+    # command: gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000
     env_file:
-      - .env
+      - ./.env
+    # -------- replace with comment if you are using nginx --------
+    ports:
+      - "8000:8000"
+    # expose:
+    #   - "8000"
     environment:
-      PYTHONPATH: ./src
-      POSTGRES_SERVER: db
-      REDIS_CACHE_HOST: redis
-      REDIS_QUEUE_HOST: redis
-      SERPAPI_API_KEY: ${SERPAPI_API_KEY}
-      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY}
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
       VIRTUAL_HOST: ${BACKEND_HOST}
       VIRTUAL_PORT: 8000
       VIRTUAL_PATH: / # required for feature branches
@@ -58,46 +24,92 @@ services:
     depends_on:
       - db
       - redis
+    volumes:
+      - ../backend/src:/code/src
+      - ./.env:/code/.env
+
   worker:
-    image: ${BACKEND_IMAGE}
-    container_name: az-ai-marketing-suite-worker
-    hostname: az-ai-marketing-suite-worker
-    restart: unless-stopped
+    container_name: worker
+    hostname: worker
     build:
       context: ../backend
       dockerfile: Dockerfile
     command: arq app.core.worker.settings.WorkerSettings
-    environment:
-      PYTHONPATH: ./src
-      POSTGRES_SERVER: db
-      REDIS_CACHE_HOST: redis
-      REDIS_QUEUE_HOST: redis
-      SERPAPI_API_KEY: ${SERPAPI_API_KEY}
-      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY}
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
     env_file:
-      - .env
+      - ./.env
     depends_on:
       - db
       - redis
+    volumes:
+      - ../backend/src:/code/src
+      - ./.env:/code/.env
 
-  az-ai-marketing-suite-frontend:
+  db:
+    container_name: db
+    hostname: db
+    image: postgres:13
+    env_file:
+      - ./.env
+    volumes:
+      - ./postgres-data:/var/lib/postgresql/data
+    # -------- replace with comment to run migrations with docker --------
+    #expose:
+    #  - "5432"
+    ports:
+      - 5432:5432
+
+  redis:
+    container_name: redis
+    hostname: redis
+    image: redis:alpine
+    volumes:
+      - ./redis-data:/data
+    expose:
+      - "6379"
+  
+  frontend:
     image: ${FRONTEND_IMAGE}
-    container_name: az-ai-marketing-suite-frontend
-    hostname: az-ai-marketing-suite-frontend
+    container_name: frontend
+    hostname: frontend
     restart: unless-stopped
     build:
       context: ../frontend
       dockerfile: Dockerfile
     ports:
-      - 3000:3000
+      - "3000:3000"
     env_file:
-      - .env
+      - ./.env
     environment:
       VIRTUAL_HOST: ${FRONTEND_HOST}
       VIRTUAL_PORT: 3000
       VIRTUAL_PATH: / # required for feature branches
       LETSENCRYPT_HOST: ${FRONTEND_HOST}
+
+  #-------- uncomment to run with pgadmin --------
+  #pgadmin:
+  #   container_name: pgadmin4
+  #   image: dpage/pgadmin4:latest
+  #   restart: always
+  #   ports:
+  #     - "5050:80"
+  #   volumes:
+  #     - ./pgadmin-data:/var/lib/pgadmin
+  #   env_file:
+  #     - ./.env
+  #   depends_on:
+  #     - db
+
+  #-------- uncomment to run with nginx --------
+  #nginx:
+  #  container_name: nginx
+  #  hostname: nginx
+  #  image: nginx:latest
+  #  ports:
+  #    - "80:80"
+  #  volumes:
+  #    - ./default.conf:/etc/nginx/conf.d/default.conf
+  #  depends_on:
+  #    - backend
 
   nginx-proxy:
     image: nginxproxy/nginx-proxy:1.6
@@ -112,17 +124,15 @@ services:
       TRUST_DOWNSTREAM_PROXY: false
       DEFAULT_HOST: ${FRONTEND_HOST}
     volumes:
-      - type: volume
-        source: nginx-proxy
-        target: /data
+      - ./nginx-proxy:/data
       - ./nginx/certs:/etc/nginx/certs
       - ./nginx/vhost:/etc/nginx/vhost.d
       - ./nginx/html:/usr/share/nginx/html
-      - ./nginx/proxy/custom_proxy.conf:/etc/nginx/conf.d/custom_proxy.conf:ro
+      - ./custom_proxy.conf:/etc/nginx/conf.d/custom_proxy.conf:ro
       - /var/run/docker.sock:/tmp/docker.sock:ro
     depends_on:
-      - az-ai-marketing-suite-frontend
-      - az-ai-marketing-suite-backend
+      - backend
+      - frontend
 
   nginx-proxy-acme:
     image: nginxproxy/acme-companion:2.4
@@ -137,11 +147,55 @@ services:
     environment:
       DEFAULT_EMAIL: ${DEFAULT_EMAIL}
 
+  #-------- uncomment to create first superuser --------
+  create_superuser:
+    container_name: create_superuser
+    hostname: create_superuser
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    env_file:
+      - ./.env
+    depends_on:
+      - db
+      - backend
+    command: python -m src.scripts.create_first_superuser
+    volumes:
+      - ../backend/src:/code/src
+
+  #-------- uncomment to run tests --------
+  # pytest:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile
+  #   env_file:
+  #     - ./src/.env
+  #   depends_on:
+  #     - db
+  #     - redis
+  #   command: python -m pytest ./tests
+  #   volumes:
+  #     - .:/code
+
+  #-------- uncomment to create first tier --------
+  # create_tier:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile
+  #   env_file:
+  #     - ./src/.env
+  #   depends_on:
+  #     - db
+  #     - web
+  #   command: python -m src.scripts.create_first_tier
+  #   volumes:
+  #     - ./src:/code/src
+
 volumes:
-  redis:
-    name: redis
+  postgres-data:
+  redis-data:
+  pgadmin-data:
   nginx-proxy:
-    name: nginx-proxy
 
 networks:
   default:
