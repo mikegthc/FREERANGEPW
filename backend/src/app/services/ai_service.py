@@ -231,7 +231,7 @@ class AIService:
             Retry: When a retryable error occurs
         """
         try:
-            logger.info(f"{'Mock ' if self.mock else ''}getting keyword intents for keywords: {', '.join(request.keywords)}")
+            logger.debug(f"{'Mock ' if self.mock else ''}getting keyword intents for {len(request.keywords)} keywords")
             
             if self.mock:
                 return self._get_mock_intents(request)

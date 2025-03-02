@@ -220,7 +220,7 @@ async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int) -> lis
     """
     logger.info(f"Getting autocomplete suggestions for: {brief_id}")
     try:
-        async with async_session() as session:
+        async with get_db_session() as session:
             brief = await session.get(Brief, brief_id)
             if not brief:
                 raise ValueError(f"Brief with id {brief_id} not found")
@@ -308,7 +308,7 @@ async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_i
 
     logger.info(f"Generating keywords from seed: {seed_keyword_id}")
     try:
-        async with async_session() as session:
+        async with get_db_session() as session:
             brief = await session.get(Brief, brief_id)
             if not brief:
                 raise ValueError(f"Brief not found: {brief_id}")
@@ -623,7 +623,11 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
             # step 5: wait for all jobs to finish
             for job in keyword_jobs:
                 if not isinstance(job, bool):
-                    await job.result(timeout=180)
+                    try:
+                        await job.result(timeout=180)
+                    except Exception as e:
+                        logger.error(f"Failed to get job result: {str(e)}")
+                        continue
             
             # step 6: queue job for getting keyword data from semrush
             kw_query = (
@@ -700,7 +704,7 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
             )
             if job:
                 keyword_data_jobs.append(job)
-                logger.info(f"Queued job for getting keyword intents: {brief_id}")
+                logger.info(f"Queued job for getting missing keyword intents for brief {brief_id}")
             else:
                 logger.error("Failed to queue job for getting keyword intents")
             # step 9: calculate keyword usage and gap
@@ -717,7 +721,11 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
                 logger.error("Failed to queue job for calculating competitor usage and gap")
             # step 10: wait for steps 8&9 to finish
             for job in keyword_data_jobs:
-                await job.result(timeout=180)
+                try:
+                    await job.result(timeout=180)
+                except Exception as e:
+                    logger.error(f"Failed to get job result: {str(e)}")
+                    continue
             # step 11: score keywords
             kw_query = (
                 select(Keyword.id)
@@ -757,7 +765,7 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int) -> str:
     """
 
     logger.info(f"Getting semrush related keywords for brief {brief_id}")
-    async with async_session() as session:
+    async with get_db_session() as session:
         try:
             # Get brief
             brief = await session.get(Brief, brief_id)
@@ -880,7 +888,7 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, keyword_ids:
 
     logger.debug(f"Getting keyword data for brief {brief_id} and {len(keyword_ids)} keywords")
     try:
-        async with async_session() as session:
+        async with get_db_session() as session:
             brief = await session.get(Brief, brief_id)
             if not brief:
                 logger.info(f"No brief found for ID {brief_id}")
@@ -963,7 +971,7 @@ async def get_keyword_embeddings(ctx: Worker, brief_id: int, keyword_ids: list[A
 
     logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
     try:
-        async with async_session() as session:
+        async with get_db_session() as session:
             # get brief
             stmt = select(Brief).where(Brief.id == brief_id)
             result = await session.execute(stmt)
@@ -1030,9 +1038,9 @@ async def get_keyword_intents(ctx: Worker, brief_id: int, keyword_ids: list[Any]
     if not keyword_ids:
         logger.info(f"No keywords given for intention extraction, skipping")
         return f"Skipped intention extraction for brief {brief_id}"
-    logger.info(f"Getting keyword intents for brief {brief_id} and keywords {keyword_ids}")
+    logger.debug(f"Getting keyword intents for brief {brief_id} and {len(keyword_ids)} keywords")
     try:
-        async with async_session() as session:
+        async with get_db_session() as session:
             # get brief
             stmt = select(Brief).where(Brief.id == brief_id)
             result = await session.execute(stmt)
@@ -1214,9 +1222,11 @@ async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int) -> str:
                 logger.info(f"No tracked page snapshot found for brief {brief_id}")
                 raise ValueError(f"No tracked page snapshot found for brief {brief_id}")
             for brief_keyword, keyword_text in keywords:
-                values = [len(re.findall(rf'\b{re.escape(keyword_text)}\b', competitor.markdown_content)) for competitor in competitors]
+                values = []
+                for competitor in competitors:
+                    values.append(len(re.findall(rf'\b{re.escape(keyword_text)}\b', competitor.markdown_content)) if competitor.markdown_content else 0)
                 brief_keyword.competitor_usage = {"competitor_usage": values,
-                            "domestic_usage": len(re.findall(rf'\b{re.escape(keyword_text)}\b', tracked_snapshot.markdown_content))}
+                            "domestic_usage": len(re.findall(rf'\b{re.escape(keyword_text)}\b', tracked_snapshot.markdown_content)) if tracked_snapshot.markdown_content else 0}
             await session.commit()
             return "✅ Successfully calculated competitor usage and gap"
     except Exception as e:

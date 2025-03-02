@@ -80,7 +80,6 @@ class SemrushService:
                     settings.SEMRUSH_API_URL,
                     params=request.to_params(),
                 )
-                logger.debug(f"Response: {response.text}")
                 response.raise_for_status()
             except httpx.TimeoutException as e:
                 logger.warning(f"SemrushAPI timeout: {str(e)}")
