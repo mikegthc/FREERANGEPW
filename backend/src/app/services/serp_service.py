@@ -57,6 +57,39 @@ class SerpApiResponse(BaseModel):
     error: Optional[str] = None
     raw_data: Optional[Dict[str, Any]] = None
 
+class SerpApiKeywordRequest(BaseModel):
+    """Request model for SERP API requests."""
+    query: str = Field(..., min_length=1, max_length=255)
+    gl: str = Field(..., min_length=2, max_length=2)  # Country code
+    hl: str = Field(..., min_length=2, max_length=5)  # Language code
+    google_domain: str = Field(..., pattern=r'^google\.[a-z]{2,3}$')
+    
+    @field_validator('gl')
+    @classmethod
+    def validate_country(cls, v: str) -> str:
+        return v.upper()
+    
+    @field_validator('hl')
+    @classmethod
+    def validate_language(cls, v: str) -> str:
+        return v.lower()
+    
+    def to_params(self) -> Dict[str, Any]:
+        """Convert to SERP API parameters."""
+        return {
+            "q": self.query,
+            "gl": self.gl,
+            "hl": self.hl,
+            "api_key": settings.SERPAPI_KEY,
+            "engine": "google_autocomplete",
+            "google_domain": self.google_domain,
+        }
+
+class SerpApiKeywordResponse(BaseModel):
+    """Response model for SERP API."""
+    keywords: List[str] = Field(default_factory=list)
+    error: Optional[str] = None
+
 class SerpService:
     """Service for handling SERP API operations."""
 
@@ -218,7 +251,72 @@ class SerpService:
             error_msg = f"Unexpected error in SERP search: {str(e)}"
             logger.error(error_msg)
             return SerpApiResponse(error=error_msg)
+    def _get_mock_keywords(self, request: SerpApiKeywordRequest) -> SerpApiKeywordResponse:
+        """Generate mock SERP results from stored JSON file.
+        
+        Args:
+            request: SERP API keyword request
             
+        Returns:
+            SERP API keyword response with organic results or error
+        """
+        return SerpApiKeywordResponse(
+            keywords=["mock_keyword1", "mock_keyword2", "mock_keyword3"],
+            error=None
+        )
+    async def get_autocomplete_suggestions(self, request: SerpApiKeywordRequest) -> SerpApiKeywordResponse:
+        """Get autocomplete suggestions for a query."""
+        try:
+            logger.info(f"{'Mock ' if self.mock else ''}getting autocomplete suggestions for query: {request.query}")
+            
+            if self.mock:
+                return self._get_mock_keywords(request)
+            
+            # Make API call
+            try:
+                response = await self.client.get(
+                    'https://serpapi.com/search',
+                    params=request.to_params(),
+                    timeout=HTTP_TIMEOUT,
+                    follow_redirects=True
+                )
+                response.raise_for_status()
+            except httpx.TimeoutException as e:
+                logger.warning(f"SERP API timeout: {str(e)}")
+                raise Retry(defer=RETRY_DELAY)
+            except httpx.RequestError as e:
+                logger.warning(f"SERP API request error: {str(e)}")
+                raise Retry(defer=RETRY_DELAY)
+            
+            results = response.json()
+            
+            if "error" in results:
+                error_msg = f"SERPAPI error: {results['error']}"
+                logger.error(error_msg)
+                if "quota" in results['error'].lower():
+                    return SerpApiKeywordResponse(error=error_msg)
+                raise Retry(defer=RETRY_DELAY)
+            
+            keywords = [r["value"] for r in results["suggestions"]]
+            if not keywords:
+                logger.warning("No keywords found")
+                
+            return SerpApiKeywordResponse(keywords=keywords)
+        
+        except Retry:
+            raise
+        except httpx.HTTPStatusError as e:
+            error_msg = f"SERPAPI HTTP error {e.response.status_code}: {str(e)}"
+            logger.error(error_msg)
+            if e.response.status_code in {429, 503}:  # Rate limit or service unavailable
+                raise Retry(defer=RETRY_DELAY)
+            return SerpApiKeywordResponse(error=error_msg)
+            
+        except Exception as e:
+            error_msg = f"Unexpected error in SERP search: {str(e)}"
+            logger.error(error_msg)
+            return SerpApiKeywordResponse(error=error_msg)
+       
     async def close(self):
         """Close the HTTP client if we own it."""
         if self._client and self.worker_ctx is None:

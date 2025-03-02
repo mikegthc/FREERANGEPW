@@ -2,9 +2,9 @@ from fastapi import APIRouter, Depends, HTTPException, status, Request, Backgrou
 from typing import List, Optional, Dict, Any
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
+from urllib.parse import urlparse
 from src.app.core.db.database import get_db
 from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword, PerformanceMetrics, SectionTemplate, TrackedPage, PageSnapshot
-from src.app.models.keyword import Keyword
 from src.app.models.tenant_user import TenantUser
 from src.app.schemas.seo import (
     BriefCreateAPI, BriefCreateDB, BriefInDB, BriefUpdate,
@@ -29,7 +29,8 @@ from sqlalchemy.orm import selectinload
 from bs4 import BeautifulSoup
 import random
 from src.app.crud.competitor_analysis import get_competitor_analysis
-
+from src.app.crud.brief import crud_brief_competitors
+from src.app.crud.keyword import brief_keyword as brief_keyword_crud
 logger = logging.getLogger(__name__)
 
 router = APIRouter(
@@ -525,13 +526,55 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         
         keyword_placement_suggestions = list(grouped_placements.values())
     
+    brief_keywords = await brief_keyword_crud.get_by_brief_for_frontend(
+        db,
+        brief_id=brief_id,
+        skip=0,
+        limit=None
+    )
+    if not brief_keywords:
+        logger.warning(f"No brief keywords found for brief {brief_id}")
+    competitors = await crud_brief_competitors.get_primary_competitors(db, brief_id=brief_id)
+    if not competitors:
+        logger.warning(f"No competitors found for brief {brief_id}")
+    
+    competitors_dicts = [{
+        "position": c.competitor_page.page_metadata["position"],
+        "name": c.competitor_page.domain,
+        "url": c.competitor_page.url,
+        "domestic": False
+        }
+        for c in competitors]
+    competitors_dicts = sorted(competitors_dicts, key=lambda c: c["position"])
+    result = await db.execute(
+        select(Brief)
+        .where(Brief.id == brief_id, Brief.is_deleted == False)
+    )
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    if not brief.brief_metadata:
+        raise HTTPException(status_code=404, detail="Brief metadata not found")
+    domestic_rank = brief.brief_metadata["tracked_page_rank"]
+    domestic_url = brief.brief_metadata["tracked_page_url"]
+    
+    try:
+        domestic_name = urlparse(domestic_url).netloc
+    except:
+        domestic_name = "Allianz"
+    competitors_dicts.append({
+        "position": domestic_rank,
+        "name": domestic_name,
+        "url": domestic_url,
+        "domestic": True
+    })
     return BriefKeywordAnalysis(
         section_text=section.content if section else f"Keyword analysis for '{brief.focus_keyword}'",
         display=section.display if section else True,
         keyword_number_1=False,
         keyword_suggestions={
-            "competitors": [],
-            "data": []
+            "competitors": competitors_dicts,
+            "data": brief_keywords
         },
         keyword_placement_suggestions=keyword_placement_suggestions
     )

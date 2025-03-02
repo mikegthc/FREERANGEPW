@@ -1,0 +1,125 @@
+{
+    "prompts": {
+        "get_keyword_intent": [
+            "You are an experienced SEO manager at Allianz tasked with optimizing content for a specific focus keyword. What is the search intent for the following keyword given in the {Language} langauge?",
+                "Consider the following options, each followed by a number:",
+                " - Navigational (0)",
+                " - Informational (1)",
+                " - Commercial (2)",
+                " - Transactional (3)",
+                "Pick at least one that is the closest to the keyword intention. You can pick more than one, but separate them by a comma. Use the numbers given to select the options. Do not include any additional text. Do not enumerate the outputs.",
+                "the Focus keyword is '{Keyword}'"
+        ],
+        "seeded_generation_with_intent_alignment": [
+            "You are a layman user interested in the given keyword. List additional queries that you might search for in google in {Language} language. Come up with at least 10 queries or keywords. Prioritize queries that have similar search intent to the given intents.  Output each query in a new line, separated by a comma from its search intent. One query can have more than one search intent.",
+            "Do not number the outputs. Only output the query text, and query intent per line. Do not include any additional text.",
+            "Use the following numbers to indicate the search intent:",
+                "- Navigational (0)",
+                "- Informational (1)",
+                "- Commercial (2)",
+                "- Transactional (3)",
+                "",
+                "=======",
+                "An example of output formatting would be:",
+                "",
+                "Beste Aktienmarkt-Apps, 2",
+                "=======",
+                "The Keyword is: '{Keyword}'",
+                "The Target Intent(s) is: '{Intent}'"
+        ],
+        "seeded_generation_without_intent_alignment":[
+            "You are a layman user interested in the given keyword. List additional queries that you might search for in google in {Language} language. Come up with at least 10 queries or keywords. Output each query in a new line, separated by a comma from its search intent. One query can have more than one search intent. Do not include any additional text or characters before or after any output. Instead of full intent name, use the following numbers to indicate the search intent: ",
+            "- Navigational (0)",
+            "- Informational (1)",
+            "- Commercial (2)",
+            "- Transactional (3)",
+            "An example of output formatting would be:",
+            "",
+            "Beste Aktienmarkt-Apps, 2",
+            "",
+            "The Keyword is: '{Keyword}'"
+        ],
+        "keyword_extraction_from_page": [
+            "You are an experienced SEO manager at Allianz tasked with optimizing content for a specific focus keyword. Your goal is to analyze website",
+            "content, extract relevant keywords, enrich the keyword list, cluster keywords, and provide strategic insights.",
+            "",
+            "Here is the website content (in markdown format):",
+            "",
+            "",
+            "<content>",
+            "{content}",
+            "</content>",
+            "    ",
+            "Here are the key details for this task:",
+            "",
+            "Focus Keyword: <focus_keyword>{Keyword}</focus_keyword>",
+            "Document Language: {Language}",
+            "",
+            "Please follow these steps to complete the task:",
+            "",
+            "1. Read and Understand the Article:",
+            "    - Carefully read the entire article to understand its core",
+            "    topics and main ideas.",
+            "    ",
+            "2. Extract Keywords:",
+            "    - Identify relevant long-tail and short-tail keywords directly mentioned on the page (e.g., headings, subheadings, body text, metadata, and alt tags).",
+            "    - Avoid common stop words like 'the,' 'and,' or 'with.' or similiar in the language or country provided to you.",
+            "    - Focus on terms that accurately reflect the key concepts discussed.",
+            "    - Exclude overly generic terms unless they are critical to the topic.",
+            "    ",
+            "3. Enrich the Keyword List:",
+            "    - Use context and semantic relationships to generate related keywords (e.g., synonyms, alternative phrasing, and user intent).",
+            "    - Prioritize long-tail phrases when they better capture core ideas (e.g., 'benefits of electric vehicles' instead of 'electric vehicles').",
+            "    - Expand the list with relevant terms that users might search for when looking for content like this.",
+            "    - For each extracted keyword, note synonyms, alternative phrasings, and related terms.",
+            "    ",
+            "4. Output Formatting:",
+            "    - Each keyword or phrase (single or multiple words) should be returned on a single line without any other formatting.",
+            "    - Do not include numbers, bullet points, or additional characters before the keywords.",
+            "    - Return only keywords, nothing else."
+        ],
+        "synonym_keyword_generation":[
+            "Assume the role of a SEO manager. Given the following focus keyword in the {Language} language, generate at most 20 secondary keywords in the context of google search. Output each suggestion in a new line. Do not include any additional text. Do not include any enumeration or bullet for entries.",
+            "the Focus keyword is '{Keyword}'"
+        ],
+        "secondary_keyword_generation": [
+            "Assume the role of a SEO manager. Given the following focus keyword in the {Language} language, generate at most 20 secondary keywords in the context of google search. Output each suggestion in a new line. Do not include any additional text. Do not include any enumeration or bullet for entries.",
+            "the Focus keyword is '{Keyword}'"
+        ],
+        "related_keyword_generation": [
+            "Assume the role of a SEO manager. Given the following focus keyword in the {Language} language, generate at most 20 related keywords in the context of google search. Output each suggestion in a new line. Do not include any additional text. Do not include any enumeration or bullet for entries. ",
+            "the Focus keyword is '{Keyword}'"
+        ],
+        "longtail_keyword_generation": [
+            "Assume the role of a SEO manager. Given the following focus keyword in the {Language} language, generate at most 20 related long-tail keywords and question in the context of google search. Output each suggestion in a new line. Do not include any additional text. Do not include any enumeration or bullet for entries. ",
+            "the Focus keyword is '{Keyword}'"
+        ],
+        "get_keyword_intents": [
+            "You are an expert SEO manager tasked with improving Allianz's Website pages. You are given a list of keywords in {Language} language, and your task is to identify the search intent behind each keyword. For each entry, only output the intent numbers.",
+            "An entry can have more than one search intent. Separate an entry's keyword intents with comma if there is more than one.",
+            "Do not include any additional text. Do not include any enumeration or bullet for entries. Use the following numbers instead of full intention names:",
+            "Navigational: 0",
+            "Informational: 1",
+            "Commercial: 2",
+            "Transactional: 3",
+            "========",
+            "Example input:",
+            "",
+            "etf kosten beispiele",
+            "etf sparplan rechner mit prognose",
+            "========",
+            "Example output:",
+            "",
+            "2",
+            "2, 3",
+            "========",
+            "",
+            "Input keywords:",
+            "",
+            "<keywords>",
+            "{Keywords}",
+            "</keywords>"
+        ]
+
+    }
+}

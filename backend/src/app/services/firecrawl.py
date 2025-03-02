@@ -1,5 +1,5 @@
 """Firecrawl service for handling web scraping."""
-import logging
+from loguru import logger
 from datetime import datetime, UTC
 from typing import Optional, Dict, Any
 import httpx
@@ -7,30 +7,29 @@ import asyncio
 
 from src.app.core.config import settings
 
-logger = logging.getLogger(__name__)
 
 FIRECRAWL_API_URL = "https://api.firecrawl.dev/v1/scrape"
 
 class FirecrawlService:
     """Service for handling Firecrawl operations."""
 
-    def __init__(self, api_key: str = settings.FIRECRAWL_API_KEY, mock: bool = settings.MOCK_API, max_retries: int = 3, retry_delay: int = 3):
+    def __init__(self, api_key: str = settings.FIRECRAWL_API_KEY, mock: bool = settings.MOCK_API, worker_ctx: Optional[Dict[str, Any]] = None):
         """Initialize the service.
         
         Args:
             api_key: Firecrawl API key
             mock: Whether to use mock data instead of real API calls
-            max_retries: Maximum number of retry attempts for timeouts
-            retry_delay: Delay in seconds between retry attempts
+            worker_ctx: Optional ARQ worker context for resource sharing
         """
         self.api_key = api_key
         self.mock = mock
-        self.max_retries = max_retries
-        self.retry_delay = retry_delay
+        self.worker_ctx = worker_ctx
         self.headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json"
         }
+        self.max_retries = 3
+        self.retry_delay = 5
 
     def _get_mock_content(self, url: str) -> Dict[str, Any]:
         """Generate mock content for testing.

@@ -117,25 +117,36 @@
               </div>
             </Alert>
           </div>
-          
+
           <!-- Show skeleton loaders when loading and no placements -->
-          <div v-if="keywordPlacementSuggestionsLoading && keywordPlacementSuggestions.length === 0" class="space-y-4">
+          <div
+            v-if="
+              keywordPlacementSuggestionsLoading &&
+              keywordPlacementSuggestions.length === 0
+            "
+            class="space-y-4">
             <!-- Skeleton for headings and keyword pills -->
-            <div v-for="i in 5" :key="i" class="space-y-2">
+            <div
+              v-for="i in 5"
+              :key="i"
+              class="space-y-2">
               <!-- Heading skeleton -->
               <div class="flex items-center gap-2">
                 <Skeleton class="h-4 w-4 rounded" />
                 <Skeleton class="h-4 w-16 rounded" />
                 <Skeleton class="h-4 flex-1 rounded" />
               </div>
-              
+
               <!-- Keyword pills skeleton -->
               <div class="ml-6 flex flex-wrap gap-2">
-                <Skeleton v-for="j in 3" :key="j" class="h-6 w-24 rounded-full" />
+                <Skeleton
+                  v-for="j in 3"
+                  :key="j"
+                  class="h-6 w-24 rounded-full" />
               </div>
             </div>
           </div>
-          
+
           <!-- Show actual placements -->
           <DocumentKeywordPlacementSuggestion
             v-for="(suggestion, index) in keywordPlacementSuggestions"
@@ -246,53 +257,65 @@ const keywordPlacementSuggestionsLoading = ref(false)
 const pollingStatus = ref('')
 const recalculate = async () => {
   keywordPlacementSuggestionsLoading.value = true
-  
+
   // Clear existing placements to show skeleton loaders
   keywordPlacementSuggestions.value = []
 
   // Trigger the recalculation
   await recalculatePlacements(document_id)
-  
+
   // Initial wait to give the backend time to start processing
-  await new Promise(resolve => setTimeout(resolve, 3000))
-  
+  await new Promise((resolve) => setTimeout(resolve, 3000))
+
   // Poll until we get non-empty keyword placement suggestions or timeout
   let attempts = 0
   const maxAttempts = 60 // Increased to allow for longer total time
   let success = false
-  
+
   // Set a maximum total time for polling (3 minutes = 180 seconds)
   const startTime = Date.now()
   const maxWaitTime = 180000 // 3 minutes
-  
-  while (attempts < maxAttempts && !success && (Date.now() - startTime < maxWaitTime)) {
+
+  while (
+    attempts < maxAttempts &&
+    !success &&
+    Date.now() - startTime < maxWaitTime
+  ) {
     // Fetch the updated keyword analysis data
-    const { data: updatedData, error } = await getDocumentKeywordAnalysis(document_id)
-    
+    const { data: updatedData, error } = await getDocumentKeywordAnalysis(
+      document_id
+    )
+
     // Check if we have non-empty placement suggestions
-    if (!error && 
-        updatedData && 
-        updatedData.keyword_placement_suggestions && 
-        updatedData.keyword_placement_suggestions.length > 0) {
-      keywordPlacementSuggestions.value = updatedData.keyword_placement_suggestions
+    if (
+      !error &&
+      updatedData &&
+      updatedData.keyword_placement_suggestions &&
+      updatedData.keyword_placement_suggestions.length > 0
+    ) {
+      keywordPlacementSuggestions.value =
+        updatedData.keyword_placement_suggestions
       success = true
       break
     }
-    
+
     attempts++
-    console.log(`Attempt ${attempts}/${maxAttempts} to fetch placements - waiting for data...`)
-    
-    if (attempts < maxAttempts && (Date.now() - startTime < maxWaitTime)) {
+    console.log(
+      `Attempt ${attempts}/${maxAttempts} to fetch placements - waiting for data...`
+    )
+
+    if (attempts < maxAttempts && Date.now() - startTime < maxWaitTime) {
       // Wait 3 seconds between attempts
-      await new Promise(resolve => setTimeout(resolve, 3000))
+      await new Promise((resolve) => setTimeout(resolve, 3000))
     }
   }
-  
+
   if (!success) {
     // If all attempts failed, show a toast message
     toast({
       title: 'Error',
-      description: 'Failed to fetch updated keyword placements. The process may still be running in the background.',
+      description:
+        'Failed to fetch updated keyword placements. The process may still be running in the background.',
       variant: 'destructive'
     })
   } else {
@@ -303,7 +326,7 @@ const recalculate = async () => {
       variant: 'default'
     })
   }
-  
+
   keywordPlacementSuggestionsLoading.value = false
 }
 

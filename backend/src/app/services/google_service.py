@@ -1,13 +1,10 @@
 import os
 import json
 import base64
-import logging
+from loguru import logger
 
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
-
-logger = logging.getLogger(__name__)
-logger.setLevel(logging.INFO)
 
 class GoogleService:
     """Service for interacting with Google APIs."""

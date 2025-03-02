@@ -1,6 +1,6 @@
 from sqlalchemy import Column, Integer, String, Boolean, JSON, Float
 from sqlalchemy.orm import relationship
-from app.core.db.base_model import Base
+from src.app.core.db.base_model import Base
 
 class Keyword(Base):
     __tablename__ = "keywords"

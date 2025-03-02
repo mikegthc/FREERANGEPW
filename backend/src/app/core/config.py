@@ -87,11 +87,26 @@ class Settings(BaseSettings):
     # External APIs
     SERPAPI_KEY: str = ""
     FIRECRAWL_API_KEY: str = ""
+    SEMRUSH_API_KEY: str = ""
     OPENAI_API_KEY: str = ""  # OpenAI API key for GPT-4 access
     OPENAI_MODEL: str = "gpt-4o-mini"  # Default model to use
+    OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     GSC_CREDENTIALS: str = ""  # Google Search Console API credentials (base64 encoded)
     MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
+    SEMRUSH_API_URL: str = "https://api.semrush.com/"
 
+    # Files
+    PROMPT_FILE: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "prompts.json")
+
+    KEYWORD_SCORING_WEIGHTS: List[float] = [0.5, 0.3, 0.2]
+
+    DOMAIN_BLACKLIST: List[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de", "reddit"]
+
+    BRAND_NAMES: List[str] = ["AXA", "HUK", "Coburg", "HUK24", "Siemens", "R+V", "DEVK", "ERGO", "LVM", "VHV", 
+                    "Zurich Versicherung", "ADAC", "Adler", "ADMIRAL", "Barmenia", "Bavaria Direkt", 
+                    "Bayerische Beamten Versicherung", "Continental", "DA Direkt", "DBV", "DEBEKA", 
+                    "Gothaer", "Helvetia", "Itzehoer", "Lippische", "Mecklenburgische", "Nürsberger", 
+                    "Iduna", "Sparkasse", "Universia", "kfz24", "kfz 24","check24", "tk"]
     model_config = {
         "case_sensitive": True,
         "env_file": os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), ".env"),

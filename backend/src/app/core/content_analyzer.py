@@ -48,6 +48,13 @@ class ContentAnalyzer:
         self.html_content = html_content
         self.base_url = get_base_url(url, html_content)
     
+    def analyze_structured_data(self) -> Dict:
+        return {
+            'schemas_found': ["Schema1", "Schema2"],
+            'by_type': "",
+            'counts': "",
+            'summary': ""
+        }
     def analyze_faqs(self) -> Dict:
         """
         Extract and analyze FAQ sections.

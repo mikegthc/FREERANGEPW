@@ -59,19 +59,19 @@ class BriefKeywordBase(BaseModel):
             return v
         
         # Required fields
-        required_fields = {"top_10_count", "avg_position"}
+        required_fields = {"competitor_usage", "domestic_usage"}
         if not all(field in v for field in required_fields):
             raise ValueError(
                 f"competitor_usage must contain all required fields: {required_fields}"
             )
         
         # Validate top_10_count
-        if not isinstance(v["top_10_count"], int) or not 0 <= v["top_10_count"] <= 10:
+        if not isinstance(v["competitor_usage"], list):
             raise ValueError("top_10_count must be an integer between 0 and 10")
         
         # Validate avg_position
-        if not isinstance(v["avg_position"], (int, float)) or not 0 <= v["avg_position"] <= 100:
-            raise ValueError("avg_position must be a number between 0 and 100")
+        if not isinstance(v["domestic_usage"], int):
+            raise ValueError("avg_position must be an int")
         
         return v
 
@@ -179,6 +179,7 @@ class BriefKeywordResponse(BriefKeywordBase):
     """Schema for brief keyword responses."""
     id: int
     keyword: KeywordResponse
+    values: List[Any]
 
     model_config = {
 

@@ -21,19 +21,31 @@ from src.app.core.worker.functions import (
     process_brief,  # Main orchestrator function
     serp_api_search,  # Internal function
     competitor_page_scrape,  # Internal function
-    extract_keywords_from_snapshot,  # Keyword extraction function
     extract_headings_from_snapshot,  # Heading extraction function
     analyze_competitor_content,  # Add the new function
     tracked_page_scrape,  # Add tracked page scraping
     analyze_page_snapshot,  # Add this function
     attach_missing_sections,  # Add the new function here
-    analyze_and_create_keyword_placements,  # Add keyword placement function with force parameter
 )
+from src.app.core.worker.tasks.keyword_extraction import (
+    extract_keywords,
+    extract_keywords_from_snapshot,  # Keyword extraction function
+    calculate_competitor_usage_and_gap,
+    get_related_keywords_semrush,
+    get_google_autocomplete_suggestions,
+    generate_keywords_from_seed,
+    get_keyword_intents,
+    get_keyword_embeddings,
+    score_keywords,
+    get_keyword_data_from_semrush,
+)
+from src.app.core.worker.tasks.page_performance import fetch_page_performance
+from src.app.core.worker.tasks.keyword_placement import analyze_and_create_keyword_placements
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
 from src.app.services.firecrawl import FirecrawlService
+from src.app.services.semrush_service import SemrushService
 from src.app.core.redis_pool import get_arq_redis, close_redis_connections
-from app.core.worker.tasks.page_performance import fetch_page_performance
 
 # Constants for job management
 JOB_TIMEOUT = int(os.getenv('WORKER_JOB_TIMEOUT', '600'))  # 10 minutes default
@@ -169,7 +181,7 @@ async def startup(ctx: Dict[str, Any]) -> None:
         ctx['ai_service'] = AIService(worker_ctx=ctx)
         ctx['serp_service'] = SerpService(worker_ctx=ctx)
         ctx['firecrawl_service'] = FirecrawlService()
-        
+        ctx['semrush_service'] = SemrushService(worker_ctx=ctx)
         # Initialize competitor scraping semaphore
         try:
             concurrency_limit = int(settings.WORKER_COMPETITOR_CONCURRENCY)
@@ -320,10 +332,27 @@ class WorkerSettings:
         analyze_competitor_content,
         tracked_page_scrape,
         analyze_page_snapshot,
+        extract_keywords,
+        calculate_competitor_usage_and_gap,
+        get_related_keywords_semrush,
+        get_google_autocomplete_suggestions,
+        generate_keywords_from_seed,
+        get_keyword_intents,
+        get_keyword_embeddings,
+        score_keywords,
+        get_keyword_data_from_semrush,
         attach_missing_sections,
         fetch_page_performance,  # Add our new page performance task
         analyze_and_create_keyword_placements,  # Add keyword placement function with force parameter
     ]
+    
+    # Custom job timeout handler
+    @staticmethod
+    def get_job_timeout(function_name: str) -> float:
+        """Get the timeout for a specific job function."""
+        from src.app.core.worker.utils import get_job_timeouts
+        job_timeout, _ = get_job_timeouts(function_name)
+        return job_timeout
 
 # Configuration dictionary for direct usage (if needed)
 CONFIG = {
