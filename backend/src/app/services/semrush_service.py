@@ -1,5 +1,4 @@
 """Service for handling Semrush API interactions."""
-import logging
 from typing import Optional, Dict, Any, List
 import csv
 import io
@@ -9,8 +8,8 @@ from arq.worker import Retry
 
 from src.app.core.config import settings
 from src.app.models.seo import Brief
+from loguru import logger
 
-logger = logging.getLogger(__name__)
 
 # Constants
 HTTP_TIMEOUT = 30.0  # seconds
@@ -75,10 +74,13 @@ class SemrushService:
             
             # Make API call
             try:
+                params = request.to_params()
+                logger.info(f"{'Mock ' if self.mock else ''}params: {params}")
                 response = await self.client.get(
                     settings.SEMRUSH_API_URL,
                     params=request.to_params(),
                 )
+                logger.debug(f"Response: {response.text}")
                 response.raise_for_status()
             except httpx.TimeoutException as e:
                 logger.warning(f"SemrushAPI timeout: {str(e)}")
@@ -138,25 +140,17 @@ class SemrushService:
         for i in range(0, len(request.keywords), batch_size):
             try:
                 batch = request.keywords[i:i + batch_size]
-                try:
-                    params = request.to_params()
-                    params["phrase"] = ";".join(batch)
-                    response = await self.client.get(
-                        settings.SEMRUSH_API_URL, 
-                        params=params, 
-                        follow_redirects=True
-                    )
-                    response.raise_for_status()
-                except httpx.HTTPStatusError as e:
-                    print(f"HTTP error occurred: {e}")
-                    continue
-                except Exception as e:
-                    print(f"Unexpected error occurred: {e}")
-                    continue
+                params = request.to_params()
+                params["phrase"] = ";".join(batch)
+                response = await self.client.get(
+                    settings.SEMRUSH_API_URL, 
+                    params=params, 
+                    follow_redirects=True
+                )
+                response.raise_for_status()
 
                 # Process CSV data from SEMrush
                 csv_data = response.text
-                logger.debug(f"CSV data: {len(csv_data.split('\n'))} lines")
                 reader = csv.DictReader(io.StringIO(csv_data), delimiter=';')
                 for row in reader:
                     row_values = list(row.values())
@@ -166,13 +160,16 @@ class SemrushService:
                         "kd": int(row_values[2]),
                         "intents": row_values[3].replace(',',"").replace(" ","")
                     })
+            except httpx.HTTPStatusError as e:
+                logger.error(f"HTTP error occurred: {e}")
+                continue
             except Exception as e:
-                print(f"Error processing batch: {e}")
+                logger.error(f"Error processing batch: {e}")
                 continue
         if not results:
             return SemrushKeywordResponse(
                 data=[],
-                error="Failed to get keyword data"
+                error="Failed to get any keyword data"
             )
         return SemrushKeywordResponse(
             data=results,

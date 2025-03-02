@@ -1,5 +1,5 @@
 """Firecrawl service for handling web scraping."""
-import logging
+from loguru import logger
 from datetime import datetime, UTC
 from typing import Optional, Dict, Any
 import httpx
@@ -7,7 +7,6 @@ import asyncio
 
 from src.app.core.config import settings
 
-logger = logging.getLogger(__name__)
 
 FIRECRAWL_API_URL = "https://api.firecrawl.dev/v1/scrape"
 

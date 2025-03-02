@@ -1,5 +1,5 @@
 """AI service for handling OpenAI interactions."""
-import logging
+from loguru import logger
 from typing import Optional, Dict, Any, List
 import json
 import numpy as np
@@ -10,7 +10,6 @@ from arq.worker import Retry
 
 from src.app.core.config import settings
 
-logger = logging.getLogger(__name__)
 
 # Constants
 OPENAI_API_URL = "https://api.openai.com/v1"
