@@ -472,7 +472,7 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
                     select(PageSnapshot)
                     .where(
                         PageSnapshot.tracked_page_id == tracked_page.id
-                    )
+                    ).limit(1)
                 )
                 tracked_page_snapshot = result.scalar_one_or_none()
                 if not tracked_page_snapshot:
@@ -650,8 +650,9 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
                 _job_id=f"get_keyword_data_from_semrush_{brief_id}"
             )
             if job:
-                keyword_data_jobs.append(job)
+                # keyword_data_jobs.append(job)
                 logger.info(f"Queued job for getting keyword data: {brief_id}")
+                await job.result(timeout=180)
             else:
                 logger.error("Failed to queue job for getting keyword data")
             # # step 7: queue job for getting keyword embeddings from openai
@@ -714,7 +715,7 @@ async def extract_keywords(ctx: Worker, brief_id: int) -> str:
                 logger.info(f"Queued job for calculating competitor usage and gap: {brief_id}")
             else:
                 logger.error("Failed to queue job for calculating competitor usage and gap")
-            # step 10: wait for steps 6-9 to finish
+            # step 10: wait for steps 8&9 to finish
             for job in keyword_data_jobs:
                 await job.result(timeout=180)
             # step 11: score keywords
@@ -865,7 +866,7 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int) -> str:
             raise
         except Exception as e:
             logger.error(f"Error getting semrush related keywords for brief {brief_id}: {str(e)}")
-            raise
+            # raise
 
 async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, keyword_ids: list[Any]) -> str:
     """get keyword data from semrush
