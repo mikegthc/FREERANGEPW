@@ -1,4 +1,6 @@
 # AWS ECR Login
+cd "$REMOTE_PATH"
+
 cd docker
 
 # Define the .env file path
