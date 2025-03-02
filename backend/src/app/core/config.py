@@ -100,7 +100,7 @@ class Settings(BaseSettings):
 
     KEYWORD_SCORING_WEIGHTS: List[float] = [0.5, 0.3, 0.2]
 
-    DOMAIN_BLACKLIST: List[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de"]
+    DOMAIN_BLACKLIST: List[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de", "reddit"]
 
     BRAND_NAMES: List[str] = ["AXA", "HUK", "Coburg", "HUK24", "Siemens", "R+V", "DEVK", "ERGO", "LVM", "VHV", 
                     "Zurich Versicherung", "ADAC", "Adler", "ADMIRAL", "Barmenia", "Bavaria Direkt", 
