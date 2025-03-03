@@ -54,5 +54,6 @@ else
 fi
 
 docker exec -i ${CONTAINER_NAME} python -m src.scripts.create_first_superuser
+docker exec -i ${CONTAINER_NAME} python -m src.scripts.init_section_templates
 
 

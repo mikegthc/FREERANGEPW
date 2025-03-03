@@ -28,7 +28,7 @@ logging.basicConfig(
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     handlers=[
         logging.StreamHandler(),
-        logging.FileHandler('logs/test_brief_status.log')
+        logging.FileHandler('test_brief_status.log')
     ]
 )
 logger = logging.getLogger(__name__)
