@@ -160,7 +160,21 @@
                 <TableRow class="border-0">
                   <TableHead class="w-44">Key Findings</TableHead>
                   <TableCell>
-                    <VueShowdown :markdown="competitor.key_findings || 'No key findings available'" />
+                    <VueShowdown :markdown="formatMarkdownContent(competitor.key_findings || 'No key findings available')" />
+                  </TableCell>
+                </TableRow>
+                <!-- Simplified AI Insights Section for each competitor -->
+                <TableRow class="border-0" v-if="competitor.ai_insights">
+                  <TableHead class="w-44 align-top">
+                    <div class="flex items-center">
+                      AI Analysis
+                      <Badge variant="secondary" class="ml-2">AI</Badge>
+                    </div>
+                  </TableHead>
+                  <TableCell>
+                    <VueShowdown 
+                      :markdown="competitor.ai_insights" 
+                      class="markdown-content" />
                   </TableCell>
                 </TableRow>
               </Table>
@@ -182,9 +196,13 @@
 import {
   LucideGitCompare,
   LucideMoveDiagonal,
-  LucideTextSelect
+  LucideTextSelect,
+  LucideChevronDown
 } from 'lucide-vue-next'
 import { VueShowdown } from 'vue-showdown'
+import { Collapsible } from '@/components/ui/collapsible'
+import { CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
+import { Badge } from '@/components/ui/badge'
 
 // Define the heading interface
 interface Heading {
@@ -237,6 +255,27 @@ watch(
     }
   }
 )
+
+const formatKey = (key: string) => {
+  return key.replace(/_/g, ' ')
+}
+
+// Convert any value to a proper markdown string
+const formatMarkdownContent = (content: any): string => {
+  if (Array.isArray(content)) {
+    return content.join('\n\n') // Join array items with paragraphs
+  } else if (typeof content === 'string') {
+    return content
+  } else if (content && typeof content === 'object') {
+    try {
+      return JSON.stringify(content)
+    } catch (e) {
+      return String(content)
+    }
+  } else {
+    return String(content || '')
+  }
+}
 </script>
 
 <style scoped>

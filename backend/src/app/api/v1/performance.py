@@ -72,7 +72,8 @@ async def get_performance(
             "display": True,
             "section_text": section_text,
             "metrics": [],
-            "insights": "No performance data available yet."
+            "insights": "No performance data available yet.",
+            "ai_insights": None
         }
     
     # Parse metrics from JSON
@@ -81,10 +82,29 @@ async def get_performance(
     except (json.JSONDecodeError, TypeError):
         metrics_data = []
     
-    # Return data in the format expected by the frontend
+    # Treat ai_insights as a simple string field
+    ai_insights_str = None
+    if performance.ai_insights:
+        # Check if it's using the legacy format
+        if performance.ai_insights.get('legacy_format'):
+            ai_insights_str = performance.ai_insights.get('summary', '')
+        # Check if it has a summary field that's a string
+        elif isinstance(performance.ai_insights.get('summary'), str):
+            ai_insights_str = performance.ai_insights['summary']
+        # Check if it has a summary field that's a list
+        elif isinstance(performance.ai_insights.get('summary'), list):
+            ai_insights_str = "\n\n".join(performance.ai_insights['summary'])
+        # Fallback to string representation of the whole object
+        else:
+            try:
+                ai_insights_str = str(performance.ai_insights)
+            except:
+                ai_insights_str = None
+    
     return {
         "display": True,
         "section_text": section_text,
         "metrics": metrics_data,
-        "insights": performance.insights or "No insights available."
+        "insights": performance.insights or "No insights available.",
+        "ai_insights": ai_insights_str
     }

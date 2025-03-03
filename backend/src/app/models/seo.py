@@ -401,6 +401,14 @@ class PerformanceMetrics(Base):
     metrics: Mapped[Dict[str, Any]] = mapped_column(JSONB)  # Store analytics data in JSON format
     insights: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     source: Mapped[str] = mapped_column(String(50))  # e.g., "google_analytics", "gsc", "custom"
+    
+    # AI-generated insights about these performance metrics
+    ai_insights: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSONB, 
+        nullable=True, 
+        default=None,
+        comment="Store an AI-generated summary of these performance metrics, e.g., { language: 'en', summary: '...', analysis: {...} }"
+    )
 
     # Relationships
     tracked_page = relationship("TrackedPage", back_populates="performance_metrics")

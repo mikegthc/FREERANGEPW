@@ -24,7 +24,6 @@ from src.app.core.worker.functions import (
     extract_headings_from_snapshot,  # Heading extraction function
     analyze_competitor_content,  # Add the new function
     tracked_page_scrape,  # Add tracked page scraping
-    analyze_page_snapshot,  # Add this function
     attach_missing_sections,  # Add the new function here
 )
 from src.app.core.worker.tasks.keyword_extraction import (
@@ -41,6 +40,9 @@ from src.app.core.worker.tasks.keyword_extraction import (
 )
 from src.app.core.worker.tasks.page_performance import fetch_page_performance
 from src.app.core.worker.tasks.keyword_placement import analyze_and_create_keyword_placements
+from src.app.core.worker.tasks.tracked_page_insights import generate_tracked_page_ai_insights
+from src.app.core.worker.tasks.performance_metrics_insights import generate_performance_metrics_insights
+from src.app.core.worker.analyze_page_snapshot import analyze_page_snapshot
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
 from src.app.services.firecrawl import FirecrawlService
@@ -344,6 +346,8 @@ class WorkerSettings:
         attach_missing_sections,
         fetch_page_performance,  # Add our new page performance task
         analyze_and_create_keyword_placements,  # Add keyword placement function with force parameter
+        generate_tracked_page_ai_insights,  # Add our new tracked page AI insights task
+        generate_performance_metrics_insights,  # Add our new performance metrics insights task
     ]
     
     # Custom job timeout handler
