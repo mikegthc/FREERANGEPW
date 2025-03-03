@@ -284,16 +284,6 @@ pipelines:
             - cp docker/.env backend
             - cp docker/.env frontend
 
-            # run deploy script
-            - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
-              variables:
-                SSH_USER: $USER
-                MODE: 'script'
-                SERVER: $HOST
-                COMMAND: 'docker/scripts/deploy.sh'
-                ENV_VARS: >-
-                  REMOTE_PATH=${REMOTE_PATH}
-
             # rsync repository content to remote path in dev server
             - pipe: atlassian/rsync-deploy:0.8.1
               variables:
