@@ -53,7 +53,23 @@ else
     exit 1
 fi
 
-docker exec -i ${CONTAINER_NAME} python -m src.scripts.create_first_superuser
-docker exec -i ${CONTAINER_NAME} python -m src.scripts.init_section_templates
+# Function to execute a script inside the container and validate success
+execute_script() {
+  local script_name=$1
+  echo "Executing script: $script_name"
+  
+  if docker exec -i "$CONTAINER_NAME" python -m "src.scripts.${script_name}"; then
+    echo "Success: $script_name executed successfully."
+  else
+    echo "Error: Failed to execute $script_name."
+    exit 1
+  fi
+}
+
+# Execute scripts with validation
+execute_script "create_first_superuser"
+execute_script "init_section_templates"
+
+echo "Deployment complete"
 
 
