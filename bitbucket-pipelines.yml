@@ -346,9 +346,9 @@ pipelines:
                   --exclude=.git/
                   --exclude=.bitbucket/
                   --exclude=docs/
-                  --exclude='*/__pycache__/* --ignore-errors'
-
-
+                  --exclude='*/__pycache__/*'
+                  --ignore-errors
+                  
             # run deploy script
             - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
               variables:
