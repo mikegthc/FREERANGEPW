@@ -53,8 +53,10 @@
       <span class="text-xs">/</span>
       <h1 class="text-xs font-semibold truncate">
         {{
-          (documentData as any)?.title || 
-          `${documentData?.keyword || 'Document'} (${documentData?.language || ''})`
+          (documentData as any)?.title ||
+          `${documentData?.keyword || 'Document'} (${
+            documentData?.language || ''
+          })`
         }}
       </h1>
     </div>
@@ -92,14 +94,14 @@
         @click="exportToPDF">
         Export
       </Button>
-      <Button
+      <!-- <Button
         variant="outline" 
         size="sm"
         class="ml-2"
         @click="reprocessDocument">
         <LucideRotateCw class="mr-2 h-4 w-4" />
         Reprocess
-      </Button>
+      </Button> -->
     </div>
   </Teleport>
 </template>
@@ -158,7 +160,7 @@ let scrollCancel = ref(false)
 
 onMounted(async () => {
   window.addEventListener('scroll', handleScroll)
-  
+
   try {
     documentData.value = await getDocument(documentID)
     if (!documentData.value) {
@@ -177,19 +179,19 @@ onMounted(async () => {
     performanceError.value = performanceResponse.error
     sectionContentLoaded()
     performanceLoading.value = false
-    
+
     const keywordResponse = await getDocumentKeywordAnalysis(documentID)
     keywordData.value = keywordResponse.data
     keywordError.value = keywordResponse.error
     sectionContentLoaded()
     keywordLoading.value = false
-    
+
     const competitorResponse = await getDocumentCompetitorAnalysis(documentID)
     competitorData.value = competitorResponse.data
     competitorError.value = competitorResponse.error
     sectionContentLoaded()
     competitorLoading.value = false
-    
+
     const seoStructureResponse = await getDocumentSEOStructure(documentID)
     seoStructureData.value = seoStructureResponse.data
     seoStructureError.value = seoStructureResponse.error
@@ -252,7 +254,7 @@ const reprocessDocument = async () => {
     if (success) {
       toast({
         title: 'Processing Started',
-        description: 'Document reprocessing has been initiated',
+        description: 'Document reprocessing has been initiated'
       })
     } else {
       throw new Error('Failed to reprocess document')

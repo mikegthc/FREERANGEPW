@@ -167,6 +167,8 @@ import { useForm } from 'vee-validate'
 import { useDocumentStore } from '~/store/document'
 const runtimeConfig = useRuntimeConfig()
 
+const emit = defineEmits(['documentCreated'])
+
 const documentStore = useDocumentStore()
 const { createDocument } = documentStore
 
@@ -199,6 +201,7 @@ const onSubmit = form.handleSubmit(async (values) => {
     }
     const data_id: number | null = await createDocument(values)
     if (data_id) {
+      emit('documentCreated', data_id)
       toast({
         title: 'Page Added Successfully',
         description: 'The document has been created and added to the list.'

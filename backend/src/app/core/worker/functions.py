@@ -1583,7 +1583,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     if job is None:
                         logger.warning(f"Failed to enqueue keyword extraction job for brief {brief_id}")
                     else:
-                        result = await job.result()
+                        result = await job.result(timeout=WAIT_TIMEOUT)
                         if isinstance(result, Exception):
                             await task_chain.add_error(redis, 'keyword_extraction', str(result))
                             logger.error(result)

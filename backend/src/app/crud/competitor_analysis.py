@@ -242,29 +242,21 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
                                 
                                 # Create entries with actual headings if available, otherwise use placeholders
                                 for i in range(count):
-                                    heading_text = f"Heading {h_type}.{i+1}"
                                     if i < len(actual_headings) and actual_headings[i]:
                                         heading_text = actual_headings[i]
                                     
-                                    headings_array.append({
-                                        "level": h_type,
-                                        "text": heading_text,
-                                        "position": len(headings_array)
-                                    })
+                                        headings_array.append({
+                                            "level": h_type,
+                                            "text": heading_text,
+                                            "position": len(headings_array)
+                                        })
                 except Exception as e:
-                    # If query fails, use counts to create placeholders
-                    for h_type in range(1, 7):
-                        key = f"h{h_type}_count"
-                        count = int(heading_data.get(key, "0"))
-                        if count > 0:
-                            for i in range(count):
-                                headings_array.append({
-                                    "level": h_type,
-                                    "text": f"Heading {h_type}.{i+1}",
-                                    "position": len(headings_array)
-                                })
-                
-                competitor_dict['heading_structure'] = headings_array
+                    logger.error(f"Error processing headings for competitor {competitor_dict['id']}: {str(e)}")
+                    # Continue with empty headings
+                    headings_array = []
+                finally:
+                    competitor_dict['heading_structure'] = headings_array
+        
         elif isinstance(competitor_dict.get('heading_structure'), str):
             import json
             try:
@@ -320,29 +312,20 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
                                     # Create entries with actual headings if available, otherwise use placeholders
                                     actual_headings = actual_headings_by_level.get(h_type, [])
                                     for i in range(count):
-                                        heading_text = f"Heading {h_type}.{i+1}"
                                         if i < len(actual_headings) and actual_headings[i]:
                                             heading_text = actual_headings[i]
                                         
-                                        headings_array.append({
-                                            "level": h_type,
-                                            "text": heading_text,
-                                            "position": len(headings_array)
-                                        })
+                                            headings_array.append({
+                                                "level": h_type,
+                                                "text": heading_text,
+                                                "position": len(headings_array)
+                                            })
                     except Exception as e:
-                        # If query fails, use counts to create placeholders
-                        for h_type in range(1, 7):
-                            key = f"h{h_type}_count"
-                            count = int(heading_data.get(key, "0"))
-                            if count > 0:
-                                for i in range(count):
-                                    headings_array.append({
-                                        "level": h_type,
-                                        "text": f"Heading {h_type}.{i+1}",
-                                        "position": len(headings_array)
-                                    })
-                    
-                    competitor_dict['heading_structure'] = headings_array
+                        logger.error(f"Error processing headings for competitor {competitor_dict['id']}: {str(e)}")
+                        # Continue with empty headings
+                        headings_array = []
+                    finally:
+                        competitor_dict['heading_structure'] = headings_array
             except:
                 # Try to get from content_analysis if available
                 try:
@@ -394,29 +377,20 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
                                         # Create entries with actual headings if available, otherwise use placeholders
                                         actual_headings = actual_headings_by_level.get(h_type, [])
                                         for i in range(count):
-                                            heading_text = f"Heading {h_type}.{i+1}"
                                             if i < len(actual_headings) and actual_headings[i]:
                                                 heading_text = actual_headings[i]
                                             
-                                            headings_array.append({
-                                                "level": h_type,
-                                                "text": heading_text,
-                                                "position": len(headings_array)
-                                            })
+                                                headings_array.append({
+                                                    "level": h_type,
+                                                    "text": heading_text,
+                                                    "position": len(headings_array)
+                                                })
                         except Exception as e:
-                            # If query fails, use counts to create placeholders
-                            for h_type in range(1, 7):
-                                key = f"h{h_type}_count"
-                                count = int(heading_data.get(key, 0))
-                                if count > 0:
-                                    for i in range(count):
-                                        headings_array.append({
-                                            "level": h_type,
-                                            "text": f"Heading {h_type}.{i+1}",
-                                            "position": len(headings_array)
-                                        })
-                        
-                        competitor_dict['heading_structure'] = headings_array
+                            logger.error(f"Error processing headings for competitor {competitor_dict['id']}: {str(e)}")
+                            # Continue with empty headings
+                            headings_array = []
+                        finally:
+                            competitor_dict['heading_structure'] = headings_array
                     else:
                         # Default empty array
                         competitor_dict['heading_structure'] = []
@@ -474,29 +448,20 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
                                     # Create entries with actual headings if available, otherwise use placeholders
                                     actual_headings = actual_headings_by_level.get(h_type, [])
                                     for i in range(count):
-                                        heading_text = f"Heading {h_type}.{i+1}"
                                         if i < len(actual_headings) and actual_headings[i]:
                                             heading_text = actual_headings[i]
                                         
-                                        headings_array.append({
-                                            "level": h_type,
-                                            "text": heading_text,
-                                            "position": len(headings_array)
-                                        })
+                                            headings_array.append({
+                                                "level": h_type,
+                                                "text": heading_text,
+                                                "position": len(headings_array)
+                                            })
                     except Exception as e:
-                        # If query fails, use counts to create placeholders
-                        for h_type in range(1, 7):
-                            key = f"h{h_type}_count"
-                            count = int(heading_data.get(key, 0))
-                            if count > 0:
-                                for i in range(count):
-                                    headings_array.append({
-                                        "level": h_type,
-                                        "text": f"Heading {h_type}.{i+1}",
-                                        "position": len(headings_array)
-                                    })
-                    
-                    competitor_dict['heading_structure'] = headings_array
+                        logger.error(f"Error processing headings for competitor {competitor_dict['id']}: {str(e)}")
+                        # Continue with empty headings
+                        headings_array = []
+                    finally:
+                        competitor_dict['heading_structure'] = headings_array
                 else:
                     # Default empty array
                     competitor_dict['heading_structure'] = []
