@@ -323,7 +323,9 @@ const documentStatuses = ref<Record<string, string>>({})
 
 // Helper function to update document status
 const updateDocumentStatus = (docId: string, newStatus: string) => {
-  const docIndex = documentStore.documents.findIndex((doc) => doc.id === docId)
+  const docIndex = documentStore.documents.findIndex(
+    (doc) => doc.id === docId.toString()
+  )
   if (docIndex !== -1) {
     console.log(
       `[DEBUG] Updating document ${docId} status from ${documentStore.documents[docIndex].status} to ${newStatus}`
@@ -366,7 +368,7 @@ const pollDocumentUpdates = async () => {
   // Check the current status of all documents in the processing queue
   for (const docId of Array.from(processingDocumentIds.value)) {
     const docIndex = documentStore.documents.findIndex(
-      (doc) => doc.id === docId
+      (doc) => doc.id === docId.toString()
     )
     if (docIndex !== -1) {
       console.log(
@@ -570,35 +572,6 @@ onMounted(async () => {
     startPolling()
   }
 })
-
-// Watch for changes in documents and refresh table
-watch(
-  () => documentStore.documents,
-  (newDocs, oldDocs) => {
-    console.log('[DEBUG] Documents changed, refreshing table')
-
-    // Check if any document status has changed
-    if (oldDocs) {
-      for (let i = 0; i < newDocs.length; i++) {
-        const newDoc = newDocs[i]
-        console.log(oldDocs)
-        console.log(newDoc)
-        const oldDoc = oldDocs.find((doc) => doc.id === newDoc.id)
-        console.log(oldDoc)
-        if (oldDoc && oldDoc.status !== newDoc.status) {
-          console.log(
-            `[DEBUG] Document ${newDoc.id} status changed from ${oldDoc.status} to ${newDoc.status}`
-          )
-        }
-      }
-    }
-
-    // Force table to refresh
-    table.value.getRowModel()
-    console.log('[DEBUG] Table refreshed after documents changed')
-  },
-  { deep: true }
-)
 
 const sorting = ref<SortingState>([])
 const columnVisibility = ref<VisibilityState>({})
