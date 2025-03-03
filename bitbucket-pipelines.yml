@@ -343,6 +343,10 @@ pipelines:
                   --exclude=docker/nginx-proxy/
                   --exclude=docker/postgres-data/
                   --exclude=docker/redis-data/
+                  --exclude=.git/
+                  --exclude=.bitbucket/
+                  --exclude=docs/
+                  --exclude='**/__pycache__/'
 
             # run deploy script
             - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
