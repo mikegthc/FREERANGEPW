@@ -326,6 +326,7 @@ pipelines:
                   --exclude=docker/nginx-proxy/
                   --exclude=docker/postgres-data/
                   --exclude=docker/redis-data/
+                  --exclude=docker/portainer_data/
                   --exclude=.git/
                   --exclude=.bitbucket/
                   --exclude=docs/
