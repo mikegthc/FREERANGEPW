@@ -56,18 +56,9 @@
               :key="row.id">
               <TableRow
                 :data-state="row.getIsSelected() && 'selected'"
-                :class="[
-                  'h-14 cursor-pointer hover:bg-muted/50',
-                  row.original.status === 'processing'
-                    ? 'bg-blue-50/50 dark:bg-blue-950/10'
-                    : '',
-                  row.original.status === 'failed'
-                    ? 'border-l-4 border-red-700'
-                    : row.original.status === 'completed'
-                    ? 'border-l-4 '
-                    : ''
-                ]"
-                @click="navigateTo(`/documents/${row.original.id.toString()}`)">
+                class="h-14 hover:bg-muted/50"
+                :class="tableRowClass(row)"
+                @click="tableRowClicked(row)">
                 <TableCell
                   v-for="cell in row.getVisibleCells()"
                   :key="cell.id"
@@ -323,14 +314,15 @@ const documentStatuses = ref<Record<string, string>>({})
 
 // Helper function to update document status
 const updateDocumentStatus = (docId: string, newStatus: string) => {
-  const docIndex = documentStore.documents.findIndex(
-    (doc) => doc.id === docId.toString()
-  )
+  const docIndex = documentStore.documents.findIndex((doc) => doc.id == docId)
   if (docIndex !== -1) {
     console.log(
       `[DEBUG] Updating document ${docId} status from ${documentStore.documents[docIndex].status} to ${newStatus}`
     )
-    documentStore.documents[docIndex].status = newStatus
+    // Create a new array reference to trigger reactivity
+    documentStore.documents = documentStore.documents.map((doc, index) =>
+      index === docIndex ? { ...doc, status: newStatus } : doc
+    )
     // Also update our reactive reference
     documentStatuses.value[docId] = newStatus
     console.log(
@@ -367,9 +359,7 @@ const pollDocumentUpdates = async () => {
 
   // Check the current status of all documents in the processing queue
   for (const docId of Array.from(processingDocumentIds.value)) {
-    const docIndex = documentStore.documents.findIndex(
-      (doc) => doc.id === docId.toString()
-    )
+    const docIndex = documentStore.documents.findIndex((doc) => doc.id == docId)
     if (docIndex !== -1) {
       console.log(
         `[DEBUG] Document ${docId} current status before API call:`,
@@ -402,7 +392,7 @@ const pollDocumentUpdates = async () => {
 
         // Find the document in the store
         const docIndex = documentStore.documents.findIndex(
-          (doc) => doc.id === docId.toString()
+          (doc) => doc.id == docId
         )
         if (docIndex === -1) {
           console.log(`[DEBUG] Document ${docId} not found in store`)
@@ -460,9 +450,7 @@ const pollDocumentUpdates = async () => {
       `[DEBUG] Document ${docId} status in reactive ref after refresh:`,
       documentStatuses.value[docId]
     )
-    const docIndex = documentStore.documents.findIndex(
-      (doc) => doc.id === docId.toString()
-    )
+    const docIndex = documentStore.documents.findIndex((doc) => doc.id == docId)
     if (docIndex !== -1) {
       console.log(
         `[DEBUG] Document ${docId} status in store after refresh:`,
@@ -1097,7 +1085,6 @@ const reprocessDocument = async (document_id: string) => {
 
       // Update the document status in the store to show it's processing
       updateDocumentStatus(document_id, 'processing')
-
       // Force table to refresh
       table.value.getRowModel()
       console.log(`[DEBUG] Forced table refresh after status update`)
@@ -1155,5 +1142,22 @@ const documentCreated = (document_id: string) => {
   setTimeout(() => {
     reprocessDocument(document_id)
   }, 2000) // 3000 milliseconds = 3 seconds
+}
+
+const tableRowClicked = (row) => {
+  if (row.original.status === 'completed') {
+    navigateTo(`/documents/${row.original.id.toString()}`)
+  } else {
+  }
+}
+
+const tableRowClass = (row) => {
+  if (row.original.status === 'processing') {
+    return 'bg-blue-50/50 dark:bg-blue-950/10 cursor-wait'
+  } else if (row.original.status === 'failed') {
+    return 'border-l-4 border-red-700 cursor-not-allowed'
+  } else if (row.original.status === 'completed') {
+    return 'border-l-4 cursor-pointer'
+  }
 }
 </script>
