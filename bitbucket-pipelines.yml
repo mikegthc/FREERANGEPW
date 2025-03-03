@@ -254,6 +254,7 @@ pipelines:
             - export FRONTEND_REPOSITORY_URI=$AWS_ECR_FRONTEND_REPOSITORY
             - export IMAGE_TAG=${BITBUCKET_BUILD_NUMBER:-latest} # Use the build number or 'latest' as fallback
             - echo $IMAGE_TAG
+            
             - echo "Logging in to AWS ECR..."
             - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
             - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
@@ -271,7 +272,62 @@ pipelines:
             - docker push $FRONTEND_REPOSITORY_URI:$IMAGE_TAG
             - echo "Image successfully pushed $FRONTEND_REPOSITORY_URI:$IMAGE_TAG"            
       - step:
-          name: Deploy to develop
+          name: Deploy to Develop
+          deployment: Develop
+          script:
+            # create .env file
+            - bash docker/scripts/generate-env.sh
+
+            # Check .env file
+            - cat docker/.env
+
+            - cp docker/.env backend
+            - cp docker/.env frontend
+
+            # run deploy script
+            - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
+              variables:
+                SSH_USER: $USER
+                MODE: 'script'
+                SERVER: $HOST
+                COMMAND: 'docker/scripts/deploy.sh'
+                ENV_VARS: >-
+                  REMOTE_PATH=${REMOTE_PATH}
+
+            # rsync repository content to remote path in dev server
+            - pipe: atlassian/rsync-deploy:0.8.1
+              variables:
+                USER: $USER
+                SERVER: $HOST
+                REMOTE_PATH: $REMOTE_PATH
+                LOCAL_PATH: .
+                EXTRA_ARGS: >
+                  --exclude=.env.example
+                  --exclude=.gitignore
+                  --exclude=bitbucket-pipelines.yml
+                  --exclude=docker/nginx/
+                  --exclude=docker/nginx-proxy/
+                  --exclude=docker/postgres-data/
+                  --exclude=docker/redis-data/
+                  --exclude=.git/
+                  --exclude=.bitbucket/
+                  --exclude=docs/
+                  --exclude='*/__pycache__/*'
+                  --ignore-errors
+                  
+            # run deploy script
+            - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
+              variables:
+                SSH_USER: $USER
+                MODE: 'script'
+                SERVER: $HOST
+                COMMAND: 'docker/scripts/deploy.sh'
+                ENV_VARS: >-
+                  REMOTE_PATH=${REMOTE_PATH}
+  custom:
+    deploy-develop:
+      - step:
+          name: Deploy to Develop
           deployment: Develop
           script:
             # create .env file
@@ -289,16 +345,21 @@ pipelines:
                 USER: $USER
                 SERVER: $HOST
                 REMOTE_PATH: $REMOTE_PATH
-                LOCAL_PATH: './docker'
+                LOCAL_PATH: .
                 EXTRA_ARGS: >
                   --exclude=.env.example
                   --exclude=.gitignore
-                  --exclude=docker/include/
-                  --exclude=docker/data/
-                  --exclude=docker/src/
-                  --exclude=docker/nginx/certs/
-                  --exclude=docker/nginx/acme/
-
+                  --exclude=bitbucket-pipelines.yml
+                  --exclude=docker/nginx/
+                  --exclude=docker/nginx-proxy/
+                  --exclude=docker/postgres-data/
+                  --exclude=docker/redis-data/
+                  --exclude=.git/
+                  --exclude=.bitbucket/
+                  --exclude=docs/
+                  --exclude='*/__pycache__/*'
+                  --ignore-errors
+                  
             # run deploy script
             - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
               variables:
@@ -307,13 +368,8 @@ pipelines:
                 SERVER: $HOST
                 COMMAND: 'docker/scripts/deploy.sh'
                 ENV_VARS: >-
-                  AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
-                  AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
-                  AWS_REGION=${AWS_REGION}
-                  IMAGE_TAG=${BITBUCKET_BUILD_NUMBER:-latest}
-                  AWS_ECR_BACKEND_REPOSITORY=${AWS_ECR_BACKEND_REPOSITORY}
-                  AWS_ECR_FRONTEND_REPOSITORY=${AWS_ECR_FRONTEND_REPOSITORY}
-                
+                  REMOTE_PATH=${REMOTE_PATH}
+            
 
 
 

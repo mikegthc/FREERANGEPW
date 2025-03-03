@@ -1,29 +1,75 @@
 # AWS ECR Login
-echo "Logging in to AWS ECR..."
-aws configure set aws_access_key_id "$AWS_ACCESS_KEY_ID"
-aws configure set aws_secret_access_key "$AWS_SECRET_ACCESS_KEY"
-aws configure set default.region "$AWS_REGION"
-aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$AWS_ECR_BACKEND_REPOSITORY"
-aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$AWS_ECR_FRONTEND_REPOSITORY"
-
-# Pull Docker Images
-echo "Pulling Backend Docker image from ECR..."
-docker pull "$AWS_ECR_BACKEND_REPOSITORY:$IMAGE_TAG"
-echo "Pulling Frontend Docker image from ECR..."
-docker pull "$AWS_ECR_BACKEND_REPOSITORY:$IMAGE_TAG"
+cd "$REMOTE_PATH"
 
 cd docker
+
+# Define the .env file path
+ENV_FILE=".env"
+
+# Check if the file exists
+if [ -f "$ENV_FILE" ]; then
+    echo ".env file exists ✅"
+else
+    echo ".env file is missing ❌"
+    exit 1  # Exit with error status
+fi
+
+BACKEND_ENV_FILE="../backend/.env"
+# Check if the file exists
+if [ -f "$BACKEND_ENV_FILE" ]; then
+    echo "backend/.env file exists ✅"
+else
+    echo "backend/.env file is missing ❌"
+    exit 1  # Exit with error status
+fi
+
+FRONTEND_ENV_FILE="../frontend/.env"
+# Check if the file exists
+if [ -f "$FRONTEND_ENV_FILE" ]; then
+    echo "frontend/.env file exists ✅"
+else
+    echo "frontend/.env file is missing ❌"
+    exit 1  # Exit with error status
+fi
+
 ls -al
 cat .env
-
-echo "FRONTEND_IMAGE=$AWS_ECR_FRONTEND_REPOSITORY:$IMAGE_TAG" >> ".env"
-echo "BACKEND_IMAGE=$AWS_ECR_BACKEND_REPOSITORY:$IMAGE_TAG" >> ".env"
-
-cat .env
+cat ../backend/.env
+cat ../frontend/.env
 
 docker compose down
-docker system prune -f     # Cleaning up without removing necessary images
-docker compose up -d       # Deploy using docker-compose
+docker system prune -f        # Cleaning up without removing necessary images
+docker compose up --build -d  # Deploy using docker-compose
 
 # Checking containers
 docker ps
+
+CONTAINER_NAME="backend"
+
+if [ "$(docker ps -q -f name=${CONTAINER_NAME})" ]; then
+    echo "Container ${CONTAINER_NAME} is running."
+else
+    echo "Container ${CONTAINER_NAME} is NOT running!"
+    exit 1
+fi
+
+# Function to execute a script inside the container and validate success
+execute_script() {
+  local script_name=$1
+  echo "Executing script: $script_name"
+  
+  if docker exec -i "$CONTAINER_NAME" python -m "src.scripts.${script_name}"; then
+    echo "Success: $script_name executed successfully."
+  else
+    echo "Error: Failed to execute $script_name."
+    exit 1
+  fi
+}
+
+# Execute scripts with validation
+execute_script "create_first_superuser"
+execute_script "init_section_templates"
+
+echo "Deployment complete"
+
+

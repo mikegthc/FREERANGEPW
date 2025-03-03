@@ -1,10 +1,13 @@
 # Docker
 .env
 
+nginx/
 nginx/acme/
 nginx/certs/
 nginx/html/
 nginx/vhost/
-
+nginx-proxy/
+pgadmin-data/
+redis-data/
 data/
 postgres-data/
