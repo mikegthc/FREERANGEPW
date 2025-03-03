@@ -207,6 +207,20 @@ services:
   #   command: python -m src.scripts.create_first_tier
   #   volumes:
   #     - ./src:/src
+  portainer:
+    container_name: portainer
+    hostname: portainer
+    image: portainer/portainer-ce:latest
+    ports:
+      - "9000:9000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /opt/az-ai-marketing-suite/portainer_data:/data
+    restart: always
+    environment:
+      VIRTUAL_HOST: ${PORTAINER_HOST}
+      VIRTUAL_PORT: 9000
+      LETSENCRYPT_HOST: ${PORTAINER_HOST}
 
 volumes:
   postgres-data:
