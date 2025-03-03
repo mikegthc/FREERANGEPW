@@ -42,6 +42,7 @@ from src.app.core.worker.tasks.page_performance import fetch_page_performance
 from src.app.core.worker.tasks.keyword_placement import analyze_and_create_keyword_placements
 from src.app.core.worker.tasks.tracked_page_insights import generate_tracked_page_ai_insights
 from src.app.core.worker.tasks.performance_metrics_insights import generate_performance_metrics_insights
+from src.app.core.worker.tasks.competitor_insights import generate_competitor_insights
 from src.app.core.worker.analyze_page_snapshot import analyze_page_snapshot
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
@@ -348,6 +349,7 @@ class WorkerSettings:
         analyze_and_create_keyword_placements,  # Add keyword placement function with force parameter
         generate_tracked_page_ai_insights,  # Add our new tracked page AI insights task
         generate_performance_metrics_insights,  # Add our new performance metrics insights task
+        generate_competitor_insights,  # Add our new competitor insights task
     ]
     
     # Custom job timeout handler

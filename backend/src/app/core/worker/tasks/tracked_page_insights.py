@@ -1,8 +1,9 @@
 """
-Worker task for generating AI insights for tracked pages.
+Worker task for generating AI insights for tracked pages with technical SEO analysis.
 """
 from datetime import datetime, UTC
 from typing import Dict, Any, Optional
+import json
 
 from arq import Worker
 from sqlalchemy import select
@@ -20,7 +21,7 @@ async def generate_tracked_page_ai_insights(
     mock: bool = False
 ) -> str:
     """
-    Generate AI insights for a tracked page.
+    Generate AI insights for a tracked page, including technical SEO analysis.
     
     Args:
         ctx: ARQ worker context
@@ -53,6 +54,57 @@ async def generate_tracked_page_ai_insights(
                     logger.error(f"No snapshot found for tracked page {tracked_page_id}")
                     return f"Error: No snapshot found for tracked page {tracked_page_id}"
                 
+                # Collect technical SEO data
+                tech_data = {}
+                
+                # Include page meta data
+                tech_data["meta"] = {
+                    "title_length": len(tracked_page.title or ""),
+                    "description_length": len(tracked_page.description or ""),
+                    "has_canonical": hasattr(latest_snapshot, 'canonical_url') and latest_snapshot.canonical_url is not None,
+                    "canonical_url": latest_snapshot.canonical_url if hasattr(latest_snapshot, 'canonical_url') else None,
+                }
+                
+                # Include structured data if available
+                if latest_snapshot.structured_data:
+                    if isinstance(latest_snapshot.structured_data, str):
+                        try:
+                            structured_data = json.loads(latest_snapshot.structured_data)
+                            tech_data["structured_data_types"] = list(structured_data.keys()) if isinstance(structured_data, dict) else []
+                        except json.JSONDecodeError:
+                            tech_data["structured_data_types"] = []
+                    else:
+                        tech_data["structured_data_types"] = list(latest_snapshot.structured_data.keys()) if isinstance(latest_snapshot.structured_data, dict) else []
+                
+                # Include heading structure
+                if hasattr(latest_snapshot, 'headings') and latest_snapshot.headings:
+                    heading_counts = {
+                        "h1": 0, "h2": 0, "h3": 0, "h4": 0, "h5": 0, "h6": 0
+                    }
+                    
+                    for heading in latest_snapshot.headings:
+                        if heading.level in heading_counts:
+                            heading_counts[heading.level] += 1
+                    
+                    tech_data["headings"] = heading_counts
+                
+                # Include image data
+                if hasattr(latest_snapshot, 'images'):
+                    tech_data["images"] = {
+                        "total_images": len(latest_snapshot.images),
+                        "missing_alt": sum(1 for img in latest_snapshot.images if not img.alt_text)
+                    }
+                
+                # Include link data
+                if hasattr(latest_snapshot, 'links'):
+                    internal_links = sum(1 for link in latest_snapshot.links if tracked_page.main_url in link.href)
+                    external_links = sum(1 for link in latest_snapshot.links if tracked_page.main_url not in link.href)
+                    tech_data["links"] = {
+                        "total_links": len(latest_snapshot.links),
+                        "internal_links": internal_links,
+                        "external_links": external_links
+                    }
+                
                 # Generate AI insights
                 ai_service = AIService(mock=mock)
                 
@@ -62,6 +114,7 @@ async def generate_tracked_page_ai_insights(
                     title=tracked_page.title or "",
                     description=tracked_page.description or "",
                     content=latest_snapshot.markdown_content or "",
+                    tech_data=tech_data,
                     language=str(tracked_page.language.value)
                 )
                 

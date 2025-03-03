@@ -1,10 +1,11 @@
 import json
-from datetime import datetime, timedelta, UTC
+from datetime import datetime, timedelta, UTC, date
 from typing import Dict, List, Optional, Any
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from arq.worker import Worker
 from loguru import logger
 
@@ -138,21 +139,48 @@ async def fetch_page_performance(
             if total_impressions > 0:
                 ctr = (total_clicks / total_impressions)
             
-            # Save performance data
-            new_performance = PerformanceMetrics(
-                tracked_page_id=tracked_page.id,
-                date=datetime.now().replace(tzinfo=None),  # Use naive datetime for date field
-                impressions=total_impressions,
-                clicks=total_clicks,
-                ctr=ctr,
-                position=avg_position,
-                metrics=json.dumps(metrics),
-                insights=insight,
-                source="gsc"
-            )
+            # Get current date (without timezone for consistency)
+            # Use only the date part (year, month, day) without time to ensure we're updating records for the same day
+            current_date = date.today()
             
-            session.add(new_performance)
-            await session.commit()
+            # Check if we already have a record for this tracked page for today
+            from sqlalchemy.dialects.postgresql import insert as pg_insert
+            from src.app.models.seo import PerformanceMetrics
+            
+            # First, check if we already have a record for today
+            stmt = select(PerformanceMetrics).where(
+                PerformanceMetrics.tracked_page_id == tracked_page.id,
+                func.date(PerformanceMetrics.date) == current_date
+            )
+            result = await session.execute(stmt)
+            existing_metrics = result.scalar_one_or_none()
+            
+            if existing_metrics:
+                # Update existing record
+                logger.info(f"Updating existing performance metrics record ID: {existing_metrics.id}")
+                existing_metrics.impressions = total_impressions
+                existing_metrics.clicks = total_clicks
+                existing_metrics.ctr = ctr
+                existing_metrics.position = avg_position
+                existing_metrics.metrics = json.dumps(metrics)
+                existing_metrics.insights = insight
+                await session.commit()
+            else:
+                # Create new record
+                logger.info("Creating new performance metrics record")
+                new_performance = PerformanceMetrics(
+                    tracked_page_id=tracked_page.id,
+                    date=datetime.now().replace(tzinfo=None),  # Use current datetime for new records
+                    impressions=total_impressions,
+                    clicks=total_clicks,
+                    ctr=ctr,
+                    position=avg_position,
+                    metrics=json.dumps(metrics),
+                    insights=insight,
+                    source="gsc"
+                )
+                session.add(new_performance)
+                await session.commit()
             
             logger.info(f"Successfully fetched and saved performance data for brief {brief_id}")
             return f"Success: Performance data updated for brief {brief_id}"

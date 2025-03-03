@@ -1628,6 +1628,10 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                     await task_chain.mark_task_complete(redis, 'keyword_placement')
                     logger.warning("Keyword placement failed, but continuing with other tasks")
                 
+                # Process AI insights tasks
+                from src.app.core.worker.tasks.ai_insights_tasks import process_all_ai_insights
+                await process_all_ai_insights(ctx, brief_id, redis, task_chain, queue_name, WAIT_TIMEOUT)
+                
                 # Update final status based on task chain state
                 brief.brief_metadata["task_chain"] = await task_chain.to_dict(redis)
                 

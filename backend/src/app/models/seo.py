@@ -390,6 +390,9 @@ class PerformanceMetrics(Base):
     """Performance metrics for a tracked page."""
 
     __tablename__ = "performance_metrics"
+    __table_args__ = (
+        UniqueConstraint('tracked_page_id', 'date', name='uq_performance_metrics_page_date'),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     tracked_page_id: Mapped[int] = mapped_column(ForeignKey("tracked_pages.id"), nullable=False)

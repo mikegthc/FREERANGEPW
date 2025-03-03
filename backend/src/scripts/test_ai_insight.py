@@ -207,6 +207,21 @@ async def generate_performance_metrics_insights(db: AsyncSession, metrics_id: in
     # Generate AI insights
     ai_service = AIService()
     
+    # Parse metrics JSON if it's a string
+    additional_metrics = pm.metrics
+    if isinstance(additional_metrics, str):
+        try:
+            additional_metrics = json.loads(additional_metrics)
+        except json.JSONDecodeError:
+            additional_metrics = {}
+    
+    # Convert list to dictionary if needed
+    if isinstance(additional_metrics, list):
+        # Convert the list to a dictionary with index keys
+        additional_metrics_dict = {f"metric_{i}": metric for i, metric in enumerate(additional_metrics)}
+    else:
+        additional_metrics_dict = additional_metrics if isinstance(additional_metrics, dict) else {}
+    
     # Create request with metrics data
     request = PerformanceMetricsInsightRequest(
         url=tp.main_url,
@@ -215,7 +230,7 @@ async def generate_performance_metrics_insights(db: AsyncSession, metrics_id: in
         clicks=pm.clicks,
         ctr=pm.ctr,
         position=pm.position,
-        additional_metrics=pm.metrics,
+        additional_metrics=additional_metrics_dict,
         language=str(tp.language.value)
     )
     
