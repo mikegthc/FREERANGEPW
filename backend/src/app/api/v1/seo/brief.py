@@ -583,12 +583,19 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         domestic_name = urlparse(domestic_url).netloc
     except:
         domestic_name = "Allianz"
-    competitors_dicts.append({
-        "position": domestic_rank,
-        "name": domestic_name,
-        "url": domestic_url,
-        "domestic": True
-    })
+    domestic_is_in_competitors = False
+    for competitor in competitors_dicts:
+        if domestic_name.lower() in competitor["url"].lower():
+            competitor["domestic"] = True
+            domestic_is_in_competitors = True
+            break
+    if not domestic_is_in_competitors: 
+        competitors_dicts.append({
+            "position": domestic_rank,
+            "name": domestic_name,
+            "url": domestic_url,
+            "domestic": True
+        })
     return BriefKeywordAnalysis(
         section_text=section.content if section else f"Keyword analysis for '{brief.focus_keyword}'",
         display=section.display if section else True,
