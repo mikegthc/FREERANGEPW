@@ -160,21 +160,25 @@
                 <TableRow class="border-0">
                   <TableHead class="w-44">Key Findings</TableHead>
                   <TableCell>
-                    <VueShowdown :markdown="formatMarkdownContent(competitor.key_findings || 'No key findings available')" />
-                  </TableCell>
-                </TableRow>
-                <!-- Simplified AI Insights Section for each competitor -->
-                <TableRow class="border-0" v-if="competitor.ai_insights">
-                  <TableHead class="w-44 align-top">
-                    <div class="flex items-center">
-                      AI Analysis
-                      <Badge variant="secondary" class="ml-2">AI</Badge>
+                    <div class="flex items-center mb-2" v-if="competitor.ai_insights">
+                      <Badge variant="secondary" class="mr-2">AI</Badge>
+                      <span class="text-sm text-muted-foreground">AI-generated insights</span>
                     </div>
-                  </TableHead>
-                  <TableCell>
+                    <!-- Display AI insights directly from the bridge table -->
+                    <div v-if="competitor.ai_insights">
+                      <VueShowdown 
+                        v-if="typeof competitor.ai_insights === 'object' && competitor.ai_insights !== null && competitor.ai_insights.summary" 
+                        :markdown="competitor.ai_insights.summary" 
+                        class="markdown-content" />
+                      <VueShowdown 
+                        v-else-if="typeof competitor.ai_insights === 'string'" 
+                        :markdown="competitor.ai_insights" 
+                        class="markdown-content" />
+                    </div>
+                    <!-- Fallback to key_findings if no AI insights -->
                     <VueShowdown 
-                      :markdown="competitor.ai_insights" 
-                      class="markdown-content" />
+                      v-else 
+                      :markdown="formatMarkdownContent(competitor.key_findings || 'No key findings available')" />
                   </TableCell>
                 </TableRow>
               </Table>

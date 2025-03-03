@@ -517,10 +517,18 @@ class AIService:
             # Legacy prompt format for competitor insights
             legacy_prompt = f"""You will be given the content of a webpage within the <content> xml
                 tag. Analyze this content as an SEO expert and provide insights in {request.language} language in markdown format. 
-                Make sure you only use {request.language} language in your output, even the section headers.
+                
+                IMPORTANT: You MUST write your entire response ONLY in {request.language} language. This includes ALL:
+                - Section headers
+                - Bullet points
+                - Content analysis
+                - Recommendations
+                - Examples
+                
+                Do NOT use English unless {request.language} is English.
                 
                 Use the following structure:
-                - Main headers should NOT have bullet points and should be followed by a colon (e.g. "Content Analysis:")
+                - Main headers should NOT have bullet points and should be followed by a colon
                 - All content under headers should be bullet points at the inner level
                 
                 Focus on these sections (translate these section names to {request.language}):
@@ -554,6 +562,9 @@ class AIService:
                     "summary": content,
                     "legacy_format": True
                 }
+                
+                # Log the insights generation
+                logger.info(f"Generated competitor insights for {request.domain} in {request.language} language")
                 
                 return AIInsightResponse(insights=insights)
             except Exception as e:
@@ -596,32 +607,34 @@ class AIService:
                 })
             
             # Legacy prompt format for tracked page insights
-            legacy_prompt = f"""You will be given the content of a webpage within the <content> xml
-                tag. Analyze this content as an SEO expert and provide insights in {request.language} language in markdown format.
-                Make sure you only use {request.language} language in your output, even the section headers.
+            legacy_prompt = f"""Analyze the following webpage content as an SEO expert and provide technical insights in {request.language} language in markdown format.
                 
-                Use the following structure:
-                - Main headers should NOT have bullet points and should be followed by a colon (e.g. "Technical SEO Analysis:")
-                - All content under headers should be bullet points at the inner level
+                IMPORTANT: You MUST write your entire response ONLY in {request.language} language. This includes ALL:
+                - Section headers
+                - Bullet points
+                - Content analysis
+                - Recommendations
+                - Examples
                 
-                Focus on these sections (translate these section names to {request.language}):
-                1. Technical SEO Analysis
-                2. Content Quality and Structure
-                3. On-Page SEO Elements
+                Do NOT use English unless {request.language} is English.
+                
+                Focus on:
+                1. Overall Content Quality
+                2. Technical SEO Elements
+                3. Main Strengths and Weaknesses
                 4. Improvement Recommendations
                 
-                This is our own page, so focus on improvement opportunities.
-
-                Page URL: {request.url}
-                Title: {request.title or "N/A"}
-                Description: {request.description or "N/A"}
-
+                Technical data about the page:
+                {json.dumps(request.tech_data, indent=2)}
+                
+                URL: {request.url}
+                Title: {request.title}
+                Description: {request.description}
+                
                 <content>
-
                 {request.content}
-
-                </content>'
-                    """
+                </content>
+                """
             
             try:
                 response = await self.client.chat.completions.create(
@@ -692,12 +705,16 @@ Additional metrics: {json.dumps(request.additional_metrics)}
 """
             
             # Legacy prompt format for performance metrics insights
-            legacy_prompt = f"""Analyze the following performance data. Provide insights in markdown format.
-                Report your key findings in {request.language} language. Make sure you only use {request.language} language in your output, even the section headers.
+            legacy_prompt = f"""Analyze the following performance data. Provide insights in {request.language} language in markdown format.
                 
-                Use the following structure:
-                - Main headers should NOT have bullet points but in bold.
-                - All content under headers should be bullet points at the inner level
+                IMPORTANT: You MUST write your entire response ONLY in {request.language} language. This includes ALL:
+                - Section headers
+                - Bullet points
+                - Analysis
+                - Recommendations
+                - Examples
+                
+                Do NOT use English unless {request.language} is English.
                 
                 Focus on these three sections (translate these section names to {request.language}):
                 1. Key metrics and trends
@@ -708,6 +725,8 @@ Additional metrics: {json.dumps(request.additional_metrics)}
                 {performance_data}
                 """
             
+            # LOG THE PROMPT
+            logger.info(f"Legacy prompt: {legacy_prompt}")
             
             # Make API call
             try:

@@ -11,6 +11,7 @@ from loguru import logger
 
 from src.app.core.worker.db import get_db_session
 from src.app.models.serp import BriefCompetitor, CompetitorPage, CompetitorSnapshot
+from src.app.models.seo import Brief
 from src.app.services.ai_service import AIService, CompetitorInsightRequest
 
 async def generate_competitor_insights(
@@ -59,15 +60,39 @@ async def generate_competitor_insights(
                     logger.error(f"No snapshot found for competitor page {competitor_page.id}")
                     return f"Error: No snapshot found for competitor page {competitor_page.id}"
                 
+                # Debug logging
+                logger.debug(f"Snapshot found: id={snapshot.id}, has_markdown_content={hasattr(snapshot, 'markdown_content')}")
+                if hasattr(snapshot, 'markdown_content'):
+                    content_length = len(snapshot.markdown_content) if snapshot.markdown_content else 0
+                    logger.debug(f"Markdown content length: {content_length} chars")
+                
                 # Generate AI insights
                 ai_service = AIService(mock=mock)
                 
+                # Get the brief to use its language
+                brief = await db.get(Brief, brief_competitor.brief_id)
+                if not brief:
+                    logger.error(f"Brief {brief_competitor.brief_id} not found")
+                    return f"Error: Brief {brief_competitor.brief_id} not found"
+                
                 # Create request
+                content = snapshot.markdown_content if hasattr(snapshot, 'markdown_content') else ""
+                # Use the brief's language instead of the competitor's language
+                language = str(brief.language.value) if hasattr(brief, 'language') and brief.language else "en"
+                
+                # Add detailed logging about the language
+                if hasattr(brief, 'language') and brief.language:
+                    logger.info(f"Using language '{language}' from brief (language code: {brief.language.name})")
+                else:
+                    logger.warning(f"Brief has no language set, defaulting to 'en'")
+                
+                logger.debug(f"Creating request with: url={competitor_page.url}, domain={competitor_page.domain}, content_length={len(content)}, language={language}")
+                
                 request = CompetitorInsightRequest(
                     url=competitor_page.url,
                     domain=competitor_page.domain,
-                    content=snapshot.content if hasattr(snapshot, 'content') else (snapshot.markdown_content if hasattr(snapshot, 'markdown_content') else ""),
-                    language=brief_competitor.language
+                    content=content,
+                    language=language
                 )
                 
                 try:

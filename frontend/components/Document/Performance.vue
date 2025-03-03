@@ -89,7 +89,7 @@
         </div>
         <div class="p-4 text-sm">
           <VueShowdown
-            :markdown="data?.ai_insights || data?.insights || 'No insights available'"
+            :markdown="getAIInsights(data)"
             class="markdown-content" />
         </div>
       </div>
@@ -372,6 +372,35 @@ const logPerformanceData = () => {
   console.log('Performance Data:', props.data)
   if (props.data?.ai_insights) {
     console.log('AI Insights:', props.data.ai_insights)
+  }
+}
+
+const getAIInsights = (data: DocumentPerformance | null): string => {
+  if (!data) return 'No insights available';
+  
+  if (data.ai_insights) {
+    // Handle both string and object formats
+    if (typeof data.ai_insights === 'string') {
+      return data.ai_insights;
+    } else if (typeof data.ai_insights === 'object' && data.ai_insights !== null) {
+      const aiInsights = data.ai_insights as any;
+      if (aiInsights.summary) {
+        // Use the summary field which should be in the correct language
+        return aiInsights.summary;
+      }
+      // Try to stringify the object if it's not in the expected format
+      try {
+        return JSON.stringify(data.ai_insights);
+      } catch (e) {
+        return String(data.ai_insights);
+      }
+    } else {
+      return String(data.ai_insights);
+    }
+  } else if (data.insights) {
+    return data.insights;
+  } else {
+    return 'No insights available';
   }
 }
 </script>

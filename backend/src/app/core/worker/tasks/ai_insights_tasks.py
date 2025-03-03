@@ -54,9 +54,14 @@ async def process_tracked_page_insights(
                     )
                     
                     if tracked_page_job is not None:
-                        # Wait for the job to complete
-                        tracked_page_result = await tracked_page_job.result(timeout=wait_timeout)
-                        logger.info(f"Tracked page AI insights completed: {tracked_page_result}")
+                        try:
+                            # Wait for the job to complete
+                            tracked_page_result = await tracked_page_job.result(timeout=wait_timeout)
+                            logger.info(f"Tracked page AI insights completed: {tracked_page_result}")
+                        except asyncio.TimeoutError:
+                            logger.warning(f"Timeout waiting for tracked page insights for page {tracked_page.id}")
+                        except Exception as result_error:
+                            logger.error(f"Error getting result for tracked page insights job: {str(result_error)}")
                 except Exception as e:
                     error_msg = f"Tracked page AI insights failed for page {tracked_page.id}: {str(e)}"
                     logger.error(error_msg)
@@ -119,9 +124,14 @@ async def process_competitor_insights(
                         )
                         
                         if competitor_job is not None:
-                            # Wait for the job to complete
-                            competitor_result = await competitor_job.result(timeout=wait_timeout)
-                            logger.info(f"Competitor AI insights completed: {competitor_result}")
+                            try:
+                                # Wait for the job to complete
+                                competitor_result = await competitor_job.result(timeout=wait_timeout)
+                                logger.info(f"Competitor AI insights completed: {competitor_result}")
+                            except asyncio.TimeoutError:
+                                logger.warning(f"Timeout waiting for competitor insights for competitor {brief_competitor.id}")
+                            except Exception as result_error:
+                                logger.error(f"Error getting result for competitor insights job: {str(result_error)}")
                     except Exception as e:
                         error_msg = f"Competitor AI insights failed for competitor {brief_competitor.id}: {str(e)}"
                         logger.error(error_msg)
@@ -193,9 +203,14 @@ async def process_performance_metrics_insights(
                         )
                         
                         if metrics_job is not None:
-                            # Wait for the job to complete
-                            metrics_result = await metrics_job.result(timeout=wait_timeout)
-                            logger.info(f"Performance metrics AI insights completed: {metrics_result}")
+                            try:
+                                # Wait for the job to complete
+                                metrics_result = await metrics_job.result(timeout=wait_timeout)
+                                logger.info(f"Performance metrics AI insights completed: {metrics_result}")
+                            except asyncio.TimeoutError:
+                                logger.warning(f"Timeout waiting for performance metrics insights for metrics {metrics.id}")
+                            except Exception as result_error:
+                                logger.error(f"Error getting result for performance metrics insights job: {str(result_error)}")
                     except Exception as e:
                         error_msg = f"Performance metrics AI insights failed for metrics {metrics.id}: {str(e)}"
                         logger.error(error_msg)

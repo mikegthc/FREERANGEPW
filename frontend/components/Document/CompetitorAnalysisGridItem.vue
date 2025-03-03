@@ -84,13 +84,29 @@
         class="border-b-0">
         <AccordionTrigger class="font-semibold border-0">
           Key Findings
+          <Badge variant="secondary" v-if="item.ai_insights" class="ml-2 text-[10px]">AI</Badge>
         </AccordionTrigger>
         <AccordionContent class="border-0">
           <DocumentCompetitorAnalysisGridIItemCollapse
             :modelValue="collapseOpenStates.kf"
             @update:modelValue="collapseModelUpdated($event, 'kf')">
+            <div v-if="item.ai_insights" class="text-xs">
+              <div class="flex items-center mb-2">
+                <Badge variant="secondary" class="mr-2 text-[10px]">AI</Badge>
+                <span class="text-xs text-muted-foreground">AI-generated insights</span>
+              </div>
+              <MarkdownViewer
+                v-if="typeof item.ai_insights === 'object' && (item.ai_insights as any).summary"
+                :markdown="(item.ai_insights as any).summary"
+                class="text-xs" />
+              <MarkdownViewer
+                v-else-if="typeof item.ai_insights === 'string'"
+                :markdown="item.ai_insights"
+                class="text-xs" />
+            </div>
             <MarkdownViewer
-              :markdown="item.key_findings"
+              v-else
+              :markdown="item.key_findings || 'No key findings available'"
               class="text-xs" />
           </DocumentCompetitorAnalysisGridIItemCollapse>
         </AccordionContent>

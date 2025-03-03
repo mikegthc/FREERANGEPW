@@ -54,6 +54,12 @@ async def generate_tracked_page_ai_insights(
                     logger.error(f"No snapshot found for tracked page {tracked_page_id}")
                     return f"Error: No snapshot found for tracked page {tracked_page_id}"
                 
+                # Debug logging
+                logger.debug(f"Snapshot found: id={latest_snapshot.id}, has_markdown_content={hasattr(latest_snapshot, 'markdown_content')}")
+                if hasattr(latest_snapshot, 'markdown_content'):
+                    content_length = len(latest_snapshot.markdown_content) if latest_snapshot.markdown_content else 0
+                    logger.debug(f"Markdown content length: {content_length} chars")
+                
                 # Collect technical SEO data
                 tech_data = {}
                 
@@ -66,7 +72,7 @@ async def generate_tracked_page_ai_insights(
                 }
                 
                 # Include structured data if available
-                if latest_snapshot.structured_data:
+                if hasattr(latest_snapshot, 'structured_data') and latest_snapshot.structured_data:
                     if isinstance(latest_snapshot.structured_data, str):
                         try:
                             structured_data = json.loads(latest_snapshot.structured_data)
@@ -89,14 +95,14 @@ async def generate_tracked_page_ai_insights(
                     tech_data["headings"] = heading_counts
                 
                 # Include image data
-                if hasattr(latest_snapshot, 'images'):
+                if hasattr(latest_snapshot, 'images') and latest_snapshot.images:
                     tech_data["images"] = {
                         "total_images": len(latest_snapshot.images),
                         "missing_alt": sum(1 for img in latest_snapshot.images if not img.alt_text)
                     }
                 
                 # Include link data
-                if hasattr(latest_snapshot, 'links'):
+                if hasattr(latest_snapshot, 'links') and latest_snapshot.links:
                     internal_links = sum(1 for link in latest_snapshot.links if tracked_page.main_url in link.href)
                     external_links = sum(1 for link in latest_snapshot.links if tracked_page.main_url not in link.href)
                     tech_data["links"] = {
@@ -105,17 +111,31 @@ async def generate_tracked_page_ai_insights(
                         "external_links": external_links
                     }
                 
+                # Also include basic page type and status for compatibility with test script
+                if hasattr(tracked_page, 'page_type') and tracked_page.page_type:
+                    tech_data["page_type"] = str(tracked_page.page_type.value)
+                if hasattr(tracked_page, 'status') and tracked_page.status:
+                    tech_data["status"] = str(tracked_page.status.value)
+                
+                logger.debug(f"Tech data: {tech_data}")
+                
                 # Generate AI insights
                 ai_service = AIService(mock=mock)
+                
+                # Prepare request parameters
+                content = latest_snapshot.markdown_content if hasattr(latest_snapshot, 'markdown_content') else ""
+                language = str(tracked_page.language.value) if hasattr(tracked_page, 'language') and tracked_page.language else "en"
+                
+                logger.debug(f"Creating request with: url={tracked_page.main_url}, title_length={len(tracked_page.title or '')}, content_length={len(content)}, language={language}")
                 
                 # Create request
                 request = TrackedPageInsightRequest(
                     url=tracked_page.main_url,
                     title=tracked_page.title or "",
                     description=tracked_page.description or "",
-                    content=latest_snapshot.markdown_content or "",
+                    content=content,
                     tech_data=tech_data,
-                    language=str(tracked_page.language.value)
+                    language=language
                 )
                 
                 try:

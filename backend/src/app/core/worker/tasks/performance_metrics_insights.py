@@ -51,20 +51,32 @@ async def generate_performance_metrics_insights(
                 # Generate AI insights
                 ai_service = AIService(mock=mock)
                 
+                # Debug logging
+                logger.debug(f"Performance metrics: id={performance_metrics.id}, date={performance_metrics.date}, impressions={performance_metrics.impressions}")
+                
                 # Parse metrics JSON if it's a string
                 additional_metrics = performance_metrics.metrics
                 if isinstance(additional_metrics, str):
                     try:
                         additional_metrics = json.loads(additional_metrics)
+                        logger.debug(f"Successfully parsed metrics JSON string")
                     except json.JSONDecodeError:
+                        logger.warning(f"Failed to parse metrics JSON string: {additional_metrics[:100]}...")
                         additional_metrics = {}
                 
                 # Convert list to dictionary if needed
                 if isinstance(additional_metrics, list):
                     # Convert the list to a dictionary with index keys
                     additional_metrics_dict = {f"metric_{i}": metric for i, metric in enumerate(additional_metrics)}
+                    logger.debug(f"Converted metrics list to dictionary with {len(additional_metrics_dict)} items")
                 else:
                     additional_metrics_dict = additional_metrics if isinstance(additional_metrics, dict) else {}
+                    logger.debug(f"Using metrics dictionary with {len(additional_metrics_dict)} items")
+                
+                # Prepare request parameters
+                language = str(tracked_page.language.value) if hasattr(tracked_page, 'language') and tracked_page.language else "en"
+                
+                logger.debug(f"Creating request with: url={tracked_page.main_url}, time_period={performance_metrics.date.strftime('%Y-%m-%d')}, language={language}")
                 
                 # Create request
                 request = PerformanceMetricsInsightRequest(
@@ -75,7 +87,7 @@ async def generate_performance_metrics_insights(
                     ctr=performance_metrics.ctr,
                     position=performance_metrics.position,
                     additional_metrics=additional_metrics_dict,
-                    language=str(tracked_page.language.value)
+                    language=language
                 )
                 
                 try:
