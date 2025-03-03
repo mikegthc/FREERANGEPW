@@ -1,8 +1,8 @@
 """initial
 
-Revision ID: a92ba1349fe7
+Revision ID: b0df1ad3b9c4
 Revises: 
-Create Date: 2025-02-23 12:51:23.332949
+Create Date: 2025-03-03 08:56:52.211490
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = 'a92ba1349fe7'
+revision: str = 'b0df1ad3b9c4'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -47,7 +47,8 @@ def upgrade() -> None:
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('is_deleted', sa.Boolean(), nullable=False),
     sa.PrimaryKeyConstraint('id'),
-    sa.UniqueConstraint('keyword_text')
+    sa.UniqueConstraint('keyword_text'),
+    sa.UniqueConstraint('keyword_text', 'language', name='uq_keyword_text_language')
     )
     op.create_table('section_templates',
     sa.Column('id', sa.Integer(), nullable=False),
@@ -100,9 +101,11 @@ def upgrade() -> None:
     sa.Column('priority', sa.Integer(), nullable=True),
     sa.Column('due_date', sa.DateTime(timezone=True), nullable=True),
     sa.Column('focus_keyword', sa.String(length=255), nullable=True),
+    sa.Column('started_at', sa.DateTime(timezone=True), nullable=True),
+    sa.Column('completed_at', sa.DateTime(timezone=True), nullable=True),
     sa.Column('brief_metadata', postgresql.JSONB(astext_type=sa.Text()), nullable=True),
     sa.Column('assigned_to_id', sa.Integer(), nullable=True),
-    sa.Column('country', sa.Enum('DE', 'CZ', 'AU', 'CH', 'FR', 'US', 'UK', 'ES', 'IT', 'NL', 'PL', 'AT', name='countryenum'), nullable=False, comment='Two-letter country code for SERPAPI search (e.g., DE, CZ, AU)'),
+    sa.Column('country', sa.Enum('DE', 'CZ', 'AU', 'CH', 'FR', 'US', 'UK', 'ES', 'IT', 'NL', 'PL', 'AT', 'IE', name='countryenum'), nullable=False, comment='Two-letter country code for SERPAPI search (e.g., DE, CZ, AU)'),
     sa.Column('language', sa.Enum('DE', 'CS', 'EN', 'FR', 'ES', 'IT', 'NL', 'PL', name='languageenum'), nullable=False, comment='Two-letter language code for SERPAPI search (e.g., de, cs, en)'),
     sa.Column('created_by_id', sa.Integer(), nullable=False),
     sa.Column('updated_by_id', sa.Integer(), nullable=True),
@@ -191,7 +194,8 @@ def upgrade() -> None:
     sa.Column('is_deleted', sa.Boolean(), nullable=False),
     sa.ForeignKeyConstraint(['brief_id'], ['brief.id'], ),
     sa.ForeignKeyConstraint(['keyword_id'], ['keyword.id'], ),
-    sa.PrimaryKeyConstraint('id')
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('brief_id', 'keyword_id', name='uq_brief_keyword')
     )
     op.create_index(op.f('ix_brief_keyword_brief_id'), 'brief_keyword', ['brief_id'], unique=False)
     op.create_index(op.f('ix_brief_keyword_keyword_id'), 'brief_keyword', ['keyword_id'], unique=False)
@@ -214,7 +218,7 @@ def upgrade() -> None:
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('competitor_snapshot_id', sa.Integer(), nullable=False),
     sa.Column('level', sa.Integer(), nullable=False),
-    sa.Column('text', sa.String(), nullable=False),
+    sa.Column('text', sa.String(length=255), nullable=False),
     sa.Column('position', sa.Integer(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
@@ -230,10 +234,11 @@ def upgrade() -> None:
     sa.Column('coverage_score', sa.Float(), nullable=False),
     sa.Column('created_at', sa.DateTime(timezone=True), nullable=False),
     sa.Column('updated_at', sa.DateTime(timezone=True), nullable=False),
-    sa.Column('is_deleted', sa.Boolean(), nullable=False),
+    sa.Column('is_deleted', sa.Boolean(), nullable=True),
     sa.ForeignKeyConstraint(['competitor_snapshot_id'], ['competitor_snapshots.id'], ),
     sa.ForeignKeyConstraint(['keyword_id'], ['keyword.id'], ),
-    sa.PrimaryKeyConstraint('id')
+    sa.PrimaryKeyConstraint('id'),
+    sa.UniqueConstraint('competitor_snapshot_id', 'keyword_id', name='uq_competitor_snapshot_keyword')
     )
     op.create_index(op.f('ix_competitor_snapshot_keywords_id'), 'competitor_snapshot_keywords', ['id'], unique=False)
     op.create_table('serp_query',
