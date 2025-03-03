@@ -34,8 +34,8 @@ fi
 
 ls -al
 cat .env
-cat ../backend/env
-cat ../frontend/env
+cat ../backend/.env
+cat ../frontend/.env
 
 docker compose down
 docker system prune -f        # Cleaning up without removing necessary images
@@ -43,3 +43,16 @@ docker compose up --build -d  # Deploy using docker-compose
 
 # Checking containers
 docker ps
+
+CONTAINER_NAME="backend"
+
+if [ "$(docker ps -q -f name=${CONTAINER_NAME})" ]; then
+    echo "Container ${CONTAINER_NAME} is running."
+else
+    echo "Container ${CONTAINER_NAME} is NOT running!"
+    exit 1
+fi
+
+docker exec -i ${CONTAINER_NAME} python -m src.scripts.create_first_superuser
+
+

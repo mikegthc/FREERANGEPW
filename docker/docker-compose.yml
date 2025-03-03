@@ -1,5 +1,38 @@
 name: az-ai-marketing-suite
 services:
+  db:
+    container_name: db
+    hostname: db
+    image: postgres:13
+    env_file:
+      - ./.env
+    volumes:
+      - ./postgres-data:/var/lib/postgresql/data
+    # -------- replace with comment to run migrations with docker --------
+    #expose:
+    #  - "5432"
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "${POSTGRES_USER}"]
+      interval: 5s
+      retries: 5
+      timeout: 2s
+
+  redis:
+    container_name: redis
+    hostname: redis
+    image: redis:alpine
+    volumes:
+      - ./redis-data:/data
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 5
+      timeout: 2s  
+
   backend:
     container_name: backend
     hostname: backend
@@ -7,7 +40,11 @@ services:
       context: ../backend
       dockerfile: Dockerfile
     # -------- replace with comment to run with gunicorn --------
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    # command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    command: >
+      sh -c "
+        while ! sh -c 'alembic upgrade head'; do echo 'Retrying Alembic upgrade...'; sleep 5; done && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+      "
     # command: gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000
     env_file:
       - ./.env
@@ -22,11 +59,14 @@ services:
       VIRTUAL_PATH: / # required for feature branches
       LETSENCRYPT_HOST: ${BACKEND_HOST}
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      
     volumes:
-      - ../backend/src:/code/src
-      - ./.env:/code/.env
+      - ../backend/src/app:/src/app
+      - ./.env:/src/.env
 
   worker:
     container_name: worker
@@ -41,31 +81,8 @@ services:
       - db
       - redis
     volumes:
-      - ../backend/src:/code/src
-      - ./.env:/code/.env
-
-  db:
-    container_name: db
-    hostname: db
-    image: postgres:13
-    env_file:
-      - ./.env
-    volumes:
-      - ./postgres-data:/var/lib/postgresql/data
-    # -------- replace with comment to run migrations with docker --------
-    #expose:
-    #  - "5432"
-    ports:
-      - 5432:5432
-
-  redis:
-    container_name: redis
-    hostname: redis
-    image: redis:alpine
-    volumes:
-      - ./redis-data:/data
-    expose:
-      - "6379"
+      - ../backend/src/app:/src/app
+      - ./.env:/src/.env
   
   frontend:
     image: ${FRONTEND_IMAGE}
@@ -148,20 +165,20 @@ services:
       DEFAULT_EMAIL: ${DEFAULT_EMAIL}
 
   #-------- uncomment to create first superuser --------
-  create_superuser:
-    container_name: create_superuser
-    hostname: create_superuser
-    build:
-      context: ../backend
-      dockerfile: Dockerfile
-    env_file:
-      - ./.env
-    depends_on:
-      - db
-      - backend
-    command: python -m src.scripts.create_first_superuser
-    volumes:
-      - ../backend/src:/code/src
+  #create_superuser:
+  #  container_name: create_superuser
+  #  hostname: create_superuser
+  #  build:
+  #    context: ../backend
+  #    dockerfile: Dockerfile
+  #  env_file:
+  #    - ./.env
+  #  depends_on:
+  #    db:
+  #      condition: service_healthy
+  #  command: python -m src.scripts.create_first_superuser
+  #  volumes:
+  #    - ../backend/src:/src/src
 
   #-------- uncomment to run tests --------
   # pytest:
@@ -175,7 +192,7 @@ services:
   #     - redis
   #   command: python -m pytest ./tests
   #   volumes:
-  #     - .:/code
+  #     - .:/src
 
   #-------- uncomment to create first tier --------
   # create_tier:
@@ -189,7 +206,7 @@ services:
   #     - web
   #   command: python -m src.scripts.create_first_tier
   #   volumes:
-  #     - ./src:/code/src
+  #     - ./src:/src
 
 volumes:
   postgres-data:

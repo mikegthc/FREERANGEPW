@@ -1,7 +1,7 @@
 """bg progress track
 
 Revision ID: 0c79ce0d4f64
-Revises: a533ed559eec
+Revises: a92ba1349fe7
 Create Date: 2025-02-20 19:04:26.111570
 
 """
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '0c79ce0d4f64'
-down_revision: Union[str, None] = 'a533ed559eec'
+down_revision: Union[str, None] = 'a92ba1349fe7'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
