@@ -6,8 +6,6 @@ services:
     image: postgres:13
     env_file:
       - ./.env
-    volumes:
-      - ./postgres-data:/var/lib/postgresql/data
     # -------- replace with comment to run migrations with docker --------
     #expose:
     #  - "5432"
@@ -18,13 +16,19 @@ services:
       interval: 5s
       retries: 5
       timeout: 2s
+    volumes:
+      - type: volume
+        source: /opt/az-ai-marketing-suite/postgres-data
+        target: /var/lib/postgresql/data
 
   redis:
     container_name: redis
     hostname: redis
     image: redis:alpine
     volumes:
-      - ./redis-data:/data
+      - type: volume
+        source: /opt/az-ai-marketing-suite/redis-data
+        target: /data
     expose:
       - "6379"
     healthcheck:
@@ -217,7 +221,9 @@ services:
       - "9000:9000"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - /opt/az-ai-marketing-suite/portainer_data:/data
+      - type: volume
+        source: /opt/az-ai-marketing-suite/portainer_data
+        target: /data
     restart: always
     environment:
       VIRTUAL_HOST: ${PORTAINER_HOST}
