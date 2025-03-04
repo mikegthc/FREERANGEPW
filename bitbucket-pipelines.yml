@@ -86,7 +86,7 @@ pipelines:
                   IMAGE_TAG=${BITBUCKET_BUILD_NUMBER:-latest}
                   AWS_ECR_BACKEND_REPOSITORY=${AWS_ECR_BACKEND_REPOSITORY}
                   AWS_ECR_FRONTEND_REPOSITORY=${AWS_ECR_FRONTEND_REPOSITORY}
-    staging:
+    staging, bb-staging:
       - step:
           name: Build and Push to ECR
           deployment: ECR
