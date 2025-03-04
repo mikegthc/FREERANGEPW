@@ -44,10 +44,13 @@ class BriefTaskChain:
                 'tracked_pages': False,
                 'serp_search': False,
                 'competitor_scraping': False,
+                'competitor_ai_insights': False,  # Add competitor AI insights task
                 'content_analysis': False,
                 'keyword_extraction': False,
                 'keyword_placement': False,
-                'page_performance': False
+                'page_performance': False,
+                'tracked_page_ai_insights': False,
+                'performance_metrics_ai_insights': False
             },
             errors=[],
             progress=0,
@@ -489,8 +492,11 @@ class BriefTaskChain:
             'tracked_pages',
             'serp_search',
             'competitor_scraping',
+            'competitor_ai_insights',  # Add competitor AI insights task
             'content_analysis', 
-            'keyword_extraction'
+            'keyword_extraction',
+            'tracked_page_ai_insights',
+            'performance_metrics_ai_insights'
         ]
         
         # Add each standard task
@@ -505,7 +511,8 @@ class BriefTaskChain:
             ('analyze_content', brief_id_str),
             ('extract_headings', brief_id_str),
             ('extract_keywords', brief_id_str),
-            ('analyze_snapshot', brief_id_str)
+            ('analyze_snapshot', brief_id_str),
+            ('tracked_page_ai_insights', brief_id_str)  # Add our new task
         ]
         
         # Add each deterministic task

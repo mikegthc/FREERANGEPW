@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -124,3 +124,50 @@ async def create_page_snapshot(
         owner_id=current_user.id
     )
     return new_snapshot
+
+@router.put("/{page_id}/ai_insights", response_model=TrackedPageOut)
+async def update_tracked_page_ai_insights(
+    page_id: int,
+    tenant_id: int,
+    ai_insights: Dict[str, Any],
+    db: AsyncSession = Depends(get_db)
+):
+    """Update AI insights for a tracked page."""
+    db_page = await crud_tracked_pages.get_by_tenant_and_id(
+        db=db,
+        tenant_id=tenant_id,
+        id=page_id
+    )
+    if not db_page:
+        raise HTTPException(status_code=404, detail="Tracked page not found")
+
+    try:
+        # Update only the ai_insights field
+        db_page.ai_insights = ai_insights
+        await db.commit()
+        await db.refresh(db_page)
+        return db_page
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e)
+        )
+
+@router.get("/{page_id}/ai_insights", response_model=Dict[str, Any])
+async def get_tracked_page_ai_insights(
+    page_id: int,
+    tenant_id: int,
+    db: AsyncSession = Depends(get_db)
+):
+    """Get AI insights for a tracked page."""
+    db_page = await crud_tracked_pages.get_by_tenant_and_id(
+        db=db,
+        tenant_id=tenant_id,
+        id=page_id
+    )
+    if not db_page:
+        raise HTTPException(status_code=404, detail="Tracked page not found")
+
+    # Return the AI insights or an empty dict if none exist
+    return db_page.ai_insights or {}

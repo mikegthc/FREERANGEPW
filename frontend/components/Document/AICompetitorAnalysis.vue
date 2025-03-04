@@ -160,7 +160,25 @@
                 <TableRow class="border-0">
                   <TableHead class="w-44">Key Findings</TableHead>
                   <TableCell>
-                    <VueShowdown :markdown="competitor.key_findings || 'No key findings available'" />
+                    <div class="flex items-center mb-2" v-if="competitor.ai_insights">
+                      <Badge variant="secondary" class="mr-2">AI</Badge>
+                      <span class="text-sm text-muted-foreground">AI-generated insights</span>
+                    </div>
+                    <!-- Display AI insights directly from the bridge table -->
+                    <div v-if="competitor.ai_insights">
+                      <VueShowdown 
+                        v-if="typeof competitor.ai_insights === 'object' && competitor.ai_insights !== null && competitor.ai_insights.summary" 
+                        :markdown="competitor.ai_insights.summary" 
+                        class="markdown-content" />
+                      <VueShowdown 
+                        v-else-if="typeof competitor.ai_insights === 'string'" 
+                        :markdown="competitor.ai_insights" 
+                        class="markdown-content" />
+                    </div>
+                    <!-- Fallback to key_findings if no AI insights -->
+                    <VueShowdown 
+                      v-else 
+                      :markdown="formatMarkdownContent(competitor.key_findings || 'No key findings available')" />
                   </TableCell>
                 </TableRow>
               </Table>
@@ -182,9 +200,13 @@
 import {
   LucideGitCompare,
   LucideMoveDiagonal,
-  LucideTextSelect
+  LucideTextSelect,
+  LucideChevronDown
 } from 'lucide-vue-next'
 import { VueShowdown } from 'vue-showdown'
+import { Collapsible } from '@/components/ui/collapsible'
+import { CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
+import { Badge } from '@/components/ui/badge'
 
 // Define the heading interface
 interface Heading {
@@ -237,6 +259,27 @@ watch(
     }
   }
 )
+
+const formatKey = (key: string) => {
+  return key.replace(/_/g, ' ')
+}
+
+// Convert any value to a proper markdown string
+const formatMarkdownContent = (content: any): string => {
+  if (Array.isArray(content)) {
+    return content.join('\n\n') // Join array items with paragraphs
+  } else if (typeof content === 'string') {
+    return content
+  } else if (content && typeof content === 'object') {
+    try {
+      return JSON.stringify(content)
+    } catch (e) {
+      return String(content)
+    }
+  } else {
+    return String(content || '')
+  }
+}
 </script>
 
 <style scoped>

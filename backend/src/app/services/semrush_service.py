@@ -18,7 +18,7 @@ RETRY_DELAY = 5  # seconds
 class SemrushKeywordRequest(BaseModel):
     keyword: str = Field(..., description="The search query")
     database: str = Field(..., description="The country code")
-    keyword_count: int = Field(default=100, description="The number of keywords to retrieve")
+    keyword_count: int = Field(default=settings.SEMRUSH_RELATED_KEYWORD_COUNT, description="The number of keywords to retrieve")
     
     def to_params(self) -> Dict[str, Any]:
         return {

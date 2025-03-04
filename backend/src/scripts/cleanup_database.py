@@ -9,7 +9,17 @@ src_dir = str(Path(__file__).parent.parent)
 sys.path.insert(0, src_dir)
 
 from app.core.db.database import async_session
-from app.models.seo import Brief, BriefSection, Keyword, BriefKeyword
+from app.models.seo import (
+    Brief, 
+    BriefSection, 
+    Keyword, 
+    BriefKeyword, 
+    TrackedPage, 
+    PageSnapshot, 
+    SnapshotHeading,
+    Placement,
+    PerformanceMetrics
+)
 from app.models.serp import (
     SerpQuery,
     SerpEntry,
@@ -29,8 +39,20 @@ async def cleanup_database():
             print("Deleting CompetitorSnapshotKeyword records...")
             await session.execute(delete(CompetitorSnapshotKeyword))
             
+            print("Deleting Placement records...")
+            await session.execute(delete(Placement))
+            
             print("Deleting BriefKeyword records...")
             await session.execute(delete(BriefKeyword))
+            
+            print("Deleting SnapshotHeading records...")
+            await session.execute(delete(SnapshotHeading))
+            
+            print("Deleting PageSnapshot records...")
+            await session.execute(delete(PageSnapshot))
+            
+            print("Deleting PerformanceMetrics records...")
+            await session.execute(delete(PerformanceMetrics))
             
             print("Deleting Keyword records...")
             await session.execute(delete(Keyword))
@@ -55,6 +77,9 @@ async def cleanup_database():
             
             print("Deleting BriefSection records...")
             await session.execute(delete(BriefSection))
+            
+            print("Deleting TrackedPage records...")
+            await session.execute(delete(TrackedPage))
             
             print("Deleting Brief records...")
             await session.execute(delete(Brief))

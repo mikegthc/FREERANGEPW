@@ -113,7 +113,8 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
             FROM competitor_headings ch
             WHERE ch.competitor_snapshot_id = cs.id AND ch.is_deleted = FALSE
         ) as heading_structure,
-        cs.content_analysis as content_analysis
+        cs.content_analysis as content_analysis,
+        bc.ai_insights as ai_insights
     FROM brief_competitors bc
     JOIN competitor_pages cp ON cp.id = bc.competitor_page_id
     LEFT JOIN LATERAL (
@@ -749,6 +750,35 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
         # Remove content_analysis from the response to reduce payload size
         if 'content_analysis' in competitor_dict:
             del competitor_dict['content_analysis']
+        
+        # Process AI insights if available - simplify from JSON to string
+        if 'ai_insights' in competitor_dict and competitor_dict['ai_insights']:
+            try:
+                # If ai_insights is a string (JSON string), parse it
+                if isinstance(competitor_dict['ai_insights'], str):
+                    import json
+                    ai_insights = json.loads(competitor_dict['ai_insights'])
+                else:
+                    ai_insights = competitor_dict['ai_insights']
+                
+                # Check if using legacy format
+                if ai_insights.get('legacy_format'):
+                    competitor_dict['ai_insights'] = ai_insights.get('summary', '')
+                # Extract the summary from the AI insights
+                elif 'summary' in ai_insights:
+                    summary = ai_insights['summary']
+                    # If summary is a list, join it with newlines
+                    if isinstance(summary, list):
+                        competitor_dict['ai_insights'] = '\n\n'.join(summary)
+                    else:
+                        competitor_dict['ai_insights'] = str(summary)
+                else:
+                    # Fallback to a string representation of the whole object
+                    competitor_dict['ai_insights'] = str(ai_insights)
+            except Exception as e:
+                # If any error occurs, convert the whole object to string
+                if isinstance(competitor_dict['ai_insights'], dict):
+                    competitor_dict['ai_insights'] = str(competitor_dict['ai_insights'])
         
         competitors.append(competitor_dict)
     

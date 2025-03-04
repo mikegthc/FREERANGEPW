@@ -95,7 +95,8 @@ export const useApi = () => {
     async getProcessingStatus(id: string) {
       return $fetch<ProcessingStatus>(`/api/documents/${id}/processing-status`, {
         ...defaultOptions,
-        method: 'GET'
+        method: 'GET',
+        credentials: 'include'
       })
     },
 

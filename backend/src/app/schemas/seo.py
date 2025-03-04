@@ -267,6 +267,7 @@ class BriefPerformance(BriefSectionBase):
     """Performance metrics for a brief."""
     metrics: List[Dict[str, Any]] = Field(default_factory=list)
     insights: str = ""
+    ai_insights: Optional[str] = None
 
 
 class BriefKeywordAnalysis(BriefSectionBase):
