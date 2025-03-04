@@ -164,43 +164,43 @@ pipelines:
                 SERVER: $HOST
                 COMMAND: 'docker exec -it backend python -m src.scripts.init_section_templates'
     bb-staging:
-      - step:
-          name: Build and Push to ECR
-          deployment: ECR
-          services:
-            - docker
-          script:
-            # create .env file
-            - bash docker/scripts/generate-env.sh
+      #- step:
+      #    name: Build and Push to ECR
+      #    deployment: ECR
+      #    services:
+      #      - docker
+      #   script:
+      #      # create .env file
+      #      - bash docker/scripts/generate-env.sh
 
-            # Check .env file
-            - cat docker/.env
+      #      # Check .env file
+      #      - cat docker/.env
 
-            - cp docker/.env backend
-            - cp docker/.env frontend
+      #      - cp docker/.env backend
+      #      - cp docker/.env frontend
 
-            - echo "Setting up environment variables..."
-            - export BACKEND_REPOSITORY_URI=$AWS_ECR_BACKEND_REPOSITORY
-            - export FRONTEND_REPOSITORY_URI=$AWS_ECR_FRONTEND_REPOSITORY
-            - export IMAGE_TAG=${BITBUCKET_BUILD_NUMBER:-latest} # Use the build number or 'latest' as fallback
-            - echo $IMAGE_TAG
+      #      - echo "Setting up environment variables..."
+      #      - export BACKEND_REPOSITORY_URI=$AWS_ECR_BACKEND_REPOSITORY
+      #      - export FRONTEND_REPOSITORY_URI=$AWS_ECR_FRONTEND_REPOSITORY
+      #      - export IMAGE_TAG=${BITBUCKET_BUILD_NUMBER:-latest} # Use the build number or 'latest' as fallback
+      #      - echo $IMAGE_TAG
             
-            - echo "Logging in to AWS ECR..."
-            - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
-            - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
-            - aws configure set default.region $AWS_REGION
-            - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $BACKEND_REPOSITORY_URI
-            - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $FRONTEND_REPOSITORY_URI
+      #      - echo "Logging in to AWS ECR..."
+      #      - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
+      #      - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
+      #      - aws configure set default.region $AWS_REGION
+      #      - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $BACKEND_REPOSITORY_URI
+      #      - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $FRONTEND_REPOSITORY_URI
             
-            - echo "Building Docker images with tag - $IMAGE_TAG"
-            - docker build -t $BACKEND_REPOSITORY_URI:$IMAGE_TAG ./backend
-            - docker build -t $FRONTEND_REPOSITORY_URI:$IMAGE_TAG ./frontend
+      #      - echo "Building Docker images with tag - $IMAGE_TAG"
+      #      - docker build -t $BACKEND_REPOSITORY_URI:$IMAGE_TAG ./backend
+      #      - docker build -t $FRONTEND_REPOSITORY_URI:$IMAGE_TAG ./frontend
             
-            - echo "Pushing image to ECR..."
-            - docker push $BACKEND_REPOSITORY_URI:$IMAGE_TAG
-            - echo "Image successfully pushed $BACKEND_REPOSITORY_URI:$IMAGE_TAG"
-            - docker push $FRONTEND_REPOSITORY_URI:$IMAGE_TAG
-            - echo "Image successfully pushed $FRONTEND_REPOSITORY_URI:$IMAGE_TAG"            
+      #      - echo "Pushing image to ECR..."
+      #      - docker push $BACKEND_REPOSITORY_URI:$IMAGE_TAG
+      #      - echo "Image successfully pushed $BACKEND_REPOSITORY_URI:$IMAGE_TAG"
+      #      - docker push $FRONTEND_REPOSITORY_URI:$IMAGE_TAG
+      #      - echo "Image successfully pushed $FRONTEND_REPOSITORY_URI:$IMAGE_TAG"            
       - step:
           name: Deploy to staging
           deployment: Staging
@@ -252,7 +252,13 @@ pipelines:
                 COMMAND: 'docker/scripts/deploy.sh'
                 ENV_VARS: >-
                   REMOTE_PATH=${REMOTE_PATH}
-                  
+
+            - pipe: atlassian/ssh-run:0.8.0
+              variables:
+                SSH_USER: $USER
+                MODE: 'command'
+                SERVER: $HOST
+                COMMAND: 'docker exec -it backend python -m src.scripts.init_section_templates'                  
     '{feature/*}': # Matches any branch starting with "feature/"
       - step:
           name: Build & Deploy Feature Branch
