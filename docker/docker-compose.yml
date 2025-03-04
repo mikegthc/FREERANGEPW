@@ -25,9 +25,6 @@ services:
     image: redis:alpine
     volumes:
       - redis-data:/data
-      - type: volume
-        source: /opt/az-ai-marketing-suite/redis-data
-        target: /data
     expose:
       - "6379"
     healthcheck:
