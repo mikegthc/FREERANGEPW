@@ -37,9 +37,12 @@ cat .env
 cat ../backend/.env
 cat ../frontend/.env
 
+docker build -t backend:latest ../backend
+docker build -t frontend:latest ../frontend
+
 docker compose down
 docker system prune -f        # Cleaning up without removing necessary images
-docker compose up --build -d  # Deploy using docker-compose
+docker compose up -d
 
 # Checking containers
 docker ps

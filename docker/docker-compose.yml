@@ -34,6 +34,7 @@ services:
       timeout: 2s  
 
   backend:
+    image: backend:latest
     container_name: backend
     hostname: backend
     build:
@@ -69,6 +70,7 @@ services:
       - ./.env:/src/.env
 
   worker:
+    image: backend:latest
     container_name: worker
     hostname: worker
     build:
@@ -85,7 +87,7 @@ services:
       - ./.env:/src/.env
   
   frontend:
-    image: ${FRONTEND_IMAGE}
+    image: frontend:latest
     container_name: frontend
     hostname: frontend
     restart: unless-stopped
@@ -145,7 +147,7 @@ services:
       - ./nginx/certs:/etc/nginx/certs
       - ./nginx/vhost:/etc/nginx/vhost.d
       - ./nginx/html:/usr/share/nginx/html
-      - ./custom_proxy.conf:/etc/nginx/conf.d/custom_proxy.conf:ro
+      - ./config/custom_proxy.conf:/etc/nginx/conf.d/custom_proxy.conf:ro
       - /var/run/docker.sock:/tmp/docker.sock:ro
     depends_on:
       - backend
