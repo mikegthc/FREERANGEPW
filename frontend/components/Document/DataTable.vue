@@ -1,0 +1,608 @@
+<template>
+  <div v-if="table">
+    <div
+      class="flex gap-2 items-center py-2"
+      v-if="advancedMode">
+      <div class="flex gap-3 w-full justify-between">
+        <div class="flex gap-3 w-full">
+          <div class="relative w-64 max-w-sm items-center">
+            <Input
+              class="max-w-sm pl-10"
+              placeholder="Search..."
+              :model-value="table.getColumn('keyword')?.getFilterValue() as string"
+              @update:model-value="
+                table.getColumn('keyword')?.setFilterValue($event)
+              " />
+            <span
+              class="absolute start-0 inset-y-0 flex items-center justify-center px-2">
+              <LucideSearch
+                :stroke-width="1"
+                class="size-6 text-muted-foreground" />
+            </span>
+          </div>
+          <div class="relative min-w-32 max-w-sm items-center">
+            <DocumentDataTableFilterScore
+              @applyFilter="applyCustomFilter($event, 'score')" />
+          </div>
+          <div class="relative min-w-32 max-w-sm items-center">
+            <DocumentDataTableFilterIntent
+              @applyFilter="applyCustomFilter($event, 'intents')" />
+          </div>
+          <div class="relative min-w-32 max-w-sm items-center">
+            <DocumentDataTableFilterKD
+              @applyFilter="applyCustomFilter($event, 'kd')" />
+          </div>
+          <div class="relative min-w-32 max-w-sm items-center">
+            <DocumentDataTableFilterVolume
+              @applyFilter="applyCustomFilter($event, 'volume')" />
+          </div>
+          <div class="relative min-w-32 max-w-sm items-center">
+            <DocumentDataTableFilterSuggested
+              @applyFilter="applyCustomFilter($event, 'suggested')" />
+          </div>
+        </div>
+        <div class="flex">
+          <DropdownMenu>
+            <DropdownMenuTrigger>
+              <Button variant="outline">
+                Export
+                <LucideChevronDown
+                  :stroke-width="1"
+                  class="ml-1"
+                  :size="18" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuItem @click="exportKeywords('suggested')">
+                Export suggested keywords (.csv)
+              </DropdownMenuItem>
+              <DropdownMenuItem @click="exportKeywords('all')">
+                Export all keywords (.csv)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+    </div>
+    <div
+      class="flex gap-4 mt-4 mb-2 color-text-muted border-b pb-4"
+      v-if="advancedMode">
+      <div>
+        All Keywords:
+        <span class="font-semibold">{{ totalKeywords }}</span>
+      </div>
+      <div>
+        Suggested:
+        <span class="font-semibold">{{ totalSuggestedKeywords }}</span>
+      </div>
+    </div>
+    <div class="">
+      <Table class="color-bg shadow-sm">
+        <TableHeader>
+          <TableRow
+            v-for="headerGroup in table.getHeaderGroups()"
+            :key="headerGroup.id"
+            class="h-9">
+            <TableHead
+              v-for="header in headerGroup.headers"
+              :key="header.id"
+              :data-pinned="header.column.getIsPinned()"
+              :class="
+                cn(
+                  {
+                    'sticky bg-background/95': header.column.getIsPinned()
+                  },
+                  header.column.getIsPinned() === 'left' ? 'left-0' : 'right-0',
+                  header.id === 'suggested' ? 'w-24' : '',
+                  header.id === 'score' ? (advancedMode ? 'w-24' : 'w-12') : '',
+                  header.id === 'intents'
+                    ? advancedMode
+                      ? 'w-16'
+                      : 'w-12'
+                    : '',
+                  header.id === 'volume'
+                    ? advancedMode
+                      ? 'w-32'
+                      : 'w-24'
+                    : '',
+                  header.id === 'kd' ? (advancedMode ? 'w-24' : 'w-16') : '',
+                  header.id === 'values' ? (advancedMode ? 'w-20' : 'w-10') : ''
+                )
+              ">
+              <FlexRender
+                v-if="!header.isPlaceholder"
+                :render="header.column.columnDef.header"
+                :props="header.getContext()" />
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody v-if="loading">
+          <template v-if="table.getRowModel().rows?.length">
+            <template
+              v-for="row in 200"
+              :key="row">
+              <TableRow class="h-9">
+                <TableCell
+                  v-for="cell in 5 + competitors.length"
+                  :key="cell">
+                  <Skeleton class="w-full h-3" />
+                </TableCell>
+              </TableRow>
+            </template>
+          </template>
+        </TableBody>
+        <TableBody v-else>
+          <template v-if="table.getRowModel().rows?.length">
+            <template
+              v-for="row in table.getRowModel().rows"
+              :key="row.id">
+              <TableRow
+                :data-state="row.getIsSelected() && 'selected'"
+                class="h-9">
+                <TableCell
+                  v-for="cell in row.getVisibleCells()"
+                  :key="cell.id"
+                  :data-pinned="cell.column.getIsPinned()"
+                  :class="
+                    cn(
+                      {
+                        'sticky bg-background/95': cell.column.getIsPinned()
+                      },
+                      cell.column.getIsPinned() === 'left'
+                        ? 'left-0'
+                        : 'right-0'
+                    )
+                  ">
+                  <FlexRender
+                    :render="cell.column.columnDef.cell"
+                    :props="cell.getContext()" />
+                </TableCell>
+              </TableRow>
+              <TableRow v-if="row.getIsExpanded()">
+                <TableCell :colspan="row.getAllCells().length">
+                  {{ JSON.stringify(row.original) }}
+                </TableCell>
+              </TableRow>
+            </template>
+          </template>
+
+          <TableRow v-else>
+            <TableCell
+              :colspan="columns.length"
+              class="h-24 text-center">
+              No results.
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </div>
+    <div
+      class="flex items-center justify-end space-x-4 py-4"
+      v-if="advancedMode">
+      <div class="color-text-muted text-sm">
+        page {{ pagination.pageIndex + 1 }} of {{ table.getPageCount() }}
+      </div>
+      <div class="space-x-2">
+        <Button
+          class="px-1 rounded-lg"
+          variant="outline"
+          size="sm"
+          aria-label="First page"
+          :disabled="!table.getCanPreviousPage()"
+          @click="table.firstPage()">
+          <LucideChevronFirst />
+        </Button>
+        <Button
+          class="px-1 rounded-lg"
+          variant="outline"
+          size="sm"
+          aria-label="Previous page"
+          :disabled="!table.getCanPreviousPage()"
+          @click="table.previousPage()">
+          <LucideChevronLeft />
+        </Button>
+        <Button
+          class="px-1 rounded-lg"
+          variant="outline"
+          size="sm"
+          aria-label="Next page"
+          :disabled="!table.getCanNextPage()"
+          @click="table.nextPage()">
+          <LucideChevronRight />
+        </Button>
+        <Button
+          class="px-1 rounded-lg"
+          variant="outline"
+          size="sm"
+          aria-label="Last page"
+          :disabled="!table.getCanNextPage()"
+          @click="table.lastPage()">
+          <LucideChevronLast />
+        </Button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import {
+  LucideChevronFirst,
+  LucideChevronLast,
+  LucideChevronLeft,
+  LucideChevronRight,
+  LucideChevronDown,
+  LucideSearch
+} from 'lucide-vue-next'
+import {
+  createColumnHelper,
+  FlexRender,
+  getCoreRowModel,
+  getExpandedRowModel,
+  getFilteredRowModel,
+  getPaginationRowModel,
+  getSortedRowModel,
+  useVueTable,
+  type ColumnFiltersState,
+  type ExpandedState,
+  type SortingState,
+  type VisibilityState
+} from '@tanstack/vue-table'
+import { Button } from '~/components/ui/button'
+import { cn, valueUpdater } from '~/lib/utils'
+import DocumentDataTableHeaderCellSuggested from './DataTable/HeaderCell/Suggested.vue'
+import DataTableHeaderCellCompetitor from './DataTable/HeaderCell/Competitor.vue'
+import DocumentDataTableHeaderCellScore from './DataTable/HeaderCell/Score.vue'
+import DocumentDataTableHeaderCellIntent from './DataTable/HeaderCell/Intent.vue'
+import DocumentDataTableHeaderCellVolume from './DataTable/HeaderCell/Volume.vue'
+import DocumentDataTableHeaderCellKD from './DataTable/HeaderCell/KD.vue'
+import DocumentDataTableCellSuggested from './DataTable/Cell/Suggested.vue'
+import DocumentDataTableCellIntent from './DataTable/Cell/Intent.vue'
+import DocumentDataTableCellScore from './DataTable/Cell/Score.vue'
+import DocumentDataTableCellKD from './DataTable/Cell/KD.vue'
+
+const props = defineProps<{
+  data: KeywordData[]
+  competitors: Competitor[]
+  mode: string
+  loading?: boolean
+}>()
+
+const tableData = ref([...props.data])
+watch(
+  () => props.data,
+  (newData) => {
+    tableData.value = [...newData]
+  },
+  { deep: true }
+)
+
+const competitors = ref(props.competitors)
+
+const advancedMode = props.mode === 'advanced'
+
+const emit = defineEmits(['suggestionStatusChange'])
+
+const totalKeywords = computed(() => tableData.value.length)
+const totalSuggestedKeywords = computed(
+  () => tableData.value.filter((item) => item.suggested === true).length
+)
+
+const columnHelper = createColumnHelper<KeywordData>()
+
+let columns: any[] = []
+
+if (advancedMode) {
+  columns.push(
+    columnHelper.accessor('suggested', {
+      enablePinning: true,
+      header: ({ column }) => {
+        return h(DocumentDataTableHeaderCellSuggested, {
+          onButtonClick: () =>
+            column.toggleSorting(column.getIsSorted() === 'asc')
+        })
+      },
+      cell: ({ row, cell }) => {
+        return h(DocumentDataTableCellSuggested, {
+          suggestion: row.original,
+          onSuggestionStatusChange: suggetionChanged
+        })
+      },
+      filterFn: (row, columnId, filterValue: string[]) => {
+        if (filterValue.length === 0) {
+          return true
+        }
+        const suggested = row.original.suggested ?? false
+        const ai_suggested = row.original.ai_suggested ?? false
+        if (filterValue.includes('A') && suggested && ai_suggested) {
+          return true
+        }
+        if (filterValue.includes('M') && suggested && !ai_suggested) {
+          return true
+        }
+        if (filterValue.includes('U') && !suggested) {
+          return true
+        }
+        return false
+      }
+    })
+  )
+}
+
+columns.push(
+  columnHelper.accessor('keyword', {
+    header: ({ column }) => {
+      return h(
+        'div',
+        { class: 'text-left relative' },
+        h(
+          Button,
+          {
+            variant: 'ghost',
+            onClick: () => column.toggleSorting(column.getIsSorted() === 'asc'),
+            class: 'cursor-pointer text-xs color-text-muted px-1'
+          },
+          () => ['Keyword']
+        )
+      )
+    },
+    cell: ({ row }) => h('div', { class: '' }, row.getValue('keyword'))
+  })
+)
+
+columns.push(
+  columnHelper.accessor('score', {
+    header: ({ column }) => {
+      return h(DocumentDataTableHeaderCellScore, {
+        onButtonClick: () => {
+          column.toggleSorting(column.getIsSorted() === 'asc')
+        }
+      })
+    },
+    cell: ({ row }) => {
+      return h(DocumentDataTableCellScore, {
+        score: row.getValue('score')
+      })
+    },
+    filterFn: (row, columnId, filterValue: number[]) => {
+      const rowValue: number = row.getValue(columnId)
+      const score = Math.round(rowValue * 100)
+      if (filterValue.length < 2) {
+        return true
+      }
+      return score >= filterValue[0] && score <= filterValue[1]
+    }
+  })
+)
+
+columns.push(
+  columnHelper.accessor('intents', {
+    header: ({ column }) => {
+      return h(DocumentDataTableHeaderCellIntent, {
+        onButtonClick: () =>
+          column.toggleSorting(column.getIsSorted() === 'asc')
+      })
+    },
+    cell: ({ row }) => {
+      const rowValue = row.getValue('intents')
+      const childElement = h(DocumentDataTableCellIntent, {
+        class: '',
+        intents: rowValue
+      })
+      return h(
+        'div',
+        { class: 'flex gap-2 text-xs cursor-pointer w-8' },
+        childElement
+      )
+    },
+    filterFn: (row, columnId, filterValue: string[]) => {
+      const cellValue: [] = row.getValue(columnId)
+      if (filterValue.length === 0) {
+        return true
+      }
+      return cellValue.some((item) => filterValue.includes(item))
+    }
+  })
+)
+
+columns.push(
+  columnHelper.accessor('volume', {
+    header: ({ column }) => {
+      return h(DocumentDataTableHeaderCellVolume, {
+        onButtonClick: () =>
+          column.toggleSorting(column.getIsSorted() === 'asc')
+      })
+    },
+    cell: ({ row }) =>
+      h('div', { class: 'text-center' }, row.getValue('volume')),
+    filterFn: (row, columnId, filterValue: number[]) => {
+      const cellValue: number = row.getValue(columnId)
+      if (filterValue.length === 0) {
+        return true
+      }
+      if (filterValue.length === 1) {
+        return cellValue > filterValue[0]
+      }
+      return cellValue > filterValue[0] && cellValue < filterValue[1]
+    }
+  })
+)
+
+columns.push(
+  columnHelper.accessor('kd', {
+    header: ({ column }) => {
+      return h(DocumentDataTableHeaderCellKD, {
+        onButtonClick: () =>
+          column.toggleSorting(column.getIsSorted() === 'asc')
+      })
+    },
+    cell: ({ row }) => {
+      const rowValue = row.getValue('kd')
+      const childElement = h(DocumentDataTableCellKD, {
+        class: '',
+        kd: rowValue
+      })
+      return h(
+        'div',
+        { class: 'flex gap-2 text-xs cursor-pointer w-8' },
+        childElement
+      )
+    }
+  })
+)
+
+competitors.value.forEach((item: Competitor, index: number) => {
+  columns.push(
+    columnHelper.accessor(`values`, {
+      header: () => {
+        const childElement = h(DataTableHeaderCellCompetitor, {
+          class: '',
+          competitor: item
+        })
+        return h(
+          'div',
+          {
+            class: 'cursor-pointer w-8 flex items-center justify-center  w-full'
+          },
+          childElement
+        )
+      },
+      cell: ({ row }) => {
+        const values: number[] = row.getValue('values')
+        return h(
+          'div',
+          { class: 'text-center flex items-center justify-center' },
+          values[index]
+        )
+      }
+    })
+  )
+})
+
+const sorting = ref<SortingState>([])
+const columnFilters = ref<ColumnFiltersState>([])
+const columnVisibility = ref<VisibilityState>({})
+const rowSelection = ref({})
+const expanded = ref<ExpandedState>({})
+const pagination = ref({
+  pageIndex: 0, //initial page index
+  pageSize: 100 //default page size
+})
+
+const applyCustomFilter = (value: [], columnId: string) => {
+  const filters = [...table.getState().columnFilters]
+  const existingFilterIndex = filters.findIndex(
+    (filter) => filter.id === columnId
+  )
+
+  if (existingFilterIndex > -1) {
+    // Update existing filter
+    filters[existingFilterIndex].value = value
+  } else {
+    // Add new filter
+    filters.push({ id: columnId, value })
+  }
+  // Update table state with new filters
+  columnFilters.value = filters
+}
+
+const table = useVueTable({
+  data: tableData,
+  columns,
+  getCoreRowModel: getCoreRowModel(),
+  getPaginationRowModel: getPaginationRowModel(),
+  getSortedRowModel: getSortedRowModel(),
+  getFilteredRowModel: getFilteredRowModel(),
+  getExpandedRowModel: getExpandedRowModel(),
+  onSortingChange: (updaterOrValue) => valueUpdater(updaterOrValue, sorting),
+  onColumnFiltersChange: (updaterOrValue) =>
+    valueUpdater(updaterOrValue, columnFilters),
+  onColumnVisibilityChange: (updaterOrValue) =>
+    valueUpdater(updaterOrValue, columnVisibility),
+  onRowSelectionChange: (updaterOrValue) =>
+    valueUpdater(updaterOrValue, rowSelection),
+  onExpandedChange: (updaterOrValue) => valueUpdater(updaterOrValue, expanded),
+  onPaginationChange: (updater) => {
+    const newPaginationState =
+      typeof updater === 'function'
+        ? updater(pagination.value) // Resolve the updater function
+        : updater
+    pagination.value = newPaginationState
+  },
+
+  state: {
+    get sorting() {
+      return sorting.value
+    },
+    get columnFilters() {
+      return columnFilters.value
+    },
+    get columnVisibility() {
+      return columnVisibility.value
+    },
+    get rowSelection() {
+      return rowSelection.value
+    },
+    get expanded() {
+      return expanded.value
+    },
+    get pagination() {
+      return pagination.value
+    }
+  }
+})
+
+const downloadCSV = (csvContent: string, filename: string) => {
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' })
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.setAttribute('download', filename)
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+}
+
+const exportKeywords = (type: 'all' | 'suggested') => {
+  const data =
+    type === 'all'
+      ? tableData.value
+      : tableData.value.filter((row) => row.suggested)
+
+  const headers = [
+    'Keyword',
+    'Score',
+    'Intents',
+    'Volume',
+    'KD',
+    ...(type === 'all' ? ['Suggested', 'AI Suggested'] : ['AI Suggested']),
+    ...competitors.value.map((c) => c.name)
+  ]
+
+  const csvContent = [
+    headers.join(','),
+    ...data.map((row) =>
+      [
+        `"${row.keyword}"`,
+        row.score,
+        `"${row.intents.join(';')}"`,
+        row.volume,
+        row.kd,
+        ...(type === 'all'
+          ? [
+              row.suggested ? 'true' : 'false',
+              row.ai_suggested ? 'true' : 'false'
+            ]
+          : [row.ai_suggested ? 'true' : 'false']),
+        ...row.values
+      ].join(',')
+    )
+  ].join('\n')
+
+  downloadCSV(csvContent, `${type}_keywords.csv`)
+}
+
+const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
+  emit('suggestionStatusChange', suggestion, status)
+}
+</script>
+
+<style scoped></style>

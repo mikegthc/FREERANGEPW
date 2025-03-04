@@ -39,15 +39,23 @@ class UserInDB(UserBase, AuditableSchema):
     id: int
     hashed_password: str
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class UserRead(UserBase):
     """Schema for reading a user."""
     id: int
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }

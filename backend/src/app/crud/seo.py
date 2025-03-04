@@ -1,20 +1,23 @@
 """CRUD operations for SEO models."""
 from typing import Optional, List
+from datetime import datetime, UTC
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import HTTPException
+from sqlalchemy.orm import selectinload
 
 from ..core.db.crud_base import BaseCRUD
 from ..models.tenant import Tenant
 from ..models.seo import (
-    Brief, Project, TrackedPage,
+    Brief, TrackedPage,
     Keyword, BriefKeyword
 )
+from ..models.enums import PageType, PageStatus, CountryEnum, LanguageEnum
 from ..schemas.seo import (
     TenantCreateDB, TenantUpdate,
-    ProjectCreate, ProjectUpdate,
     TrackedPageCreate, TrackedPageUpdate,
-    BriefCreate, BriefUpdate
+    BriefCreateDB, BriefUpdate
 )
 
 
@@ -40,78 +43,74 @@ class TenantCRUD(BaseCRUD[Tenant, TenantCreateDB, TenantUpdate]):
         return result.scalar_one_or_none()
 
 
-class ProjectCRUD(BaseCRUD[Project, ProjectCreate, ProjectUpdate]):
-    """CRUD for project model."""
-
-    async def get_by_tenant(
-        self,
-        db: AsyncSession,
-        *,
-        tenant_id: int,
-        skip: int = 0,
-        limit: int = 100
-    ):
-        """Get projects by tenant."""
-        query = select(self.model).where(
-            self.model.tenant_id == tenant_id,
-            self.model.is_deleted.is_(False)
-        ).offset(skip).limit(limit)
-        result = await db.execute(query)
-        return result.scalars().all()
-
-
-class TrackedPageCRUD(BaseCRUD[TrackedPage, TrackedPageCreate, TrackedPageUpdate]):
-    """CRUD for tracked page model."""
-
-    async def get_by_url(self, db: AsyncSession, *, url: str) -> Optional[TrackedPage]:
-        """Get tracked page by URL."""
-        query = select(self.model).where(
-            self.model.main_url == url,
-            self.model.is_deleted.is_(False)
-        )
-        result = await db.execute(query)
-        return result.scalar_one_or_none()
-
-    async def get_by_brief(self, db: AsyncSession, *, brief_id: int) -> Optional[TrackedPage]:
-        """Get tracked page by brief ID."""
-        query = select(self.model).where(
-            self.model.brief_id == brief_id,
-            self.model.is_deleted.is_(False)
-        )
-        result = await db.execute(query)
-        return result.scalar_one_or_none()
-
-    async def get_by_tenant(
-        self,
-        db: AsyncSession,
-        *,
-        tenant_id: int,
-        skip: int = 0,
-        limit: int = 100
-    ):
-        """Get tracked pages by tenant."""
-        query = select(self.model).where(
-            self.model.tenant_id == tenant_id,
-            self.model.is_deleted.is_(False)
-        ).offset(skip).limit(limit)
-        result = await db.execute(query)
-        return result.scalars().all()
-
-
-class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
+class BriefCRUD(BaseCRUD[Brief, BriefCreateDB, BriefUpdate]):
     """CRUD for brief model."""
 
-    async def get_by_project(
+    async def create(
         self,
         db: AsyncSession,
         *,
-        project_id: int,
+        obj_in: BriefCreateDB
+    ) -> Brief:
+        """Create a new brief."""
+        # Get tenant to verify it exists
+        tenant_query = select(Tenant).where(Tenant.id == obj_in.tenant_id)
+        tenant = (await db.execute(tenant_query)).scalar_one_or_none()
+        if not tenant:
+            raise HTTPException(status_code=404, detail="Tenant not found")
+
+        # Extract URL and exclude it from obj_data
+        url = obj_in.url
+        obj_data = obj_in.model_dump(exclude={'url'})
+        
+        # Create brief without URL
+        db_obj = self.model(**obj_data)
+        
+        # Set created_at with timezone
+        now = datetime.now(UTC)
+        db_obj.created_at = now
+        db_obj.updated_at = now
+        
+        # Add to session and flush to get ID
+        db.add(db_obj)
+        await db.flush()
+        
+        # Set URL if provided
+        if url:
+            # Create tracked page directly
+            from ..models.tracked_page import TrackedPage
+            page = TrackedPage(
+                main_url=url,
+                brief_id=db_obj.id,
+                language=db_obj.language,
+                page_type=PageType.LANDING,
+                status=PageStatus.ACTIVE,
+                tenant_id=tenant.id
+            )
+            db.add(page)
+            
+        await db.commit()
+        
+        # Refresh with eager loading
+        stmt = (
+            select(self.model)
+            .options(selectinload(self.model.tracked_pages))
+            .where(self.model.id == db_obj.id)
+        )
+        result = await db.execute(stmt)
+        return result.scalar_one()
+
+    async def get_by_tenant(
+        self,
+        db: AsyncSession,
+        *,
+        tenant_id: int,
         skip: int = 0,
         limit: int = 100
     ):
-        """Get briefs by project."""
+        """Get briefs by tenant."""
         query = select(self.model).where(
-            self.model.project_id == project_id,
+            self.model.tenant_id == tenant_id,
             self.model.is_deleted.is_(False)
         ).offset(skip).limit(limit)
         result = await db.execute(query)
@@ -119,6 +118,4 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
 
 
 crud_tenants = TenantCRUD(Tenant)
-crud_projects = ProjectCRUD(Project)
-crud_tracked_pages = TrackedPageCRUD(TrackedPage)
 crud_briefs = BriefCRUD(Brief) 

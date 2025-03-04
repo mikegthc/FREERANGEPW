@@ -1,0 +1,5 @@
+backend_archived
+**/logs/*
+.cursorrules
+.cursor
+**/.cursor/

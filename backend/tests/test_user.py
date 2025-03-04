@@ -3,7 +3,7 @@ from fastapi.testclient import TestClient
 from pytest_mock import MockerFixture
 from sqlalchemy.orm import Session
 
-from src.app.core.dependencies import get_current_user
+from src.app.api.dependencies import get_current_user
 from src.app.api.v1.users import oauth2_scheme
 from tests.conftest import fake, override_dependency
 

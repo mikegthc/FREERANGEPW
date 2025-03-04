@@ -1,19 +1,23 @@
+"""API v1 router."""
 from fastapi import APIRouter
 
+# Create the main v1 router
+router = APIRouter()
+
+# Import all routers after creating the main router
 from src.app.api.v1.login import router as login_router
 from src.app.api.v1.logout import router as logout_router
 from src.app.api.v1.users import router as users_router
-from src.app.api.v1.tasks import router as tasks_router
 from src.app.api.v1.seo import router as seo_router
+from src.app.api.v1.performance import router as performance_router
 
-router = APIRouter(prefix="/v1")
+# Auth routes
+router.include_router(login_router, prefix="/login", tags=["auth"])
+router.include_router(logout_router, prefix="/logout", tags=["auth"])
+router.include_router(users_router, prefix="/users", tags=["users"])
 
-@router.get("/health")
-async def health_check():
-    return {"status": "ok"}
+# SEO routes
+router.include_router(seo_router, prefix="/seo", tags=["seo"])
 
-router.include_router(login_router)
-router.include_router(logout_router)
-router.include_router(users_router)
-router.include_router(tasks_router)
-router.include_router(seo_router, prefix="/seo")
+# Performance routes
+router.include_router(performance_router, prefix="/performance", tags=["performance"])

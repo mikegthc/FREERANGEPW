@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, and_, or_, not_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .base_model import Base
+from src.app.core.db.base_model import Base
 
 ModelType = TypeVar("ModelType", bound=Base)
 CreateSchemaType = TypeVar("CreateSchemaType", bound=BaseModel)
@@ -22,10 +22,10 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
 
     def __init__(self, model: Type[ModelType]):
         """
-        Initialize CRUD object with SQLAlchemy model.
-        
-        Args:
-            model: The SQLAlchemy model class
+        CRUD object with default methods to Create, Read, Update, Delete (CRUD).
+        **Parameters**
+        * `model`: A SQLAlchemy model class
+        * `schema`: A Pydantic model (schema) class
         """
         self.model = model
 

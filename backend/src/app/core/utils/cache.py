@@ -2,16 +2,20 @@ import functools
 import json
 import re
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import Request, Response
 from fastapi.encoders import jsonable_encoder
 from redis.asyncio import ConnectionPool, Redis
+import redis.asyncio as redis
 
 from ..exceptions.cache_exceptions import CacheIdentificationInferenceError, InvalidRequestError, MissingClientError
+from ...core.config import settings
 
 pool: ConnectionPool | None = None
 client: Redis | None = None
+
+_redis_client: Optional[redis.Redis] = None
 
 
 def _infer_resource_id(kwargs: dict[str, Any], resource_id_type: type | tuple[type, ...]) -> int | str:
@@ -333,3 +337,27 @@ def cache(
         return inner
 
     return wrapper
+
+
+async def get_redis_client() -> redis.Redis:
+    """Get or create Redis client instance."""
+    global _redis_client
+    
+    if _redis_client is None:
+        _redis_client = redis.Redis(
+            host=settings.REDIS_CACHE_HOST,
+            port=settings.REDIS_CACHE_PORT,
+            db=0,  # Use DB 0 for token blacklist
+            decode_responses=True,  # Auto-decode responses to strings
+        )
+    
+    return _redis_client
+
+
+async def close_redis_client() -> None:
+    """Close Redis client connection."""
+    global _redis_client
+    
+    if _redis_client is not None:
+        await _redis_client.close()
+        _redis_client = None

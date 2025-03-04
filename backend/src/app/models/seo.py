@@ -1,16 +1,17 @@
 """SEO models."""
 from datetime import UTC, datetime
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, ClassVar
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, JSON, Integer, Float, Enum as SQLAlchemyEnum, Boolean
+from sqlalchemy import DateTime, ForeignKey, String, Text, JSON, Integer, Float, Enum as SQLAlchemyEnum, Boolean, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Session
 
 from ..core.db.base_model import UserTrackedBase, Base
-from .enums import TenantRole, PageType, PageStatus, LanguageEnum
+from .enums import TenantRole, PageType, PageStatus, LanguageEnum, CountryEnum
 from .tenant_user import TenantUser
 from .tenant import Tenant  # Import the Tenant model
-from .project import Project  # Import the Project model
 from .tracked_page import TrackedPage  # Import the TrackedPage model
 
 
@@ -18,14 +19,19 @@ class Brief(UserTrackedBase):
     """SEO Brief model."""
 
     __tablename__ = "brief"
+    __allow_unmapped__ = True  # Allow non-mapped attributes
 
-    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, in_progress, completed, archived
+    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
     priority: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # 1 (highest) to 5 (lowest)
     due_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     focus_keyword: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    
+    # Processing timestamps
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     
     # Metadata
     brief_metadata: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)  # For flexible extension
@@ -33,28 +39,126 @@ class Brief(UserTrackedBase):
     # User references
     assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
 
+    # SERPAPI search context
+    country: Mapped[CountryEnum] = mapped_column(
+        SQLAlchemyEnum(CountryEnum, postgresql_enum=True),
+        nullable=False,
+        comment="Two-letter country code for SERPAPI search (e.g., DE, CZ, AU)"
+    )
+    language: Mapped[LanguageEnum] = mapped_column(
+        SQLAlchemyEnum(LanguageEnum, postgresql_enum=True),
+        nullable=False,
+        comment="Two-letter language code for SERPAPI search (e.g., de, cs, en)"
+    )
+
     # Relationships
-    project = relationship("Project", back_populates="briefs")
-    tracked_pages = relationship("TrackedPage", back_populates="brief")
+    tenant = relationship("Tenant", back_populates="briefs")
+    tracked_pages = relationship("TrackedPage", back_populates="brief", cascade="all, delete-orphan")
     sections = relationship("BriefSection", back_populates="brief")
     keywords = relationship("BriefKeyword", back_populates="brief")
-    assigned_to = relationship("User", foreign_keys=[assigned_to_id])
-    serp_queries = relationship("SerpQuery", back_populates="brief")
+    assigned_to = relationship("User", back_populates="assigned_briefs", foreign_keys=[assigned_to_id])
+    serp_queries = relationship("SerpQuery", back_populates="brief", cascade="all, delete-orphan")
+    competitors = relationship("BriefCompetitor", back_populates="brief", cascade="all, delete-orphan")
+
+    # Non-mapped attributes
+    _url: ClassVar[Optional[str]] = None
+
+    async def get_url(self) -> Optional[str]:
+        """Get the URL from the first tracked page."""
+        tracked_pages = await self.awaitable_attrs.tracked_pages
+        if tracked_pages:
+            return tracked_pages[0].main_url
+        return None
+
+    @property
+    def primary_competitors(self):
+        """Get primary competitors for this brief."""
+        return [bc.competitor_page for bc in self.competitors if bc.is_primary]
+
+    @property
+    def secondary_competitors(self):
+        """Get secondary competitors for this brief."""
+        return [bc.competitor_page for bc in self.competitors if not bc.is_primary]
+
+    async def add_competitor(self, competitor_page, is_primary: bool = False, source: str = "manual"):
+        """Add a competitor to this brief."""
+        from src.app.models.serp import BriefCompetitor
+        
+        # Get competitors asynchronously
+        competitors = await self.awaitable_attrs.competitors
+        
+        # Check if competitor already exists using SQLAlchemy
+        existing = next((bc for bc in competitors 
+                        if bc.competitor_page_id == competitor_page.id), None)
+        
+        now = datetime.now(UTC)
+        
+        if existing:
+            # Update existing competitor
+            existing.is_primary = is_primary
+            existing.last_seen = now
+            existing.source = source
+            existing.competitor_metadata = {
+                **(existing.competitor_metadata or {}),
+                "last_updated": now.isoformat(),
+                "source": source,
+                "rank_history": [
+                    *((existing.competitor_metadata or {}).get("rank_history", [])),
+                    {"rank": existing.latest_rank, "date": now.isoformat()} if existing.latest_rank else None
+                ]
+            }
+            return existing
+        else:
+            # Create new competitor relationship
+            brief_competitor = BriefCompetitor(
+                brief=self,
+                competitor_page=competitor_page,
+                is_primary=is_primary,
+                source=source,
+                first_seen=now,
+                last_seen=now,
+                competitor_metadata={
+                    "created_at": now.isoformat(),
+                    "source": source,
+                    "rank_history": []
+                }
+            )
+            competitors.append(brief_competitor)
+            return brief_competitor
+
+    async def update_competitor_rank(self, competitor_page_id: int, rank: int):
+        """Update the latest rank for a competitor."""
+        competitors = await self.awaitable_attrs.competitors
+        competitor = next((bc for bc in competitors 
+                         if bc.competitor_page_id == competitor_page_id), None)
+        if competitor:
+            competitor.latest_rank = rank
+            competitor.latest_serp_check = datetime.now(UTC)
+            competitor.last_seen = datetime.now(UTC)
+            competitor.competitor_metadata = {
+                **(competitor.competitor_metadata or {}),
+                "rank_history": [
+                    *((competitor.competitor_metadata or {}).get("rank_history", [])),
+                    {"rank": rank, "date": datetime.now(UTC).isoformat()}
+                ]
+            }
 
 
 class BriefSection(Base):
     """Section within a SEO Brief."""
 
-    __tablename__ = "brief_section"
+    __tablename__ = "brief_sections"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
-    name: Mapped[str] = mapped_column(String(100))
+    name: Mapped[str] = mapped_column(String(100))  # e.g., "overview", "performance", etc.
     content: Mapped[str] = mapped_column(Text)
     display: Mapped[bool] = mapped_column(default=True)
+    template_id: Mapped[Optional[int]] = mapped_column(ForeignKey("section_templates.id"), nullable=True)
 
     # Relationships
     brief = relationship("Brief", back_populates="sections")
+    template = relationship("SectionTemplate", back_populates="sections")
 
 
 class PageSnapshot(Base):
@@ -73,10 +177,123 @@ class PageSnapshot(Base):
     raw_html: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     page_metadata: Mapped[Dict[str, Any]] = mapped_column(JSONB)
     scraped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    
+    # Analysis fields
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    markdown_content: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    analyzed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    
+    # Analysis data
+    content_analysis: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSONB,
+        nullable=True,
+        default={
+            "version": "1.0",
+            "analyzed_at": None,
+            "structured_data": {
+                "schemas_found": [],
+                "by_type": {},
+                "counts": {
+                    "json_ld": 0,
+                    "microdata": 0,
+                    "rdfa": 0,
+                    "opengraph": 0
+                }
+            },
+            "content_elements": {
+                "faqs": {
+                    "count": 0,
+                    "items": [],
+                    "has_schema_markup": False
+                },
+                "images": {
+                    "count": 0,
+                    "with_alt": 0,
+                    "details": []
+                },
+                "tables": {
+                    "count": 0,
+                    "with_headers": 0,
+                    "details": []
+                },
+                "links": {
+                    "internal_count": 0,
+                    "external_count": 0,
+                    "internal_links": [],
+                    "external_links": []
+                },
+                "ctas": {
+                    "count": 0,
+                    "items": [],
+                    "by_section": {}
+                }
+            },
+            "seo_metrics": {
+                "text_html_ratio": None,
+                "word_count": None,
+                "heading_structure": {
+                    "h1_count": 0,
+                    "h2_count": 0,
+                    "h3_count": 0,
+                    "h4_count": 0,
+                    "h5_count": 0,
+                    "h6_count": 0
+                },
+                "keyword_density": {},
+                "meta_tags": {
+                    "title": None,
+                    "description": None,
+                    "robots": None,
+                    "canonical": None
+                }
+            },
+            "performance_metrics": {
+                "load_time": None,
+                "page_size": None,
+                "resource_counts": {
+                    "scripts": 0,
+                    "stylesheets": 0,
+                    "images": 0,
+                    "fonts": 0
+                }
+            }
+        }
+    )
 
     # Relationships
     tracked_page = relationship("TrackedPage", back_populates="snapshots")
     headings = relationship("SnapshotHeading", back_populates="snapshot")
+
+    @property
+    def faq_count(self) -> Optional[int]:
+        """Get FAQ count from content analysis."""
+        return self.content_analysis.get('content_elements', {}).get('faqs', {}).get('count') if self.content_analysis else None
+
+    @property
+    def image_count(self) -> Optional[int]:
+        """Get image count from content analysis."""
+        return self.content_analysis.get('content_elements', {}).get('images', {}).get('count') if self.content_analysis else None
+
+    @property
+    def table_count(self) -> Optional[int]:
+        """Get table count from content analysis."""
+        return self.content_analysis.get('content_elements', {}).get('tables', {}).get('count') if self.content_analysis else None
+
+    @property
+    def internal_link_count(self) -> Optional[int]:
+        """Get internal link count from content analysis."""
+        return self.content_analysis.get('content_elements', {}).get('links', {}).get('internal_count') if self.content_analysis else None
+
+    @property
+    def external_link_count(self) -> Optional[int]:
+        """Get external link count from content analysis."""
+        return self.content_analysis.get('content_elements', {}).get('links', {}).get('external_count') if self.content_analysis else None
+
+    @property
+    def cta_count(self) -> Optional[int]:
+        """Get CTA count from content analysis."""
+        return self.content_analysis.get('content_elements', {}).get('ctas', {}).get('count') if self.content_analysis else None
 
 
 class SnapshotHeading(Base):
@@ -99,6 +316,9 @@ class Keyword(Base):
     """Global keyword library."""
 
     __tablename__ = "keyword"
+    __table_args__ = (
+        UniqueConstraint('keyword_text', 'language', name='uq_keyword_text_language'),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     keyword_text: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
@@ -114,11 +334,13 @@ class Keyword(Base):
     brief_keywords = relationship("BriefKeyword", back_populates="keyword")
     placements = relationship("Placement", back_populates="keyword")
 
-
 class BriefKeyword(Base):
     """Keywords associated with a brief."""
 
     __tablename__ = "brief_keyword"
+    __table_args__ = (
+        UniqueConstraint('brief_id', 'keyword_id', name='uq_brief_keyword'),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
@@ -126,6 +348,8 @@ class BriefKeyword(Base):
     volume: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     kd: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # Keyword Difficulty
     score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    cosine_similarity: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    intent: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     suggested: Mapped[bool] = mapped_column(default=False)
     ai_suggested: Mapped[bool] = mapped_column(default=False)
     competitor_usage: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)
@@ -153,7 +377,7 @@ class Placement(Base):
     tracked_page_id: Mapped[int] = mapped_column(ForeignKey("tracked_pages.id"), nullable=False)
     keyword_id: Mapped[int] = mapped_column(ForeignKey("keyword.id"), nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
-    date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     # Relationships
     brief_keyword = relationship("BriefKeyword", back_populates="placements")
@@ -180,3 +404,35 @@ class PerformanceMetrics(Base):
 
     # Relationships
     tracked_page = relationship("TrackedPage", back_populates="performance_metrics")
+
+
+class SectionTemplate(Base):
+    """Template for brief sections."""
+
+    __tablename__ = "section_templates"
+    __table_args__ = (
+        UniqueConstraint('section_type', 'language', name='uix_section_template_type_lang'),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    section_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    language: Mapped[LanguageEnum] = mapped_column(
+        SQLAlchemyEnum(LanguageEnum, postgresql_enum=True),
+        nullable=False
+    )
+    default_text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), 
+        nullable=False,
+        default=lambda: datetime.now(UTC)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC)
+    )
+    is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+    # Relationships
+    sections = relationship("BriefSection", back_populates="template")

@@ -3,7 +3,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.app.core.dependencies import get_current_superuser, get_current_user, get_db
+from src.app.core.db.database import get_db
+from src.app.api.dependencies import get_current_user, get_current_superuser
 from src.app.core.exceptions.http_exceptions import NotFoundException
 from src.app.crud import crud_users
 from src.app.models.user import User
@@ -12,7 +13,7 @@ from src.app.schemas.user import UserCreate, UserCreateInternal, UserRead, UserU
 router = APIRouter(tags=["users"])
 
 
-@router.post("/users", response_model=UserRead)
+@router.post("/", response_model=UserRead)
 async def create_user(
     request: Request, user: UserCreate, db: Annotated[AsyncSession, Depends(get_db)]
 ) -> Any:
@@ -21,7 +22,7 @@ async def create_user(
     return await crud_users.create(db=db, obj_in=user_in)
 
 
-@router.get("/users", response_model=list[UserRead])
+@router.get("/", response_model=list[UserRead])
 async def read_users(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -33,7 +34,7 @@ async def read_users(
     return await crud_users.get_multi(db=db, skip=skip, limit=items_per_page)
 
 
-@router.get("/users/me", response_model=UserRead)
+@router.get("/me", response_model=UserRead)
 async def read_user_me(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -43,7 +44,7 @@ async def read_user_me(
     return current_user
 
 
-@router.get("/users/{username}", response_model=UserRead)
+@router.get("/{username}", response_model=UserRead)
 async def read_user_by_username(
     request: Request, username: str, db: Annotated[AsyncSession, Depends(get_db)]
 ) -> Any:
@@ -54,7 +55,7 @@ async def read_user_by_username(
     return user
 
 
-@router.put("/users/{username}", response_model=UserRead)
+@router.put("/{username}", response_model=UserRead)
 async def update_user(
     request: Request,
     username: str,
@@ -69,7 +70,7 @@ async def update_user(
     return await crud_users.update(db=db, db_obj=user, obj_in=user_in)
 
 
-@router.delete("/users/{username}")
+@router.delete("/{username}")
 async def delete_user(
     request: Request,
     username: str,

@@ -1,0 +1,340 @@
+<template>
+  <DocumentSection
+    title="Performance"
+    id="document_performance"
+    v-show="previewState || mode === 'edit'">
+    <template v-slot:icon>
+      <LucidePieChart
+        :stroke-width="1"
+        :size="16" />
+    </template>
+    <div
+      class="color-bg p-4 rounded-lg shadow-sm-strong"
+      v-if="!loading && data">
+      <DocumentEditSection
+        v-if="data && data.section_text"
+        :section-title="'Section'"
+        :editText="data.section_text.trim()"
+        section="performance"
+        :preview-state="previewState"
+        @update:preview-state="updatePreviewState"
+        :mode="mode" />
+
+      <div
+        class="border rounded-lg my-8 relative"
+        id="document_performance_monthly"
+        v-show="previewState">
+        <div class="text-sm font-semibold border-b p-4 flex justify-between items-center">
+          <span>Monthly SEO Performance Metrics</span>
+
+        </div>
+        <div class="p-4">
+          <ClientOnly>
+            <div class="mx-auto">
+              <Line
+                v-if="chartData"
+                :data="chartData"
+                :options="chartOptions"
+                class="w-full h-[280px]" />
+            </div>
+          </ClientOnly>
+        </div>
+        <div class="p-4">
+          <Table class="mt-8 text-xs">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Month/Year</TableHead>
+                <TableHead class="text-center font-semibold">Clicks</TableHead>
+                <TableHead class="text-center font-semibold">
+                  Impressions
+                </TableHead>
+                <TableHead class="text-center font-semibold">CTR (%)</TableHead>
+                <TableHead class="text-center font-semibold">
+                  Avg. Position
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow
+                v-for="metric in sortedMetrics"
+                :key="metric.month">
+                <TableCell class="font-medium font-xs">
+                  <span>{{ formatMonth(metric.month) }}</span>
+                  <span class="color-icon-muted ml-1">
+                    {{ formatYear(metric.month) }}
+                  </span>
+                </TableCell>
+                <TableCell class="text-center">{{ metric.clicks }}</TableCell>
+                <TableCell class="text-center">
+                  {{ metric.impressions }}
+                </TableCell>
+                <TableCell class="text-center">{{ metric.ctr }}</TableCell>
+                <TableCell class="text-center">
+                  {{ metric.avg_positions }}
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+
+      <div
+        class="border border-dashed rounded-md mb-8"
+        id="document_performance_insights"
+        v-show="previewState">
+        <div
+          class="border-b border-dashed uppercase text-xs color-text-muted p-2">
+          Section
+        </div>
+        <div class="p-4 text-sm">
+          <div class="font-semibold mb-4">Insights:</div>
+          <VueShowdown
+            :markdown="data?.insights"
+            class="markdown-content" />
+        </div>
+      </div>
+    </div>
+    <DocumentSectionLoader
+      v-if="loading"
+      title="Performance is loading... " />
+    <Separator
+      class="print:hidden mt-12"
+      v-if="mode === 'edit' || data?.display" />
+  </DocumentSection>
+</template>
+
+<script lang="ts" setup>
+import { LucidePieChart } from 'lucide-vue-next'
+import { VueShowdown } from 'vue-showdown'
+import { ref, computed, watch } from 'vue'
+import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Title,
+  Tooltip,
+  Legend
+} from 'chart.js'
+import type { ChartOptions } from 'chart.js'
+import { Line } from 'vue-chartjs'
+
+// Register ChartJS components
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  PointElement,
+  LineElement,
+  Title,
+  Tooltip,
+  Legend
+)
+
+interface Metric {
+  month: string
+  clicks: number
+  impressions: number
+  ctr: string
+  avg_positions: string
+}
+
+const props = defineProps<{
+  data: DocumentPerformance | null
+  documentId: string
+  loading: boolean
+  mode: string
+}>()
+
+const mode = computed(() => props.mode)
+
+const previewState = ref(false)
+
+watch(
+  props,
+  async (newProps, oldProps) => {
+    if (newProps.data && newProps.data.display) {
+      previewState.value = newProps.data.display
+    }
+  },
+  { once: true }
+)
+
+const updatePreviewState = (newState: boolean) => {
+  previewState.value = newState
+}
+
+// Format month and year separately
+const formatMonth = (monthYear: string) => {
+  return monthYear.split(' ')[0]
+}
+
+const formatYear = (monthYear: string) => {
+  return monthYear.split(' ')[1]
+}
+
+// Helper function to convert month name to number
+const getMonthNumber = (monthName: string) => {
+  const months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December'
+  ]
+  return months.indexOf(monthName)
+}
+
+// Sort metrics from newest to oldest
+const sortedMetrics = computed(() => {
+  if (!props.data?.metrics) return []
+  return [...props.data.metrics].sort((a, b) => {
+    const [monthA, yearA] = a.month.split(' ')
+    const [monthB, yearB] = b.month.split(' ')
+
+    // Compare years first
+    if (yearA !== yearB) {
+      return parseInt(yearB) - parseInt(yearA)
+    }
+
+    // If years are equal, compare months
+    return getMonthNumber(monthB) - getMonthNumber(monthA)
+  })
+})
+
+// Compute chart data
+const chartData = computed(() => {
+  if (!props.data?.metrics) return null
+
+  // Sort metrics chronologically for the chart (oldest to newest)
+  const sortedChartMetrics = [...props.data.metrics].sort((a, b) => {
+    const [monthA, yearA] = a.month.split(' ')
+    const [monthB, yearB] = b.month.split(' ')
+
+    // Compare years first
+    if (yearA !== yearB) {
+      return parseInt(yearA) - parseInt(yearB)
+    }
+
+    // If years are equal, compare months
+    return getMonthNumber(monthA) - getMonthNumber(monthB)
+  })
+
+  const months = sortedChartMetrics.map((m) => {
+    const [month, year] = m.month.split(' ')
+    return `${month}\n${year}`
+  })
+
+  return {
+    labels: months,
+    datasets: [
+      {
+        label: 'Clicks',
+        data: sortedChartMetrics.map(
+          (m: DocumentPerformanceMetrics) => m.clicks
+        ),
+        borderColor: '#4285f4', // Deep blue-gray
+        backgroundColor: '#4285f4',
+        borderWidth: 2,
+        yAxisID: 'clicks',
+        tension: 0.4
+      },
+      {
+        label: 'Impressions',
+        data: sortedChartMetrics.map(
+          (m: DocumentPerformanceMetrics) => m.impressions
+        ),
+        borderColor: '#5e35b1', // Steel gray
+        backgroundColor: '#5e35b1',
+        borderWidth: 2,
+        yAxisID: 'clicks',
+        tension: 0.4
+      },
+      {
+        label: 'Position',
+        data: sortedChartMetrics.map((m: DocumentPerformanceMetrics) =>
+          parseFloat(m.avg_positions)
+        ),
+        borderColor: '#a0aec0', // Light gray
+        backgroundColor: '#a0aec0',
+        borderWidth: 2,
+        yAxisID: 'position',
+        tension: 0.4
+      }
+    ]
+  }
+})
+
+// Chart options
+const chartOptions: ChartOptions<'line'> = {
+  responsive: true,
+  maintainAspectRatio: false,
+  interaction: {
+    mode: 'index' as const,
+    intersect: false
+  },
+  plugins: {
+    legend: {
+      position: 'bottom' as const,
+      labels: {
+        usePointStyle: true,
+        padding: 20
+      }
+    },
+    tooltip: {
+      mode: 'index' as const,
+      intersect: false
+    }
+  },
+  scales: {
+    x: {
+      grid: {
+        color: '#E4E4E4'
+      }
+    },
+    clicks: {
+      type: 'linear' as const,
+      display: true,
+      position: 'left' as const,
+      title: {
+        display: true,
+        text: 'Clicks / Impressions',
+        color: '#2c5282'
+      },
+      grid: {
+        color: '#E4E4E4'
+      }
+    },
+    position: {
+      type: 'linear' as const,
+      display: true,
+      position: 'right' as const,
+      title: {
+        display: true,
+        text: 'Position',
+        color: '#a0aec0'
+      },
+      grid: {
+        display: false
+      },
+      reverse: true
+    }
+  }
+}
+
+// Watch for data changes
+watch(
+  () => props.data,
+  () => {
+    // No need to render chart here, it's handled by computed property
+  },
+  { deep: true }
+)
+</script>

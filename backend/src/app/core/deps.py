@@ -1,0 +1,62 @@
+"""Core dependencies for API endpoints."""
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, status
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+from arq.connections import RedisSettings, create_pool
+
+from .config import settings
+from .db.database import get_db
+from .security import TokenType, verify_token, oauth2_scheme
+from .redis_pool import get_arq_redis
+from ..models.user import User
+from ..models.tenant import Tenant
+from ..core.logger import logging
+
+logger = logging.getLogger(__name__)
+
+# Re-export dependencies from other modules
+get_db = get_db
+
+async def get_current_user(
+    token: Annotated[str, Depends(oauth2_scheme)], db: Annotated[AsyncSession, Depends(get_db)]
+) -> User:
+    """Get current user from token."""
+    credentials_exception = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+    try:
+        token_data = await verify_token(token, TokenType.ACCESS, db)
+        if not token_data:
+            logger.error("Token verification failed")
+            raise credentials_exception
+
+        # Get user by ID and ensure it's not deleted
+        stmt = select(User).where(
+            User.id == int(token_data.user_id),
+            User.is_deleted.is_(False)
+        )
+        result = await db.execute(stmt)
+        user = result.scalar_one_or_none()
+
+        if user is None:
+            logger.error(f"User not found for ID: {token_data.user_id}")
+            raise credentials_exception
+        return user
+    except Exception as e:
+        logger.error(f"Error in get_current_user: {str(e)}")
+        raise credentials_exception
+
+async def get_arq_pool():
+    """Get ARQ Redis pool for background tasks."""
+    redis_settings = RedisSettings(
+        host=settings.REDIS_QUEUE_HOST,
+        port=settings.REDIS_QUEUE_PORT,
+        password=settings.REDIS_PASSWORD,
+        database=settings.REDIS_DB
+    )
+    return await get_arq_redis(redis_settings) 

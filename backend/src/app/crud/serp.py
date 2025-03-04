@@ -1,7 +1,6 @@
 from typing import List, Optional, Dict, Any
 
 from fastapi import HTTPException
-from fastcrud import FastCRUD
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, Session
@@ -14,9 +13,10 @@ from app.schemas.serp import (
     SerpEntryCreate,
     SerpEntryUpdate,
 )
+from src.app.core.db.crud_base import BaseCRUD
 
 
-class SerpQueryCRUD(FastCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
+class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
     """CRUD operations for SerpQuery model."""
 
     async def create_with_owner(
@@ -104,8 +104,42 @@ class SerpQueryCRUD(FastCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
     def get_by_brief(self, db: Session, brief_id: int) -> List[SerpQuery]:
         return db.query(self.model).filter(self.model.brief_id == brief_id).all()
 
+    async def get_by_keyword(
+        self,
+        db: AsyncSession,
+        *,
+        keyword_id: int,
+        skip: int = 0,
+        limit: int = 100
+    ) -> List[SerpQuery]:
+        """Get SERP queries by keyword ID."""
+        query = (
+            select(self.model)
+            .filter(self.model.keyword_id == keyword_id)
+            .offset(skip)
+            .limit(limit)
+        )
+        result = await db.execute(query)
+        return result.scalars().all()
 
-class SerpEntryCRUD(FastCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
+    async def get_latest_by_keyword(
+        self,
+        db: AsyncSession,
+        *,
+        keyword_id: int
+    ) -> Optional[SerpQuery]:
+        """Get latest SERP query by keyword ID."""
+        query = (
+            select(self.model)
+            .filter(self.model.keyword_id == keyword_id)
+            .order_by(self.model.created_at.desc())
+            .limit(1)
+        )
+        result = await db.execute(query)
+        return result.scalar_one_or_none()
+
+
+class SerpEntryCRUD(BaseCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
     """CRUD operations for SerpEntry model."""
 
     async def create_with_owner(
@@ -135,8 +169,7 @@ class SerpEntryCRUD(FastCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
         """Get SERP entries by query ID."""
         query = (
             select(self.model)
-            .filter(self.model.serp_query_id == query_id)
-            .order_by(self.model.rank)
+            .filter(self.model.query_id == query_id)
             .offset(skip)
             .limit(limit)
         )

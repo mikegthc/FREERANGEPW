@@ -1,0 +1,109 @@
+export default defineNuxtPlugin((nuxtApp) => {
+  return {
+    provide: {
+      auth: {
+        login: async (email: string, password: string) => {
+          try {
+            const config = useRuntimeConfig()
+            const response: any = await $fetch(`/api/login`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: { email, password }
+            })
+
+            const { access_token, expires_in, refresh_token } = await response
+
+            // Save the token in a cookie
+            const authCookie = useCookie('auth_token', {
+              secure: true,
+              expires: new Date(
+                Date.now() + 1000 * Number.parseInt(expires_in)
+              ),
+              sameSite: 'strict'
+            })
+            authCookie.value = access_token
+
+            const refreshCookie = useCookie('refresh_token', {
+              secure: true,
+              expires: new Date(
+                Date.now() + 1000 * Number.parseInt(expires_in)
+              ),
+              sameSite: 'strict'
+            })
+            refreshCookie.value = refresh_token
+
+            return response.data
+          } catch (error) {
+            console.error('Login error:', error)
+            throw error
+          }
+        },
+
+        refreshToken: async () => {
+          try {
+            const config = useRuntimeConfig()
+            
+            const response = await $fetch<{ access_token: string; expires_in: string; refresh_token: string }>(
+              `${config.public.backendUrl}/api/v1/login/refresh-token`,
+              {
+                method: 'POST',
+                credentials: 'include', // important for cookies
+                headers: {
+                  'Content-Type': 'application/json'
+                }
+              }
+            )
+
+            const { access_token, expires_in, refresh_token } = response
+
+            // Save the token in a cookie
+            const authCookie = useCookie('auth_token', {
+              secure: true,
+              expires: new Date(
+                Date.now() + 1000 * Number.parseInt(expires_in)
+              ),
+              sameSite: 'strict'
+            })
+            authCookie.value = access_token
+
+            const refreshCookie = useCookie('refresh_token', {
+              secure: true,
+              expires: new Date(
+                Date.now() + 1000 * Number.parseInt(expires_in)
+              ),
+              sameSite: 'strict'
+            })
+            refreshCookie.value = refresh_token
+
+            return true
+          } catch (error) {
+            console.error('Token refresh error:', error)
+            return false
+          }
+        },
+
+        logout: async () => {
+          try {
+            const config = useRuntimeConfig()
+            // Call backend logout to blacklist tokens
+            await $fetch(`${config.public.backendUrl}/api/v1/logout`, {
+              method: 'POST',
+              credentials: 'include'
+            })
+            const authCookie = useCookie('auth_token')
+            authCookie.value = null // Remove the cookie
+            const refreshCookie = useCookie('auth_token')
+            refreshCookie.value = null // Remove the cookie
+          } catch (error) {
+            console.error('Logout error:', error)
+          } finally {
+            // Clear local auth state regardless of API call success
+            const authToken = useCookie('auth_token')
+            authToken.value = null
+            navigateTo('/login')
+          }
+        }
+      }
+    }
+  }
+})

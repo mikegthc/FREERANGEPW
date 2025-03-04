@@ -32,7 +32,7 @@ class PageSnapshotCreate(PageSnapshotBase):
     """Schema for creating a page snapshot."""
     tracked_page_id: Optional[int] = None
     raw_html: Optional[str] = None
-    page_metadata: Optional[Dict[str, Any]] = None
+    page_metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
 # Update Schemas
@@ -60,9 +60,13 @@ class SnapshotHeadingResponse(SnapshotHeadingBase):
     created_by_id: Optional[int]
     updated_by_id: Optional[int]
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class PageSnapshotResponse(PageSnapshotBase):
@@ -74,9 +78,13 @@ class PageSnapshotResponse(PageSnapshotBase):
     updated_by_id: Optional[int]
     headings: List[SnapshotHeadingResponse] = []
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 # List Response Schemas
@@ -88,9 +96,13 @@ class SnapshotHeadingListResponse(BaseModel):
     size: int
     pages: int
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class PageSnapshotListResponse(BaseModel):
@@ -101,9 +113,13 @@ class PageSnapshotListResponse(BaseModel):
     size: int
     pages: int
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 # Additional Response Schemas
@@ -115,9 +131,13 @@ class PageSnapshotComparisonResponse(BaseModel):
     metadata_diff: Dict[str, Any]
     heading_changes: Dict[str, Any]
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
 
 
 class SnapshotDiff(BaseModel):

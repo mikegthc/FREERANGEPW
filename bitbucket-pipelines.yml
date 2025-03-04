@@ -1,0 +1,359 @@
+image: atlassian/pipelines-awscli
+
+options:
+  docker: true
+
+definitions:
+  services:
+    docker:
+      memory: 3072
+
+pipelines:
+  branches:
+    dev:
+      - step:
+          name: Build and Push to ECR
+          deployment: ECR
+          services:
+            - docker
+          script:
+            # create .env file
+            - bash scripts/deploy/generate-env.sh
+
+            # Check .env file
+            - cat docker/.env
+
+            - echo "Setting up environment variables..."
+            - export BACKEND_REPOSITORY_URI=$AWS_ECR_BACKEND_REPOSITORY
+            - export FRONTEND_REPOSITORY_URI=$AWS_ECR_FRONTEND_REPOSITORY
+            - export IMAGE_TAG=${BITBUCKET_BUILD_NUMBER:-latest} # Use the build number or 'latest' as fallback
+            - echo $IMAGE_TAG
+            - echo "Logging in to AWS ECR..."
+            - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
+            - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
+            - aws configure set default.region $AWS_REGION
+            - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $BACKEND_REPOSITORY_URI
+            - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $FRONTEND_REPOSITORY_URI
+            
+            - echo "Building Docker images with tag - $IMAGE_TAG"
+            - docker build -t $BACKEND_REPOSITORY_URI:$IMAGE_TAG ./backend
+            - docker build -t $FRONTEND_REPOSITORY_URI:$IMAGE_TAG ./frontend
+            
+            - echo "Pushing image to ECR..."
+            - docker push $BACKEND_REPOSITORY_URI:$IMAGE_TAG
+            - echo "Image successfully pushed $BACKEND_REPOSITORY_URI:$IMAGE_TAG"
+            - docker push $FRONTEND_REPOSITORY_URI:$IMAGE_TAG
+            - echo "Image successfully pushed $FRONTEND_REPOSITORY_URI:$IMAGE_TAG"            
+      - step:
+          name: Deploy to dev
+          deployment: Dev
+          script:
+            # create .env file
+            - bash scripts/deploy/generate-env.sh
+
+            # Check .env file
+            - cat docker/.env
+
+            # rsync repository content to remote path in dev server
+            - pipe: atlassian/rsync-deploy:0.8.1
+              variables:
+                USER: $USER
+                SERVER: $HOST
+                REMOTE_PATH: $REMOTE_PATH
+                LOCAL_PATH: './docker'
+                EXTRA_ARGS: '--exclude=.env.example --exclude=.gitignore --exclude=docker/include/' # Ignore these
+
+            # rsync repository content to remote path in dev server
+            - pipe: atlassian/rsync-deploy:0.8.1
+              variables:
+                USER: $USER
+                SERVER: $HOST
+                REMOTE_PATH: $REMOTE_PATH
+                LOCAL_PATH: './infrastructure'
+                EXTRA_ARGS: '--exclude=infrastructure/traefik/ --exclude=infrastructure/nginx/acme/ --exclude=infrastructure/nginx/certs/ --exclude=infrastructure/nginx/html/ --exclude=infrastructure/nginx/vhost/ --exclude=.gitignore' # Ignore these
+            
+            # run deploy script
+            - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
+              variables:
+                SSH_USER: $USER
+                MODE: 'script'
+                SERVER: $HOST
+                COMMAND: 'scripts/deploy/deploy.sh'
+                ENV_VARS: >-
+                  AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+                  AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+                  AWS_REGION=${AWS_REGION}
+                  IMAGE_TAG=${BITBUCKET_BUILD_NUMBER:-latest}
+                  AWS_ECR_BACKEND_REPOSITORY=${AWS_ECR_BACKEND_REPOSITORY}
+                  AWS_ECR_FRONTEND_REPOSITORY=${AWS_ECR_FRONTEND_REPOSITORY}
+    staging:
+      - step:
+          name: Build and Push to ECR
+          deployment: ECR
+          services:
+            - docker
+          script:
+            # create .env file
+            - bash docker/scripts/generate-env.sh
+
+            # Check .env file
+            - cat docker/.env
+
+            - cp docker/.env backend
+            - cp docker/.env frontend
+
+            - echo "Setting up environment variables..."
+            - export BACKEND_REPOSITORY_URI=$AWS_ECR_BACKEND_REPOSITORY
+            - export FRONTEND_REPOSITORY_URI=$AWS_ECR_FRONTEND_REPOSITORY
+            - export IMAGE_TAG=${BITBUCKET_BUILD_NUMBER:-latest} # Use the build number or 'latest' as fallback
+            - echo $IMAGE_TAG
+            
+            - echo "Logging in to AWS ECR..."
+            - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
+            - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
+            - aws configure set default.region $AWS_REGION
+            - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $BACKEND_REPOSITORY_URI
+            - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $FRONTEND_REPOSITORY_URI
+            
+            - echo "Building Docker images with tag - $IMAGE_TAG"
+            - docker build -t $BACKEND_REPOSITORY_URI:$IMAGE_TAG ./backend
+            - docker build -t $FRONTEND_REPOSITORY_URI:$IMAGE_TAG ./frontend
+            
+            - echo "Pushing image to ECR..."
+            - docker push $BACKEND_REPOSITORY_URI:$IMAGE_TAG
+            - echo "Image successfully pushed $BACKEND_REPOSITORY_URI:$IMAGE_TAG"
+            - docker push $FRONTEND_REPOSITORY_URI:$IMAGE_TAG
+            - echo "Image successfully pushed $FRONTEND_REPOSITORY_URI:$IMAGE_TAG"            
+      - step:
+          name: Deploy to staging
+          deployment: Staging
+          script:
+            # create .env file
+            - bash docker/scripts/generate-env.sh
+
+            # Check .env file
+            - cat docker/.env
+
+            - cp docker/.env backend
+            - cp docker/.env frontend
+
+            - pipe: atlassian/ssh-run:0.8.0
+              variables:
+                SSH_USER: $USER # Replace with your SSH user
+                MODE: 'command'
+                SERVER: $HOST
+                COMMAND: 'sudo find $REMOTE_PATH -type d -name "__pycache__" -exec rm -rf {} +'
+
+            # rsync repository content to remote path in dev server
+            - pipe: atlassian/rsync-deploy:0.8.1
+              variables:
+                USER: $USER
+                SERVER: $HOST
+                REMOTE_PATH: $REMOTE_PATH
+                LOCAL_PATH: .
+                EXTRA_ARGS: >
+                  --exclude=.env.example
+                  --exclude=.gitignore
+                  --exclude=bitbucket-pipelines.yml
+                  --exclude=docker/nginx/
+                  --exclude=docker/nginx-proxy/
+                  --exclude=docker/postgres-data/
+                  --exclude=docker/redis-data/
+                  --exclude=docker/portainer_data/
+                  --exclude=.git/
+                  --exclude=.bitbucket/
+                  --exclude=docs/
+                  --exclude='*/__pycache__/*'
+                  --ignore-errors
+                  
+            # run deploy script
+            - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
+              variables:
+                SSH_USER: $USER
+                MODE: 'script'
+                SERVER: $HOST
+                COMMAND: 'docker/scripts/deploy.sh'
+                ENV_VARS: >-
+                  REMOTE_PATH=${REMOTE_PATH}
+    '{feature/*}': # Matches any branch starting with "feature/"
+      - step:
+          name: Build & Deploy Feature Branch
+          deployment: Feature
+          script:
+            # branch name sanitized and lowercase
+            - export BRANCH_NAME=$(echo "$BITBUCKET_BRANCH" | sed 's/[^a-zA-Z0-9]//g' | tr '[:upper:]' '[:lower:]')
+            - echo 'Deploying branch $BRANCH_NAME'
+            - export REMOTE_PATH="$REMOTE_PATH/docker/$BRANCH_NAME"           
+            
+            # create .env file
+            - bash scripts/deploy/generate-feature-env.sh 
+
+            - echo "BACKEND_IMAGE=back-$BRANCH_NAME:latest" >> ./docker/feature/.env
+            - echo "BACKEND_CONTAINER_NAME=back-$BRANCH_NAME" >> ./docker/feature/.env
+            - echo "BACKEND_HOSTNAME=back-$BRANCH_NAME" >> ./docker/feature/.env
+            - echo "BACKEND_VIRTUAL_PATH=/back-$BRANCH_NAME/" >> ./docker/feature/.env
+            - echo "BACKEND_VIRTUAL_DEST=/" >> ./docker/feature/.env
+            - echo "FRONTEND_IMAGE=front-$BRANCH_NAME:latest" >> ./docker/feature/.env
+            - echo "FRONTEND_CONTAINER_NAME=front-$BRANCH_NAME" >> ./docker/feature/.env
+            - echo "FRONTEND_HOSTNAME=front-$BRANCH_NAME" >> ./docker/feature/.env
+            - echo "API_URL=http://back-$BRANCH_NAME:8000" >> ./docker/feature/.env
+            - echo "NUXT_APP_BASE_URL=/front-$BRANCH_NAME/" >> ./docker/feature/.env
+            - echo "FRONTEND_VIRTUAL_PATH=/front-$BRANCH_NAME/" >> ./docker/feature/.env 
+
+            - echo "API_URL=http://back-$BRANCH_NAME:8000" >> ./frontend/.env
+            - echo "NUXT_APP_BASE_URL=/front-$BRANCH_NAME/" >> ./frontend/.env
+            
+            - export DB_NAME="seo-brief-$BRANCH_NAME"
+            - echo "DB_NAME=seo-brief-$BRANCH_NAME" >> ./docker/feature/.env
+            - echo "DATABASE_URL=postgresql+asyncpg://$DB_USER:$DB_PASSWORD@postgres:5432/seo-brief-$BRANCH_NAME" >> ./docker/feature/.env
+
+            - echo "DB_NAME=seo-brief-$BRANCH_NAME" >> ./backend/.env
+            - echo "DATABASE_URL=postgresql+asyncpg://$DB_USER:$DB_PASSWORD@postgres:5432/seo-brief-$BRANCH_NAME" >> ./backend/.env
+
+            # Check .env file
+            - cat ./docker/feature/.env
+
+            # Build feature branch images
+            - echo "Building Docker images with tag - $IMAGE_TAG"
+            - docker build -t "back-$BRANCH_NAME:latest" ./backend
+            - docker save "back-$BRANCH_NAME:latest" | gzip > "./docker/feature/back-$BRANCH_NAME.tar.gz"
+            - docker build -t "front-$BRANCH_NAME:latest" ./frontend
+            - docker save "front-$BRANCH_NAME:latest" | gzip > "./docker/feature/front-$BRANCH_NAME.tar.gz"
+
+            - cp ./scripts/database/create-db.sh ./docker/feature/
+            - cp ./scripts/deploy/deploy-feature.sh ./docker/feature/
+
+            - ls -al ./docker/feature/
+
+            # upload images to staging vm
+            - pipe: atlassian/rsync-deploy:0.8.1
+              variables:
+                USER: $USER
+                SERVER: $HOST
+                REMOTE_PATH: $REMOTE_PATH
+                LOCAL_PATH: './docker/feature/'
+                EXTRA_ARGS: '--exclude=.env.example --exclude=.gitignore --exclude=data/' # Ignore these
+
+            - echo "Installing SSH..."
+            - apk add --no-cache openssh  # Install SSH for Alpine Linux
+
+            - echo "Executing script on remote server with arguments..."
+            - ssh $USER@$HOST "bash $REMOTE_PATH/create-db.sh 'postgres' '$DB_NAME' '$DB_USER' '$DB_PASSWORD'"
+
+            - echo "Deploy feature docker images"
+            - ssh $USER@$HOST "bash $REMOTE_PATH/deploy-feature.sh '$REMOTE_PATH' 'back-$BRANCH_NAME' 'front-$BRANCH_NAME'"
+
+            # clean files
+
+            # print where the feature branch is available
+    develop:
+      - step:
+          name: Deploy to Develop
+          deployment: Develop
+          script:
+            # create .env file
+            - bash docker/scripts/generate-env.sh
+
+            # Check .env file
+            - cat docker/.env
+
+            - cp docker/.env backend
+            - cp docker/.env frontend
+
+            - pipe: atlassian/ssh-run:0.8.0
+              variables:
+                SSH_USER: $USER # Replace with your SSH user
+                MODE: 'command'
+                SERVER: $HOST
+                COMMAND: 'sudo find $REMOTE_PATH -type d -name "__pycache__" -exec rm -rf {} +'
+
+            # rsync repository content to remote path in dev server
+            - pipe: atlassian/rsync-deploy:0.8.1
+              variables:
+                USER: $USER
+                SERVER: $HOST
+                REMOTE_PATH: $REMOTE_PATH
+                LOCAL_PATH: .
+                EXTRA_ARGS: >
+                  --exclude=.env.example
+                  --exclude=.gitignore
+                  --exclude=bitbucket-pipelines.yml
+                  --exclude=docker/nginx/
+                  --exclude=docker/nginx-proxy/
+                  --exclude=docker/postgres-data/
+                  --exclude=docker/redis-data/
+                  --exclude=.git/
+                  --exclude=.bitbucket/
+                  --exclude=docs/
+                  --exclude='*/__pycache__/*'
+                  --ignore-errors
+                  
+            # run deploy script
+            - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
+              variables:
+                SSH_USER: $USER
+                MODE: 'script'
+                SERVER: $HOST
+                COMMAND: 'docker/scripts/deploy.sh'
+                ENV_VARS: >-
+                  REMOTE_PATH=${REMOTE_PATH}
+  custom:
+    deploy-develop:
+      - step:
+          name: Custom deploy
+          deployment: Develop
+          script:
+            # create .env file
+            - bash docker/scripts/generate-env.sh
+
+            # Check .env file
+            - cat docker/.env
+
+            - cp docker/.env backend
+            - cp docker/.env frontend
+
+            - pipe: atlassian/ssh-run:0.8.0
+              variables:
+                SSH_USER: $USER # Replace with your SSH user
+                MODE: 'command'
+                SERVER: $HOST
+                COMMAND: 'sudo find $REMOTE_PATH -type d -name "__pycache__" -exec rm -rf {} +'
+
+            # rsync repository content to remote path in dev server
+            - pipe: atlassian/rsync-deploy:0.8.1
+              variables:
+                USER: $USER
+                SERVER: $HOST
+                REMOTE_PATH: $REMOTE_PATH
+                LOCAL_PATH: .
+                EXTRA_ARGS: >
+                  --exclude=.env.example
+                  --exclude=.gitignore
+                  --exclude=bitbucket-pipelines.yml
+                  --exclude=docker/nginx/
+                  --exclude=docker/nginx-proxy/
+                  --exclude=docker/postgres-data/
+                  --exclude=docker/redis-data/
+                  --exclude=docker/portainer_data/
+                  --exclude=.git/
+                  --exclude=.bitbucket/
+                  --exclude=docs/
+                  --exclude='*/__pycache__/*'
+                  --ignore-errors
+                  
+            # run deploy script
+            - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
+              variables:
+                SSH_USER: $USER
+                MODE: 'script'
+                SERVER: $HOST
+                COMMAND: 'docker/scripts/deploy.sh'
+                ENV_VARS: >-
+                  REMOTE_PATH=${REMOTE_PATH}
+            
+
+
+
+
+
+            

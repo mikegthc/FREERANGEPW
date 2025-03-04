@@ -1,6 +1,6 @@
 # --------- requirements ---------
 
-FROM python:3.11 as requirements-stage
+FROM python:3.12 AS requirements-stage
 
 WORKDIR /tmp
 
@@ -12,15 +12,15 @@ RUN poetry export -f requirements.txt --output requirements.txt --without-hashes
 
 
 # --------- final image build ---------
-FROM python:3.11
+FROM python:3.12
 
-WORKDIR /code
+WORKDIR /src
 
-COPY --from=requirements-stage /tmp/requirements.txt /code/requirements.txt
+COPY --from=requirements-stage /tmp/requirements.txt /src/requirements.txt
 
-RUN pip install --no-cache-dir --upgrade -r /code/requirements.txt
+RUN pip install --no-cache-dir --upgrade -r /src/requirements.txt
 
-COPY ./src/app /code/app
+COPY . .
 
 # -------- replace with comment to run with gunicorn --------
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]

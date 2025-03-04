@@ -1,130 +1,87 @@
-from typing import List, Optional, Dict, Any, Tuple
-
-from fastapi import HTTPException
-from fastcrud import FastCRUD
+"""CRUD operations for Keyword model."""
+from typing import List, Optional, Dict, Any
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 
-from src.app.models.seo import Brief, Keyword, BriefKeyword
-from src.app.schemas.keyword import (
-    KeywordCreate,
-    KeywordUpdate,
-    KeywordResponse,
-    BriefKeywordCreate,
-    BriefKeywordUpdate,
-    BriefKeywordResponse,
+from ..core.db.crud_base import BaseCRUD
+from ..models.seo import Keyword, BriefKeyword
+from ..schemas.keyword import (
+    KeywordCreate, KeywordUpdate,
+    BriefKeywordCreate, BriefKeywordUpdate
 )
 
 
-class KeywordCRUD(FastCRUD[Keyword, KeywordCreate, KeywordUpdate, KeywordResponse, dict, dict]):
-    """CRUD operations for Keyword model."""
-
-    async def create_with_owner(
-        self, db: AsyncSession, *, obj_in: KeywordCreate, owner_id: int
-    ) -> Keyword:
-        """Create a new keyword with owner."""
-        # Check for duplicate keyword
-        existing = await self.get_by_text(
-            db, keyword_text=obj_in.keyword_text
-        )
-        if existing:
-            raise HTTPException(
-                status_code=400,
-                detail="Keyword already exists",
-            )
-
-        obj_in_data = obj_in.model_dump()
-        db_obj = self.model(**obj_in_data)
-        db.add(db_obj)
-        await db.commit()
-        await db.refresh(db_obj)
-        return db_obj
+class KeywordCRUD(BaseCRUD[Keyword, KeywordCreate, KeywordUpdate]):
+    """CRUD for keyword model."""
 
     async def get_by_text(
-        self, db: AsyncSession, *, keyword_text: str
+        self,
+        db: AsyncSession,
+        *,
+        keyword_text: str,
+        language: str
     ) -> Optional[Keyword]:
-        """Get keyword by text."""
-        query = select(self.model).filter(
+        """Get keyword by text and language."""
+        query = select(self.model).where(
             self.model.keyword_text == keyword_text,
+            self.model.language == language,
+            self.model.is_deleted.is_(False)
         )
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
     async def get_with_metrics(
-        self, db: AsyncSession, *, keyword_id: int
-    ) -> Tuple[Keyword, Dict[str, Any]]:
+        self,
+        db: AsyncSession,
+        *,
+        keyword_id: int
+    ) -> tuple[Optional[Keyword], Dict[str, Any]]:
         """Get keyword with usage metrics."""
-        # Get the keyword
-        keyword = await self.get(db, id=keyword_id)
+        # Get keyword
+        keyword = await self.get(db=db, id=keyword_id)
         if not keyword:
-            raise HTTPException(status_code=404, detail="Keyword not found")
+            return None, {}
 
         # Get metrics
-        metrics_query = (
-            select(
-                func.count(BriefKeyword.id).label("total_briefs"),
-                func.avg(BriefKeyword.volume).label("avg_volume"),
-                func.avg(BriefKeyword.kd).label("avg_difficulty"),
-                func.avg(BriefKeyword.score).label("avg_score"),
-            )
-            .filter(BriefKeyword.keyword_id == keyword_id)
-        )
-        metrics = await db.execute(metrics_query)
-        metrics_row = metrics.one()
-
-        return keyword, {
-            "total_briefs": metrics_row.total_briefs,
-            "avg_volume": float(metrics_row.avg_volume) if metrics_row.avg_volume else None,
-            "avg_difficulty": float(metrics_row.avg_difficulty) if metrics_row.avg_difficulty else None,
-            "avg_score": float(metrics_row.avg_score) if metrics_row.avg_score else None,
+        metrics = {
+            "total_briefs": 0,  # Count of briefs using this keyword
+            "avg_volume": None,  # Average search volume
+            "avg_difficulty": None,  # Average keyword difficulty
+            "avg_score": None,  # Average score
         }
 
+        # Get brief count
+        brief_count = await db.scalar(
+            select(func.count())
+            .where(self.model.id == keyword_id)
+        )
+        metrics["total_briefs"] = brief_count or 0
 
-class BriefKeywordCRUD(FastCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUpdate, BriefKeywordResponse, dict, dict]):
-    """CRUD operations for BriefKeyword model."""
+        return keyword, metrics
 
-    async def create_with_owner(
-        self, db: AsyncSession, *, obj_in: BriefKeywordCreate, owner_id: int
+
+class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUpdate]):
+    """CRUD for brief keyword model."""
+
+    async def create(
+        self,
+        db: AsyncSession,
+        *,
+        obj_in: BriefKeywordCreate
     ) -> BriefKeyword:
         """Create a new brief keyword."""
-        # Check if brief exists
-        brief = await db.get(Brief, obj_in.brief_id)
-        if not brief:
-            raise HTTPException(status_code=404, detail="Brief not found")
-
-        # Check if keyword exists
-        keyword = await db.get(Keyword, obj_in.keyword_id)
-        if not keyword:
-            raise HTTPException(status_code=404, detail="Keyword not found")
-
-        # Check for duplicate keyword in the same brief
-        existing = await self.get_by_brief_and_keyword(
-            db, brief_id=obj_in.brief_id, keyword_id=obj_in.keyword_id
-        )
-        if existing:
-            raise HTTPException(
-                status_code=400,
-                detail="Keyword already associated with this brief",
-            )
-
-        obj_in_data = obj_in.model_dump()
-        db_obj = self.model(**obj_in_data)
+        db_obj = self.model(**obj_in.model_dump())
+        db_obj.is_deleted = False
         db.add(db_obj)
         await db.commit()
-        await db.refresh(db_obj)
-        return db_obj
-
-    async def get_by_brief_and_keyword(
-        self, db: AsyncSession, *, brief_id: int, keyword_id: int
-    ) -> Optional[BriefKeyword]:
-        """Get brief keyword by brief ID and keyword ID."""
-        query = select(self.model).filter(
-            self.model.brief_id == brief_id,
-            self.model.keyword_id == keyword_id,
-        )
-        result = await db.execute(query)
-        return result.scalar_one_or_none()
+        
+        # Refresh with eager loading of the keyword relationship
+        stmt = select(self.model).options(
+            selectinload(self.model.keyword)
+        ).where(self.model.id == db_obj.id)
+        result = await db.execute(stmt)
+        return result.scalar_one()
 
     async def get_by_brief(
         self,
@@ -134,35 +91,112 @@ class BriefKeywordCRUD(FastCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         skip: int = 0,
         limit: int = 100
     ) -> List[BriefKeyword]:
-        """Get brief keywords by brief ID."""
-        query = (
-            select(self.model)
-            .options(joinedload(self.model.keyword))
-            .filter(self.model.brief_id == brief_id)
-            .offset(skip)
-            .limit(limit)
-        )
-        result = await db.execute(query)
-        return result.unique().scalars().all()
-
-    async def get_by_keyword(
-        self,
-        db: AsyncSession,
-        *,
-        keyword_id: int,
-        skip: int = 0,
-        limit: int = 100
-    ) -> List[BriefKeyword]:
-        """Get brief keywords by keyword ID."""
-        query = (
-            select(self.model)
-            .filter(self.model.keyword_id == keyword_id)
-            .offset(skip)
-            .limit(limit)
-        )
+        """Get keywords for a brief."""
+        query = select(self.model).options(
+            selectinload(self.model.keyword)
+        ).where(
+            self.model.brief_id == brief_id,
+            self.model.is_deleted.is_(False)
+        ).offset(skip).limit(limit)
         result = await db.execute(query)
         return result.scalars().all()
 
+    async def get_by_brief_and_keyword(
+        self,
+        db: AsyncSession,
+        *,
+        brief_id: int,
+        keyword_id: int
+    ) -> Optional[BriefKeyword]:
+        """Get brief keyword by brief and keyword IDs."""
+        query = select(self.model).options(
+            selectinload(self.model.keyword)
+        ).where(
+            self.model.brief_id == brief_id,
+            self.model.keyword_id == keyword_id,
+            self.model.is_deleted.is_(False)
+        )
+        result = await db.execute(query)
+        return result.scalar_one_or_none()
+
+    async def get(
+        self,
+        db: AsyncSession,
+        id: int
+    ) -> Optional[BriefKeyword]:
+        """Get brief keyword by ID."""
+        query = select(self.model).options(
+            selectinload(self.model.keyword)
+        ).where(
+            self.model.id == id,
+            self.model.is_deleted.is_(False)
+        )
+        result = await db.execute(query)
+        return result.scalar_one_or_none()
+
+    async def get_by_brief_for_frontend(
+        self,
+        db: AsyncSession,
+        *,
+        brief_id: int,
+        skip: int = 0,
+        limit: int = 100
+    ) -> List:
+        """Get keywords for a brief with formatting for frontend."""
+        query = (
+            select(self.model, Keyword.keyword_text)
+            .join(Keyword, self.model.keyword_id == Keyword.id)
+            .where(
+                self.model.brief_id == brief_id,
+            )
+            .order_by(self.model.score.desc())
+            .offset(skip).limit(limit)
+        )
+        result = await db.execute(query)
+        keywords = result.all()
+        data = [
+            {
+                "keyword": kw_text,
+                "volume": brief_kw.volume,
+                "id": brief_kw.id,
+                "kd": brief_kw.kd,
+                "intents": await numerical_intent_to_letters(brief_kw.intent),
+                "values": await usage_to_single_vector(brief_kw),
+                "gap": await has_gap(brief_kw),
+                "suggested": brief_kw.suggested,
+                "ai_suggested": brief_kw.ai_suggested,
+                "score": brief_kw.score
+            }
+            for brief_kw, kw_text in keywords
+        ]
+        return data
+
+async def numerical_intent_to_letters(intent: str|list):
+    numerical_to_letter_mapping = {
+        "0": "I",
+        "1": "N",
+        "2": "C",
+        "3": "T"
+    }
+    if not intent:
+        return []
+    return [numerical_to_letter_mapping.get(i, "I") for i in intent]
+    
+async def usage_to_single_vector(brief_keyword: BriefKeyword) -> List[int]:
+    if brief_keyword.competitor_usage:
+        try: 
+            return brief_keyword.competitor_usage["competitor_usage"] + [brief_keyword.competitor_usage["domestic_usage"]]
+        except:
+            return []
+    else:
+        return []
+
+async def has_gap(brief_keyword: BriefKeyword) -> bool:
+    if not brief_keyword.competitor_usage:
+        return False
+    if not brief_keyword.competitor_usage["domestic_usage"] and any(brief_keyword.competitor_usage["competitor_usage"]):
+        return True
+    return False
 
 keyword = KeywordCRUD(Keyword)
 brief_keyword = BriefKeywordCRUD(BriefKeyword) 

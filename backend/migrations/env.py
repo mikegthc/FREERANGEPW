@@ -1,3 +1,4 @@
+import asyncio
 from logging.config import fileConfig
 import os
 import sys
@@ -8,28 +9,19 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..",
 from sqlalchemy import engine_from_config
 from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.engine import Connection
+from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
 
-# Import all models to ensure they are registered with SQLAlchemy
-from app.core.db.base_model import Base
+# Import all models here
 from app.models.user import User  # noqa
 from app.models.tenant import Tenant  # noqa
-from app.models.project import Project  # noqa
 from app.models.tenant_user import TenantUser  # noqa
-from app.models.tracked_page import TrackedPage  # noqa
-from app.models.seo import (  # noqa
-    Brief,
-    BriefSection,
-    SerpQuery,
-    SerpEntry,
-    PageSnapshot,
-    SnapshotHeading,
-    Keyword,
-    BriefKeyword,
-    Placement,
-    PerformanceMetrics,
-)
+from app.models.seo import Brief, BriefSection, PageSnapshot, SnapshotHeading, Keyword, BriefKeyword, Placement, PerformanceMetrics  # noqa
+from app.models.serp import SerpQuery, SerpEntry, CompetitorPage, CompetitorSnapshot  # noqa
+from app.core.db.base_model import Base  # noqa
+from app.core.config import settings
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -40,10 +32,15 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
+section = config.config_ini_section
+config.set_section_option(section, "POSTGRES_SERVER", settings.POSTGRES_SERVER)
+config.set_section_option(section, "POSTGRES_USER", settings.POSTGRES_USER)
+config.set_section_option(section, "POSTGRES_PASSWORD", settings.POSTGRES_PASSWORD)
+config.set_section_option(section, "POSTGRES_DB", settings.POSTGRES_DB)
+
 # add your model's MetaData object here
 # for 'autogenerate' support
 target_metadata = Base.metadata
-from src.app.models import *
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:

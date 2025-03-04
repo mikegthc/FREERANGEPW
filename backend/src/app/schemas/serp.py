@@ -1,7 +1,8 @@
 from datetime import datetime
 from typing import Dict, List, Optional, Any
+from enum import Enum
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, ConfigDict
 
 
 # Base Schemas
@@ -10,7 +11,7 @@ class SerpEntryBase(BaseModel):
     rank: int = Field(..., ge=1)
     url: str = Field(..., min_length=1, max_length=2048)
     domain: str = Field(..., min_length=1, max_length=255)
-    snippet: str = Field(..., min_length=1)
+    snippet: Optional[str] = Field(None, min_length=1)
 
 
 class SerpQueryBase(BaseModel):
@@ -23,14 +24,23 @@ class SerpQueryBase(BaseModel):
 
 
 # Create Schemas
-class SerpEntryCreate(SerpEntryBase):
+class SerpEntryCreate(BaseModel):
     """Schema for creating a SERP entry."""
     serp_query_id: int
+    competitor_page_id: Optional[int] = None
+    rank: int
+    url: str
+    domain: str
+    snippet: Optional[str] = None
 
 
-class SerpQueryCreate(SerpQueryBase):
+class SerpQueryCreate(BaseModel):
     """Schema for creating a SERP query."""
-    pass
+    brief_id: int
+    query: str
+    location: str
+    language: str
+    device: str = "desktop"
 
 
 # Update Schemas
@@ -48,28 +58,31 @@ class SerpQueryUpdate(SerpQueryBase):
 
 
 # Response Schemas
-class SerpEntryResponse(SerpEntryBase):
+class SerpEntryResponse(BaseModel):
     """Schema for SERP entry responses."""
     id: int
     serp_query_id: int
-    created_at: datetime
-    updated_at: datetime
+    competitor_page_id: Optional[int]
+    rank: int
+    url: str
+    domain: str
+    snippet: Optional[str]
+    created_at: Optional[str] = None
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
-class SerpQueryResponse(SerpQueryBase):
+class SerpQueryResponse(BaseModel):
     """Schema for SERP query responses."""
     id: int
-    created_at: datetime
-    updated_at: datetime
-    entries: List[SerpEntryResponse] = []
+    brief_id: int
+    query: str
+    location: str
+    language: str
+    device: str
+    created_at: Optional[str] = None
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # List Response Schemas
@@ -81,9 +94,7 @@ class SerpEntryListResponse(BaseModel):
     size: int
     pages: int
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SerpQueryListResponse(BaseModel):
@@ -94,9 +105,7 @@ class SerpQueryListResponse(BaseModel):
     size: int
     pages: int
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 # Additional Response Schemas
@@ -108,9 +117,7 @@ class SerpHistoricalDataResponse(BaseModel):
     trends: Dict[str, Any]
     competitor_analysis: Dict[str, Any]
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SerpCompetitorAnalysisResponse(BaseModel):
@@ -122,13 +129,54 @@ class SerpCompetitorAnalysisResponse(BaseModel):
     ranking_distribution: Dict[str, int]
     trending_keywords: List[Dict[str, Any]]
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 class SerpQueryInDB(SerpQueryBase):
     id: int
 
-    class Config:
-        orm_mode = True
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SerpSearchStatus(str, Enum):
+    """Status of a SERP search operation."""
+    PENDING = "pending"
+    COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class SerpSearchRequest(BaseModel):
+    """Request model for SERP search."""
+    brief_id: int = Field(..., description="ID of the Brief to search for")
+
+
+class SerpSearchResponse(BaseModel):
+    """Response model for SERP search."""
+    job_id: str = Field(..., description="ARQ job ID for tracking")
+    message: str = Field(..., description="Status message")
+    status: SerpSearchStatus = Field(..., description="Current status of the search")
+
+
+class CompetitorSnapshotCreate(BaseModel):
+    """Create model for competitor snapshot."""
+    competitor_page_id: int
+    raw_html: str
+    markdown_content: str
+    content_hash: str
+    status: str
+    error_message: Optional[str] = None
+
+
+class CompetitorSnapshotResponse(BaseModel):
+    """Response model for competitor snapshot."""
+    id: int
+    competitor_page_id: int
+    scraped_at: str
+    raw_html: str
+    markdown_content: str
+    content_hash: str
+    status: str
+    error_message: Optional[str]
+    created_at: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)

@@ -1,15 +1,15 @@
 from datetime import datetime
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, HttpUrl
 
 
 class CompetitorPageBase(BaseModel):
     """Base schema for competitor pages."""
-    url: str = Field(..., min_length=1, max_length=2048)
-    domain: str = Field(..., min_length=1, max_length=255)
-    is_active: bool = Field(default=True)
-    page_metadata: Optional[Dict[str, Any]] = Field(default=None, alias="metadata")
+    url: HttpUrl
+    domain: str
+    is_active: bool = True
+    page_metadata: Optional[Dict[str, Any]] = None
 
 
 class CompetitorPageCreate(CompetitorPageBase):
@@ -19,19 +19,77 @@ class CompetitorPageCreate(CompetitorPageBase):
 
 class CompetitorPageUpdate(BaseModel):
     """Schema for updating a competitor page."""
-    url: Optional[str] = Field(None, min_length=1, max_length=2048)
-    domain: Optional[str] = Field(None, min_length=1, max_length=255)
+    url: Optional[HttpUrl] = None
+    domain: Optional[str] = None
     is_active: Optional[bool] = None
-    page_metadata: Optional[Dict[str, Any]] = Field(None, alias="metadata")
+    page_metadata: Optional[Dict[str, Any]] = None
 
 
 class CompetitorPageOut(CompetitorPageBase):
-    """Schema for competitor page responses."""
+    """Schema for returning a competitor page."""
     id: int
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        """Pydantic config."""
-        from_attributes = True
-        populate_by_name = True 
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
+
+
+class BriefCompetitorBase(BaseModel):
+    """Base schema for brief competitors."""
+    is_primary: bool = False
+    source: str = Field(default="manual", pattern="^(serp|manual|suggested)$")
+    latest_rank: Optional[int] = None
+    competitor_metadata: Optional[Dict[str, Any]] = None
+
+
+class BriefCompetitorCreate(BriefCompetitorBase):
+    """Schema for creating a brief competitor."""
+    brief_id: int
+    competitor_page_id: int
+
+
+class BriefCompetitorUpdate(BaseModel):
+    """Schema for updating a brief competitor."""
+    is_primary: Optional[bool] = None
+    source: Optional[str] = Field(None, pattern="^(serp|manual|suggested)$")
+    latest_rank: Optional[int] = None
+    competitor_metadata: Optional[Dict[str, Any]] = None
+
+
+class BriefCompetitorOut(BriefCompetitorBase):
+    """Schema for returning a brief competitor."""
+    id: int
+    brief_id: int
+    competitor_page_id: int
+    first_seen: datetime
+    last_seen: datetime
+    latest_serp_check: Optional[datetime] = None
+    competitor_page: CompetitorPageOut
+
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
+
+
+class BriefCompetitorListResponse(BaseModel):
+    """Schema for returning a list of brief competitors."""
+    total: int
+    items: List[BriefCompetitorOut]
+
+    model_config = {
+
+
+        "from_attributes": True
+
+
+    }
