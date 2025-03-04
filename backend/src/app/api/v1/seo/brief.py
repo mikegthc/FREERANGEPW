@@ -474,7 +474,27 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     brief = result.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
+    if not brief.brief_metadata:
+        raise HTTPException(status_code=404, detail="Brief metadata not found")
+    domestic_rank = brief.brief_metadata.get("tracked_page_rank", None)
+    if domestic_rank == 1:
+        return BriefKeywordAnalysis(
+        section_text="Tracked Page is ranked #1, No Keyword Suggestion Generated",
+        display=False,
+        keyword_number_1=True,
+        keyword_suggestions={
+            "competitors": [],
+            "data": []
+        },
+        keyword_placement_suggestions=[]
+    )
+
+    domestic_url = brief.brief_metadata["tracked_page_url"] if "tracked_page_url" in brief.brief_metadata else None
     
+    try:
+        domestic_name = urlparse(domestic_url).netloc
+    except:
+        domestic_name = "Allianz"
     # Get section data
     stmt = select(BriefSection).where(
         BriefSection.brief_id == brief_id,
@@ -567,22 +587,8 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         }
         for c in competitors]
     competitors_dicts = sorted(competitors_dicts, key=lambda c: c["position"])
-    result = await db.execute(
-        select(Brief)
-        .where(Brief.id == brief_id, Brief.is_deleted == False)
-    )
-    brief = result.scalar_one_or_none()
-    if not brief:
-        raise HTTPException(status_code=404, detail="Brief not found")
-    if not brief.brief_metadata:
-        raise HTTPException(status_code=404, detail="Brief metadata not found")
-    domestic_rank = brief.brief_metadata["tracked_page_rank"]
-    domestic_url = brief.brief_metadata["tracked_page_url"]
-    
-    try:
-        domestic_name = urlparse(domestic_url).netloc
-    except:
-        domestic_name = "Allianz"
+
+
     domestic_is_in_competitors = False
     for competitor in competitors_dicts:
         if domestic_name.lower() in competitor["url"].lower():
