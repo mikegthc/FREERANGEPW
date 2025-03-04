@@ -17,15 +17,14 @@ services:
       retries: 5
       timeout: 2s
     volumes:
-      - type: volume
-        source: /opt/az-ai-marketing-suite/postgres-data
-        target: /var/lib/postgresql/data
+      - postgres-data:/data
 
   redis:
     container_name: redis
     hostname: redis
     image: redis:alpine
     volumes:
+      - redis-data:/data
       - type: volume
         source: /opt/az-ai-marketing-suite/redis-data
         target: /data
@@ -147,7 +146,7 @@ services:
       TRUST_DOWNSTREAM_PROXY: false
       DEFAULT_HOST: ${FRONTEND_HOST}
     volumes:
-      - ./nginx-proxy:/data
+      - nginx-proxy:/data
       - ./nginx/certs:/etc/nginx/certs
       - ./nginx/vhost:/etc/nginx/vhost.d
       - ./nginx/html:/usr/share/nginx/html
@@ -221,9 +220,7 @@ services:
       - "9000:9000"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - type: volume
-        source: /opt/az-ai-marketing-suite/portainer_data
-        target: /data
+      - portainer-data:/data
     restart: always
     environment:
       VIRTUAL_HOST: ${PORTAINER_HOST}
@@ -233,7 +230,7 @@ services:
 volumes:
   postgres-data:
   redis-data:
-  pgadmin-data:
+  portainer-data:
   nginx-proxy:
 
 networks:
