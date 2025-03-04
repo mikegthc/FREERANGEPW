@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from loguru import logger
 
+from sqlalchemy.orm import selectinload
 from src.app.core.worker.db import get_db_session
 from src.app.models.tracked_page import TrackedPage
 from src.app.models.seo import PageSnapshot
@@ -46,7 +47,7 @@ async def generate_tracked_page_ai_insights(
                 # Get the latest snapshot
                 stmt = select(PageSnapshot).where(
                     PageSnapshot.tracked_page_id == tracked_page_id
-                ).order_by(PageSnapshot.scraped_at.desc()).limit(1)
+                ).order_by(PageSnapshot.scraped_at.desc()).options(selectinload(PageSnapshot.headings)).limit(1)
                 result = await db.execute(stmt)
                 latest_snapshot = result.scalar_one_or_none()
                 
