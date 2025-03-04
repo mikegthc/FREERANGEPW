@@ -34,6 +34,7 @@ declare interface Competitor {
   url: string
   tables: string
   table_count?: number
+  ai_insights?: string
 }
 
 declare interface PageMetadata {

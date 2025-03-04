@@ -89,7 +89,7 @@ class Settings(BaseSettings):
     FIRECRAWL_API_KEY: str = ""
     SEMRUSH_API_KEY: str = ""
     OPENAI_API_KEY: str = ""  # OpenAI API key for GPT-4 access
-    OPENAI_MODEL: str = "gpt-4o-mini"  # Default model to use
+    OPENAI_MODEL: str = "gpt-4o"  # Default model to use
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     GSC_CREDENTIALS: str = ""  # Google Search Console API credentials (base64 encoded)
     MOCK_API: bool = False  # Set to True to use mock data instead of real API calls

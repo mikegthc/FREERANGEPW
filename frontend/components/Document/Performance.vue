@@ -79,20 +79,21 @@
       </div>
 
       <div
-        class="border border-dashed rounded-md mb-8"
+        class="border rounded-md mb-8"
         id="document_performance_insights"
-        v-show="previewState">
+        v-show="previewState && (data?.insights || data?.ai_insights)">
         <div
-          class="border-b border-dashed uppercase text-xs color-text-muted p-2">
-          Section
+          class="border-b uppercase text-xs color-text-muted p-2 flex items-center">
+          <span class="flex-1">Performance Insights</span>
+          <Badge v-if="data?.ai_insights" variant="secondary" class="ml-2">AI</Badge>
         </div>
         <div class="p-4 text-sm">
-          <div class="font-semibold mb-4">Insights:</div>
           <VueShowdown
-            :markdown="data?.insights"
+            :markdown="getAIInsights(data)"
             class="markdown-content" />
         </div>
       </div>
+
     </div>
     <DocumentSectionLoader
       v-if="loading"
@@ -119,6 +120,10 @@ import {
 } from 'chart.js'
 import type { ChartOptions } from 'chart.js'
 import { Line } from 'vue-chartjs'
+import { Badge } from '@/components/ui/badge'
+import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
+import { LucideChevronDown } from 'lucide-vue-next'
+import { Button } from '@/components/ui/button'
 
 // Register ChartJS components
 ChartJS.register(
@@ -337,4 +342,65 @@ watch(
   },
   { deep: true }
 )
+
+// Format key for display
+const formatKey = (key: string) => {
+  return key.replace(/_/g, ' ')
+}
+
+// Convert any value to a proper markdown string
+const formatMarkdownContent = (content: any): string => {
+  if (Array.isArray(content)) {
+    return content.join('\n\n') // Join array items with paragraphs
+  } else if (typeof content === 'string') {
+    return content
+  } else if (content && typeof content === 'object') {
+    try {
+      return JSON.stringify(content)
+    } catch (e) {
+      return String(content)
+    }
+  } else {
+    return String(content || '')
+  }
+}
+
+// For debugging purposes
+const debugMode = ref(process.env.NODE_ENV === 'development')
+
+const logPerformanceData = () => {
+  console.log('Performance Data:', props.data)
+  if (props.data?.ai_insights) {
+    console.log('AI Insights:', props.data.ai_insights)
+  }
+}
+
+const getAIInsights = (data: DocumentPerformance | null): string => {
+  if (!data) return 'No insights available';
+  
+  if (data.ai_insights) {
+    // Handle both string and object formats
+    if (typeof data.ai_insights === 'string') {
+      return data.ai_insights;
+    } else if (typeof data.ai_insights === 'object' && data.ai_insights !== null) {
+      const aiInsights = data.ai_insights as any;
+      if (aiInsights.summary) {
+        // Use the summary field which should be in the correct language
+        return aiInsights.summary;
+      }
+      // Try to stringify the object if it's not in the expected format
+      try {
+        return JSON.stringify(data.ai_insights);
+      } catch (e) {
+        return String(data.ai_insights);
+      }
+    } else {
+      return String(data.ai_insights);
+    }
+  } else if (data.insights) {
+    return data.insights;
+  } else {
+    return 'No insights available';
+  }
+}
 </script>

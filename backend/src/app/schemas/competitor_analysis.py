@@ -12,17 +12,17 @@ class HeadingItem(BaseModel):
 class Competitor(BaseModel):
     """Schema for competitor data"""
     internal_links: int
-    id: int
+    id: Optional[int] = None
     page_type: str
     title: str
     external_links: int
     page_metadata: Dict[str, Any]
     meta_description: str
     key_findings: str
-    last_modified: str       # ISO formatted datetime string
+    last_modified: Optional[str] = None  # ISO formatted datetime string
     faqs: str
     faq_count: Optional[int] = 0
-    date_created: str        # ISO formatted datetime string
+    date_created: Optional[str] = None  # ISO formatted datetime string
     cta_position: str
     word_count: int
     name: str
@@ -36,6 +36,8 @@ class Competitor(BaseModel):
     position: int
     domestic: bool
     heading_structure: Union[str, List[HeadingItem]]
+    # Include ai_insights field to match frontend
+    ai_insights: Optional[str] = None
 
 
 class CompetitorAnalysisResponse(BaseModel):

@@ -2,7 +2,7 @@ from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, JSON, Enum 
 from sqlalchemy.orm import relationship, Mapped, mapped_column
 from ..core.db.base_model import Base
 from .enums import PageType, PageStatus, LanguageEnum
-from typing import Optional, Dict
+from typing import Optional, Dict, Any
 
 
 class TrackedPage(Base):
@@ -19,6 +19,14 @@ class TrackedPage(Base):
     title: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     description: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    
+    # AI-generated insights for this tracked page
+    ai_insights: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSON, 
+        nullable=True, 
+        default=None,
+        comment="Store AI-based SEO insights for this page, e.g., { language: 'en', summary: '...', analysis: {...} }"
+    )
 
     # Relationships
     tenant = relationship("app.models.tenant.Tenant", back_populates="tracked_pages")

@@ -70,6 +70,38 @@ class ContentAnalysisResponse(BaseModel):
     analysis: Dict[str, Any] = Field(default_factory=dict)
     error: Optional[str] = None
 
+class CompetitorInsightRequest(BaseModel):
+    """Request model for competitor insights."""
+    url: str = Field(..., min_length=1)
+    domain: str = Field(..., min_length=1)
+    content: str = Field(..., min_length=1)
+    language: str = Field(..., min_length=2, max_length=5)
+
+class TrackedPageInsightRequest(BaseModel):
+    """Request model for tracked page insights."""
+    url: str = Field(..., min_length=1)
+    title: Optional[str] = None
+    description: Optional[str] = None
+    content: str = Field(..., min_length=1)
+    tech_data: Dict[str, Any] = Field(default_factory=dict)
+    language: str = Field(..., min_length=2, max_length=5)
+
+class PerformanceMetricsInsightRequest(BaseModel):
+    """Request model for performance metrics insights."""
+    url: str = Field(..., min_length=1)
+    time_period: str = Field(..., min_length=1)
+    impressions: int = Field(...)
+    clicks: int = Field(...)
+    ctr: float = Field(...)
+    position: float = Field(...)
+    additional_metrics: Dict[str, Any] = Field(default_factory=dict)
+    language: str = Field(..., min_length=2, max_length=5)
+
+class AIInsightResponse(BaseModel):
+    """Response model for AI insights."""
+    insights: Dict[str, Any] = Field(default_factory=dict)
+    error: Optional[str] = None
+
 class AIService:
     """Service for handling AI operations using OpenAI."""
 
@@ -453,3 +485,276 @@ class AIService:
         """Close the OpenAI client."""
         # OpenAI client doesn't need explicit cleanup
         self._client = None
+
+    async def generate_competitor_insights(self, request: CompetitorInsightRequest) -> AIInsightResponse:
+        """Generate AI insights for a competitor page.
+        
+        Args:
+            request: Competitor insight request
+            
+        Returns:
+            AIInsightResponse with insights or error
+            
+        Raises:
+            Retry: When a retryable error occurs
+        """
+        try:
+            logger.info(f"{'Mock ' if self.mock else ''}generating competitor insights for {request.url}")
+            
+            if self.mock:
+                return AIInsightResponse(insights={
+                    "language": request.language,
+                    "summary": "This is a mock competitor insight. The competitor's website has good structure but lacks depth in content.",
+                    "analysis": {
+                        "strengths": ["Good navigation", "Fast loading", "Mobile friendly"],
+                        "weaknesses": ["Thin content", "Limited keyword targeting", "Few backlinks"],
+                        "content_quality": "Content is well-structured but lacks depth and expertise.",
+                        "seo_elements": "Basic SEO elements implemented but missing schema markup and advanced optimizations.",
+                        "recommendations": ["Create more in-depth content", "Add schema markup", "Improve internal linking"]
+                    }
+                })
+            
+            # Legacy prompt format for competitor insights
+            legacy_prompt = f"""You will be given the content of a webpage within the <content> xml
+                tag. Analyze this content as an SEO expert and provide insights in {request.language} language in markdown format. 
+                
+                IMPORTANT: You MUST write your entire response ONLY in {request.language} language. This includes ALL:
+                - Section headers
+                - Bullet points
+                - Content analysis
+                - Recommendations
+                - Examples
+                
+                Do NOT use English unless {request.language} is English.
+                
+                Use the following structure:
+                - Main headers should NOT have bullet points and should be followed by a colon
+                - All content under headers should be bullet points at the inner level
+                
+                Focus on these sections (translate these section names to {request.language}):
+                1. Content Quality and Structure
+                2. SEO Elements Analysis
+                3. Competitive Advantages and Weaknesses
+                4. Recommendations
+                
+                Take the domain {request.domain} into consideration in your analysis.
+
+                <content>
+
+                {request.content}
+
+                </content>'
+                    """
+            
+            try:
+                response = await self.client.chat.completions.create(
+                    model=settings.OPENAI_MODEL,
+                    messages=[
+                        {"role": "system", "content": legacy_prompt},
+                    ]
+                )
+                
+                content = response.choices[0].message.content.strip()
+                
+                # Format into our insight structure but keep the original output
+                insights = {
+                    "language": request.language,
+                    "summary": content,
+                    "legacy_format": True
+                }
+                
+                # Log the insights generation
+                logger.info(f"Generated competitor insights for {request.domain} in {request.language} language")
+                
+                return AIInsightResponse(insights=insights)
+            except Exception as e:
+                if "rate limit" in str(e).lower() or "quota" in str(e).lower():
+                    logger.warning(f"Rate limit or quota error: {str(e)}")
+                    raise Retry(defer=RETRY_DELAY)
+                raise
+        except Retry:
+            raise
+        except Exception as e:
+            logger.error(f"Error generating competitor insights: {str(e)}")
+            return AIInsightResponse(error=f"Failed to generate insights: {str(e)}")
+
+    async def generate_tracked_page_insights(self, request: TrackedPageInsightRequest) -> AIInsightResponse:
+        """Generate AI insights for a tracked page.
+        
+        Args:
+            request: Tracked page insight request
+            
+        Returns:
+            AIInsightResponse with insights or error
+            
+        Raises:
+            Retry: When a retryable error occurs
+        """
+        try:
+            logger.info(f"{'Mock ' if self.mock else ''}generating tracked page insights for {request.url}")
+            
+            if self.mock:
+                return AIInsightResponse(insights={
+                    "language": request.language,
+                    "summary": "This is a mock tracked page insight. The page has good content but needs technical SEO improvements.",
+                    "analysis": {
+                        "technical_issues": ["Missing canonical tag", "Slow loading images", "Mobile rendering issues"],
+                        "content_assessment": "Content is comprehensive and well-written, covering the topic adequately.",
+                        "seo_elements": "Title and meta description are well-optimized, but heading structure needs improvement.",
+                        "user_experience": "Page is easy to navigate but has some accessibility issues.",
+                        "recommendations": ["Add canonical tag", "Optimize images", "Improve heading structure", "Enhance mobile experience"]
+                    }
+                })
+            
+            # Legacy prompt format for tracked page insights
+            legacy_prompt = f"""Analyze the following webpage content as an SEO expert and provide technical insights in {request.language} language in markdown format.
+                
+                IMPORTANT: You MUST write your entire response ONLY in {request.language} language. This includes ALL:
+                - Section headers
+                - Bullet points
+                - Content analysis
+                - Recommendations
+                - Examples
+                
+                Do NOT use English unless {request.language} is English.
+                
+                Focus on:
+                1. Overall Content Quality
+                2. Technical SEO Elements
+                3. Main Strengths and Weaknesses
+                4. Improvement Recommendations
+                
+                Technical data about the page:
+                {json.dumps(request.tech_data, indent=2)}
+                
+                URL: {request.url}
+                Title: {request.title}
+                Description: {request.description}
+                
+                <content>
+                {request.content}
+                </content>
+                """
+            
+            try:
+                response = await self.client.chat.completions.create(
+                    model=settings.OPENAI_MODEL,
+                    messages=[
+                        {"role": "system", "content": legacy_prompt},
+                    ]
+                )
+                
+                content = response.choices[0].message.content.strip()
+                
+                # Format into our insight structure but keep the original output
+                insights = {
+                    "language": request.language,
+                    "summary": content,
+                    "legacy_format": True
+                }
+                
+                return AIInsightResponse(insights=insights)
+            except Exception as e:
+                if "rate limit" in str(e).lower() or "quota" in str(e).lower():
+                    logger.warning(f"Rate limit or quota error: {str(e)}")
+                    raise Retry(defer=RETRY_DELAY)
+                raise
+        except Retry:
+            raise
+        except Exception as e:
+            logger.error(f"Error generating tracked page insights: {str(e)}")
+            return AIInsightResponse(error=f"Failed to generate insights: {str(e)}")
+
+    async def generate_performance_metrics_insights(self, request: PerformanceMetricsInsightRequest) -> AIInsightResponse:
+        """Generate AI insights for performance metrics.
+        
+        Args:
+            request: Performance metrics insight request
+            
+        Returns:
+            AIInsightResponse with insights or error
+            
+        Raises:
+            Retry: When a retryable error occurs
+        """
+        try:
+            logger.info(f"{'Mock ' if self.mock else ''}generating performance metrics insights for {request.url}")
+            
+            if self.mock:
+                return AIInsightResponse(insights={
+                    "language": request.language,
+                    "summary": "This is a mock performance insight. The page has good impressions but low CTR, indicating title/meta description improvements needed.",
+                    "analysis": {
+                        "performance_assessment": "The page is receiving good visibility but underperforming in terms of click-through rate.",
+                        "strengths": ["Good search visibility", "Ranking for relevant terms"],
+                        "weaknesses": ["Low CTR compared to industry average", "Average position could be improved"],
+                        "opportunities": ["Optimize meta titles for better CTR", "Target related keywords", "Improve content quality", "Add compelling CTAs"],
+                        "recommendations": ["Revise title and meta description", "Improve content relevance to search intent", "Test different CTA formats"]
+                    }
+                })
+            
+            # Format performance data for the prompt
+            performance_data = f"""
+URL: {request.url}
+Time period: {request.time_period}
+Impressions: {request.impressions}
+Clicks: {request.clicks}
+CTR: {request.ctr}%
+Average Position: {request.position}
+Additional metrics: {json.dumps(request.additional_metrics)}
+"""
+            
+            # Legacy prompt format for performance metrics insights
+            legacy_prompt = f"""Analyze the following performance data. Provide insights in {request.language} language in markdown format.
+                
+                IMPORTANT: You MUST write your entire response ONLY in {request.language} language. This includes ALL:
+                - Section headers
+                - Bullet points
+                - Analysis
+                - Recommendations
+                - Examples
+                
+                Do NOT use English unless {request.language} is English.
+                
+                Focus on these three sections (translate these section names to {request.language}):
+                1. Key metrics and trends
+                2. Performance issues and opportunities
+                3. Actionable recommendations to improve performance
+                
+                Performance Data:
+                {performance_data}
+                """
+            
+            # LOG THE PROMPT
+            logger.info(f"Legacy prompt: {legacy_prompt}")
+            
+            # Make API call
+            try:
+                response = await self.client.chat.completions.create(
+                    model=settings.OPENAI_MODEL,
+                    messages=[
+                        {"role": "system", "content": legacy_prompt},
+                    ]
+                )
+                
+                content = response.choices[0].message.content.strip()
+                
+                # Format into our insight structure but keep the original output
+                insights = {
+                    "language": request.language,
+                    "summary": content,
+                    "legacy_format": True
+                }
+                
+                return AIInsightResponse(insights=insights)
+            except Exception as e:
+                if "rate limit" in str(e).lower() or "quota" in str(e).lower():
+                    logger.warning(f"Rate limit or quota error: {str(e)}")
+                    raise Retry(defer=RETRY_DELAY)
+                raise
+                
+        except Retry:
+            raise
+        except Exception as e:
+            logger.error(f"Error generating performance metrics insights: {str(e)}")
+            return AIInsightResponse(error=f"Failed to generate insights: {str(e)}")

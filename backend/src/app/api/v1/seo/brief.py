@@ -420,7 +420,8 @@ async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db
         "section_text": section.content if section else "Performance metrics will be available after processing",
         "display": section.display if section else True,
         "metrics": [],
-        "insights": "Performance insights will be available after processing"
+        "insights": "Performance insights will be available after processing",
+        "ai_insights": None
     }
     
     # If we have a tracked page, try to get performance metrics
@@ -440,6 +441,26 @@ async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db
                 metrics_data = json.loads(performance.metrics)
                 performance_data["metrics"] = metrics_data
                 performance_data["insights"] = performance.insights or "No insights available."
+                
+                # Treat ai_insights as a simple string field
+                if performance.ai_insights:
+                    # Check if it's using the legacy format
+                    if performance.ai_insights.get('legacy_format'):
+                        performance_data["ai_insights"] = performance.ai_insights.get('summary', '')
+                    # Check if it has a summary field that's a string
+                    elif isinstance(performance.ai_insights.get('summary'), str):
+                        performance_data["ai_insights"] = performance.ai_insights['summary']
+                    # Check if it has a summary field that's a list
+                    elif isinstance(performance.ai_insights.get('summary'), list):
+                        performance_data["ai_insights"] = "\n\n".join(performance.ai_insights['summary'])
+                    # Fallback to string representation of the whole object
+                    else:
+                        try:
+                            performance_data["ai_insights"] = str(performance.ai_insights)
+                        except:
+                            performance_data["ai_insights"] = None
+                else:
+                    performance_data["ai_insights"] = None
             except (json.JSONDecodeError, TypeError):
                 logger.warning(f"Failed to parse performance metrics for brief {brief_id}")
     
