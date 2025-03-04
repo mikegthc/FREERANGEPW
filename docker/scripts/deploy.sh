@@ -68,18 +68,34 @@ else
     exit 1
 fi
 
+check_query() {
+  TABLE_COUNT=$(docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -t -c "SELECT COUNT(*) FROM $DB_TABLE;")
+  if [ $? -eq 0 ]; then
+    echo "Query successful: $TABLE_COUNT"
+    return 0
+  else
+    echo "Error: Query failed, retrying..."
+    return 1
+  fi
+}
+
+# Loop until the query succeeds
+until check_query; do
+  sleep 5  # Wait for 5 seconds before trying again
+done
+
 # Check if the table is empty
-TABLE_COUNT=$(docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -t -c "SELECT COUNT(*) FROM $DB_TABLE;" | tr -d '[:space:]')
+TABLE_COUNT=$(docker exec -i "$DB_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -t -c "SELECT COUNT(*) FROM $DB_TABLE;")
 
 if [ "$TABLE_COUNT" -eq 0 ]; then
     echo "Table $DB_TABLE is empty. Running the script."
-    
+
     # Function to execute a script inside the backend container
     execute_script() {
       local script_name=$1
       echo "Executing script: $script_name"
 
-      if docker exec -i "$BACKEND_CONTAINER" python -m "src.scripts.${script_name}"; then
+      if docker exec -i "$CONTAINER_NAME" python -m "src.scripts.${script_name}"; then
         echo "Success: $script_name executed successfully."
         return 0 # Indicate success
       else
@@ -105,5 +121,3 @@ else
 fi
 
 echo "Deployment complete"
-
-
