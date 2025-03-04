@@ -6,8 +6,6 @@ services:
     image: postgres:13
     env_file:
       - ./.env
-    volumes:
-      - ./postgres-data:/var/lib/postgresql/data
     # -------- replace with comment to run migrations with docker --------
     #expose:
     #  - "5432"
@@ -18,13 +16,15 @@ services:
       interval: 5s
       retries: 5
       timeout: 2s
+    volumes:
+      - postgres-data:/data
 
   redis:
     container_name: redis
     hostname: redis
     image: redis:alpine
     volumes:
-      - ./redis-data:/data
+      - redis-data:/data
     expose:
       - "6379"
     healthcheck:
@@ -34,6 +34,7 @@ services:
       timeout: 2s  
 
   backend:
+    image: backend:latest
     container_name: backend
     hostname: backend
     build:
@@ -69,6 +70,7 @@ services:
       - ./.env:/src/.env
 
   worker:
+    image: backend:latest
     container_name: worker
     hostname: worker
     build:
@@ -85,7 +87,7 @@ services:
       - ./.env:/src/.env
   
   frontend:
-    image: ${FRONTEND_IMAGE}
+    image: frontend:latest
     container_name: frontend
     hostname: frontend
     restart: unless-stopped
@@ -141,11 +143,11 @@ services:
       TRUST_DOWNSTREAM_PROXY: false
       DEFAULT_HOST: ${FRONTEND_HOST}
     volumes:
-      - ./nginx-proxy:/data
+      - nginx-proxy:/data
       - ./nginx/certs:/etc/nginx/certs
       - ./nginx/vhost:/etc/nginx/vhost.d
       - ./nginx/html:/usr/share/nginx/html
-      - ./custom_proxy.conf:/etc/nginx/conf.d/custom_proxy.conf:ro
+      - ./config/custom_proxy.conf:/etc/nginx/conf.d/custom_proxy.conf:ro
       - /var/run/docker.sock:/tmp/docker.sock:ro
     depends_on:
       - backend
@@ -207,11 +209,25 @@ services:
   #   command: python -m src.scripts.create_first_tier
   #   volumes:
   #     - ./src:/src
+  portainer:
+    container_name: portainer
+    hostname: portainer
+    image: portainer/portainer-ce:latest
+    ports:
+      - "9000:9000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer-data:/data
+    restart: always
+    environment:
+      VIRTUAL_HOST: ${PORTAINER_HOST}
+      VIRTUAL_PORT: 9000
+      LETSENCRYPT_HOST: ${PORTAINER_HOST}
 
 volumes:
   postgres-data:
   redis-data:
-  pgadmin-data:
+  portainer-data:
   nginx-proxy:
 
 networks:

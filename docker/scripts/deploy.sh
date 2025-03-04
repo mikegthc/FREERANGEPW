@@ -37,9 +37,12 @@ cat .env
 cat ../backend/.env
 cat ../frontend/.env
 
+docker build -t backend:latest ../backend
+docker build -t frontend:latest ../frontend
+
 docker compose down
 docker system prune -f        # Cleaning up without removing necessary images
-docker compose up --build -d  # Deploy using docker-compose
+docker compose up -d
 
 # Checking containers
 docker ps
@@ -60,15 +63,33 @@ execute_script() {
   
   if docker exec -i "$CONTAINER_NAME" python -m "src.scripts.${script_name}"; then
     echo "Success: $script_name executed successfully."
+    return 0 # Indicate success
   else
     echo "Error: Failed to execute $script_name."
-    exit 1
+    return 1 # Indicate failure
   fi
 }
 
-# Execute scripts with validation
-execute_script "create_first_superuser"
-execute_script "init_section_templates"
+# Execute scripts and track failures
+failed_scripts=()
+
+if ! execute_script "create_first_superuser"; then
+    failed_scripts+=("create_first_superuser")
+fi
+
+if ! execute_script "init_section_templates"; then
+    failed_scripts+=("init_section_templates")
+fi
+
+# Report failures (if any)
+if [[ ${#failed_scripts[@]} -gt 0 ]]; then
+    echo "The following scripts failed:"
+    for script in "${failed_scripts[@]}"; do
+        echo "- $script"
+    done
+else
+    echo "All scripts executed successfully."
+fi
 
 echo "Deployment complete"
 
