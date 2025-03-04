@@ -711,9 +711,12 @@ const columns: ColumnDef<ApiDocument>[] = [
             h(
               'a',
               {
-                href: `/documents/${doc.id.toString()}`,
+                href:
+                  doc.status === 'completed'
+                    ? `/documents/${doc.id.toString()}`
+                    : undefined,
                 class:
-                  'hover:underline cursor-pointer font-medium max-w-[300px] truncate block',
+                  'hover:underline font-medium max-w-[300px] truncate block',
                 title: displayName
               },
               displayName
@@ -918,18 +921,6 @@ const columns: ColumnDef<ApiDocument>[] = [
                   )
                 ]),
                 h(DropdownMenuContent, { align: 'end' }, () => [
-                  h(
-                    DropdownMenuItem,
-                    {
-                      onClick: () => reprocessDocument(doc.id),
-                      class: 'text-blue-600'
-                    },
-                    () => [
-                      h(LucideRotateCw, { class: 'mr-2 h-4 w-4' }),
-                      'Reprocess'
-                    ]
-                  ),
-                  h(DropdownMenuSeparator),
                   h(
                     DropdownMenuItem,
                     {
@@ -1155,9 +1146,9 @@ const tableRowClass = (row) => {
   if (row.original.status === 'processing') {
     return 'bg-blue-50/50 dark:bg-blue-950/10 cursor-wait'
   } else if (row.original.status === 'failed') {
-    return 'border-l-4 border-red-700 cursor-not-allowed'
+    return 'border-red-700 cursor-not-allowed'
   } else if (row.original.status === 'completed') {
-    return 'border-l-4 cursor-pointer'
+    return 'cursor-pointer'
   }
 }
 </script>

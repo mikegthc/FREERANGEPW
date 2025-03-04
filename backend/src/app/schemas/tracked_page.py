@@ -1,5 +1,5 @@
 """TrackedPage schemas."""
-from typing import Optional, Dict
+from typing import Optional, Dict, Any
 from enum import Enum
 from pydantic import BaseModel, Field
 from datetime import datetime
@@ -57,6 +57,7 @@ class TrackedPageUpdate(TrackedPageBase):
 class TrackedPageOut(BaseSchema, TrackedPageBase):
     """Schema for reading a tracked page."""
     id: int
+    ai_insights: Optional[Dict[str, Any]] = None
 
 
 class TrackedPageResponse(TrackedPageOut):

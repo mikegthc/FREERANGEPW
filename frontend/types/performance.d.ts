@@ -3,6 +3,7 @@ declare interface DocumentPerformance {
   display: boolean
   metrics: DocumentPerformanceMetrics[]
   insights: string
+  ai_insights?: string
 }
 
 declare interface DocumentPerformanceMetrics {

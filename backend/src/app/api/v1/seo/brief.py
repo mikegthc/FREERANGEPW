@@ -420,7 +420,8 @@ async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db
         "section_text": section.content if section else "Performance metrics will be available after processing",
         "display": section.display if section else True,
         "metrics": [],
-        "insights": "Performance insights will be available after processing"
+        "insights": "Performance insights will be available after processing",
+        "ai_insights": None
     }
     
     # If we have a tracked page, try to get performance metrics
@@ -440,6 +441,26 @@ async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db
                 metrics_data = json.loads(performance.metrics)
                 performance_data["metrics"] = metrics_data
                 performance_data["insights"] = performance.insights or "No insights available."
+                
+                # Treat ai_insights as a simple string field
+                if performance.ai_insights:
+                    # Check if it's using the legacy format
+                    if performance.ai_insights.get('legacy_format'):
+                        performance_data["ai_insights"] = performance.ai_insights.get('summary', '')
+                    # Check if it has a summary field that's a string
+                    elif isinstance(performance.ai_insights.get('summary'), str):
+                        performance_data["ai_insights"] = performance.ai_insights['summary']
+                    # Check if it has a summary field that's a list
+                    elif isinstance(performance.ai_insights.get('summary'), list):
+                        performance_data["ai_insights"] = "\n\n".join(performance.ai_insights['summary'])
+                    # Fallback to string representation of the whole object
+                    else:
+                        try:
+                            performance_data["ai_insights"] = str(performance.ai_insights)
+                        except:
+                            performance_data["ai_insights"] = None
+                else:
+                    performance_data["ai_insights"] = None
             except (json.JSONDecodeError, TypeError):
                 logger.warning(f"Failed to parse performance metrics for brief {brief_id}")
     
@@ -453,7 +474,27 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     brief = result.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
+    if not brief.brief_metadata:
+        raise HTTPException(status_code=404, detail="Brief metadata not found")
+    domestic_rank = brief.brief_metadata.get("tracked_page_rank", None)
+    if domestic_rank == 1:
+        return BriefKeywordAnalysis(
+        section_text="Tracked Page is ranked #1, No Keyword Suggestion Generated",
+        display=False,
+        keyword_number_1=True,
+        keyword_suggestions={
+            "competitors": [],
+            "data": []
+        },
+        keyword_placement_suggestions=[]
+    )
+
+    domestic_url = brief.brief_metadata["tracked_page_url"] if "tracked_page_url" in brief.brief_metadata else None
     
+    try:
+        domestic_name = urlparse(domestic_url).netloc
+    except:
+        domestic_name = "Allianz"
     # Get section data
     stmt = select(BriefSection).where(
         BriefSection.brief_id == brief_id,
@@ -546,28 +587,21 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         }
         for c in competitors]
     competitors_dicts = sorted(competitors_dicts, key=lambda c: c["position"])
-    result = await db.execute(
-        select(Brief)
-        .where(Brief.id == brief_id, Brief.is_deleted == False)
-    )
-    brief = result.scalar_one_or_none()
-    if not brief:
-        raise HTTPException(status_code=404, detail="Brief not found")
-    if not brief.brief_metadata:
-        raise HTTPException(status_code=404, detail="Brief metadata not found")
-    domestic_rank = brief.brief_metadata["tracked_page_rank"]
-    domestic_url = brief.brief_metadata["tracked_page_url"]
-    
-    try:
-        domestic_name = urlparse(domestic_url).netloc
-    except:
-        domestic_name = "Allianz"
-    competitors_dicts.append({
-        "position": domestic_rank,
-        "name": domestic_name,
-        "url": domestic_url,
-        "domestic": True
-    })
+
+
+    domestic_is_in_competitors = False
+    for competitor in competitors_dicts:
+        if domestic_name.lower() in competitor["url"].lower():
+            competitor["domestic"] = True
+            domestic_is_in_competitors = True
+            break
+    if not domestic_is_in_competitors: 
+        competitors_dicts.append({
+            "position": domestic_rank,
+            "name": domestic_name,
+            "url": domestic_url,
+            "domestic": True
+        })
     return BriefKeywordAnalysis(
         section_text=section.content if section else f"Keyword analysis for '{brief.focus_keyword}'",
         display=section.display if section else True,

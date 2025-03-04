@@ -55,6 +55,14 @@ class BriefCompetitor(Base):
     latest_serp_check: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     competitor_metadata: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSON, nullable=True)
     
+    # AI-generated insights about this competitor in relation to the brief
+    ai_insights: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSON, 
+        nullable=True, 
+        default=None,
+        comment="Store competitor-specific AI insights, e.g., { language: 'en', summary: '...', analysis: {...} }"
+    )
+    
     # Relationships
     brief = relationship("Brief", back_populates="competitors")
     competitor_page = relationship("CompetitorPage", back_populates="briefs")
