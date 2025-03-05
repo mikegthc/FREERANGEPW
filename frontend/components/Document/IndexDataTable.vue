@@ -59,24 +59,39 @@
                 class="h-14 hover:bg-muted/50"
                 :class="tableRowClass(row)"
                 @click="tableRowClicked(row)">
-                <TableCell
+                <template
                   v-for="cell in row.getVisibleCells()"
-                  :key="cell.id"
-                  :data-pinned="cell.column.getIsPinned()"
-                  :class="
-                    cn(
-                      {
-                        'sticky bg-background/95': cell.column.getIsPinned()
-                      },
-                      cell.column.getIsPinned() === 'left'
-                        ? 'left-0'
-                        : 'right-0'
-                    )
-                  ">
-                  <FlexRender
-                    :render="cell.column.columnDef.cell"
-                    :props="cell.getContext()" />
-                </TableCell>
+                  :key="cell.id">
+                  <TableCell
+                    :data-pinned="cell.column.getIsPinned()"
+                    :colspan="
+                      cell.column.id === 'title' &&
+                      row.original.status === 'processing'
+                        ? 3
+                        : 1
+                    "
+                    v-if="
+                      row.original.status === 'processing' &&
+                      (cell.column.id === 'tracked_page_url' ||
+                        cell.column.id === 'created_by_id')
+                        ? false
+                        : true
+                    "
+                    :class="
+                      cn(
+                        {
+                          'sticky bg-background/95': cell.column.getIsPinned()
+                        },
+                        cell.column.getIsPinned() === 'left'
+                          ? 'left-0'
+                          : 'right-0'
+                      )
+                    ">
+                    <FlexRender
+                      :render="cell.column.columnDef.cell"
+                      :props="cell.getContext()" />
+                  </TableCell>
+                </template>
               </TableRow>
               <TableRow v-if="row.getIsExpanded()">
                 <TableCell :colspan="row.getAllCells().length">
@@ -185,7 +200,8 @@ import {
   LucideCheckCircle2,
   LucideXCircle,
   LucideLoader2,
-  LucideCircle
+  LucideCircle,
+  Loader2Icon
 } from 'lucide-vue-next'
 import type { Document } from '~/types/document'
 import type { Table } from '@tanstack/vue-table'
@@ -215,6 +231,8 @@ import { Avatar, AvatarFallback } from '~/components/ui/avatar'
 import { useApi } from '~/composables/useApi'
 import { Progress } from '@/components/ui/progress'
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert'
+import DocumentIndexDataTableCellStatus from './IndexDataTable/Cell/Status.vue'
+import DocumentIndexDataTableCellTitle from './IndexDataTable/Cell/Title.vue'
 
 const columnHelper = createColumnHelper<ApiDocument>()
 
@@ -485,15 +503,6 @@ const pollDocumentUpdates = async () => {
         `[DEBUG] Completed document ${doc.id} status in store after refresh:`,
         doc.status
       )
-      // Double-check the status color
-      const statusColor = getStatusColor(
-        documentStatuses.value[doc.id] || doc.status,
-        doc.brief_metadata
-      )
-      console.log(
-        `[DEBUG] Status color for completed document ${doc.id}:`,
-        statusColor
-      )
     }
   }
 
@@ -588,15 +597,6 @@ interface StatusIconMap {
   [key: string]: typeof LucideCircle
 }
 
-interface StatusColorMap {
-  completed: string
-  completed_with_warnings: string
-  processing: string
-  failed: string
-  not_started: string
-  [key: string]: string
-}
-
 const getStatusIcon = (status: string) => {
   const statusMap: StatusIconMap = {
     completed: LucideCheckCircle2,
@@ -605,47 +605,6 @@ const getStatusIcon = (status: string) => {
     not_started: LucideCircle
   }
   return statusMap[status.toLowerCase()]
-}
-
-const getStatusColor = (status: string, metadata?: BriefMetadata) => {
-  console.log(`[DEBUG] Getting status color for status: ${status}`, metadata)
-
-  // If there are errors in metadata, show as failed regardless of status
-  if (metadata?.task_chain?.errors && metadata.task_chain.errors.length > 0) {
-    console.log('[DEBUG] Found errors in task_chain, returning red')
-    return 'bg-red-500'
-  }
-
-  const statusMap: StatusColorMap = {
-    completed: 'bg-green-500',
-    completed_with_warnings: 'bg-yellow-500',
-    processing: 'bg-blue-500 animate-pulse',
-    failed: 'bg-red-500',
-    not_started: 'bg-gray-400'
-  }
-
-  const color = statusMap[status.toLowerCase()] || 'bg-gray-400'
-  console.log(`[DEBUG] Status color for ${status}: ${color}`)
-  return color
-}
-
-const getProcessingInfo = (doc: ApiDocument) => {
-  // We only need to check for errors now
-  if (doc.brief_metadata?.errors && doc.brief_metadata.errors.length > 0) {
-    return {
-      firstError: doc.brief_metadata.errors[0].error
-    }
-  }
-
-  // Fall back to task_chain if available
-  const taskChain = doc.brief_metadata?.task_chain
-  if (taskChain?.errors && taskChain.errors.length > 0) {
-    return {
-      firstError: taskChain.errors[0].error
-    }
-  }
-
-  return null
 }
 
 const getInitials = (name: string) => {
@@ -657,48 +616,22 @@ const getInitials = (name: string) => {
     .slice(0, 2)
 }
 
+// Computed function to determine colSpan dynamically for status column
+const getColSpan = (row) => {
+  return row.status === 'processing' ? 2 : 1
+}
+
 const columns: ColumnDef<ApiDocument>[] = [
   {
     accessorKey: 'status',
     header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
-      // Use our reactive reference instead of row.getValue
-      const status =
-        documentStatuses.value[doc.id] || (row.getValue('status') as string)
-      console.log(
-        `[DEBUG] Rendering status cell for document ${
-          doc.id
-        }, status from reactive ref: ${status}, from row: ${row.getValue(
-          'status'
-        )}`
-      )
 
-      const statusColor = getStatusColor(status, doc.brief_metadata)
-      const processingInfo = getProcessingInfo(doc)
-
-      // Create a simple tooltip that just shows status or error
-      const tooltip = processingInfo?.firstError
-        ? `Error: ${processingInfo.firstError}`
-        : status === 'processing'
-        ? 'Processing document...'
-        : getStatusLabel(status)
-
-      // Use a single light indicator as requested
-      return h(
-        'div',
-        {
-          class: 'flex items-center justify-center',
-          title: tooltip
-        },
-        [
-          h('div', {
-            class: `w-3 h-3 rounded-full ${
-              status === 'processing' ? 'animate-pulse' : ''
-            } ${statusColor}`
-          })
-        ]
-      )
+      return h(DocumentIndexDataTableCellStatus, {
+        status: row.getValue('status'),
+        created_at: doc.created_at
+      })
     }
   },
   {
@@ -707,45 +640,10 @@ const columns: ColumnDef<ApiDocument>[] = [
       h('div', { class: 'text-left color-text-muted pl-4' }, 'Name'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
-      const displayName = doc.title
-      const DocumentIcon = getDocumentIcon(doc.page_type)
 
-      return h('div', { class: 'flex items-center gap-3 pl-4' }, [
-        h(DocumentIcon, {
-          class: 'h-5 w-5 color-icon-muted flex-shrink-0',
-          strokeWidth: 1,
-          size: 20
-        }),
-        h(
-          'div',
-          {
-            class: 'relative group'
-          },
-          [
-            h(
-              'a',
-              {
-                href:
-                  doc.status === 'completed'
-                    ? `/documents/${doc.id.toString()}`
-                    : undefined,
-                class:
-                  'hover:underline font-medium max-w-[300px] truncate block',
-                title: displayName
-              },
-              displayName
-            ),
-            h(
-              'div',
-              {
-                class:
-                  'absolute left-0 bottom-full mb-2 hidden group-hover:block bg-popover text-popover-foreground text-sm px-2 py-1 rounded shadow-md whitespace-nowrap z-50'
-              },
-              displayName
-            )
-          ]
-        )
-      ])
+      return h(DocumentIndexDataTableCellTitle, {
+        doc: doc
+      })
     }
   },
   {
@@ -1057,15 +955,6 @@ const confirmDelete = async () => {
   }
 }
 
-const getDocumentIcon = (pageType: string) => {
-  const iconMap = {
-    advisory: LucideFileText,
-    blog: LucideNewspaper,
-    product: LucideShoppingBag
-  }
-  return iconMap[pageType as keyof typeof iconMap] || LucideFileText
-}
-
 const dialogDescription = computed(() => {
   if (!documentToDelete.value) return ''
   return `Are you sure you want to delete "${documentToDelete.value.title}"? This action cannot be undone.`
@@ -1130,16 +1019,6 @@ const getStatusVariant = (
     not_started: 'outline'
   }
   return statusMap[status.toLowerCase()] || 'default'
-}
-
-const getStatusLabel = (status: string) => {
-  const statusMap: Record<string, string> = {
-    completed: 'Completed',
-    processing: 'Processing',
-    failed: 'Failed',
-    not_started: 'Not Started'
-  }
-  return statusMap[status.toLowerCase()] || status
 }
 
 const documentCreated = (document_id: string) => {
