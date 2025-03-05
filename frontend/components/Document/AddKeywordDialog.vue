@@ -30,6 +30,7 @@
         </Button>
         <Button
           type="submit"
+          :disabled="keywords === ''"
           @click="keywordSubmit">
           Continue
         </Button>
