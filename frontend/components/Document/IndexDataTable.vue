@@ -616,11 +616,6 @@ const getInitials = (name: string) => {
     .slice(0, 2)
 }
 
-// Computed function to determine colSpan dynamically for status column
-const getColSpan = (row) => {
-  return row.status === 'processing' ? 2 : 1
-}
-
 const columns: ColumnDef<ApiDocument>[] = [
   {
     accessorKey: 'status',
@@ -1028,14 +1023,14 @@ const documentCreated = (document_id: string) => {
   }, 2000) // 3000 milliseconds = 3 seconds
 }
 
-const tableRowClicked = (row) => {
+const tableRowClicked = (row: Row<ApiDocument>) => {
   if (row.original.status === 'completed') {
     navigateTo(`/documents/${row.original.id.toString()}`)
   } else {
   }
 }
 
-const tableRowClass = (row) => {
+const tableRowClass = (row: Row<ApiDocument>) => {
   if (row.original.status === 'processing') {
     return 'bg-blue-50/50 dark:bg-blue-950/10 cursor-wait'
   } else if (row.original.status === 'failed') {
