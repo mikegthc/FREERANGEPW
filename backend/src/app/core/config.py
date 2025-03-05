@@ -100,6 +100,7 @@ class Settings(BaseSettings):
 
     SEMRUSH_RELATED_KEYWORD_COUNT: int = 200
     KEYWORD_SCORING_WEIGHTS: List[float] = [0.5, 0.3, 0.2]
+    SEMRUSH_DATA_BATCH_SIZE: int = 100
 
     DOMAIN_BLACKLIST: List[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de", "reddit"]
 
