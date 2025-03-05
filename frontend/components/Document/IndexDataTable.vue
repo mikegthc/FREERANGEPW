@@ -390,6 +390,20 @@ const pollDocumentUpdates = async () => {
           return
         }
 
+        if (status.details.started_at) {
+          // Add Timeout for 5 minutes so no documents cannot be completed before 5 mins
+          const startedat: Date = new Date(status.details.started_at)
+          const now: Date = new Date()
+          if (!isNaN(startedat.getTime()) && !isNaN(now.getTime())) {
+            const diffInMs: number = now.getTime() - startedat.getTime()
+            const diffInMinutes: number = diffInMs / (1000 * 60)
+            if (diffInMinutes < 5) {
+              console.log(`[DEBUG] Time past ${diffInMinutes}`)
+              return
+            }
+          }
+        }
+
         // Find the document in the store
         const docIndex = documentStore.documents.findIndex(
           (doc) => doc.id == docId
