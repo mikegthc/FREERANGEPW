@@ -41,7 +41,7 @@
               @applyFilter="applyCustomFilter($event, 'suggested')" />
           </div>
         </div>
-        <div class="flex">
+        <div class="flex gap-3">
           <DropdownMenu>
             <DropdownMenuTrigger>
               <Button variant="outline">
@@ -61,6 +61,7 @@
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <DocumentAddKeywordDialog />
         </div>
       </div>
     </div>
