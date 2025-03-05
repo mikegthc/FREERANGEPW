@@ -492,7 +492,6 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                         logger.info(f"Created SERP entry for URL {competitor_url} at rank {i}")
 
                     # Update brief status to completed after SERP processing
-                    brief.status = "completed"
                     brief.brief_metadata = {
                         **(brief.brief_metadata or {}),
                         "serp_results": entries_created,
@@ -1642,7 +1641,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 
                 # Check if all tasks are complete (regardless of errors)
                 all_tasks_complete = all(tasks.values()) if tasks else False
-                
+                brief = await session.get(Brief, brief_id)
                 if all_tasks_complete:
                     # If there are errors, but they're not critical, still mark as completed
                     # We'll store the errors in metadata for reference
