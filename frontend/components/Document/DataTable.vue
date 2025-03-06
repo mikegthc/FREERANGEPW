@@ -20,10 +20,10 @@
                 class="size-6 text-muted-foreground" />
             </span>
           </div>
-          <div class="relative min-w-32 max-w-sm items-center">
+          <!-- <div class="relative min-w-32 max-w-sm items-center">
             <DocumentDataTableFilterScore
               @applyFilter="applyCustomFilter($event, 'score')" />
-          </div>
+          </div> -->
           <div class="relative min-w-32 max-w-sm items-center">
             <DocumentDataTableFilterIntent
               @applyFilter="applyCustomFilter($event, 'intents')" />
@@ -373,30 +373,30 @@ columns.push(
   })
 )
 
-columns.push(
-  columnHelper.accessor('score', {
-    header: ({ column }) => {
-      return h(DocumentDataTableHeaderCellScore, {
-        onButtonClick: () => {
-          column.toggleSorting(column.getIsSorted() === 'asc')
-        }
-      })
-    },
-    cell: ({ row }) => {
-      return h(DocumentDataTableCellScore, {
-        score: row.getValue('score')
-      })
-    },
-    filterFn: (row, columnId, filterValue: number[]) => {
-      const rowValue: number = row.getValue(columnId)
-      const score = Math.round(rowValue * 100)
-      if (filterValue.length < 2) {
-        return true
-      }
-      return score >= filterValue[0] && score <= filterValue[1]
-    }
-  })
-)
+// columns.push(
+//   columnHelper.accessor('score', {
+//     header: ({ column }) => {
+//       return h(DocumentDataTableHeaderCellScore, {
+//         onButtonClick: () => {
+//           column.toggleSorting(column.getIsSorted() === 'asc')
+//         }
+//       })
+//     },
+//     cell: ({ row }) => {
+//       return h(DocumentDataTableCellScore, {
+//         score: row.getValue('score')
+//       })
+//     },
+//     filterFn: (row, columnId, filterValue: number[]) => {
+//       const rowValue: number = row.getValue(columnId)
+//       const score = Math.round(rowValue * 100)
+//       if (filterValue.length < 2) {
+//         return true
+//       }
+//       return score >= filterValue[0] && score <= filterValue[1]
+//     }
+//   })
+// )
 
 columns.push(
   columnHelper.accessor('intents', {
@@ -593,7 +593,7 @@ const exportKeywords = (type: 'all' | 'suggested') => {
 
   const headers = [
     'Keyword',
-    'Score',
+    // 'Score',
     'Intents',
     'Volume',
     'KD',
@@ -606,7 +606,7 @@ const exportKeywords = (type: 'all' | 'suggested') => {
     ...data.map((row) =>
       [
         `"${row.keyword}"`,
-        row.score,
+        // row.score,
         `"${row.intents.join(';')}"`,
         row.volume,
         row.kd,
