@@ -76,7 +76,7 @@
         <span class="font-semibold">{{ totalSuggestedKeywords }}</span>
       </div>
     </div>
-    <div class="">
+    <div class="relative">
       <Table class="color-bg shadow-sm">
         <TableHeader>
           <TableRow
@@ -131,6 +131,19 @@
             </template>
           </template>
         </TableBody>
+        <TableBody v-else-if="tableData.length === 0">
+          <template
+            v-for="row in 5"
+            :key="row">
+            <TableRow class="h-9">
+              <TableCell
+                v-for="cell in 5 + competitors.length"
+                :key="cell">
+                <Skeleton class="w-full h-3 animate-none" />
+              </TableCell>
+            </TableRow>
+          </template>
+        </TableBody>
         <TableBody v-else>
           <template v-if="table.getRowModel().rows?.length">
             <template
@@ -175,6 +188,17 @@
           </TableRow>
         </TableBody>
       </Table>
+      <div
+        class="absolute w-full h-full flex items-center justify-center top-0 left-0"
+        v-if="tableData.length === 0">
+        <div class="py-6 px-8 bg-orange-100 flex gap-2">
+          <InfoIcon
+            :strokeWidth="1"
+            :size="24" />
+          We’re having trouble retrieving data from one or more sources. Please
+          try again later.
+        </div>
+      </div>
     </div>
     <div
       class="flex items-center justify-end space-x-4 py-4"
