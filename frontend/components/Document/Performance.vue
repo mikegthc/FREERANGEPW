@@ -94,6 +94,7 @@
       <div
         class="border rounded-md mb-8"
         id="document_performance_insights"
+        v-if="sortedMetrics.length > 0"
         v-show="previewState && (data?.insights || data?.ai_insights)">
         <div
           class="border-b uppercase text-xs color-text-muted p-2 flex items-center">
