@@ -11,7 +11,7 @@
         {{ doc.title }}
         <br />
         <span class="font-normal text-xs">
-          Documents are loading. Please wait—this may take up to 5 minutes.
+          Documents are loading. Please wait. This may take up to 5 minutes.
         </span>
       </div>
     </div>

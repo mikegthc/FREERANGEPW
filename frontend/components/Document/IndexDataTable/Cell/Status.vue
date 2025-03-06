@@ -100,7 +100,7 @@ const tooltipTitle = () => {
 const tooltipText = () => {
   const statusMap: Record<string, string> = {
     completed: '',
-    processing: 'Please wait—this may take up to 5 minutes.',
+    processing: 'Please wait. This may take up to 5 minutes.',
     failed:
       'Some sections of the document failed to load. You can still access it, but please try again later if needed.',
     not_started: ''
