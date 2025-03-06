@@ -134,6 +134,7 @@ const {
 } = useDocumentStore()
 
 const documentData = ref<DocumentItem | null>(null)
+provide('documentData', documentData)
 
 const overviewData = ref<null | DocumentOverview>(null)
 const performanceData = ref(null)
