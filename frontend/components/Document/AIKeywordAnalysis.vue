@@ -150,11 +150,42 @@
           <!-- Show actual placements -->
           <DocumentKeywordPlacementSuggestion
             v-for="(suggestion, index) in keywordPlacementSuggestions"
+            v-if="keywordPlacementSuggestions.length > 0"
             :data="data!.keyword_suggestions"
             :suggestion="suggestion"
             :loading="keywordPlacementSuggestionsLoading"
             :mode="mode"
             :key="index" />
+
+          <div
+            class="relative"
+            v-else>
+            <div
+              v-for="element in 5"
+              :key="element"
+              class="flex flex-col gap-3 my-4">
+              <div class="flex items-center gap-2">
+                <Skeleton class="animate-none h-4 w-4" />
+                <Skeleton class="animate-none h-4 w-16" />
+                <Skeleton class="animate-none h-4 flex-1" />
+              </div>
+              <div class="ml-6 flex flex-wrap gap-2">
+                <Skeleton class="animate-none h-6 w-24 rounded-full" />
+                <Skeleton class="animate-none h-6 w-24 rounded-full" />
+                <Skeleton class="animate-none h-6 w-24 rounded-full" />
+              </div>
+            </div>
+            <div
+              class="absolute w-full h-full flex items-center justify-center top-0 left-0 pb-12">
+              <div class="py-6 px-8 bg-orange-100 flex gap-2">
+                <InfoIcon
+                  :strokeWidth="1"
+                  :size="24" />
+                We’re having trouble retrieving data from one or more sources.
+                Please try again later
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
