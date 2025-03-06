@@ -42,7 +42,7 @@ docker build -t frontend:latest ../frontend
 
 docker compose down
 docker system prune -f        # Cleaning up without removing necessary images
-docker compose up -d
+docker compose up --scale worker="$WORKERS" -d
 
 # Checking containers
 docker ps

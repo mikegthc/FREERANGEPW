@@ -61,6 +61,7 @@ pipelines:
                 COMMAND: 'docker/scripts/deploy.sh'
                 ENV_VARS: >-
                   REMOTE_PATH=${REMOTE_PATH}
+                  WORKERS=${WORKERS}
 
             - pipe: atlassian/ssh-run:0.8.0
               variables:
@@ -120,6 +121,8 @@ pipelines:
                 COMMAND: 'docker/scripts/deploy.sh'
                 ENV_VARS: >-
                   REMOTE_PATH=${REMOTE_PATH}
+                  WORKERS=${WORKERS}
+                  
             - pipe: atlassian/ssh-run:0.8.0
               variables:
                 SSH_USER: $USER
