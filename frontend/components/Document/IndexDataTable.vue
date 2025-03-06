@@ -233,6 +233,7 @@ import { Progress } from '@/components/ui/progress'
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert'
 import DocumentIndexDataTableCellStatus from './IndexDataTable/Cell/Status.vue'
 import DocumentIndexDataTableCellTitle from './IndexDataTable/Cell/Title.vue'
+import DocumentIndexDataTableCellURL from './IndexDataTable/Cell/URL.vue'
 
 const columnHelper = createColumnHelper<ApiDocument>()
 
@@ -663,37 +664,10 @@ const columns: ColumnDef<ApiDocument>[] = [
       const url =
         (row.getValue('tracked_page_url') as string) ||
         row.original.brief_metadata?.target_url
-      let displayUrl = 'Not set'
 
-      if (url) {
-        try {
-          const parsedUrl = new URL(url)
-          displayUrl =
-            parsedUrl.pathname.replace(/^\//, '') || parsedUrl.hostname
-          console.log('Parsed URL:', { original: url, display: displayUrl })
-        } catch (e) {
-          console.warn('Failed to parse URL:', url, e)
-          displayUrl = url
-        }
-      } else {
-        console.log('No URL found for row:', row.original)
-      }
-
-      return h('div', { class: 'text-left truncate max-w-[300px]' }, [
-        url
-          ? h(
-              'a',
-              {
-                href: url,
-                target: '_blank',
-                class: 'hover:underline text-blue-600 dark:text-blue-400',
-                title: url,
-                onClick: (e) => e.stopPropagation()
-              },
-              displayUrl
-            )
-          : 'Not set'
-      ])
+      return h(DocumentIndexDataTableCellURL, {
+        url: url
+      })
     }
   },
   {
@@ -998,22 +972,6 @@ const reprocessDocument = async (document_id: string) => {
     })
     return false
   }
-}
-
-// Helper functions for status display
-const getStatusVariant = (
-  status: string
-): 'default' | 'secondary' | 'destructive' | 'outline' => {
-  const statusMap: Record<
-    string,
-    'default' | 'secondary' | 'destructive' | 'outline'
-  > = {
-    completed: 'default',
-    processing: 'secondary',
-    failed: 'destructive',
-    not_started: 'outline'
-  }
-  return statusMap[status.toLowerCase()] || 'default'
 }
 
 const documentCreated = (document_id: string) => {
