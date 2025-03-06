@@ -1032,9 +1032,9 @@ const tableRowClicked = (row: Row<ApiDocument>) => {
 
 const tableRowClass = (row: Row<ApiDocument>) => {
   if (row.original.status === 'processing') {
-    return 'bg-blue-50/50 dark:bg-blue-950/10 cursor-wait'
+    return 'dark:bg-blue-950/10 cursor-wait'
   } else if (row.original.status === 'failed') {
-    return 'border-red-700 cursor-not-allowed'
+    return 'cursor-not-allowed'
   } else if (row.original.status === 'completed') {
     return 'cursor-pointer'
   }
