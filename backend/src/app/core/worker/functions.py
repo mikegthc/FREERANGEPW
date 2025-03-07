@@ -393,7 +393,6 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                     # Find the tracked page's position in the results if available
                     tracked_page_position = None
                     if tracked_page_url:
-                        logger.debug(f"Tracking page URL for brief {brief_id}: {tracked_page_url}")
                         for i, result in enumerate(organic_results, start=1):
                             result_url = result.get("link", "")
                             # Check if the tracked page URL is in the result URL
