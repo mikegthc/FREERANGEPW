@@ -17,7 +17,7 @@ from src.app.schemas.seo import (
 from src.app.api.dependencies import get_current_user, get_default_tenant, get_arq_redis_connection
 from src.app.models.user import User
 from src.app.crud.seo import crud_briefs
-import logging
+from loguru import logger
 from datetime import datetime, UTC
 from src.app.models.tenant import Tenant
 from src.app.core.worker.progress import JobProgress
@@ -31,7 +31,7 @@ import random
 from src.app.crud.competitor_analysis import get_competitor_analysis
 from src.app.crud.brief import crud_brief_competitors
 from src.app.crud.keyword import brief_keyword as brief_keyword_crud
-logger = logging.getLogger(__name__)
+
 
 router = APIRouter(
     tags=["Briefs"]
@@ -766,7 +766,8 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
     seo_metrics = content_analysis.get("seo_metrics", {})
     content_elements = content_analysis.get("content_elements", {})
     structured_data = content_analysis.get("structured_data", {})
-    
+    visual_elements = content_analysis.get("visual_elements", {})
+    logger.debug(content_elements)
     # Extract social/OG data
     social_data = {
         "og_title": "",
@@ -856,30 +857,58 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
     # Extract images data
     images_data = []
     image_details = content_elements.get("images", {}).get("details", [])
-    for img in image_details:
-        images_data.append({
-            "alt": img.get("alt", "") or "",
-            "title": img.get("title", "") or "",
-            "url": img.get("src", "") or ""
-        })
+    if image_details:
+        for img in image_details:
+            images_data.append({
+                "alt": img.get("alt", "") or "",
+                "title": img.get("title", "") or "",
+                "url": img.get("src", "") or ""
+            })
+    elif visual_elements.get("images", {}):
+        without_alt = visual_elements.get("images", {}).get("count", 0) - visual_elements.get("images", {}).get("with_alt", 0)
+        images_data = [
+            {"alt": "", "title": "placeholder", "url": ""}
+        ] * without_alt
+        images_data.extend([
+            {"alt": "placeholder",
+            "title": "placeholder",
+            "url": ""}
+        ] * visual_elements.get("images", {}).get("with_alt", 0))
+
     
     # Extract links data
     internal_links = []
     external_links = []
     
-    for link in content_elements.get("links", {}).get("internal_links", []):
-        internal_links.append({
-            "text": link.get("text", "") or "",
-            "url": link.get("href", "") or "",
-            "type": link.get("type", "text") or "text"
-        })
-    
-    for link in content_elements.get("links", {}).get("external_links", []):
-        external_links.append({
-            "text": link.get("text", "") or "",
-            "url": link.get("href", "") or "",
-            "type": link.get("type", "text") or "text"
-        })
+    if content_elements.get("links", {}):
+        for link in content_elements.get("links", {}).get("internal_links", []):
+            internal_links.append({
+                "text": link.get("text", "") or "",
+                "url": link.get("href", "") or "",
+                "type": link.get("type", "text") or "text"
+            })
+        
+        for link in content_elements.get("links", {}).get("external_links", []):
+            external_links.append({
+                "text": link.get("text", "") or "",
+                "url": link.get("href", "") or "",
+                "type": link.get("type", "text") or "text"
+            })
+
+    elif visual_elements.get("links", {}):
+        for link in visual_elements.get("links", {}).get("internal_links", []):
+            internal_links.append({
+                "text": link.get("text", "") or "",
+                "url": link.get("href", "") or "",
+                "type": link.get("type", "text") or "text"
+            })
+        
+        for link in visual_elements.get("links", {}).get("external_links", []):
+            external_links.append({
+                "text": link.get("text", "") or "",
+                "url": link.get("href", "") or "",
+                "type": link.get("type", "text") or "text"
+            })
     
     # Combine all links for the "links" field
     all_links = internal_links + external_links

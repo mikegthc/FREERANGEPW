@@ -71,32 +71,32 @@ async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
                     # Store analysis results in snapshot.content_analysis
                     snapshot.content_analysis = {
                         'structured_data': {
-                            'schemas_found': structured_data['schemas_found'],
-                            'schema_types': structured_data['schema_types'],
-                            'has_organization': structured_data['has_organization'],
-                            'has_breadcrumbs': structured_data['has_breadcrumbs'],
-                            'has_faq': structured_data['has_faq'],
-                            'has_product': structured_data['has_product'],
-                            'has_article': structured_data['has_article'],
-                            'has_local_business': structured_data['has_local_business']
+                            'schemas_found': structured_data.get('schemas_found', []),
+                            'schema_types': structured_data.get('schema_types', []),
+                            'has_organization': structured_data.get('has_organization', False),
+                            'has_breadcrumbs': structured_data.get('has_breadcrumbs', False),
+                            'has_faq': structured_data.get('has_faq', False),
+                            'has_product': structured_data.get('has_product', False),
+                            'has_article': structured_data.get('has_article', False),
+                            'has_local_business': structured_data.get('has_local_business', False)
                         },
                         'visual_elements': {
                             'images': {
-                                'count': visual_elements['images']['count'],
-                                'with_alt': visual_elements['images']['with_alt'],
-                                'without_alt': visual_elements['images']['without_alt'],
-                                'largest_image': visual_elements['images']['largest_image'],
-                                'image_urls': visual_elements['images']['image_urls'][:20]  # Limit to 20 images
+                                'count': visual_elements.get('images', {}).get('count', 0),
+                                'with_alt': visual_elements.get('images', {}).get('with_alt', 0),
+                                'without_alt': visual_elements.get('images', {}).get('without_alt', 0),
+                                'largest_image': visual_elements.get('images', {}).get('largest_image', {}),
+                                'image_urls': visual_elements.get('images', {}).get('image_urls', [])[:20]  # Limit to 20 images
                             },
                             'videos': {
-                                'count': visual_elements['videos']['count'],
-                                'sources': visual_elements['videos']['sources']
+                                'count': visual_elements.get('videos', {}).get('count', 0),
+                                'sources': visual_elements.get('videos', {}).get('sources', [])
                             },
                             'links': {
-                                'internal_count': visual_elements['links']['internal_count'],
-                                'external_count': visual_elements['links']['external_count'],
-                                'internal_links': visual_elements['links']['internal_links'],
-                                'external_links': visual_elements['links']['external_links']
+                                'internal_count': visual_elements.get('links', {}).get('internal_count', 0),
+                                'external_count': visual_elements.get('links', {}).get('external_count', 0),
+                                'internal_links': visual_elements.get('links', {}).get('internal_links', []),
+                                'external_links': visual_elements.get('links', {}).get('external_links', [])
                             },
                             'ctas': {
                                 'count': len(cta_positions),
