@@ -580,7 +580,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         logger.warning(f"No competitors found for brief {brief_id}")
     
     competitors_dicts = [{
-        "position": c.competitor_page.page_metadata["position"],
+        "position": c.competitor_page.page_metadata.get("position"),
         "name": c.competitor_page.domain,
         "url": c.competitor_page.url,
         "domestic": False
@@ -767,7 +767,6 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
     content_elements = content_analysis.get("content_elements", {})
     structured_data = content_analysis.get("structured_data", {})
     visual_elements = content_analysis.get("visual_elements", {})
-    logger.debug(content_elements)
     # Extract social/OG data
     social_data = {
         "og_title": "",

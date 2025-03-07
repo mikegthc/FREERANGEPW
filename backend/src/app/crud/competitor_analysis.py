@@ -1,6 +1,7 @@
 from sqlalchemy import text, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
+from loguru import logger
 
 from src.app.models.seo import Brief, BriefSection
 from src.app.models.serp import BriefCompetitor, CompetitorPage, CompetitorSnapshot, CompetitorHeading
@@ -74,7 +75,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
         COALESCE(cs.content_analysis->'seo_metrics'->'meta_tags'->>'title', cs.page_metadata->>'title', '') as title,
         COALESCE(cs.content_analysis->'content_elements'->'links'->>'external_count', '0')::int as external_links,
         COALESCE(cs.content_analysis->'content_elements'->'links'->>'internal_count', '0')::int as internal_links,
-        cs.page_metadata as page_metadata,
+        cp.page_metadata as page_metadata,
         COALESCE(cs.content_analysis->'seo_metrics'->'meta_tags'->>'description', cs.page_metadata->>'meta_description', '') as meta_description,
         '' as key_findings,
         cs.updated_at::text as last_modified,
@@ -87,7 +88,6 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
         COALESCE(cs.content_analysis->'content_elements'->'images'->>'details', '') as images,
         cp.url,
         COALESCE(cs.content_analysis->'content_elements'->'tables'->>'details', '') as tables,
-        ROW_NUMBER() OVER (ORDER BY bc.is_primary DESC, bc.latest_rank) as number,
         bc.is_primary as position,
         TRUE as domestic,
         (
@@ -124,7 +124,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
         LIMIT 1
     ) cs ON TRUE
     WHERE bc.brief_id = :document_id
-    ORDER BY bc.is_primary DESC, bc.latest_rank
+    ORDER BY bc.latest_rank DESC
     """)
     
     result = await db.execute(query, {"document_id": document_id})
@@ -138,7 +138,6 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
     for row in rows:
         # Use _mapping to convert row to dict
         competitor_dict = dict(row._mapping)
-        
         # Add default values for any missing or None fields
         defaults = {
             "title": "",
@@ -154,8 +153,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
             "word_count": competitor_dict.get("word_count", 0),
             "page_metadata": {},
             "domestic": True,
-            "position": competitor_dict.get("position", 0),
-            "number": competitor_dict.get("number", 0),
+            "number": competitor_dict.get("page_metadata", {}).get("position"),
             "heading_structure": competitor_dict.get("heading_structure", "{}")
         }
         
@@ -167,7 +165,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
         # Ensure ranking is set to an integer value
         if 'ranking' not in competitor_dict or competitor_dict['ranking'] is None:
             # Use latest_rank if available, otherwise use position or default to 0
-            competitor_dict['ranking'] = competitor_dict.get('latest_rank') or competitor_dict.get('position', 0)
+            competitor_dict['ranking'] = competitor_dict.get("page_metadata", {}).get("position", 0)
         
         # Convert page_metadata from string to dict if needed
         if isinstance(competitor_dict.get('page_metadata'), str):
@@ -782,7 +780,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession):
         
         competitors.append(competitor_dict)
     
-    return competitors 
+    return sorted(competitors, key=lambda x: x['number'])
 
 
 async def get_competitor_analysis(document_id: int, db: AsyncSession) -> CompetitorAnalysisResponse:
