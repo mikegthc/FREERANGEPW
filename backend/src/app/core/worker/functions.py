@@ -393,6 +393,7 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                     # Find the tracked page's position in the results if available
                     tracked_page_position = None
                     if tracked_page_url:
+                        logger.debug(f"Tracking page URL for brief {brief_id}: {tracked_page_url}")
                         for i, result in enumerate(organic_results, start=1):
                             result_url = result.get("link", "")
                             # Check if the tracked page URL is in the result URL
@@ -404,7 +405,9 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                         
                         if tracked_page_position is None:
                             logger.info(f"Tracked page {tracked_page_url} not found in the top 50 SERP results")
-                    
+                            tracked_page_position = 51
+                    else:
+                        logger.error(f"tracked page url not found for brief {brief_id}")
                     # Create records
                     logger.info(f"Found {len(organic_results)} organic results for brief {brief_id}")
                     
