@@ -404,7 +404,9 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                         
                         if tracked_page_position is None:
                             logger.info(f"Tracked page {tracked_page_url} not found in the top 50 SERP results")
-                    
+                            tracked_page_position = 51
+                    else:
+                        logger.error(f"tracked page url not found for brief {brief_id}")
                     # Create records
                     logger.info(f"Found {len(organic_results)} organic results for brief {brief_id}")
                     
