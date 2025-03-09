@@ -48,7 +48,6 @@ from src.app.core.worker.db import get_db_session
 from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
-from src.app.core.worker.tasks.brief_tasks import process_all_ai_insights
 from datetime import datetime, UTC
 from typing import Dict, Any, Optional
 from arq import Worker
@@ -56,7 +55,7 @@ from sqlalchemy import select
 from src.app.models.seo import PageSnapshot
 from src.app.core.worker.utils import get_deterministic_job_id
 
-async def extract_headings_from_snapshot(*args, **kwargs):
+async def extract_headings_from_snapshot(ctx, snapshot_id, *args, **kwargs):
     # Original extract_headings_from_snapshot from functions.py (Line 577)
     logger.info(f"Starting heading extraction [snapshot_id={snapshot_id}]")
     
@@ -141,7 +140,7 @@ async def extract_headings_from_snapshot(*args, **kwargs):
         raise Exception(f"Failed to extract headings: {str(e)}")
 
 
-async def analyze_page_snapshot(*args, **kwargs):
+async def analyze_page_snapshot(ctx, snapshot_id, *args, **kwargs):
     # Original analyze_page_snapshot from analyze_page_snapshot.py (Line 17)
     logger.info(f"Starting content analysis [snapshot_id={snapshot_id}]")
     

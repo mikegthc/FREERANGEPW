@@ -26,6 +26,7 @@ import numpy as np
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
 from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate, Placement
+from src.app.utils import extract_domain
 from src.app.models.serp import (
     CompetitorHeading,
     CompetitorPage,
@@ -47,8 +48,14 @@ from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
 from src.app.core.worker.exceptions import NetworkError, DatabaseError, ValidationError
 
-async def serp_api_search(*args, **kwargs):
-    # Original serp_api_search from functions.py (Line 316)
+async def serp_api_search(ctx, brief_id):
+    """
+    Perform a SERP API search for a brief.
+    
+    Args:
+        ctx: ARQ worker context
+        brief_id: The ID of the brief to search for
+    """
     logger.info(f"Starting SERP search [brief_id={brief_id}]")
     
     try:

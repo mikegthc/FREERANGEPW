@@ -1,13 +1,13 @@
 """Utility functions for worker tasks."""
 from typing import Optional, Dict, Any, Tuple, List
 from src.app.models.seo import TrackedPage
+from src.app.models.serp import CompetitorSnapshot
 from src.app.core.worker.db import get_db_session
 from loguru import logger
 from sqlalchemy import or_, select
 from urllib.parse import urlparse
 from datetime import datetime, UTC, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
-from src.app.models.serp import CompetitorSnapshot
 
 def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: str = "") -> str:
     """

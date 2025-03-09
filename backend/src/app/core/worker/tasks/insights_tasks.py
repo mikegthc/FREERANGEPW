@@ -26,7 +26,7 @@ from openai import OpenAI, AsyncOpenAI
 
 logger = logging.getLogger(__name__)
 
-async def analyze_and_create_keyword_placements(*args, **kwargs):
+async def analyze_and_create_keyword_placements(ctx, brief_id, force=False, *args, **kwargs):
     # Original analyze_and_create_keyword_placements from keyword_placement.py (Line 308)
     logger.info(f"Starting keyword placement analysis for brief [brief_id={brief_id}, force={force}]")
     

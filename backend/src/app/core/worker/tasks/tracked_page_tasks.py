@@ -62,8 +62,14 @@ from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
 
-async def tracked_page_scrape(*args, **kwargs):
-    # Original tracked_page_scrape from functions.py (Line 249)
+async def tracked_page_scrape(ctx, tracked_page_id):
+    """
+    Scrape a tracked page and create a snapshot.
+    
+    Args:
+        ctx: ARQ worker context
+        tracked_page_id: The ID of the tracked page to scrape
+    """
     logger.info(f"Starting tracked page scrape [tracked_page_id={tracked_page_id}]")
     
     try:
@@ -266,8 +272,14 @@ async def tracked_page_scrape(*args, **kwargs):
         logger.error(f"Critical error in tracked_page_scrape: {str(outer_error)}")
         return f"Critical error in tracked page scrape: {str(outer_error)}"
 
-async def generate_tracked_page_ai_insights(*args, **kwargs):
-    # Original generate_tracked_page_ai_insights from tracked_page_insights.py (Line 19)
+async def generate_tracked_page_ai_insights(ctx, tracked_page_id):
+    """
+    Generate AI insights for a tracked page.
+    
+    Args:
+        ctx: ARQ worker context
+        tracked_page_id: The ID of the tracked page to generate insights for
+    """
     logger.info(f"Starting AI insights generation for tracked page [tracked_page_id={tracked_page_id}]")
     
     try:
@@ -398,8 +410,18 @@ async def generate_tracked_page_ai_insights(*args, **kwargs):
         logger.error(f"Error in generate_tracked_page_ai_insights: {str(e)}")
         return f"Error in generate_tracked_page_ai_insights: {str(e)}"
 
-async def process_tracked_page_insights(*args, **kwargs):
-    # Original process_tracked_page_insights from ai_insights_tasks.py (Line 17)
+async def process_tracked_page_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout):
+    """
+    Process AI insights for tracked pages.
+    
+    Args:
+        ctx: ARQ worker context
+        brief_id: The ID of the brief to process
+        redis: Redis connection
+        task_chain: BriefTaskChain instance
+        queue_name: Queue name to use for jobs
+        wait_timeout: Timeout for waiting on job results
+    """
     await task_chain.set_current_task(redis, 'tracked_page_ai_insights')
     try:
         # Get tracked pages for the brief

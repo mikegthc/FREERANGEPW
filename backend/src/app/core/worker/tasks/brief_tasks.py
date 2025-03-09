@@ -56,8 +56,14 @@ from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
 
-async def attach_missing_sections(*args, **kwargs):
-    # Original attach_missing_sections from functions.py (Line 167)
+async def attach_missing_sections(ctx, brief_id):
+    """
+    Attach missing section templates to a brief.
+    
+    Args:
+        ctx: ARQ worker context containing Redis connection
+        brief_id: The ID of the brief to attach sections to
+    """
     logger.info(f"Starting section template attachment for brief [brief_id={brief_id}]")
     
     # Get Redis connection from context
@@ -195,8 +201,23 @@ async def attach_missing_sections(*args, **kwargs):
             return f"Error: {str(e)}"
 
 
-async def process_all_ai_insights(*args, **kwargs):
-    # Original process_all_ai_insights from ai_insights_tasks.py (Line 81)
+async def process_all_ai_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout):
+    """
+    Process all AI insights for a brief.
+    
+    Args:
+        ctx: ARQ worker context
+        brief_id: The ID of the brief to process
+        redis: Redis connection
+        task_chain: BriefTaskChain instance
+        queue_name: Queue name to use for jobs
+        wait_timeout: Timeout for waiting on job results
+    """
+    # Import here to avoid circular imports
+    from src.app.core.worker.tasks.tracked_page_tasks import process_tracked_page_insights
+    from src.app.core.worker.tasks.competitor_tasks import process_competitor_insights
+    from src.app.core.worker.tasks.performance_tasks import process_performance_metrics_insights
+    
     # Process tracked page insights
     await process_tracked_page_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout)
     

@@ -58,7 +58,7 @@ JOB_TIMEOUT = 600  # Match ARQ's default
 WAIT_TIMEOUT = JOB_TIMEOUT // 2  # Half the job timeout for waiting on results
 queue_name = 'arq:queue'
 
-async def extract_keywords_from_snapshot(*args, **kwargs):
+async def extract_keywords_from_snapshot(ctx, snapshot_id, brief_id, source='tracked_page', *args, **kwargs):
     # Original extract_keywords_from_snapshot from keyword_extraction.py (Line 47)
     log = logger.bind(snapshot_id=snapshot_id, brief_id=brief_id, source=source)
     log.info("Starting keyword extraction")
@@ -218,7 +218,7 @@ async def extract_keywords_from_snapshot(*args, **kwargs):
             raise
         raise Exception(f"Failed to extract keywords: {str(e)}")
 
-async def extract_keywords(*args, **kwargs):
+async def extract_keywords(ctx, brief_id, *args, **kwargs):
     # Original extract_keywords from keyword_extraction.py (Line 390)
     logger.info(f"Extracting keywords for brief: {brief_id}")
     redis = ctx['redis']
@@ -641,7 +641,7 @@ async def calculate_competitor_usage_and_gap(*args, **kwargs):
     except Exception as e:
         logger.exception(f"Error calculating competitor usage and gap for brief {brief_id}: {e}")
         raise
-async def get_related_keywords_semrush(*args, **kwargs):
+async def get_related_keywords_semrush(ctx, brief_id, *args, **kwargs):
     # Original get_related_keywords_semrush from keyword_extraction.py (Line 758)
 
     logger.info(f"Getting semrush related keywords for brief {brief_id}")
@@ -756,7 +756,7 @@ async def get_related_keywords_semrush(*args, **kwargs):
             logger.error(f"Error getting semrush related keywords for brief {brief_id}: {str(e)}")
             # raise
 
-async def get_google_autocomplete_suggestions(*args, **kwargs):
+async def get_google_autocomplete_suggestions(ctx, brief_id, *args, **kwargs):
     # Original get_google_autocomplete_suggestions from keyword_extraction.py (Line 212)
     logger.info(f"Getting autocomplete suggestions for: {brief_id}")
     try:
@@ -835,7 +835,7 @@ async def get_google_autocomplete_suggestions(*args, **kwargs):
         logger.error(f"Error getting autocomplete suggestions: {str(e)}")
         raise
 
-async def generate_keywords_from_seed(*args, **kwargs):
+async def generate_keywords_from_seed(ctx, brief_id, seed_keyword_id, *args, **kwargs):
     # Original generate_keywords_from_seed from keyword_extraction.py (Line 298)
 
     logger.info(f"Generating keywords from seed: {seed_keyword_id}")
@@ -919,7 +919,7 @@ async def generate_keywords_from_seed(*args, **kwargs):
         logger.error(f"Error generating keywords from seed: {str(e)}")
         raise
 
-async def get_keyword_intents(*args, **kwargs):
+async def get_keyword_intents(ctx, brief_id, keyword_ids=None, *args, **kwargs):
     # Original get_keyword_intents from keyword_extraction.py (Line 1029)
     if not keyword_ids:
         logger.info(f"No keywords given for intention extraction, skipping")
@@ -980,7 +980,7 @@ async def get_keyword_intents(*args, **kwargs):
         logger.error(f"Error getting keyword intents for brief {brief_id}: {str(e)}")
         raise
 
-async def get_keyword_embeddings(*args, **kwargs):
+async def get_keyword_embeddings(ctx, brief_id, keyword_ids=None, *args, **kwargs):
     # Original get_keyword_embeddings from keyword_extraction.py (Line 962)
 
     logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
@@ -1040,7 +1040,7 @@ async def get_keyword_embeddings(*args, **kwargs):
         logger.error(f"Error getting keyword data for brief {brief_id}: {str(e)}")
         raise
 
-async def score_keywords(*args, **kwargs):
+async def score_keywords(ctx, brief_id, *args, **kwargs):
     # Original score_keywords from keyword_extraction.py (Line 1097)
 
     logger.info(f"Scoring keywords for brief {brief_id}")
@@ -1104,7 +1104,7 @@ async def score_keywords(*args, **kwargs):
         logger.error(f"Error scoring keywords for brief {brief_id}: {str(e)}")
         raise
 
-async def get_keyword_data_from_semrush(*args, **kwargs):
+async def get_keyword_data_from_semrush(ctx, brief_id, keyword_ids=None, *args, **kwargs):
     # Original get_keyword_data_from_semrush from keyword_extraction.py (Line 879)
 
     logger.debug(f"Getting keyword data for brief {brief_id} and {len(keyword_ids)} keywords")

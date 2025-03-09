@@ -46,9 +46,17 @@ from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
 from src.app.core.worker.tasks.brief_tasks import process_all_ai_insights
+from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT
+from src.app.utils import extract_domain
 
-async def process_brief(*args, **kwargs):
-    # Original process_brief from functions.py (Line 611)
+async def process_brief(ctx, brief_id):
+    """
+    Process a brief and run all required tasks.
+    
+    Args:
+        ctx: ARQ worker context containing Redis connection
+        brief_id: The ID of the brief to process
+    """
     logger.info(f"🚀 Starting brief processing [brief_id={brief_id}]")
     
     # Debug Redis connection
@@ -59,7 +67,7 @@ async def process_brief(*args, **kwargs):
     job_id = ctx.get('job_id')
     
     # Initialize progress tracker
-    progress = JobProgress(ctx['redis'])
+    job_progress = JobProgress(ctx['redis'])
     
     # Store the Redis connection for reuse
     redis = ctx['redis']
@@ -98,7 +106,7 @@ async def process_brief(*args, **kwargs):
     try:
         # Update initial progress in Redis - SIMPLIFIED
         try:
-            await progress.update_progress(
+            await job_progress.update_progress(
                 job_id=job_id,
                 step="started",
                 status="in_progress",
@@ -311,7 +319,7 @@ async def process_brief(*args, **kwargs):
                 
                 # Update progress in Redis with error
                 try:
-                    await progress.update_progress(
+                    await job_progress.update_progress(
                         job_id=job_id,
                         step="failed",
                         status="failed",
@@ -347,7 +355,7 @@ async def process_brief(*args, **kwargs):
                     
                     # Update progress in Redis with error
                     try:
-                        await progress.update_progress(
+                        await job_progress.update_progress(
                             job_id=job_id,
                             step="failed",
                             status="failed",
@@ -552,15 +560,25 @@ async def process_brief(*args, **kwargs):
                 
                 # Update progress in Redis
                 try:
-                    await progress.update_progress(
-                        job_id=job_id,
-                        step="keyword_extraction",
+                    # Get the task chain data
+                    task_chain_data = await task_chain.get_task_chain(redis)
+                    
+                    # Calculate progress percentage
+                    progress_percentage = calculate_progress(task_chain_data)
+                    
+                    # Get errors safely
+                    errors = task_chain_data.get("errors", []) if isinstance(task_chain_data, dict) else []
+                    
+                    # Update progress in Redis
+                    await job_progress.update_progress(
+                        job_id=f"brief_process_{brief_id}",
+                        step="processing",
                         status="in_progress",
-                        message="Extracting and analyzing keywords",
+                        message=f"Processing brief {brief_id}",
                         details={
-                            "progress": await calculate_progress(task_chain, redis),
+                            "progress": progress_percentage,
                             "brief_id": brief_id,
-                            "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
+                            "errors": errors
                         }
                     )
                 except Exception as e:
@@ -586,7 +604,7 @@ async def process_brief(*args, **kwargs):
                             await task_chain.mark_task_complete(redis, 'keyword_extraction')
                             logger.info("Keyword extraction completed successfully")
                 except Exception as e:
-                    error_msg = f"Failed to queue keyword extraction for competitor {competitor.id}: {str(e)}"
+                    error_msg = f"Failed to queue keyword extraction for brief {brief_id}: {str(e)}"
                     logger.error(error_msg)
                     await task_chain.add_error(redis, 'keyword_extraction', error_msg)
                             
@@ -652,7 +670,7 @@ async def process_brief(*args, **kwargs):
                         
                         # Then update final progress in Redis - SIMPLIFIED
                         try:
-                            await progress.update_progress(
+                            await job_progress.update_progress(
                                 job_id=job_id,
                                 step="completed_with_warnings",
                                 status="completed",
@@ -702,7 +720,7 @@ async def process_brief(*args, **kwargs):
                         
                         # Then update final progress in Redis - SIMPLIFIED
                         try:
-                            await progress.update_progress(
+                            await job_progress.update_progress(
                                 job_id=job_id,
                                 step="completed",
                                 status="completed",
@@ -751,7 +769,7 @@ async def process_brief(*args, **kwargs):
                         
                         # Then update final progress in Redis with error - SIMPLIFIED
                         try:
-                            await progress.update_progress(
+                            await job_progress.update_progress(
                                 job_id=job_id,
                                 step="failed",
                                 status="failed",
@@ -832,7 +850,7 @@ async def process_brief(*args, **kwargs):
                 except Exception as calc_error:
                     logger.error(f"Error getting task chain data: {str(calc_error)}")
             
-            await progress.update_progress(
+            await job_progress.update_progress(
                 job_id=job_id,
                 step="failed",
                 status="failed",
@@ -862,4 +880,34 @@ async def process_brief(*args, **kwargs):
             logger.error(f"Failed to update brief status: {str(db_error)}")
         
         raise
+
+def calculate_progress(task_chain_data):
+    """
+    Calculate the progress percentage based on completed tasks in the task chain.
+    
+    Args:
+        task_chain_data: The task chain data dictionary
+        
+    Returns:
+        float: Progress percentage (0-100)
+    """
+    if not task_chain_data or not isinstance(task_chain_data, dict):
+        return 0.0
+        
+    tasks = task_chain_data.get("tasks", {})
+    if not tasks or not isinstance(tasks, dict):
+        return 0.0
+        
+    total_tasks = len(tasks)
+    
+    if total_tasks == 0:
+        return 0.0
+        
+    completed_tasks = sum(1 for task, status in tasks.items() if isinstance(status, dict) and status.get("completed", False))
+    
+    # Calculate percentage
+    progress = (completed_tasks / total_tasks) * 100
+    
+    # Cap at 100%
+    return min(progress, 100.0)
 

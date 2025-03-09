@@ -8,7 +8,7 @@ from .brief_tasks import (
 from .competitor_tasks import (
     competitor_page_scrape,
     analyze_competitor_content,
-    generate_competitor_insights,
+    generate_competitor_ai_insights,
     process_competitor_insights,
 )
 

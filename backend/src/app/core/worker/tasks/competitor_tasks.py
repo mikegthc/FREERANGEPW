@@ -15,7 +15,7 @@ from sqlalchemy import select
 from arq import Worker
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.task_chain import BriefTaskChain
-from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages
+from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages, check_snapshot_age
 from src.app.models.seo import PerformanceMetrics
 from src.app.models.serp import BriefCompetitor
 from src.app.models.tracked_page import TrackedPage
@@ -60,11 +60,16 @@ from src.app.services.serp_service import SerpService, SerpApiRequest, SerpApiKe
 from src.app.services.semrush_service import SemrushService, SemrushKeywordRequest, SemrushKeywordResponse, SemrushKeywordDataRequest
 from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.progress import JobProgress
-from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
-from src.app.core.worker.tasks.brief_tasks import process_all_ai_insights
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages, check_snapshot_age
 
-async def competitor_page_scrape(*args, **kwargs):
-    # Original competitor_page_scrape from functions.py (Line 829)
+async def competitor_page_scrape(ctx, competitor_page_id):
+    """
+    Scrape a competitor page and create a snapshot.
+    
+    Args:
+        ctx: ARQ worker context
+        competitor_page_id: The ID of the competitor page to scrape
+    """
     logger.info(f"🔍 Starting competitor page scrape [competitor_page_id={competitor_page_id}]")
     
     try:
@@ -218,11 +223,14 @@ async def competitor_page_scrape(*args, **kwargs):
         raise
 
 
-
-
-
-async def analyze_competitor_content(*args, **kwargs):
-    # Original analyze_competitor_content from functions.py (Line 676)
+async def analyze_competitor_content(ctx, snapshot_id):
+    """
+    Analyze the content of a competitor snapshot.
+    
+    Args:
+        ctx: ARQ worker context
+        snapshot_id: The ID of the competitor snapshot to analyze
+    """
     logger.info(f"Starting content analysis [snapshot_id={snapshot_id}]")
     
     try:
@@ -364,8 +372,14 @@ async def analyze_competitor_content(*args, **kwargs):
         raise Retry(defer=RETRY_DELAY)
 
 
-async def generate_competitor_insights(*args, **kwargs):
-    # Original generate_competitor_insights from competitor_insights.py (Line 17)
+async def generate_competitor_ai_insights(ctx, brief_competitor_id):
+    """
+    Generate AI insights for a competitor.
+    
+    Args:
+        ctx: ARQ worker context
+        brief_competitor_id: The ID of the brief competitor to generate insights for
+    """
     logger.info(f"Starting AI insights generation for brief competitor [brief_competitor_id={brief_competitor_id}]")
     
     try:
@@ -454,52 +468,63 @@ async def generate_competitor_insights(*args, **kwargs):
         logger.error(f"Error in generate_competitor_insights: {str(e)}")
         return f"Error in generate_competitor_insights: {str(e)}"
 
-async def process_competitor_insights(*args, **kwargs):
-    # Original process_competitor_insights from ai_insights_tasks.py (Line 81)
+async def process_competitor_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout):
+    """
+    Process AI insights for competitors.
+    
+    Args:
+        ctx: ARQ worker context
+        brief_id: The ID of the brief to process
+        redis: Redis connection
+        task_chain: BriefTaskChain instance
+        queue_name: Queue name to use for jobs
+        wait_timeout: Timeout for waiting on job results
+    """
+    # Set current task
     await task_chain.set_current_task(redis, 'competitor_ai_insights')
+    
     try:
-        # Query for brief competitors
-        async with get_db_session() as db:
-            stmt = select(BriefCompetitor).where(
-                BriefCompetitor.brief_id == brief_id,
-                BriefCompetitor.is_deleted == False
-            )
-            result = await db.execute(stmt)
-            brief_competitors = result.scalars().all()
-            
-            if brief_competitors:
-                # Process each competitor
-                for brief_competitor in brief_competitors:
-                    try:
-                        # Generate a deterministic job ID
-                        competitor_job_id = get_deterministic_job_id("competitor_insights", brief_competitor.id)
-                        
-                        # Enqueue job for competitor insights
-                        competitor_job = await redis.enqueue_job(
-                            'generate_competitor_insights',
-                            brief_competitor.id,
-                            _queue_name=queue_name,
-                            _job_id=competitor_job_id
-                        )
-                        
-                        if competitor_job is not None:
-                            try:
-                                # Wait for the job to complete
-                                competitor_result = await competitor_job.result(timeout=wait_timeout)
-                                logger.info(f"Competitor AI insights completed: {competitor_result}")
-                            except asyncio.TimeoutError:
-                                logger.warning(f"Timeout waiting for competitor insights for competitor {brief_competitor.id}")
-                            except Exception as result_error:
-                                logger.error(f"Error getting result for competitor insights job: {str(result_error)}")
-                    except Exception as e:
-                        error_msg = f"Competitor AI insights failed for competitor {brief_competitor.id}: {str(e)}"
-                        logger.error(error_msg)
-                        await task_chain.add_error(redis, 'competitor_ai_insights', error_msg)
+        # Get competitors for the brief
+        async with get_db_session() as session:
+            async with session.begin():
+                # Query to get competitors for this brief
+                competitors_query = select(BriefCompetitor).where(BriefCompetitor.brief_id == brief_id)
+                competitors_result = await session.execute(competitors_query)
+                competitors = competitors_result.scalars().all()
                 
-                await task_chain.mark_task_complete(redis, 'competitor_ai_insights')
-            else:
-                logger.info(f"No competitors found for brief {brief_id}")
-                await task_chain.mark_task_complete(redis, 'competitor_ai_insights')
+                if competitors:
+                    # Process each competitor
+                    for competitor in competitors:
+                        try:
+                            # Generate a deterministic job ID
+                            competitor_job_id = get_deterministic_job_id("competitor_insights", competitor.id)
+                            
+                            # Enqueue job for competitor insights
+                            competitor_job = await redis.enqueue_job(
+                                'generate_competitor_ai_insights',
+                                competitor.id,
+                                _queue_name=queue_name,
+                                _job_id=competitor_job_id
+                            )
+                            
+                            if competitor_job is not None:
+                                try:
+                                    # Wait for the job to complete
+                                    competitor_result = await competitor_job.result(timeout=wait_timeout)
+                                    logger.info(f"Competitor AI insights completed: {competitor_result}")
+                                except asyncio.TimeoutError:
+                                    logger.warning(f"Timeout waiting for competitor insights for competitor {competitor.id}")
+                                except Exception as result_error:
+                                    logger.error(f"Error getting result for competitor insights job: {str(result_error)}")
+                        except Exception as e:
+                            error_msg = f"Competitor AI insights failed for competitor {competitor.id}: {str(e)}"
+                            logger.error(error_msg)
+                            await task_chain.add_error(redis, 'competitor_ai_insights', error_msg)
+                    
+                    await task_chain.mark_task_complete(redis, 'competitor_ai_insights')
+                else:
+                    logger.info(f"No competitors found for brief {brief_id}")
+                    await task_chain.mark_task_complete(redis, 'competitor_ai_insights')
     except Exception as e:
         error_msg = f"Competitor AI insights failed: {str(e)}"
         logger.error(error_msg)

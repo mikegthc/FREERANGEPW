@@ -32,7 +32,7 @@ from src.app.core.worker.tasks.serp_tasks import serp_api_search  # Internal fun
 from src.app.core.worker.tasks.competitor_tasks import (
     competitor_page_scrape,  # Internal function
     analyze_competitor_content,  # Analysis function
-    generate_competitor_insights,  # Competitor insights function
+    generate_competitor_ai_insights,  # Competitor insights function
 )
 from src.app.core.worker.tasks.page_analysis_tasks import (
     extract_headings_from_snapshot,  # Heading extraction function
@@ -183,7 +183,7 @@ class WorkerSettings:
         analyze_and_create_keyword_placements,  # Add keyword placement function with force parameter
         generate_tracked_page_ai_insights,  # Add our new tracked page AI insights task
         generate_performance_metrics_insights,  # Add our new performance metrics insights task
-        generate_competitor_insights,  # Add our new competitor insights task
+        generate_competitor_ai_insights,  # Add our new competitor insights task
     ]
     
     # Custom job timeout handler
