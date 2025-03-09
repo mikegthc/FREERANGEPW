@@ -8,18 +8,500 @@ Contains functions:
 moved from functions.py and older competitor tasks files.
 """
 
-def competitor_page_scrape(*args, **kwargs):
-    # Original competitor_page_scrape logic moved from functions.py.
-    pass
+from typing import Optional, List, Dict, Any
+import asyncio
+from loguru import logger
+from sqlalchemy import select
+from arq import Worker
+from src.app.core.worker.db import get_db_session
+from src.app.core.worker.task_chain import BriefTaskChain
+from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages
+from src.app.models.seo import PerformanceMetrics
+from src.app.models.serp import BriefCompetitor
+from src.app.models.tracked_page import TrackedPage
+from typing import Dict, Any, Optional
+import json
+from sqlalchemy.ext.asyncio import AsyncSession
+from src.app.models.serp import BriefCompetitor, CompetitorPage, CompetitorSnapshot
+from src.app.models.seo import Brief
+from src.app.services.ai_service import AIService, CompetitorInsightRequest
+from urllib.parse import urlparse
+from datetime import datetime, UTC, timedelta
+from typing import Optional, Dict, Any, List
+import httpx
+from bs4 import BeautifulSoup
+import re
+from src.app.models.enums import LanguageEnum
+import uvloop
+from arq.worker import Worker, Retry
+from arq.connections import RedisSettings, create_pool
+from serpapi import GoogleSearch
+from sqlalchemy import select, insert, case, and_, or_
+from sqlalchemy.exc import SQLAlchemyError
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+import numpy as np
+from src.app.core.config import settings
+from src.app.core.db.database import async_session
+from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate, Placement
+from src.app.models.serp import (
+    CompetitorHeading,
+    CompetitorPage,
+    CompetitorSnapshot,
+    CompetitorSnapshotKeyword,
+    SerpQuery,
+    SerpEntry,
+    BriefCompetitor
+)
+from firecrawl import FirecrawlApp
+from src.app.services.firecrawl import FirecrawlService
+from src.app.services.ai_service import AIService, KeywordExtractionRequest, KeywordGenerationRequest, KeywordEmbeddingRequest, ContentAnalysisRequest, KeywordIntentRequest
+from src.app.services.serp_service import SerpService, SerpApiRequest, SerpApiKeywordRequest, SerpApiKeywordResponse
+from src.app.services.semrush_service import SemrushService, SemrushKeywordRequest, SemrushKeywordResponse, SemrushKeywordDataRequest
+from src.app.core.content_analyzer import ContentAnalyzer
+from src.app.core.worker.progress import JobProgress
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
+                from src.app.core.worker.tasks.ai_insights_tasks import process_all_ai_insights
 
-def analyze_competitor_content(*args, **kwargs):
-    # Original analyze_competitor_content logic moved from functions.py.
-    pass
+async def competitor_page_scrape(*args, **kwargs):
+    # Original competitor_page_scrape from functions.py (Line 829)
+    logger.info(f"🔍 Starting competitor page scrape [competitor_page_id={competitor_page_id}]")
+    
+    try:
+        async with get_db_session() as session:
+            async with session.begin():
+                # Check if page exists and needs updating
+                should_skip, existing_snapshot = await check_snapshot_age(
+                    competitor_page_id, session, logger
+                )
+                
+                if should_skip:
+                    if existing_snapshot and existing_snapshot.analysis_status != "completed":
+                        redis = ctx['redis']
+                        # Use unique job ID for analysis
+                        job_id = f"analyze_content_{existing_snapshot.id}_{int(datetime.now(UTC).timestamp())}"
+                        await redis.enqueue_job(
+                            'analyze_competitor_content',
+                            existing_snapshot.id,
+                            _queue_name='arq:queue',
+                            _job_id=job_id
+                        )
+                        logger.info(f"Queued analysis for existing snapshot [snapshot_id={existing_snapshot.id}, job_id={job_id}]")
+                    return f"Competitor page {competitor_page_id} snapshot is still fresh|{existing_snapshot.id}"
+                
+                competitor_page = await session.get(CompetitorPage, competitor_page_id)
+                if not competitor_page:
+                    raise ValueError(f"CompetitorPage with id {competitor_page_id} not found")
+                
+                # Use Firecrawl service to scrape the page
+                firecrawl_service = FirecrawlService()
+                now = datetime.now(UTC)
+                
+                try:
+                    response = await firecrawl_service.scrape_url(competitor_page.url)
+                    if not response or not response.get('success'):
+                        error_msg = response.get('error', 'Unknown scraping error') if response else 'Empty response'
+                        logger.error(f"❌ Failed to scrape page {competitor_page.url}: {error_msg}")
+                        
+                        # Create failed snapshot
+                        snapshot = CompetitorSnapshot(
+                            competitor_page_id=competitor_page_id,
+                            scraped_at=now,
+                            raw_html='',
+                            markdown_content='',
+                            content_hash='',
+                            status="failed",
+                            error_message=error_msg,
+                            page_metadata={
+                                "error": error_msg,
+                                "scraped_at": now.isoformat()
+                            },
+                            created_at=now,
+                            updated_at=now
+                        )
+                        session.add(snapshot)
+                        await session.flush()
+                        return f"Failed to scrape competitor page {competitor_page_id}: {error_msg}|{snapshot.id}"
+                    
+                    data = response.get('data', {})
+                    raw_html = data.get('rawHtml', '')
+                    markdown = data.get('markdown', '')
+                    
+                    if not raw_html:
+                        error_msg = "Empty HTML content in response"
+                        logger.error(f"❌ {error_msg} for {competitor_page.url}")
+                        raise Retry(f"Empty content from {competitor_page.url}")
+                    
+                    logger.info(f"Successfully scraped page {competitor_page.url}")
+                    
+                    # Create snapshot with successful scrape data
+                    snapshot = CompetitorSnapshot(
+                        competitor_page_id=competitor_page_id,
+                        scraped_at=now,
+                        raw_html=raw_html,
+                        markdown_content=markdown,
+                        content_hash=str(hash(raw_html)),
+                        status="completed",
+                        error_message=None,
+                        page_metadata={
+                            "links": data.get('links', []),
+                            "warnings": data.get('warning'),
+                            "llm_extraction": data.get('llm_extraction'),
+                            "screenshot": data.get('screenshot'),
+                            "additional_screenshots": data.get('actions', {}).get('screenshots', []),
+                            "metadata": data.get('metadata', {}),
+                            "scraped_at": now.isoformat()
+                        },
+                        created_at=now,
+                        updated_at=now
+                    )
+                    session.add(snapshot)
+                    await session.flush()  # Get the snapshot ID
+                    
+                    # Update competitor page metadata
+                    competitor_page.page_metadata = {
+                        **(competitor_page.page_metadata or {}),
+                        "last_scrape": {
+                            "timestamp": now.isoformat(),
+                            "status": "success",
+                            "snapshot_id": snapshot.id
+                        }
+                    }
+                    
+                    # Queue analysis tasks with unique job IDs
+                    redis = ctx['redis']
+                    queue_name = 'arq:queue'  # Use consistent queue name
+                    
+                    # Queue heading extraction task
+                    heading_job_id = get_deterministic_job_id("extract_headings", snapshot.id)
+                    heading_job = await redis.enqueue_job(
+                        'extract_headings_from_snapshot',
+                        snapshot.id,
+                        _queue_name=queue_name,
+                        _job_id=heading_job_id
+                    )
+                    if heading_job:
+                        logger.info(f"Queued heading extraction [snapshot_id={snapshot.id}, job_id={heading_job_id}]")
+                    else:
+                        logger.info(f"Heading extraction already queued for snapshot {snapshot.id}")
+                    
+                    # Queue content analysis task
+                    analysis_job_id = get_deterministic_job_id("analyze_content", snapshot.id)
+                    analysis_job = await redis.enqueue_job(
+                        'analyze_competitor_content',
+                        snapshot.id,
+                        _queue_name=queue_name,
+                        _job_id=analysis_job_id
+                    )
+                    if analysis_job:
+                        logger.info(f"Queued content analysis [snapshot_id={snapshot.id}, job_id={analysis_job_id}]")
+                    else:
+                        logger.info(f"Content analysis already queued for snapshot {snapshot.id}")
+                    
+                    return f"Successfully created snapshot for competitor page {competitor_page_id}|{snapshot.id}"
+                    
+                except (httpx.ReadTimeout, httpx.ConnectTimeout) as e:
+                    logger.warning(f"⚠️ Timeout scraping [url={competitor_page.url}]: {str(e)}")
+                    raise Retry(f"Timeout scraping {competitor_page.url}")
+                except httpx.NetworkError as e:
+                    logger.warning(f"⚠️ Network error scraping [url={competitor_page.url}]: {str(e)}")
+                    raise Retry(f"Network error scraping {competitor_page.url}")
+                except Exception as e:
+                    logger.exception(f"❌ Scraping failed [url={competitor_page.url}]: {str(e)}")
+                    raise
+                
+    except (httpx.ReadTimeout, httpx.ConnectTimeout, httpx.NetworkError) as e:
+        logger.warning(f"⚠️ Retryable error in competitor page scrape [competitor_page_id={competitor_page_id}]: {str(e)}")
+        raise Retry(str(e))
+    except Exception as e:
+        logger.exception(f"❌ Error in competitor page scrape [competitor_page_id={competitor_page_id}]: {str(e)}")
+        raise
 
-def generate_competitor_insights(*args, **kwargs):
-    # Original generate_competitor_insights logic moved from competitor insights files.
-    pass
 
-def process_competitor_insights(*args, **kwargs):
-    # Original process_competitor_insights logic moved from competitor insights files.
-    pass
+
+
+
+async def analyze_competitor_content(*args, **kwargs):
+    # Original analyze_competitor_content from functions.py (Line 676)
+    logger.info(f"Starting content analysis [snapshot_id={snapshot_id}]")
+    
+    try:
+        async with get_db_session() as session:
+            async with session.begin():
+                # Get the snapshot
+                result = await session.execute(
+                    select(CompetitorSnapshot)
+                    .where(CompetitorSnapshot.id == snapshot_id)
+                )
+                snapshot = result.scalar_one_or_none()
+                
+                if not snapshot:
+                    raise ValueError(f"Snapshot {snapshot_id} not found")
+                
+                # Get the competitor page for the URL
+                result = await session.execute(
+                    select(CompetitorPage)
+                    .where(CompetitorPage.id == snapshot.competitor_page_id)
+                )
+                competitor_page = result.scalar_one_or_none()
+                
+                if not competitor_page:
+                    raise ValueError(f"Competitor page not found for snapshot {snapshot_id}")
+                
+                try:
+                    # Create analyzer instance
+                    analyzer = ContentAnalyzer(snapshot.raw_html, competitor_page.url)
+                    
+                    # Run analyses
+                    structured_data = analyzer.analyze_structured_data()
+                    visual_elements = analyzer.analyze_visual_elements()
+                    cta_positions = analyzer.find_cta_positions()
+                    faq_analysis = analyzer.analyze_faqs()
+                    
+                    # Calculate word count and text/HTML ratio
+                    text_content = analyzer.soup.get_text(strip=True)
+                    word_count = len(text_content.split())
+                    text_html_ratio = len(text_content) / len(snapshot.raw_html) if snapshot.raw_html else None
+                    
+                    # Count headings
+                    heading_counts = {
+                        f'h{i}_count': len(analyzer.soup.find_all(f'h{i}'))
+                        for i in range(1, 7)
+                    }
+                    
+                    # Extract meta tags
+                    meta_tags = {
+                        'title': analyzer.soup.title.string if analyzer.soup.title else None,
+                        'description': analyzer.soup.find('meta', {'name': 'description'})['content'] if analyzer.soup.find('meta', {'name': 'description'}) else None,
+                        'robots': analyzer.soup.find('meta', {'name': 'robots'})['content'] if analyzer.soup.find('meta', {'name': 'robots'}) else None,
+                        'canonical': analyzer.soup.find('link', {'rel': 'canonical'})['href'] if analyzer.soup.find('link', {'rel': 'canonical'}) else None
+                    }
+                    
+                    # Count resources
+                    resource_counts = {
+                        'scripts': len(analyzer.soup.find_all('script')),
+                        'stylesheets': len(analyzer.soup.find_all('link', {'rel': 'stylesheet'})),
+                        'images': len(analyzer.soup.find_all('img')),
+                        'fonts': len(analyzer.soup.find_all('link', {'rel': ['preload', 'stylesheet'], 'as': 'font'}))
+                    }
+                    
+                    # Store all analysis data in the new structured format
+                    snapshot.content_analysis = {
+                        'version': '1.0',
+                        'analyzed_at': datetime.now(UTC).isoformat(),
+                        'structured_data': {
+                            'schemas_found': structured_data['schemas_found'],
+                            'by_type': structured_data['by_type'],
+                            'counts': structured_data['counts'],
+                            'summary': structured_data['summary']
+                        },
+                        'content_elements': {
+                            'faqs': {
+                                'count': faq_analysis['count'],
+                                'items': faq_analysis['faqs'],
+                                'has_schema_markup': faq_analysis['has_schema_markup']
+                            },
+                            'images': {
+                                'count': visual_elements['images']['count'],
+                                'with_alt': visual_elements['images']['with_alt'],
+                                'details': visual_elements['images']['details']
+                            },
+                            'tables': {
+                                'count': visual_elements['tables']['count'],
+                                'with_headers': len([t for t in visual_elements['tables']['details'] if t['has_header']]),
+                                'details': visual_elements['tables']['details']
+                            },
+                            'links': {
+                                'internal_count': visual_elements['links']['internal_count'],
+                                'external_count': visual_elements['links']['external_count'],
+                                'internal_links': visual_elements['links']['internal_links'],
+                                'external_links': visual_elements['links']['external_links']
+                            },
+                            'ctas': {
+                                'count': len(cta_positions),
+                                'items': cta_positions,
+                                'by_section': {}  # Group CTAs by section if needed
+                            }
+                        },
+                        'seo_metrics': {
+                            'text_html_ratio': text_html_ratio,
+                            'word_count': word_count,
+                            'heading_structure': heading_counts,
+                            'keyword_density': {},  # To be filled by keyword analysis
+                            'meta_tags': meta_tags
+                        },
+                        'performance_metrics': {
+                            'load_time': None,  # Would need real browser data
+                            'page_size': len(snapshot.raw_html),
+                            'resource_counts': resource_counts
+                        }
+                    }
+                    
+                    snapshot.analysis_status = "completed"
+                    snapshot.analyzed_at = datetime.now(UTC)
+                    
+                    logger.info(f"Successfully analyzed content for snapshot {snapshot_id}")
+                    
+                    # Log some key metrics
+                    logger.info(f"Content Analysis Summary for {competitor_page.url}:")
+                    logger.info(f"- Word Count: {word_count}")
+                    logger.info(f"- Images: {visual_elements['images']['count']} ({visual_elements['images']['with_alt']} with alt text)")
+                    logger.info(f"- Links: {visual_elements['links']['internal_count']} internal, {visual_elements['links']['external_count']} external")
+                    logger.info(f"- FAQs: {faq_analysis['count']}")
+                    logger.info(f"- CTAs: {len(cta_positions)}")
+                    logger.info(f"- Schema.org types: {', '.join(structured_data['schemas_found'])}")
+                    
+                    return f"Successfully analyzed content for snapshot {snapshot_id}"
+                    
+                except Exception as e:
+                    snapshot.analysis_status = "failed"
+                    snapshot.error_message = f"Content analysis failed: {str(e)}"
+                    logger.error(f"Error analyzing content for snapshot {snapshot_id}: {str(e)}")
+                    raise
+                
+    except Exception as e:
+        logger.error(f"Error in analyze_competitor_content for snapshot {snapshot_id}: {str(e)}")
+        raise Retry(defer=RETRY_DELAY)
+
+
+async def generate_competitor_insights(*args, **kwargs):
+    # Original generate_competitor_insights from competitor_insights.py (Line 17)
+    logger.info(f"Starting AI insights generation for brief competitor [brief_competitor_id={brief_competitor_id}]")
+    
+    try:
+        async with get_db_session() as db:
+            # Wrap the entire database operation in a transaction
+            async with db.begin():
+                # Get brief competitor
+                brief_competitor = await db.get(BriefCompetitor, brief_competitor_id)
+                if not brief_competitor:
+                    logger.error(f"Brief competitor {brief_competitor_id} not found")
+                    return f"Error: Brief competitor {brief_competitor_id} not found"
+                
+                # Get competitor page
+                competitor_page = await db.get(CompetitorPage, brief_competitor.competitor_page_id)
+                if not competitor_page:
+                    logger.error(f"Competitor page {brief_competitor.competitor_page_id} not found")
+                    return f"Error: Competitor page {brief_competitor.competitor_page_id} not found"
+                
+                # Get latest snapshot
+                query = select(CompetitorSnapshot).where(
+                    CompetitorSnapshot.competitor_page_id == competitor_page.id
+                ).order_by(CompetitorSnapshot.created_at.desc()).limit(1)
+                
+                result = await db.execute(query)
+                snapshot = result.scalar_one_or_none()
+                
+                if not snapshot:
+                    logger.error(f"No snapshot found for competitor page {competitor_page.id}")
+                    return f"Error: No snapshot found for competitor page {competitor_page.id}"
+                
+                # Debug logging
+                logger.debug(f"Snapshot found: id={snapshot.id}, has_markdown_content={hasattr(snapshot, 'markdown_content')}")
+                if hasattr(snapshot, 'markdown_content'):
+                    content_length = len(snapshot.markdown_content) if snapshot.markdown_content else 0
+                    logger.debug(f"Markdown content length: {content_length} chars")
+                
+                # Generate AI insights
+                ai_service = AIService(mock=mock)
+                
+                # Get the brief to use its language
+                brief = await db.get(Brief, brief_competitor.brief_id)
+                if not brief:
+                    logger.error(f"Brief {brief_competitor.brief_id} not found")
+                    return f"Error: Brief {brief_competitor.brief_id} not found"
+                
+                # Create request
+                content = snapshot.markdown_content if hasattr(snapshot, 'markdown_content') else ""
+                # Use the brief's language instead of the competitor's language
+                language = str(brief.language.value) if hasattr(brief, 'language') and brief.language else "en"
+                
+                # Add detailed logging about the language
+                if hasattr(brief, 'language') and brief.language:
+                    logger.info(f"Using language '{language}' from brief (language code: {brief.language.name})")
+                else:
+                    logger.warning(f"Brief has no language set, defaulting to 'en'")
+                
+                logger.debug(f"Creating request with: url={competitor_page.url}, domain={competitor_page.domain}, content_length={len(content)}, language={language}")
+                
+                request = CompetitorInsightRequest(
+                    url=competitor_page.url,
+                    domain=competitor_page.domain,
+                    content=content,
+                    language=language
+                )
+                
+                try:
+                    # Call AI service
+                    response = await ai_service.generate_competitor_insights(request)
+                    
+                    if response.error:
+                        logger.error(f"AI service error: {response.error}")
+                        return f"Error: AI service failed: {response.error}"
+                    
+                    # Update brief competitor with AI insights
+                    brief_competitor.ai_insights = response.insights
+                    # No need for explicit commit here as it will be done by the transaction context manager
+                    
+                    logger.info(f"Successfully generated AI insights for brief competitor {brief_competitor_id}")
+                    return f"Successfully generated AI insights for brief competitor {brief_competitor_id}"
+                    
+                except Exception as ai_error:
+                    logger.error(f"Error generating AI insights: {str(ai_error)}")
+                    return f"Error generating AI insights: {str(ai_error)}"
+                
+    except Exception as e:
+        logger.error(f"Error in generate_competitor_insights: {str(e)}")
+        return f"Error in generate_competitor_insights: {str(e)}" async def process_competitor_insights(*args, **kwargs):
+    # Original process_competitor_insights from ai_insights_tasks.py (Line 81)
+    await task_chain.set_current_task(redis, 'competitor_ai_insights')
+    try:
+        # Query for brief competitors
+        async with get_db_session() as db:
+            stmt = select(BriefCompetitor).where(
+                BriefCompetitor.brief_id == brief_id,
+                BriefCompetitor.is_deleted == False
+            )
+            result = await db.execute(stmt)
+            brief_competitors = result.scalars().all()
+            
+            if brief_competitors:
+                # Process each competitor
+                for brief_competitor in brief_competitors:
+                    try:
+                        # Generate a deterministic job ID
+                        competitor_job_id = get_deterministic_job_id("competitor_insights", brief_competitor.id)
+                        
+                        # Enqueue job for competitor insights
+                        competitor_job = await redis.enqueue_job(
+                            'generate_competitor_insights',
+                            brief_competitor.id,
+                            _queue_name=queue_name,
+                            _job_id=competitor_job_id
+                        )
+                        
+                        if competitor_job is not None:
+                            try:
+                                # Wait for the job to complete
+                                competitor_result = await competitor_job.result(timeout=wait_timeout)
+                                logger.info(f"Competitor AI insights completed: {competitor_result}")
+                            except asyncio.TimeoutError:
+                                logger.warning(f"Timeout waiting for competitor insights for competitor {brief_competitor.id}")
+                            except Exception as result_error:
+                                logger.error(f"Error getting result for competitor insights job: {str(result_error)}")
+                    except Exception as e:
+                        error_msg = f"Competitor AI insights failed for competitor {brief_competitor.id}: {str(e)}"
+                        logger.error(error_msg)
+                        await task_chain.add_error(redis, 'competitor_ai_insights', error_msg)
+                
+                await task_chain.mark_task_complete(redis, 'competitor_ai_insights')
+            else:
+                logger.info(f"No competitors found for brief {brief_id}")
+                await task_chain.mark_task_complete(redis, 'competitor_ai_insights')
+    except Exception as e:
+        error_msg = f"Competitor AI insights failed: {str(e)}"
+        logger.error(error_msg)
+        await task_chain.add_error(redis, 'competitor_ai_insights', error_msg)
+        # Continue with other tasks
+        await task_chain.mark_task_complete(redis, 'competitor_ai_insights')
+

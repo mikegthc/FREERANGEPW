@@ -3,6 +3,864 @@ Module: orchestrator.py
 Contains the process_brief function moved from functions.py.
 """
 
-def process_brief(*args, **kwargs):
-    # Original process_brief logic moved from functions.py.
-    pass
+import asyncio
+from urllib.parse import urlparse
+from datetime import datetime, UTC, timedelta
+from typing import Optional, Dict, Any, List
+import json
+import httpx
+from bs4 import BeautifulSoup
+from loguru import logger
+import re
+from src.app.models.enums import LanguageEnum
+import uvloop
+from arq.worker import Worker, Retry
+from arq.connections import RedisSettings, create_pool
+from serpapi import GoogleSearch
+from sqlalchemy import select, insert, case, and_, or_
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import SQLAlchemyError
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+import numpy as np
+from src.app.core.config import settings
+from src.app.core.db.database import async_session
+from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate, Placement
+from src.app.models.serp import (
+    CompetitorHeading,
+    CompetitorPage,
+    CompetitorSnapshot,
+    CompetitorSnapshotKeyword,
+    SerpQuery,
+    SerpEntry,
+    BriefCompetitor
+)
+from firecrawl import FirecrawlApp
+from src.app.services.firecrawl import FirecrawlService
+from src.app.services.ai_service import AIService, KeywordExtractionRequest, KeywordGenerationRequest, KeywordEmbeddingRequest, ContentAnalysisRequest, KeywordIntentRequest
+from src.app.services.serp_service import SerpService, SerpApiRequest, SerpApiKeywordRequest, SerpApiKeywordResponse
+from src.app.services.semrush_service import SemrushService, SemrushKeywordRequest, SemrushKeywordResponse, SemrushKeywordDataRequest
+from src.app.core.content_analyzer import ContentAnalyzer
+from src.app.core.worker.db import get_db_session
+from src.app.core.worker.task_chain import BriefTaskChain
+from src.app.core.worker.progress import JobProgress
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
+                from src.app.core.worker.tasks.ai_insights_tasks import process_all_ai_insights
+
+async def process_brief(*args, **kwargs):
+    # Original process_brief from functions.py (Line 611)
+    logger.info(f"🚀 Starting brief processing [brief_id={brief_id}]")
+    
+    # Debug Redis connection
+    logger.info(f"Redis connection in context: {ctx.get('redis', 'Not found')}")
+    logger.info(f"Context keys: {list(ctx.keys())}")
+    
+    task_chain = BriefTaskChain(brief_id)
+    job_id = ctx.get('job_id')
+    
+    # Initialize progress tracker
+    progress = JobProgress(ctx['redis'])
+    
+    # Store the Redis connection for reuse
+    redis = ctx['redis']
+    
+    # Check Redis connection and reconnect if needed
+    try:
+        # Test Redis connection with a ping
+        ping_result = await redis.ping()
+        logger.info(f"Redis ping result: {ping_result}")
+        if not ping_result:
+            logger.warning("Redis ping failed, attempting to reconnect")
+            # Reconnect logic would go here if needed
+    except Exception as e:
+        logger.error(f"Redis connection error: {str(e)}")
+        # Try to reconnect to Redis
+        try:
+            redis_settings = RedisSettings(
+                host=settings.REDIS_QUEUE_HOST,
+                port=settings.REDIS_QUEUE_PORT,
+                password=settings.REDIS_PASSWORD if hasattr(settings, 'REDIS_PASSWORD') and settings.REDIS_PASSWORD else None,
+                conn_timeout=5,
+                conn_retries=10,
+                conn_retry_delay=1,
+                retry_on_timeout=True
+            )
+            logger.info(f"Reconnecting to Redis at {settings.REDIS_QUEUE_HOST}:{settings.REDIS_QUEUE_PORT}")
+            ctx['redis'] = await create_pool(redis_settings)
+            redis = ctx['redis']
+            logger.info("Successfully reconnected to Redis")
+        except Exception as reconnect_error:
+            logger.error(f"Failed to reconnect to Redis: {str(reconnect_error)}")
+    
+    # Define the queue name to use consistently
+    logger.info(f"Using queue name: {queue_name}")
+    
+    try:
+        # Update initial progress in Redis - SIMPLIFIED
+        try:
+            await progress.update_progress(
+                job_id=job_id,
+                step="started",
+                status="in_progress",
+                message="Starting brief processing",
+                details={
+                    "brief_id": brief_id
+                }
+            )
+        except Exception as e:
+            logger.error(f"Failed to update progress: {str(e)}")
+        
+        async with get_db_session() as session:
+            async with session.begin():
+                brief = await session.get(Brief, brief_id)
+                if not brief:
+                    raise ValueError(f"Brief {brief_id} not found")
+                
+                # Initialize processing state with task chain
+                brief.status = "processing"
+                brief.brief_metadata = {
+                    **(brief.brief_metadata or {}),
+                    "task_chain": await task_chain.to_dict(redis),
+                    "processing_started_at": datetime.now(UTC).isoformat()
+                }
+                await session.commit()
+                logger.info("Brief status updated to processing with task chain initialized")
+                
+                # First, ensure all section templates are attached as a non-blocking background task
+                try:
+                    # Generate a deterministic job ID
+                    attach_sections_job_id = get_deterministic_job_id("attach_sections", brief_id)
+                    
+                    # Enqueue job to attach missing sections - no need to defer this operation
+                    # as it won't be awaited, so it's naturally non-blocking
+                    attach_sections_job = await redis.enqueue_job(
+                        "attach_missing_sections",
+                        brief_id,
+                        _queue_name=queue_name,
+                        _job_id=attach_sections_job_id
+                    )
+                    
+                    if attach_sections_job is None:
+                        logger.info(f"Section attachment job for brief {brief_id} already in queue or running")
+                    else:
+                        logger.info(f"Queued section attachment job for brief {brief_id} (background task)")
+                    
+                    # Important: We do NOT await the section attachment job completion
+                    # This ensures it won't block the main workflow
+                except Exception as e:
+                    logger.warning(f"Error queueing section attachment job: {str(e)}")
+                    # Continue with processing even if this fails
+                
+                # Start page performance task as a properly tracked but non-blocking task
+                try:
+                    # Generate a deterministic job ID for page performance
+                    page_perf_job_id = get_deterministic_job_id("page_performance", brief_id)
+                    
+                    # Enqueue job to fetch page performance metrics
+                    # We don't need to explicitly defer this as we won't be awaiting it
+                    page_perf_job = await redis.enqueue_job(
+                        "fetch_page_performance",
+                        brief_id,
+                        _queue_name=queue_name,
+                        _job_id=page_perf_job_id
+                    )
+                    
+                    if page_perf_job is None:
+                        logger.info(f"Page performance job for brief {brief_id} already in queue or running")
+                    else:
+                        logger.info(f"Queued page performance job for brief {brief_id} (background task)")
+                    
+                    # The key difference: We add it to the task chain but mark it complete immediately
+                    # This keeps it in the task chain for tracking purposes but doesn't block execution
+                    await task_chain.update_task_status(redis, 'page_performance', True)
+                    logger.info(f"Marked page performance task as complete in task chain (running in background)")
+                except Exception as e:
+                    logger.warning(f"Error queueing page performance job: {str(e)}")
+                    # Continue with processing even if this fails
+                
+        # Next, update progress for tracked pages
+        await task_chain.set_current_task(redis, 'tracked_pages')
+        
+        tracked_pages = await get_tracked_pages(brief_id)
+        tracked_page_tasks = []
+        
+        for tracked_page in tracked_pages:
+            logger.info(f"Processing tracked page [tracked_page_id={tracked_page.id}]")
+            try:
+                # Safely enqueue job with retry logic
+                max_retries = 3
+                retry_count = 0
+                job = None
+                job_already_queued = False  # Flag to track if job is already in queue
+                
+                while retry_count < max_retries and job is None and not job_already_queued:
+                    try:
+                        # Generate a deterministic job ID
+                        tracked_page_job_id = get_deterministic_job_id("tracked_page", tracked_page.id, f"brief_{brief_id}")
+                        
+                        # Use the stored Redis connection directly
+                        job = await redis.enqueue_job(
+                            "tracked_page_scrape",
+                            tracked_page.id,
+                            _queue_name=queue_name,  # Use consistent queue name
+                            _job_id=tracked_page_job_id
+                        )
+                        
+                        if job is None:
+                            # This is not an error - it means the job is already in the queue
+                            logger.info(f"Tracked page job for page {tracked_page.id} already in queue or running")
+                            # We still need to track this job for completion
+                            tracked_page_tasks.append(True)  # Just add a placeholder to indicate we're tracking this
+                            job_already_queued = True  # Set flag to indicate job is already queued
+                            break  # No need to retry
+                        else:
+                            logger.info(f"Successfully enqueued job for tracked page {tracked_page.id}")
+                            tracked_page_tasks.append(job)
+                    except Exception as enqueue_error:
+                        retry_count += 1
+                        logger.error(f"Error enqueueing job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
+                        await asyncio.sleep(1)  # Short delay before retry
+                
+                if job is None and not job_already_queued:
+                    error_msg = f"Failed to enqueue tracked page scraping for {tracked_page.id} after {max_retries} attempts"
+                    logger.error(error_msg)
+                    await task_chain.add_error(redis, 'tracked_pages', error_msg)
+            except Exception as e:
+                error_msg = f"Failed to queue tracked page {tracked_page.id}: {str(e)}"
+                logger.error(error_msg)
+                await task_chain.add_error(redis, 'tracked_pages', error_msg)
+
+        # Wait for tracked pages to complete
+        if tracked_page_tasks:
+            # Filter out None values and handle placeholder values (True)
+            valid_jobs = [job for job in tracked_page_tasks if isinstance(job, object) and not isinstance(job, bool)]
+            if valid_jobs:
+                tracked_results = await asyncio.gather(*[job.result() for job in valid_jobs], return_exceptions=True)
+                
+                if any(isinstance(result, Exception) for result in tracked_results):
+                    failed_pages = [
+                        str(result) for result in tracked_results 
+                        if isinstance(result, Exception)
+                    ]
+                    error_msg = f"Some tracked pages failed: {', '.join(failed_pages)}"
+                    await task_chain.add_error(redis, 'tracked_pages', error_msg)
+                    logger.error(error_msg)
+                    # Continue processing even if some tracked pages fail
+                    await task_chain.mark_task_complete(redis, 'tracked_pages')
+                    logger.info("Continuing processing despite tracked page failures")
+                else:
+                    await task_chain.mark_task_complete(redis, 'tracked_pages')
+                    logger.info("All tracked pages processed successfully")
+            else:
+                # All jobs were None or placeholders
+                logger.warning("No valid tracked page jobs to process")
+                await task_chain.mark_task_complete(redis, 'tracked_pages')
+        else:
+            await task_chain.mark_task_complete(redis, 'tracked_pages')
+            logger.info("No tracked pages to process")
+
+        # Update task chain state in database
+        async with get_db_session() as session:
+            async with session.begin():
+                brief = await session.get(Brief, brief_id)
+                brief.brief_metadata["task_chain"] = await task_chain.to_dict(redis)
+                await session.commit()
+
+        # Start SERP search
+        await task_chain.set_current_task(redis, 'serp_search')
+        logger.info(f"Starting SERP search [brief_id={brief_id}]")
+        
+        try:
+            # Safely enqueue SERP job with retry logic
+            max_retries = 3
+            retry_count = 0
+            serp_job = None
+            job_already_queued = False  # Flag to track if job is already in queue
+            
+            while retry_count < max_retries and serp_job is None and not job_already_queued:
+                try:
+                    # Generate a deterministic job ID
+                    serp_job_id = get_deterministic_job_id("serp_search", brief_id)
+                    
+                    serp_job = await redis.enqueue_job(
+                        "serp_api_search",
+                        brief_id,
+                        _queue_name=queue_name,  # Use consistent queue name
+                        _job_id=serp_job_id
+                    )
+                    
+                    if serp_job is None:
+                        # This is not an error - it means the job is already in the queue
+                        logger.info(f"SERP search job for brief {brief_id} already in queue or running")
+                        # We'll need to wait for it to complete
+                        serp_job = True  # Just use a placeholder to indicate we're tracking this
+                        job_already_queued = True  # Set flag to indicate job is already queued
+                        break  # No need to retry
+                    else:
+                        logger.info(f"Successfully enqueued SERP job for brief {brief_id}")
+                except Exception as enqueue_error:
+                    retry_count += 1
+                    logger.error(f"Error enqueueing SERP job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
+                    await asyncio.sleep(1)  # Short delay before retry
+            
+            # Check if job was successfully enqueued
+            if serp_job is None and not job_already_queued:
+                error_msg = f"Failed to enqueue SERP search job after {max_retries} attempts"
+                logger.error(error_msg)
+                await task_chain.add_error(redis, 'serp_search', error_msg)
+                
+                # Update progress in Redis with error
+                try:
+                    await progress.update_progress(
+                        job_id=job_id,
+                        step="failed",
+                        status="failed",
+                        message=f"Failed to start SERP search: {error_msg}",
+                        details={
+                            "brief_id": brief_id,
+                            "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
+                        }
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to update progress: {str(e)}")
+                
+                # Continue with other tasks instead of failing completely
+                await task_chain.mark_task_complete(redis, 'serp_search')
+                logger.warning("Skipping SERP search due to enqueuing failure, continuing with other tasks")
+            else:
+                try:
+                    # Wait for SERP search to complete
+                    if isinstance(serp_job, bool):
+                        # This is a placeholder for a job that was already in the queue
+                        # We can't wait for its result, so we'll just mark the task as complete
+                        logger.info("SERP search was already running, marking task as complete")
+                        await task_chain.mark_task_complete(redis, 'serp_search')
+                    else:
+                        serp_result = await serp_job.result(timeout=WAIT_TIMEOUT)
+                        await task_chain.mark_task_complete(redis, 'serp_search')
+                        logger.info(f"SERP search completed: {serp_result}")
+                    logger.info(f"Process brief will now handle competitor scraping as the central orchestrator")
+                except Exception as e:
+                    error_msg = f"SERP search job failed: {str(e)}"
+                    logger.error(error_msg)
+                    await task_chain.add_error(redis, 'serp_search', error_msg)
+                    
+                    # Update progress in Redis with error
+                    try:
+                        await progress.update_progress(
+                            job_id=job_id,
+                            step="failed",
+                            status="failed",
+                            message=f"SERP search failed: {error_msg}",
+                            details={
+                                "brief_id": brief_id,
+                                "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
+                            }
+                        )
+                    except Exception as e:
+                        logger.error(f"Failed to update progress: {str(e)}")
+                    
+                    # Continue with other tasks instead of failing completely
+                    await task_chain.mark_task_complete(redis, 'serp_search')
+                    logger.warning("SERP search failed, but continuing with other tasks")
+            
+            # Queue competitor scraping
+            await task_chain.set_current_task(redis, 'competitor_scraping')
+            
+            # Get competitor pages from SERP results
+            async with get_db_session() as session:
+                stmt = (
+                    select(CompetitorPage)
+                    .join(BriefCompetitor)
+                    .where(BriefCompetitor.brief_id == brief_id)
+                )
+                result = await session.execute(stmt)
+                competitors = result.scalars().all()
+                
+                logger.info(f"Found {len(competitors)} competitors to process for brief {brief_id}")
+                
+                competitor_tasks = []
+                for competitor in competitors:
+                    try:
+                        # Safely enqueue competitor job with retry logic
+                        max_retries = 3
+                        retry_count = 0
+                        job = None
+                        job_already_queued = False  # Flag to track if job is already in queue
+                        
+                        while retry_count < max_retries and job is None and not job_already_queued:
+                            try:
+                                # Generate a deterministic job ID
+                                competitor_job_id = get_deterministic_job_id("competitor_scrape", competitor.id, f"brief_{brief_id}")
+                                
+                                job = await redis.enqueue_job(
+                                    'competitor_page_scrape',
+                                    competitor.id,
+                                    _queue_name=queue_name,  # Use consistent queue name
+                                    _job_id=competitor_job_id
+                                )
+                                
+                                if job is None:
+                                    # This is not an error - it means the job is already in the queue
+                                    logger.info(f"Competitor scraping job for competitor {competitor.id} already in queue or running")
+                                    # We still need to track this job for completion
+                                    competitor_tasks.append(True)  # Just add a placeholder to indicate we're tracking this
+                                    job_already_queued = True  # Set flag to indicate job is already queued
+                                    break  # No need to retry
+                                else:
+                                    logger.info(f"Successfully enqueued job for competitor {competitor.id}")
+                                    competitor_tasks.append(job)
+                            except Exception as enqueue_error:
+                                retry_count += 1
+                                logger.error(f"Error enqueueing competitor job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
+                                await asyncio.sleep(1)  # Short delay before retry
+                        
+                        if job is None and not job_already_queued:
+                            error_msg = f"Failed to enqueue competitor scraping for {competitor.id} after {max_retries} attempts"
+                            logger.error(error_msg)
+                            await task_chain.add_error(redis, 'competitor_scraping', error_msg)
+                    except Exception as e:
+                        error_msg = f"Failed to queue competitor {competitor.id}: {str(e)}"
+                        logger.error(error_msg)
+                        await task_chain.add_error(redis, 'competitor_scraping', error_msg)
+
+                # Wait for competitor scraping to complete
+                if competitor_tasks:
+                    # Filter out None values and handle placeholder values (True)
+                    valid_jobs = [job for job in competitor_tasks if isinstance(job, object) and not isinstance(job, bool)]
+                    if valid_jobs:
+                        competitor_results = await asyncio.gather(*[job.result() for job in valid_jobs], return_exceptions=True)
+                        
+                        if any(isinstance(result, Exception) for result in competitor_results):
+                            failed_competitors = [
+                                str(result) for result in competitor_results 
+                                if isinstance(result, Exception)
+                            ]
+                            error_msg = f"Some competitor scraping failed: {', '.join(failed_competitors)}"
+                            await task_chain.add_error(redis, 'competitor_scraping', error_msg)
+                            logger.error(error_msg)
+                        else:
+                            await task_chain.mark_task_complete(redis, 'competitor_scraping')
+                            logger.info("All competitors scraped successfully")
+                    else:
+                        # All jobs were None or placeholders
+                        logger.warning("No valid competitor jobs to process")
+                        await task_chain.mark_task_complete(redis, 'competitor_scraping')
+                else:
+                    await task_chain.mark_task_complete(redis, 'competitor_scraping')
+                    logger.info("No competitors to scrape")
+
+                # Start content analysis
+                await task_chain.set_current_task(redis, 'content_analysis')
+                
+                analysis_tasks = []
+                
+                # Analyze competitor content - FIX: Query for actual snapshot IDs first
+                for competitor in competitors:
+                    try:
+                        # Get the latest snapshot for this competitor page
+                        snapshot_query = (
+                            select(CompetitorSnapshot)
+                            .where(CompetitorSnapshot.competitor_page_id == competitor.id)
+                            .order_by(CompetitorSnapshot.scraped_at.desc())
+                            .limit(1)
+                        )
+                        snapshot_result = await session.execute(snapshot_query)
+                        snapshot = snapshot_result.scalar_one_or_none()
+                        
+                        if not snapshot:
+                            logger.warning(f"No snapshot found for competitor page {competitor.id}, skipping analysis")
+                            continue
+                            
+                        logger.info(f"Found snapshot {snapshot.id} for competitor page {competitor.id}")
+                        
+                        # Safely enqueue analysis job with retry logic
+                        max_retries = 3
+                        retry_count = 0
+                        job = None
+                        job_already_queued = False  # Flag to track if job is already in queue
+                        
+                        while retry_count < max_retries and job is None and not job_already_queued:
+                            try:
+                                # Generate a deterministic job ID
+                                analysis_job_id = get_deterministic_job_id("analyze_content", snapshot.id)
+                                
+                                job = await redis.enqueue_job(
+                                    'analyze_competitor_content',
+                                    snapshot.id,  # Use the actual snapshot ID, not competitor.id
+                                    _queue_name=queue_name,  # Use consistent queue name
+                                    _job_id=analysis_job_id
+                                )
+                                
+                                if job is None:
+                                    # This is not an error - it means the job is already in the queue
+                                    logger.info(f"Analysis job for snapshot {snapshot.id} already in queue or running")
+                                    # We still need to track this job for completion
+                                    analysis_tasks.append(True)  # Just add a placeholder to indicate we're tracking this
+                                    job_already_queued = True  # Set flag to indicate job is already queued
+                                    break  # No need to retry
+                                else:
+                                    logger.info(f"Successfully enqueued analysis job for snapshot {snapshot.id} (competitor {competitor.id})")
+                                    analysis_tasks.append(job)
+                            except Exception as enqueue_error:
+                                retry_count += 1
+                                logger.error(f"Error enqueueing analysis job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
+                                await asyncio.sleep(1)  # Short delay before retry
+                        
+                        if job is None and not job_already_queued:
+                            error_msg = f"Failed to enqueue content analysis for snapshot {snapshot.id} (competitor {competitor.id}) after {max_retries} attempts"
+                            logger.error(error_msg)
+                            await task_chain.add_error(redis, 'content_analysis', error_msg)
+                    except Exception as e:
+                        error_msg = f"Failed to queue analysis for competitor {competitor.id}: {str(e)}"
+                        logger.error(error_msg)
+                        await task_chain.add_error(redis, 'content_analysis', error_msg)
+
+                # Wait for content analysis to complete
+                if analysis_tasks:
+                    # Filter out None values and handle placeholder values (True)
+                    valid_jobs = [job for job in analysis_tasks if isinstance(job, object) and not isinstance(job, bool)]
+                    placeholder_jobs = [job for job in analysis_tasks if isinstance(job, bool)]
+                    
+                    if valid_jobs:
+                        analysis_results = await asyncio.gather(*[job.result() for job in valid_jobs], return_exceptions=True)
+                        
+                        if any(isinstance(result, Exception) for result in analysis_results):
+                            failed_analysis = [
+                                str(result) for result in analysis_results 
+                                if isinstance(result, Exception)
+                            ]
+                            error_msg = f"Some content analysis failed: {', '.join(failed_analysis)}"
+                            await task_chain.add_error(redis, 'content_analysis', error_msg)
+                            logger.error(error_msg)
+                        else:
+                            await task_chain.mark_task_complete(redis, 'content_analysis')
+                            logger.info("All content analysis completed successfully")
+                    else:
+                        # All jobs were None or placeholders
+                        if placeholder_jobs:
+                            logger.info(f"All {len(placeholder_jobs)} content analysis jobs were already in queue - marking task as complete")
+                        else:
+                            logger.warning("No valid analysis jobs to process")
+                        await task_chain.mark_task_complete(redis, 'content_analysis')
+                else:
+                    await task_chain.mark_task_complete(redis, 'content_analysis')
+                    logger.info("No content to analyze")
+
+                # Start keyword extraction
+                await task_chain.set_current_task(redis, 'keyword_extraction')
+                
+                # Update progress in Redis
+                try:
+                    await progress.update_progress(
+                        job_id=job_id,
+                        step="keyword_extraction",
+                        status="in_progress",
+                        message="Extracting and analyzing keywords",
+                        details={
+                            "progress": await calculate_progress(task_chain, redis),
+                            "brief_id": brief_id,
+                            "errors": (await task_chain.get_task_chain(redis)).get("errors", [])
+                        }
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to update progress: {str(e)}")
+                
+                try:
+                    keyword_job_id = get_deterministic_job_id("full_keyword_extraction", brief_id)
+                    job = await redis.enqueue_job(
+                        'extract_keywords',
+                        brief_id,
+                        _queue_name=queue_name,  # Use consistent queue name
+                        _job_id=keyword_job_id
+                    )
+
+                    if job is None:
+                        logger.warning(f"Failed to enqueue keyword extraction job for brief {brief_id}")
+                    else:
+                        result = await job.result(timeout=WAIT_TIMEOUT)
+                        if isinstance(result, Exception):
+                            await task_chain.add_error(redis, 'keyword_extraction', str(result))
+                            logger.error(result)
+                        else:
+                            await task_chain.mark_task_complete(redis, 'keyword_extraction')
+                            logger.info("Keyword extraction completed successfully")
+                except Exception as e:
+                    error_msg = f"Failed to queue keyword extraction for competitor {competitor.id}: {str(e)}"
+                    logger.error(error_msg)
+                    await task_chain.add_error(redis, 'keyword_extraction', error_msg)
+                            
+                                # Start keyword placement analysis
+                await task_chain.set_current_task(redis, 'keyword_placement')
+                
+                try:
+                    # Generate a deterministic job ID
+                    placement_job_id = get_deterministic_job_id("keyword_placement", brief_id)
+                    
+                    # Enqueue job for keyword placement analysis
+                    placement_job = await redis.enqueue_job(
+                        'analyze_and_create_keyword_placements',
+                        brief_id,
+                        _queue_name=queue_name,
+                        _job_id=placement_job_id
+                    )
+                    
+                    if placement_job is None:
+                        # Job is already in queue
+                        logger.info(f"Keyword placement job for brief {brief_id} already in queue or running")
+                        await task_chain.mark_task_complete(redis, 'keyword_placement')
+                    else:
+                        # Wait for the job to complete
+                        placement_result = await placement_job.result(timeout=WAIT_TIMEOUT)
+                        logger.info(f"Keyword placement completed: {placement_result}")
+                        await task_chain.mark_task_complete(redis, 'keyword_placement')
+                except Exception as e:
+                    error_msg = f"Keyword placement failed: {str(e)}"
+                    logger.error(error_msg)
+                    await task_chain.add_error(redis, 'keyword_placement', error_msg)
+                    
+                    # Continue with other tasks instead of failing completely
+                    await task_chain.mark_task_complete(redis, 'keyword_placement')
+                    logger.warning("Keyword placement failed, but continuing with other tasks")
+                
+                # Process AI insights tasks
+                from src.app.core.worker.tasks.ai_insights_tasks import process_all_ai_insights
+                await process_all_ai_insights(ctx, brief_id, redis, task_chain, queue_name, WAIT_TIMEOUT)
+                
+                # Update final status based on task chain state
+                brief.brief_metadata["task_chain"] = await task_chain.to_dict(redis)
+                
+                # Get task chain data
+                task_chain_data = await task_chain.get_task_chain(redis)
+                tasks = task_chain_data.get("tasks", {})
+                errors = task_chain_data.get("errors", [])
+                
+                # Check if all tasks are complete (regardless of errors)
+                all_tasks_complete = all(tasks.values()) if tasks else False
+                brief = await session.get(Brief, brief_id)
+                if all_tasks_complete:
+                    # If there are errors, but they're not critical, still mark as completed
+                    # We'll store the errors in metadata for reference
+                    if errors:
+                        logger.warning(f"Brief {brief_id} completed with non-critical errors: {errors}")
+                        brief.status = "completed_with_warnings"
+                        brief.completed_at = datetime.now(UTC)
+                        brief.brief_metadata["completed_at"] = brief.completed_at.isoformat()
+                        brief.brief_metadata["warnings"] = errors
+                        
+                        # First commit the database changes
+                        await session.commit()
+                        
+                        # Then update final progress in Redis - SIMPLIFIED
+                        try:
+                            await progress.update_progress(
+                                job_id=job_id,
+                                step="completed_with_warnings",
+                                status="completed",
+                                message="Brief processing completed with warnings",
+                                details={
+                                    "brief_id": brief_id,
+                                    "warnings": errors,
+                                    "completed_at": brief.completed_at.isoformat()
+                                }
+                            )
+                            
+                            # Explicitly clean up any sub-jobs that might still be in Redis
+                            # This ensures they can be reprocessed if needed
+                            for task_id in task_chain.get_all_task_ids():
+                                try:
+                                    # Handle task IDs with different formats
+                                    if '_' in task_id:
+                                        parts = task_id.split('_')
+                                        if len(parts) >= 2 and parts[-1].isdigit():
+                                            # Format: task_type_entity_id
+                                            task_type = '_'.join(parts[:-1])
+                                            entity_id = int(parts[-1])
+                                            task_job_id = get_deterministic_job_id(task_type, entity_id)
+                                        else:
+                                            # Just use the task_id as is
+                                            task_job_id = task_id
+                                    else:
+                                        # Just use the task_id as is
+                                        task_job_id = task_id
+                                        
+                                    # Remove job result to allow reprocessing
+                                    result_key = f"arq:result:{task_job_id}"
+                                    await redis.delete(result_key)
+                                    logger.info(f"Cleaned up result for task {task_id}: {task_job_id}")
+                                except Exception as e:
+                                    logger.warning(f"Failed to clean up task {task_id}: {str(e)}")
+                        except Exception as e:
+                            logger.error(f"Failed to update progress: {str(e)}")
+                    else:
+                        # No errors, mark as fully completed
+                        brief.status = "completed"
+                        brief.completed_at = datetime.now(UTC)
+                        brief.brief_metadata["completed_at"] = brief.completed_at.isoformat()
+                        
+                        # First commit the database changes
+                        await session.commit()
+                        
+                        # Then update final progress in Redis - SIMPLIFIED
+                        try:
+                            await progress.update_progress(
+                                job_id=job_id,
+                                step="completed",
+                                status="completed",
+                                message="Brief processing completed successfully",
+                                details={
+                                    "brief_id": brief_id,
+                                    "completed_at": brief.completed_at.isoformat()
+                                }
+                            )
+                            
+                            # Explicitly clean up any sub-jobs that might still be in Redis
+                            # This ensures they can be reprocessed if needed
+                            for task_id in task_chain.get_all_task_ids():
+                                try:
+                                    # Handle task IDs with different formats
+                                    if '_' in task_id:
+                                        parts = task_id.split('_')
+                                        if len(parts) >= 2 and parts[-1].isdigit():
+                                            # Format: task_type_entity_id
+                                            task_type = '_'.join(parts[:-1])
+                                            entity_id = int(parts[-1])
+                                            task_job_id = get_deterministic_job_id(task_type, entity_id)
+                                        else:
+                                            # Just use the task_id as is
+                                            task_job_id = task_id
+                                    else:
+                                        # Just use the task_id as is
+                                        task_job_id = task_id
+                                        
+                                    # Remove job result to allow reprocessing
+                                    result_key = f"arq:result:{task_job_id}"
+                                    await redis.delete(result_key)
+                                    logger.info(f"Cleaned up result for task {task_id}: {task_job_id}")
+                                except Exception as e:
+                                    logger.warning(f"Failed to clean up task {task_id}: {str(e)}")
+                        except Exception as e:
+                            logger.error(f"Failed to update progress: {str(e)}")
+                else:
+                    # If there are errors, mark as failed
+                    if errors:
+                        brief.status = "failed"
+                        brief.brief_metadata["error_message"] = errors[0].get("error")
+                        
+                        # First commit the database changes
+                        await session.commit()
+                        
+                        # Then update final progress in Redis with error - SIMPLIFIED
+                        try:
+                            await progress.update_progress(
+                                job_id=job_id,
+                                step="failed",
+                                status="failed",
+                                message=f"Brief processing failed: {brief.brief_metadata['error_message']}",
+                                details={
+                                    "brief_id": brief_id,
+                                    "errors": errors
+                                }
+                            )
+                            
+                            # Explicitly clean up any sub-jobs that might still be in Redis
+                            # This ensures they can be reprocessed if needed
+                            for task_id in task_chain.get_all_task_ids():
+                                try:
+                                    # Handle task IDs with different formats
+                                    if '_' in task_id:
+                                        parts = task_id.split('_')
+                                        if len(parts) >= 2 and parts[-1].isdigit():
+                                            # Format: task_type_entity_id
+                                            task_type = '_'.join(parts[:-1])
+                                            entity_id = int(parts[-1])
+                                            task_job_id = get_deterministic_job_id(task_type, entity_id)
+                                        else:
+                                            # Just use the task_id as is
+                                            task_job_id = task_id
+                                    else:
+                                        # Just use the task_id as is
+                                        task_job_id = task_id
+                                        
+                                    # Remove job result to allow reprocessing
+                                    result_key = f"arq:result:{task_job_id}"
+                                    await redis.delete(result_key)
+                                    logger.info(f"Cleaned up result for task {task_id}: {task_job_id}")
+                                except Exception as e:
+                                    logger.warning(f"Failed to clean up task {task_id}: {str(e)}")
+                        except Exception as e:
+                            logger.error(f"Failed to update progress: {str(e)}")
+                    else:
+                        # No errors but not all tasks complete - this is an unexpected state
+                        logger.error(f"Brief {brief_id} in unexpected state: Not all tasks complete but no errors recorded")
+                        brief.status = "failed"
+                        brief.brief_metadata["error_message"] = "Brief processing incomplete with no specific errors"
+                        
+                        # Commit the database changes
+                        await session.commit()
+                
+                # Remove the duplicate commit here since we've moved it up into each condition
+                # await session.commit()
+                
+                return f"Brief {brief_id} processing completed with status: {brief.status}"
+
+        except Exception as e:
+            error_msg = f"SERP search failed: {str(e)}"
+            logger.error(error_msg)
+            await task_chain.add_error(redis, 'serp_search', error_msg)
+            
+            async with get_db_session() as session:
+                brief = await session.get(Brief, brief_id)
+                brief.status = "failed"
+                brief.brief_metadata["task_chain"] = await task_chain.to_dict(redis)
+                brief.brief_metadata["error"] = error_msg
+                brief.brief_metadata["failed_at"] = datetime.now(UTC).isoformat()
+                await session.commit()
+            
+            raise
+
+    except Exception as e:
+        error_msg = f"Brief processing failed: {str(e)}"
+        logger.error(error_msg)
+        
+        # Update progress in Redis with error - SIMPLIFIED
+        try:
+            # Handle the case where task_chain is None
+            errors = []
+            if task_chain:
+                try:
+                    errors = (await task_chain.get_task_chain(redis)).get("errors", [])
+                except Exception as calc_error:
+                    logger.error(f"Error getting task chain data: {str(calc_error)}")
+            
+            await progress.update_progress(
+                job_id=job_id,
+                step="failed",
+                status="failed",
+                message=error_msg,
+                details={
+                    "brief_id": brief_id,
+                    "errors": errors or [{"task": "process_brief", "error": str(e), "timestamp": datetime.now(UTC).isoformat()}]
+                }
+            )
+        except Exception as e:
+            logger.error(f"Failed to update error status: {str(e)}")
+        
+        # Update brief status in database
+        try:
+            async with get_db_session() as session:
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if brief:
+                        brief.status = "failed"
+                        brief.brief_metadata = {
+                            **(brief.brief_metadata or {}),
+                            "error_message": error_msg,
+                            "failed_at": datetime.now(UTC).isoformat()
+                        }
+                        await session.commit()
+        except Exception as db_error:
+            logger.error(f"Failed to update brief status: {str(db_error)}")
+        
+        raise
+
