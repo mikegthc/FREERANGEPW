@@ -31,10 +31,12 @@ from src.app.models.seo import Brief, PerformanceMetrics
 from src.app.services.google_service import GoogleService
 from src.app.utils import get_secret, extract_domain, get_url_performance_insight_ai
 from src.app.core.config import settings
-            from sqlalchemy.dialects.postgresql import insert as pg_insert
-            from src.app.models.seo import PerformanceMetrics
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from typing import Dict, Any, Optional
 from src.app.services.ai_service import AIService, PerformanceMetricsInsightRequest
+
+# Initialize Google Service
+google_service = GoogleService()
 
 async def fetch_page_performance(*args, **kwargs):
     # Original fetch_page_performance from page_performance.py (Line 23)

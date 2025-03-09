@@ -520,3 +520,36 @@ class BriefTaskChain:
             task_ids.append(f"{task_type}_{entity_id}")
         
         return task_ids 
+
+async def calculate_progress(task_chain: 'BriefTaskChain', redis) -> int:
+    """
+    Calculate the progress percentage from the task chain data in Redis.
+    
+    Args:
+        task_chain: The task chain object
+        redis: Redis client
+        
+    Returns:
+        int: Progress percentage (0-100)
+    """
+    try:
+        # Get the task chain data from Redis
+        task_chain_data = await task_chain.get_task_chain(redis)
+        
+        # Get the tasks dictionary
+        tasks = task_chain_data.get("tasks", {})
+        
+        # Calculate progress
+        if not tasks:
+            return 0
+            
+        completed = sum(1 for done in tasks.values() if done)
+        total = len(tasks)
+        
+        # Calculate percentage
+        progress = int((completed / total) * 100) if total > 0 else 0
+        
+        return progress
+    except Exception as e:
+        logger.error(f"Error calculating progress: {str(e)}")
+        return 0 

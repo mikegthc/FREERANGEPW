@@ -24,6 +24,8 @@ from src.app.core.config import settings
 from src.app.core.worker.db import get_db_session
 from openai import OpenAI, AsyncOpenAI
 
+logger = logging.getLogger(__name__)
+
 async def analyze_and_create_keyword_placements(*args, **kwargs):
     # Original analyze_and_create_keyword_placements from keyword_placement.py (Line 308)
     logger.info(f"Starting keyword placement analysis for brief [brief_id={brief_id}, force={force}]")

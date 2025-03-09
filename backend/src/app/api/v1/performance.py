@@ -8,7 +8,7 @@ from src.app.core.deps import get_current_user, get_db, get_arq_pool
 from src.app.models.user import User
 from src.app.models.seo import Brief, PerformanceMetrics, BriefSection
 from src.app.models.tracked_page import TrackedPage
-from src.app.core.worker.tasks.page_performance import fetch_page_performance
+from src.app.core.worker.tasks.performance_tasks import fetch_page_performance
 
 router = APIRouter()
 

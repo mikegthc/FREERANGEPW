@@ -265,6 +265,7 @@ async def tracked_page_scrape(*args, **kwargs):
     except Exception as outer_error:
         logger.error(f"Critical error in tracked_page_scrape: {str(outer_error)}")
         return f"Critical error in tracked page scrape: {str(outer_error)}"
+
 async def generate_tracked_page_ai_insights(*args, **kwargs):
     # Original generate_tracked_page_ai_insights from tracked_page_insights.py (Line 19)
     logger.info(f"Starting AI insights generation for tracked page [tracked_page_id={tracked_page_id}]")
@@ -395,7 +396,9 @@ async def generate_tracked_page_ai_insights(*args, **kwargs):
                 
     except Exception as e:
         logger.error(f"Error in generate_tracked_page_ai_insights: {str(e)}")
-        return f"Error in generate_tracked_page_ai_insights: {str(e)}" async def process_tracked_page_insights(*args, **kwargs):
+        return f"Error in generate_tracked_page_ai_insights: {str(e)}"
+
+async def process_tracked_page_insights(*args, **kwargs):
     # Original process_tracked_page_insights from ai_insights_tasks.py (Line 17)
     await task_chain.set_current_task(redis, 'tracked_page_ai_insights')
     try:

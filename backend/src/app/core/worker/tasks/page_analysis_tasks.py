@@ -48,7 +48,7 @@ from src.app.core.worker.db import get_db_session
 from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
-                from src.app.core.worker.tasks.ai_insights_tasks import process_all_ai_insights
+from src.app.core.worker.tasks.brief_tasks import process_all_ai_insights
 from datetime import datetime, UTC
 from typing import Dict, Any, Optional
 from arq import Worker
@@ -125,8 +125,7 @@ async def extract_headings_from_snapshot(*args, **kwargs):
                     **(snapshot.page_metadata or {}),
                     "heading_extraction_timestamp": now.isoformat(),
                     "heading_count": len(headings),
-                    "heading_structure": "
-".join([
+                    "heading_structure": "\n".join([
                         f"H{h.level}: {h.text}" for h in sorted(headings, key=lambda x: x.position)
                     ])
                 }

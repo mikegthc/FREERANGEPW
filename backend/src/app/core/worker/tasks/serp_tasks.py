@@ -45,6 +45,7 @@ from src.app.core.worker.db import get_db_session
 from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
+from src.app.core.worker.exceptions import NetworkError, DatabaseError, ValidationError
 
 async def serp_api_search(*args, **kwargs):
     # Original serp_api_search from functions.py (Line 316)

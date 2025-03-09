@@ -61,7 +61,7 @@ from src.app.services.semrush_service import SemrushService, SemrushKeywordReque
 from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
-                from src.app.core.worker.tasks.ai_insights_tasks import process_all_ai_insights
+from src.app.core.worker.tasks.brief_tasks import process_all_ai_insights
 
 async def competitor_page_scrape(*args, **kwargs):
     # Original competitor_page_scrape from functions.py (Line 829)
@@ -452,7 +452,9 @@ async def generate_competitor_insights(*args, **kwargs):
                 
     except Exception as e:
         logger.error(f"Error in generate_competitor_insights: {str(e)}")
-        return f"Error in generate_competitor_insights: {str(e)}" async def process_competitor_insights(*args, **kwargs):
+        return f"Error in generate_competitor_insights: {str(e)}"
+
+async def process_competitor_insights(*args, **kwargs):
     # Original process_competitor_insights from ai_insights_tasks.py (Line 81)
     await task_chain.set_current_task(redis, 'competitor_ai_insights')
     try:

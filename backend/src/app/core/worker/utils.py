@@ -4,6 +4,10 @@ from src.app.models.seo import TrackedPage
 from src.app.core.worker.db import get_db_session
 from loguru import logger
 from sqlalchemy import or_, select
+from urllib.parse import urlparse
+from datetime import datetime, UTC, timedelta
+from sqlalchemy.ext.asyncio import AsyncSession
+from src.app.models.serp import CompetitorSnapshot
 
 def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: str = "") -> str:
     """
@@ -84,3 +88,61 @@ async def get_tracked_pages(brief_id: int) -> List[TrackedPage]:
         
         logger.info(f"Found {len(tracked_pages)} tracked pages for brief {brief_id}")
         return tracked_pages
+
+def extract_domain(url: str) -> str:
+    """
+    Simple helper to extract a domain from a URL.
+    
+    Args:
+        url: URL to extract domain from
+        
+    Returns:
+        Domain name
+    """
+    parsed_uri = urlparse(url)
+    return parsed_uri.netloc
+
+async def check_snapshot_age(
+    competitor_page_id: int,
+    session: AsyncSession,
+    logger_instance: Any
+) -> tuple[bool, Optional[CompetitorSnapshot]]:
+    """
+    Check if a competitor page has a recent snapshot (less than 3 months old).
+    
+    Args:
+        competitor_page_id: ID of the competitor page
+        session: Database session
+        logger_instance: Logger instance
+        
+    Returns:
+        Tuple of (should_skip: bool, existing_snapshot: Optional[CompetitorSnapshot])
+        should_skip is True if there's a recent snapshot (< 3 months old)
+    """
+    # Check if we already have a successful snapshot
+    stmt = (
+        select(CompetitorSnapshot)
+        .where(
+            CompetitorSnapshot.competitor_page_id == competitor_page_id,
+            CompetitorSnapshot.is_deleted == False,
+            CompetitorSnapshot.status == "completed"
+        )
+        .order_by(CompetitorSnapshot.created_at.desc())
+        .limit(1)
+    )
+    
+    result = await session.execute(stmt)
+    existing_snapshot = result.scalar_one_or_none()
+    
+    if existing_snapshot:
+        # Check if the snapshot is recent (less than 3 months old)
+        three_months_ago = datetime.now(UTC) - timedelta(days=90)
+        if existing_snapshot.created_at > three_months_ago:
+            logger_instance.info(f"Recent snapshot found for competitor page {competitor_page_id}, skipping scrape")
+            return True, existing_snapshot
+        else:
+            logger_instance.info(f"Snapshot for competitor page {competitor_page_id} is older than 3 months, proceeding with scrape")
+    else:
+        logger_instance.info(f"No existing snapshot found for competitor page {competitor_page_id}, proceeding with scrape")
+    
+    return False, existing_snapshot

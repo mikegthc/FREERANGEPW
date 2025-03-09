@@ -8,10 +8,8 @@ from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.models.seo import Brief, TrackedPage, PageSnapshot
-from src.app.core.worker.functions import (
-    tracked_page_scrape,
-    analyze_page_snapshot
-)
+from src.app.core.worker.tasks.tracked_page_tasks import tracked_page_scrape
+from src.app.core.worker.tasks.page_analysis_tasks import analyze_page_snapshot
 from src.app.core.db.database import async_session
 
 # Set up logging

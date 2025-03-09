@@ -49,6 +49,15 @@ from src.app.services.semrush_service import (
 from src.app.services.serp_service import SerpApiKeywordRequest
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
 
+# Constants for retries and timeouts
+MAX_RETRIES = 3
+RETRY_DELAY = 10  # seconds
+HTTP_TIMEOUT = 30.0  # seconds
+DB_TRANSACTION_TIMEOUT = 10.0  # seconds
+JOB_TIMEOUT = 600  # Match ARQ's default
+WAIT_TIMEOUT = JOB_TIMEOUT // 2  # Half the job timeout for waiting on results
+queue_name = 'arq:queue'
+
 async def extract_keywords_from_snapshot(*args, **kwargs):
     # Original extract_keywords_from_snapshot from keyword_extraction.py (Line 47)
     log = logger.bind(snapshot_id=snapshot_id, brief_id=brief_id, source=source)

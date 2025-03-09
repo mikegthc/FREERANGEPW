@@ -170,8 +170,7 @@ async def attach_missing_sections(*args, **kwargs):
                     section = BriefSection(
                         brief_id=brief.id,
                         name=section_name,
-                        content=f"# {section_name.title()}
-Content will be available after processing.",
+                        content=f"# {section_name.title()}\nContent will be available after processing.",
                         display=True,
                         template_id=None,
                         created_at=now,

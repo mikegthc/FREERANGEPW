@@ -1,29 +1,55 @@
-"""
-Task modules for background processing.
-"""
+# This package contains refactored task modules.
 
-from src.app.core.worker.tasks.page_performance import fetch_page_performance, fetch_gsc_metrics
-from src.app.core.worker.tasks.keyword_placement import analyze_and_create_keyword_placements
-from src.app.core.worker.tasks.tracked_page_insights import generate_tracked_page_ai_insights
-from src.app.core.worker.tasks.performance_metrics_insights import generate_performance_metrics_insights
-from src.app.core.worker.tasks.competitor_insights import generate_competitor_insights
-from src.app.core.worker.tasks.ai_insights_tasks import (
-    process_tracked_page_insights,
-    process_competitor_insights,
-    process_performance_metrics_insights,
-    process_all_ai_insights
+# Re-export functions from individual modules
+from .brief_tasks import (
+    attach_missing_sections,
 )
 
-# Make sure all functions are properly exported
-__all__ = [
-    'fetch_page_performance',
-    'fetch_gsc_metrics',
-    'analyze_and_create_keyword_placements',
-    'generate_tracked_page_ai_insights',
-    'generate_performance_metrics_insights',
-    'generate_competitor_insights',
-    'process_tracked_page_insights',
-    'process_competitor_insights',
-    'process_performance_metrics_insights',
-    'process_all_ai_insights',
-] 
+from .competitor_tasks import (
+    competitor_page_scrape,
+    analyze_competitor_content,
+    generate_competitor_insights,
+    process_competitor_insights,
+)
+
+from .insights_tasks import (
+    analyze_and_create_keyword_placements,
+)
+
+from .keyword_tasks import (
+    extract_keywords_from_snapshot,
+    extract_keywords,
+    calculate_competitor_usage_and_gap,
+    get_related_keywords_semrush,
+    get_google_autocomplete_suggestions,
+    generate_keywords_from_seed,
+    get_keyword_intents,
+    get_keyword_embeddings,
+    score_keywords,
+    get_keyword_data_from_semrush,
+)
+
+from .orchestrator import (
+    process_brief,
+)
+
+from .page_analysis_tasks import (
+    extract_headings_from_snapshot,
+    analyze_page_snapshot,
+)
+
+from .performance_tasks import (
+    fetch_page_performance,
+    process_performance_metrics_insights,
+    generate_performance_metrics_insights,
+)
+
+from .serp_tasks import (
+    serp_api_search,
+)
+
+from .tracked_page_tasks import (
+    tracked_page_scrape,
+    generate_tracked_page_ai_insights,
+    process_tracked_page_insights,
+)
