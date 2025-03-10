@@ -417,7 +417,8 @@ async def generate_competitor_ai_insights(ctx, brief_competitor_id):
                     logger.debug(f"Markdown content length: {content_length} chars")
                 
                 # Generate AI insights
-                ai_service = AIService(mock=mock)
+                from src.app.core.config import settings
+                ai_service = AIService(mock=settings.MOCK_API)
                 
                 # Get the brief to use its language
                 brief = await db.get(Brief, brief_competitor.brief_id)

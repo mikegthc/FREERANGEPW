@@ -309,44 +309,55 @@ async def process_performance_metrics_insights(ctx, brief_id, redis, task_chain,
     
     try:
         # Check if performance metrics exist for this brief
+        metrics_id = None
+        
         async with get_db_session() as session:
-            async with session.begin():
-                # Query to check if metrics exist
-                metrics_query = select(PerformanceMetrics).where(PerformanceMetrics.brief_id == brief_id)
-                metrics_result = await session.execute(metrics_query)
-                metrics_exist = metrics_result.scalar_one_or_none() is not None
+            # Query to check if metrics exist - join with TrackedPage to filter by brief_id
+            metrics_query = select(PerformanceMetrics).join(
+                TrackedPage, 
+                PerformanceMetrics.tracked_page_id == TrackedPage.id
+            ).where(
+                TrackedPage.brief_id == brief_id
+            )
+            metrics_result = await session.execute(metrics_query)
+            metrics = metrics_result.scalar_one_or_none()
+            
+            if metrics:
+                metrics_id = metrics.id
+                logger.info(f"Found performance metrics with ID {metrics_id} for brief {brief_id}")
+            else:
+                logger.info(f"No performance metrics found for brief {brief_id}")
+        
+        # Process metrics outside the session scope if they exist
+        if metrics_id:
+            try:
+                # Generate a deterministic job ID
+                metrics_job_id = get_deterministic_job_id("performance_metrics_insights", metrics_id)
                 
-                if metrics_exist:
+                # Enqueue job for performance metrics insights
+                metrics_job = await redis.enqueue_job(
+                    'generate_performance_metrics_insights',
+                    metrics_id,
+                    _queue_name=queue_name,
+                    _job_id=metrics_job_id
+                )
+                
+                if metrics_job is not None:
                     try:
-                        # Generate a deterministic job ID
-                        metrics_job_id = get_deterministic_job_id("performance_metrics_insights", brief_id)
-                        
-                        # Enqueue job for performance metrics insights
-                        metrics_job = await redis.enqueue_job(
-                            'generate_performance_metrics_ai_insights',
-                            brief_id,
-                            _queue_name=queue_name,
-                            _job_id=metrics_job_id
-                        )
-                        
-                        if metrics_job is not None:
-                            try:
-                                # Wait for the job to complete
-                                metrics_result = await metrics_job.result(timeout=wait_timeout)
-                                logger.info(f"Performance metrics AI insights completed: {metrics_result}")
-                            except asyncio.TimeoutError:
-                                logger.warning(f"Timeout waiting for performance metrics insights for brief {brief_id}")
-                            except Exception as result_error:
-                                logger.error(f"Error getting result for performance metrics insights job: {str(result_error)}")
-                    except Exception as e:
-                        error_msg = f"Performance metrics AI insights failed: {str(e)}"
-                        logger.error(error_msg)
-                        await task_chain.add_error(redis, 'performance_metrics_ai_insights', error_msg)
-                else:
-                    logger.info(f"No performance metrics found for brief {brief_id}")
-                
-                # Mark task as complete regardless of whether metrics exist
-                await task_chain.mark_task_complete(redis, 'performance_metrics_ai_insights')
+                        # Wait for the job to complete
+                        metrics_result = await metrics_job.result(timeout=wait_timeout)
+                        logger.info(f"Performance metrics AI insights completed: {metrics_result}")
+                    except asyncio.TimeoutError:
+                        logger.warning(f"Timeout waiting for performance metrics insights for brief {brief_id}")
+                    except Exception as result_error:
+                        logger.error(f"Error getting result for performance metrics insights job: {str(result_error)}")
+            except Exception as e:
+                error_msg = f"Performance metrics AI insights failed: {str(e)}"
+                logger.error(error_msg)
+                await task_chain.add_error(redis, 'performance_metrics_ai_insights', error_msg)
+        
+        # Mark task as complete regardless of whether metrics exist
+        await task_chain.mark_task_complete(redis, 'performance_metrics_ai_insights')
     except Exception as e:
         error_msg = f"Performance metrics AI insights failed: {str(e)}"
         logger.error(error_msg)
@@ -355,7 +366,7 @@ async def process_performance_metrics_insights(ctx, brief_id, redis, task_chain,
     
     return "Performance metrics AI insights processing completed"
 
-async def generate_performance_metrics_insights(*args, **kwargs):
+async def generate_performance_metrics_insights(ctx, metrics_id):
     # Original generate_performance_metrics_insights from performance_metrics_insights.py (Line 17)
     logger.info(f"Starting AI insights generation for performance metrics [metrics_id={metrics_id}]")
     
@@ -376,7 +387,7 @@ async def generate_performance_metrics_insights(*args, **kwargs):
                     return f"Error: Tracked page {performance_metrics.tracked_page_id} not found"
                 
                 # Generate AI insights
-                ai_service = AIService(mock=mock)
+                ai_service = AIService(mock=settings.MOCK_API)
                 
                 # Debug logging
                 logger.debug(f"Performance metrics: id={performance_metrics.id}, date={performance_metrics.date}, impressions={performance_metrics.impressions}")

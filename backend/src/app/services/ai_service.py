@@ -424,7 +424,7 @@ class AIService:
             return KeywordEmbeddingResponse(similarity_scores=[], error=error_msg)
         
     async def analyze_content(self, raw_html: str, markdown_content: str) -> ContentAnalysisResponse:
-        return {
+        analysis = {
                     'structured_data': {
                         'schemas_found': [],
                         'by_type': {},
@@ -480,7 +480,9 @@ class AIService:
                             'fonts': 0
                         }
                     }
-                }    
+                }
+        return ContentAnalysisResponse(analysis=analysis, error=None)
+
     async def close(self):
         """Close the OpenAI client."""
         # OpenAI client doesn't need explicit cleanup

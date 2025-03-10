@@ -18,6 +18,7 @@ from sqlalchemy.orm import selectinload
 from src.app.core.worker.db import get_db_session
 from src.app.models.tracked_page import TrackedPage
 from src.app.models.seo import PageSnapshot
+from src.app.core.config import settings
 from src.app.services.ai_service import AIService, TrackedPageInsightRequest, AIInsightResponse
 from typing import Optional, List, Dict, Any
 import asyncio
@@ -41,7 +42,6 @@ from sqlalchemy.exc import SQLAlchemyError
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 import numpy as np
-from src.app.core.config import settings
 from src.app.core.db.database import async_session
 from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate, Placement
 from src.app.models.serp import (
@@ -369,7 +369,7 @@ async def generate_tracked_page_ai_insights(ctx, tracked_page_id):
                 logger.debug(f"Tech data: {tech_data}")
                 
                 # Generate AI insights
-                ai_service = AIService(mock=mock)
+                ai_service = AIService(mock=settings.MOCK_API)
                 
                 # Prepare request parameters
                 content = latest_snapshot.markdown_content if hasattr(latest_snapshot, 'markdown_content') else ""
