@@ -805,6 +805,13 @@ const columns: ColumnDef<ApiDocument>[] = [
                   h(
                     DropdownMenuItem,
                     {
+                      onClick: () => reprocessDocument(doc.id),
+                    },
+                    () => [h(LucideRotateCw, { class: 'mr-2 h-4 w-4' }), 'Reprocess Brief']
+                  ),
+                  h(
+                    DropdownMenuItem,
+                    {
                       onClick: () => (documentToDelete.value = doc),
                       class: 'text-red-600'
                     },

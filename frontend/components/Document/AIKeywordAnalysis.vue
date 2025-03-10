@@ -181,7 +181,7 @@
                 <InfoIcon
                   :strokeWidth="1"
                   :size="24" />
-                We’re having trouble retrieving data from one or more sources.
+                We're having trouble retrieving data from one or more sources.
                 Please try again later
               </div>
             </div>
@@ -205,6 +205,7 @@ import {
   LucideMoveDiagonal,
   LucideTextSelect
 } from 'lucide-vue-next'
+import { Info as InfoIcon } from 'lucide-vue-next'
 import { useDocumentStore } from '~/store/document'
 import { useToast } from '~/components/ui/toast'
 import { Skeleton } from '~/components/ui/skeleton'
