@@ -447,11 +447,23 @@ async def extract_keywords(ctx, brief_id):
             # step 5: wait for all jobs to finish
             for job in keyword_jobs:
                 if not isinstance(job, bool):
-                    try:
-                        await job.result(timeout=180)
-                    except Exception as e:
-                        logger.error(f"Failed to get job result: {str(e)}")
-                        continue
+                    # Add retry logic with backoff
+                    max_retries = 3
+                    retry_count = 0
+                    while retry_count < max_retries:
+                        try:
+                            await job.result(timeout=300)
+                            break  # Success, exit retry loop
+                        except Exception as e:
+                            retry_count += 1
+                            if retry_count >= max_retries:
+                                # Final failure after all retries
+                                logger.error(f"Failed to get job result after {max_retries} attempts: {str(e)}, type: {type(e).__name__}, job_id: {getattr(job, 'job_id', 'unknown')}")
+                            else:
+                                # Log retry attempt
+                                logger.warning(f"Retry {retry_count}/{max_retries} for job {getattr(job, 'job_id', 'unknown')}: {str(e)}")
+                                # Exponential backoff
+                                await asyncio.sleep(2 ** retry_count)
             
             # step 6: queue job for getting keyword data from semrush
             kw_query = (
