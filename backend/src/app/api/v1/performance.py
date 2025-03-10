@@ -79,6 +79,31 @@ async def get_performance(
     # Parse metrics from JSON
     try:
         metrics_data = json.loads(performance.metrics)
+        
+        # Ensure each metric has a 'month' field
+        for metric in metrics_data:
+            # Skip if month is already properly formatted
+            if 'month' in metric and isinstance(metric['month'], str) and ' ' in metric['month']:
+                continue
+                
+            # If date exists but month doesn't, convert date to month
+            if 'date' in metric and not metric.get('month'):
+                try:
+                    from datetime import datetime
+                    # Handle both string dates and datetime objects
+                    if isinstance(metric['date'], str):
+                        date_obj = datetime.strptime(metric['date'], '%Y-%m-%d')
+                    else:
+                        date_obj = metric['date']
+                    month_name = date_obj.strftime('%B')  # Full month name
+                    year = date_obj.strftime('%Y')
+                    metric['month'] = f"{month_name} {year}"
+                except Exception as e:
+                    # If conversion fails, use the date as is or a default
+                    metric['month'] = str(metric.get('date', 'Unknown Date'))
+            elif not metric.get('month'):
+                # If no date or month, provide a default
+                metric['month'] = 'Unknown Date'
     except (json.JSONDecodeError, TypeError):
         metrics_data = []
     
