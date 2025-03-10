@@ -450,7 +450,6 @@ async def extract_keywords(ctx, brief_id):
             for job in keyword_jobs:
                 if not isinstance(job, bool):
                     # Add retry logic with backoff
-                    job = None
                     retry_count = 0
                     max_retries = MAX_RETRIES
                     while retry_count < max_retries:
@@ -462,6 +461,7 @@ async def extract_keywords(ctx, brief_id):
                             if retry_count >= max_retries:
                                 # Final failure after all retries
                                 logger.error(f"Failed to get job result after {max_retries} attempts: {str(e)}, type: {type(e).__name__}, job_id: {getattr(job, 'job_id', 'unknown')}")
+                                raise
                             else:
                                 # Log retry attempt
                                 logger.warning(f"Retry {retry_count}/{max_retries} for job {getattr(job, 'job_id', 'unknown')}: {str(e)}")
