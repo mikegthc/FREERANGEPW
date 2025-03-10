@@ -1,10 +1,13 @@
 from sqlalchemy import text, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 from fastapi import HTTPException
 from loguru import logger
+from urllib.parse import urlparse
 
-from src.app.models.seo import Brief, BriefSection
+from src.app.models.seo import Brief, BriefSection, PerformanceMetrics, SnapshotHeading
 from src.app.models.serp import BriefCompetitor, CompetitorPage, CompetitorSnapshot, CompetitorHeading
+from src.app.models.tracked_page import TrackedPage
 from src.app.schemas.competitor_analysis import CompetitorAnalysisResponse
 
 
@@ -827,4 +830,119 @@ async def get_competitor_analysis(document_id: int, db: AsyncSession) -> Competi
         display=display,
         section_text=section_text,
         competitors=competitors
-    ) 
+    )
+
+async def get_snapshot_analysis(brief_id: int, db: AsyncSession) -> dict:
+    # Ensure the brief exists
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False).options(
+        selectinload(Brief.tracked_pages)
+    )
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+
+    ranking = 0
+    tracked_page = None
+    page_url = ""
+    page_type = ""
+    
+    if brief.tracked_pages:
+        # Get the first tracked page (assuming one brief is associated with one primary page)
+        tracked_page = brief.tracked_pages[0] if brief.tracked_pages else None
+        tracked_page_id = tracked_page.id if tracked_page else None
+        
+        # Get the URL from tracked page
+        if tracked_page:
+            page_url = tracked_page.main_url
+            page_type = tracked_page.page_type.value if tracked_page.page_type else ""
+        
+        if tracked_page_id:
+            # Query for the latest performance metrics
+            stmt = select(PerformanceMetrics).where(
+                PerformanceMetrics.tracked_page_id == tracked_page_id
+            ).order_by(PerformanceMetrics.date.desc()).limit(1)
+            
+            result = await db.execute(stmt)
+            latest_metrics = result.scalar_one_or_none()
+            
+            if latest_metrics:
+                ranking = int(latest_metrics.position)  # Convert position to ranking
+   
+    # get pageSnapshot by brief_id
+    results = await db.execute(
+        select(TrackedPage)
+        .where(
+            TrackedPage.brief_id == brief_id
+        ).options(selectinload(TrackedPage.snapshots))
+    )
+    tracked_page = results.scalar_one_or_none()
+    if not tracked_page:
+        raise HTTPException(status_code=404, detail="No tracked pages found for this brief")
+    snapshot = tracked_page.snapshots[0]
+    # logger.debug(snapshot.content_analysis)
+    content_analysis = snapshot.content_analysis or {}
+    seo_metrics = content_analysis.get("seo_metrics", {})
+    content_elements = content_analysis.get("content_elements", {})
+    structured_data = content_analysis.get("structured_data", {})
+    visual_elements = content_analysis.get("visual_elements", {})
+    meta_tags = seo_metrics.get("meta_tags", {})
+    meta_data = {
+        "title": meta_tags.get("title", ""),
+        "description": meta_tags.get("description", "")
+    }
+    if meta_data["title"] is None:
+        meta_data["title"] = ""
+    if meta_data["description"] is None:
+        meta_data["description"] = ""
+    
+    stmt = select(SnapshotHeading).where(
+        SnapshotHeading.snapshot_id == snapshot.id
+    ).order_by(SnapshotHeading.position)
+    result = await db.execute(stmt)
+    headings = result.scalars().all()
+    
+    # Format headings according to the expected schema
+    formatted_headlines = [
+        {
+            "level": heading.level,
+            "text": heading.text,
+            "position": heading.position
+        }
+        for heading in headings
+    ]
+    tracked_page_rank = None
+    if brief.brief_metadata and "tracked_page_rank" in brief.brief_metadata:
+        tracked_page_rank = brief.brief_metadata["tracked_page_rank"]
+    if not page_type and brief.brief_metadata and "page_type" in brief.brief_metadata:
+        page_type = brief.brief_metadata.get("page_type", "")
+    # Use tracked_page_rank if available, otherwise use ranking or default to "N/A"
+    rank_value = tracked_page_rank if tracked_page_rank is not None else (ranking or "N/A")
+    snapshot_dict = {
+        "id": snapshot.id,
+        "name": urlparse(snapshot.url).netloc,
+        "title" : meta_data["title"],
+        "meta_description" : meta_data["description"],
+        "page_type" : page_type or "",
+        "url": snapshot.url,
+        "key_findings" : "",
+        "cta_position" : "",
+        "faqs" : "",
+        "faq_count": snapshot.content_analysis.get("content_elements", {}).get("faqs", {}).get("count", 0),
+        "tables" : "",
+        "table_count" : snapshot.content_analysis.get("content_elements", {}).get("tables", {}).get("count", 0),
+        "images" : "",
+        "image_count" : snapshot.content_analysis.get("content_elements", {}).get("images", {}).get("count", 0),
+        "external_links" : snapshot.content_analysis.get("content_elements", {}).get("links", {}).get("external_count", 0),
+        "internal_links" : snapshot.content_analysis.get("content_elements", {}).get("links", {}).get("internal_count", 0),
+        "word_count" : snapshot.content_analysis.get("seo_metrics", {}).get("word_count"),
+        "page_metadata" : snapshot.page_metadata,
+        "domestic" : True,
+        "number" : rank_value,
+        "headings" : formatted_headlines,
+        "last_modified" : "",
+        "date_created" : "",
+        "heading_structure" : formatted_headlines,
+        "ai_insights" : tracked_page.ai_insights
+    }
+    return snapshot_dict

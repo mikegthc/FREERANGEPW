@@ -28,7 +28,7 @@ import json
 from sqlalchemy.orm import selectinload
 from bs4 import BeautifulSoup
 import random
-from src.app.crud.competitor_analysis import get_competitor_analysis
+from src.app.crud.competitor_analysis import get_competitor_analysis, get_snapshot_analysis
 from src.app.crud.brief import crud_brief_competitors
 from src.app.crud.keyword import brief_keyword as brief_keyword_crud
 
@@ -624,10 +624,21 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
     
     # Use the new service function to get competitor analysis data
     competitor_analysis = await get_competitor_analysis(brief_id, db)
-    
+    domestic_analysis = await get_snapshot_analysis(brief_id, db)
+    domestic_rank = domestic_analysis.get("number", 6)
+    if domestic_rank == 1:
+        return BriefCompetitorAnalysis(
+            section_text=competitor_analysis.section_text,
+            display=competitor_analysis.display,
+            competitors=[domestic_analysis],
+            average_word_count=None,
+            common_topics=[],
+            domestic_is_first=True
+        )
+    # logger.debug(domestic_analysis)
     # Convert Competitor objects to dictionaries
     competitors_dict = []
-    for competitor in competitor_analysis.competitors:
+    for competitor in competitor_analysis.competitors[:domestic_rank-1]:
         # Use model_dump() to convert Pydantic model to dict
         if hasattr(competitor, 'model_dump'):
             competitors_dict.append(competitor.model_dump())
@@ -642,7 +653,7 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
     return BriefCompetitorAnalysis(
         section_text=competitor_analysis.section_text,
         display=competitor_analysis.display,
-        competitors=competitors_dict,
+        competitors=competitors_dict + [domestic_analysis],
         average_word_count=None,  # Not implemented yet
         common_topics=[]  # Not implemented yet
     )
