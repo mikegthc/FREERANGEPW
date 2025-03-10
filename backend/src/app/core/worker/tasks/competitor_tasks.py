@@ -12,55 +12,37 @@ from typing import Optional, List, Dict, Any
 import asyncio
 from loguru import logger
 from sqlalchemy import select
-from arq import Worker
+from arq import Worker, Retry
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages, check_snapshot_age
 from src.app.models.seo import PerformanceMetrics
 from src.app.models.serp import BriefCompetitor
 from src.app.models.tracked_page import TrackedPage
-from typing import Dict, Any, Optional
 import json
+from datetime import datetime, timedelta, UTC
+from typing import Dict, List, Optional, Any
+from fastapi import HTTPException
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
-from src.app.models.serp import BriefCompetitor, CompetitorPage, CompetitorSnapshot
-from src.app.models.seo import Brief
-from src.app.services.ai_service import AIService, CompetitorInsightRequest
-from urllib.parse import urlparse
-from datetime import datetime, UTC, timedelta
-from typing import Optional, Dict, Any, List
-import httpx
-from bs4 import BeautifulSoup
-import re
-from src.app.models.enums import LanguageEnum
-import uvloop
-from arq.worker import Worker, Retry
-from arq.connections import RedisSettings, create_pool
-from serpapi import GoogleSearch
-from sqlalchemy import select, insert, case, and_, or_
-from sqlalchemy.exc import SQLAlchemyError
-from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-import numpy as np
+from arq.worker import Worker, Retry
+from src.app.core.worker.utils import get_deterministic_job_id
+from src.app.models.seo import Brief
+from src.app.services.google_service import GoogleService
+from src.app.utils import get_secret, extract_domain
 from src.app.core.config import settings
-from src.app.core.db.database import async_session
-from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate, Placement
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from typing import Dict, Any, Optional
+from src.app.services.ai_service import AIService, CompetitorInsightRequest
+from src.app.services.firecrawl import FirecrawlService
+from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.models.serp import (
-    CompetitorHeading,
     CompetitorPage,
     CompetitorSnapshot,
-    CompetitorSnapshotKeyword,
-    SerpQuery,
-    SerpEntry,
     BriefCompetitor
 )
-from firecrawl import FirecrawlApp
-from src.app.services.firecrawl import FirecrawlService
-from src.app.services.ai_service import AIService, KeywordExtractionRequest, KeywordGenerationRequest, KeywordEmbeddingRequest, ContentAnalysisRequest, KeywordIntentRequest
-from src.app.services.serp_service import SerpService, SerpApiRequest, SerpApiKeywordRequest, SerpApiKeywordResponse
-from src.app.services.semrush_service import SemrushService, SemrushKeywordRequest, SemrushKeywordResponse, SemrushKeywordDataRequest
-from src.app.core.content_analyzer import ContentAnalyzer
-from src.app.core.worker.progress import JobProgress
-from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages, check_snapshot_age
+from src.app.core.worker.constants import RETRY_DELAY
 
 async def competitor_page_scrape(ctx, competitor_page_id):
     """
@@ -293,41 +275,56 @@ async def analyze_competitor_content(ctx, snapshot_id):
                         'fonts': len(analyzer.soup.find_all('link', {'rel': ['preload', 'stylesheet'], 'as': 'font'}))
                     }
                     
+                    # Safely get values from structured_data
+                    def safe_get(obj, key, default=None):
+                        if isinstance(obj, dict):
+                            return obj.get(key, default)
+                        return default
+                    
                     # Store all analysis data in the new structured format
                     snapshot.content_analysis = {
                         'version': '1.0',
                         'analyzed_at': datetime.now(UTC).isoformat(),
                         'structured_data': {
-                            'schemas_found': structured_data['schemas_found'],
-                            'by_type': structured_data['by_type'],
-                            'counts': structured_data['counts'],
-                            'summary': structured_data['summary']
+                            'schemas_found': safe_get(structured_data, 'schemas_found', []),
+                            'by_type': safe_get(structured_data, 'by_type', {}),
+                            'counts': safe_get(structured_data, 'counts', {
+                                'json_ld': 0,
+                                'microdata': 0,
+                                'rdfa': 0,
+                                'opengraph': 0
+                            }),
+                            'summary': safe_get(structured_data, 'summary', {
+                                'total_schemas': 0,
+                                'schema_types': [],
+                                'implementation_counts': {}
+                            })
                         },
                         'content_elements': {
                             'faqs': {
-                                'count': faq_analysis['count'],
-                                'items': faq_analysis['faqs'],
-                                'has_schema_markup': faq_analysis['has_schema_markup']
+                                'count': safe_get(faq_analysis, 'count', 0),
+                                'items': safe_get(faq_analysis, 'faqs', []),
+                                'has_schema_markup': safe_get(faq_analysis, 'has_schema_markup', False)
                             },
                             'images': {
-                                'count': visual_elements['images']['count'],
-                                'with_alt': visual_elements['images']['with_alt'],
-                                'details': visual_elements['images']['details']
+                                'count': safe_get(visual_elements, 'images', {}).get('count', 0),
+                                'with_alt': safe_get(visual_elements, 'images', {}).get('with_alt', 0),
+                                'details': safe_get(visual_elements, 'images', {}).get('details', [])
                             },
                             'tables': {
-                                'count': visual_elements['tables']['count'],
-                                'with_headers': len([t for t in visual_elements['tables']['details'] if t['has_header']]),
-                                'details': visual_elements['tables']['details']
+                                'count': safe_get(visual_elements, 'tables', {}).get('count', 0),
+                                'with_headers': len([t for t in safe_get(visual_elements, 'tables', {}).get('details', []) if t.get('has_header', False)]),
+                                'details': safe_get(visual_elements, 'tables', {}).get('details', [])
                             },
                             'links': {
-                                'internal_count': visual_elements['links']['internal_count'],
-                                'external_count': visual_elements['links']['external_count'],
-                                'internal_links': visual_elements['links']['internal_links'],
-                                'external_links': visual_elements['links']['external_links']
+                                'internal_count': safe_get(visual_elements, 'links', {}).get('internal_count', 0),
+                                'external_count': safe_get(visual_elements, 'links', {}).get('external_count', 0),
+                                'internal_links': safe_get(visual_elements, 'links', {}).get('internal_links', []),
+                                'external_links': safe_get(visual_elements, 'links', {}).get('external_links', [])
                             },
                             'ctas': {
-                                'count': len(cta_positions),
-                                'items': cta_positions,
+                                'count': len(cta_positions) if isinstance(cta_positions, list) else 0,
+                                'items': cta_positions if isinstance(cta_positions, list) else [],
                                 'by_section': {}  # Group CTAs by section if needed
                             }
                         },
@@ -340,7 +337,7 @@ async def analyze_competitor_content(ctx, snapshot_id):
                         },
                         'performance_metrics': {
                             'load_time': None,  # Would need real browser data
-                            'page_size': len(snapshot.raw_html),
+                            'page_size': len(snapshot.raw_html) if snapshot.raw_html else 0,
                             'resource_counts': resource_counts
                         }
                     }
@@ -363,9 +360,69 @@ async def analyze_competitor_content(ctx, snapshot_id):
                     
                 except Exception as e:
                     snapshot.analysis_status = "failed"
-                    snapshot.error_message = f"Content analysis failed: {str(e)}"
+                    error_message = f"Content analysis failed: {str(e)}"
+                    snapshot.error_message = error_message
                     logger.error(f"Error analyzing content for snapshot {snapshot_id}: {str(e)}")
-                    raise
+                    
+                    # Try to provide a more detailed error message for debugging
+                    import traceback
+                    detailed_error = traceback.format_exc()
+                    logger.debug(f"Detailed error for snapshot {snapshot_id}:\n{detailed_error}")
+                    
+                    # Still save partial analysis if possible
+                    try:
+                        # Create a minimal content analysis structure with error information
+                        snapshot.content_analysis = {
+                            'version': '1.0',
+                            'analyzed_at': datetime.now(UTC).isoformat(),
+                            'error': str(e),
+                            'structured_data': {
+                                'schemas_found': [],
+                                'by_type': {},
+                                'counts': {
+                                    'json_ld': 0,
+                                    'microdata': 0,
+                                    'rdfa': 0,
+                                    'opengraph': 0
+                                },
+                                'summary': {
+                                    'total_schemas': 0,
+                                    'schema_types': [],
+                                    'implementation_counts': {}
+                                }
+                            },
+                            'content_elements': {
+                                'faqs': {'count': 0, 'items': [], 'has_schema_markup': False},
+                                'images': {'count': 0, 'with_alt': 0, 'details': []},
+                                'tables': {'count': 0, 'with_headers': 0, 'details': []},
+                                'links': {
+                                    'internal_count': 0,
+                                    'external_count': 0,
+                                    'internal_links': [],
+                                    'external_links': []
+                                },
+                                'ctas': {'count': 0, 'items': [], 'by_section': {}}
+                            },
+                            'seo_metrics': {
+                                'text_html_ratio': None,
+                                'word_count': None,
+                                'heading_structure': {
+                                    'h1_count': 0, 'h2_count': 0, 'h3_count': 0,
+                                    'h4_count': 0, 'h5_count': 0, 'h6_count': 0
+                                },
+                                'keyword_density': {},
+                                'meta_tags': {'title': None, 'description': None, 'robots': None, 'canonical': None}
+                            },
+                            'performance_metrics': {
+                                'load_time': None,
+                                'page_size': len(snapshot.raw_html) if snapshot.raw_html else 0,
+                                'resource_counts': {'scripts': 0, 'stylesheets': 0, 'images': 0, 'fonts': 0}
+                            }
+                        }
+                    except Exception as inner_e:
+                        logger.error(f"Error creating fallback content analysis: {str(inner_e)}")
+                    
+                    raise Exception(f"Error in analyze_competitor_content for snapshot {snapshot_id}: {str(e)}")
                 
     except Exception as e:
         logger.error(f"Error in analyze_competitor_content for snapshot {snapshot_id}: {str(e)}")

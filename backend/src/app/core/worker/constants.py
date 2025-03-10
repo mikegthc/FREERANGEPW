@@ -7,8 +7,8 @@ HEALTH_CHECK_INTERVAL = int(os.getenv('WORKER_HEALTH_CHECK_INTERVAL', '30'))
 MAX_JOBS = int(os.getenv('WORKER_MAX_JOBS', '10'))
 POLL_DELAY = float(os.getenv('WORKER_POLL_DELAY', '3'))
 CLEANUP_INTERVAL = int(os.getenv('WORKER_CLEANUP_INTERVAL', '60'))
-# Reduce job result retention time to allow faster reprocessing
-JOB_RESULT_TTL = int(os.getenv('WORKER_JOB_RESULT_TTL', '60'))  # 1 minute default
+# Increase job result retention time to ensure results are available for longer
+JOB_RESULT_TTL = int(os.getenv('WORKER_JOB_RESULT_TTL', '600'))  # 10 minutes default
 ENABLE_HOT_RELOAD = os.getenv('WORKER_RELOAD', '').lower() == 'true'
 IS_PRODUCTION = os.getenv('ENVIRONMENT', '').lower() == 'production'
 

@@ -7,20 +7,15 @@ import re
 from loguru import logger
 import extruct
 from datetime import datetime, timezone
+from urllib.parse import urljoin, urlparse
 
 def get_base_url(url: str, html_content: str) -> str:
     """Extract base URL from the page URL or base tag."""
-    from urllib.parse import urlparse
-    
-    # First check for base tag in HTML
     soup = BeautifulSoup(html_content, 'html.parser')
     base_tag = soup.find('base', href=True)
     if base_tag and base_tag['href']:
-        return base_tag['href']
-    
-    # Otherwise construct from URL
-    parsed = urlparse(url)
-    return f"{parsed.scheme}://{parsed.netloc}"
+        return urljoin(url, base_tag['href'])
+    return url
 
 class ContentAnalyzer:
     """Analyzes competitor page content for various features."""
@@ -65,6 +60,20 @@ class ContentAnalyzer:
         Returns:
             Dict containing FAQ analysis results
         """
+        # Helper function to safely get answer text from potentially complex acceptedAnswer
+        def get_answer_text(accepted_answer):
+            if isinstance(accepted_answer, dict):
+                return accepted_answer.get('text', '')
+            elif isinstance(accepted_answer, list) and accepted_answer:
+                # Handle list of answers
+                if isinstance(accepted_answer[0], dict):
+                    return accepted_answer[0].get('text', '')
+                else:
+                    return str(accepted_answer[0])
+            elif accepted_answer is not None:
+                return str(accepted_answer)
+            return ''
+            
         faqs = []
         
         # Look for schema.org FAQ markup
@@ -76,19 +85,27 @@ class ContentAnalyzer:
                     # Handle single FAQ page
                     if data.get('@type') == 'FAQPage':
                         for item in data.get('mainEntity', []):
+                            if not isinstance(item, dict):
+                                continue
+                                
                             if item.get('@type') == 'Question':
+                                accepted_answer = item.get('acceptedAnswer', {})
                                 faqs.append({
                                     'question': item.get('name', ''),
-                                    'answer': item.get('acceptedAnswer', {}).get('text', ''),
+                                    'answer': get_answer_text(accepted_answer),
                                     'source': 'schema'
                                 })
                     # Handle array of FAQs
                     elif isinstance(data, list):
                         for item in data:
+                            if not isinstance(item, dict):
+                                continue
+                                
                             if item.get('@type') == 'Question':
+                                accepted_answer = item.get('acceptedAnswer', {})
                                 faqs.append({
                                     'question': item.get('name', ''),
-                                    'answer': item.get('acceptedAnswer', {}).get('text', ''),
+                                    'answer': get_answer_text(accepted_answer),
                                     'source': 'schema'
                                 })
             except json.JSONDecodeError:
@@ -346,31 +363,81 @@ class ContentAnalyzer:
         Extract and analyze all structured data from the page.
         Includes JSON-LD, Microdata, RDFa, and Open Graph.
         """
+        # Helper function to safely get values from potentially non-dictionary objects
+        def safe_get(obj, key, default=None):
+            """Safely get a value from an object, handling non-dictionaries."""
+            if isinstance(obj, dict):
+                return obj.get(key, default)
+            elif hasattr(obj, key):
+                return getattr(obj, key, default)
+            else:
+                return default
+                
         try:
             # Extract all structured data using extruct
-            data = extruct.extract(
-                self.html_content,
-                base_url=self.base_url,
-                syntaxes=['json-ld', 'microdata', 'rdfa', 'opengraph'],
-                uniform=True
-            )
+            data = {}
+            try:
+                data = extruct.extract(
+                    self.html_content,
+                    base_url=self.base_url,
+                    syntaxes=['json-ld', 'microdata', 'rdfa', 'opengraph'],
+                    uniform=True
+                )
+            except json.JSONDecodeError as json_err:
+                logger.warning(f"JSON decode error in extruct: {str(json_err)}. Trying fallback extraction.")
+                # Fallback: manually extract JSON-LD scripts
+                json_ld_data = []
+                json_ld_scripts = self.soup.find_all('script', type='application/ld+json')
+                for script in json_ld_scripts:
+                    try:
+                        # Try to clean the JSON string before parsing
+                        json_str = script.string.strip() if script.string else ""
+                        # Remove any trailing commas before closing brackets/braces
+                        json_str = re.sub(r',\s*([\]}])', r'\1', json_str)
+                        # Parse the cleaned JSON
+                        json_data = json.loads(json_str)
+                        json_ld_data.append(json_data)
+                    except json.JSONDecodeError as script_err:
+                        logger.warning(f"Could not parse JSON-LD script: {str(script_err)}")
+                        continue
+                
+                # Add the manually extracted JSON-LD data
+                data = {
+                    'json-ld': json_ld_data,
+                    'microdata': [],
+                    'rdfa': [],
+                    'opengraph': []
+                }
+            
+            # Ensure data is a dictionary
+            if not isinstance(data, dict):
+                logger.warning(f"Extruct returned non-dictionary data: {type(data)}. Converting to empty dict.")
+                data = {}
             
             # Initialize results structure
             results = {
                 'schemas_found': [],
                 'by_type': {},
                 'counts': {
-                    'json_ld': len(data.get('json-ld', [])),
-                    'microdata': len(data.get('microdata', [])),
-                    'rdfa': len(data.get('rdfa', [])),
-                    'opengraph': len(data.get('opengraph', [])),
+                    'json_ld': len(safe_get(data, 'json-ld', [])),
+                    'microdata': len(safe_get(data, 'microdata', [])),
+                    'rdfa': len(safe_get(data, 'rdfa', [])),
+                    'opengraph': len(safe_get(data, 'opengraph', [])),
                 },
-                'raw_data': data  # Store raw data for detailed analysis
+                'summary': {
+                    'total_schemas': 0,
+                    'schema_types': [],
+                    'implementation_counts': {}
+                }
             }
             
             # Process JSON-LD
-            for item in data.get('json-ld', []):
-                schema_type = item.get('@type')
+            for item in safe_get(data, 'json-ld', []):
+                if not isinstance(item, dict):
+                    logger.warning(f"JSON-LD item is not a dictionary: {type(item)}. Skipping.")
+                    continue
+                    
+                schema_type = safe_get(item, '@type')
                 if not schema_type:
                     continue
                 
@@ -399,8 +466,12 @@ class ContentAnalyzer:
                         })
             
             # Process Microdata
-            for item in data.get('microdata', []):
-                schema_type = item.get('type')
+            for item in safe_get(data, 'microdata', []):
+                if not isinstance(item, dict):
+                    logger.warning(f"Microdata item is not a dictionary: {type(item)}. Skipping.")
+                    continue
+                    
+                schema_type = safe_get(item, 'type')
                 if not schema_type:
                     continue
                 
@@ -412,10 +483,10 @@ class ContentAnalyzer:
                         results['by_type'][schema_type] = []
                     
                     # Extract properties
-                    properties = {
-                        k: v for k, v in item.items()
-                        if k in self.SCHEMA_TYPES_OF_INTEREST[schema_type]
-                    }
+                    properties = {}
+                    for prop in self.SCHEMA_TYPES_OF_INTEREST[schema_type]:
+                        if prop in item:
+                            properties[prop] = item[prop]
                     
                     results['by_type'][schema_type].append({
                         'source': 'microdata',
@@ -423,8 +494,12 @@ class ContentAnalyzer:
                     })
             
             # Process RDFa
-            for item in data.get('rdfa', []):
-                schema_type = item.get('type')
+            for item in safe_get(data, 'rdfa', []):
+                if not isinstance(item, dict):
+                    logger.warning(f"RDFa item is not a dictionary: {type(item)}. Skipping.")
+                    continue
+                    
+                schema_type = safe_get(item, 'type')
                 if not schema_type:
                     continue
                 
@@ -435,10 +510,10 @@ class ContentAnalyzer:
                     if schema_type not in results['by_type']:
                         results['by_type'][schema_type] = []
                     
-                    properties = {
-                        k: v for k, v in item.items()
-                        if k in self.SCHEMA_TYPES_OF_INTEREST[schema_type]
-                    }
+                    properties = {}
+                    for prop in self.SCHEMA_TYPES_OF_INTEREST[schema_type]:
+                        if prop in item:
+                            properties[prop] = item[prop]
                     
                     results['by_type'][schema_type].append({
                         'source': 'rdfa',
@@ -458,8 +533,8 @@ class ContentAnalyzer:
                         og_dict[prop] = content
             
             # Then try to process from extruct data if available
-            if data.get('opengraph'):
-                for og_set in data.get('opengraph', []):
+            if safe_get(data, 'opengraph'):
+                for og_set in safe_get(data, 'opengraph', []):
                     # Handle different structures that extruct might return
                     if isinstance(og_set, dict):
                         # Case 1: Dictionary with properties key containing list of property-content pairs
@@ -478,6 +553,14 @@ class ContentAnalyzer:
                             for prop, content in og_set.items():
                                 if prop.startswith('og:'):
                                     og_dict[prop] = content
+                    elif isinstance(og_set, list):
+                        # Handle case where og_set is a list
+                        logger.warning("OpenGraph data is a list, not a dictionary. Attempting to process.")
+                        for item in og_set:
+                            if isinstance(item, dict):
+                                for prop, content in item.items():
+                                    if prop.startswith('og:'):
+                                        og_dict[prop] = content
             
             # Add to by_type for consistent access
             if og_dict:

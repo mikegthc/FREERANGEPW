@@ -246,8 +246,19 @@ class AIService:
         except Exception as e:
             error_msg = f"OpenAI API error: {str(e)}"
             logger.error(error_msg)
-            if "rate" in str(e).lower() or "timeout" in str(e).lower():
-                raise Retry(defer=RETRY_DELAY)
+            
+            # Check for various timeout and network related errors that should be retried
+            error_str = str(e).lower()
+            if any(term in error_str for term in [
+                "rate", "timeout", "timed out", "connection", "network", 
+                "server", "unavailable", "overloaded", "busy", "retry", 
+                "limit", "quota", "capacity"
+            ]):
+                logger.warning(f"Retryable error detected: {error_str}")
+                # Use exponential backoff for network issues
+                raise Retry(defer=RETRY_DELAY * 2)
+                
+            # For other errors, just return the error in the response
             return KeywordExtractionResponse(keywords=[], error=error_msg)
 
     async def get_keyword_intents(self, request: KeywordIntentRequest) -> KeywordIntentResponse:
@@ -365,18 +376,27 @@ class AIService:
             
             # Make API call using the official client
             try:
+                # Set a longer timeout for large content
                 completion = await self.client.chat.completions.create(
                     model=settings.OPENAI_MODEL,
                     messages=[
                         {"role": "user", "content": prompt}
                     ],
-                    temperature=0.3  # Lower temperature for more focused results
+                    temperature=0.3,  # Lower temperature for more focused results
+                    timeout=120.0  # Increase timeout for large content
                 )
             except Exception as e:
-                if "rate limit" in str(e).lower() or "quota" in str(e).lower():
+                error_str = str(e).lower()
+                if "rate limit" in error_str or "quota" in error_str:
                     logger.warning(f"Rate limit or quota error: {str(e)}")
                     raise Retry(defer=RETRY_DELAY)
-                raise
+                elif "timeout" in error_str or "timed out" in error_str:
+                    logger.warning(f"OpenAI API timeout error: {str(e)}. Retrying with exponential backoff.")
+                    # Use a longer delay for timeouts to give the API more time to recover
+                    raise Retry(defer=RETRY_DELAY * 2)
+                else:
+                    logger.error(f"Unexpected OpenAI API error: {str(e)}")
+                    raise
                 
             # Extract the JSON string from the response
             try:
@@ -395,33 +415,87 @@ class AIService:
         except Exception as e:
             error_msg = f"OpenAI API error: {str(e)}"
             logger.error(error_msg)
-            if "rate" in str(e).lower() or "timeout" in str(e).lower():
-                raise Retry(defer=RETRY_DELAY)
+            
+            # Check for various timeout and network related errors that should be retried
+            error_str = str(e).lower()
+            if any(term in error_str for term in [
+                "rate", "timeout", "timed out", "connection", "network", 
+                "server", "unavailable", "overloaded", "busy", "retry", 
+                "limit", "quota", "capacity"
+            ]):
+                logger.warning(f"Retryable error detected: {error_str}")
+                # Use exponential backoff for network issues
+                raise Retry(defer=RETRY_DELAY * 2)
+                
+            # For other errors, just return the error in the response
             return KeywordExtractionResponse(keywords=[], error=error_msg)
 
     async def get_keyword_embeddings(self, request: KeywordEmbeddingRequest, batch_size: int = 500) -> KeywordEmbeddingResponse:
         if self.mock:
             return self._get_mock_embeddings(request)
         try:
-            response = await self.client.embeddings.create(input=request.focus_keyword, model=settings.OPENAI_EMBEDDING_MODEL)
-            focus_keyword_embedding = response.data[0].embedding
+            # Get embedding for focus keyword
+            try:
+                response = await self.client.embeddings.create(
+                    input=request.focus_keyword, 
+                    model=settings.OPENAI_EMBEDDING_MODEL,
+                    timeout=60.0  # Increase timeout for embedding requests
+                )
+                focus_keyword_embedding = response.data[0].embedding
+            except Exception as e:
+                error_str = str(e).lower()
+                if any(term in error_str for term in ["timeout", "rate limit", "quota", "capacity"]):
+                    logger.warning(f"Retryable error in focus keyword embedding: {error_str}")
+                    raise Retry(defer=RETRY_DELAY * 2)
+                raise
+                
+            # Process keyword batches
             similarity_scores = []
             for i in range(0, len(request.keywords), batch_size):
                 batch = request.keywords[i:i + batch_size]
-                response = await self.client.embeddings.create(input=batch, model=settings.OPENAI_EMBEDDING_MODEL)
-                similarity_scores.extend([np.dot(r.embedding, focus_keyword_embedding) / 
-                    np.linalg.norm(r.embedding) * np.linalg.norm(focus_keyword_embedding) for r in response.data]
-                )
+                try:
+                    response = await self.client.embeddings.create(
+                        input=batch, 
+                        model=settings.OPENAI_EMBEDDING_MODEL,
+                        timeout=60.0  # Increase timeout for batched requests
+                    )
+                    batch_scores = [
+                        np.dot(r.embedding, focus_keyword_embedding) / 
+                        (np.linalg.norm(r.embedding) * np.linalg.norm(focus_keyword_embedding)) 
+                        for r in response.data
+                    ]
+                    similarity_scores.extend(batch_scores)
+                except Exception as batch_error:
+                    error_str = str(batch_error).lower()
+                    if any(term in error_str for term in ["timeout", "rate limit", "quota", "capacity"]):
+                        logger.warning(f"Retryable error in batch embedding: {error_str}")
+                        raise Retry(defer=RETRY_DELAY * 2)
+                    raise
+                    
             return KeywordEmbeddingResponse(
                 similarity_scores=similarity_scores,
                 error=None
             )
+        except Retry:
+            raise
         except Exception as e:
             error_msg = f"OpenAI API error: {str(e)}"
             logger.error(error_msg)
-            if "rate" in str(e).lower() or "timeout" in str(e).lower():
-                raise Retry(defer=RETRY_DELAY)
-            return KeywordEmbeddingResponse(similarity_scores=[], error=error_msg)
+            
+            # Check for various timeout and network related errors
+            error_str = str(e).lower()
+            if any(term in error_str for term in [
+                "rate", "timeout", "timed out", "connection", "network", 
+                "server", "unavailable", "overloaded", "busy", "retry", 
+                "limit", "quota", "capacity"
+            ]):
+                logger.warning(f"Retryable error detected in embeddings: {error_str}")
+                raise Retry(defer=RETRY_DELAY * 2)
+                
+            return KeywordEmbeddingResponse(
+                similarity_scores=[],
+                error=error_msg
+            )
         
     async def analyze_content(self, raw_html: str, markdown_content: str) -> ContentAnalysisResponse:
         analysis = {
@@ -726,9 +800,6 @@ Additional metrics: {json.dumps(request.additional_metrics)}
                 Performance Data:
                 {performance_data}
                 """
-            
-            # LOG THE PROMPT
-            logger.info(f"Legacy prompt: {legacy_prompt}")
             
             # Make API call
             try:
