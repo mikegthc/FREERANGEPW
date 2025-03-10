@@ -19,3 +19,6 @@ HTTP_TIMEOUT = 30.0  # seconds
 DB_TRANSACTION_TIMEOUT = 10.0  # seconds
 WAIT_TIMEOUT = JOB_TIMEOUT // 2  # Half the job timeout for waiting on results
 queue_name = 'arq:queue' 
+
+# Keyword extraction constants
+MAX_KEYWORDS = 50  # Maximum number of keywords to extract 

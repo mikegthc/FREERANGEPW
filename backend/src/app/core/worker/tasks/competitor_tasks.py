@@ -42,7 +42,7 @@ from src.app.models.serp import (
     CompetitorSnapshot,
     BriefCompetitor
 )
-from src.app.core.worker.constants import RETRY_DELAY
+from src.app.core.worker.constants import RETRY_DELAY, queue_name
 
 async def competitor_page_scrape(ctx, competitor_page_id):
     """
@@ -70,7 +70,7 @@ async def competitor_page_scrape(ctx, competitor_page_id):
                         await redis.enqueue_job(
                             'analyze_competitor_content',
                             existing_snapshot.id,
-                            _queue_name='arq:queue',
+                            _queue_name=queue_name,
                             _job_id=job_id
                         )
                         logger.info(f"Queued analysis for existing snapshot [snapshot_id={existing_snapshot.id}, job_id={job_id}]")
@@ -157,7 +157,6 @@ async def competitor_page_scrape(ctx, competitor_page_id):
                     
                     # Queue analysis tasks with unique job IDs
                     redis = ctx['redis']
-                    queue_name = 'arq:queue'  # Use consistent queue name
                     
                     # Queue heading extraction task
                     heading_job_id = get_deterministic_job_id("extract_headings", snapshot.id)

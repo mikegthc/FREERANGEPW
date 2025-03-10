@@ -46,7 +46,7 @@ from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
 from src.app.core.worker.tasks.brief_tasks import process_all_ai_insights
-from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT
+from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT, MAX_RETRIES
 from src.app.utils import extract_domain
 
 async def process_brief(ctx, brief_id):
@@ -196,8 +196,8 @@ async def process_brief(ctx, brief_id):
             logger.info(f"Processing tracked page [tracked_page_id={tracked_page.id}]")
             try:
                 # Safely enqueue job with retry logic
-                max_retries = 3
                 retry_count = 0
+                max_retries = MAX_RETRIES
                 job = None
                 job_already_queued = False  # Flag to track if job is already in queue
                 
@@ -280,8 +280,8 @@ async def process_brief(ctx, brief_id):
         
         try:
             # Safely enqueue SERP job with retry logic
-            max_retries = 3
             retry_count = 0
+            max_retries = MAX_RETRIES
             serp_job = None
             job_already_queued = False  # Flag to track if job is already in queue
             
@@ -391,8 +391,8 @@ async def process_brief(ctx, brief_id):
                 for competitor in competitors:
                     try:
                         # Safely enqueue competitor job with retry logic
-                        max_retries = 3
                         retry_count = 0
+                        max_retries = MAX_RETRIES
                         job = None
                         job_already_queued = False  # Flag to track if job is already in queue
                         
@@ -483,8 +483,8 @@ async def process_brief(ctx, brief_id):
                         logger.info(f"Found snapshot {snapshot.id} for competitor page {competitor.id}")
                         
                         # Safely enqueue analysis job with retry logic
-                        max_retries = 3
                         retry_count = 0
+                        max_retries = MAX_RETRIES
                         job = None
                         job_already_queued = False  # Flag to track if job is already in queue
                         

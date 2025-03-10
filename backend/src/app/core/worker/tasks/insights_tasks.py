@@ -22,6 +22,7 @@ from src.app.services.ai_service import AIService
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts
 from src.app.core.worker.db import get_db_session
+from src.app.core.worker.constants import HTTP_TIMEOUT, JOB_TIMEOUT
 from openai import AsyncOpenAI
 from src.app.core.config import settings
 from arq.connections import RedisSettings, create_pool
@@ -43,12 +44,10 @@ class KeywordPlacementAnalyzer:
         self.use_openai = use_openai
         self.ai_service = AIService()
         
-        # Get job-specific timeouts
-        _, http_timeout = get_job_timeouts('analyze_and_create_keyword_placements')
-        
+        # Use HTTP_TIMEOUT from constants.py
         self.openai_client = AsyncOpenAI(
             api_key=settings.OPENAI_API_KEY,
-            timeout=http_timeout  # Use the longer timeout
+            timeout=HTTP_TIMEOUT  # Use the longer timeout
         )
     
     async def analyze_keyword_placements(
@@ -66,8 +65,7 @@ class KeywordPlacementAnalyzer:
         Returns:
             List of keyword placement suggestions
         """
-        # Get job-specific timeouts
-        _, http_timeout = get_job_timeouts('analyze_and_create_keyword_placements')
+        # Use HTTP_TIMEOUT from constants.py
         
         if not self.use_openai:
             # Use Dify if configured
@@ -100,17 +98,17 @@ class KeywordPlacementAnalyzer:
             
             try:
                 # Use asyncio.wait_for to set a custom timeout for this specific operation
-                logger.info(f"Making OpenAI API call with timeout of {http_timeout} seconds")
+                logger.info(f"Making OpenAI API call with timeout of {HTTP_TIMEOUT} seconds")
                 chat_completion_task = self.openai_client.chat.completions.create(
                     messages=[{"role": "user", "content": prompt}], 
                     model="gpt-4"
                 )
-                chat_completion = await asyncio.wait_for(chat_completion_task, timeout=http_timeout)
+                chat_completion = await asyncio.wait_for(chat_completion_task, timeout=HTTP_TIMEOUT)
                 content = chat_completion.choices[0].message.content
                 logger.info("OpenAI API call completed successfully")
             except asyncio.TimeoutError:
-                logger.error(f"OpenAI API call timed out after {http_timeout} seconds")
-                raise Exception(f"OpenAI API timeout after {http_timeout} seconds")
+                logger.error(f"OpenAI API call timed out after {HTTP_TIMEOUT} seconds")
+                raise Exception(f"OpenAI API timeout after {HTTP_TIMEOUT} seconds")
             except Exception as e:
                 logger.error(f"Error in OpenAI API call: {str(e)}")
                 raise
@@ -333,9 +331,8 @@ async def analyze_and_create_keyword_placements(ctx, brief_id, force=False):
     """
     logger.info(f"Starting keyword placement analysis for brief [brief_id={brief_id}, force={force}]")
     
-    # Get job-specific timeouts
-    job_timeout, http_timeout = get_job_timeouts('analyze_and_create_keyword_placements')
-    logger.info(f"Using timeouts: job={job_timeout}s, http={http_timeout}s")
+    # Use timeouts from constants.py
+    logger.info(f"Using timeouts: job={JOB_TIMEOUT}s, http={HTTP_TIMEOUT}s")
     
     # Get Redis connection from context
     redis = ctx.get('redis')
@@ -414,9 +411,9 @@ async def analyze_and_create_keyword_placements(ctx, brief_id, force=False):
             # Get keyword placement suggestions with timeout
             try:
                 suggestions_task = get_keyword_placements(brief_id, db)
-                suggestions = await asyncio.wait_for(suggestions_task, timeout=http_timeout)
+                suggestions = await asyncio.wait_for(suggestions_task, timeout=HTTP_TIMEOUT)
             except asyncio.TimeoutError:
-                error_msg = f"Timeout getting keyword placement suggestions after {http_timeout} seconds"
+                error_msg = f"Timeout getting keyword placement suggestions after {HTTP_TIMEOUT} seconds"
                 logger.error(error_msg)
                 
                 # Update progress with error

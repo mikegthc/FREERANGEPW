@@ -48,15 +48,17 @@ from src.app.services.semrush_service import (
 )
 from src.app.services.serp_service import SerpApiKeywordRequest
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
-
-# Constants for retries and timeouts
-MAX_RETRIES = 3
-RETRY_DELAY = 10  # seconds
-HTTP_TIMEOUT = 30.0  # seconds
-DB_TRANSACTION_TIMEOUT = 10.0  # seconds
-JOB_TIMEOUT = 600  # Match ARQ's default
-WAIT_TIMEOUT = JOB_TIMEOUT // 2  # Half the job timeout for waiting on results
-queue_name = 'arq:queue'
+# Import constants from constants.py instead of redefining them
+from src.app.core.worker.constants import (
+    MAX_RETRIES,
+    RETRY_DELAY,
+    HTTP_TIMEOUT,
+    DB_TRANSACTION_TIMEOUT,
+    JOB_TIMEOUT,
+    WAIT_TIMEOUT,
+    queue_name,
+    MAX_KEYWORDS
+)
 
 async def extract_keywords_from_snapshot(ctx, snapshot_id, brief_id, source='tracked_page'):
     # Original extract_keywords_from_snapshot from keyword_extraction.py (Line 47)
@@ -112,7 +114,7 @@ async def extract_keywords_from_snapshot(ctx, snapshot_id, brief_id, source='tra
             request = KeywordExtractionRequest(
                 content=snapshot.markdown_content,
                 language=brief.language.value,
-                max_keywords=50,  # Adjust as needed
+                max_keywords=MAX_KEYWORDS,
                 focus_keyword=brief.focus_keyword
             )
 
@@ -286,7 +288,7 @@ async def extract_keywords(ctx, brief_id):
             logger.info(f"Found {len(competitors)} competitors to extract keywords from for brief {brief_id}")
             keyword_jobs = []
 
-            max_retries = 3
+            max_retries = MAX_RETRIES
             retry_count = 0
             job = None
             job_already_queued = False  # Flag to track if job is already in queue
@@ -356,11 +358,11 @@ async def extract_keywords(ctx, brief_id):
                     logger.info(f"Found snapshot {snapshot.id} for competitor page {competitor.id}\
                          for keyword extraction")
 
-                    # Safely enqueue keyword extraction job with retry logic
-                    max_retries = 3
+                    # Safely enqueue jobs with retry logic
+                    job_already_queued = False
                     retry_count = 0
+                    max_retries = MAX_RETRIES
                     job = None
-                    job_already_queued = False  # Flag to track if job is already in queue
 
                     while retry_count < max_retries and job is None and not job_already_queued:
                         try:
@@ -448,8 +450,9 @@ async def extract_keywords(ctx, brief_id):
             for job in keyword_jobs:
                 if not isinstance(job, bool):
                     # Add retry logic with backoff
-                    max_retries = 3
+                    job = None
                     retry_count = 0
+                    max_retries = MAX_RETRIES
                     while retry_count < max_retries:
                         try:
                             await job.result(timeout=300)

@@ -61,6 +61,7 @@ from src.app.services.semrush_service import SemrushService, SemrushKeywordReque
 from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
+from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT
 
 async def tracked_page_scrape(ctx, tracked_page_id):
     """
@@ -223,7 +224,6 @@ async def tracked_page_scrape(ctx, tracked_page_id):
                 # Queue analysis tasks in parallel
                 try:
                     redis = ctx['redis']
-                    queue_name = 'arq:queue'  # Use consistent queue name
                     
                     # Queue heading extraction task
                     heading_job_id = get_deterministic_job_id("extract_headings", snapshot.id)
