@@ -212,16 +212,6 @@ watch(overviewData, async (newValue, oldValue) => {
   }
 })
 
-watch(keywordData, async (newValue, oldValue) => {
-  if (newValue && newValue.keyword_number_1 === true) {
-    toast({
-      title: `[${documentData.value?.focus_keyword}] is already at the top rank- #1`,
-      description: 'No keyword or competitor analysis will be generated.',
-      variant: 'default'
-    })
-  }
-})
-
 const handleScroll = () => {
   let st = document.documentElement.scrollTop
 

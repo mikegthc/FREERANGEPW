@@ -2,8 +2,7 @@
   <DocumentSection
     title="AI Competitor Analysis"
     id="document_ai_competitor_analysis"
-    v-show="previewState || mode === 'edit'"
-    v-if="!(data && data.domestic_is_first === true)">
+    v-show="previewState || mode === 'edit'">
     <template v-slot:icon>
       <LucideGitCompare
         :stroke-width="1"
@@ -12,7 +11,7 @@
     <template
       v-slot:button
       v-if="data && mode === 'edit'">
-      <Sheet v-if="!loading">
+      <Sheet v-if="!loading || data.domestic_is_first != true">
         <SheetTrigger as-child>
           <Button>
             Open Competitor Analysis
@@ -48,7 +47,7 @@
     </template>
     <div
       class="color-bg p-4 rounded-lg shadow-sm-strong"
-      v-if="!loading && data">
+      v-if="!loading && data && data.domestic_is_first != true">
       <DocumentEditSection
         v-if="data.section_text"
         :section-title="'Section'"
@@ -227,6 +226,7 @@
         </Accordion>
       </div>
     </div>
+    <div v-if="data && data.domestic_is_first === true">Test</div>
     <DocumentSectionLoader
       v-if="loading"
       title="AI Competitor Analysis is loading... " />
