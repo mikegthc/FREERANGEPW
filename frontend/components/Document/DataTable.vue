@@ -41,7 +41,7 @@
               @applyFilter="applyCustomFilter($event, 'suggested')" />
           </div>
         </div>
-        <div class="flex gap-3">
+        <div class="flex gap-3 items-center">
           <DropdownMenu>
             <DropdownMenuTrigger>
               <Button variant="outline">
