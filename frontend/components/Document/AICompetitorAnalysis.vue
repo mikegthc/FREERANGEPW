@@ -279,7 +279,8 @@ import {
   LucideGitCompare,
   LucideMoveDiagonal,
   LucideTextSelect,
-  LucideChevronDown
+  LucideChevronDown,
+  InfoIcon
 } from 'lucide-vue-next'
 import { VueShowdown } from 'vue-showdown'
 import { Collapsible } from '@/components/ui/collapsible'
