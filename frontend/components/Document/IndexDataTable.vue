@@ -608,15 +608,6 @@ const getStatusIcon = (status: string) => {
   return statusMap[status.toLowerCase()]
 }
 
-const getInitials = (name: string) => {
-  return name
-    .split(' ')
-    .map((word) => word[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2)
-}
-
 const columns: ColumnDef<ApiDocument>[] = [
   {
     accessorKey: 'status',

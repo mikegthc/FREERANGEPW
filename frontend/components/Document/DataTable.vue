@@ -195,8 +195,11 @@
           <InfoIcon
             :strokeWidth="1"
             :size="24" />
-          We’re having trouble retrieving data from one or more sources. Please
-          try again later.
+          {{
+            data.keyword_number_1 === true
+              ? 'The page is already at the top rank- #1. No keyword placement suggestions will be generated.'
+              : 'We’re having trouble retrieving data from one or more sources. Please try again later'
+          }}
         </div>
       </div>
     </div>
@@ -255,7 +258,8 @@ import {
   LucideChevronLeft,
   LucideChevronRight,
   LucideChevronDown,
-  LucideSearch
+  LucideSearch,
+  InfoIcon
 } from 'lucide-vue-next'
 import {
   createColumnHelper,
@@ -289,6 +293,7 @@ const props = defineProps<{
   competitors: Competitor[]
   mode: string
   loading?: boolean
+  isNumberOne?: boolean
 }>()
 
 const tableData = ref([...props.data])

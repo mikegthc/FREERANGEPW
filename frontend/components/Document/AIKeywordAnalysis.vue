@@ -2,8 +2,7 @@
   <DocumentSection
     title="AI Keyword Analysis"
     id="document_ai_keyword_analysis"
-    v-show="previewState || mode === 'edit'"
-    v-if="!(data && data.keyword_number_1 === true)">
+    v-show="previewState || mode === 'edit'">
     <template v-slot:icon>
       <LucideTextSelect
         :stroke-width="1"
@@ -14,7 +13,7 @@
       v-if="mode === 'edit'">
       <Sheet
         @update:open="sheetOpen"
-        v-if="!loading">
+        v-if="!loading && data?.keyword_number_1 !== true">
         <SheetTrigger as-child>
           <Button>
             Open Keyword Analysis
@@ -60,6 +59,7 @@
         section="keyword_analysis"
         :mode="mode"
         :preview-state="previewState"
+        v-if="data.keyword_number_1 != true"
         @update:preview-state="updatePreviewState" />
 
       <div
@@ -72,6 +72,7 @@
         <div class="p-2 text-sm">
           <DocumentDataTable
             :loading="loadingTable"
+            :isNumberOne="data.keyword_number_1"
             :mode="'basic'"
             :data="selectedSuggestions"
             :competitors="competitors" />
@@ -150,7 +151,7 @@
           <!-- Show actual placements -->
           <DocumentKeywordPlacementSuggestion
             v-for="(suggestion, index) in keywordPlacementSuggestions"
-            v-if="keywordPlacementSuggestions.length > 0"
+            v-else-if="keywordPlacementSuggestions.length > 0"
             :data="data!.keyword_suggestions"
             :suggestion="suggestion"
             :loading="keywordPlacementSuggestionsLoading"
@@ -181,14 +182,18 @@
                 <InfoIcon
                   :strokeWidth="1"
                   :size="24" />
-                We're having trouble retrieving data from one or more sources.
-                Please try again later
+                {{
+                  data.keyword_number_1 === true
+                    ? 'The page is already at the top rank- #1. No keyword placement suggestions will be generated.'
+                    : 'We\'re having trouble retrieving data from one or more sources. Please try again later'
+                }}
               </div>
             </div>
           </div>
         </div>
       </div>
     </div>
+
     <DocumentSectionLoader
       v-if="loading"
       title="AI Keyword analysis is loading... " />
@@ -200,6 +205,7 @@
 
 <script lang="ts" setup>
 import {
+  InfoIcon,
   LucideInfo,
   LucideLoader2,
   LucideMoveDiagonal,
@@ -234,8 +240,12 @@ const previewState = ref(false)
 watch(
   props,
   async (newProps, oldProps) => {
-    if (newProps.data && newProps.data.display) {
-      previewState.value = newProps.data.display
+    console.log(newProps)
+    if (newProps.data && newProps.data?.display != undefined) {
+      previewState.value =
+        newProps.data.display ||
+        (newProps.data.keyword_number_1 != undefined &&
+          newProps.data.keyword_number_1)
     }
     if (
       newProps.data &&

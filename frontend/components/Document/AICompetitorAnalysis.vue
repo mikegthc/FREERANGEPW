@@ -2,8 +2,7 @@
   <DocumentSection
     title="AI Competitor Analysis"
     id="document_ai_competitor_analysis"
-    v-show="previewState || mode === 'edit'"
-    v-if="!(data && data.domestic_is_first === true)">
+    v-show="previewState || mode === 'edit'">
     <template v-slot:icon>
       <LucideGitCompare
         :stroke-width="1"
@@ -12,7 +11,7 @@
     <template
       v-slot:button
       v-if="data && mode === 'edit'">
-      <Sheet v-if="!loading">
+      <Sheet v-if="!loading && data.domestic_is_first != true">
         <SheetTrigger as-child>
           <Button>
             Open Competitor Analysis
@@ -48,7 +47,7 @@
     </template>
     <div
       class="color-bg p-4 rounded-lg shadow-sm-strong"
-      v-if="!loading && data">
+      v-if="!loading && data && data.domestic_is_first != true">
       <DocumentEditSection
         v-if="data.section_text"
         :section-title="'Section'"
@@ -227,6 +226,45 @@
         </Accordion>
       </div>
     </div>
+    <div
+      class="color-bg p-4 rounded-lg shadow-sm-strong relative"
+      v-if="data && data.domestic_is_first === true">
+      <div class="flex gap-2 flex-wrap my-10">
+        <Skeleton class="animate-none h-2 w-14" />
+        <Skeleton class="animate-none h-2 w-12" />
+        <Skeleton class="animate-none h-2 w-32" />
+        <Skeleton class="animate-none h-2 w-20" />
+        <Skeleton class="animate-none h-2 w-16" />
+        <Skeleton class="animate-none h-2 w-48" />
+        <Skeleton class="animate-none h-2 w-24" />
+        <Skeleton class="animate-none h-2 w-24" />
+        <Skeleton class="animate-none h-2 w-24" />
+        <Skeleton class="animate-none h-2 w-8" />
+        <Skeleton class="animate-none h-2 w-24" />
+        <Skeleton class="animate-none h-2 w-16" />
+        <Skeleton class="animate-none h-2 w-48" />
+        <Skeleton class="animate-none h-2 w-12" />
+        <Skeleton class="animate-none h-2 w-24" />
+      </div>
+      <div
+        class="border rounded flex p-4 gap-2 items-center mt-6"
+        v-for="i in 3"
+        :key="i">
+        <Skeleton class="animate-none h-2 w-8" />
+        <Skeleton class="animate-none h-6 w-6" />
+        <Skeleton class="animate-none h-2 w-24" />
+      </div>
+      <div
+        class="absolute w-full h-full flex items-center justify-center top-0 left-0 pb-12">
+        <div class="py-6 px-8 bg-orange-100 flex gap-2">
+          <InfoIcon
+            :strokeWidth="1"
+            :size="24" />
+          This page is already at the top rank -#1. No competitor analysis will
+          be generated.
+        </div>
+      </div>
+    </div>
     <DocumentSectionLoader
       v-if="loading"
       title="AI Competitor Analysis is loading... " />
@@ -241,7 +279,8 @@ import {
   LucideGitCompare,
   LucideMoveDiagonal,
   LucideTextSelect,
-  LucideChevronDown
+  LucideChevronDown,
+  InfoIcon
 } from 'lucide-vue-next'
 import { VueShowdown } from 'vue-showdown'
 import { Collapsible } from '@/components/ui/collapsible'
