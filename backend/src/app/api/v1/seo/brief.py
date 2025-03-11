@@ -1338,6 +1338,7 @@ async def get_brief_processing_status(
         
         # Build the detailed response
         return {
+            "brief_id": brief_id,  # Add brief_id to the response
             "status": status_value,
             "message": message,
             "progress": min(100, round(overall_progress, 1)),

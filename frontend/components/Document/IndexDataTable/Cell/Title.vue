@@ -7,11 +7,11 @@
         class="h-5 w-5 color-icon-muted flex-shrink-0 animate-spin"
         :stroke-width="1"
         :size="20" />
-      <div class="font-medium max-w-[500px] truncate block">
+      <div class="font-medium max-w-[500px] truncate">
         {{ doc.title }}
-        <br />
-        <span class="font-normal text-xs">
-          Documents are loading. Please wait. This may take a few minutes.
+        <br v-if="taskProgressText" />
+        <span v-if="taskProgressText" class="font-normal text-xs text-gray-500">
+          {{ taskProgressText }}
         </span>
       </div>
     </div>
@@ -50,7 +50,12 @@ interface StatusColorMap {
   [key: string]: string
 }
 
-const { doc } = defineProps(['doc'])
+const { doc, currentTask, completedTasks, totalTasks } = defineProps<{
+  doc: any
+  currentTask?: string
+  completedTasks?: number
+  totalTasks?: number
+}>()
 
 const now = ref(new Date())
 const createdDate = new Date(doc.created_at)
@@ -97,4 +102,14 @@ const getDocumentIcon = () => {
   }
   return iconMap[doc.page_type as keyof typeof iconMap] || LucideFileText
 }
+
+// Add a computed property to format the task text
+const taskProgressText = computed(() => {
+  if (!currentTask || !completedTasks || !totalTasks) return ''
+  const formattedTask = currentTask
+    .split('_')
+    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ')
+  return `[${completedTasks}/${totalTasks}] ${formattedTask} in progress...`
+})
 </script>

@@ -1,8 +1,3 @@
-"""
-Module: orchestrator.py
-Contains the process_brief function moved from functions.py.
-"""
-
 import asyncio
 from urllib.parse import urlparse
 from datetime import datetime, UTC, timedelta

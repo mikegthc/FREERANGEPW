@@ -211,7 +211,6 @@ import {
   LucideMoveDiagonal,
   LucideTextSelect
 } from 'lucide-vue-next'
-import { Info as InfoIcon } from 'lucide-vue-next'
 import { useDocumentStore } from '~/store/document'
 import { useToast } from '~/components/ui/toast'
 import { Skeleton } from '~/components/ui/skeleton'
