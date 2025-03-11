@@ -26,8 +26,8 @@ from src.app.core.worker.constants import HTTP_TIMEOUT, JOB_TIMEOUT
 from openai import AsyncOpenAI
 from src.app.core.config import settings
 from arq.connections import RedisSettings, create_pool
+from loguru import logger
 
-logger = logging.getLogger(__name__)
 
 class KeywordPlacementAnalyzer:
     """
@@ -75,25 +75,39 @@ class KeywordPlacementAnalyzer:
             content = response
         else:
             # Use OpenAI via the AI service
-            prompt = f"""Assume the role of a SEO expert. Given the list of tuples consisting of keywords and their unique ids, and a list of tuples which represent the structure of a webpage with headlines and their unique ids,
-            suggest a distribution of the keyword across different headings. The keywords are ordered by their value for a SEO manager, and the headline hierarchy is represented by their H1 through H6 tag. 
-            use the corresponding IDs instead of text for each headline and keyword in the output. 
-            Suggest each word at least in one of the headlines. Do not use any keyword twice.
-            Do not include any additional text. The order of the headlines must be preserved.
-            Each entry must be in a separate line. The headline should be separated from the recommendations by ; The recommendations should be separated by comma. Output the headline id and the trailing ; even if there are no recommendations for it.
-            each entry in the output should be structured as follows:
-            <headline_id>; <suggestion1_id>, <suggestion2_id>, <suggestion3_id>
-            #######################
-            This is the headline structure:
-            
-            {headings}
+            prompt = f"""You are mapping high-value SEO keywords to webpage headlines for Allianz insurance products. Follow this structured methodology:
 
-            #######################
-            This is the list of keywords:
-            
-            {keywords}
+STEP 1: KEYWORD CLASSIFICATION
+Classify each keyword by:
+- Primary category: [Product, Coverage, Cost, Service, Competitor, Consumer_Intent]
+- Search volume tier: [High, Medium, Low] based on list order
+- Query intent: [Informational, Transactional, Navigational]
+
+STEP 2: HEADLINE EVALUATION
+For each headline, determine:
+- Topic focus and subject matter
+- Consumer journey stage it addresses
+- Content hierarchy importance (H1/H2/H3)
+
+STEP 3: MAPPING ALGORITHM
+Apply these rules in sequence:
+1. Match H1 with 1-2 highest volume product-specific keywords
+2. Pair comparison/pricing H2s with transactional keywords
+3. Assign informational keywords to question-based headlines
+4. Match coverage keywords to benefit-focused headlines
+5. Reserve competitor terms primarily for comparison sections
+6. Ensure even distribution of high-value terms across major sections
+7. Limit any single headline to max 3 keywords (H2) or 2 keywords (H3)
+
+OUTPUT FORMAT:
+headline_id; keyword_id1, keyword_id2, keyword_id3
+
+HEADLINES: {headings}
+KEYWORDS: {keywords}
             """
-            
+         
+            logger.info(f"Prompt: {prompt}")
+
             try:
                 # Use the AI service client instead of creating a new one
                 logger.info(f"Making OpenAI API call with timeout of {HTTP_TIMEOUT} seconds")
