@@ -54,7 +54,7 @@
       <h1 class="text-xs font-semibold truncate">
         {{
           (documentData as any)?.title ||
-          `${documentData?.keyword || 'Document'} (${
+          `${documentData?.focus_keyword || 'Document'} (${
             documentData?.language || ''
           })`
         }}
@@ -206,7 +206,7 @@ onMounted(async () => {
 watch(overviewData, async (newValue, oldValue) => {
   if (newValue && newValue.ranking === 50) {
     toast({
-      description: `[${documentData.value?.keyword}] is currently not in the top 50 search results in [${documentData.value?.language}] for [${documentData.value?.country}].`,
+      description: `[${documentData.value?.focus_keyword}] is currently not in the top 50 search results in [${documentData.value?.language}] for [${documentData.value?.country}].`,
       variant: 'default'
     })
   }
@@ -215,7 +215,7 @@ watch(overviewData, async (newValue, oldValue) => {
 watch(keywordData, async (newValue, oldValue) => {
   if (newValue && newValue.keyword_number_1 === true) {
     toast({
-      title: `[${documentData.value?.keyword}] is already at the top rank- #1`,
+      title: `[${documentData.value?.focus_keyword}] is already at the top rank- #1`,
       description: 'No keyword or competitor analysis will be generated.',
       variant: 'default'
     })

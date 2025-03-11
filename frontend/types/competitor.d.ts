@@ -1,7 +1,7 @@
 declare interface DocumenCompetitorAnalysis {
   section_text: string
   display: boolean
-  keyword_number_1?: boolean
+  domestic_is_first?: boolean
   competitors: Competitor[]
 }
 
