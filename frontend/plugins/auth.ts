@@ -11,8 +11,8 @@ export default defineNuxtPlugin((nuxtApp) => {
               body: { email, password }
             })
 
-            const { access_token, expires_in, refresh_token } = await response
-
+            const { access_token, expires_in, refresh_token, user } =
+              await response
             // Save the token in a cookie
             const authCookie = useCookie('auth_token', {
               secure: true,
@@ -21,8 +21,6 @@ export default defineNuxtPlugin((nuxtApp) => {
               ),
               sameSite: 'strict'
             })
-            authCookie.value = access_token
-
             const refreshCookie = useCookie('refresh_token', {
               secure: true,
               expires: new Date(
@@ -30,7 +28,16 @@ export default defineNuxtPlugin((nuxtApp) => {
               ),
               sameSite: 'strict'
             })
+            const userCookie = useCookie('app_user', {
+              secure: true,
+              expires: new Date(
+                Date.now() + 1000 * Number.parseInt(expires_in)
+              ),
+              sameSite: 'strict'
+            })
+            authCookie.value = access_token
             refreshCookie.value = refresh_token
+            userCookie.value = user
 
             return response.data
           } catch (error) {
@@ -42,17 +49,18 @@ export default defineNuxtPlugin((nuxtApp) => {
         refreshToken: async () => {
           try {
             const config = useRuntimeConfig()
-            
-            const response = await $fetch<{ access_token: string; expires_in: string; refresh_token: string }>(
-              `${config.public.backendUrl}/api/v1/login/refresh-token`,
-              {
-                method: 'POST',
-                credentials: 'include', // important for cookies
-                headers: {
-                  'Content-Type': 'application/json'
-                }
+
+            const response = await $fetch<{
+              access_token: string
+              expires_in: string
+              refresh_token: string
+            }>(`${config.public.backendUrl}/api/v1/login/refresh-token`, {
+              method: 'POST',
+              credentials: 'include', // important for cookies
+              headers: {
+                'Content-Type': 'application/json'
               }
-            )
+            })
 
             const { access_token, expires_in, refresh_token } = response
 
@@ -94,6 +102,8 @@ export default defineNuxtPlugin((nuxtApp) => {
             authCookie.value = null // Remove the cookie
             const refreshCookie = useCookie('auth_token')
             refreshCookie.value = null // Remove the cookie
+            const userCookie = useCookie('app_user')
+            userCookie.value = null // Remove the cookie
           } catch (error) {
             console.error('Logout error:', error)
           } finally {
