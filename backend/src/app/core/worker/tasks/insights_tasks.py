@@ -65,8 +65,6 @@ class KeywordPlacementAnalyzer:
         Returns:
             List of keyword placement suggestions
         """
-        # Use HTTP_TIMEOUT from constants.py
-        
         if not self.use_openai:
             # Use Dify if configured
             inputs = {
@@ -76,7 +74,7 @@ class KeywordPlacementAnalyzer:
             response = await self.ai_service.call_dify("get_keyword_placements", inputs)
             content = response
         else:
-            # Use OpenAI
+            # Use OpenAI via the AI service
             prompt = f"""Assume the role of a SEO expert. Given the list of tuples consisting of keywords and their unique ids, and a list of tuples which represent the structure of a webpage with headlines and their unique ids,
             suggest a distribution of the keyword across different headings. The keywords are ordered by their value for a SEO manager, and the headline hierarchy is represented by their H1 through H6 tag. 
             use the corresponding IDs instead of text for each headline and keyword in the output. 
@@ -97,11 +95,11 @@ class KeywordPlacementAnalyzer:
             """
             
             try:
-                # Use asyncio.wait_for to set a custom timeout for this specific operation
+                # Use the AI service client instead of creating a new one
                 logger.info(f"Making OpenAI API call with timeout of {HTTP_TIMEOUT} seconds")
-                chat_completion_task = self.openai_client.chat.completions.create(
+                chat_completion_task = self.ai_service.client.chat.completions.create(
                     messages=[{"role": "user", "content": prompt}], 
-                    model="gpt-4"
+                    model=settings.OPENAI_MODEL
                 )
                 chat_completion = await asyncio.wait_for(chat_completion_task, timeout=HTTP_TIMEOUT)
                 content = chat_completion.choices[0].message.content
