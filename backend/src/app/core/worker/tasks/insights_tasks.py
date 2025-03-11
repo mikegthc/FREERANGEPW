@@ -99,21 +99,27 @@ Apply these rules in sequence:
 6. Ensure even distribution of high-value terms across major sections
 7. Limit any single headline to max 3 keywords (H2) or 2 keywords (H3)
 
-OUTPUT FORMAT:
+STEP 4: OUTPUT FORMAT
 headline_id; keyword_id1, keyword_id2, keyword_id3
 
+IMPORTANT:
+- Only output the list of keyword IDs, no other text or comments.
+- If you don't have any suggestions, output an empty list.
+
+---------------------
 HEADLINES: {headings}
 KEYWORDS: {keywords}
             """
          
-            logger.info(f"Prompt: {prompt}")
-
             try:
                 # Use the AI service client instead of creating a new one
                 logger.info(f"Making OpenAI API call with timeout of {HTTP_TIMEOUT} seconds")
                 chat_completion_task = self.ai_service.client.chat.completions.create(
                     messages=[{"role": "user", "content": prompt}], 
-                    model=settings.OPENAI_MODEL
+                    model=settings.OPENAI_MODEL,
+                    # @todo: move to constants
+                    max_tokens=5000,
+                    temperature=0.8
                 )
                 chat_completion = await asyncio.wait_for(chat_completion_task, timeout=HTTP_TIMEOUT)
                 content = chat_completion.choices[0].message.content
