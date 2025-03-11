@@ -36,13 +36,13 @@
                 <TableBody>
                   <TableRow class="border-0">
                     <TableHead class="w-44 color-text-muted">Title</TableHead>
-                    <TableCell>{{ data.meta.title }}</TableCell>
+                    <TableCell>{{ data.meta.title || '-' }}</TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44 color-text-muted">
                       Description
                     </TableHead>
-                    <TableCell>{{ data.meta.description }}</TableCell>
+                    <TableCell>{{ data.meta.description || '-' }}</TableCell>
                   </TableRow>
                 </TableBody>
               </Table>
@@ -121,27 +121,33 @@
                     <TableHead class="w-44 color-text-muted">
                       Canonical URL
                     </TableHead>
-                    <TableCell>{{ data.indexability.canonical_url }}</TableCell>
+                    <TableCell>
+                      {{ data.indexability.canonical_url || '-' }}
+                    </TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44 color-text-muted">
                       Robots.txt
                     </TableHead>
-                    <TableCell>{{ data.indexability.robots_txt }}</TableCell>
+                    <TableCell>
+                      {{ data.indexability.robots_txt || '-' }}
+                    </TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44 color-text-muted">
                       Robots Meta Tag
                     </TableHead>
                     <TableCell>
-                      {{ data.indexability.robots_meta_tag }}
+                      {{ data.indexability.robots_meta_tag || '-' }}
                     </TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44 color-text-muted">
                       X-Robots-Tag HTTP
                     </TableHead>
-                    <TableCell>{{ data.indexability.x_robots_tag }}</TableCell>
+                    <TableCell>
+                      {{ data.indexability.x_robots_tag || '-' }}
+                    </TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44 color-text-muted">
@@ -150,9 +156,11 @@
                     <TableCell>
                       <div
                         v-for="(sitemap, index) in data.indexability.sitemaps"
+                        v-if="data.indexability.sitemaps.length > 0"
                         :key="index">
                         {{ sitemap }}
                       </div>
+                      <div v-else>-</div>
                     </TableCell>
                   </TableRow>
                 </TableBody>
@@ -181,35 +189,37 @@
                     <TableHead class="w-44 color-text-muted">
                       og:title
                     </TableHead>
-                    <TableCell>{{ data.social.og_title }}</TableCell>
+                    <TableCell>{{ data.social.og_title || '-' }}</TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44 color-text-muted">og:type</TableHead>
-                    <TableCell>{{ data.social.og_type }}</TableCell>
+                    <TableCell>{{ data.social.og_type || '-' }}</TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44 color-text-muted">
                       og:image
                     </TableHead>
                     <TableCell>
-                      {{ data.social.og_image }}
+                      {{ data.social.og_image || '-' }}
                     </TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44 color-text-muted">og:url</TableHead>
-                    <TableCell>{{ data.social.og_url }}</TableCell>
+                    <TableCell>{{ data.social.og_url || '-' }}</TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44 color-text-muted">
                       og:description
                     </TableHead>
-                    <TableCell>{{ data.social.og_description }}</TableCell>
+                    <TableCell>
+                      {{ data.social.og_description || '-' }}
+                    </TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44 color-text-muted">
                       og:site_name
                     </TableHead>
-                    <TableCell>{{ data.social.og_site_name }}</TableCell>
+                    <TableCell>{{ data.social.og_site_name || '-' }}</TableCell>
                   </TableRow>
                 </TableBody>
               </Table>

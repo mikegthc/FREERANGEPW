@@ -404,7 +404,9 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                         
                         if tracked_page_position is None:
                             logger.info(f"Tracked page {tracked_page_url} not found in the top 50 SERP results")
-                    
+                            tracked_page_position = 51
+                    else:
+                        logger.error(f"tracked page url not found for brief {brief_id}")
                     # Create records
                     logger.info(f"Found {len(organic_results)} organic results for brief {brief_id}")
                     
@@ -492,7 +494,6 @@ async def serp_api_search(ctx: Worker, brief_id: int) -> str:
                         logger.info(f"Created SERP entry for URL {competitor_url} at rank {i}")
 
                     # Update brief status to completed after SERP processing
-                    brief.status = "completed"
                     brief.brief_metadata = {
                         **(brief.brief_metadata or {}),
                         "serp_results": entries_created,
@@ -1642,7 +1643,7 @@ async def process_brief(ctx: Worker, brief_id: int) -> str:
                 
                 # Check if all tasks are complete (regardless of errors)
                 all_tasks_complete = all(tasks.values()) if tasks else False
-                
+                brief = await session.get(Brief, brief_id)
                 if all_tasks_complete:
                     # If there are errors, but they're not critical, still mark as completed
                     # We'll store the errors in metadata for reference
@@ -2072,149 +2073,3 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
     except Exception as outer_error:
         logger.error(f"Critical error in tracked_page_scrape: {str(outer_error)}")
         return f"Critical error in tracked page scrape: {str(outer_error)}"
-
-async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
-    """Analyze a page snapshot's content."""
-    logger.info(f"Starting content analysis [snapshot_id={snapshot_id}]")
-    
-    try:
-        async with get_db_session() as session:
-            try:
-                # Get snapshot
-                snapshot = await session.get(PageSnapshot, snapshot_id)
-                if not snapshot:
-                    logger.error(f"Snapshot {snapshot_id} not found")
-                    return f"Error: Snapshot {snapshot_id} not found"
-                
-                now = datetime.now(UTC)
-                
-                try:
-                    # Create analyzer instance
-                    analyzer = ContentAnalyzer(snapshot.raw_html, snapshot.url)
-                    
-                    # Run analyses
-                    structured_data = analyzer.analyze_structured_data()
-                    visual_elements = analyzer.analyze_visual_elements()
-                    cta_positions = analyzer.find_cta_positions()
-                    faq_analysis = analyzer.analyze_faqs()
-                    
-                    # Calculate word count and text/HTML ratio
-                    text_content = analyzer.soup.get_text(strip=True)
-                    word_count = len(text_content.split())
-                    text_html_ratio = len(text_content) / len(snapshot.raw_html) if snapshot.raw_html else None
-                    
-                    # Count headings
-                    heading_counts = {
-                        f'h{i}_count': len(analyzer.soup.find_all(f'h{i}'))
-                        for i in range(1, 7)
-                    }
-                    
-                    # Extract meta tags
-                    meta_tags = {
-                        'title': analyzer.soup.title.string if analyzer.soup.title else None,
-                        'description': analyzer.soup.find('meta', {'name': 'description'})['content'] if analyzer.soup.find('meta', {'name': 'description'}) else None,
-                        'robots': analyzer.soup.find('meta', {'name': 'robots'})['content'] if analyzer.soup.find('meta', {'name': 'robots'}) else None,
-                        'canonical': analyzer.soup.find('link', {'rel': 'canonical'})['href'] if analyzer.soup.find('link', {'rel': 'canonical'}) else None
-                    }
-                    
-                    # Count resources
-                    resource_counts = {
-                        'scripts': len(analyzer.soup.find_all('script')),
-                        'stylesheets': len(analyzer.soup.find_all('link', {'rel': 'stylesheet'})),
-                        'images': len(analyzer.soup.find_all('img')),
-                        'fonts': len(analyzer.soup.find_all('link', {'rel': ['preload', 'stylesheet'], 'as': 'font'}))
-                    }
-                    
-                    # Store all analysis data in the new structured format
-                    snapshot.content_analysis = {
-                        'version': '1.0',
-                        'analyzed_at': now.isoformat(),
-                        'structured_data': {
-                            'schemas_found': structured_data['schemas_found'],
-                            'by_type': structured_data['by_type'],
-                            'counts': structured_data['counts'],
-                            'summary': structured_data['summary']
-                        },
-                        'content_elements': {
-                            'faqs': {
-                                'count': faq_analysis['count'],
-                                'items': faq_analysis['faqs'],
-                                'has_schema_markup': faq_analysis['has_schema_markup']
-                            },
-                            'images': {
-                                'count': visual_elements['images']['count'],
-                                'with_alt': visual_elements['images']['with_alt'],
-                                'details': visual_elements['images']['details']
-                            },
-                            'tables': {
-                                'count': visual_elements['tables']['count'],
-                                'with_headers': len([t for t in visual_elements['tables']['details'] if t['has_header']]),
-                                'details': visual_elements['tables']['details']
-                            },
-                            'links': {
-                                'internal_count': visual_elements['links']['internal_count'],
-                                'external_count': visual_elements['links']['external_count'],
-                                'internal_links': visual_elements['links']['internal_links'],
-                                'external_links': visual_elements['links']['external_links']
-                            },
-                            'ctas': {
-                                'count': len(cta_positions),
-                                'items': cta_positions,
-                                'by_section': {}  # Group CTAs by section if needed
-                            }
-                        },
-                        'seo_metrics': {
-                            'text_html_ratio': text_html_ratio,
-                            'word_count': word_count,
-                            'heading_structure': heading_counts,
-                            'keyword_density': {},  # To be filled by keyword analysis
-                            'meta_tags': meta_tags
-                        },
-                        'performance_metrics': {
-                            'load_time': None,  # Would need real browser data
-                            'page_size': len(snapshot.raw_html),
-                            'resource_counts': resource_counts
-                        }
-                    }
-                    
-                    snapshot.analyzed_at = now
-                    snapshot.status = "analyzed"
-                    
-                    try:
-                        await session.commit()
-                        logger.info(f"Successfully analyzed snapshot {snapshot_id}")
-                        
-                        # Log some key metrics
-                        logger.info(f"Content Analysis Summary for {snapshot.url}:")
-                        logger.info(f"- Word Count: {word_count}")
-                        logger.info(f"- Images: {visual_elements['images']['count']} ({visual_elements['images']['with_alt']} with alt text)")
-                        logger.info(f"- Links: {visual_elements['links']['internal_count']} internal, {visual_elements['links']['external_count']} external")
-                        logger.info(f"- FAQs: {faq_analysis['count']}")
-                        logger.info(f"- CTAs: {len(cta_positions)}")
-                        logger.info(f"- Schema.org types: {', '.join(structured_data['schemas_found'])}")
-                        
-                        return f"Successfully analyzed snapshot {snapshot_id}"
-                    except Exception as commit_error:
-                        logger.error(f"Failed to commit analysis results: {str(commit_error)}")
-                        await session.rollback()
-                        return f"Failed to commit analysis results: {str(commit_error)}"
-                    
-                except Exception as analysis_error:
-                    logger.error(f"Failed to analyze snapshot {snapshot_id}: {str(analysis_error)}")
-                    try:
-                        snapshot.status = "analysis_failed"
-                        snapshot.error_message = f"Analysis failed: {str(analysis_error)}"
-                        await session.commit()
-                    except Exception as commit_error:
-                        logger.error(f"Failed to update snapshot status: {str(commit_error)}")
-                        await session.rollback()
-                    return f"Failed to analyze snapshot: {str(analysis_error)}"
-                    
-            except Exception as session_error:
-                logger.error(f"Error in analyze_page_snapshot session: {str(session_error)}")
-                await session.rollback()
-                return f"Error in analyze_page_snapshot: {str(session_error)}"
-                
-    except Exception as outer_error:
-        logger.error(f"Critical error in analyze_page_snapshot: {str(outer_error)}")
-        return f"Critical error in analyze_page_snapshot: {str(outer_error)}"

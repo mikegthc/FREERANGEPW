@@ -24,23 +24,36 @@
         class="border rounded-lg my-8 relative"
         id="document_performance_monthly"
         v-show="previewState">
-        <div class="text-sm font-semibold border-b p-4 flex justify-between items-center">
+        <div
+          class="text-sm font-semibold border-b p-4 flex justify-between items-center">
           <span>Monthly SEO Performance Metrics</span>
-
         </div>
         <div class="p-4">
           <ClientOnly>
-            <div class="mx-auto">
+            <div class="mx-auto relative">
               <Line
                 v-if="chartData"
                 :data="chartData"
                 :options="chartOptions"
                 class="w-full h-[280px]" />
+              <div
+                class="absolute w-full h-full flex items-center justify-center top-0 left-0 pb-12"
+                v-if="!(props.data?.metrics && props.data.metrics.length > 0)">
+                <div class="py-6 px-8 bg-orange-100 flex gap-2">
+                  <InfoIcon
+                    :strokeWidth="1"
+                    :size="24" />
+                  No performance data found for
+                  {{ documentData?.focus_keyword }} in the past 12 months.
+                </div>
+              </div>
             </div>
           </ClientOnly>
         </div>
         <div class="p-4">
-          <Table class="mt-8 text-xs">
+          <Table
+            class="mt-8 text-xs"
+            v-if="sortedMetrics.length > 0">
             <TableHeader>
               <TableRow>
                 <TableHead>Month/Year</TableHead>
@@ -81,11 +94,17 @@
       <div
         class="border rounded-md mb-8"
         id="document_performance_insights"
+        v-if="sortedMetrics.length > 0"
         v-show="previewState && (data?.insights || data?.ai_insights)">
         <div
           class="border-b uppercase text-xs color-text-muted p-2 flex items-center">
           <span class="flex-1">Performance Insights</span>
-          <Badge v-if="data?.ai_insights" variant="secondary" class="ml-2">AI</Badge>
+          <Badge
+            v-if="data?.ai_insights"
+            variant="secondary"
+            class="ml-2">
+            AI
+          </Badge>
         </div>
         <div class="p-4 text-sm">
           <VueShowdown
@@ -93,7 +112,6 @@
             class="markdown-content" />
         </div>
       </div>
-
     </div>
     <DocumentSectionLoader
       v-if="loading"
@@ -105,7 +123,7 @@
 </template>
 
 <script lang="ts" setup>
-import { LucidePieChart } from 'lucide-vue-next'
+import { InfoIcon, LucidePieChart } from 'lucide-vue-next'
 import { VueShowdown } from 'vue-showdown'
 import { ref, computed, watch } from 'vue'
 import {
@@ -121,9 +139,14 @@ import {
 import type { ChartOptions } from 'chart.js'
 import { Line } from 'vue-chartjs'
 import { Badge } from '@/components/ui/badge'
-import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent
+} from '@/components/ui/collapsible'
 import { LucideChevronDown } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
+import type { DocumentItem } from '~/types/document'
 
 // Register ChartJS components
 ChartJS.register(
@@ -154,6 +177,8 @@ const props = defineProps<{
 const mode = computed(() => props.mode)
 
 const previewState = ref(false)
+
+const documentData = inject<Ref<DocumentItem> | null>('documentData', null)
 
 watch(
   props,
@@ -376,31 +401,34 @@ const logPerformanceData = () => {
 }
 
 const getAIInsights = (data: DocumentPerformance | null): string => {
-  if (!data) return 'No insights available';
-  
+  if (!data) return 'No insights available'
+
   if (data.ai_insights) {
     // Handle both string and object formats
     if (typeof data.ai_insights === 'string') {
-      return data.ai_insights;
-    } else if (typeof data.ai_insights === 'object' && data.ai_insights !== null) {
-      const aiInsights = data.ai_insights as any;
+      return data.ai_insights
+    } else if (
+      typeof data.ai_insights === 'object' &&
+      data.ai_insights !== null
+    ) {
+      const aiInsights = data.ai_insights as any
       if (aiInsights.summary) {
         // Use the summary field which should be in the correct language
-        return aiInsights.summary;
+        return aiInsights.summary
       }
       // Try to stringify the object if it's not in the expected format
       try {
-        return JSON.stringify(data.ai_insights);
+        return JSON.stringify(data.ai_insights)
       } catch (e) {
-        return String(data.ai_insights);
+        return String(data.ai_insights)
       }
     } else {
-      return String(data.ai_insights);
+      return String(data.ai_insights)
     }
   } else if (data.insights) {
-    return data.insights;
+    return data.insights
   } else {
-    return 'No insights available';
+    return 'No insights available'
   }
 }
 </script>

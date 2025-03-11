@@ -4,11 +4,9 @@ from bs4 import BeautifulSoup
 from typing import Dict, List, Any
 import json
 import re
-import logging
+from loguru import logger
 import extruct
 from datetime import datetime, timezone
-
-logger = logging.getLogger(__name__)
 
 def get_base_url(url: str, html_content: str) -> str:
     """Extract base URL from the page URL or base tag."""

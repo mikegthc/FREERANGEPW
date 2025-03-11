@@ -2,8 +2,7 @@
   <DocumentSection
     title="AI Competitor Analysis"
     id="document_ai_competitor_analysis"
-    v-show="previewState || mode === 'edit'"
-    v-if="!(data && data.keyword_number_1 === true)">
+    v-show="previewState || mode === 'edit'">
     <template v-slot:icon>
       <LucideGitCompare
         :stroke-width="1"
@@ -12,7 +11,7 @@
     <template
       v-slot:button
       v-if="data && mode === 'edit'">
-      <Sheet v-if="!loading">
+      <Sheet v-if="!loading && data.domestic_is_first != true">
         <SheetTrigger as-child>
           <Button>
             Open Competitor Analysis
@@ -48,7 +47,7 @@
     </template>
     <div
       class="color-bg p-4 rounded-lg shadow-sm-strong"
-      v-if="!loading && data">
+      v-if="!loading && data && data.domestic_is_first != true">
       <DocumentEditSection
         v-if="data.section_text"
         :section-title="'Section'"
@@ -82,32 +81,52 @@
                   <TableRow class="border-0">
                     <TableHead class="w-44">Page Type</TableHead>
                     <TableCell>
-                      <Badge variant="outline" class="font-normal">
+                      <Badge
+                        variant="outline"
+                        class="font-normal">
                         {{ competitor.page_type }}
                       </Badge>
                     </TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44">Title</TableHead>
-                    <TableCell>{{ competitor.title || 'No title available' }}</TableCell>
+                    <TableCell>
+                      {{ competitor.title || 'No title available' }}
+                    </TableCell>
                   </TableRow>
                   <TableRow class="border-0">
                     <TableHead class="w-44">Meta Description</TableHead>
-                    <TableCell>{{ competitor.meta_description || 'No meta description available' }}</TableCell>
+                    <TableCell>
+                      {{
+                        competitor.meta_description ||
+                        'No meta description available'
+                      }}
+                    </TableCell>
                   </TableRow>
                   <TableRow class="border-0">
-                    <TableHead class="w-44 align-top">Headings Structure</TableHead>
+                    <TableHead class="w-44 align-top">
+                      Headings Structure
+                    </TableHead>
                     <TableCell>
                       <div class="heading-structure">
-                        <div v-if="Array.isArray(competitor.heading_structure) && competitor.heading_structure.length > 0">
-                          <div 
-                            v-for="(heading, index) in competitor.heading_structure" 
+                        <div
+                          v-if="
+                            Array.isArray(competitor.heading_structure) &&
+                            competitor.heading_structure.length > 0
+                          ">
+                          <div
+                            v-for="(
+                              heading, index
+                            ) in competitor.heading_structure"
                             :key="index"
                             class="heading-item"
-                            :class="`h${(heading as Heading).level}`"
-                          >
-                            <span class="heading-tag">H{{ (heading as Heading).level }}</span>
-                            <span class="heading-text">{{ (heading as Heading).text }}</span>
+                            :class="`h${(heading as Heading).level}`">
+                            <span class="heading-tag">
+                              H{{ (heading as Heading).level }}
+                            </span>
+                            <span class="heading-text">
+                              {{ (heading as Heading).text }}
+                            </span>
                           </div>
                         </div>
                         <div v-else>No headings found</div>
@@ -133,14 +152,18 @@
                   <TableRow class="border-0">
                     <TableHead class="w-44">Images</TableHead>
                     <TableCell>
-                      {{ competitor.image_count || 0 }} image{{ competitor.image_count !== 1 ? 's' : '' }}
+                      {{ competitor.image_count || 0 }} image{{
+                        competitor.image_count !== 1 ? 's' : ''
+                      }}
                     </TableCell>
                   </TableRow>
                 </TableBody>
                 <TableRow class="border-0">
                   <TableHead class="w-44">Tables</TableHead>
                   <TableCell>
-                    {{ competitor.table_count || 0 }} table{{ competitor.table_count !== 1 ? 's' : '' }}
+                    {{ competitor.table_count || 0 }} table{{
+                      competitor.table_count !== 1 ? 's' : ''
+                    }}
                   </TableCell>
                 </TableRow>
                 <!-- <TableRow class="border-0">
@@ -160,31 +183,86 @@
                 <TableRow class="border-0">
                   <TableHead class="w-44">Key Findings</TableHead>
                   <TableCell>
-                    <div class="flex items-center mb-2" v-if="competitor.ai_insights">
-                      <Badge variant="secondary" class="mr-2">AI</Badge>
-                      <span class="text-sm text-muted-foreground">AI-generated insights</span>
+                    <div
+                      class="flex items-center mb-2"
+                      v-if="competitor.ai_insights">
+                      <Badge
+                        variant="secondary"
+                        class="mr-2">
+                        AI
+                      </Badge>
+                      <span class="text-sm text-muted-foreground">
+                        AI-generated insights
+                      </span>
                     </div>
                     <!-- Display AI insights directly from the bridge table -->
                     <div v-if="competitor.ai_insights">
-                      <VueShowdown 
-                        v-if="typeof competitor.ai_insights === 'object' && competitor.ai_insights !== null && competitor.ai_insights.summary" 
-                        :markdown="competitor.ai_insights.summary" 
+                      <VueShowdown
+                        v-if="
+                          typeof competitor.ai_insights === 'object' &&
+                          competitor.ai_insights !== null &&
+                          competitor.ai_insights.summary
+                        "
+                        :markdown="competitor.ai_insights.summary"
                         class="markdown-content" />
-                      <VueShowdown 
-                        v-else-if="typeof competitor.ai_insights === 'string'" 
-                        :markdown="competitor.ai_insights" 
+                      <VueShowdown
+                        v-else-if="typeof competitor.ai_insights === 'string'"
+                        :markdown="competitor.ai_insights"
                         class="markdown-content" />
                     </div>
                     <!-- Fallback to key_findings if no AI insights -->
-                    <VueShowdown 
-                      v-else 
-                      :markdown="formatMarkdownContent(competitor.key_findings || 'No key findings available')" />
+                    <VueShowdown
+                      v-else
+                      :markdown="
+                        formatMarkdownContent(
+                          competitor.key_findings || 'No key findings available'
+                        )
+                      " />
                   </TableCell>
                 </TableRow>
               </Table>
             </AccordionContent>
           </AccordionItem>
         </Accordion>
+      </div>
+    </div>
+    <div
+      class="color-bg p-4 rounded-lg shadow-sm-strong relative"
+      v-if="data && data.domestic_is_first === true">
+      <div class="flex gap-2 flex-wrap my-10">
+        <Skeleton class="animate-none h-2 w-14" />
+        <Skeleton class="animate-none h-2 w-12" />
+        <Skeleton class="animate-none h-2 w-32" />
+        <Skeleton class="animate-none h-2 w-20" />
+        <Skeleton class="animate-none h-2 w-16" />
+        <Skeleton class="animate-none h-2 w-48" />
+        <Skeleton class="animate-none h-2 w-24" />
+        <Skeleton class="animate-none h-2 w-24" />
+        <Skeleton class="animate-none h-2 w-24" />
+        <Skeleton class="animate-none h-2 w-8" />
+        <Skeleton class="animate-none h-2 w-24" />
+        <Skeleton class="animate-none h-2 w-16" />
+        <Skeleton class="animate-none h-2 w-48" />
+        <Skeleton class="animate-none h-2 w-12" />
+        <Skeleton class="animate-none h-2 w-24" />
+      </div>
+      <div
+        class="border rounded flex p-4 gap-2 items-center mt-6"
+        v-for="i in 3"
+        :key="i">
+        <Skeleton class="animate-none h-2 w-8" />
+        <Skeleton class="animate-none h-6 w-6" />
+        <Skeleton class="animate-none h-2 w-24" />
+      </div>
+      <div
+        class="absolute w-full h-full flex items-center justify-center top-0 left-0 pb-12">
+        <div class="py-6 px-8 bg-orange-100 flex gap-2">
+          <InfoIcon
+            :strokeWidth="1"
+            :size="24" />
+          This page is already at the top rank -#1. No competitor analysis will
+          be generated.
+        </div>
       </div>
     </div>
     <DocumentSectionLoader
@@ -201,18 +279,22 @@ import {
   LucideGitCompare,
   LucideMoveDiagonal,
   LucideTextSelect,
-  LucideChevronDown
+  LucideChevronDown,
+  InfoIcon
 } from 'lucide-vue-next'
 import { VueShowdown } from 'vue-showdown'
 import { Collapsible } from '@/components/ui/collapsible'
-import { CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible'
+import {
+  CollapsibleTrigger,
+  CollapsibleContent
+} from '@/components/ui/collapsible'
 import { Badge } from '@/components/ui/badge'
 
 // Define the heading interface
 interface Heading {
-  level: number;
-  text: string;
-  position: number;
+  level: number
+  text: string
+  position: number
 }
 
 const props = defineProps<{

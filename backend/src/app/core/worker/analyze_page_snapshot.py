@@ -63,34 +63,34 @@ async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
                         'scripts': len(analyzer.soup.find_all('script')),
                         'stylesheets': len(analyzer.soup.find_all('link', {'rel': 'stylesheet'})),
                         'images': len(analyzer.soup.find_all('img')),
-                        'videos': len(analyzer.soup.find_all(['video', 'iframe[src*="youtube"]', 'iframe[src*="vimeo"]'])),
-                        'iframes': len(analyzer.soup.find_all('iframe')),
-                        'forms': len(analyzer.soup.find_all('form'))
+                        'fonts': len(analyzer.soup.find_all('link', {'rel': ['preload', 'stylesheet'], 'as': 'font'}))
                     }
                     
-                    # Store analysis results in snapshot.content_analysis
+                    # Store all analysis data in the new structured format
                     snapshot.content_analysis = {
+                        'version': '1.0',
+                        'analyzed_at': now.isoformat(),
                         'structured_data': {
                             'schemas_found': structured_data['schemas_found'],
-                            'schema_types': structured_data['schema_types'],
-                            'has_organization': structured_data['has_organization'],
-                            'has_breadcrumbs': structured_data['has_breadcrumbs'],
-                            'has_faq': structured_data['has_faq'],
-                            'has_product': structured_data['has_product'],
-                            'has_article': structured_data['has_article'],
-                            'has_local_business': structured_data['has_local_business']
+                            'by_type': structured_data['by_type'],
+                            'counts': structured_data['counts'],
+                            'summary': structured_data['summary']
                         },
-                        'visual_elements': {
+                        'content_elements': {
+                            'faqs': {
+                                'count': faq_analysis['count'],
+                                'items': faq_analysis['faqs'],
+                                'has_schema_markup': faq_analysis['has_schema_markup']
+                            },
                             'images': {
                                 'count': visual_elements['images']['count'],
                                 'with_alt': visual_elements['images']['with_alt'],
-                                'without_alt': visual_elements['images']['without_alt'],
-                                'largest_image': visual_elements['images']['largest_image'],
-                                'image_urls': visual_elements['images']['image_urls'][:20]  # Limit to 20 images
+                                'details': visual_elements['images']['details']
                             },
-                            'videos': {
-                                'count': visual_elements['videos']['count'],
-                                'sources': visual_elements['videos']['sources']
+                            'tables': {
+                                'count': visual_elements['tables']['count'],
+                                'with_headers': len([t for t in visual_elements['tables']['details'] if t['has_header']]),
+                                'details': visual_elements['tables']['details']
                             },
                             'links': {
                                 'internal_count': visual_elements['links']['internal_count'],
@@ -134,31 +134,6 @@ async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
                         logger.info(f"- CTAs: {len(cta_positions)}")
                         logger.info(f"- Schema.org types: {', '.join(structured_data['schemas_found'])}")
                         
-                        # Queue AI insights generation for the tracked page
-                        try:
-                            redis = ctx['redis']
-                            queue_name = 'arq:queue'  # Use consistent queue name
-                            
-                            # Generate a deterministic job ID for AI insights
-                            ai_insights_job_id = get_deterministic_job_id("tracked_page_ai_insights", snapshot.tracked_page_id)
-                            
-                            # Queue AI insights generation task
-                            ai_insights_job = await redis.enqueue_job(
-                                'generate_tracked_page_ai_insights',
-                                snapshot.tracked_page_id,
-                                False,  # Not using mock data
-                                _queue_name=queue_name,
-                                _job_id=ai_insights_job_id
-                            )
-                            
-                            if ai_insights_job:
-                                logger.info(f"Queued AI insights generation for tracked page {snapshot.tracked_page_id}")
-                            else:
-                                logger.info(f"AI insights generation already queued for tracked page {snapshot.tracked_page_id}")
-                        except Exception as queue_error:
-                            logger.error(f"Failed to queue AI insights generation task: {str(queue_error)}")
-                            # Continue processing even if queueing fails
-                        
                         return f"Successfully analyzed snapshot {snapshot_id}"
                     except Exception as commit_error:
                         logger.error(f"Failed to commit analysis results: {str(commit_error)}")
@@ -183,4 +158,4 @@ async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
                 
     except Exception as outer_error:
         logger.error(f"Critical error in analyze_page_snapshot: {str(outer_error)}")
-        return f"Critical error in analyze_page_snapshot: {str(outer_error)}" 
+        return f"Critical error in analyze_page_snapshot: {str(outer_error)}"
