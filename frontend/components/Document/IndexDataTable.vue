@@ -925,7 +925,9 @@ const reprocessDocument = async (document_id: string) => {
   }
 }
 
-const documentCreated = (document_id: string) => {
+const documentCreated = async (document_id: string) => {
+  console.log(`[DEBUG] Document created with ID: ${document_id}`)
+  
   // Initialize task information for the new document
   documentTasks.value[document_id] = {
     currentTask: 'initializing',
@@ -940,6 +942,34 @@ const documentCreated = (document_id: string) => {
   
   // Start polling immediately
   startPolling()
+  
+  // Automatically trigger reprocessing for the new document
+  try {
+    console.log(`[DEBUG] Automatically triggering reprocessing for new document ${document_id}`)
+    const success = await documentStore.reprocessDocument(document_id)
+    if (success) {
+      console.log(`[DEBUG] Reprocessing successfully triggered for document ${document_id}`)
+      
+      toast({
+        title: 'Processing Started',
+        description: 'Document processing has been initiated'
+      })
+    } else {
+      console.error(`[DEBUG] Failed to trigger reprocessing for document ${document_id}`)
+      toast({
+        title: 'Warning',
+        description: 'Document created but processing could not be started automatically',
+        variant: 'destructive'
+      })
+    }
+  } catch (error) {
+    console.error(`[DEBUG] Error triggering reprocessing for document ${document_id}:`, error)
+    toast({
+      title: 'Error',
+      description: 'Document created but an error occurred when starting processing',
+      variant: 'destructive'
+    })
+  }
 }
 
 const tableRowClicked = (row: Row<ApiDocument>) => {
