@@ -60,7 +60,7 @@ from src.app.core.worker.constants import (
     MAX_KEYWORDS
 )
 
-async def extract_keywords_from_snapshot(ctx, snapshot_id, brief_id, source='tracked_page'):
+async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id: int, source: str = 'tracked_page'):
     # Original extract_keywords_from_snapshot from keyword_extraction.py (Line 47)
     log = logger.bind(snapshot_id=snapshot_id, brief_id=brief_id, source=source)
     log.info("Starting keyword extraction")
@@ -220,7 +220,7 @@ async def extract_keywords_from_snapshot(ctx, snapshot_id, brief_id, source='tra
             raise
         raise Exception(f"Failed to extract keywords: {str(e)}")
 
-async def extract_keywords(ctx, brief_id):
+async def extract_keywords(ctx: Worker, brief_id: int):
     # Original extract_keywords from keyword_extraction.py (Line 390)
     logger.info(f"Extracting keywords for brief: {brief_id}")
     redis = ctx['redis']
@@ -594,7 +594,7 @@ async def extract_keywords(ctx, brief_id):
             raise
 
 
-async def calculate_competitor_usage_and_gap(ctx, brief_id):
+async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int):
     # Original calculate_competitor_usage_and_gap from keyword_extraction.py (Line 1167)
     logger.info(f"Calculating competitor usage and gap for brief {brief_id}")
     try:
@@ -656,7 +656,7 @@ async def calculate_competitor_usage_and_gap(ctx, brief_id):
     except Exception as e:
         logger.exception(f"Error calculating competitor usage and gap for brief {brief_id}: {e}")
         raise
-async def get_related_keywords_semrush(ctx, brief_id):
+async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
     # Original get_related_keywords_semrush from keyword_extraction.py (Line 758)
 
     logger.info(f"Getting semrush related keywords for brief {brief_id}")
@@ -771,7 +771,7 @@ async def get_related_keywords_semrush(ctx, brief_id):
             logger.error(f"Error getting semrush related keywords for brief {brief_id}: {str(e)}")
             # raise
 
-async def get_google_autocomplete_suggestions(ctx, brief_id):
+async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int):
     # Original get_google_autocomplete_suggestions from keyword_extraction.py (Line 212)
     logger.info(f"Getting autocomplete suggestions for: {brief_id}")
     try:
@@ -850,7 +850,7 @@ async def get_google_autocomplete_suggestions(ctx, brief_id):
         logger.error(f"Error getting autocomplete suggestions: {str(e)}")
         raise
 
-async def generate_keywords_from_seed(ctx, brief_id, seed_keyword_id):
+async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_id: int):
     # Original generate_keywords_from_seed from keyword_extraction.py (Line 298)
 
     logger.info(f"Generating keywords from seed: {seed_keyword_id}")
@@ -934,7 +934,7 @@ async def generate_keywords_from_seed(ctx, brief_id, seed_keyword_id):
         logger.error(f"Error generating keywords from seed: {str(e)}")
         raise
 
-async def get_keyword_intents(ctx, brief_id, keyword_ids=None):
+async def get_keyword_intents(ctx: Worker, brief_id: int, keyword_ids: list[int] = None):
     # Original get_keyword_intents from keyword_extraction.py (Line 1029)
     if not keyword_ids:
         logger.info(f"No keywords given for intention extraction, skipping")
@@ -995,7 +995,7 @@ async def get_keyword_intents(ctx, brief_id, keyword_ids=None):
         logger.error(f"Error getting keyword intents for brief {brief_id}: {str(e)}")
         raise
 
-async def get_keyword_embeddings(ctx, brief_id, keyword_ids=None):
+async def get_keyword_embeddings(ctx: Worker, brief_id: int, keyword_ids: list[int] = None):
     # Original get_keyword_embeddings from keyword_extraction.py (Line 962)
 
     logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
@@ -1055,7 +1055,7 @@ async def get_keyword_embeddings(ctx, brief_id, keyword_ids=None):
         logger.error(f"Error getting keyword data for brief {brief_id}: {str(e)}")
         raise
 
-async def score_keywords(ctx, brief_id):
+async def score_keywords(ctx: Worker, brief_id: int):
     # Original score_keywords from keyword_extraction.py (Line 1097)
 
     logger.info(f"Scoring keywords for brief {brief_id}")
@@ -1119,7 +1119,7 @@ async def score_keywords(ctx, brief_id):
         logger.error(f"Error scoring keywords for brief {brief_id}: {str(e)}")
         raise
 
-async def get_keyword_data_from_semrush(ctx, brief_id, keyword_ids=None):
+async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, keyword_ids: list[int] = None):
     # Original get_keyword_data_from_semrush from keyword_extraction.py (Line 879)
 
     logger.debug(f"Getting keyword data for brief {brief_id} and {len(keyword_ids)} keywords")
@@ -1149,18 +1149,15 @@ async def get_keyword_data_from_semrush(ctx, brief_id, keyword_ids=None):
                 # Try to get real data from Semrush API
                 response = await semrush_service.get_keyword_data(request)
             except Exception as api_error:
-                logger.warning(f"Error from Semrush API: {str(api_error)}. Using mock data instead.")
-                # Fall back to mock data if the API call fails
-                response = semrush_service._get_mock_keyword_data(request)
+                logger.error(f"Error from Semrush API: {str(api_error)}")
+                raise ValueError(f"Failed to get keyword data from Semrush API: {str(api_error)}")
             
             if not response:
                 logger.info(f"No keyword data found for brief {brief_id} and keywords {keyword_ids}")
                 raise ValueError(f"No keyword data found for brief {brief_id} and keywords {keyword_ids}")
             if response.error:
                 logger.error(f"Error getting keyword data for brief {brief_id}: {response.error}")
-                # Fall back to mock data if there's an error
-                logger.warning(f"Using mock data instead due to API error.")
-                response = semrush_service._get_mock_keyword_data(request)
+                raise ValueError(f"Error getting keyword data from Semrush API: {response.error}")
             
             # store keyword data in db
             for keyword in response.data:

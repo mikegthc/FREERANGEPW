@@ -56,7 +56,7 @@ from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
 
-async def attach_missing_sections(ctx, brief_id):
+async def attach_missing_sections(ctx: Worker, brief_id: int):
     """
     Attach missing section templates to a brief.
     
@@ -201,7 +201,7 @@ async def attach_missing_sections(ctx, brief_id):
             return f"Error: {str(e)}"
 
 
-async def process_all_ai_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout):
+async def process_all_ai_insights(ctx: Worker, brief_id: int, redis, task_chain: BriefTaskChain, queue_name: str, wait_timeout: int):
     """
     Process all AI insights for a brief.
     
