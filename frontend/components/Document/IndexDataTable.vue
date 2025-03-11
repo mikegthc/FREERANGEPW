@@ -409,7 +409,7 @@ const pollDocumentUpdates = async () => {
           return
         }
 
-        if (status.details.started_at) {
+        if (status.details && status.details.started_at) {
           // Add Timeout for 5 minutes so no documents cannot be completed before 5 mins
           const startedat: Date = new Date(status.details.started_at)
           const now: Date = new Date()
