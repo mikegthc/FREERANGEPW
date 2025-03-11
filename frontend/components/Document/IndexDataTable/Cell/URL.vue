@@ -28,7 +28,6 @@ if (url) {
   try {
     const parsedUrl = new URL(url)
     displayUrl = parsedUrl.pathname.replace(/^\//, '') || parsedUrl.hostname
-    console.log('Parsed URL:', { original: url, display: displayUrl })
   } catch (e) {
     console.warn('Failed to parse URL:', url, e)
     displayUrl = url
