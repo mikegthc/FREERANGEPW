@@ -150,7 +150,7 @@
           <!-- Show actual placements -->
           <DocumentKeywordPlacementSuggestion
             v-for="(suggestion, index) in keywordPlacementSuggestions"
-            v-if="keywordPlacementSuggestions.length > 0"
+            v-else-if="keywordPlacementSuggestions.length > 0"
             :data="data!.keyword_suggestions"
             :suggestion="suggestion"
             :loading="keywordPlacementSuggestionsLoading"
