@@ -104,6 +104,12 @@ async def process_brief(ctx, brief_id):
     logger.info(f"Using queue name: {queue_name}")
     
     try:
+        # Reset task chain state before starting
+        logger.info("Resetting task chain state")
+        if not await task_chain.reset_state(redis):
+            logger.error("Failed to reset task chain state")
+            raise RuntimeError("Failed to reset task chain state")
+        
         # Update initial progress in Redis - SIMPLIFIED
         try:
             await job_progress.update_progress(
@@ -192,14 +198,38 @@ async def process_brief(ctx, brief_id):
         tracked_pages = await get_tracked_pages(brief_id)
         tracked_page_tasks = []
         
-        for tracked_page in tracked_pages:
+        # Update step progress with total tracked pages
+        total_tracked_pages = len(tracked_pages)
+        await task_chain.update_step_progress(
+            redis,
+            'tracked_pages',
+            'initialization',
+            0,
+            total_tracked_pages,
+            details={"message": f"Found {total_tracked_pages} tracked pages to process"}
+        )
+        
+        for i, tracked_page in enumerate(tracked_pages, 1):
             logger.info(f"Processing tracked page [tracked_page_id={tracked_page.id}]")
             try:
+                # Update step progress for current page
+                await task_chain.update_step_progress(
+                    redis,
+                    'tracked_pages',
+                    f'page_{tracked_page.id}',
+                    i,
+                    total_tracked_pages,
+                    details={
+                        "url": tracked_page.main_url,
+                        "message": f"Processing page {i} of {total_tracked_pages}"
+                    }
+                )
+                
                 # Safely enqueue job with retry logic
                 retry_count = 0
                 max_retries = MAX_RETRIES
                 job = None
-                job_already_queued = False  # Flag to track if job is already in queue
+                job_already_queued = False
                 
                 while retry_count < max_retries and job is None and not job_already_queued:
                     try:
@@ -210,33 +240,73 @@ async def process_brief(ctx, brief_id):
                         job = await redis.enqueue_job(
                             "tracked_page_scrape",
                             tracked_page.id,
-                            _queue_name=queue_name,  # Use consistent queue name
+                            _queue_name=queue_name,
                             _job_id=tracked_page_job_id
                         )
                         
                         if job is None:
-                            # This is not an error - it means the job is already in the queue
                             logger.info(f"Tracked page job for page {tracked_page.id} already in queue or running")
-                            # We still need to track this job for completion
-                            tracked_page_tasks.append(True)  # Just add a placeholder to indicate we're tracking this
-                            job_already_queued = True  # Set flag to indicate job is already queued
-                            break  # No need to retry
+                            tracked_page_tasks.append(True)
+                            job_already_queued = True
+                            break
                         else:
                             logger.info(f"Successfully enqueued job for tracked page {tracked_page.id}")
                             tracked_page_tasks.append(job)
+                            
+                            # Update step progress to show job was queued
+                            await task_chain.update_step_progress(
+                                redis,
+                                'tracked_pages',
+                                f'page_{tracked_page.id}',
+                                i,
+                                total_tracked_pages,
+                                details={
+                                    "url": tracked_page.main_url,
+                                    "message": f"Page {i} queued for processing",
+                                    "job_id": tracked_page_job_id
+                                }
+                            )
                     except Exception as enqueue_error:
                         retry_count += 1
                         logger.error(f"Error enqueueing job (attempt {retry_count}/{max_retries}): {str(enqueue_error)}")
-                        await asyncio.sleep(1)  # Short delay before retry
+                        await asyncio.sleep(1)
                 
                 if job is None and not job_already_queued:
                     error_msg = f"Failed to enqueue tracked page scraping for {tracked_page.id} after {max_retries} attempts"
                     logger.error(error_msg)
                     await task_chain.add_error(redis, 'tracked_pages', error_msg)
+                    
+                    # Update step progress to show error
+                    await task_chain.update_step_progress(
+                        redis,
+                        'tracked_pages',
+                        f'page_{tracked_page.id}',
+                        i,
+                        total_tracked_pages,
+                        status="failed",
+                        details={
+                            "url": tracked_page.main_url,
+                            "error": error_msg
+                        }
+                    )
             except Exception as e:
                 error_msg = f"Failed to queue tracked page {tracked_page.id}: {str(e)}"
                 logger.error(error_msg)
                 await task_chain.add_error(redis, 'tracked_pages', error_msg)
+                
+                # Update step progress to show error
+                await task_chain.update_step_progress(
+                    redis,
+                    'tracked_pages',
+                    f'page_{tracked_page.id}',
+                    i,
+                    total_tracked_pages,
+                    status="failed",
+                    details={
+                        "url": tracked_page.main_url,
+                        "error": error_msg
+                    }
+                )
 
         # Wait for tracked pages to complete
         if tracked_page_tasks:
@@ -245,6 +315,7 @@ async def process_brief(ctx, brief_id):
             if valid_jobs:
                 tracked_results = await asyncio.gather(*[job.result() for job in valid_jobs], return_exceptions=True)
                 
+                # Update final status for tracked pages task
                 if any(isinstance(result, Exception) for result in tracked_results):
                     failed_pages = [
                         str(result) for result in tracked_results 
@@ -252,20 +323,27 @@ async def process_brief(ctx, brief_id):
                     ]
                     error_msg = f"Some tracked pages failed: {', '.join(failed_pages)}"
                     await task_chain.add_error(redis, 'tracked_pages', error_msg)
-                    logger.error(error_msg)
-                    # Continue processing even if some tracked pages fail
-                    await task_chain.mark_task_complete(redis, 'tracked_pages')
-                    logger.info("Continuing processing despite tracked page failures")
+                    await task_chain.update_step_progress(
+                        redis,
+                        'tracked_pages',
+                        'completion',
+                        total_tracked_pages,
+                        total_tracked_pages,
+                        status="completed_with_errors",
+                        details={"message": error_msg}
+                    )
                 else:
-                    await task_chain.mark_task_complete(redis, 'tracked_pages')
-                    logger.info("All tracked pages processed successfully")
-            else:
-                # All jobs were None or placeholders
-                logger.warning("No valid tracked page jobs to process")
-                await task_chain.mark_task_complete(redis, 'tracked_pages')
-        else:
+                    await task_chain.update_step_progress(
+                        redis,
+                        'tracked_pages',
+                        'completion',
+                        total_tracked_pages,
+                        total_tracked_pages,
+                        status="completed",
+                        details={"message": "All tracked pages processed successfully"}
+                    )
+            
             await task_chain.mark_task_complete(redis, 'tracked_pages')
-            logger.info("No tracked pages to process")
 
         # Update task chain state in database
         async with get_db_session() as session:
