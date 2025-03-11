@@ -285,6 +285,7 @@ class BriefCompetitorAnalysis(BriefSectionBase):
     competitors: List[Dict[str, Any]] = Field(default_factory=list)
     average_word_count: Optional[int] = None
     common_topics: List[str] = Field(default_factory=list)
+    domestic_is_first: bool = False
 
 
 class BriefSEOStructure(BriefSectionBase):
