@@ -1283,85 +1283,41 @@ async def get_brief_processing_status(
         steps = task_chain_data.get("steps", {})
         current_task = task_chain_data.get("current_task")
         
-        # Calculate overall progress
-        completed_tasks = sum(1 for status in tasks.values() if status)
+        # Calculate overall progress with support for both dictionary and boolean formats
+        completed_tasks = sum(1 for status in tasks.values() if status.get("completed", False))
         total_tasks = len(tasks) if tasks else 0
         overall_progress = (completed_tasks / total_tasks) * 100 if total_tasks > 0 else 0
         
-        # Get the active steps for the current task
-        active_steps = {}
-        if current_task:
-            active_steps = {
-                step_id: step_data for step_id, step_data in steps.items() 
-                if step_id.startswith(f"{current_task}_") and step_data["status"] == "in_progress"
+        # Format task statuses for response
+        formatted_tasks = {}
+        for task_name, status in tasks.items():
+            formatted_tasks[task_name] = {
+                "completed": status.get("completed", False),
+                "started_at": status.get("started_at"),
+                "completed_at": status.get("completed_at"),
+                "status": "completed" if status.get("completed") else "in_progress"
             }
         
-        # Get job ID from brief metadata or construct it
-        job_id = None
-        if brief.started_at:
-            job_id = f"brief_process_{brief_id}_{int(brief.started_at.timestamp())}"
-        
-        # Check for active ARQ job
-        job_exists = False
-        if job_id:
-            job_key = f"arq:job:{job_id}"
-            job_exists = await redis.exists(job_key)
-        
-        # Determine overall status
-        all_tasks_complete = completed_tasks == total_tasks
-        has_errors = len(errors) > 0
-        
-        if brief.status == "completed" or (all_tasks_complete and not job_exists):
-            status_value = "completed"
-            message = "Brief processing completed"
-            current_task = None  # Clear current task when complete
-        elif brief.status == "failed":
-            status_value = "failed"
-            message = brief.brief_metadata.get("error_message", "Brief processing failed")
-        elif job_exists and brief.status == "processing":
-            if current_task and not tasks.get(current_task, False):
-                status_value = "processing"
-                message = f"Processing brief: {current_task}"
-            else:
-                # If current task is complete or invalid, look for the first incomplete task
-                incomplete_task = next((task for task, status in tasks.items() if not status), None)
-                current_task = incomplete_task
-                status_value = "processing"
-                message = f"Processing brief: {incomplete_task or 'finalizing'}"
-        else:
-            status_value = "not_started" if not brief.started_at else "unknown"
-            message = "Brief processing has not started" if status_value == "not_started" else "Status unknown"
-            
-        # If all tasks are complete but job is still active, show as finalizing
-        if all_tasks_complete and job_exists and brief.status == "processing":
-            message = "Processing brief: finalizing"
-        
-        # Build the detailed response
-        return {
-            "brief_id": brief_id,  # Add brief_id to the response
-            "status": status_value,
-            "message": message,
-            "progress": min(100, round(overall_progress, 1)),
+        # Prepare response data
+        response_data = {
+            "brief_id": brief_id,
+            "status": brief.status,
             "current_task": current_task,
-            "started_at": brief.started_at.isoformat() if brief.started_at else None,
-            "completed_at": brief.completed_at.isoformat() if brief.completed_at else None,
-            "tasks": {
-                task: {
-                    "completed": status, 
-                    "has_errors": any(e["task"] == task for e in errors)
-                }
-                for task, status in tasks.items()
-            },
-            "active_steps": active_steps,
+            "progress": round(overall_progress, 2),
+            "tasks": formatted_tasks,
+            "steps": steps,
             "errors": errors,
-            "is_job_active": bool(job_exists)  # Convert to boolean
+            "started_at": task_chain_data.get("started_at"),
+            "updated_at": task_chain_data.get("updated_at")
         }
-
+        
+        return response_data
+        
     except Exception as e:
-        logger.error(f"Error getting brief processing status: {str(e)}")
+        logger.error(f"Error getting processing status for brief {brief_id}: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error getting processing status: {str(e)}"
+            detail=f"Failed to get processing status: {str(e)}"
         )
 
 @router.post("/{brief_id}/attach_missing_sections", response_model=dict)

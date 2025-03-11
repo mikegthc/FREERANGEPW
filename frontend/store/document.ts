@@ -38,16 +38,21 @@ interface DeleteDocumentResponse {
 }
 
 interface TaskChainState {
-  tasks: Record<string, boolean>
+  tasks: Record<string, {
+    completed: boolean;
+    started_at?: string;
+    completed_at?: string;
+    status?: string;
+  }>;
   errors: Array<{
-    task: string
-    error: string
-    timestamp: string
-  }>
-  progress: number
-  current_task: string | null
-  started_at: string
-  updated_at: string
+    task: string;
+    error: string;
+    timestamp: string;
+  }>;
+  progress: number;
+  current_task: string | null;
+  started_at: string;
+  updated_at: string;
 }
 
 interface ProcessingStatus {

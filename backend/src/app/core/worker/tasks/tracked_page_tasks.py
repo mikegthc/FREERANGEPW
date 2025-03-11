@@ -305,83 +305,113 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
                 
                 # Debug logging
                 logger.debug(f"Snapshot found: id={latest_snapshot.id}, has_markdown_content={hasattr(latest_snapshot, 'markdown_content')}")
-                if hasattr(latest_snapshot, 'markdown_content'):
-                    content_length = len(latest_snapshot.markdown_content) if latest_snapshot.markdown_content else 0
-                    logger.debug(f"Markdown content length: {content_length} chars")
+                
+                # Safely get markdown content length
+                markdown_content = getattr(latest_snapshot, 'markdown_content', None)
+                content_length = len(markdown_content) if markdown_content else 0
+                logger.debug(f"Markdown content length: {content_length} chars")
                 
                 # Collect technical SEO data
                 tech_data = {}
                 
-                # Include page meta data
+                # Include page meta data - safely handle None values
+                title = tracked_page.title or ""
+                description = tracked_page.description or ""
+                canonical_url = getattr(latest_snapshot, 'canonical_url', None)
+                
                 tech_data["meta"] = {
-                    "title_length": len(tracked_page.title or ""),
-                    "description_length": len(tracked_page.description or ""),
-                    "has_canonical": hasattr(latest_snapshot, 'canonical_url') and latest_snapshot.canonical_url is not None,
-                    "canonical_url": latest_snapshot.canonical_url if hasattr(latest_snapshot, 'canonical_url') else None,
+                    "title_length": len(title),
+                    "description_length": len(description),
+                    "has_canonical": canonical_url is not None,
+                    "canonical_url": canonical_url,
                 }
                 
-                # Include structured data if available
-                if hasattr(latest_snapshot, 'structured_data') and latest_snapshot.structured_data:
-                    if isinstance(latest_snapshot.structured_data, str):
+                # Include structured data if available - safely handle potential None values
+                structured_data = getattr(latest_snapshot, 'structured_data', None)
+                if structured_data:
+                    if isinstance(structured_data, str):
                         try:
-                            structured_data = json.loads(latest_snapshot.structured_data)
+                            structured_data = json.loads(structured_data)
                             tech_data["structured_data_types"] = list(structured_data.keys()) if isinstance(structured_data, dict) else []
                         except json.JSONDecodeError:
                             tech_data["structured_data_types"] = []
                     else:
-                        tech_data["structured_data_types"] = list(latest_snapshot.structured_data.keys()) if isinstance(latest_snapshot.structured_data, dict) else []
+                        tech_data["structured_data_types"] = list(structured_data.keys()) if isinstance(structured_data, dict) else []
+                else:
+                    tech_data["structured_data_types"] = []
                 
-                # Include heading structure
-                if hasattr(latest_snapshot, 'headings') and latest_snapshot.headings:
+                # Include heading structure - safely handle None values
+                headings = getattr(latest_snapshot, 'headings', None)
+                if headings:
                     heading_counts = {
                         "h1": 0, "h2": 0, "h3": 0, "h4": 0, "h5": 0, "h6": 0
                     }
                     
-                    for heading in latest_snapshot.headings:
-                        if heading.level in heading_counts:
+                    for heading in headings:
+                        if heading and heading.level in heading_counts:
                             heading_counts[heading.level] += 1
                     
                     tech_data["headings"] = heading_counts
-                
-                # Include image data
-                if hasattr(latest_snapshot, 'images') and latest_snapshot.images:
-                    tech_data["images"] = {
-                        "total_images": len(latest_snapshot.images),
-                        "missing_alt": sum(1 for img in latest_snapshot.images if not img.alt_text)
+                else:
+                    tech_data["headings"] = {
+                        "h1": 0, "h2": 0, "h3": 0, "h4": 0, "h5": 0, "h6": 0
                     }
                 
-                # Include link data
-                if hasattr(latest_snapshot, 'links') and latest_snapshot.links:
-                    internal_links = sum(1 for link in latest_snapshot.links if tracked_page.main_url in link.href)
-                    external_links = sum(1 for link in latest_snapshot.links if tracked_page.main_url not in link.href)
+                # Include image data - safely handle None values
+                images = getattr(latest_snapshot, 'images', None)
+                if images:
+                    tech_data["images"] = {
+                        "total_images": len(images),
+                        "missing_alt": sum(1 for img in images if img and not getattr(img, 'alt_text', None))
+                    }
+                else:
+                    tech_data["images"] = {
+                        "total_images": 0,
+                        "missing_alt": 0
+                    }
+                
+                # Include link data - safely handle None values
+                links = getattr(latest_snapshot, 'links', None)
+                if links and tracked_page.main_url:
+                    internal_links = sum(1 for link in links if link and getattr(link, 'href', None) and tracked_page.main_url in link.href)
+                    external_links = sum(1 for link in links if link and getattr(link, 'href', None) and tracked_page.main_url not in link.href)
                     tech_data["links"] = {
-                        "total_links": len(latest_snapshot.links),
+                        "total_links": len(links),
                         "internal_links": internal_links,
                         "external_links": external_links
                     }
+                else:
+                    tech_data["links"] = {
+                        "total_links": 0,
+                        "internal_links": 0,
+                        "external_links": 0
+                    }
                 
                 # Also include basic page type and status for compatibility with test script
-                if hasattr(tracked_page, 'page_type') and tracked_page.page_type:
-                    tech_data["page_type"] = str(tracked_page.page_type.value)
-                if hasattr(tracked_page, 'status') and tracked_page.status:
-                    tech_data["status"] = str(tracked_page.status.value)
+                page_type = getattr(tracked_page, 'page_type', None)
+                status = getattr(tracked_page, 'status', None)
+                
+                if page_type:
+                    tech_data["page_type"] = str(page_type.value)
+                if status:
+                    tech_data["status"] = str(status.value)
                 
                 logger.debug(f"Tech data: {tech_data}")
                 
                 # Generate AI insights
                 ai_service = AIService(mock=settings.MOCK_API)
                 
-                # Prepare request parameters
-                content = latest_snapshot.markdown_content if hasattr(latest_snapshot, 'markdown_content') else ""
-                language = str(tracked_page.language.value) if hasattr(tracked_page, 'language') and tracked_page.language else "en"
+                # Prepare request parameters - safely handle None values
+                content = markdown_content or ""
+                language = str(tracked_page.language.value) if getattr(tracked_page, 'language', None) else "en"
                 
-                logger.debug(f"Creating request with: url={tracked_page.main_url}, title_length={len(tracked_page.title or '')}, content_length={len(content)}, language={language}")
+                logger.debug(f"Creating request with: url={tracked_page.main_url}, title_length={len(title)}, content_length={len(content)}, language={language}")
                 
                 # Create request
                 request = TrackedPageInsightRequest(
-                    url=tracked_page.main_url,
-                    title=tracked_page.title or "",
-                    description=tracked_page.description or "",
+                    url=tracked_page.main_url or "",
+                    title=title,
+                    description=description,
                     content=content,
                     tech_data=tech_data,
                     language=language
@@ -391,12 +421,16 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
                     # Call AI service
                     response = await ai_service.generate_tracked_page_insights(request)
                     
-                    if response.error:
+                    if not response:
+                        logger.error("AI service returned None response")
+                        return "Error: AI service returned None response"
+                    
+                    if getattr(response, 'error', None):
                         logger.error(f"AI service error: {response.error}")
                         return f"Error: AI service failed: {response.error}"
                     
                     # Update tracked page with AI insights
-                    tracked_page.ai_insights = response.insights
+                    tracked_page.ai_insights = getattr(response, 'insights', None)
                     # No need for explicit commit here as it will be done by the transaction context manager
                     
                     logger.info(f"Successfully generated AI insights for tracked page {tracked_page_id}")

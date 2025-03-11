@@ -718,16 +718,33 @@ async def process_brief(ctx, brief_id):
                 await process_all_ai_insights(ctx, brief_id, redis, task_chain, queue_name, WAIT_TIMEOUT)
                 
                 # Update final status based on task chain state
-                brief.brief_metadata["task_chain"] = await task_chain.to_dict(redis)
-                
-                # Get task chain data
                 task_chain_data = await task_chain.get_task_chain(redis)
                 tasks = task_chain_data.get("tasks", {})
                 errors = task_chain_data.get("errors", [])
                 
                 # Check if all tasks are complete (regardless of errors)
-                all_tasks_complete = all(tasks.values()) if tasks else False
+                all_tasks_complete = all(status.get("completed", False) for status in tasks.values()) if tasks else False
+                
+                # Reload the brief to get the most current state
                 brief = await session.get(Brief, brief_id)
+
+                # Store final task statuses in brief metadata
+                final_task_statuses = {}
+                for task_name, task_data in tasks.items():
+                    final_task_statuses[task_name] = {
+                        "completed": task_data.get("completed", False),
+                        "current_step": task_data.get("current_step"),
+                        "steps": task_data.get("steps", {}),
+                        "started_at": task_data.get("started_at"),
+                        "completed_at": task_data.get("completed_at"),
+                        "status": "completed" if task_data.get("completed") else "in_progress"
+                    }
+                
+                # Create complete task_chain structure for metadata
+                task_chain_for_metadata = await task_chain.to_dict(redis)
+                # Ensure the tasks in task_chain have the final status values
+                task_chain_for_metadata["tasks"] = final_task_statuses
+                
                 if all_tasks_complete:
                     # If there are errors, but they're not critical, still mark as completed
                     # We'll store the errors in metadata for reference
@@ -735,8 +752,14 @@ async def process_brief(ctx, brief_id):
                         logger.warning(f"Brief {brief_id} completed with non-critical errors: {errors}")
                         brief.status = "completed_with_warnings"
                         brief.completed_at = datetime.now(UTC)
-                        brief.brief_metadata["completed_at"] = brief.completed_at.isoformat()
-                        brief.brief_metadata["warnings"] = errors
+                        brief.brief_metadata.update({
+                            "completed_at": brief.completed_at.isoformat(),
+                            "warnings": errors,
+                            "tasks": final_task_statuses,  # Store final task statuses
+                            "task_chain": task_chain_for_metadata,  # Store complete task chain with final statuses
+                            "current_task": None,  # Clear current task since processing is complete
+                            "processing_progress": 100  # Set progress to 100%
+                        })
                         
                         # First commit the database changes
                         await session.commit()
@@ -786,7 +809,13 @@ async def process_brief(ctx, brief_id):
                         # No errors, mark as fully completed
                         brief.status = "completed"
                         brief.completed_at = datetime.now(UTC)
-                        brief.brief_metadata["completed_at"] = brief.completed_at.isoformat()
+                        brief.brief_metadata.update({
+                            "completed_at": brief.completed_at.isoformat(),
+                            "tasks": final_task_statuses,  # Store final task statuses
+                            "task_chain": task_chain_for_metadata,  # Store complete task chain with final statuses
+                            "current_task": None,  # Clear current task since processing is complete
+                            "processing_progress": 100  # Set progress to 100%
+                        })
                         
                         # First commit the database changes
                         await session.commit()
@@ -835,7 +864,13 @@ async def process_brief(ctx, brief_id):
                     # If there are errors, mark as failed
                     if errors:
                         brief.status = "failed"
-                        brief.brief_metadata["error_message"] = errors[0].get("error")
+                        brief.brief_metadata.update({
+                            "error_message": errors[0].get("error"),
+                            "tasks": final_task_statuses,  # Store final task statuses
+                            "task_chain": task_chain_for_metadata,  # Store complete task chain with final statuses
+                            "current_task": None,  # Clear current task since processing failed
+                            "processing_progress": calculate_progress(task_chain_data)  # Store final progress
+                        })
                         
                         # First commit the database changes
                         await session.commit()
@@ -884,7 +919,12 @@ async def process_brief(ctx, brief_id):
                         # No errors but not all tasks complete - this is an unexpected state
                         logger.error(f"Brief {brief_id} in unexpected state: Not all tasks complete but no errors recorded")
                         brief.status = "failed"
-                        brief.brief_metadata["error_message"] = "Brief processing incomplete with no specific errors"
+                        brief.brief_metadata.update({
+                            "error_message": "Brief processing incomplete with no specific errors",
+                            "tasks": final_task_statuses,  # Store final task statuses
+                            "task_chain": task_chain_for_metadata,  # Store complete task chain with final statuses
+                            "current_task": None  # Clear current task since processing failed
+                        })
                         
                         # Commit the database changes
                         await session.commit()
@@ -902,9 +942,35 @@ async def process_brief(ctx, brief_id):
             async with get_db_session() as session:
                 brief = await session.get(Brief, brief_id)
                 brief.status = "failed"
-                brief.brief_metadata["task_chain"] = await task_chain.to_dict(redis)
-                brief.brief_metadata["error"] = error_msg
-                brief.brief_metadata["failed_at"] = datetime.now(UTC).isoformat()
+                
+                # Get updated task chain data with the error included
+                task_chain_data = await task_chain.get_task_chain(redis)
+                tasks = task_chain_data.get("tasks", {})
+                
+                # Prepare final task statuses 
+                final_task_statuses = {}
+                for task_name, task_data in tasks.items():
+                    final_task_statuses[task_name] = {
+                        "completed": task_data.get("completed", False),
+                        "current_step": task_data.get("current_step"),
+                        "steps": task_data.get("steps", {}),
+                        "started_at": task_data.get("started_at"),
+                        "completed_at": task_data.get("completed_at"),
+                        "status": "completed" if task_data.get("completed") else "in_progress"
+                    }
+                
+                # Get the complete task chain dict and ensure it has the final statuses
+                task_chain_for_metadata = await task_chain.to_dict(redis)
+                task_chain_for_metadata["tasks"] = final_task_statuses
+                
+                # Update the brief metadata
+                brief.brief_metadata.update({
+                    "task_chain": task_chain_for_metadata,
+                    "tasks": final_task_statuses,
+                    "error": error_msg,
+                    "failed_at": datetime.now(UTC).isoformat()
+                })
+                
                 await session.commit()
             
             raise
@@ -943,11 +1009,54 @@ async def process_brief(ctx, brief_id):
                     brief = await session.get(Brief, brief_id)
                     if brief:
                         brief.status = "failed"
-                        brief.brief_metadata = {
-                            **(brief.brief_metadata or {}),
-                            "error_message": error_msg,
-                            "failed_at": datetime.now(UTC).isoformat()
-                        }
+                        
+                        # Get task chain data if possible
+                        task_chain_data = {}
+                        final_task_statuses = {}
+                        
+                        if task_chain and redis:
+                            try:
+                                # Get the task chain data
+                                task_chain_data = await task_chain.get_task_chain(redis)
+                                tasks = task_chain_data.get("tasks", {})
+                                
+                                # Prepare final task statuses
+                                for task_name, task_data in tasks.items():
+                                    final_task_statuses[task_name] = {
+                                        "completed": task_data.get("completed", False),
+                                        "current_step": task_data.get("current_step"),
+                                        "steps": task_data.get("steps", {}),
+                                        "started_at": task_data.get("started_at"),
+                                        "completed_at": task_data.get("completed_at"),
+                                        "status": "completed" if task_data.get("completed") else "in_progress"
+                                    }
+                                
+                                # Get complete task chain with final statuses
+                                task_chain_for_metadata = await task_chain.to_dict(redis)
+                                task_chain_for_metadata["tasks"] = final_task_statuses
+                                
+                                # Include in brief metadata
+                                brief.brief_metadata = {
+                                    **(brief.brief_metadata or {}),
+                                    "error_message": error_msg,
+                                    "failed_at": datetime.now(UTC).isoformat(),
+                                    "task_chain": task_chain_for_metadata,
+                                    "tasks": final_task_statuses
+                                }
+                            except Exception as tc_error:
+                                logger.error(f"Failed to get task chain data: {str(tc_error)}")
+                                brief.brief_metadata = {
+                                    **(brief.brief_metadata or {}),
+                                    "error_message": error_msg,
+                                    "failed_at": datetime.now(UTC).isoformat()
+                                }
+                        else:
+                            brief.brief_metadata = {
+                                **(brief.brief_metadata or {}),
+                                "error_message": error_msg,
+                                "failed_at": datetime.now(UTC).isoformat()
+                            }
+                        
                         await session.commit()
         except Exception as db_error:
             logger.error(f"Failed to update brief status: {str(db_error)}")
@@ -976,7 +1085,7 @@ def calculate_progress(task_chain_data):
     if total_tasks == 0:
         return 0.0
         
-    completed_tasks = sum(1 for task, status in tasks.items() if isinstance(status, dict) and status.get("completed", False))
+    completed_tasks = sum(1 for status in tasks.values() if status.get("completed", False))
     
     # Calculate percentage
     progress = (completed_tasks / total_tasks) * 100

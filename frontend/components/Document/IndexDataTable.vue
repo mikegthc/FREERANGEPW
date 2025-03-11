@@ -574,7 +574,14 @@ const columns: ColumnDef<ApiDocument>[] = [
     header: () => h('div', { class: 'text-left' }, 'Title'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
-      const taskInfo = documentTasks.value[doc.id] || { currentTask: '', completedTasks: 0, totalTasks: 0 }
+      if (!doc) return null
+
+      // Get task info, with default values for new documents
+      const taskInfo = documentTasks.value[doc.id] || {
+        currentTask: doc.status === 'processing' ? 'initializing' : '',
+        completedTasks: 0,
+        totalTasks: 1
+      }
 
       return h(DocumentIndexDataTableCellTitle, {
         doc,
@@ -919,10 +926,20 @@ const reprocessDocument = async (document_id: string) => {
 }
 
 const documentCreated = (document_id: string) => {
+  // Initialize task information for the new document
+  documentTasks.value[document_id] = {
+    currentTask: 'initializing',
+    completedTasks: 0,
+    totalTasks: 1
+  }
   documentStatuses.value[document_id] = 'processing'
-  setTimeout(() => {
-    reprocessDocument(document_id)
-  }, 2000) // 3000 milliseconds = 3 seconds
+  documentProgress.value[document_id] = 0
+
+  // Add to processing queue
+  processingDocumentIds.value.add(document_id)
+  
+  // Start polling immediately
+  startPolling()
 }
 
 const tableRowClicked = (row: Row<ApiDocument>) => {

@@ -42,14 +42,9 @@ class KeywordPlacementAnalyzer:
             use_openai: Whether to use OpenAI (True) or Dify (False)
         """
         self.use_openai = use_openai
-        self.ai_service = AIService()
+        # Pass mock=True if we're not using OpenAI
+        self.ai_service = AIService(mock=not use_openai)
         
-        # Use HTTP_TIMEOUT from constants.py
-        self.openai_client = AsyncOpenAI(
-            api_key=settings.OPENAI_API_KEY,
-            timeout=HTTP_TIMEOUT  # Use the longer timeout
-        )
-    
     async def analyze_keyword_placements(
         self, 
         keywords: List[Tuple[str, int]], 
@@ -112,17 +107,21 @@ KEYWORDS: {keywords}
             """
          
             try:
-                # Use the AI service client instead of creating a new one
+                # Use the AI service client
                 logger.info(f"Making OpenAI API call with timeout of {HTTP_TIMEOUT} seconds")
-                chat_completion_task = self.ai_service.client.chat.completions.create(
+                
+                # Verify we have a valid client before making the call
+                if self.ai_service.client is None:
+                    raise Exception("OpenAI client is not initialized. Check if MOCK_API is enabled or if OPENAI_API_KEY is set.")
+                    
+                completion = await self.ai_service.client.chat.completions.create(
                     messages=[{"role": "user", "content": prompt}], 
                     model=settings.OPENAI_MODEL,
                     # @todo: move to constants
                     max_tokens=5000,
                     temperature=0.8
                 )
-                chat_completion = await asyncio.wait_for(chat_completion_task, timeout=HTTP_TIMEOUT)
-                content = chat_completion.choices[0].message.content
+                content = completion.choices[0].message.content
                 logger.info("OpenAI API call completed successfully")
             except asyncio.TimeoutError:
                 logger.error(f"OpenAI API call timed out after {HTTP_TIMEOUT} seconds")
