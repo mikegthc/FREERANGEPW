@@ -63,7 +63,7 @@ from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
 from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT
 
-async def tracked_page_scrape(ctx, tracked_page_id):
+async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
     """
     Scrape a tracked page and create a snapshot.
     
@@ -272,7 +272,7 @@ async def tracked_page_scrape(ctx, tracked_page_id):
         logger.error(f"Critical error in tracked_page_scrape: {str(outer_error)}")
         return f"Critical error in tracked page scrape: {str(outer_error)}"
 
-async def generate_tracked_page_ai_insights(ctx, tracked_page_id):
+async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -> str:
     """
     Generate AI insights for a tracked page.
     
@@ -410,7 +410,7 @@ async def generate_tracked_page_ai_insights(ctx, tracked_page_id):
         logger.error(f"Error in generate_tracked_page_ai_insights: {str(e)}")
         return f"Error in generate_tracked_page_ai_insights: {str(e)}"
 
-async def process_tracked_page_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout):
+async def process_tracked_page_insights(ctx: Worker, brief_id: int, redis, task_chain: BriefTaskChain, queue_name: str, wait_timeout: int) -> str:
     """
     Process AI insights for tracked pages.
     

@@ -55,7 +55,7 @@ from sqlalchemy import select
 from src.app.models.seo import PageSnapshot
 from src.app.core.worker.utils import get_deterministic_job_id
 
-async def extract_headings_from_snapshot(ctx, snapshot_id):
+async def extract_headings_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
     # Original extract_headings_from_snapshot from functions.py (Line 577)
     logger.info(f"Starting heading extraction [snapshot_id={snapshot_id}]")
     
@@ -140,7 +140,7 @@ async def extract_headings_from_snapshot(ctx, snapshot_id):
         raise Exception(f"Failed to extract headings: {str(e)}")
 
 
-async def analyze_page_snapshot(ctx, snapshot_id):
+async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
     # Original analyze_page_snapshot from analyze_page_snapshot.py (Line 17)
     logger.info(f"Starting content analysis [snapshot_id={snapshot_id}]")
     

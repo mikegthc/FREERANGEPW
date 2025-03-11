@@ -44,7 +44,7 @@ from src.app.models.serp import (
 )
 from src.app.core.worker.constants import RETRY_DELAY, queue_name
 
-async def competitor_page_scrape(ctx, competitor_page_id):
+async def competitor_page_scrape(ctx: Worker, competitor_page_id: int):
     """
     Scrape a competitor page and create a snapshot.
     
@@ -204,7 +204,7 @@ async def competitor_page_scrape(ctx, competitor_page_id):
         raise
 
 
-async def analyze_competitor_content(ctx, snapshot_id):
+async def analyze_competitor_content(ctx: Worker, snapshot_id: int):
     """
     Analyze the content of a competitor snapshot.
     
@@ -428,7 +428,7 @@ async def analyze_competitor_content(ctx, snapshot_id):
         raise Retry(defer=RETRY_DELAY)
 
 
-async def generate_competitor_ai_insights(ctx, brief_competitor_id):
+async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int):
     """
     Generate AI insights for a competitor.
     
@@ -525,7 +525,7 @@ async def generate_competitor_ai_insights(ctx, brief_competitor_id):
         logger.error(f"Error in generate_competitor_insights: {str(e)}")
         return f"Error in generate_competitor_insights: {str(e)}"
 
-async def process_competitor_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout):
+async def process_competitor_insights(ctx: Worker, brief_id: int, redis, task_chain: BriefTaskChain, queue_name: str, wait_timeout: int):
     """
     Process AI insights for competitors.
     
