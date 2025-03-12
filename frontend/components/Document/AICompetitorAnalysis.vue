@@ -227,7 +227,7 @@
       </div>
     </div>
     <div
-      class="color-bg p-4 rounded-lg shadow-sm-strong relative"
+      class="color-bg p-4 rounded-lg shadow-sm-strong relative text-sm"
       v-if="data && data.domestic_is_first === true">
       <div class="flex gap-2 flex-wrap my-10">
         <Skeleton class="animate-none h-2 w-14" />
@@ -256,7 +256,7 @@
       </div>
       <div
         class="absolute w-full h-full flex items-center justify-center top-0 left-0 pb-12">
-        <div class="py-6 px-8 bg-orange-100 flex gap-2">
+        <div class="py-6 px-8 color-bg-info-muted flex gap-2">
           <InfoIcon
             :strokeWidth="1"
             :size="24" />
