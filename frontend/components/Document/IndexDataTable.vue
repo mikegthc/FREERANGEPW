@@ -676,20 +676,20 @@ const columns: ColumnDef<ApiDocument>[] = [
       )
     }
   },
-  {
-    accessorKey: 'page_type',
-    header: () => h('div', { class: 'text-left color-text-muted' }, 'Type'),
-    cell: ({ row }: { row: TableRow }) => {
-      const pageType = row.getValue('page_type')
-      return h(
-        'div',
-        {
-          class: 'text-left text-sm color-text-muted capitalize'
-        },
-        pageType || ''
-      )
-    }
-  },
+  // {
+  //   accessorKey: 'page_type',
+  //   header: () => h('div', { class: 'text-left color-text-muted' }, 'Type'),
+  //   cell: ({ row }: { row: TableRow }) => {
+  //     const pageType = row.getValue('page_type')
+  //     return h(
+  //       'div',
+  //       {
+  //         class: 'text-left text-sm color-text-muted capitalize'
+  //       },
+  //       pageType || ''
+  //     )
+  //   }
+  // },
   {
     accessorKey: 'country',
     header: () =>
