@@ -191,12 +191,12 @@
       <div
         class="absolute w-full h-full flex items-center justify-center top-0 left-0"
         v-if="tableData.length === 0">
-        <div class="py-6 px-8 bg-orange-100 flex gap-2">
+        <div class="py-6 px-8 color-bg-info-muted flex gap-2">
           <InfoIcon
             :strokeWidth="1"
             :size="24" />
           {{
-            data.keyword_number_1 === true
+            props.isNumberOne === true
               ? 'The page is already at the top rank- #1. No keyword placement suggestions will be generated.'
               : 'We’re having trouble retrieving data from one or more sources. Please try again later'
           }}
