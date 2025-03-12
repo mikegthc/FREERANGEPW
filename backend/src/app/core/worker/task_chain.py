@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Any
 from datetime import datetime, UTC
 from pydantic import BaseModel
 import asyncio
@@ -19,12 +19,13 @@ class TaskError(BaseModel):
 
 class TaskChainState(BaseModel):
     """Model for task chain state"""
-    tasks: Dict[str, bool]
+    tasks: Dict[str, Dict[str, Any]]
     errors: List[TaskError]
     progress: int = 0
     current_task: Optional[str] = None
     started_at: str
     updated_at: str
+    steps: Dict[str, dict] = {}  # Added steps tracking
     
     model_config = {
         "extra": "ignore"
@@ -39,26 +40,209 @@ class BriefTaskChain:
         self.brief_id = brief_id
         self._semaphore = asyncio.Semaphore(10)  # Increased from 5 to 10
         # For backward compatibility
+        now = datetime.now(UTC).isoformat()
         self._state = TaskChainState(
             tasks={
-                'tracked_pages': False,
-                'serp_search': False,
-                'competitor_scraping': False,
-                'competitor_ai_insights': False,  # Add competitor AI insights task
-                'content_analysis': False,
-                'keyword_extraction': False,
-                'keyword_placement': False,
-                'page_performance': False,
-                'tracked_page_ai_insights': False,
-                'performance_metrics_ai_insights': False
+                'tracked_pages': {"completed": False, "started_at": now, "completed_at": None},
+                'serp_search': {"completed": False, "started_at": now, "completed_at": None},
+                'competitor_scraping': {"completed": False, "started_at": now, "completed_at": None},
+                'competitor_ai_insights': {"completed": False, "started_at": now, "completed_at": None},
+                'content_analysis': {"completed": False, "started_at": now, "completed_at": None},
+                'keyword_extraction': {"completed": False, "started_at": now, "completed_at": None},
+                'keyword_placement': {"completed": False, "started_at": now, "completed_at": None},
+                'page_performance': {"completed": False, "started_at": now, "completed_at": None},
+                'tracked_page_ai_insights': {"completed": False, "started_at": now, "completed_at": None},
+                'performance_metrics_ai_insights': {"completed": False, "started_at": now, "completed_at": None}
             },
             errors=[],
             progress=0,
             current_task=None,
-            started_at=datetime.now(UTC).isoformat(),
-            updated_at=datetime.now(UTC).isoformat()
+            started_at=now,
+            updated_at=now
         )
         
+    async def reset_state(self, redis) -> bool:
+        """
+        Reset the task chain state in Redis.
+        
+        Args:
+            redis: Redis client
+            
+        Returns:
+            bool: Success status
+        """
+        if not redis:
+            logger.error("Redis client not provided")
+            return False
+            
+        try:
+            # Use semaphore to limit concurrent Redis operations
+            async with self._semaphore:
+                # Key for storing task chain data
+                key = f"brief:{self.brief_id}:task_chain"
+                
+                # Get current timestamp
+                now = datetime.now(UTC).isoformat()
+                
+                # Initialize task chain data
+                initial_state = {
+                    "tasks": {
+                        'tracked_pages': {
+                            "completed": False,
+                            "started_at": now,
+                            "completed_at": None
+                        },
+                        'serp_search': {
+                            "completed": False,
+                            "started_at": now,
+                            "completed_at": None
+                        },
+                        'competitor_scraping': {
+                            "completed": False,
+                            "started_at": now,
+                            "completed_at": None
+                        },
+                        'competitor_ai_insights': {
+                            "completed": False,
+                            "started_at": now,
+                            "completed_at": None
+                        },
+                        'content_analysis': {
+                            "completed": False,
+                            "started_at": now,
+                            "completed_at": None
+                        },
+                        'keyword_extraction': {
+                            "completed": False,
+                            "started_at": now,
+                            "completed_at": None
+                        },
+                        'keyword_placement': {
+                            "completed": False,
+                            "started_at": now,
+                            "completed_at": None
+                        },
+                        'page_performance': {
+                            "completed": False,
+                            "started_at": now,
+                            "completed_at": None
+                        },
+                        'tracked_page_ai_insights': {
+                            "completed": False,
+                            "started_at": now,
+                            "completed_at": None
+                        },
+                        'performance_metrics_ai_insights': {
+                            "completed": False,
+                            "started_at": now,
+                            "completed_at": None
+                        }
+                    },
+                    "errors": [],
+                    "steps": {},
+                    "started_at": now,
+                    "updated_at": now,
+                    "current_task": None
+                }
+                
+                # Start a new transaction for updating
+                tr = redis.pipeline()
+                
+                # Update task chain data
+                for key, value in initial_state.items():
+                    tr.hset(f"brief:{self.brief_id}:task_chain", key, json.dumps(value))
+                
+                # Set expiration to prevent Redis memory issues
+                tr.expire(f"brief:{self.brief_id}:task_chain", 86400)  # 24 hours
+                
+                # Execute transaction
+                await tr.execute()
+                return True
+                
+        except Exception as e:
+            logger.error(f"Failed to reset task chain state: {e}")
+            return False
+            
+    async def update_step_progress(self, redis, task_name: str, step: str, progress: int, 
+                                 total: int = 100, status: str = "in_progress", details: dict = None) -> bool:
+        """
+        Update progress for a specific step within a task.
+        
+        Args:
+            redis: Redis client
+            task_name: Name of the task
+            step: Name of the step
+            progress: Current progress value
+            total: Total progress value (default: 100)
+            status: Step status (in_progress, completed, failed)
+            details: Additional details about the step
+            
+        Returns:
+            bool: Success status
+        """
+        if not redis:
+            logger.error("Redis client not provided")
+            return False
+            
+        try:
+            # Use semaphore to limit concurrent Redis operations
+            async with self._semaphore:
+                # Key for storing task chain data
+                key = f"brief:{self.brief_id}:task_chain"
+                
+                # Get existing steps data
+                steps_data = await redis.hget(key, "steps")
+                steps = {}
+                
+                if steps_data:
+                    try:
+                        # Decode if it's bytes
+                        steps_data_str = steps_data.decode('utf-8') if isinstance(steps_data, bytes) else steps_data
+                        steps = json.loads(steps_data_str)
+                    except Exception as e:
+                        logger.error(f"Failed to parse steps data: {e}")
+                
+                # Calculate percentage
+                percentage = int((progress / total) * 100) if total > 0 else 0
+                
+                # Update step information
+                step_key = f"{task_name}_{step}"
+                steps[step_key] = {
+                    "task": task_name,
+                    "step": step,
+                    "progress": progress,
+                    "total": total,
+                    "percentage": percentage,
+                    "status": status,
+                    "details": details or {},
+                    "updated_at": datetime.now(UTC).isoformat()
+                }
+                
+                # Start a new transaction for updating
+                tr = redis.pipeline()
+                
+                # Update steps data
+                tr.hset(key, "steps", json.dumps(steps))
+                
+                # Set expiration to prevent Redis memory issues
+                tr.expire(key, 86400)  # 24 hours
+                
+                # Execute transaction
+                await tr.execute()
+                
+                # Update task status if step is completed
+                if status == "completed":
+                    await self.update_task_status(redis, task_name, True)
+                elif status == "failed":
+                    await self.update_task_status(redis, task_name, False, 
+                                                error=details.get("error") if details else None)
+                
+                return True
+                
+        except Exception as e:
+            logger.error(f"Failed to update step progress: {e}")
+            return False
+
     async def update_task_status(self, redis, task_name: str, status: bool, error: str = None) -> bool:
         """
         Update the status of a task in the task chain with connection safety.
@@ -110,8 +294,24 @@ class BriefTaskChain:
                     except Exception as e:
                         logger.error(f"Failed to parse tasks data: {e}")
                 
-                # Update task status
-                tasks[task_name_str] = status
+                # Get current timestamp
+                now = datetime.now(UTC).isoformat()
+                
+                # Update task status as a dictionary with completed status and timestamps
+                task_data = tasks.get(task_name_str, {})
+                if isinstance(task_data, bool):
+                    # Convert old boolean format to dictionary
+                    task_data = {
+                        "completed": task_data,
+                        "started_at": now
+                    }
+                
+                task_data.update({
+                    "completed": status,
+                    "started_at": task_data.get("started_at", now),
+                    "completed_at": now if status else None
+                })
+                tasks[task_name_str] = task_data
                 
                 # Initialize or parse errors
                 errors = []
@@ -128,7 +328,7 @@ class BriefTaskChain:
                     errors.append({
                         "task": task_name_str,
                         "error": error_str,
-                        "timestamp": datetime.now(UTC).isoformat()
+                        "timestamp": now
                     })
                 
                 # Start a new transaction for updating
@@ -163,7 +363,7 @@ class BriefTaskChain:
         errors = task_chain.get("errors", [])
         
         # Check if all tasks are complete
-        all_complete = all(tasks.values()) if tasks else False
+        all_complete = all(status.get("completed", False) for status in tasks.values()) if tasks else False
         
         # Check if there are no errors
         no_errors = len(errors) == 0
@@ -222,32 +422,63 @@ class BriefTaskChain:
                     return {
                         "tasks": {},
                         "errors": [],
+                        "steps": {},
                         "started_at": datetime.now(UTC).isoformat(),
                         "updated_at": datetime.now(UTC).isoformat()
                     }
                 
                 # Decode byte keys
                 decoded_data = {}
-                for field, value in data.items():
-                    # Decode field if it's bytes
-                    field_str = field.decode('utf-8') if isinstance(field, bytes) else field
+                for k, v in data.items():
+                    key_str = k.decode('utf-8') if isinstance(k, bytes) else k
+                    try:
+                        # Try to decode as JSON
+                        val_str = v.decode('utf-8') if isinstance(v, bytes) else v
+                        decoded_data[key_str] = json.loads(val_str)
+                    except (json.JSONDecodeError, UnicodeDecodeError):
+                        # If it's not valid JSON, store it as is
+                        decoded_data[key_str] = v
+                
+                # Get tasks and convert any boolean tasks to dictionary format
+                tasks = decoded_data.get("tasks", {})
+                now = datetime.now(UTC).isoformat()
                     
-                    if field_str in ["tasks", "errors"]:
-                        try:
-                            # Decode value if it's bytes before parsing JSON
-                            value_str = value.decode('utf-8') if isinstance(value, bytes) else value
-                            decoded_data[field_str] = json.loads(value_str)
-                        except Exception as e:
-                            logger.error(f"Failed to parse {field_str} data: {e}")
-                            decoded_data[field_str] = {} if field_str == "tasks" else []
-                    else:
-                        # For non-JSON fields, just decode if it's bytes
-                        decoded_data[field_str] = value.decode('utf-8') if isinstance(value, bytes) else value
+                # Check if any tasks need to be converted from boolean to dictionary format
+                needs_update = False
+                for task_name, status in list(tasks.items()):
+                    if isinstance(status, bool):
+                        tasks[task_name] = {
+                            "completed": status,
+                            "started_at": now,
+                            "completed_at": now if status else None
+                        }
+                        needs_update = True
+                
+                # If any conversions happened, save the updated format back to Redis
+                if needs_update:
+                    try:
+                        tr = redis.pipeline()
+                        tr.hset(key, "tasks", json.dumps(tasks))
+                        tr.expire(key, 86400)  # 24 hours
+                        await tr.execute()
+                        logger.info(f"Automatically converted boolean task statuses to dictionary format for brief {self.brief_id}")
+                    except Exception as e:
+                        logger.error(f"Failed to save converted task formats: {e}")
+                
+                # Update the decoded data with converted tasks
+                decoded_data["tasks"] = tasks
                 
                 return decoded_data
+                
         except Exception as e:
             logger.error(f"Failed to get task chain: {e}")
-            return {}
+            return {
+                "tasks": {},
+                "errors": [],
+                "steps": {},
+                "started_at": datetime.now(UTC).isoformat(),
+                "updated_at": datetime.now(UTC).isoformat()
+            }
 
     async def mark_task_complete(self, redis, task_name: str) -> bool:
         """
@@ -410,7 +641,7 @@ class BriefTaskChain:
         
         # Calculate progress
         tasks = task_chain.get("tasks", {})
-        completed = sum(1 for done in tasks.values() if done)
+        completed = sum(1 for status in tasks.values() if status.get("completed", False))
         total = len(tasks) if tasks else 0
         progress = int((completed / total) * 100) if total > 0 else 0
         
@@ -520,3 +751,33 @@ class BriefTaskChain:
             task_ids.append(f"{task_type}_{entity_id}")
         
         return task_ids 
+
+def calculate_progress(task_chain_data):
+    """
+    Calculate the progress percentage based on completed tasks in the task chain.
+    
+    Args:
+        task_chain_data: The task chain data dictionary
+        
+    Returns:
+        float: Progress percentage (0-100)
+    """
+    if not task_chain_data or not isinstance(task_chain_data, dict):
+        return 0.0
+        
+    tasks = task_chain_data.get("tasks", {})
+    if not tasks or not isinstance(tasks, dict):
+        return 0.0
+        
+    total_tasks = len(tasks)
+    
+    if total_tasks == 0:
+        return 0.0
+        
+    completed_tasks = sum(1 for status in tasks.values() if status.get("completed", False))
+    
+    # Calculate percentage
+    progress = (completed_tasks / total_tasks) * 100
+    
+    # Cap at 100%
+    return min(progress, 100.0) 

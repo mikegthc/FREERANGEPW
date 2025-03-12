@@ -185,7 +185,7 @@
                 {{
                   data.keyword_number_1 === true
                     ? 'The page is already at the top rank- #1. No keyword placement suggestions will be generated.'
-                    : 'We’re having trouble retrieving data from one or more sources. Please try again later'
+                    : 'We\'re having trouble retrieving data from one or more sources. Please try again later'
                 }}
               </div>
             </div>

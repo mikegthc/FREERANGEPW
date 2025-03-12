@@ -18,25 +18,20 @@ from firecrawl import FirecrawlApp
 from httpx import AsyncClient
 from pydantic import BaseModel, Field, field_validator
 from redis.asyncio import ConnectionPool
-from serpapi import GoogleSearch
-from sqlalchemy import DateTime, and_, delete, or_, select
-from sqlalchemy.engine import create_engine
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
-from src.app.core.config import settings
-from src.app.core.content_analyzer import ContentAnalyzer
-from src.app.core.db.database import async_session
-from src.app.core.worker.functions import (
-    process_brief,  # Main orchestrator function
-    serp_api_search,  # Internal function
-    competitor_page_scrape,  # Internal function
-    extract_headings_from_snapshot,  # Heading extraction function
-    analyze_competitor_content,  # Add the new function
-    tracked_page_scrape,  # Add tracked page scraping
-    analyze_page_snapshot,  # Add this function
-    attach_missing_sections,  # Add the new function here
-)
-from src.app.core.worker.tasks.keyword_extraction import (
+from sqlalchemy.orm import selectinload
+
+import src.app.core.worker.task_chain as tc
+from src.app.core.worker.db import get_db_session
+from src.app.core.worker.tasks.orchestrator import process_brief  # Main orchestrator function
+from src.app.core.worker.tasks.serp_tasks import serp_api_search  # Internal function
+from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, analyze_competitor_content  # Competitor functions
+from src.app.core.worker.tasks.page_analysis_tasks import extract_headings_from_snapshot, analyze_page_snapshot  # Page analysis functions
+from src.app.core.worker.tasks.tracked_page_tasks import tracked_page_scrape  # Tracked page scraping
+from src.app.core.worker.tasks.brief_tasks import attach_missing_sections  # Section attachment function
+from src.app.core.worker.tasks.keyword_tasks import (
     extract_keywords,
     extract_keywords_from_snapshot,  # Keyword extraction function
     calculate_competitor_usage_and_gap,

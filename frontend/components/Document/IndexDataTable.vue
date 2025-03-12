@@ -328,11 +328,22 @@ const api = useApi()
 const pollingInterval = ref<number | null>(null)
 const processingDocumentIds = ref<Set<string>>(new Set())
 
-// Add a reactive reference to track document statuses
+// Add a reactive reference to track document statuses and progress
 const documentStatuses = ref<Record<string, string>>({})
+const documentProgress = ref<Record<string, number>>({})
+const documentTasks = ref<Record<string, {
+  currentTask: string;
+  completedTasks: number;
+  totalTasks: number;
+}>>({})
 
 // Helper function to update document status
-const updateDocumentStatus = (docId: string, newStatus: string) => {
+const updateDocumentStatus = (
+  docId: string, 
+  newStatus: string, 
+  progress: number = 0,
+  taskInfo?: { currentTask: string; completedTasks: number; totalTasks: number }
+) => {
   const docIndex = documentStore.documents.findIndex((doc) => doc.id == docId)
   if (docIndex !== -1) {
     console.log(
@@ -342,8 +353,12 @@ const updateDocumentStatus = (docId: string, newStatus: string) => {
     documentStore.documents = documentStore.documents.map((doc, index) =>
       index === docIndex ? { ...doc, status: newStatus } : doc
     )
-    // Also update our reactive reference
+    // Also update our reactive references
     documentStatuses.value[docId] = newStatus
+    documentProgress.value[docId] = progress
+    if (taskInfo) {
+      documentTasks.value[docId] = taskInfo
+    }
     console.log(
       `[DEBUG] Document status after update: ${documentStore.documents[docIndex].status}`
     )
@@ -376,21 +391,6 @@ const pollDocumentUpdates = async () => {
     Array.from(processingDocumentIds.value)
   )
 
-  // Check the current status of all documents in the processing queue
-  for (const docId of Array.from(processingDocumentIds.value)) {
-    const docIndex = documentStore.documents.findIndex((doc) => doc.id == docId)
-    if (docIndex !== -1) {
-      console.log(
-        `[DEBUG] Document ${docId} current status before API call:`,
-        documentStore.documents[docIndex].status
-      )
-      console.log(
-        `[DEBUG] Document ${docId} current status in reactive ref:`,
-        documentStatuses.value[docId]
-      )
-    }
-  }
-
   // Track completed documents to show a single toast at the end
   const completedDocs: string[] = []
   const failedDocs: string[] = []
@@ -399,33 +399,22 @@ const pollDocumentUpdates = async () => {
   const statusChecks = Array.from(processingDocumentIds.value).map(
     async (docId) => {
       try {
-        // Use the API to get the processing status for this specific document
         const status = await api.getProcessingStatus(docId)
-
-        console.log(`[DEBUG] Status for document ${docId}:`, status)
 
         if (!status) {
           console.log(`[DEBUG] No status returned for document ${docId}`)
           return
         }
 
-        if (status.details.started_at) {
-          // Add Timeout for 5 minutes so no documents cannot be completed before 5 mins
-          const startedat: Date = new Date(status.details.started_at)
-          const now: Date = new Date()
-          if (!isNaN(startedat.getTime()) && !isNaN(now.getTime())) {
-            const diffInMs: number = now.getTime() - startedat.getTime()
-            const diffInMinutes: number = diffInMs / (1000 * 60)
-            if (diffInMinutes < 5) {
-              console.log(`[DEBUG] Time past ${diffInMinutes}`)
-              return
-            }
-          }
+        // Verify that the response is for the correct document
+        if (status.brief_id && status.brief_id.toString() !== docId) {
+          console.log(`[DEBUG] Response brief_id ${status.brief_id} doesn't match requested document ${docId}`)
+          return
         }
 
         // Find the document in the store
         const docIndex = documentStore.documents.findIndex(
-          (doc) => doc.id == docId
+          (doc) => doc.id.toString() === docId
         )
         if (docIndex === -1) {
           console.log(`[DEBUG] Document ${docId} not found in store`)
@@ -433,33 +422,28 @@ const pollDocumentUpdates = async () => {
         }
 
         const doc = documentStore.documents[docIndex]
-        console.log(
-          `[DEBUG] Current status for document ${docId}:`,
-          documentStatuses.value[docId]
-        )
+
+        // Calculate task information only for this specific document
+        const tasks = status.tasks || {}
+        const completedTasks = Object.values(tasks).filter(t => t.completed).length
+        const totalTasks = Object.keys(tasks).length
+        const taskInfo = {
+          currentTask: status.current_task || '',
+          completedTasks,
+          totalTasks
+        }
 
         // Update document status based on the processing status response
-        if (
-          status.status === 'completed' ||
-          status.status === 'completed_with_warnings'
-        ) {
-          console.log(
-            `[DEBUG] Document ${docId} completed, updating status to ${status.status}`
-          )
-          // Document is completed - use the helper function
-          updateDocumentStatus(docId, status.status)
+        if (status.status === 'completed' || status.status === 'completed_with_warnings') {
+          updateDocumentStatus(docId, status.status, status.progress || 100, taskInfo)
           processingDocumentIds.value.delete(docId)
           completedDocs.push(doc.title)
         } else if (status.status === 'failed') {
-          console.log(`[DEBUG] Document ${docId} failed, updating status`)
-          // Document failed - use the helper function
-          updateDocumentStatus(docId, 'failed')
+          updateDocumentStatus(docId, 'failed', 0, taskInfo)
           processingDocumentIds.value.delete(docId)
           failedDocs.push(doc.title)
-        } else {
-          console.log(
-            `[DEBUG] Document ${docId} still processing, status: ${status.status}`
-          )
+        } else if (status.status === 'processing') {
+          updateDocumentStatus(docId, 'processing', status.progress || 0, taskInfo)
         }
       } catch (error) {
         console.error(
@@ -473,40 +457,6 @@ const pollDocumentUpdates = async () => {
   // Wait for all status checks to complete
   await Promise.all(statusChecks)
 
-  // Force table to refresh
-  table.value.getRowModel()
-  console.log('[DEBUG] Table refreshed after status updates')
-
-  // Check if the document status is properly reflected in the table
-  for (const docId of Array.from(processingDocumentIds.value)) {
-    console.log(
-      `[DEBUG] Document ${docId} status in reactive ref after refresh:`,
-      documentStatuses.value[docId]
-    )
-    const docIndex = documentStore.documents.findIndex((doc) => doc.id == docId)
-    if (docIndex !== -1) {
-      console.log(
-        `[DEBUG] Document ${docId} status in store after refresh:`,
-        documentStore.documents[docIndex].status
-      )
-    }
-  }
-
-  // Also check completed documents
-  for (const title of completedDocs) {
-    const doc = documentStore.documents.find((doc) => doc.title === title)
-    if (doc) {
-      console.log(
-        `[DEBUG] Completed document ${doc.id} status in reactive ref:`,
-        documentStatuses.value[doc.id]
-      )
-      console.log(
-        `[DEBUG] Completed document ${doc.id} status in store after refresh:`,
-        doc.status
-      )
-    }
-  }
-
   // Show consolidated toasts if needed
   if (completedDocs.length === 1) {
     toast({
@@ -514,14 +464,6 @@ const pollDocumentUpdates = async () => {
       description: `${completedDocs[0]} processing has completed successfully`,
       variant: 'default'
     })
-
-    // Check document status after toast
-    const doc = documentStore.documents.find(
-      (doc) => doc.title === completedDocs[0]
-    )
-    if (doc) {
-      console.log(`[DEBUG] Document ${doc.id} status after toast:`, doc.status)
-    }
   } else if (completedDocs.length > 1) {
     toast({
       title: 'Processing Complete',
@@ -572,6 +514,7 @@ onMounted(async () => {
   // Initialize document statuses
   documentStore.documents.forEach((doc) => {
     documentStatuses.value[doc.id] = doc.status
+    documentProgress.value[doc.id] = 0 // Initialize with 0 progress
 
     // Only add to processing queue if it's actually still processing
     if (doc.status === 'processing') {
@@ -614,22 +557,37 @@ const columns: ColumnDef<ApiDocument>[] = [
     header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
+      const taskInfo = documentTasks.value[doc.id] || { currentTask: '', completedTasks: 0, totalTasks: 0 }
 
       return h(DocumentIndexDataTableCellStatus, {
-        status: row.getValue('status'),
-        created_at: doc.created_at
+        status: row.getValue('status') || 'not_started',
+        created_at: doc.created_at,
+        processingProgress: documentProgress.value[doc.id] || 0,
+        currentTask: taskInfo.currentTask,
+        completedTasks: taskInfo.completedTasks,
+        totalTasks: taskInfo.totalTasks
       })
     }
   },
   {
     accessorKey: 'title',
-    header: () =>
-      h('div', { class: 'text-left color-text-muted pl-4' }, 'Name'),
+    header: () => h('div', { class: 'text-left' }, 'Title'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
+      if (!doc) return null
+
+      // Get task info, with default values for new documents
+      const taskInfo = documentTasks.value[doc.id] || {
+        currentTask: doc.status === 'processing' ? 'initializing' : '',
+        completedTasks: 0,
+        totalTasks: 1
+      }
 
       return h(DocumentIndexDataTableCellTitle, {
-        doc: doc
+        doc,
+        currentTask: taskInfo.currentTask,
+        completedTasks: taskInfo.completedTasks,
+        totalTasks: taskInfo.totalTasks
       })
     }
   },
@@ -796,6 +754,13 @@ const columns: ColumnDef<ApiDocument>[] = [
                   h(
                     DropdownMenuItem,
                     {
+                      onClick: () => reprocessDocument(doc.id),
+                    },
+                    () => [h(LucideRotateCw, { class: 'mr-2 h-4 w-4' }), 'Reprocess Brief']
+                  ),
+                  h(
+                    DropdownMenuItem,
+                    {
                       onClick: () => (documentToDelete.value = doc),
                       class: 'text-red-600'
                     },
@@ -927,24 +892,19 @@ const reprocessDocument = async (document_id: string) => {
     console.log(`[DEBUG] Reprocess API response:`, response)
 
     if (response) {
-      // Add document to the set of processing documents
+      // Add only this document to the processing queue
+      processingDocumentIds.value.clear() // Clear any existing processing documents
       processingDocumentIds.value.add(document_id)
       console.log(
         `[DEBUG] Added document ${document_id} to processing queue:`,
         Array.from(processingDocumentIds.value)
       )
 
+      // Update only this document's status
+      updateDocumentStatus(document_id, 'processing', 0)
+
       // Start polling if not already polling
       startPolling()
-
-      // Update the document status in the store to show it's processing
-      updateDocumentStatus(document_id, 'processing')
-      // Force table to refresh
-      table.value.getRowModel()
-      console.log(`[DEBUG] Forced table refresh after status update`)
-
-      // Trigger the fetch but don't await it
-      documentStore.fetchDocuments()
 
       toast({
         title: 'Processing Started',
@@ -965,11 +925,51 @@ const reprocessDocument = async (document_id: string) => {
   }
 }
 
-const documentCreated = (document_id: string) => {
+const documentCreated = async (document_id: string) => {
+  console.log(`[DEBUG] Document created with ID: ${document_id}`)
+  
+  // Initialize task information for the new document
+  documentTasks.value[document_id] = {
+    currentTask: 'initializing',
+    completedTasks: 0,
+    totalTasks: 1
+  }
   documentStatuses.value[document_id] = 'processing'
-  setTimeout(() => {
-    reprocessDocument(document_id)
-  }, 2000) // 3000 milliseconds = 3 seconds
+  documentProgress.value[document_id] = 0
+
+  // Add to processing queue
+  processingDocumentIds.value.add(document_id)
+  
+  // Start polling immediately
+  startPolling()
+  
+  // Automatically trigger reprocessing for the new document
+  try {
+    console.log(`[DEBUG] Automatically triggering reprocessing for new document ${document_id}`)
+    const success = await documentStore.reprocessDocument(document_id)
+    if (success) {
+      console.log(`[DEBUG] Reprocessing successfully triggered for document ${document_id}`)
+      
+      toast({
+        title: 'Processing Started',
+        description: 'Document processing has been initiated'
+      })
+    } else {
+      console.error(`[DEBUG] Failed to trigger reprocessing for document ${document_id}`)
+      toast({
+        title: 'Warning',
+        description: 'Document created but processing could not be started automatically',
+        variant: 'destructive'
+      })
+    }
+  } catch (error) {
+    console.error(`[DEBUG] Error triggering reprocessing for document ${document_id}:`, error)
+    toast({
+      title: 'Error',
+      description: 'Document created but an error occurred when starting processing',
+      variant: 'destructive'
+    })
+  }
 }
 
 const tableRowClicked = (row: Row<ApiDocument>) => {

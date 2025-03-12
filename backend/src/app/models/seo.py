@@ -24,7 +24,7 @@ class Brief(UserTrackedBase):
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
+    status: Mapped[str] = mapped_column(String(30), default="draft")  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
     priority: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # 1 (highest) to 5 (lowest)
     due_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     focus_keyword: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)

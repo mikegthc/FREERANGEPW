@@ -201,7 +201,8 @@ const onSubmit = form.handleSubmit(async (values) => {
     }
     const data_id: number | null = await createDocument(values)
     if (data_id) {
-      emit('documentCreated', data_id)
+      console.log(`[DEBUG] Document created with ID: ${data_id}, emitting event`)
+      emit('documentCreated', data_id.toString())
       toast({
         title: 'Page Added Successfully',
         description: 'The document has been created and added to the list.'

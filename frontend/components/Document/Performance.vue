@@ -123,7 +123,7 @@
 </template>
 
 <script lang="ts" setup>
-import { InfoIcon, LucidePieChart } from 'lucide-vue-next'
+import { Info as InfoIcon, LucidePieChart } from 'lucide-vue-next'
 import { VueShowdown } from 'vue-showdown'
 import { ref, computed, watch } from 'vue'
 import {

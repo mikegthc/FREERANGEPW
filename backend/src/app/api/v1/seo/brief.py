@@ -31,6 +31,8 @@ import random
 from src.app.crud.competitor_analysis import get_competitor_analysis, get_snapshot_analysis
 from src.app.crud.brief import crud_brief_competitors
 from src.app.crud.keyword import brief_keyword as brief_keyword_crud
+from src.app.core.worker.task_chain import BriefTaskChain
+from src.app.core.worker.tasks.orchestrator import prepare_for_reprocessing
 
 
 router = APIRouter(
@@ -179,6 +181,9 @@ async def process_brief(
     4. Keyword Analysis - Extract and analyze keywords
     5. SEO Recommendations - Generate optimization suggestions
     
+    This endpoint can be used for both initial processing and reprocessing.
+    When reprocessing, it will clear previous job results before starting.
+    
     Args:
         brief_id: ID of the Brief to process
         request: FastAPI request object
@@ -210,6 +215,11 @@ async def process_brief(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not enough permissions to process this brief"
             )
+
+        # Clear previous job results before reprocessing
+        redis = request.app.state.arq_redis
+        cleared_jobs = await prepare_for_reprocessing(redis, brief_id)
+        logger.info(f"Cleared {cleared_jobs} previous job results for brief {brief_id}")
 
         # Set processing status and started_at timestamp
         brief.status = "processing"
@@ -1245,12 +1255,10 @@ async def get_brief_processing_status(
     current_user: User = Depends(get_current_user),
 ):
     """
-    Get the current processing status of a brief.
+    Get detailed processing status for a brief.
     
-    Returns a simplified JSON with:
-    - Status (not_started, processing, completed, failed)
-    - Message
-    - Basic details
+    Returns status information for each step in the processing pipeline
+    with percentage completion and current operation details.
     """
     try:
         # Verify brief exists and user has access
@@ -1274,64 +1282,51 @@ async def get_brief_processing_status(
         # Get Redis connection from app state
         redis = request.app.state.arq_redis
         
-        # Get the job ID from brief metadata or construct it
-        job_id = f"brief_process_{brief_id}_{int(brief.started_at.timestamp())}" if brief.started_at else None
+        # Create task chain instance to access Redis data
+        task_chain = BriefTaskChain(brief_id)
+        task_chain_data = await task_chain.get_task_chain(redis)
         
-        # If no job ID, the brief hasn't started processing
-        if not job_id:
-            return {
-                "status": "not_started",
-                "message": "Brief processing has not started",
-                "details": {}
+        # Extract detailed status information
+        tasks = task_chain_data.get("tasks", {})
+        errors = task_chain_data.get("errors", [])
+        steps = task_chain_data.get("steps", {})
+        current_task = task_chain_data.get("current_task")
+        
+        # Calculate overall progress with support for both dictionary and boolean formats
+        completed_tasks = sum(1 for status in tasks.values() if status.get("completed", False))
+        total_tasks = len(tasks) if tasks else 0
+        overall_progress = (completed_tasks / total_tasks) * 100 if total_tasks > 0 else 0
+        
+        # Format task statuses for response
+        formatted_tasks = {}
+        for task_name, status in tasks.items():
+            formatted_tasks[task_name] = {
+                "completed": status.get("completed", False),
+                "started_at": status.get("started_at"),
+                "completed_at": status.get("completed_at"),
+                "status": "completed" if status.get("completed") else "in_progress"
             }
         
-        # Check if there's an active ARQ job for this brief
-        job_key = f"arq:job:{job_id}"
-        job_exists = await redis.exists(job_key)
-        
-        # If there's an active job, the brief is processing
-        if job_exists:
-            return {
-                "status": "processing",
-                "message": "Brief is currently being processed",
-                "details": {
-                    "brief_id": brief_id,
-                    "started_at": brief.started_at.isoformat() if brief.started_at else None
-                }
-            }
-        
-        # If no active job but brief is marked as processing in DB
-        if brief.status == "processing":
-            return {
-                "status": "processing",
-                "message": "Brief is being processed",
-                "details": {
-                    "brief_id": brief_id,
-                    "started_at": brief.started_at.isoformat() if brief.started_at else None
-                }
-            }
-        
-        # If brief is completed or failed
-        return {
+        # Prepare response data
+        response_data = {
+            "brief_id": brief_id,
             "status": brief.status,
-            "message": f"Brief processing {brief.status}",
-            "details": {
-                "brief_id": brief_id,
-                "started_at": brief.started_at.isoformat() if brief.started_at else None,
-                "completed_at": brief.completed_at.isoformat() if brief.completed_at else None,
-                "error_message": (
-                    brief.brief_metadata.get("error_message") 
-                    if brief.brief_metadata and "error_message" in brief.brief_metadata 
-                    else None
-                )
-            }
+            "current_task": current_task,
+            "progress": round(overall_progress, 2),
+            "tasks": formatted_tasks,
+            "steps": steps,
+            "errors": errors,
+            "started_at": task_chain_data.get("started_at"),
+            "updated_at": task_chain_data.get("updated_at")
         }
-
+        
+        return response_data
+        
     except Exception as e:
-        logger.error(f"Error getting brief processing status: {str(e)}")
+        logger.error(f"Error getting processing status for brief {brief_id}: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error getting processing status: {str(e)}"
+            detail=f"Failed to get processing status: {str(e)}"
         )
 
 @router.post("/{brief_id}/attach_missing_sections", response_model=dict)
@@ -1434,3 +1429,99 @@ async def refresh_brief_performance(
         "message": "Performance data refresh has been scheduled",
         "job_id": job.job_id
     }
+
+@router.post("/{brief_id}/resume-processing", response_model=Dict[str, Any])
+async def resume_brief_processing(
+    brief_id: int,
+    request: Request,
+    start_from_step: Optional[str] = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Resume processing a brief from the point of failure or a specific step."""
+    try:
+        # Verify brief exists and user has access
+        stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+        result = await db.execute(stmt)
+        brief = result.scalar_one_or_none()
+        
+        if not brief:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Brief {brief_id} not found"
+            )
+            
+        # Check user permission
+        if not current_user.is_superuser and brief.tenant_id != current_user.default_tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Not enough permissions to resume this brief"
+            )
+            
+        # Only allow resuming if brief is in failed or completed_with_warnings state
+        if brief.status not in ["failed", "completed_with_warnings"]:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Brief cannot be resumed from status: {brief.status}"
+            )
+            
+        # Reset brief status
+        brief.status = "processing"
+        brief.started_at = datetime.now(UTC) 
+        brief.completed_at = None
+        
+        # Reset error message if present
+        if brief.brief_metadata and "error_message" in brief.brief_metadata:
+            brief.brief_metadata.pop("error_message")
+            
+        # Add resume info
+        brief.brief_metadata["resumed_at"] = datetime.now(UTC).isoformat()
+        brief.brief_metadata["resumed_by"] = current_user.id
+        
+        # If starting from a specific step, update task chain
+        if start_from_step:
+            task_chain = BriefTaskChain(brief_id)
+            redis = request.app.state.arq_redis
+            
+            # Reset task statuses from the specified step onwards
+            task_chain_data = await task_chain.get_task_chain(redis)
+            tasks = task_chain_data.get("tasks", {})
+            
+            # Find the index of the start_from_step
+            task_list = list(tasks.keys())
+            try:
+                start_index = task_list.index(start_from_step)
+                # Reset all tasks from this point
+                for task in task_list[start_index:]:
+                    await task_chain.update_task_status(redis, task, False)
+            except ValueError:
+                # If step not found, just continue with normal resume
+                pass
+        
+        await db.commit()
+        
+        # Generate a unique job ID for the resume job
+        resume_job_id = f"brief_resume_{brief_id}_{int(datetime.now(UTC).timestamp())}"
+        
+        # Queue the resume job
+        job = await request.app.state.arq_redis.enqueue_job(
+            "process_brief",
+            brief_id,
+            _queue_name="arq:queue",
+            _job_id=resume_job_id
+        )
+        
+        return {
+            "status": "resumed",
+            "message": f"Brief processing resumed{' from ' + start_from_step if start_from_step else ''}",
+            "job_id": resume_job_id
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error resuming brief processing: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error resuming processing: {str(e)}"
+        )

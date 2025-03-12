@@ -18,7 +18,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.app.core.config import settings
 from src.app.core.db.database import get_db
 from src.app.models import Brief, BriefKeyword, SnapshotHeading, PageSnapshot, Placement, Keyword, TrackedPage, User
-from src.app.core.worker.tasks.keyword_placement import KeywordPlacementAnalyzer, get_keyword_placements, create_placements_from_suggestions
+from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
+# Import the KeywordPlacementAnalyzer class - assuming it's still available and needed
+# If not needed, this import can be removed
+try:
+    from src.app.core.worker.tasks_original.keyword_placement import KeywordPlacementAnalyzer, get_keyword_placements, create_placements_from_suggestions
+except ImportError:
+    logger.warning("Original KeywordPlacementAnalyzer class not found, some tests may fail")
 from arq import create_pool
 from arq.connections import RedisSettings
 
