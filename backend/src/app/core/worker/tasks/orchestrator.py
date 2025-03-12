@@ -44,6 +44,47 @@ from src.app.core.worker.tasks.brief_tasks import process_all_ai_insights
 from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT, MAX_RETRIES
 from src.app.utils import extract_domain
 
+async def prepare_for_reprocessing(redis, brief_id):
+    """
+    Clear all job results associated with a brief before reprocessing.
+    
+    Args:
+        redis: Redis client
+        brief_id: ID of the brief to prepare for reprocessing
+        
+    Returns:
+        int: Number of job results cleared
+    """
+    logger.info(f"Preparing brief {brief_id} for reprocessing by clearing previous job results")
+    
+    # Get all job IDs associated with this brief
+    job_prefix = f"brief_{brief_id}"
+    keys = await redis.keys(f"arq:result:*{job_prefix}*")
+    
+    # Also clear task-specific job results
+    task_types = [
+        "serp_search", "tracked_page", "competitor_scrape", 
+        "analyze_content", "keyword_placement", "keyword_extraction",
+        "competitor_ai_insights", "tracked_page_ai_insights", 
+        "performance_metrics_ai_insights"
+    ]
+    
+    for task_type in task_types:
+        task_job_id = get_deterministic_job_id(task_type, brief_id)
+        task_key = f"arq:result:{task_job_id}"
+        keys.append(task_key)
+    
+    # Remove duplicates
+    keys = list(set(keys))
+    
+    if keys:
+        logger.info(f"Clearing {len(keys)} job results for brief {brief_id}")
+        await redis.delete(*keys)
+        return len(keys)
+    else:
+        logger.info(f"No job results found for brief {brief_id}")
+        return 0
+
 async def process_brief(ctx, brief_id):
     """
     Process a brief and run all required tasks.
@@ -99,6 +140,10 @@ async def process_brief(ctx, brief_id):
     logger.info(f"Using queue name: {queue_name}")
     
     try:
+        # Clear any previous job results for this brief
+        cleared_jobs = await prepare_for_reprocessing(redis, brief_id)
+        logger.info(f"Cleared {cleared_jobs} previous job results for brief {brief_id}")
+        
         # Reset task chain state before starting
         logger.info("Resetting task chain state")
         if not await task_chain.reset_state(redis):

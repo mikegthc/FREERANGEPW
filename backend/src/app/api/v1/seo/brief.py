@@ -32,6 +32,7 @@ from src.app.crud.competitor_analysis import get_competitor_analysis, get_snapsh
 from src.app.crud.brief import crud_brief_competitors
 from src.app.crud.keyword import brief_keyword as brief_keyword_crud
 from src.app.core.worker.task_chain import BriefTaskChain
+from src.app.core.worker.tasks.orchestrator import prepare_for_reprocessing
 
 
 router = APIRouter(
@@ -180,6 +181,9 @@ async def process_brief(
     4. Keyword Analysis - Extract and analyze keywords
     5. SEO Recommendations - Generate optimization suggestions
     
+    This endpoint can be used for both initial processing and reprocessing.
+    When reprocessing, it will clear previous job results before starting.
+    
     Args:
         brief_id: ID of the Brief to process
         request: FastAPI request object
@@ -211,6 +215,11 @@ async def process_brief(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not enough permissions to process this brief"
             )
+
+        # Clear previous job results before reprocessing
+        redis = request.app.state.arq_redis
+        cleared_jobs = await prepare_for_reprocessing(redis, brief_id)
+        logger.info(f"Cleared {cleared_jobs} previous job results for brief {brief_id}")
 
         # Set processing status and started_at timestamp
         brief.status = "processing"
