@@ -54,7 +54,7 @@
       <h1 class="text-xs font-semibold truncate">
         {{
           (documentData as any)?.title ||
-          `${documentData?.keyword || 'Document'} (${
+          `${documentData?.focus_keyword || 'Document'} (${
             documentData?.language || ''
           })`
         }}
@@ -134,6 +134,7 @@ const {
 } = useDocumentStore()
 
 const documentData = ref<DocumentItem | null>(null)
+provide('documentData', documentData)
 
 const overviewData = ref<null | DocumentOverview>(null)
 const performanceData = ref(null)
@@ -205,17 +206,7 @@ onMounted(async () => {
 watch(overviewData, async (newValue, oldValue) => {
   if (newValue && newValue.ranking === 50) {
     toast({
-      description: `[${documentData.value?.keyword}] is currently not in the top 50 search results in [${documentData.value?.language}] for [${documentData.value?.country}].`,
-      variant: 'default'
-    })
-  }
-})
-
-watch(keywordData, async (newValue, oldValue) => {
-  if (newValue && newValue.keyword_number_1 === true) {
-    toast({
-      title: `[${documentData.value?.keyword}] is already at the top rank- #1`,
-      description: 'No keyword or competitor analysis will be generated.',
+      description: `[${documentData.value?.focus_keyword}] is currently not in the top 50 search results in [${documentData.value?.language}] for [${documentData.value?.country}].`,
       variant: 'default'
     })
   }

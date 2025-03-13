@@ -26,7 +26,7 @@ class SerpApiRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=255)
     gl: str = Field(..., min_length=2, max_length=2)  # Country code
     hl: str = Field(..., min_length=2, max_length=5)  # Language code
-    google_domain: str = Field(..., pattern=r'^google\.[a-z]{2,3}$')
+    google_domain: str = Field(..., pattern=r'^google\.(com\.[a-z]{2}|co\.[a-z]{2}|[a-z]{2,3})$')
     num_results: int = Field(default=5, ge=1, le=100)
     
     @field_validator('gl')
@@ -38,6 +38,20 @@ class SerpApiRequest(BaseModel):
     @classmethod
     def validate_language(cls, v: str) -> str:
         return v.lower()
+    
+    @classmethod
+    def get_google_domain(cls, country_code: str) -> str:
+        """Get the correct Google domain for a country code."""
+        country_code = country_code.upper()
+        # Special cases for different domain formats
+        if country_code == "US":
+            return "google.com"
+        elif country_code in ["AU", "BR"]:  # .com.XX format
+            return f"google.com.{country_code.lower()}"
+        elif country_code in ["UK", "IN", "JP", "KR", "NZ"]:  # .co.XX format
+            return f"google.co.{country_code.lower()}"
+        else:
+            return f"google.{country_code.lower()}"
     
     def to_params(self) -> Dict[str, Any]:
         """Convert to SERP API parameters."""
@@ -62,7 +76,7 @@ class SerpApiKeywordRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=255)
     gl: str = Field(..., min_length=2, max_length=2)  # Country code
     hl: str = Field(..., min_length=2, max_length=5)  # Language code
-    google_domain: str = Field(..., pattern=r'^google\.[a-z]{2,3}$')
+    google_domain: str = Field(..., pattern=r'^google\.(com\.[a-z]{2}|co\.[a-z]{2}|[a-z]{2,3})$')
     
     @field_validator('gl')
     @classmethod
@@ -73,6 +87,11 @@ class SerpApiKeywordRequest(BaseModel):
     @classmethod
     def validate_language(cls, v: str) -> str:
         return v.lower()
+    
+    @classmethod
+    def get_google_domain(cls, country_code: str) -> str:
+        """Get the correct Google domain for a country code."""
+        return SerpApiRequest.get_google_domain(country_code)
     
     def to_params(self) -> Dict[str, Any]:
         """Convert to SERP API parameters."""

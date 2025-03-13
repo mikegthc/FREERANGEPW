@@ -1,6 +1,7 @@
 import pytest
 import redis.asyncio as redis
 from unittest.mock import AsyncMock, patch, MagicMock
+from datetime import datetime, UTC
 
 from src.app.core.worker.task_chain import BriefTaskChain, TaskChainState
 
@@ -41,13 +42,14 @@ async def test_brief_task_chain_is_complete():
     mock_redis.pipeline.return_value = mock_pipeline
     
     # Set up the task chain data to return from get_task_chain
+    now = datetime.now(UTC).isoformat()
     complete_task_chain = {
         "tasks": {
-            "tracked_pages": True,
-            "serp_search": True, 
-            "competitor_scraping": True,
-            "content_analysis": True,
-            "keyword_extraction": True
+            "tracked_pages": {"completed": True, "started_at": now, "completed_at": now},
+            "serp_search": {"completed": True, "started_at": now, "completed_at": now}, 
+            "competitor_scraping": {"completed": True, "started_at": now, "completed_at": now},
+            "content_analysis": {"completed": True, "started_at": now, "completed_at": now},
+            "keyword_extraction": {"completed": True, "started_at": now, "completed_at": now}
         },
         "errors": []
     }
@@ -61,11 +63,11 @@ async def test_brief_task_chain_is_complete():
     # Now mock some incomplete tasks
     incomplete_task_chain = {
         "tasks": {
-            "tracked_pages": True,
-            "serp_search": False, 
-            "competitor_scraping": False,
-            "content_analysis": False,
-            "keyword_extraction": False
+            "tracked_pages": {"completed": True, "started_at": now, "completed_at": now},
+            "serp_search": {"completed": False, "started_at": now, "completed_at": None}, 
+            "competitor_scraping": {"completed": False, "started_at": now, "completed_at": None},
+            "content_analysis": {"completed": False, "started_at": now, "completed_at": None},
+            "keyword_extraction": {"completed": False, "started_at": now, "completed_at": None}
         },
         "errors": []
     }
@@ -79,13 +81,13 @@ async def test_brief_task_chain_is_complete():
     # Now mock some errors
     error_task_chain = {
         "tasks": {
-            "tracked_pages": True,
-            "serp_search": True, 
-            "competitor_scraping": True,
-            "content_analysis": True,
-            "keyword_extraction": True
+            "tracked_pages": {"completed": True, "started_at": now, "completed_at": now},
+            "serp_search": {"completed": True, "started_at": now, "completed_at": now}, 
+            "competitor_scraping": {"completed": True, "started_at": now, "completed_at": now},
+            "content_analysis": {"completed": True, "started_at": now, "completed_at": now},
+            "keyword_extraction": {"completed": True, "started_at": now, "completed_at": now}
         },
-        "errors": [{"task": "serp_search", "error": "Test error", "timestamp": "2023-01-01T00:00:00"}]
+        "errors": [{"task": "serp_search", "error": "Test error", "timestamp": now}]
     }
     
     # Mock the get_task_chain method to return our test data

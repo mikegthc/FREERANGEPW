@@ -20,10 +20,10 @@
                 class="size-6 text-muted-foreground" />
             </span>
           </div>
-          <div class="relative min-w-32 max-w-sm items-center">
+          <!-- <div class="relative min-w-32 max-w-sm items-center">
             <DocumentDataTableFilterScore
               @applyFilter="applyCustomFilter($event, 'score')" />
-          </div>
+          </div> -->
           <div class="relative min-w-32 max-w-sm items-center">
             <DocumentDataTableFilterIntent
               @applyFilter="applyCustomFilter($event, 'intents')" />
@@ -76,7 +76,7 @@
         <span class="font-semibold">{{ totalSuggestedKeywords }}</span>
       </div>
     </div>
-    <div class="">
+    <div class="relative">
       <Table class="color-bg shadow-sm">
         <TableHeader>
           <TableRow
@@ -131,6 +131,19 @@
             </template>
           </template>
         </TableBody>
+        <TableBody v-else-if="tableData.length === 0">
+          <template
+            v-for="row in 5"
+            :key="row">
+            <TableRow class="h-9">
+              <TableCell
+                v-for="cell in 5 + competitors.length"
+                :key="cell">
+                <Skeleton class="w-full h-3 animate-none" />
+              </TableCell>
+            </TableRow>
+          </template>
+        </TableBody>
         <TableBody v-else>
           <template v-if="table.getRowModel().rows?.length">
             <template
@@ -175,6 +188,20 @@
           </TableRow>
         </TableBody>
       </Table>
+      <div
+        class="absolute w-full h-full flex items-center justify-center top-0 left-0"
+        v-if="tableData.length === 0">
+        <div class="py-6 px-8 color-bg-info-muted flex gap-2">
+          <InfoIcon
+            :strokeWidth="1"
+            :size="24" />
+          {{
+            props.isNumberOne === true
+              ? 'The page is already at the top rank- #1. No keyword placement suggestions will be generated.'
+              : 'We’re having trouble retrieving data from one or more sources. Please try again later'
+          }}
+        </div>
+      </div>
     </div>
     <div
       class="flex items-center justify-end space-x-4 py-4"
@@ -231,7 +258,8 @@ import {
   LucideChevronLeft,
   LucideChevronRight,
   LucideChevronDown,
-  LucideSearch
+  LucideSearch,
+  InfoIcon
 } from 'lucide-vue-next'
 import {
   createColumnHelper,
@@ -265,6 +293,7 @@ const props = defineProps<{
   competitors: Competitor[]
   mode: string
   loading?: boolean
+  isNumberOne?: boolean
 }>()
 
 const tableData = ref([...props.data])
@@ -349,30 +378,30 @@ columns.push(
   })
 )
 
-columns.push(
-  columnHelper.accessor('score', {
-    header: ({ column }) => {
-      return h(DocumentDataTableHeaderCellScore, {
-        onButtonClick: () => {
-          column.toggleSorting(column.getIsSorted() === 'asc')
-        }
-      })
-    },
-    cell: ({ row }) => {
-      return h(DocumentDataTableCellScore, {
-        score: row.getValue('score')
-      })
-    },
-    filterFn: (row, columnId, filterValue: number[]) => {
-      const rowValue: number = row.getValue(columnId)
-      const score = Math.round(rowValue * 100)
-      if (filterValue.length < 2) {
-        return true
-      }
-      return score >= filterValue[0] && score <= filterValue[1]
-    }
-  })
-)
+// columns.push(
+//   columnHelper.accessor('score', {
+//     header: ({ column }) => {
+//       return h(DocumentDataTableHeaderCellScore, {
+//         onButtonClick: () => {
+//           column.toggleSorting(column.getIsSorted() === 'asc')
+//         }
+//       })
+//     },
+//     cell: ({ row }) => {
+//       return h(DocumentDataTableCellScore, {
+//         score: row.getValue('score')
+//       })
+//     },
+//     filterFn: (row, columnId, filterValue: number[]) => {
+//       const rowValue: number = row.getValue(columnId)
+//       const score = Math.round(rowValue * 100)
+//       if (filterValue.length < 2) {
+//         return true
+//       }
+//       return score >= filterValue[0] && score <= filterValue[1]
+//     }
+//   })
+// )
 
 columns.push(
   columnHelper.accessor('intents', {
@@ -569,7 +598,7 @@ const exportKeywords = (type: 'all' | 'suggested') => {
 
   const headers = [
     'Keyword',
-    'Score',
+    // 'Score',
     'Intents',
     'Volume',
     'KD',
@@ -582,7 +611,7 @@ const exportKeywords = (type: 'all' | 'suggested') => {
     ...data.map((row) =>
       [
         `"${row.keyword}"`,
-        row.score,
+        // row.score,
         `"${row.intents.join(';')}"`,
         row.volume,
         row.kd,

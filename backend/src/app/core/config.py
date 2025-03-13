@@ -14,6 +14,22 @@ class Settings(BaseSettings):
     PROJECT_NAME: str = "AI Marketing Suite"
     VERSION: str = "0.1.0"
     API_V1_STR: str = "/api/v1"
+    ENVIRONMENT: str = "local"  # Updated to match .env default value
+
+    # Worker settings
+    WORKER_JOB_TIMEOUT: int = 600  # 10 minutes default
+    WORKER_HEALTH_CHECK_INTERVAL: int = 30
+    WORKER_MAX_JOBS: int = 10
+    WORKER_POLL_DELAY: float = 3.0
+    WORKER_CLEANUP_INTERVAL: int = 60
+    WORKER_JOB_RESULT_TTL: int = 600  # 10 minutes default
+    WORKER_RELOAD: bool = False
+    WORKER_MAX_RETRIES: int = 3
+    WORKER_RETRY_DELAY: int = 10  # seconds
+    WORKER_HTTP_TIMEOUT: float = 30.0  # seconds
+    WORKER_DB_TRANSACTION_TIMEOUT: float = 10.0  # seconds
+    WORKER_MAX_KEYWORDS: int = 50  # Maximum number of keywords to extract
+    WORKER_QUEUE_NAME: str = "arq:queue"
 
     # License Info
     LICENSE_NAME: str = "MIT"
@@ -100,6 +116,7 @@ class Settings(BaseSettings):
 
     SEMRUSH_RELATED_KEYWORD_COUNT: int = 200
     KEYWORD_SCORING_WEIGHTS: List[float] = [0.5, 0.3, 0.2]
+    SEMRUSH_DATA_BATCH_SIZE: int = 100
 
     DOMAIN_BLACKLIST: List[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de", "reddit"]
 

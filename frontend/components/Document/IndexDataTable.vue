@@ -59,24 +59,39 @@
                 class="h-14 hover:bg-muted/50"
                 :class="tableRowClass(row)"
                 @click="tableRowClicked(row)">
-                <TableCell
+                <template
                   v-for="cell in row.getVisibleCells()"
-                  :key="cell.id"
-                  :data-pinned="cell.column.getIsPinned()"
-                  :class="
-                    cn(
-                      {
-                        'sticky bg-background/95': cell.column.getIsPinned()
-                      },
-                      cell.column.getIsPinned() === 'left'
-                        ? 'left-0'
-                        : 'right-0'
-                    )
-                  ">
-                  <FlexRender
-                    :render="cell.column.columnDef.cell"
-                    :props="cell.getContext()" />
-                </TableCell>
+                  :key="cell.id">
+                  <TableCell
+                    :data-pinned="cell.column.getIsPinned()"
+                    :colspan="
+                      cell.column.id === 'title' &&
+                      row.original.status === 'processing'
+                        ? 3
+                        : 1
+                    "
+                    v-if="
+                      row.original.status === 'processing' &&
+                      (cell.column.id === 'tracked_page_url' ||
+                        cell.column.id === 'created_by_id')
+                        ? false
+                        : true
+                    "
+                    :class="
+                      cn(
+                        {
+                          'sticky bg-background/95': cell.column.getIsPinned()
+                        },
+                        cell.column.getIsPinned() === 'left'
+                          ? 'left-0'
+                          : 'right-0'
+                      )
+                    ">
+                    <FlexRender
+                      :render="cell.column.columnDef.cell"
+                      :props="cell.getContext()" />
+                  </TableCell>
+                </template>
               </TableRow>
               <TableRow v-if="row.getIsExpanded()">
                 <TableCell :colspan="row.getAllCells().length">
@@ -185,7 +200,8 @@ import {
   LucideCheckCircle2,
   LucideXCircle,
   LucideLoader2,
-  LucideCircle
+  LucideCircle,
+  Loader2Icon
 } from 'lucide-vue-next'
 import type { Document } from '~/types/document'
 import type { Table } from '@tanstack/vue-table'
@@ -215,6 +231,9 @@ import { Avatar, AvatarFallback } from '~/components/ui/avatar'
 import { useApi } from '~/composables/useApi'
 import { Progress } from '@/components/ui/progress'
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert'
+import DocumentIndexDataTableCellStatus from './IndexDataTable/Cell/Status.vue'
+import DocumentIndexDataTableCellTitle from './IndexDataTable/Cell/Title.vue'
+import DocumentIndexDataTableCellURL from './IndexDataTable/Cell/URL.vue'
 
 const columnHelper = createColumnHelper<ApiDocument>()
 
@@ -309,11 +328,27 @@ const api = useApi()
 const pollingInterval = ref<number | null>(null)
 const processingDocumentIds = ref<Set<string>>(new Set())
 
-// Add a reactive reference to track document statuses
+// Add a reactive reference to track document statuses and progress
 const documentStatuses = ref<Record<string, string>>({})
+const documentProgress = ref<Record<string, number>>({})
+const documentTasks = ref<
+  Record<
+    string,
+    {
+      currentTask: string
+      completedTasks: number
+      totalTasks: number
+    }
+  >
+>({})
 
 // Helper function to update document status
-const updateDocumentStatus = (docId: string, newStatus: string) => {
+const updateDocumentStatus = (
+  docId: string,
+  newStatus: string,
+  progress: number = 0,
+  taskInfo?: { currentTask: string; completedTasks: number; totalTasks: number }
+) => {
   const docIndex = documentStore.documents.findIndex((doc) => doc.id == docId)
   if (docIndex !== -1) {
     console.log(
@@ -323,8 +358,12 @@ const updateDocumentStatus = (docId: string, newStatus: string) => {
     documentStore.documents = documentStore.documents.map((doc, index) =>
       index === docIndex ? { ...doc, status: newStatus } : doc
     )
-    // Also update our reactive reference
+    // Also update our reactive references
     documentStatuses.value[docId] = newStatus
+    documentProgress.value[docId] = progress
+    if (taskInfo) {
+      documentTasks.value[docId] = taskInfo
+    }
     console.log(
       `[DEBUG] Document status after update: ${documentStore.documents[docIndex].status}`
     )
@@ -357,21 +396,6 @@ const pollDocumentUpdates = async () => {
     Array.from(processingDocumentIds.value)
   )
 
-  // Check the current status of all documents in the processing queue
-  for (const docId of Array.from(processingDocumentIds.value)) {
-    const docIndex = documentStore.documents.findIndex((doc) => doc.id == docId)
-    if (docIndex !== -1) {
-      console.log(
-        `[DEBUG] Document ${docId} current status before API call:`,
-        documentStore.documents[docIndex].status
-      )
-      console.log(
-        `[DEBUG] Document ${docId} current status in reactive ref:`,
-        documentStatuses.value[docId]
-      )
-    }
-  }
-
   // Track completed documents to show a single toast at the end
   const completedDocs: string[] = []
   const failedDocs: string[] = []
@@ -380,19 +404,24 @@ const pollDocumentUpdates = async () => {
   const statusChecks = Array.from(processingDocumentIds.value).map(
     async (docId) => {
       try {
-        // Use the API to get the processing status for this specific document
         const status = await api.getProcessingStatus(docId)
-
-        console.log(`[DEBUG] Status for document ${docId}:`, status)
 
         if (!status) {
           console.log(`[DEBUG] No status returned for document ${docId}`)
           return
         }
 
+        // Verify that the response is for the correct document
+        if (status.brief_id && status.brief_id.toString() !== docId) {
+          console.log(
+            `[DEBUG] Response brief_id ${status.brief_id} doesn't match requested document ${docId}`
+          )
+          return
+        }
+
         // Find the document in the store
         const docIndex = documentStore.documents.findIndex(
-          (doc) => doc.id == docId
+          (doc) => doc.id.toString() === docId
         )
         if (docIndex === -1) {
           console.log(`[DEBUG] Document ${docId} not found in store`)
@@ -400,32 +429,42 @@ const pollDocumentUpdates = async () => {
         }
 
         const doc = documentStore.documents[docIndex]
-        console.log(
-          `[DEBUG] Current status for document ${docId}:`,
-          documentStatuses.value[docId]
-        )
+
+        // Calculate task information only for this specific document
+        const tasks = status.tasks || {}
+        const completedTasks = Object.values(tasks).filter(
+          (t) => t.completed
+        ).length
+        const totalTasks = Object.keys(tasks).length
+        const taskInfo = {
+          currentTask: status.current_task || '',
+          completedTasks,
+          totalTasks
+        }
 
         // Update document status based on the processing status response
         if (
           status.status === 'completed' ||
           status.status === 'completed_with_warnings'
         ) {
-          console.log(
-            `[DEBUG] Document ${docId} completed, updating status to ${status.status}`
+          updateDocumentStatus(
+            docId,
+            status.status,
+            status.progress || 100,
+            taskInfo
           )
-          // Document is completed - use the helper function
-          updateDocumentStatus(docId, status.status)
           processingDocumentIds.value.delete(docId)
           completedDocs.push(doc.title)
         } else if (status.status === 'failed') {
-          console.log(`[DEBUG] Document ${docId} failed, updating status`)
-          // Document failed - use the helper function
-          updateDocumentStatus(docId, 'failed')
+          updateDocumentStatus(docId, 'failed', 0, taskInfo)
           processingDocumentIds.value.delete(docId)
           failedDocs.push(doc.title)
-        } else {
-          console.log(
-            `[DEBUG] Document ${docId} still processing, status: ${status.status}`
+        } else if (status.status === 'processing') {
+          updateDocumentStatus(
+            docId,
+            'processing',
+            status.progress || 0,
+            taskInfo
           )
         }
       } catch (error) {
@@ -440,49 +479,6 @@ const pollDocumentUpdates = async () => {
   // Wait for all status checks to complete
   await Promise.all(statusChecks)
 
-  // Force table to refresh
-  table.value.getRowModel()
-  console.log('[DEBUG] Table refreshed after status updates')
-
-  // Check if the document status is properly reflected in the table
-  for (const docId of Array.from(processingDocumentIds.value)) {
-    console.log(
-      `[DEBUG] Document ${docId} status in reactive ref after refresh:`,
-      documentStatuses.value[docId]
-    )
-    const docIndex = documentStore.documents.findIndex((doc) => doc.id == docId)
-    if (docIndex !== -1) {
-      console.log(
-        `[DEBUG] Document ${docId} status in store after refresh:`,
-        documentStore.documents[docIndex].status
-      )
-    }
-  }
-
-  // Also check completed documents
-  for (const title of completedDocs) {
-    const doc = documentStore.documents.find((doc) => doc.title === title)
-    if (doc) {
-      console.log(
-        `[DEBUG] Completed document ${doc.id} status in reactive ref:`,
-        documentStatuses.value[doc.id]
-      )
-      console.log(
-        `[DEBUG] Completed document ${doc.id} status in store after refresh:`,
-        doc.status
-      )
-      // Double-check the status color
-      const statusColor = getStatusColor(
-        documentStatuses.value[doc.id] || doc.status,
-        doc.brief_metadata
-      )
-      console.log(
-        `[DEBUG] Status color for completed document ${doc.id}:`,
-        statusColor
-      )
-    }
-  }
-
   // Show consolidated toasts if needed
   if (completedDocs.length === 1) {
     toast({
@@ -490,14 +486,6 @@ const pollDocumentUpdates = async () => {
       description: `${completedDocs[0]} processing has completed successfully`,
       variant: 'default'
     })
-
-    // Check document status after toast
-    const doc = documentStore.documents.find(
-      (doc) => doc.title === completedDocs[0]
-    )
-    if (doc) {
-      console.log(`[DEBUG] Document ${doc.id} status after toast:`, doc.status)
-    }
   } else if (completedDocs.length > 1) {
     toast({
       title: 'Processing Complete',
@@ -548,6 +536,7 @@ onMounted(async () => {
   // Initialize document statuses
   documentStore.documents.forEach((doc) => {
     documentStatuses.value[doc.id] = doc.status
+    documentProgress.value[doc.id] = 0 // Initialize with 0 progress
 
     // Only add to processing queue if it's actually still processing
     if (doc.status === 'processing') {
@@ -574,15 +563,6 @@ interface StatusIconMap {
   [key: string]: typeof LucideCircle
 }
 
-interface StatusColorMap {
-  completed: string
-  completed_with_warnings: string
-  processing: string
-  failed: string
-  not_started: string
-  [key: string]: string
-}
-
 const getStatusIcon = (status: string) => {
   const statusMap: StatusIconMap = {
     completed: LucideCheckCircle2,
@@ -593,145 +573,45 @@ const getStatusIcon = (status: string) => {
   return statusMap[status.toLowerCase()]
 }
 
-const getStatusColor = (status: string, metadata?: BriefMetadata) => {
-  console.log(`[DEBUG] Getting status color for status: ${status}`, metadata)
-
-  // If there are errors in metadata, show as failed regardless of status
-  if (metadata?.task_chain?.errors && metadata.task_chain.errors.length > 0) {
-    console.log('[DEBUG] Found errors in task_chain, returning red')
-    return 'bg-red-500'
-  }
-
-  const statusMap: StatusColorMap = {
-    completed: 'bg-green-500',
-    completed_with_warnings: 'bg-yellow-500',
-    processing: 'bg-blue-500 animate-pulse',
-    failed: 'bg-red-500',
-    not_started: 'bg-gray-400'
-  }
-
-  const color = statusMap[status.toLowerCase()] || 'bg-gray-400'
-  console.log(`[DEBUG] Status color for ${status}: ${color}`)
-  return color
-}
-
-const getProcessingInfo = (doc: ApiDocument) => {
-  // We only need to check for errors now
-  if (doc.brief_metadata?.errors && doc.brief_metadata.errors.length > 0) {
-    return {
-      firstError: doc.brief_metadata.errors[0].error
-    }
-  }
-
-  // Fall back to task_chain if available
-  const taskChain = doc.brief_metadata?.task_chain
-  if (taskChain?.errors && taskChain.errors.length > 0) {
-    return {
-      firstError: taskChain.errors[0].error
-    }
-  }
-
-  return null
-}
-
-const getInitials = (name: string) => {
-  return name
-    .split(' ')
-    .map((word) => word[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2)
-}
-
 const columns: ColumnDef<ApiDocument>[] = [
-  {
-    accessorKey: 'status',
-    header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
-    cell: ({ row }: { row: TableRow }) => {
-      const doc = row.original
-      // Use our reactive reference instead of row.getValue
-      const status =
-        documentStatuses.value[doc.id] || (row.getValue('status') as string)
-      console.log(
-        `[DEBUG] Rendering status cell for document ${
-          doc.id
-        }, status from reactive ref: ${status}, from row: ${row.getValue(
-          'status'
-        )}`
-      )
+  // {
+  //   accessorKey: 'status',
+  //   header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
+  //   cell: ({ row }: { row: TableRow }) => {
+  //     const doc = row.original
+  //     const taskInfo = documentTasks.value[doc.id] || { currentTask: '', completedTasks: 0, totalTasks: 0 }
 
-      const statusColor = getStatusColor(status, doc.brief_metadata)
-      const processingInfo = getProcessingInfo(doc)
-
-      // Create a simple tooltip that just shows status or error
-      const tooltip = processingInfo?.firstError
-        ? `Error: ${processingInfo.firstError}`
-        : status === 'processing'
-        ? 'Processing document...'
-        : getStatusLabel(status)
-
-      // Use a single light indicator as requested
-      return h(
-        'div',
-        {
-          class: 'flex items-center justify-center',
-          title: tooltip
-        },
-        [
-          h('div', {
-            class: `w-3 h-3 rounded-full ${
-              status === 'processing' ? 'animate-pulse' : ''
-            } ${statusColor}`
-          })
-        ]
-      )
-    }
-  },
+  //     return h(DocumentIndexDataTableCellStatus, {
+  //       status: row.getValue('status') || 'not_started',
+  //       created_at: doc.created_at,
+  //       processingProgress: documentProgress.value[doc.id] || 0,
+  //       currentTask: taskInfo.currentTask,
+  //       completedTasks: taskInfo.completedTasks,
+  //       totalTasks: taskInfo.totalTasks
+  //     })
+  //   }
+  // },
   {
     accessorKey: 'title',
     header: () =>
-      h('div', { class: 'text-left color-text-muted pl-4' }, 'Name'),
+      h('div', { class: 'text-left ps-4 color-text-muted' }, 'Title'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
-      const displayName = doc.title
-      const DocumentIcon = getDocumentIcon(doc.page_type)
+      if (!doc) return null
 
-      return h('div', { class: 'flex items-center gap-3 pl-4' }, [
-        h(DocumentIcon, {
-          class: 'h-5 w-5 color-icon-muted flex-shrink-0',
-          strokeWidth: 1,
-          size: 20
-        }),
-        h(
-          'div',
-          {
-            class: 'relative group'
-          },
-          [
-            h(
-              'a',
-              {
-                href:
-                  doc.status === 'completed'
-                    ? `/documents/${doc.id.toString()}`
-                    : undefined,
-                class:
-                  'hover:underline font-medium max-w-[300px] truncate block',
-                title: displayName
-              },
-              displayName
-            ),
-            h(
-              'div',
-              {
-                class:
-                  'absolute left-0 bottom-full mb-2 hidden group-hover:block bg-popover text-popover-foreground text-sm px-2 py-1 rounded shadow-md whitespace-nowrap z-50'
-              },
-              displayName
-            )
-          ]
-        )
-      ])
+      // Get task info, with default values for new documents
+      const taskInfo = documentTasks.value[doc.id] || {
+        currentTask: doc.status === 'processing' ? 'initializing' : '',
+        completedTasks: 0,
+        totalTasks: 1
+      }
+
+      return h(DocumentIndexDataTableCellTitle, {
+        doc,
+        currentTask: taskInfo.currentTask,
+        completedTasks: taskInfo.completedTasks,
+        totalTasks: taskInfo.totalTasks
+      })
     }
   },
   {
@@ -756,37 +636,10 @@ const columns: ColumnDef<ApiDocument>[] = [
       const url =
         (row.getValue('tracked_page_url') as string) ||
         row.original.brief_metadata?.target_url
-      let displayUrl = 'Not set'
 
-      if (url) {
-        try {
-          const parsedUrl = new URL(url)
-          displayUrl =
-            parsedUrl.pathname.replace(/^\//, '') || parsedUrl.hostname
-          console.log('Parsed URL:', { original: url, display: displayUrl })
-        } catch (e) {
-          console.warn('Failed to parse URL:', url, e)
-          displayUrl = url
-        }
-      } else {
-        console.log('No URL found for row:', row.original)
-      }
-
-      return h('div', { class: 'text-left truncate max-w-[300px]' }, [
-        url
-          ? h(
-              'a',
-              {
-                href: url,
-                target: '_blank',
-                class: 'hover:underline text-blue-600 dark:text-blue-400',
-                title: url,
-                onClick: (e) => e.stopPropagation()
-              },
-              displayUrl
-            )
-          : 'Not set'
-      ])
+      return h(DocumentIndexDataTableCellURL, {
+        url: url
+      })
     }
   },
   {
@@ -804,20 +657,20 @@ const columns: ColumnDef<ApiDocument>[] = [
       )
     }
   },
-  {
-    accessorKey: 'page_type',
-    header: () => h('div', { class: 'text-left color-text-muted' }, 'Type'),
-    cell: ({ row }: { row: TableRow }) => {
-      const pageType = row.getValue('page_type')
-      return h(
-        'div',
-        {
-          class: 'text-left text-sm color-text-muted capitalize'
-        },
-        pageType || ''
-      )
-    }
-  },
+  // {
+  //   accessorKey: 'page_type',
+  //   header: () => h('div', { class: 'text-left color-text-muted' }, 'Type'),
+  //   cell: ({ row }: { row: TableRow }) => {
+  //     const pageType = row.getValue('page_type')
+  //     return h(
+  //       'div',
+  //       {
+  //         class: 'text-left text-sm color-text-muted capitalize'
+  //       },
+  //       pageType || ''
+  //     )
+  //   }
+  // },
   {
     accessorKey: 'country',
     header: () =>
@@ -921,6 +774,16 @@ const columns: ColumnDef<ApiDocument>[] = [
                   )
                 ]),
                 h(DropdownMenuContent, { align: 'end' }, () => [
+                  h(
+                    DropdownMenuItem,
+                    {
+                      onClick: () => reprocessDocument(doc.id)
+                    },
+                    () => [
+                      h(LucideRotateCw, { class: 'mr-2 h-4 w-4' }),
+                      'Reprocess Brief'
+                    ]
+                  ),
                   h(
                     DropdownMenuItem,
                     {
@@ -1043,15 +906,6 @@ const confirmDelete = async () => {
   }
 }
 
-const getDocumentIcon = (pageType: string) => {
-  const iconMap = {
-    advisory: LucideFileText,
-    blog: LucideNewspaper,
-    product: LucideShoppingBag
-  }
-  return iconMap[pageType as keyof typeof iconMap] || LucideFileText
-}
-
 const dialogDescription = computed(() => {
   if (!documentToDelete.value) return ''
   return `Are you sure you want to delete "${documentToDelete.value.title}"? This action cannot be undone.`
@@ -1064,24 +918,19 @@ const reprocessDocument = async (document_id: string) => {
     console.log(`[DEBUG] Reprocess API response:`, response)
 
     if (response) {
-      // Add document to the set of processing documents
+      // Add only this document to the processing queue
+      processingDocumentIds.value.clear() // Clear any existing processing documents
       processingDocumentIds.value.add(document_id)
       console.log(
         `[DEBUG] Added document ${document_id} to processing queue:`,
         Array.from(processingDocumentIds.value)
       )
 
+      // Update only this document's status
+      updateDocumentStatus(document_id, 'processing', 0)
+
       // Start polling if not already polling
       startPolling()
-
-      // Update the document status in the store to show it's processing
-      updateDocumentStatus(document_id, 'processing')
-      // Force table to refresh
-      table.value.getRowModel()
-      console.log(`[DEBUG] Forced table refresh after status update`)
-
-      // Trigger the fetch but don't await it
-      documentStore.fetchDocuments()
 
       toast({
         title: 'Processing Started',
@@ -1102,51 +951,76 @@ const reprocessDocument = async (document_id: string) => {
   }
 }
 
-// Helper functions for status display
-const getStatusVariant = (
-  status: string
-): 'default' | 'secondary' | 'destructive' | 'outline' => {
-  const statusMap: Record<
-    string,
-    'default' | 'secondary' | 'destructive' | 'outline'
-  > = {
-    completed: 'default',
-    processing: 'secondary',
-    failed: 'destructive',
-    not_started: 'outline'
-  }
-  return statusMap[status.toLowerCase()] || 'default'
-}
+const documentCreated = async (document_id: string) => {
+  console.log(`[DEBUG] Document created with ID: ${document_id}`)
 
-const getStatusLabel = (status: string) => {
-  const statusMap: Record<string, string> = {
-    completed: 'Completed',
-    processing: 'Processing',
-    failed: 'Failed',
-    not_started: 'Not Started'
+  // Initialize task information for the new document
+  documentTasks.value[document_id] = {
+    currentTask: 'initializing',
+    completedTasks: 0,
+    totalTasks: 1
   }
-  return statusMap[status.toLowerCase()] || status
-}
-
-const documentCreated = (document_id: string) => {
   documentStatuses.value[document_id] = 'processing'
-  setTimeout(() => {
-    reprocessDocument(document_id)
-  }, 2000) // 3000 milliseconds = 3 seconds
+  documentProgress.value[document_id] = 0
+
+  // Add to processing queue
+  processingDocumentIds.value.add(document_id)
+
+  // Start polling immediately
+  startPolling()
+
+  // Automatically trigger reprocessing for the new document
+  try {
+    console.log(
+      `[DEBUG] Automatically triggering reprocessing for new document ${document_id}`
+    )
+    const success = await documentStore.reprocessDocument(document_id)
+    if (success) {
+      console.log(
+        `[DEBUG] Reprocessing successfully triggered for document ${document_id}`
+      )
+
+      toast({
+        title: 'Processing Started',
+        description: 'Document processing has been initiated'
+      })
+    } else {
+      console.error(
+        `[DEBUG] Failed to trigger reprocessing for document ${document_id}`
+      )
+      toast({
+        title: 'Warning',
+        description:
+          'Document created but processing could not be started automatically',
+        variant: 'destructive'
+      })
+    }
+  } catch (error) {
+    console.error(
+      `[DEBUG] Error triggering reprocessing for document ${document_id}:`,
+      error
+    )
+    toast({
+      title: 'Error',
+      description:
+        'Document created but an error occurred when starting processing',
+      variant: 'destructive'
+    })
+  }
 }
 
-const tableRowClicked = (row) => {
+const tableRowClicked = (row: Row<ApiDocument>) => {
   if (row.original.status === 'completed') {
     navigateTo(`/documents/${row.original.id.toString()}`)
   } else {
   }
 }
 
-const tableRowClass = (row) => {
+const tableRowClass = (row: Row<ApiDocument>) => {
   if (row.original.status === 'processing') {
-    return 'bg-blue-50/50 dark:bg-blue-950/10 cursor-wait'
+    return 'dark:bg-blue-950/10 cursor-wait'
   } else if (row.original.status === 'failed') {
-    return 'border-red-700 cursor-not-allowed'
+    return 'cursor-not-allowed'
   } else if (row.original.status === 'completed') {
     return 'cursor-pointer'
   }

@@ -1,10 +1,18 @@
+"""
+Module: insights_tasks.py
+Contains functions:
+  - analyze_and_create_keyword_placements
+Moved from keyword_placement.py.
+"""
+
 import asyncio
 import logging
 from datetime import datetime, UTC
 from typing import List, Dict, Any, Tuple, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-
+from redis.asyncio import Redis
+from pydantic import BaseModel, Field
 from src.app.core.db.database import get_db
 from src.app.models.seo import (
     Brief, BriefKeyword, SnapshotHeading, PageSnapshot, 
@@ -13,12 +21,13 @@ from src.app.models.seo import (
 from src.app.services.ai_service import AIService
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts
-from arq.connections import RedisSettings, create_pool
-from src.app.core.config import settings
 from src.app.core.worker.db import get_db_session
-from openai import OpenAI, AsyncOpenAI
+from src.app.core.worker.constants import HTTP_TIMEOUT, JOB_TIMEOUT
+from openai import AsyncOpenAI
+from src.app.core.config import settings
+from arq.connections import RedisSettings, create_pool
+from loguru import logger
 
-logger = logging.getLogger(__name__)
 
 class KeywordPlacementAnalyzer:
     """
@@ -33,16 +42,9 @@ class KeywordPlacementAnalyzer:
             use_openai: Whether to use OpenAI (True) or Dify (False)
         """
         self.use_openai = use_openai
-        self.ai_service = AIService()
+        # Pass mock=True if we're not using OpenAI
+        self.ai_service = AIService(mock=not use_openai)
         
-        # Get job-specific timeouts
-        _, http_timeout = get_job_timeouts('analyze_and_create_keyword_placements')
-        
-        self.openai_client = AsyncOpenAI(
-            api_key=settings.OPENAI_API_KEY,
-            timeout=http_timeout  # Use the longer timeout
-        )
-    
     async def analyze_keyword_placements(
         self, 
         keywords: List[Tuple[str, int]], 
@@ -58,9 +60,6 @@ class KeywordPlacementAnalyzer:
         Returns:
             List of keyword placement suggestions
         """
-        # Get job-specific timeouts
-        _, http_timeout = get_job_timeouts('analyze_and_create_keyword_placements')
-        
         if not self.use_openai:
             # Use Dify if configured
             inputs = {
@@ -70,39 +69,63 @@ class KeywordPlacementAnalyzer:
             response = await self.ai_service.call_dify("get_keyword_placements", inputs)
             content = response
         else:
-            # Use OpenAI
-            prompt = f"""Assume the role of a SEO expert. Given the list of tuples consisting of keywords and their unique ids, and a list of tuples which represent the structure of a webpage with headlines and their unique ids,
-            suggest a distribution of the keyword across different headings. The keywords are ordered by their value for a SEO manager, and the headline hierarchy is represented by their H1 through H6 tag. 
-            use the corresponding IDs instead of text for each headline and keyword in the output. 
-            Suggest each word at least in one of the headlines. Do not use any keyword twice.
-            Do not include any additional text. The order of the headlines must be preserved.
-            Each entry must be in a separate line. The headline should be separated from the recommendations by ; The recommendations should be separated by comma. Output the headline id and the trailing ; even if there are no recommendations for it.
-            each entry in the output should be structured as follows:
-            <headline_id>; <suggestion1_id>, <suggestion2_id>, <suggestion3_id>
-            #######################
-            This is the headline structure:
-            
-            {headings}
+            # Use OpenAI via the AI service
+            prompt = f"""You are mapping high-value SEO keywords to webpage headlines for Allianz insurance products. Follow this structured methodology:
 
-            #######################
-            This is the list of keywords:
-            
-            {keywords}
+STEP 1: KEYWORD CLASSIFICATION
+Classify each keyword by:
+- Primary category: [Product, Coverage, Cost, Service, Competitor, Consumer_Intent]
+- Search volume tier: [High, Medium, Low] based on list order
+- Query intent: [Informational, Transactional, Navigational]
+
+STEP 2: HEADLINE EVALUATION
+For each headline, determine:
+- Topic focus and subject matter
+- Consumer journey stage it addresses
+- Content hierarchy importance (H1/H2/H3)
+
+STEP 3: MAPPING ALGORITHM
+Apply these rules in sequence:
+1. Match H1 with 1-2 highest volume product-specific keywords
+2. Pair comparison/pricing H2s with transactional keywords
+3. Assign informational keywords to question-based headlines
+4. Match coverage keywords to benefit-focused headlines
+5. Reserve competitor terms primarily for comparison sections
+6. Ensure even distribution of high-value terms across major sections
+7. Limit any single headline to max 3 keywords (H2) or 2 keywords (H3)
+
+STEP 4: OUTPUT FORMAT
+headline_id; keyword_id1, keyword_id2, keyword_id3
+
+IMPORTANT:
+- Only output the list of keyword IDs, no other text or comments.
+- If you don't have any suggestions, output an empty list.
+
+---------------------
+HEADLINES: {headings}
+KEYWORDS: {keywords}
             """
-            
+         
             try:
-                # Use asyncio.wait_for to set a custom timeout for this specific operation
-                logger.info(f"Making OpenAI API call with timeout of {http_timeout} seconds")
-                chat_completion_task = self.openai_client.chat.completions.create(
+                # Use the AI service client
+                logger.info(f"Making OpenAI API call with timeout of {HTTP_TIMEOUT} seconds")
+                
+                # Verify we have a valid client before making the call
+                if self.ai_service.client is None:
+                    raise Exception("OpenAI client is not initialized. Check if MOCK_API is enabled or if OPENAI_API_KEY is set.")
+                    
+                completion = await self.ai_service.client.chat.completions.create(
                     messages=[{"role": "user", "content": prompt}], 
-                    model="gpt-4"
+                    model=settings.OPENAI_MODEL,
+                    # @todo: move to constants
+                    max_tokens=5000,
+                    temperature=0.8
                 )
-                chat_completion = await asyncio.wait_for(chat_completion_task, timeout=http_timeout)
-                content = chat_completion.choices[0].message.content
+                content = completion.choices[0].message.content
                 logger.info("OpenAI API call completed successfully")
             except asyncio.TimeoutError:
-                logger.error(f"OpenAI API call timed out after {http_timeout} seconds")
-                raise Exception(f"OpenAI API timeout after {http_timeout} seconds")
+                logger.error(f"OpenAI API call timed out after {HTTP_TIMEOUT} seconds")
+                raise Exception(f"OpenAI API timeout after {HTTP_TIMEOUT} seconds")
             except Exception as e:
                 logger.error(f"Error in OpenAI API call: {str(e)}")
                 raise
@@ -142,6 +165,14 @@ class KeywordPlacementAnalyzer:
         
         return result
 
+# Define our own KeywordPlacementRequest class since it's not in the AI service
+class KeywordPlacementRequest(BaseModel):
+    """Request model for keyword placement suggestions."""
+    keywords: List[Dict[str, Any]] = Field(..., description="List of keywords with id, text, and score")
+    headings: List[Dict[str, Any]] = Field(..., description="List of headings with id, level, text, and position")
+    focus_keyword: str = Field(..., description="The focus keyword for the page")
+    content: str = Field(..., description="The page content")
+    language: str = Field(..., description="The language code")
 
 async def get_keyword_placements(
     brief_id: int,
@@ -229,7 +260,6 @@ async def get_keyword_placements(
     
     return suggestions
 
-
 async def create_placements_from_suggestions(
     brief_id: int,
     suggestions: List[Dict[str, Any]],
@@ -304,8 +334,7 @@ async def create_placements_from_suggestions(
     
     return placements_created
 
-
-async def analyze_and_create_keyword_placements(ctx, brief_id: int, force: bool = False) -> str:
+async def analyze_and_create_keyword_placements(ctx, brief_id, force=False):
     """
     ARQ task to analyze and create keyword placements for a brief.
     
@@ -319,9 +348,8 @@ async def analyze_and_create_keyword_placements(ctx, brief_id: int, force: bool 
     """
     logger.info(f"Starting keyword placement analysis for brief [brief_id={brief_id}, force={force}]")
     
-    # Get job-specific timeouts
-    job_timeout, http_timeout = get_job_timeouts('analyze_and_create_keyword_placements')
-    logger.info(f"Using timeouts: job={job_timeout}s, http={http_timeout}s")
+    # Use timeouts from constants.py
+    logger.info(f"Using timeouts: job={JOB_TIMEOUT}s, http={HTTP_TIMEOUT}s")
     
     # Get Redis connection from context
     redis = ctx.get('redis')
@@ -400,9 +428,9 @@ async def analyze_and_create_keyword_placements(ctx, brief_id: int, force: bool 
             # Get keyword placement suggestions with timeout
             try:
                 suggestions_task = get_keyword_placements(brief_id, db)
-                suggestions = await asyncio.wait_for(suggestions_task, timeout=http_timeout)
+                suggestions = await asyncio.wait_for(suggestions_task, timeout=HTTP_TIMEOUT)
             except asyncio.TimeoutError:
-                error_msg = f"Timeout getting keyword placement suggestions after {http_timeout} seconds"
+                error_msg = f"Timeout getting keyword placement suggestions after {HTTP_TIMEOUT} seconds"
                 logger.error(error_msg)
                 
                 # Update progress with error

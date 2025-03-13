@@ -1,8 +1,10 @@
 <template>
   <DropdownMenu>
     <DropdownMenuTrigger>
-      <Avatar class="bg-blue-600 text-white">
-        <AvatarFallback>AI</AvatarFallback>
+      <Avatar
+        class="color-text-muted"
+        v-if="userInitials">
+        <AvatarFallback>{{ userInitials }}</AvatarFallback>
       </Avatar>
     </DropdownMenuTrigger>
     <DropdownMenuContent>
@@ -13,6 +15,14 @@
 
 <script setup lang="ts">
 const { $auth } = useNuxtApp()
+const userCookie = useCookie<User>('app_user')
+
+const userInitials = computed(() => {
+  return userCookie.value && userCookie.value.name
+    ? getInitials(userCookie.value.name)
+    : null
+})
+
 const logout = () => {
   try {
     $auth.logout()

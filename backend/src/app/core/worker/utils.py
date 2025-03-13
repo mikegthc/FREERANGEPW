@@ -1,9 +1,14 @@
 """Utility functions for worker tasks."""
 from typing import Optional, Dict, Any, Tuple, List
 from src.app.models.seo import TrackedPage
+from src.app.models.serp import CompetitorSnapshot
 from src.app.core.worker.db import get_db_session
 from loguru import logger
 from sqlalchemy import or_, select
+from urllib.parse import urlparse
+from datetime import datetime, UTC, timedelta
+from sqlalchemy.ext.asyncio import AsyncSession
+import asyncio
 
 def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: str = "") -> str:
     """
@@ -84,3 +89,199 @@ async def get_tracked_pages(brief_id: int) -> List[TrackedPage]:
         
         logger.info(f"Found {len(tracked_pages)} tracked pages for brief {brief_id}")
         return tracked_pages
+
+def extract_domain(url: str) -> str:
+    """
+    Simple helper to extract a domain from a URL.
+    
+    Args:
+        url: URL to extract domain from
+        
+    Returns:
+        Domain name
+    """
+    parsed_uri = urlparse(url)
+    return parsed_uri.netloc
+
+async def check_snapshot_age(
+    competitor_page_id: int,
+    session: AsyncSession,
+    logger_instance: Any
+) -> tuple[bool, Optional[CompetitorSnapshot]]:
+    """
+    Check if a competitor page has a recent snapshot (less than 3 months old).
+    
+    Args:
+        competitor_page_id: ID of the competitor page
+        session: Database session
+        logger_instance: Logger instance
+        
+    Returns:
+        Tuple of (should_skip: bool, existing_snapshot: Optional[CompetitorSnapshot])
+        should_skip is True if there's a recent snapshot (< 3 months old)
+    """
+    # Check if we already have a successful snapshot
+    stmt = (
+        select(CompetitorSnapshot)
+        .where(
+            CompetitorSnapshot.competitor_page_id == competitor_page_id,
+            CompetitorSnapshot.is_deleted == False,
+            CompetitorSnapshot.status == "completed"
+        )
+        .order_by(CompetitorSnapshot.created_at.desc())
+        .limit(1)
+    )
+    
+    result = await session.execute(stmt)
+    existing_snapshot = result.scalar_one_or_none()
+    
+    if existing_snapshot:
+        # Check if the snapshot is recent (less than 3 months old)
+        three_months_ago = datetime.now(UTC) - timedelta(days=90)
+        if existing_snapshot.created_at > three_months_ago:
+            logger_instance.info(f"Recent snapshot found for competitor page {competitor_page_id}, skipping scrape")
+            return True, existing_snapshot
+        else:
+            logger_instance.info(f"Snapshot for competitor page {competitor_page_id} is older than 3 months, proceeding with scrape")
+    else:
+        logger_instance.info(f"No existing snapshot found for competitor page {competitor_page_id}, proceeding with scrape")
+    
+    return False, existing_snapshot
+
+async def batch_process_with_semaphore(
+    items, 
+    process_func, 
+    batch_size=10, 
+    max_concurrency=5, 
+    delay_between_batches=0.5
+):
+    """
+    Process a list of items in batches with concurrency control.
+    
+    Args:
+        items: List of items to process
+        process_func: Async function that processes a single item
+        batch_size: Number of items per batch
+        max_concurrency: Maximum concurrent processes per batch
+        delay_between_batches: Delay between processing batches
+        
+    Returns:
+        List of results from processing all items
+    """
+    all_results = []
+    
+    # Process in batches
+    for i in range(0, len(items), batch_size):
+        batch = items[i:i + batch_size]
+        batch_results = []
+        
+        # Create semaphore to limit concurrency within batch
+        semaphore = asyncio.Semaphore(max_concurrency)
+        
+        # Define wrapper function that uses semaphore
+        async def process_with_semaphore(item):
+            async with semaphore:
+                try:
+                    return await process_func(item)
+                except Exception as e:
+                    logger.error(f"Error processing item: {e}")
+                    return None
+        
+        # Process batch concurrently
+        tasks = [process_with_semaphore(item) for item in batch]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        
+        # Filter and add results
+        for result in results:
+            if isinstance(result, Exception):
+                logger.error(f"Exception in batch processing: {str(result)}")
+            elif result is not None:
+                batch_results.append(result)
+        
+        all_results.extend(batch_results)
+        
+        # Add delay between batches
+        if i + batch_size < len(items):
+            await asyncio.sleep(delay_between_batches)
+    
+    return all_results
+
+async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id: int, language: str):
+    """
+    Insert multiple keywords with a single operation.
+    
+    Args:
+        db: Database session
+        keywords: List of keyword strings
+        brief_id: Brief ID to associate keywords with
+        language: Language code for keywords
+        
+    Returns:
+        List of created keyword IDs
+    """
+    if not keywords:
+        return []
+    
+    # Remove duplicate keywords to avoid the "ON CONFLICT DO UPDATE command cannot affect row a second time" error
+    unique_keywords = list(dict.fromkeys(keywords))
+    logger.info(f"Processing {len(unique_keywords)} unique keywords out of {len(keywords)} total")
+    
+    # Create unique keyword entries first
+    from sqlalchemy.dialects.postgresql import insert as pg_insert
+    from src.app.models.seo import Keyword, BriefKeyword
+    
+    # Prepare values for bulk insert
+    now = datetime.now(UTC)
+    keyword_values = [
+        {"keyword_text": kw, "language": language, "created_at": now, "updated_at": now, "is_deleted": False}
+        for kw in unique_keywords
+    ]
+    
+    # Use a transaction
+    async with db.begin():
+        # Bulk insert keywords with on conflict do nothing
+        keyword_stmt = pg_insert(Keyword).values(keyword_values)
+        keyword_stmt = keyword_stmt.on_conflict_do_nothing(
+            constraint='uq_keyword_text_language'
+        )
+        await db.execute(keyword_stmt)
+        
+        # Get IDs of all keywords (both new and existing)
+        query = select(Keyword.id, Keyword.keyword_text).where(
+            Keyword.keyword_text.in_(unique_keywords),
+            Keyword.language == language
+        )
+        result = await db.execute(query)
+        keyword_map = {row[1]: row[0] for row in result}
+        
+        # Now create brief-keyword associations in bulk
+        brief_keyword_values = [
+            {
+                "brief_id": brief_id,
+                "keyword_id": keyword_map[kw],
+                "created_at": now,
+                "updated_at": now,
+                "is_deleted": False,
+                "is_primary": False,
+                "suggested": False,
+                "ai_suggested": True
+            }
+            for kw in unique_keywords if kw in keyword_map
+        ]
+        
+        # Only proceed if we have values
+        if brief_keyword_values:
+            # Process in smaller batches to avoid PostgreSQL limitations
+            # PostgreSQL has a limit on the number of parameters in a single query
+            batch_size = 50  # Adjust based on your needs
+            for i in range(0, len(brief_keyword_values), batch_size):
+                batch = brief_keyword_values[i:i + batch_size]
+                brief_keyword_stmt = pg_insert(BriefKeyword).values(batch)
+                brief_keyword_stmt = brief_keyword_stmt.on_conflict_do_update(
+                    constraint="uq_brief_keyword",
+                    set_={"updated_at": now}
+                )
+                await db.execute(brief_keyword_stmt)
+        
+        # Return the keyword IDs
+        return [keyword_map[kw] for kw in unique_keywords if kw in keyword_map]

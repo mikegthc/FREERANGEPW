@@ -2,8 +2,7 @@
   <DocumentSection
     title="AI Keyword Analysis"
     id="document_ai_keyword_analysis"
-    v-show="previewState || mode === 'edit'"
-    v-if="!(data && data.keyword_number_1 === true)">
+    v-show="previewState || mode === 'edit'">
     <template v-slot:icon>
       <LucideTextSelect
         :stroke-width="1"
@@ -14,7 +13,7 @@
       v-if="mode === 'edit'">
       <Sheet
         @update:open="sheetOpen"
-        v-if="!loading">
+        v-if="!loading && data?.keyword_number_1 !== true">
         <SheetTrigger as-child>
           <Button>
             Open Keyword Analysis
@@ -60,6 +59,7 @@
         section="keyword_analysis"
         :mode="mode"
         :preview-state="previewState"
+        v-if="data.keyword_number_1 != true"
         @update:preview-state="updatePreviewState" />
 
       <div
@@ -72,6 +72,7 @@
         <div class="p-2 text-sm">
           <DocumentDataTable
             :loading="loadingTable"
+            :isNumberOne="data.keyword_number_1"
             :mode="'basic'"
             :data="selectedSuggestions"
             :competitors="competitors" />
@@ -89,6 +90,7 @@
           <Button
             variant="outline"
             @click="recalculate"
+            v-if="data.keyword_number_1 != true"
             :disabled="keywordPlacementSuggestionsLoading">
             {{ keywordPlacementSuggestionsLoading ? 'Updating' : 'Update' }}
             <LucideLoader2
@@ -150,14 +152,49 @@
           <!-- Show actual placements -->
           <DocumentKeywordPlacementSuggestion
             v-for="(suggestion, index) in keywordPlacementSuggestions"
+            v-else-if="keywordPlacementSuggestions.length > 0"
             :data="data!.keyword_suggestions"
             :suggestion="suggestion"
             :loading="keywordPlacementSuggestionsLoading"
             :mode="mode"
             :key="index" />
+
+          <div
+            class="relative"
+            v-else>
+            <div
+              v-for="element in 5"
+              :key="element"
+              class="flex flex-col gap-3 my-4">
+              <div class="flex items-center gap-2">
+                <Skeleton class="animate-none h-4 w-4" />
+                <Skeleton class="animate-none h-4 w-16" />
+                <Skeleton class="animate-none h-4 flex-1" />
+              </div>
+              <div class="ml-6 flex flex-wrap gap-2">
+                <Skeleton class="animate-none h-6 w-24 rounded-full" />
+                <Skeleton class="animate-none h-6 w-24 rounded-full" />
+                <Skeleton class="animate-none h-6 w-24 rounded-full" />
+              </div>
+            </div>
+            <div
+              class="absolute w-full h-full flex items-center justify-center top-0 left-0 pb-12">
+              <div class="py-6 px-8 color-bg-info-muted flex gap-2">
+                <InfoIcon
+                  :strokeWidth="1"
+                  :size="24" />
+                {{
+                  data.keyword_number_1 === true
+                    ? 'The page is already at the top rank- #1. No keyword placement suggestions will be generated.'
+                    : 'We\'re having trouble retrieving data from one or more sources. Please try again later'
+                }}
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
+
     <DocumentSectionLoader
       v-if="loading"
       title="AI Keyword analysis is loading... " />
@@ -169,6 +206,7 @@
 
 <script lang="ts" setup>
 import {
+  InfoIcon,
   LucideInfo,
   LucideLoader2,
   LucideMoveDiagonal,
@@ -202,8 +240,12 @@ const previewState = ref(false)
 watch(
   props,
   async (newProps, oldProps) => {
-    if (newProps.data && newProps.data.display) {
-      previewState.value = newProps.data.display
+    console.log(newProps)
+    if (newProps.data && newProps.data?.display != undefined) {
+      previewState.value =
+        newProps.data.display ||
+        (newProps.data.keyword_number_1 != undefined &&
+          newProps.data.keyword_number_1)
     }
     if (
       newProps.data &&

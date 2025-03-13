@@ -22,12 +22,15 @@
         class="w-full max-w-[300px]"></div>
     </div>
     <div class="flex gap-2 items-center min-w-[300px] justify-end">
+      <ThemeToggle />
       <div id="header_right"></div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import ThemeToggle from '~/components/ThemeToggle.vue'
+
 const route = useRoute()
 const isDocumentsRoute = computed(() => {
   return route.path.startsWith('/documents')

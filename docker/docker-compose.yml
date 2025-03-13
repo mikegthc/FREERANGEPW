@@ -3,7 +3,8 @@ services:
   db:
     container_name: db
     hostname: db
-    image: postgres:13
+    image: postgres:17
+    restart: unless-stopped
     env_file:
       - ./.env
     # -------- replace with comment to run migrations with docker --------
@@ -17,7 +18,7 @@ services:
       retries: 5
       timeout: 2s
     volumes:
-      - postgres-data:/data
+      - postgres-data:/var/lib/postgresql/data
 
   redis:
     container_name: redis
@@ -70,9 +71,8 @@ services:
       - ./.env:/src/.env
 
   worker:
+    restart: always
     image: backend:latest
-    container_name: worker
-    hostname: worker
     build:
       context: ../backend
       dockerfile: Dockerfile
@@ -80,8 +80,10 @@ services:
     env_file:
       - ./.env
     depends_on:
-      - db
-      - redis
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - ../backend/src/app:/src/app
       - ./.env:/src/.env
@@ -105,18 +107,22 @@ services:
       LETSENCRYPT_HOST: ${FRONTEND_HOST}
 
   #-------- uncomment to run with pgadmin --------
-  #pgadmin:
-  #   container_name: pgadmin4
-  #   image: dpage/pgadmin4:latest
-  #   restart: always
-  #   ports:
-  #     - "5050:80"
-  #   volumes:
-  #     - ./pgadmin-data:/var/lib/pgadmin
-  #   env_file:
-  #     - ./.env
-  #   depends_on:
-  #     - db
+  pgadmin:
+    container_name: pgadmin4
+    image: dpage/pgadmin4:latest
+    restart: always
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin
+    env_file:
+      - ./.env
+    environment:
+      VIRTUAL_HOST: ${PGADMIN_HOST}
+      VIRTUAL_PORT: 80
+      LETSENCRYPT_HOST: ${PGADMIN_HOST}
+    depends_on:
+      - db
 
   #-------- uncomment to run with nginx --------
   #nginx:
@@ -229,6 +235,7 @@ volumes:
   redis-data:
   portainer-data:
   nginx-proxy:
+  pgadmin-data:
 
 networks:
   default:
