@@ -114,7 +114,7 @@ services:
     ports:
       - "5050:80"
     volumes:
-      - ./pgadmin-data:/var/lib/pgadmin
+      - pgadmin-data:/var/lib/pgadmin
     env_file:
       - ./.env
     environment:
@@ -235,6 +235,7 @@ volumes:
   redis-data:
   portainer-data:
   nginx-proxy:
+  pgadmin-data:
 
 networks:
   default:
