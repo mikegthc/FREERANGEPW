@@ -596,12 +596,12 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         "domestic": False
         }
         for c in competitors]
-    competitors_dicts = sorted(competitors_dicts, key=lambda c: c["position"])
+    competitors_dicts = sorted(competitors_dicts, key=lambda c: c["position"])[:min(5, domestic_rank-1)]
 
 
     domestic_is_in_competitors = False
     for competitor in competitors_dicts:
-        if domestic_name.lower() in competitor["url"].lower():
+        if domestic_name.lower() == competitor["name"].lower():
             competitor["domestic"] = True
             domestic_is_in_competitors = True
             break
