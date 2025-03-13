@@ -90,6 +90,7 @@
           <Button
             variant="outline"
             @click="recalculate"
+            v-if="data.keyword_number_1 != true"
             :disabled="keywordPlacementSuggestionsLoading">
             {{ keywordPlacementSuggestionsLoading ? 'Updating' : 'Update' }}
             <LucideLoader2

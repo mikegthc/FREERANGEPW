@@ -1,7 +1,9 @@
 <template>
   <DropdownMenu>
     <DropdownMenuTrigger>
-      <Avatar class="bg-blue-600 text-white">
+      <Avatar
+        class="color-text-muted"
+        v-if="userInitials">
         <AvatarFallback>{{ userInitials }}</AvatarFallback>
       </Avatar>
     </DropdownMenuTrigger>
@@ -18,7 +20,7 @@ const userCookie = useCookie<User>('app_user')
 const userInitials = computed(() => {
   return userCookie.value && userCookie.value.name
     ? getInitials(userCookie.value.name)
-    : 'AI'
+    : null
 })
 
 const logout = () => {
