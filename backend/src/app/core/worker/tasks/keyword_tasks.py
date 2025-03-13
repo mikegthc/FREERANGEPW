@@ -1154,8 +1154,10 @@ async def score_keywords(ctx: Worker, brief_id: int):
                 volume_score = keyword.volume if keyword.volume else 0
                 volume_score = np.log10(volume_score + 1)/6
                 # cosine_similarity_score = max(keyword.cosine_similarity - 0.4, 0)/0.6
-                gap = any(keyword.competitor_usage["competitor_usage"]) and \
-                    keyword.competitor_usage["domestic_usage"] == 0
+                if keyword.competitor_usage and "competitor_usage" in keyword.competitor_usage and "domestic_usage" in keyword.competitor_usage:
+                    gap = any(keyword.competitor_usage["competitor_usage"]) and keyword.competitor_usage["domestic_usage"] == 0
+                else:
+                    gap = 0
                 score = np.dot([intent_score, volume_score, gap],
                                 settings.KEYWORD_SCORING_WEIGHTS)
                 keyword.score = score
