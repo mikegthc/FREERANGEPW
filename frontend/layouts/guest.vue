@@ -6,11 +6,7 @@
         class="h-8"
         src="~/assets/images/allianz.svg"
         alt="Allianz Logo White" />
-      <div class="color-text-onColor text-xl">
-        "Successful SEO begins with valuable content for the user."
-        <br />
-        — Neil Patel
-      </div>
+      <div class="color-text-onColor text-xl"></div>
     </div>
     <div class="flex flex-col justify-center items-center">
       <slot />
