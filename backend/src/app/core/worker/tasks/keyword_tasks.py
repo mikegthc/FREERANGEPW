@@ -711,9 +711,9 @@ async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int):
             for brief_keyword, keyword_text in keywords:
                 values = []
                 for competitor in competitors:
-                    values.append(len(re.findall(rf'{re.escape(keyword_text)}', competitor.markdown_content)) if competitor.markdown_content else 0)
+                    values.append(len(re.findall(rf'\b{re.escape(keyword_text)}\b', competitor.markdown_content)) if competitor.markdown_content else 0)
                 brief_keyword.competitor_usage = {"competitor_usage": values,
-                            "domestic_usage": len(re.findall(rf'{re.escape(keyword_text)}', tracked_snapshot.markdown_content)) if tracked_snapshot.markdown_content else 0}
+                            "domestic_usage": len(re.findall(rf'\b{re.escape(keyword_text)}\b', tracked_snapshot.markdown_content)) if tracked_snapshot.markdown_content else 0}
             await session.commit()
             return "✅ Successfully calculated competitor usage and gap"
     except Exception as e:
