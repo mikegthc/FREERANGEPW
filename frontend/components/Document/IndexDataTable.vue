@@ -331,16 +331,21 @@ const processingDocumentIds = ref<Set<string>>(new Set())
 // Add a reactive reference to track document statuses and progress
 const documentStatuses = ref<Record<string, string>>({})
 const documentProgress = ref<Record<string, number>>({})
-const documentTasks = ref<Record<string, {
-  currentTask: string;
-  completedTasks: number;
-  totalTasks: number;
-}>>({})
+const documentTasks = ref<
+  Record<
+    string,
+    {
+      currentTask: string
+      completedTasks: number
+      totalTasks: number
+    }
+  >
+>({})
 
 // Helper function to update document status
 const updateDocumentStatus = (
-  docId: string, 
-  newStatus: string, 
+  docId: string,
+  newStatus: string,
   progress: number = 0,
   taskInfo?: { currentTask: string; completedTasks: number; totalTasks: number }
 ) => {
@@ -408,7 +413,9 @@ const pollDocumentUpdates = async () => {
 
         // Verify that the response is for the correct document
         if (status.brief_id && status.brief_id.toString() !== docId) {
-          console.log(`[DEBUG] Response brief_id ${status.brief_id} doesn't match requested document ${docId}`)
+          console.log(
+            `[DEBUG] Response brief_id ${status.brief_id} doesn't match requested document ${docId}`
+          )
           return
         }
 
@@ -425,7 +432,9 @@ const pollDocumentUpdates = async () => {
 
         // Calculate task information only for this specific document
         const tasks = status.tasks || {}
-        const completedTasks = Object.values(tasks).filter(t => t.completed).length
+        const completedTasks = Object.values(tasks).filter(
+          (t) => t.completed
+        ).length
         const totalTasks = Object.keys(tasks).length
         const taskInfo = {
           currentTask: status.current_task || '',
@@ -434,8 +443,16 @@ const pollDocumentUpdates = async () => {
         }
 
         // Update document status based on the processing status response
-        if (status.status === 'completed' || status.status === 'completed_with_warnings') {
-          updateDocumentStatus(docId, status.status, status.progress || 100, taskInfo)
+        if (
+          status.status === 'completed' ||
+          status.status === 'completed_with_warnings'
+        ) {
+          updateDocumentStatus(
+            docId,
+            status.status,
+            status.progress || 100,
+            taskInfo
+          )
           processingDocumentIds.value.delete(docId)
           completedDocs.push(doc.title)
         } else if (status.status === 'failed') {
@@ -443,7 +460,12 @@ const pollDocumentUpdates = async () => {
           processingDocumentIds.value.delete(docId)
           failedDocs.push(doc.title)
         } else if (status.status === 'processing') {
-          updateDocumentStatus(docId, 'processing', status.progress || 0, taskInfo)
+          updateDocumentStatus(
+            docId,
+            'processing',
+            status.progress || 0,
+            taskInfo
+          )
         }
       } catch (error) {
         console.error(
@@ -552,26 +574,27 @@ const getStatusIcon = (status: string) => {
 }
 
 const columns: ColumnDef<ApiDocument>[] = [
-  {
-    accessorKey: 'status',
-    header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
-    cell: ({ row }: { row: TableRow }) => {
-      const doc = row.original
-      const taskInfo = documentTasks.value[doc.id] || { currentTask: '', completedTasks: 0, totalTasks: 0 }
+  // {
+  //   accessorKey: 'status',
+  //   header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
+  //   cell: ({ row }: { row: TableRow }) => {
+  //     const doc = row.original
+  //     const taskInfo = documentTasks.value[doc.id] || { currentTask: '', completedTasks: 0, totalTasks: 0 }
 
-      return h(DocumentIndexDataTableCellStatus, {
-        status: row.getValue('status') || 'not_started',
-        created_at: doc.created_at,
-        processingProgress: documentProgress.value[doc.id] || 0,
-        currentTask: taskInfo.currentTask,
-        completedTasks: taskInfo.completedTasks,
-        totalTasks: taskInfo.totalTasks
-      })
-    }
-  },
+  //     return h(DocumentIndexDataTableCellStatus, {
+  //       status: row.getValue('status') || 'not_started',
+  //       created_at: doc.created_at,
+  //       processingProgress: documentProgress.value[doc.id] || 0,
+  //       currentTask: taskInfo.currentTask,
+  //       completedTasks: taskInfo.completedTasks,
+  //       totalTasks: taskInfo.totalTasks
+  //     })
+  //   }
+  // },
   {
     accessorKey: 'title',
-    header: () => h('div', { class: 'text-left' }, 'Title'),
+    header: () =>
+      h('div', { class: 'text-left ps-4 color-text-muted' }, 'Title'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
       if (!doc) return null
@@ -754,9 +777,12 @@ const columns: ColumnDef<ApiDocument>[] = [
                   h(
                     DropdownMenuItem,
                     {
-                      onClick: () => reprocessDocument(doc.id),
+                      onClick: () => reprocessDocument(doc.id)
                     },
-                    () => [h(LucideRotateCw, { class: 'mr-2 h-4 w-4' }), 'Reprocess Brief']
+                    () => [
+                      h(LucideRotateCw, { class: 'mr-2 h-4 w-4' }),
+                      'Reprocess Brief'
+                    ]
                   ),
                   h(
                     DropdownMenuItem,
@@ -927,7 +953,7 @@ const reprocessDocument = async (document_id: string) => {
 
 const documentCreated = async (document_id: string) => {
   console.log(`[DEBUG] Document created with ID: ${document_id}`)
-  
+
   // Initialize task information for the new document
   documentTasks.value[document_id] = {
     currentTask: 'initializing',
@@ -939,34 +965,45 @@ const documentCreated = async (document_id: string) => {
 
   // Add to processing queue
   processingDocumentIds.value.add(document_id)
-  
+
   // Start polling immediately
   startPolling()
-  
+
   // Automatically trigger reprocessing for the new document
   try {
-    console.log(`[DEBUG] Automatically triggering reprocessing for new document ${document_id}`)
+    console.log(
+      `[DEBUG] Automatically triggering reprocessing for new document ${document_id}`
+    )
     const success = await documentStore.reprocessDocument(document_id)
     if (success) {
-      console.log(`[DEBUG] Reprocessing successfully triggered for document ${document_id}`)
-      
+      console.log(
+        `[DEBUG] Reprocessing successfully triggered for document ${document_id}`
+      )
+
       toast({
         title: 'Processing Started',
         description: 'Document processing has been initiated'
       })
     } else {
-      console.error(`[DEBUG] Failed to trigger reprocessing for document ${document_id}`)
+      console.error(
+        `[DEBUG] Failed to trigger reprocessing for document ${document_id}`
+      )
       toast({
         title: 'Warning',
-        description: 'Document created but processing could not be started automatically',
+        description:
+          'Document created but processing could not be started automatically',
         variant: 'destructive'
       })
     }
   } catch (error) {
-    console.error(`[DEBUG] Error triggering reprocessing for document ${document_id}:`, error)
+    console.error(
+      `[DEBUG] Error triggering reprocessing for document ${document_id}:`,
+      error
+    )
     toast({
       title: 'Error',
-      description: 'Document created but an error occurred when starting processing',
+      description:
+        'Document created but an error occurred when starting processing',
       variant: 'destructive'
     })
   }
