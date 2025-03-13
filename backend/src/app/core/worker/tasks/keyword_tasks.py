@@ -711,9 +711,9 @@ async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int):
             for brief_keyword, keyword_text in keywords:
                 values = []
                 for competitor in competitors:
-                    values.append(len(re.findall(rf'{re.escape(keyword_text)}', competitor.markdown_content)) if competitor.markdown_content else 0)
+                    values.append(len(re.findall(rf'\b{re.escape(keyword_text)}\b', competitor.markdown_content)) if competitor.markdown_content else 0)
                 brief_keyword.competitor_usage = {"competitor_usage": values,
-                            "domestic_usage": len(re.findall(rf'{re.escape(keyword_text)}', tracked_snapshot.markdown_content)) if tracked_snapshot.markdown_content else 0}
+                            "domestic_usage": len(re.findall(rf'\b{re.escape(keyword_text)}\b', tracked_snapshot.markdown_content)) if tracked_snapshot.markdown_content else 0}
             await session.commit()
             return "✅ Successfully calculated competitor usage and gap"
     except Exception as e:
@@ -1154,8 +1154,10 @@ async def score_keywords(ctx: Worker, brief_id: int):
                 volume_score = keyword.volume if keyword.volume else 0
                 volume_score = np.log10(volume_score + 1)/6
                 # cosine_similarity_score = max(keyword.cosine_similarity - 0.4, 0)/0.6
-                gap = any(keyword.competitor_usage["competitor_usage"]) and \
-                    keyword.competitor_usage["domestic_usage"] == 0
+                if keyword.competitor_usage and "competitor_usage" in keyword.competitor_usage and "domestic_usage" in keyword.competitor_usage:
+                    gap = any(keyword.competitor_usage["competitor_usage"]) and keyword.competitor_usage["domestic_usage"] == 0
+                else:
+                    gap = 0
                 score = np.dot([intent_score, volume_score, gap],
                                 settings.KEYWORD_SCORING_WEIGHTS)
                 keyword.score = score
