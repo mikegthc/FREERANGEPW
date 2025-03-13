@@ -1,8 +1,3 @@
-"""
-Module: serp_tasks.py
-Contains the serp_api_search function moved from functions.py.
-"""
-
 import asyncio
 from urllib.parse import urlparse
 from datetime import datetime, UTC, timedelta
@@ -48,6 +43,8 @@ from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
 from src.app.core.worker.exceptions import NetworkError, DatabaseError, ValidationError
 
+from src.app.core.worker.constants import RETRY_DELAY
+
 async def serp_api_search(ctx, brief_id):
     """
     Perform a SERP API search for a brief.
@@ -85,7 +82,7 @@ async def serp_api_search(ctx, brief_id):
                     query=brief.focus_keyword,
                     gl=brief.country.value,
                     hl=brief.language.value,
-                    google_domain="google.com" if brief.country.value == "US" else f"google.{brief.country.value.lower()}"
+                    google_domain=SerpApiRequest.get_google_domain(brief.country.value)
                 )
 
                 # Temporarily override the num_results to a higher value to find the tracked page

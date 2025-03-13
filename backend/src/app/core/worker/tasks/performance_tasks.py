@@ -286,13 +286,6 @@ async def fetch_page_performance(
                 logger.warning(f"No performance data (clicks/impressions) found for brief {brief_id}")
                 return f"Warning: No performance data found for brief {brief_id}"
             
-            # Generate insights using AI
-            insight = await get_url_performance_insight_ai(
-                perf_table=json.dumps(metrics),
-                focus_keyword=brief.focus_keyword,
-                country=brief.country.value,
-                language=brief.language.value
-            )
             
             # Calculate average position
             avg_position = 0
@@ -339,7 +332,7 @@ async def fetch_page_performance(
                 existing_metrics.ctr = ctr
                 existing_metrics.position = avg_position
                 existing_metrics.metrics = json.dumps(metrics)
-                existing_metrics.insights = insight
+                existing_metrics.insights = None
                 await session.commit()
             else:
                 # Create new record
@@ -352,7 +345,7 @@ async def fetch_page_performance(
                     ctr=ctr,
                     position=avg_position,
                     metrics=json.dumps(metrics),
-                    insights=insight,
+                    insights=None,  # Changed from [] to None to match VARCHAR type
                     source="gsc"
                 )
                 session.add(new_performance)

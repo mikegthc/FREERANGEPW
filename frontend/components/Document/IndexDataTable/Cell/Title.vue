@@ -68,10 +68,13 @@ const diffInMinutes = computed(() => {
   return (now.value.getTime() - createdDate.getTime()) / (1000 * 60)
 })
 
-// Compute difference in minutes
+// Compute status - modified to directly use doc.status without time override
 const computedStatus = computed(() => {
-  if (diffInMinutes.value < minutesToComplete) {
-    return 'processing'
+  // Only use the time-based default if there's no status or for newly created documents
+  if (!doc.status || doc.status === 'not_started') {
+    if (diffInMinutes.value < minutesToComplete) {
+      return 'processing'
+    }
   }
   return doc.status
 })

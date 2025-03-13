@@ -598,8 +598,6 @@ class AIService:
                 - Section headers
                 - Bullet points
                 - Content analysis
-                - Recommendations
-                - Examples
                 
                 Do NOT use English unless {request.language} is English.
                 
@@ -611,7 +609,6 @@ class AIService:
                 1. Content Quality and Structure
                 2. SEO Elements Analysis
                 3. Competitive Advantages and Weaknesses
-                4. Recommendations
                 
                 Take the domain {request.domain} into consideration in your analysis.
 
@@ -689,8 +686,6 @@ class AIService:
                 - Section headers
                 - Bullet points
                 - Content analysis
-                - Recommendations
-                - Examples
                 
                 Do NOT use English unless {request.language} is English.
                 
@@ -698,7 +693,6 @@ class AIService:
                 1. Overall Content Quality
                 2. Technical SEO Elements
                 3. Main Strengths and Weaknesses
-                4. Improvement Recommendations
                 
                 Technical data about the page:
                 {json.dumps(request.tech_data, indent=2)}
@@ -787,15 +781,12 @@ Additional metrics: {json.dumps(request.additional_metrics)}
                 - Section headers
                 - Bullet points
                 - Analysis
-                - Recommendations
-                - Examples
                 
                 Do NOT use English unless {request.language} is English.
                 
                 Focus on these three sections (translate these section names to {request.language}):
                 1. Key metrics and trends
                 2. Performance issues and opportunities
-                3. Actionable recommendations to improve performance
                 
                 Performance Data:
                 {performance_data}
