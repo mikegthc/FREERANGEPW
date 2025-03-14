@@ -541,6 +541,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     keyword_placement_suggestions = []
     
     if snapshot:
+        grouped_placements = {}
         # Get all placements for the brief
         stmt = select(Placement).join(
             SnapshotHeading, Placement.snapshot_heading_id == SnapshotHeading.id
@@ -552,8 +553,6 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         result = await db.execute(stmt)
         all_placements = result.scalars().all()
         
-        # Group by heading
-        grouped_placements = {}
         for placement in all_placements:
             heading = await placement.awaitable_attrs.heading
             brief_keyword = await placement.awaitable_attrs.brief_keyword
@@ -575,8 +574,25 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
                 "placement_id": placement.id
             })
         
+        stmt = select(SnapshotHeading).join(
+            PageSnapshot, SnapshotHeading.snapshot_id == PageSnapshot.id
+        ).where(
+            PageSnapshot.tracked_page_id == tracked_page.id
+        ).order_by(SnapshotHeading.position)
+        result = await db.execute(stmt)
+        headings = result.scalars().all()
+
+        # Group by heading
+        for heading in headings:
+            if heading.id not in grouped_placements:
+                grouped_placements[heading.id] = {
+                    "heading_id": heading.id,
+                    "text": heading.text,
+                    "type": f"h{heading.level}",
+                    "suggestions": []
+                }
         keyword_placement_suggestions = list(grouped_placements.values())
-    
+        logger.debug(keyword_placement_suggestions)
     brief_keywords = await brief_keyword_crud.get_by_brief_for_frontend(
         db,
         brief_id=brief_id,
