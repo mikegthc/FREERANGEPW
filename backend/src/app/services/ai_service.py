@@ -497,66 +497,6 @@ class AIService:
                 error=error_msg
             )
         
-    async def analyze_content(self, raw_html: str, markdown_content: str) -> ContentAnalysisResponse:
-        analysis = {
-                    'structured_data': {
-                        'schemas_found': [],
-                        'by_type': {},
-                        'counts': {
-                            'json_ld': 0,
-                            'microdata': 0,
-                            'rdfa': 0,
-                            'opengraph': 0
-                        }
-                    },
-                    'content_elements': {
-                        'faqs': {
-                            'count': 0,
-                            'items': [],
-                            'has_schema_markup': False
-                        },
-                        'images': {
-                            'count': 0,
-                            'with_alt': 0,
-                            'details': []
-                        },
-                        'tables': {
-                            'count': 0,
-                            'with_headers': 0,
-                            'details': []
-                        },
-                        'links': {
-                            'internal_count': 1,
-                            'external_count': 1,
-                            'internal_links': ['https://example.com'],
-                            'external_links': ['https://test.com']
-                        }
-                    },
-                    'seo_metrics': {
-                        'text_html_ratio': 0.7,
-                        'word_count': 50,
-                        'heading_structure': {
-                            'h1_count': 1,
-                            'h2_count': 2,
-                            'h3_count': 0,
-                            'h4_count': 0,
-                            'h5_count': 0,
-                            'h6_count': 0
-                        }
-                    },
-                    'performance_metrics': {
-                        'load_time': None,
-                        'page_size': 500,
-                        'resource_counts': {
-                            'scripts': 0,
-                            'stylesheets': 0,
-                            'images': 0,
-                            'fonts': 0
-                        }
-                    }
-                }
-        return ContentAnalysisResponse(analysis=analysis, error=None)
-
     async def close(self):
         """Close the OpenAI client."""
         # OpenAI client doesn't need explicit cleanup
