@@ -1,8 +1,6 @@
 <template>
   <div>
-    <Collapsible
-      v-model:open="isAccordionOpen"
-      v-if="hasSuggestions">
+    <Collapsible v-model:open="isAccordionOpen">
       <CollapsibleTrigger class="flex gap-3 mb-1 text-sm items-center">
         <LucideChevronDown
           v-if="isAccordionOpen"
@@ -77,23 +75,6 @@
         </div>
       </CollapsibleContent>
     </Collapsible>
-
-    <div
-      v-else
-      class="flex gap-3 mb-1 text-sm">
-      <span class="w-3"></span>
-      <span
-        class="uppercase"
-        :class="{
-          'color-text-success': suggestion.type === 'H1',
-          'color-text-warning': suggestion.type === 'H2',
-          'color-text-info': suggestion.type === 'H3',
-          'color-text-disabled': suggestion.type === 'H4'
-        }">
-        {{ suggestion.type }}
-      </span>
-      <span>{{ suggestion.text }}</span>
-    </div>
   </div>
 </template>
 
@@ -133,10 +114,6 @@ const computedAvailableKeywords = computed(() => {
 onMounted(() => {
   suggestions.value = props.suggestion.suggestions
 })
-
-const hasSuggestions = computed(
-  () => props.suggestion.suggestions && props.suggestion.suggestions.length > 0
-)
 
 const updateItems = (
   manualSuggestionsData: KeywordPacementHeadingSuggestion[]
