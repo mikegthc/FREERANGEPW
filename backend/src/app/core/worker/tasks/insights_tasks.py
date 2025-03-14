@@ -70,36 +70,31 @@ class KeywordPlacementAnalyzer:
             content = response
         else:
             # Use OpenAI via the AI service
-            prompt = f"""You are mapping high-value SEO keywords to webpage headlines for Allianz insurance products. Follow this structured methodology:
+            prompt = f"""You are mapping high-value SEO keywords to webpage headlines for Allianz insurance products. You are given a list of headlines and their ids in tuple format, as well as a list of keywords and their ids in tuple format. Headlines are sorted by their order of occurrence within the webpage, and they are labeled by their level h1-h6. Keywords are sorted based on their value for the SEO manager. 
 
-STEP 1: KEYWORD CLASSIFICATION
-Classify each keyword by:
-- Primary category: [Product, Coverage, Cost, Service, Competitor, Consumer_Intent]
-- Search volume tier: [High, Medium, Low] based on list order
-- Query intent: [Informational, Transactional, Navigational]
-
-STEP 2: HEADLINE EVALUATION
-For each headline, determine:
+For each headline, take into account:
 - Topic focus and subject matter
-- Consumer journey stage it addresses
+- the Consumer journey stage it addresses
 - Content hierarchy importance (H1/H2/H3)
 
-STEP 3: MAPPING ALGORITHM
+STEP 1: MAPPING ALGORITHM
 Apply these rules in sequence:
-1. Match H1 with 1-2 highest volume product-specific keywords
-2. Pair comparison/pricing H2s with transactional keywords
-3. Assign informational keywords to question-based headlines
-4. Match coverage keywords to benefit-focused headlines
-5. Reserve competitor terms primarily for comparison sections
-6. Ensure even distribution of high-value terms across major sections
-7. Limit any single headline to max 3 keywords (H2) or 2 keywords (H3)
+1. Prioritize higher-value keywords for higher level headlines.
+2. Assign informational keywords to question-based headlines
+3. Match coverage keywords to benefit-focused headlines
+4. Ensure even distribution of high-value terms across major sections
+5. Limit any single headline with level lower than h2 to max 3 keyword suggestions
 
-STEP 4: OUTPUT FORMAT
+STEP 2: OUTPUT FORMAT
 headline_id; keyword_id1, keyword_id2, keyword_id3
 
 IMPORTANT:
 - Only output the list of keyword IDs, no other text or comments.
-- If you don't have any suggestions, output an empty list.
+- Make sure the suggestions are lists of keyword IDs, not a list of keyword texts.
+- Do not apply any markdown nor html formatting or tags. Just plain text according to the given format.
+- re-using same keywords for different headlines is discouraged, but tolerated
+- make sure every headline has at least 1 suggestion
+- Do not leave out any given headlines. The input and output counts should match.
 
 ---------------------
 HEADLINES: {headings}
@@ -109,7 +104,6 @@ KEYWORDS: {keywords}
             try:
                 # Use the AI service client
                 logger.info(f"Making OpenAI API call with timeout of {HTTP_TIMEOUT} seconds")
-                
                 # Verify we have a valid client before making the call
                 if self.ai_service.client is None:
                     raise Exception("OpenAI client is not initialized. Check if MOCK_API is enabled or if OPENAI_API_KEY is set.")
@@ -119,7 +113,7 @@ KEYWORDS: {keywords}
                     model=settings.OPENAI_MODEL,
                     # @todo: move to constants
                     max_tokens=5000,
-                    temperature=0.8
+                    temperature=0.1
                 )
                 content = completion.choices[0].message.content
                 logger.info("OpenAI API call completed successfully")
@@ -243,7 +237,6 @@ async def get_keyword_placements(
     if not headings:
         logger.warning(f"No headings found for snapshot {snapshot.id}")
         return []
-    
     # Prepare data for AI analysis
     keyword_data = []
     for kw in brief_keywords:
@@ -253,11 +246,9 @@ async def get_keyword_placements(
     heading_data = []
     for heading in headings:
         heading_data.append((f"h{heading.level}:{heading.text}", heading.id))
-    
     # Get AI suggestions
     analyzer = KeywordPlacementAnalyzer()
     suggestions = await analyzer.analyze_keyword_placements(keyword_data, heading_data)
-    
     return suggestions
 
 async def create_placements_from_suggestions(
