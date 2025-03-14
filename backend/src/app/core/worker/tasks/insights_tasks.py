@@ -104,7 +104,6 @@ KEYWORDS: {keywords}
             try:
                 # Use the AI service client
                 logger.info(f"Making OpenAI API call with timeout of {HTTP_TIMEOUT} seconds")
-                logger.debug(prompt)
                 # Verify we have a valid client before making the call
                 if self.ai_service.client is None:
                     raise Exception("OpenAI client is not initialized. Check if MOCK_API is enabled or if OPENAI_API_KEY is set.")
@@ -127,7 +126,6 @@ KEYWORDS: {keywords}
 
         # Parse the response
         recommendations = content.split("\n")
-        logger.debug(recommendations)
         result = []
         
         for rec in recommendations:
@@ -239,8 +237,6 @@ async def get_keyword_placements(
     if not headings:
         logger.warning(f"No headings found for snapshot {snapshot.id}")
         return []
-    logger.debug(headings)
-    logger.debug(len(headings))
     # Prepare data for AI analysis
     keyword_data = []
     for kw in brief_keywords:
@@ -252,11 +248,7 @@ async def get_keyword_placements(
         heading_data.append((f"h{heading.level}:{heading.text}", heading.id))
     # Get AI suggestions
     analyzer = KeywordPlacementAnalyzer()
-    logger.debug(heading_data)
-    logger.debug(len(heading_data))
     suggestions = await analyzer.analyze_keyword_placements(keyword_data, heading_data)
-    logger.debug(suggestions)
-    logger.debug(len(suggestions))
     return suggestions
 
 async def create_placements_from_suggestions(
