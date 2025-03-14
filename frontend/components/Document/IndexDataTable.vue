@@ -355,9 +355,14 @@ const updateDocumentStatus = (
       `[DEBUG] Updating document ${docId} status from ${documentStore.documents[docIndex].status} to ${newStatus}`
     )
     // Create a new array reference to trigger reactivity
-    documentStore.documents = documentStore.documents.map((doc, index) =>
-      index === docIndex ? { ...doc, status: newStatus } : doc
-    )
+    if (newStatus === 'processing') {
+      documentStore.documents[docIndex].status = newStatus
+    } else {
+      documentStore.documents = documentStore.documents.map((doc, index) =>
+        index === docIndex ? { ...doc, status: newStatus } : doc
+      )
+    }
+
     // Also update our reactive references
     documentStatuses.value[docId] = newStatus
     documentProgress.value[docId] = progress
