@@ -1,7 +1,7 @@
 <template>
-  <div class="h-screen grid grid-cols-2 gap-0">
+  <div class="h-screen grid grid-cols-1 md:grid-cols-2 gap-0">
     <div
-      class="color-bg-primary p-7 left-hero flex flex-col justify-between items-start">
+      class="color-bg-primary p-7 left-hero flex-col justify-between items-start hidden md:flex">
       <img
         class="h-8"
         src="~/assets/images/allianz.svg"
@@ -21,6 +21,7 @@ import Toaster from '@/components/ui/toast/Toaster.vue'
 
 <style lang="scss" scoped>
 .left-hero {
+  background-repeat: no-repeat;
   background-image: url('~/assets/images/mark-fsp.svg');
 }
 </style>
