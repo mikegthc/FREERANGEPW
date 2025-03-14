@@ -714,23 +714,33 @@ Average Position: {request.position}
 Additional metrics: {json.dumps(request.additional_metrics)}
 """
             
+            legacy_prompt = f"""Analyze the following performance data for the url {request.url} in the target country '{request.language}'. Provide insights in markdown bullet points.
+            Report your key findings in {request.language} language. Make sure you only use {request.language} language in your output.
+            Focus on:
+            - Key metrics and trends specific to the target country
+            - Performance relative to the focus keyword
+            - Actionable recommendations considering the market context
+            
+            Performance Data:
+            {performance_data}
+            """
             # Legacy prompt format for performance metrics insights
-            legacy_prompt = f"""Analyze the following performance data. Provide insights in {request.language} language in markdown format.
+            # legacy_prompt = f"""Analyze the following performance data. Provide insights in {request.language} language in markdown format.
                 
-                IMPORTANT: You MUST write your entire response ONLY in {request.language} language. This includes ALL:
-                - Section headers
-                - Bullet points
-                - Analysis
+            #     IMPORTANT: You MUST write your entire response ONLY in {request.language} language. This includes ALL:
+            #     - Section headers
+            #     - Bullet points
+            #     - Analysis
                 
-                Do NOT use English unless {request.language} is English.
+            #     Do NOT use English unless {request.language} is English.
                 
-                Focus on these three sections (translate these section names to {request.language}):
-                1. Key metrics and trends
-                2. Performance issues and opportunities
+            #     Focus on these three sections (translate these section names to {request.language}):
+            #     1. Key metrics and trends
+            #     2. Performance issues and opportunities
                 
-                Performance Data:
-                {performance_data}
-                """
+            #     Performance Data:
+            #     {performance_data}
+            #     """
             
             # Make API call
             try:
