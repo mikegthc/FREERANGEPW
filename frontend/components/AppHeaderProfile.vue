@@ -1,9 +1,7 @@
 <template>
   <DropdownMenu>
     <DropdownMenuTrigger>
-      <Avatar
-        class="color-text-muted"
-        v-if="userInitials">
+      <Avatar class="color-text-muted">
         <AvatarFallback>{{ userInitials }}</AvatarFallback>
       </Avatar>
     </DropdownMenuTrigger>
@@ -17,10 +15,13 @@
 const { $auth } = useNuxtApp()
 const userCookie = useCookie<User>('app_user')
 
-const userInitials = computed(() => {
-  return userCookie.value && userCookie.value.name
-    ? getInitials(userCookie.value.name)
-    : null
+const userInitials = ref('')
+
+onMounted(() => {
+  userInitials.value =
+    userCookie.value && userCookie.value.name
+      ? getInitials(userCookie.value.name)
+      : ''
 })
 
 const logout = () => {
