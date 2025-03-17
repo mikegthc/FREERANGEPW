@@ -497,66 +497,6 @@ class AIService:
                 error=error_msg
             )
         
-    async def analyze_content(self, raw_html: str, markdown_content: str) -> ContentAnalysisResponse:
-        analysis = {
-                    'structured_data': {
-                        'schemas_found': [],
-                        'by_type': {},
-                        'counts': {
-                            'json_ld': 0,
-                            'microdata': 0,
-                            'rdfa': 0,
-                            'opengraph': 0
-                        }
-                    },
-                    'content_elements': {
-                        'faqs': {
-                            'count': 0,
-                            'items': [],
-                            'has_schema_markup': False
-                        },
-                        'images': {
-                            'count': 0,
-                            'with_alt': 0,
-                            'details': []
-                        },
-                        'tables': {
-                            'count': 0,
-                            'with_headers': 0,
-                            'details': []
-                        },
-                        'links': {
-                            'internal_count': 1,
-                            'external_count': 1,
-                            'internal_links': ['https://example.com'],
-                            'external_links': ['https://test.com']
-                        }
-                    },
-                    'seo_metrics': {
-                        'text_html_ratio': 0.7,
-                        'word_count': 50,
-                        'heading_structure': {
-                            'h1_count': 1,
-                            'h2_count': 2,
-                            'h3_count': 0,
-                            'h4_count': 0,
-                            'h5_count': 0,
-                            'h6_count': 0
-                        }
-                    },
-                    'performance_metrics': {
-                        'load_time': None,
-                        'page_size': 500,
-                        'resource_counts': {
-                            'scripts': 0,
-                            'stylesheets': 0,
-                            'images': 0,
-                            'fonts': 0
-                        }
-                    }
-                }
-        return ContentAnalysisResponse(analysis=analysis, error=None)
-
     async def close(self):
         """Close the OpenAI client."""
         # OpenAI client doesn't need explicit cleanup
@@ -767,15 +707,15 @@ class AIService:
             performance_data = f"""
 URL: {request.url}
 Time period: {request.time_period}
-Impressions: {request.impressions}
-Clicks: {request.clicks}
-CTR: {request.ctr}%
-Average Position: {request.position}
+Total Impressions: {request.impressions}
+Total Clicks: {request.clicks}
+Average CTR over the period: {(100*request.ctr):.2f}%
+Average Position over the period: {request.position:.1f}
 Additional metrics: {json.dumps(request.additional_metrics)}
 """
             
             # Legacy prompt format for performance metrics insights
-            legacy_prompt = f"""Analyze the following performance data. Provide insights in {request.language} language in markdown format.
+            legacy_prompt = f"""Analyze the following performance data for a url on google search page. This page is not advertized, and the data is for organic ranking and impressions. Provide insights in {request.language} language in markdown format.
                 
                 IMPORTANT: You MUST write your entire response ONLY in {request.language} language. This includes ALL:
                 - Section headers
@@ -784,14 +724,15 @@ Additional metrics: {json.dumps(request.additional_metrics)}
                 
                 Do NOT use English unless {request.language} is English.
                 
-                Focus on these three sections (translate these section names to {request.language}):
+                Focus on these sections (translate these section names to {request.language}):
                 1. Key metrics and trends
                 2. Performance issues and opportunities
                 
+                Avoid applying aggregate functions to the data such as summing up or averaging numbers. Either quote the existing numbers or speak in general and abstract terms like increase, decrease, minimum, maximum.
+
                 Performance Data:
                 {performance_data}
                 """
-            
             # Make API call
             try:
                 response = await self.client.chat.completions.create(

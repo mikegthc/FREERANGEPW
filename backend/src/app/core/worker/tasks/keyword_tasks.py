@@ -129,14 +129,23 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                 **(snapshot.page_metadata or {}),
                 "keyword_extraction_timestamp": datetime.now(UTC).isoformat()
             }
-
+            # Filter branded keywords
+            filtered_keywords = []
+            for kw in response.keywords:
+                is_branded = False
+                for branded_kw in settings.BRAND_NAMES:
+                    if branded_kw.lower() in kw.lower():
+                        is_branded = True
+                        break
+                if not is_branded:
+                    filtered_keywords.append(kw)
             # Store keywords using batch insert
             async with get_db_session() as keyword_session:
                 try:
                     # Use the batch insert function for better performance
                     keyword_ids = await batch_insert_keywords(
                         db=keyword_session,
-                        keywords=response.keywords,
+                        keywords=filtered_keywords,
                         brief_id=brief_id,
                         language=brief.language.value.lower()
                     )
@@ -172,7 +181,7 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                     log.error(f"Error in batch keyword insertion: {str(e)}")
                     # Fall back to original individual insertion logic
                     processed_keywords = 0
-                    for keyword_text in response.keywords:
+                    for keyword_text in filtered_keywords:
                         try:
                             # Use PostgreSQL-specific insert with ON CONFLICT
                             stmt = (
@@ -747,8 +756,17 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
             if related_keywords.error:
                 logger.error(f"Error getting semrush related keywords for brief {brief_id}: {related_keywords.error}")
                 raise Exception(f"Semrush API error: {related_keywords.error}")
+            filtered_keywords = []
+            for kw in related_keywords.data:
+                is_branded = False
+                for branded_kw in settings.BRAND_NAMES:
+                    if branded_kw.lower() in kw["keyword"].lower():
+                        is_branded = True
+                        break
+                if not is_branded:
+                    filtered_keywords.append(kw)
             # Store related keywords in database
-            for keyword in related_keywords.data:
+            for keyword in filtered_keywords:
                 branded = False
                 for brand_name in settings.BRAND_NAMES:
                     if brand_name in keyword["keyword"]:

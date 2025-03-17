@@ -168,6 +168,7 @@ import { useDocumentStore } from '~/store/document'
 const runtimeConfig = useRuntimeConfig()
 
 const emit = defineEmits(['documentCreated'])
+const authToken = useCookie('auth_token')
 
 const documentStore = useDocumentStore()
 const { createDocument } = documentStore
@@ -201,7 +202,9 @@ const onSubmit = form.handleSubmit(async (values) => {
     }
     const data_id: number | null = await createDocument(values)
     if (data_id) {
-      console.log(`[DEBUG] Document created with ID: ${data_id}, emitting event`)
+      console.log(
+        `[DEBUG] Document created with ID: ${data_id}, emitting event`
+      )
       emit('documentCreated', data_id.toString())
       toast({
         title: 'Page Added Successfully',
@@ -221,6 +224,13 @@ const onSubmit = form.handleSubmit(async (values) => {
 })
 
 const toggleDialog = () => {
+  if (!authToken.value) {
+    toast({
+      description: `Your session is expired.`,
+      variant: 'destructive'
+    })
+    return navigateTo('/login')
+  }
   isOpen.value = !isOpen.value
 }
 </script>

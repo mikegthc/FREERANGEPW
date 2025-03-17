@@ -29,7 +29,7 @@ from arq.worker import Worker
 from src.app.core.worker.utils import get_deterministic_job_id
 from src.app.models.seo import Brief, PerformanceMetrics
 from src.app.services.google_service import GoogleService
-from src.app.utils import get_secret, extract_domain, get_url_performance_insight_ai
+from src.app.utils import get_secret, extract_domain
 from src.app.core.config import settings
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from typing import Dict, Any, Optional

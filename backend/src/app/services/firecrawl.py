@@ -122,7 +122,8 @@ class FirecrawlService:
                         "formats": ["markdown", "html", "rawHtml", "links"],
                         "onlyMainContent": True,
                         "blockAds": True,
-                        "timeout": 30000  # 30 seconds
+                        "timeout": 30000,  # 30 seconds
+                        "proxy": "stealth"
                     },
                     timeout=35.0  # Give slightly more time than the scrape timeout
                 )
