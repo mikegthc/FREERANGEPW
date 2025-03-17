@@ -66,7 +66,8 @@ from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
 from src.app.services.firecrawl import FirecrawlService
 from src.app.services.semrush_service import SemrushService
-from src.app.core.redis_pool import get_arq_redis, close_redis_connections
+from src.app.core.redis_pool import get_arq_redis, close_redis_connections, get_redis_client_from_config
+from src.app.core.worker.deadlock_detector import DeadlockDetector
 
 # Redis settings with environment variable overrides and improved connection handling
 REDIS_SETTINGS = RedisSettings(
@@ -228,3 +229,35 @@ CONFIG = {
     "force_unlock_on_timeout": True,
     "cleanup_interval": CLEANUP_INTERVAL
 }
+
+async def startup(ctx):
+    """
+    Startup function for ARQ worker.
+    
+    Args:
+        ctx: ARQ worker context
+    """
+    logger.info("🚀 Starting ARQ worker")
+    
+    try:
+        # Configure logging
+        configure_logging()
+        
+        # Store Redis connection in context
+        ctx['redis'] = await get_redis_client_from_config()
+        
+        # Initialize services as needed
+        logger.info("Initializing services")
+        
+        # Create and start deadlock detector
+        deadlock_detector = DeadlockDetector(ctx['redis'])
+        await deadlock_detector.start_monitoring()
+        logger.info("Deadlock detector started")
+        
+        # Log worker settings
+        logger.info(f"ARQ worker settings: Job timeout={JOB_TIMEOUT}s, "
+                   f"Max jobs={MAX_JOBS}, Poll delay={POLL_DELAY}s")
+    except Exception as e:
+        logger.error(f"Error during worker startup: {str(e)}")
+        logger.exception("Startup exception details")
+        raise

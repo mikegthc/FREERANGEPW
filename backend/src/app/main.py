@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from src.app.core.config import settings
 from src.app.api.v1 import router as api_v1_router
 from src.app.core.admin import setup_admin
+from src.app.core.monitoring import dashboard
 
 
 @asynccontextmanager
@@ -24,7 +25,7 @@ async def lifespan(app: FastAPI):
         port=settings.REDIS_QUEUE_PORT,
         password=settings.REDIS_PASSWORD if hasattr(settings, 'REDIS_PASSWORD') and settings.REDIS_PASSWORD else None,
         database=settings.REDIS_DB,
-        max_connections=100,  # Increased max connections
+        max_connections=500,  # Increased max connections to match our connection pool size
         conn_timeout=5,
         conn_retries=10,
         retry_on_timeout=True
@@ -53,11 +54,10 @@ async def lifespan(app: FastAPI):
 
 # Create FastAPI instance
 app = FastAPI(
-    title=settings.APP_NAME,
-    description=settings.APP_DESCRIPTION,
-    version=settings.APP_VERSION,
+    title=settings.PROJECT_NAME,
     openapi_url=f"{settings.API_V1_STR}/openapi.json",
-    trailing_slash=True,
+    version=settings.VERSION,
+    description=settings.DESCRIPTION,
     lifespan=lifespan
 )
 
@@ -81,3 +81,6 @@ async def health_check():
 
 # Include API router
 app.include_router(api_v1_router, prefix=settings.API_V1_STR)
+
+# Add monitoring dashboard endpoints
+app.include_router(dashboard.router, prefix=f"{settings.API_V1_STR}/monitoring", tags=["monitoring"])

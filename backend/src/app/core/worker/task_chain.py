@@ -415,8 +415,13 @@ class BriefTaskChain:
                 # Key for storing task chain data
                 key = f"brief:{self.brief_id}:task_chain"
                 
-                # Get task chain data
-                data = await redis.hgetall(key)
+                # Get task chain data with a single operation
+                # Using pipeline to reduce round-trips
+                tr = redis.pipeline()
+                tr.hgetall(key)
+                tr.expire(key, 86400)  # Ensure TTL is extended
+                results = await tr.execute()
+                data = results[0] if results else {}
                 
                 if not data:
                     return {

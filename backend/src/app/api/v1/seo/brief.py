@@ -23,7 +23,7 @@ from src.app.models.tenant import Tenant
 from src.app.core.worker.progress import JobProgress
 from arq.connections import RedisSettings, create_pool, Redis
 from src.app.core.config import settings
-from src.app.core.redis_pool import get_arq_redis
+from src.app.core.redis_pool import get_arq_redis, get_redis_client_from_config
 import json
 from sqlalchemy.orm import selectinload
 from bs4 import BeautifulSoup
@@ -1283,6 +1283,25 @@ async def get_brief_processing_status(
     Returns status information for each step in the processing pipeline
     with percentage completion and current operation details.
     """
+    # Get polling frequency from Redis to detect potential connection issues
+    redis = request.app.state.arq_redis
+    poll_key = f"brief_status_poll:{brief_id}"
+    
+    try:
+        # Track polling frequency
+        tr = redis.pipeline()
+        tr.incr(poll_key)
+        tr.expire(poll_key, 10)  # Reset after 10 seconds
+        poll_results = await tr.execute()
+        poll_count = poll_results[0]
+        
+        # Log warning if polling is excessive (more than 10 calls in 10 seconds)
+        if poll_count > 10:
+            logger.warning(f"Excessive polling detected for brief {brief_id}: {poll_count} requests in 10 seconds")
+    except:
+        # Don't block the main functionality if this monitoring fails
+        pass
+        
     try:
         # Verify brief exists and user has access
         stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
@@ -1302,9 +1321,28 @@ async def get_brief_processing_status(
                 detail="Not enough permissions to access this brief"
             )
         
-        # Get Redis connection from app state
+        # Get shared Redis connection from app state
         redis = request.app.state.arq_redis
         
+        # Use the brief_id as a cache key to reduce Redis operations
+        cache_key = f"brief_status_cache:{brief_id}"
+        
+        # Try to get cached data first (cache for 2 seconds to reduce Redis load)
+        tr = redis.pipeline()
+        tr.get(cache_key)
+        tr.ttl(cache_key)
+        cache_results = await tr.execute()
+        cached_data = cache_results[0]
+        ttl = cache_results[1]
+        
+        # If cached data exists and TTL is greater than 0, use it
+        if cached_data and ttl > 0:
+            try:
+                return json.loads(cached_data.decode('utf-8') if isinstance(cached_data, bytes) else cached_data)
+            except:
+                # If cache parsing fails, continue with normal flow
+                pass
+                
         # Create task chain instance to access Redis data
         task_chain = BriefTaskChain(brief_id)
         task_chain_data = await task_chain.get_task_chain(redis)
@@ -1343,6 +1381,13 @@ async def get_brief_processing_status(
             "updated_at": task_chain_data.get("updated_at")
         }
         
+        # Cache the response for 2 seconds to reduce Redis load
+        try:
+            await redis.setex(cache_key, 2, json.dumps(response_data))
+        except:
+            # If caching fails, just continue
+            pass
+        
         return response_data
         
     except Exception as e:
@@ -1372,6 +1417,7 @@ async def attach_sections_to_brief(
     
     # Queue the background task to attach missing sections
     try:
+        # Get Redis from app state - don't close it as it's managed by the app
         redis = request.app.state.arq_redis
         if not redis:
             raise HTTPException(
@@ -1428,30 +1474,29 @@ async def refresh_brief_performance(
             detail=f"Brief with ID {brief_id} not found"
         )
     
-    # Create Redis connection
-    redis_settings = RedisSettings(
-        host=settings.REDIS_HOST,
-        port=settings.REDIS_PORT,
-        password=settings.REDIS_PASSWORD,
-        database=settings.REDIS_DB
-    )
-    redis = await create_pool(redis_settings)
+    # Use the better connection management function
+    redis = None
     
-    # Enqueue the task to refresh performance data
-    job = await redis.enqueue_job(
-        'fetch_page_performance',
-        brief_id,
-        True,  # Force refresh
-        _job_id=f"fetch_page_performance_{brief_id}"
-    )
-    
-    # Close Redis connection
-    await redis.close()
-    
-    return {
-        "message": "Performance data refresh has been scheduled",
-        "job_id": job.job_id
-    }
+    try:
+        # Get Redis client
+        redis = await get_redis_client_from_config()
+        
+        # Enqueue the task to refresh performance data
+        job = await redis.enqueue_job(
+            'fetch_page_performance',
+            brief_id,
+            True,  # Force refresh
+            _job_id=f"fetch_page_performance_{brief_id}"
+        )
+        
+        return {
+            "message": "Performance data refresh has been scheduled",
+            "job_id": job.job_id
+        }
+    finally:
+        # Ensure Redis connection is properly closed
+        if redis:
+            await redis.close()
 
 @router.post("/{brief_id}/resume-processing", response_model=Dict[str, Any])
 async def resume_brief_processing(
@@ -1502,6 +1547,7 @@ async def resume_brief_processing(
         brief.brief_metadata["resumed_by"] = current_user.id
         
         # If starting from a specific step, update task chain
+        # Use app.state.arq_redis which is a pool-managed connection
         if start_from_step:
             task_chain = BriefTaskChain(brief_id)
             redis = request.app.state.arq_redis
@@ -1520,31 +1566,31 @@ async def resume_brief_processing(
             except ValueError:
                 # If step not found, just continue with normal resume
                 pass
-        
+                
+        # Commit changes to database
         await db.commit()
         
-        # Generate a unique job ID for the resume job
-        resume_job_id = f"brief_resume_{brief_id}_{int(datetime.now(UTC).timestamp())}"
+        # Create a deterministic job ID
+        job_id = f"brief_process_{brief_id}_{int(brief.started_at.timestamp())}"
         
-        # Queue the resume job
-        job = await request.app.state.arq_redis.enqueue_job(
+        # Enqueue the job
+        redis = request.app.state.arq_redis
+        job = await redis.enqueue_job(
             "process_brief",
             brief_id,
-            _queue_name="arq:queue",
-            _job_id=resume_job_id
+            _queue_name='arq:queue',
+            _job_id=job_id
         )
         
         return {
-            "status": "resumed",
-            "message": f"Brief processing resumed{' from ' + start_from_step if start_from_step else ''}",
-            "job_id": resume_job_id
+            "status": "success",
+            "message": f"Brief {brief_id} processing resumed",
+            "job_id": job.job_id
         }
         
-    except HTTPException:
-        raise
     except Exception as e:
         logger.error(f"Error resuming brief processing: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error resuming processing: {str(e)}"
+            detail=f"Failed to resume processing: {str(e)}"
         )

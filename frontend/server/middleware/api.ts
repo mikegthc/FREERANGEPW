@@ -55,7 +55,12 @@ export default defineEventHandler(async (event) => {
     '/api/logout': '/api/v1/logout',
 
     // Keywords
-    '/api/keywords/(\\d+)': '/api/v1/seo/keywords/$1'
+    '/api/keywords/(\\d+)': '/api/v1/seo/keywords/$1',
+    
+    // Monitoring Dashboard routes
+    '/api/monitoring/tasks/active': '/api/v1/monitoring/tasks/active',
+    '/api/monitoring/tasks/stuck': '/api/v1/monitoring/tasks/stuck',
+    '/api/monitoring/tasks/(\\d+)/reset': '/api/v1/monitoring/tasks/$1/reset'
   }
 
   // Find matching route

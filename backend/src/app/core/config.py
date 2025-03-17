@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     # Application Info
     PROJECT_NAME: str = "AI Marketing Suite"
     VERSION: str = "0.1.0"
+    DESCRIPTION: str = "AI-powered marketing suite for content optimization and SEO analysis"
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: str = "local"  # Updated to match .env default value
 

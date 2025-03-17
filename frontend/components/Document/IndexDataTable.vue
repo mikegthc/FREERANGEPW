@@ -579,23 +579,23 @@ const getStatusIcon = (status: string) => {
 }
 
 const columns: ColumnDef<ApiDocument>[] = [
-  // {
-  //   accessorKey: 'status',
-  //   header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
-  //   cell: ({ row }: { row: TableRow }) => {
-  //     const doc = row.original
-  //     const taskInfo = documentTasks.value[doc.id] || { currentTask: '', completedTasks: 0, totalTasks: 0 }
+  {
+    accessorKey: 'status',
+    header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
+    cell: ({ row }: { row: TableRow }) => {
+      const doc = row.original
+      const taskInfo = documentTasks.value[doc.id] || { currentTask: '', completedTasks: 0, totalTasks: 0 }
 
-  //     return h(DocumentIndexDataTableCellStatus, {
-  //       status: row.getValue('status') || 'not_started',
-  //       created_at: doc.created_at,
-  //       processingProgress: documentProgress.value[doc.id] || 0,
-  //       currentTask: taskInfo.currentTask,
-  //       completedTasks: taskInfo.completedTasks,
-  //       totalTasks: taskInfo.totalTasks
-  //     })
-  //   }
-  // },
+      return h(DocumentIndexDataTableCellStatus, {
+        status: row.getValue('status') || 'not_started',
+        created_at: doc.created_at,
+        processingProgress: documentProgress.value[doc.id] || 0,
+        currentTask: taskInfo.currentTask,
+        completedTasks: taskInfo.completedTasks,
+        totalTasks: taskInfo.totalTasks
+      })
+    }
+  },
   {
     accessorKey: 'title',
     header: () =>

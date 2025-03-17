@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 from datetime import datetime, UTC, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 import asyncio
+from src.app.core.worker.constants import WAIT_TIMEOUT
 
 def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: str = "") -> str:
     """
@@ -285,3 +286,14 @@ async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id:
         
         # Return the keyword IDs
         return [keyword_map[kw] for kw in unique_keywords if kw in keyword_map]
+
+async def wait_for_job_with_timeout(job, timeout=WAIT_TIMEOUT, default_value=None):
+    """Wait for a job result with a timeout"""
+    try:
+        return await asyncio.wait_for(job.result(), timeout=timeout)
+    except asyncio.TimeoutError:
+        logger.warning(f"Timeout waiting for job {job.job_id} after {timeout}s")
+        return default_value
+    except Exception as e:
+        logger.error(f"Error getting job result: {str(e)}")
+        return default_value
