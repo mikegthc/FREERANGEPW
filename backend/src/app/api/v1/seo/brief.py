@@ -575,14 +575,21 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
             })
         
         if all_placements:
+            stmt = select(PageSnapshot).join(
+                SnapshotHeading, PageSnapshot.id == SnapshotHeading.snapshot_id
+            ).where(SnapshotHeading.id == all_placements[0].snapshot_heading_id)
+            results = await db.execute(stmt)
+            snapshot_with_placements = results.scalar_one_or_none()
+            if not snapshot_with_placements:
+                logger.warning(f"No snapshot found for snapshot heading {all_placements[0].snapshot_heading_id}")
             stmt = select(SnapshotHeading).join(
                 PageSnapshot, SnapshotHeading.snapshot_id == PageSnapshot.id
             ).where(
-                PageSnapshot.tracked_page_id == tracked_page.id
+                PageSnapshot.tracked_page_id == tracked_page.id,
+                PageSnapshot.id == snapshot_with_placements.id
             ).order_by(SnapshotHeading.position)
             result = await db.execute(stmt)
             headings = result.scalars().all()
-
             # Group by heading
             for heading in headings:
                 if heading.id not in grouped_placements:
