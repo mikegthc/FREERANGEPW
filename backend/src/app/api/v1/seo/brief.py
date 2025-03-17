@@ -593,7 +593,6 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
                         "suggestions": []
                     }
         keyword_placement_suggestions = list(grouped_placements.values())
-        logger.debug(keyword_placement_suggestions)
     brief_keywords = await brief_keyword_crud.get_by_brief_for_frontend(
         db,
         brief_id=brief_id,
