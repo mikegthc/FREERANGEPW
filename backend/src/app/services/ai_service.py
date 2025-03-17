@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from arq.worker import Retry
 
 from src.app.core.config import settings
+from src.app.core.utils.circuit_breaker import CircuitBreaker
 
 
 # Constants
@@ -118,6 +119,7 @@ class AIService:
         self.worker_ctx = worker_ctx
         self.api_key = api_key
         self._client = None
+        self.circuit_breaker = CircuitBreaker("openai-api")
         with open(prompt_file, "r") as f:
             self.prompts = json.load(f)["prompts"]
     @property
@@ -216,7 +218,8 @@ class AIService:
             for prompt in [prompt1, prompt2]:
                 # Make API call using the official client
                 try:
-                    completion = await self.client.chat.completions.create(
+                    completion = await self.circuit_breaker.execute(
+                        self.client.chat.completions.create,
                         model=settings.OPENAI_MODEL,
                         messages=[
                             {"role": "system", "content": prompt},
@@ -285,7 +288,8 @@ class AIService:
             )            
             # Make API call
             try:
-                response = await self.client.chat.completions.create(
+                response = await self.circuit_breaker.execute(
+                    self.client.chat.completions.create,
                     model=settings.OPENAI_MODEL,
                     messages=[
                         {"role": "system", "content": prompt},
@@ -377,7 +381,8 @@ class AIService:
             # Make API call using the official client
             try:
                 # Set a longer timeout for large content
-                completion = await self.client.chat.completions.create(
+                completion = await self.circuit_breaker.execute(
+                    self.client.chat.completions.create,
                     model=settings.OPENAI_MODEL,
                     messages=[
                         {"role": "user", "content": prompt}
@@ -436,7 +441,8 @@ class AIService:
         try:
             # Get embedding for focus keyword
             try:
-                response = await self.client.embeddings.create(
+                response = await self.circuit_breaker.execute(
+                    self.client.embeddings.create,
                     input=request.focus_keyword, 
                     model=settings.OPENAI_EMBEDDING_MODEL,
                     timeout=60.0  # Increase timeout for embedding requests
@@ -454,7 +460,8 @@ class AIService:
             for i in range(0, len(request.keywords), batch_size):
                 batch = request.keywords[i:i + batch_size]
                 try:
-                    response = await self.client.embeddings.create(
+                    response = await self.circuit_breaker.execute(
+                        self.client.embeddings.create,
                         input=batch, 
                         model=settings.OPENAI_EMBEDDING_MODEL,
                         timeout=60.0  # Increase timeout for batched requests
@@ -560,7 +567,8 @@ class AIService:
                     """
             
             try:
-                response = await self.client.chat.completions.create(
+                response = await self.circuit_breaker.execute(
+                    self.client.chat.completions.create,
                     model=settings.OPENAI_MODEL,
                     messages=[
                         {"role": "system", "content": legacy_prompt},
@@ -647,7 +655,8 @@ class AIService:
                 """
             
             try:
-                response = await self.client.chat.completions.create(
+                response = await self.circuit_breaker.execute(
+                    self.client.chat.completions.create,
                     model=settings.OPENAI_MODEL,
                     messages=[
                         {"role": "system", "content": legacy_prompt},
@@ -735,7 +744,8 @@ Additional metrics: {json.dumps(request.additional_metrics)}
                 """
             # Make API call
             try:
-                response = await self.client.chat.completions.create(
+                response = await self.circuit_breaker.execute(
+                    self.client.chat.completions.create,
                     model=settings.OPENAI_MODEL,
                     messages=[
                         {"role": "system", "content": legacy_prompt},

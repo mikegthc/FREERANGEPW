@@ -2,6 +2,7 @@
 """Test script to verify task chain improvements and deadlock resolution."""
 import asyncio
 import logging
+import random
 import sys
 import os
 import csv
@@ -237,6 +238,10 @@ async def process_brief(client: AsyncClient, token: dict, brief_id: int, stats: 
             headers={"Authorization": f"Bearer {token['access_token']}"},
             params={"mock_data": MOCK_DATA}  # Add mock_data parameter
         )
+
+        # wait random amount of time between 10 and 50 seconds
+        await asyncio.sleep(random.randint(10, 50))
+
         response.raise_for_status()
         result = response.json()
         
