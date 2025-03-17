@@ -707,15 +707,15 @@ class AIService:
             performance_data = f"""
 URL: {request.url}
 Time period: {request.time_period}
-Impressions: {request.impressions}
-Clicks: {request.clicks}
-CTR: {request.ctr}%
-Average Position: {request.position}
+Total Impressions: {request.impressions}
+Total Clicks: {request.clicks}
+Average CTR over the period: {request.ctr:.4f}%
+Average Position over the period: {request.position:.1f}
 Additional metrics: {json.dumps(request.additional_metrics)}
 """
             
             # Legacy prompt format for performance metrics insights
-            legacy_prompt = f"""Analyze the following performance data. Provide insights in {request.language} language in markdown format.
+            legacy_prompt = f"""Analyze the following performance data for a url on google search page. This page is not advertized, and the data is for organic ranking and impressions. Provide insights in {request.language} language in markdown format.
                 
                 IMPORTANT: You MUST write your entire response ONLY in {request.language} language. This includes ALL:
                 - Section headers
@@ -728,12 +728,11 @@ Additional metrics: {json.dumps(request.additional_metrics)}
                 1. Key metrics and trends
                 2. Performance issues and opportunities
                 
-                avoid applying aggregate functions to the data such as summing up or averaging numbers. Do not talk about totals. either quote the existing numbers or speak in general and abstract terms like increase, decrease, minimum, maximum.
+                Avoid applying aggregate functions to the data such as summing up or averaging numbers. Either quote the existing numbers or speak in general and abstract terms like increase, decrease, minimum, maximum.
 
                 Performance Data:
                 {performance_data}
                 """
-            logger.debug(legacy_prompt)
             # Make API call
             try:
                 response = await self.client.chat.completions.create(
