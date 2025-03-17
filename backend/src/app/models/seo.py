@@ -399,8 +399,8 @@ class PerformanceMetrics(Base):
     date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     impressions: Mapped[int] = mapped_column(Integer, nullable=False)
     clicks: Mapped[int] = mapped_column(Integer, nullable=False)
-    ctr: Mapped[float] = mapped_column(Integer, nullable=False)
-    position: Mapped[float] = mapped_column(Integer, nullable=False)
+    ctr: Mapped[float] = mapped_column(Float, nullable=False)
+    position: Mapped[float] = mapped_column(Float, nullable=False)
     metrics: Mapped[Dict[str, Any]] = mapped_column(JSONB)  # Store analytics data in JSON format
     insights: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     source: Mapped[str] = mapped_column(String(50))  # e.g., "google_analytics", "gsc", "custom"

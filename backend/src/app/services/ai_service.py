@@ -728,7 +728,7 @@ Additional metrics: {json.dumps(request.additional_metrics)}
                 1. Key metrics and trends
                 2. Performance issues and opportunities
                 
-                avoid doing arithmetics on the given data. either quote the existing numbers or speak in general and abstract terms like increase, decrease, minimum, maximum.
+                avoid applying aggregate functions to the data such as summing up or averaging numbers. Do not talk about totals. either quote the existing numbers or speak in general and abstract terms like increase, decrease, minimum, maximum.
 
                 Performance Data:
                 {performance_data}
