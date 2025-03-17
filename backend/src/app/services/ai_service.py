@@ -709,7 +709,7 @@ URL: {request.url}
 Time period: {request.time_period}
 Total Impressions: {request.impressions}
 Total Clicks: {request.clicks}
-Average CTR over the period: {request.ctr:.4f}%
+Average CTR over the period: {request.ctr:.4f}
 Average Position over the period: {request.position:.1f}
 Additional metrics: {json.dumps(request.additional_metrics)}
 """
