@@ -119,7 +119,7 @@ class AIService:
         self.worker_ctx = worker_ctx
         self.api_key = api_key
         self._client = None
-        self.circuit_breaker = CircuitBreaker("openai-api")
+        self.circuit_breaker = CircuitBreaker("openai-api", timeout=60.0)
         with open(prompt_file, "r") as f:
             self.prompts = json.load(f)["prompts"]
     @property
@@ -388,7 +388,7 @@ class AIService:
                         {"role": "user", "content": prompt}
                     ],
                     temperature=0.3,  # Lower temperature for more focused results
-                    timeout=120.0  # Increase timeout for large content
+                    timeout=180.0  # Increased timeout for large content
                 )
             except Exception as e:
                 error_str = str(e).lower()

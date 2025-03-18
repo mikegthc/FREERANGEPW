@@ -13,11 +13,11 @@ ENABLE_HOT_RELOAD = settings.WORKER_RELOAD
 IS_PRODUCTION = settings.ENVIRONMENT.lower() == 'production'
 
 # Additional constants moved from functions.py
-MAX_RETRIES = settings.WORKER_MAX_RETRIES
-RETRY_DELAY = settings.WORKER_RETRY_DELAY
-HTTP_TIMEOUT = settings.WORKER_HTTP_TIMEOUT
+MAX_RETRIES = 5
+RETRY_DELAY = 10
+HTTP_TIMEOUT = 180
 DB_TRANSACTION_TIMEOUT = settings.WORKER_DB_TRANSACTION_TIMEOUT
-WAIT_TIMEOUT = JOB_TIMEOUT // 2  # Half the job timeout for waiting on results
+WAIT_TIMEOUT = 300
 queue_name = settings.WORKER_QUEUE_NAME
 
 # Keyword extraction constants
