@@ -54,6 +54,9 @@ from arq import Worker
 from sqlalchemy import select
 from src.app.models.seo import PageSnapshot
 from src.app.core.worker.utils import get_deterministic_job_id
+from redis.asyncio import Redis
+from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT
+from src.app.core.utils.db_optimization import optimized_transaction_pattern
 
 async def extract_headings_from_snapshot(ctx: Worker, snapshot_id: int) -> str:
     # Original extract_headings_from_snapshot from functions.py (Line 577)
@@ -285,3 +288,113 @@ async def analyze_page_snapshot(ctx: Worker, snapshot_id: int) -> str:
     except Exception as outer_error:
         logger.error(f"Critical error in analyze_page_snapshot: {str(outer_error)}")
         return f"Critical error in analyze_page_snapshot: {str(outer_error)}"
+
+async def process_content_analysis_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+    """
+    Process content analysis for a brief using graph-based approach.
+    
+    Args:
+        redis: Redis client
+        brief_id: ID of the brief
+        
+    Returns:
+        Dict[str, Any]: Results of content analysis
+    """
+    logger.info(f"Processing content analysis for brief {brief_id}")
+    
+    # Get competitors with snapshots using optimized DB access
+    snapshots = []
+    
+    try:
+        async with optimized_transaction_pattern() as session:
+            # Step 1: Query with short transaction
+            async with session.begin():
+                # Get competitor snapshots
+                stmt = (
+                    select(CompetitorSnapshot)
+                    .join(CompetitorPage)
+                    .join(BriefCompetitor)
+                    .where(BriefCompetitor.brief_id == brief_id)
+                    .order_by(CompetitorSnapshot.scraped_at.desc())
+                )
+                result = await session.execute(stmt)
+                all_snapshots = result.scalars().all()
+                
+                # Get unique snapshots (latest for each competitor)
+                unique_snapshots = {}
+                for snapshot in all_snapshots:
+                    if snapshot.competitor_page_id not in unique_snapshots:
+                        unique_snapshots[snapshot.competitor_page_id] = snapshot
+                
+                snapshots = list(unique_snapshots.values())
+    except Exception as e:
+        logger.error(f"Error querying snapshots for brief {brief_id}: {str(e)}")
+        return {"status": "error", "message": f"Database error: {str(e)}"}
+    
+    if not snapshots:
+        logger.warning(f"No competitor snapshots found for brief {brief_id}")
+        return {"status": "no_snapshots", "brief_id": brief_id}
+    
+    # Process each snapshot for content analysis
+    results = {}
+    for snapshot in snapshots:
+        # Generate a deterministic job ID
+        job_id = get_deterministic_job_id("analyze_content", snapshot.id)
+        
+        # Enqueue job with proper error handling
+        try:
+            job = await redis.enqueue_job(
+                "analyze_competitor_content",
+                snapshot.id,
+                _queue_name=queue_name,
+                _job_id=job_id
+            )
+            
+            if job is None:
+                logger.info(f"Content analysis job for snapshot {snapshot.id} already in queue or running")
+                results[f"analyze_content_{snapshot.id}"] = {"status": "job_already_in_queue", "snapshot_id": snapshot.id}
+            else:
+                # Wait for job with timeout
+                try:
+                    result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT)
+                    results[f"analyze_content_{snapshot.id}"] = result if result else {"status": "completed", "snapshot_id": snapshot.id}
+                except asyncio.TimeoutError:
+                    logger.warning(f"Timeout waiting for content analysis job {job_id}")
+                    results[f"analyze_content_{snapshot.id}"] = {"status": "timeout", "snapshot_id": snapshot.id}
+                except Exception as e:
+                    logger.error(f"Error waiting for content analysis job {job_id}: {str(e)}")
+                    results[f"analyze_content_{snapshot.id}"] = {"status": "error", "message": str(e), "snapshot_id": snapshot.id}
+        except Exception as e:
+            logger.error(f"Failed to queue content analysis for snapshot {snapshot.id}: {str(e)}")
+            results[f"analyze_content_{snapshot.id}"] = {"status": "error", "message": str(e), "snapshot_id": snapshot.id}
+    
+    # Update brief metadata with content analysis status
+    try:
+        async with optimized_transaction_pattern() as session:
+            # Step 1: Query with short transaction
+            async with session.begin():
+                brief = await session.get(Brief, brief_id)
+                if not brief:
+                    logger.error(f"Brief {brief_id} not found when updating content analysis status")
+            
+            if brief:
+                # Step 2: Prepare data
+                metadata = {
+                    **(brief.brief_metadata or {}),
+                    "content_analysis_completed_at": datetime.now(UTC).isoformat(),
+                    "content_analysis_count": len(snapshots),
+                    "content_analysis_results": {
+                        f"snapshot_{snapshot_id}": status.get("status", "unknown")
+                        for snapshot_id, status in results.items()
+                    }
+                }
+                
+                # Step 3: Update with new transaction
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if brief:
+                        brief.brief_metadata = metadata
+    except Exception as e:
+        logger.error(f"Error updating brief metadata for content analysis: {str(e)}")
+    
+    return results

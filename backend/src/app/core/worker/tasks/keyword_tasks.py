@@ -11,23 +11,26 @@ Contains functions:
   - get_keyword_embeddings
   - score_keywords
   - get_keyword_data_from_semrush
+  - process_keyword_extraction_for_graph
+  - process_keyword_placement_for_graph
 Moved from keyword_extraction.py.
 """
 
 import asyncio
 import re
 from datetime import UTC, datetime
-from typing import Any, List, Optional
+from typing import Any, List, Optional, Dict
 import numpy as np
 from arq.worker import Retry, Worker
 from loguru import logger
 from sqlalchemy import or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
+from redis.asyncio import Redis
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
 from src.app.core.worker.db import get_db_session
-from src.app.models.seo import Brief, BriefKeyword, Keyword, PageSnapshot, TrackedPage
+from src.app.models.seo import Brief, BriefKeyword, Keyword, PageSnapshot, TrackedPage, BriefSection, Placement
 from src.app.models.serp import (
     BriefCompetitor,
     CompetitorPage,
@@ -47,7 +50,7 @@ from src.app.services.semrush_service import (
     SemrushService,
 )
 from src.app.services.serp_service import SerpApiKeywordRequest
-from src.app.core.worker.utils import get_tracked_pages, get_deterministic_job_id, batch_insert_keywords, batch_process_with_semaphore
+from src.app.core.worker.utils import get_tracked_pages, get_deterministic_job_id, batch_insert_keywords, batch_process_with_semaphore, wait_for_job_with_timeout
 from src.app.core.worker.constants import (
     MAX_RETRIES,
     RETRY_DELAY,
@@ -58,6 +61,7 @@ from src.app.core.worker.constants import (
     queue_name,
     MAX_KEYWORDS
 )
+from src.app.core.utils.db_optimization import optimized_transaction_pattern
 
 async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id: int, source: str = 'tracked_page'):
     # Original extract_keywords_from_snapshot from keyword_extraction.py (Line 47)
@@ -229,24 +233,22 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                                 await keyword_session.execute(snapshot_keyword_stmt)
 
                             # Create brief-keyword link if not exists
-                            brief_keyword_stmt = (
+                            stmt = (
                                 pg_insert(BriefKeyword)
                                 .values(
                                     brief_id=brief_id,
                                     keyword_id=keyword_id,
+                                    source=source,
+                                    importance=0.0,
                                     is_primary=False,
                                     created_at=datetime.now(UTC),
-                                    updated_at=datetime.now(UTC),
-                                    is_deleted=False
+                                    updated_at=datetime.now(UTC)
                                 )
-                                .on_conflict_do_update(
-                                    constraint='uq_brief_keyword',
-                                    set_={
-                                        'updated_at': datetime.now(UTC)
-                                    }
+                                .on_conflict_do_nothing(
+                                    constraint='uq_brief_keyword'
                                 )
                             )
-                            await keyword_session.execute(brief_keyword_stmt)
+                            await keyword_session.execute(stmt)
                             
                             # Commit changes for this keyword
                             await keyword_session.commit()
@@ -918,7 +920,8 @@ async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int):
                         updated_at=datetime.now(UTC)
                     )
                     .on_conflict_do_nothing(
-                        constraint='uq_brief_keyword')
+                        constraint='uq_brief_keyword'
+                    )
                 )
                 await session.execute(stmt)
                 logger.debug(f"Created new brief-keyword link for: {keyword_text}")
@@ -1006,7 +1009,8 @@ async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_i
                         updated_at=datetime.now(UTC)
                     )
                     .on_conflict_do_nothing(
-                        constraint='uq_brief_keyword')
+                        constraint='uq_brief_keyword'
+                    )
                 )
                 await session.execute(stmt)
                 logger.debug(f"Created new brief-keyword link for: {keyword_text}")
@@ -1285,4 +1289,177 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, keyword_ids:
         logger.error(f"Error getting keyword data for brief {brief_id}: {str(e)}")
         raise
     return "ok"
+
+async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+    """
+    Process keyword extraction for a brief using graph-based approach.
+    
+    Args:
+        redis: Redis client
+        brief_id: ID of the brief
+        
+    Returns:
+        Dict[str, Any]: Results of keyword extraction
+    """
+    logger.info(f"Processing keyword extraction for brief {brief_id}")
+    
+    # Generate a deterministic job ID
+    job_id = get_deterministic_job_id("full_keyword_extraction", brief_id)
+    
+    # Enqueue job with proper error handling
+    try:
+        job = await redis.enqueue_job(
+            "extract_keywords",
+            brief_id,
+            _queue_name=queue_name,
+            _job_id=job_id
+        )
+        
+        if job is None:
+            logger.info(f"Keyword extraction job for brief {brief_id} already in queue or running")
+            return {"status": "job_already_in_queue", "brief_id": brief_id}
+        
+        # Wait for job with timeout
+        result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT, 
+                                               {"status": "timeout", "brief_id": brief_id})
+        
+        # Process and store results using optimized DB pattern
+        if result and isinstance(result, dict) and "status" not in result:
+            try:
+                # Update brief metadata to indicate keyword extraction is complete
+                async with optimized_transaction_pattern() as session:
+                    # Step 1: Query data with a short transaction
+                    async with session.begin():
+                        brief = await session.get(Brief, brief_id)
+                        if not brief:
+                            logger.error(f"Brief {brief_id} not found")
+                            return {"status": "error", "message": f"Brief {brief_id} not found"}
+                    
+                    # Step 2: Prepare data (without holding locks)
+                    metadata = {
+                        **(brief.brief_metadata or {}),
+                        "keyword_extraction_completed_at": datetime.now(UTC).isoformat(),
+                        "keyword_extraction_count": len(result.get("keywords", []))
+                    }
+                    
+                    # Step 3: Update with a new transaction
+                    async with session.begin():
+                        # Refresh the brief in case it was modified
+                        brief = await session.get(Brief, brief_id)
+                        if brief:
+                            brief.brief_metadata = metadata
+            except Exception as e:
+                logger.error(f"Error updating brief metadata for keyword extraction: {str(e)}")
+                
+        return result
+        
+    except Exception as e:
+        logger.error(f"Error in keyword extraction for brief {brief_id}: {str(e)}")
+        return {"status": "error", "message": str(e), "brief_id": brief_id}
+
+async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+    """
+    Process keyword placement analysis for a brief using graph-based approach.
+    
+    Args:
+        redis: Redis client
+        brief_id: ID of the brief
+        
+    Returns:
+        Dict[str, Any]: Results of keyword placement analysis
+    """
+    logger.info(f"Processing keyword placement for brief {brief_id}")
+    
+    # First, get keywords and sections using optimized DB access
+    keywords = []
+    sections = []
+    
+    try:
+        async with optimized_transaction_pattern() as session:
+            # Step 1: Query data with a short transaction
+            async with session.begin():
+                # Get keywords
+                keyword_stmt = (
+                    select(BriefKeyword)
+                    .where(BriefKeyword.brief_id == brief_id)
+                    .order_by(BriefKeyword.importance.desc())
+                )
+                keyword_result = await session.execute(keyword_stmt)
+                keywords = keyword_result.scalars().all()
+                
+                # Get brief sections
+                section_stmt = (
+                    select(BriefSection)
+                    .where(BriefSection.brief_id == brief_id)
+                    .order_by(BriefSection.order)
+                )
+                section_result = await session.execute(section_stmt)
+                sections = section_result.scalars().all()
+    except Exception as e:
+        logger.error(f"Error querying brief data for keyword placement: {str(e)}")
+        return {"status": "error", "message": f"Database error: {str(e)}"}
+    
+    if not keywords:
+        logger.warning(f"No keywords found for brief {brief_id}, skipping placement analysis")
+        return {"status": "no_keywords", "brief_id": brief_id}
+    
+    if not sections:
+        logger.warning(f"No sections found for brief {brief_id}, skipping placement analysis")
+        return {"status": "no_sections", "brief_id": brief_id}
+    
+    # Generate a deterministic job ID
+    job_id = get_deterministic_job_id("keyword_placement", brief_id)
+    
+    # Enqueue job with proper error handling
+    try:
+        job = await redis.enqueue_job(
+            "analyze_and_create_keyword_placements",
+            brief_id,
+            _queue_name=queue_name,
+            _job_id=job_id
+        )
+        
+        if job is None:
+            logger.info(f"Keyword placement job for brief {brief_id} already in queue or running")
+            return {"status": "job_already_in_queue", "brief_id": brief_id}
+        
+        # Wait for job with timeout
+        result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT,
+                                               {"status": "timeout", "brief_id": brief_id})
+        
+        # Update brief metadata with placement analysis status
+        try:
+            async with optimized_transaction_pattern() as session:
+                # Step 1: Query with short transaction
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if not brief:
+                        logger.error(f"Brief {brief_id} not found when updating placement status")
+                
+                if brief:
+                    # Step 2: Prepare data
+                    metadata = {
+                        **(brief.brief_metadata or {}),
+                        "keyword_placement_completed_at": datetime.now(UTC).isoformat()
+                    }
+                    
+                    # Count placements
+                    placement_count = 0
+                    if isinstance(result, dict) and "placement_count" in result:
+                        placement_count = result["placement_count"]
+                        metadata["keyword_placement_count"] = placement_count
+                    
+                    # Step 3: Update with new transaction
+                    async with session.begin():
+                        brief = await session.get(Brief, brief_id)
+                        if brief:
+                            brief.brief_metadata = metadata
+        except Exception as e:
+            logger.error(f"Error updating brief metadata for keyword placement: {str(e)}")
+        
+        return result
+        
+    except Exception as e:
+        logger.error(f"Error in keyword placement for brief {brief_id}: {str(e)}")
+        return {"status": "error", "message": str(e), "brief_id": brief_id}
 

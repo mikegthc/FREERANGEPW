@@ -12,7 +12,6 @@ from loguru import logger
 from sqlalchemy import select
 from arq import Worker
 from src.app.core.worker.db import get_db_session
-from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages
 from src.app.models.seo import PerformanceMetrics
 from src.app.models.serp import BriefCompetitor
@@ -198,31 +197,4 @@ async def attach_missing_sections(ctx: Worker, brief_id: int):
         except Exception as e:
             logger.exception(f"Error creating missing sections for brief [brief_id={brief_id}]: {str(e)}")
             await db.rollback()
-            return f"Error: {str(e)}"
-
-
-async def process_all_ai_insights(ctx: Worker, brief_id: int, redis, task_chain: BriefTaskChain, queue_name: str, wait_timeout: int):
-    """
-    Process all AI insights for a brief.
-    
-    Args:
-        ctx: ARQ worker context
-        brief_id: The ID of the brief to process
-        redis: Redis connection
-        task_chain: BriefTaskChain instance
-        queue_name: Queue name to use for jobs
-        wait_timeout: Timeout for waiting on job results
-    """
-    # Import here to avoid circular imports
-    from src.app.core.worker.tasks.tracked_page_tasks import process_tracked_page_insights
-    from src.app.core.worker.tasks.competitor_tasks import process_competitor_insights
-    from src.app.core.worker.tasks.performance_tasks import process_performance_metrics_insights
-    
-    # Process tracked page insights
-    await process_tracked_page_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout)
-    
-    # Process competitor insights
-    await process_competitor_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout)
-    
-    # Process performance metrics insights
-    await process_performance_metrics_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout) 
+            return f"Error: {str(e)}" 

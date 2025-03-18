@@ -16,17 +16,19 @@ from pydantic import BaseModel, Field
 from src.app.core.db.database import get_db
 from src.app.models.seo import (
     Brief, BriefKeyword, SnapshotHeading, PageSnapshot, 
-    Placement, TrackedPage, Keyword
+    Placement, TrackedPage, Keyword, PerformanceMetrics
 )
+from src.app.models.serp import BriefCompetitor
 from src.app.services.ai_service import AIService
 from src.app.core.worker.progress import JobProgress
-from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, wait_for_job_with_timeout
 from src.app.core.worker.db import get_db_session
-from src.app.core.worker.constants import HTTP_TIMEOUT, JOB_TIMEOUT
+from src.app.core.worker.constants import HTTP_TIMEOUT, JOB_TIMEOUT, queue_name, WAIT_TIMEOUT
 from openai import AsyncOpenAI
 from src.app.core.config import settings
 from arq.connections import RedisSettings, create_pool
 from loguru import logger
+from src.app.core.utils.db_optimization import optimized_transaction_pattern
 
 
 class KeywordPlacementAnalyzer:
@@ -510,3 +512,223 @@ async def analyze_and_create_keyword_placements(ctx, brief_id, force=False):
             logger.error(f"Failed to update progress: {str(progress_error)}")
         
         return error_msg 
+
+async def process_ai_insights_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+    """
+    Process all AI insights for a brief using graph-based approach.
+    
+    Args:
+        redis: Redis client
+        brief_id: ID of the brief
+        
+    Returns:
+        Dict[str, Any]: Results for all AI insights
+    """
+    logger.info(f"Processing AI insights for brief {brief_id}")
+    
+    # Results container
+    results = {
+        "tracked_page_insights": {},
+        "competitor_insights": {},
+        "performance_insights": {}
+    }
+    
+    # Process tracked page insights
+    tracked_page_results = await process_tracked_page_insights_for_graph(redis, brief_id)
+    results["tracked_page_insights"] = tracked_page_results
+    
+    # Process competitor insights
+    competitor_results = await process_competitor_insights_for_graph(redis, brief_id)
+    results["competitor_insights"] = competitor_results
+    
+    # Process performance insights
+    performance_results = await process_performance_insights_for_graph(redis, brief_id)
+    results["performance_insights"] = performance_results
+    
+    # Update brief metadata with consolidated insights
+    try:
+        async with optimized_transaction_pattern() as session:
+            # Step 1: Query with short transaction
+            async with session.begin():
+                brief = await session.get(Brief, brief_id)
+                if not brief:
+                    logger.error(f"Brief {brief_id} not found when updating insights")
+            
+            if brief:
+                # Step 2: Prepare data
+                metadata = {
+                    **(brief.brief_metadata or {}),
+                    "ai_insights_completed_at": datetime.now(UTC).isoformat(),
+                    "ai_insights_summary": {
+                        "tracked_pages": len(tracked_page_results.get("results", {})),
+                        "competitors": len(competitor_results.get("results", {})),
+                        "performance": "completed" if performance_results.get("status") == "success" else "failed"
+                    }
+                }
+                
+                # Step 3: Update with new transaction
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if brief:
+                        brief.brief_metadata = metadata
+    except Exception as e:
+        logger.error(f"Error updating brief metadata for AI insights: {str(e)}")
+    
+    return results
+
+async def process_tracked_page_insights_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+    """Process tracked page insights for a brief."""
+    logger.info(f"Processing tracked page insights for brief {brief_id}")
+    
+    # Get tracked pages using optimized DB pattern
+    tracked_pages = []
+    
+    try:
+        async with optimized_transaction_pattern() as session:
+            # Query with short transaction
+            async with session.begin():
+                stmt = (
+                    select(TrackedPage)
+                    .where(TrackedPage.brief_id == brief_id)
+                )
+                result = await session.execute(stmt)
+                tracked_pages = result.scalars().all()
+    except Exception as e:
+        logger.error(f"Error querying tracked pages for insights: {str(e)}")
+        return {"status": "error", "message": f"Database error: {str(e)}"}
+    
+    if not tracked_pages:
+        logger.warning(f"No tracked pages found for brief {brief_id}")
+        return {"status": "no_tracked_pages", "brief_id": brief_id}
+    
+    # Process each tracked page
+    results = {}
+    for tracked_page in tracked_pages:
+        # Generate deterministic job ID
+        job_id = get_deterministic_job_id("tracked_page_insights", tracked_page.id)
+        
+        # Enqueue job
+        try:
+            job = await redis.enqueue_job(
+                "generate_tracked_page_ai_insights",
+                tracked_page.id,
+                _queue_name=queue_name,
+                _job_id=job_id
+            )
+            
+            if job is None:
+                logger.info(f"Insights job for tracked page {tracked_page.id} already in queue")
+                results[f"page_{tracked_page.id}"] = {"status": "job_already_in_queue"}
+            else:
+                # Wait with timeout
+                result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT)
+                results[f"page_{tracked_page.id}"] = result if result else {"status": "completed", "tracked_page_id": tracked_page.id}
+        except Exception as e:
+            logger.error(f"Error processing insights for tracked page {tracked_page.id}: {str(e)}")
+            results[f"page_{tracked_page.id}"] = {"status": "error", "message": str(e)}
+    
+    return {"status": "success", "results": results}
+
+async def process_competitor_insights_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+    """Process competitor insights for a brief."""
+    logger.info(f"Processing competitor insights for brief {brief_id}")
+    
+    # Get competitors using optimized DB pattern
+    competitors = []
+    
+    try:
+        async with optimized_transaction_pattern() as session:
+            # Query with short transaction
+            async with session.begin():
+                stmt = (
+                    select(BriefCompetitor)
+                    .where(BriefCompetitor.brief_id == brief_id)
+                )
+                result = await session.execute(stmt)
+                competitors = result.scalars().all()
+    except Exception as e:
+        logger.error(f"Error querying competitors for insights: {str(e)}")
+        return {"status": "error", "message": f"Database error: {str(e)}"}
+    
+    if not competitors:
+        logger.warning(f"No competitors found for brief {brief_id}")
+        return {"status": "no_competitors", "brief_id": brief_id}
+    
+    # Process each competitor
+    results = {}
+    for competitor in competitors:
+        # Generate deterministic job ID
+        job_id = get_deterministic_job_id("competitor_insights", competitor.id)
+        
+        # Enqueue job
+        try:
+            job = await redis.enqueue_job(
+                "generate_competitor_ai_insights",
+                competitor.id,
+                _queue_name=queue_name,
+                _job_id=job_id
+            )
+            
+            if job is None:
+                logger.info(f"Insights job for competitor {competitor.id} already in queue")
+                results[f"competitor_{competitor.id}"] = {"status": "job_already_in_queue"}
+            else:
+                # Wait with timeout
+                result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT)
+                results[f"competitor_{competitor.id}"] = result if result else {"status": "completed", "competitor_id": competitor.id}
+        except Exception as e:
+            logger.error(f"Error processing insights for competitor {competitor.id}: {str(e)}")
+            results[f"competitor_{competitor.id}"] = {"status": "error", "message": str(e)}
+    
+    return {"status": "success", "results": results}
+
+async def process_performance_insights_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+    """Process performance insights for a brief."""
+    logger.info(f"Processing performance insights for brief {brief_id}")
+    
+    # Get performance metrics using optimized DB pattern
+    metrics = None
+    
+    try:
+        async with optimized_transaction_pattern() as session:
+            # Query with short transaction
+            async with session.begin():
+                stmt = (
+                    select(PerformanceMetrics)
+                    .join(TrackedPage)
+                    .where(TrackedPage.brief_id == brief_id)
+                    .order_by(PerformanceMetrics.date.desc())
+                    .limit(1)
+                )
+                result = await session.execute(stmt)
+                metrics = result.scalar_one_or_none()
+    except Exception as e:
+        logger.error(f"Error querying performance metrics: {str(e)}")
+        return {"status": "error", "message": f"Database error: {str(e)}"}
+    
+    if not metrics:
+        logger.warning(f"No performance metrics found for brief {brief_id}")
+        return {"status": "no_metrics", "brief_id": brief_id}
+    
+    # Generate deterministic job ID
+    job_id = get_deterministic_job_id("performance_insights", metrics.id)
+    
+    # Enqueue job
+    try:
+        job = await redis.enqueue_job(
+            "generate_performance_metrics_insights",
+            metrics.id,
+            _queue_name=queue_name,
+            _job_id=job_id
+        )
+        
+        if job is None:
+            logger.info(f"Insights job for metrics {metrics.id} already in queue")
+            return {"status": "job_already_in_queue"}
+        else:
+            # Wait with timeout
+            result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT)
+            return {"status": "success", "result": result if result else {"status": "completed", "metrics_id": metrics.id}}
+    except Exception as e:
+        logger.error(f"Error processing performance insights: {str(e)}")
+        return {"status": "error", "message": str(e)} 

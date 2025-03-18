@@ -13,7 +13,6 @@ from loguru import logger
 from sqlalchemy import select
 from arq import Worker
 from src.app.core.worker.db import get_db_session
-from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages
 from src.app.models.seo import PerformanceMetrics
 from src.app.models.serp import BriefCompetitor
@@ -357,80 +356,6 @@ async def fetch_page_performance(
     except Exception as e:
         logger.error(f"Error fetching performance data for brief {brief_id}: {str(e)}")
         return f"Error: {str(e)}"
-
-async def process_performance_metrics_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout):
-    """
-    Process AI insights for performance metrics.
-    
-    Args:
-        ctx: ARQ worker context
-        brief_id: The ID of the brief to process
-        redis: Redis connection
-        task_chain: BriefTaskChain instance
-        queue_name: Queue name to use for jobs
-        wait_timeout: Timeout for waiting on job results
-    """
-    # Set current task
-    await task_chain.set_current_task(redis, 'performance_metrics_ai_insights')
-    
-    try:
-        # Check if performance metrics exist for this brief
-        metrics_id = None
-        
-        async with get_db_session() as session:
-            # Query to check if metrics exist - join with TrackedPage to filter by brief_id
-            metrics_query = select(PerformanceMetrics).join(
-                TrackedPage, 
-                PerformanceMetrics.tracked_page_id == TrackedPage.id
-            ).where(
-                TrackedPage.brief_id == brief_id
-            )
-            metrics_result = await session.execute(metrics_query)
-            metrics = metrics_result.scalar_one_or_none()
-            
-            if metrics:
-                metrics_id = metrics.id
-                logger.info(f"Found performance metrics with ID {metrics_id} for brief {brief_id}")
-            else:
-                logger.info(f"No performance metrics found for brief {brief_id}")
-        
-        # Process metrics outside the session scope if they exist
-        if metrics_id:
-            try:
-                # Generate a deterministic job ID
-                metrics_job_id = get_deterministic_job_id("performance_metrics_insights", metrics_id)
-                
-                # Enqueue job for performance metrics insights
-                metrics_job = await redis.enqueue_job(
-                    'generate_performance_metrics_insights',
-                    metrics_id,
-                    _queue_name=queue_name,
-                    _job_id=metrics_job_id
-                )
-                
-                if metrics_job is not None:
-                    try:
-                        # Wait for the job to complete
-                        metrics_result = await metrics_job.result(timeout=wait_timeout)
-                        logger.info(f"Performance metrics AI insights completed: {metrics_result}")
-                    except asyncio.TimeoutError:
-                        logger.warning(f"Timeout waiting for performance metrics insights for brief {brief_id}")
-                    except Exception as result_error:
-                        logger.error(f"Error getting result for performance metrics insights job: {str(result_error)}")
-            except Exception as e:
-                error_msg = f"Performance metrics AI insights failed: {str(e)}"
-                logger.error(error_msg)
-                await task_chain.add_error(redis, 'performance_metrics_ai_insights', error_msg)
-        
-        # Mark task as complete regardless of whether metrics exist
-        await task_chain.mark_task_complete(redis, 'performance_metrics_ai_insights')
-    except Exception as e:
-        error_msg = f"Performance metrics AI insights failed: {str(e)}"
-        logger.error(error_msg)
-        await task_chain.add_error(redis, 'performance_metrics_ai_insights', error_msg)
-        await task_chain.mark_task_complete(redis, 'performance_metrics_ai_insights')
-    
-    return "Performance metrics AI insights processing completed"
 
 async def generate_performance_metrics_insights(ctx, metrics_id):
     # Original generate_performance_metrics_insights from performance_metrics_insights.py (Line 17)

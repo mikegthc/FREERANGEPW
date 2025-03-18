@@ -1,0 +1,192 @@
+"""
+Script to run a worker for the graph-based orchestrator.
+
+This script starts an ARQ worker that can process tasks using the graph-based
+orchestrator. It uses the same Redis connection as the regular worker, but
+registers the graph-specific functions.
+"""
+
+import asyncio
+import os
+import sys
+from arq.worker import Worker
+from arq.connections import RedisSettings
+from loguru import logger
+
+from src.app.core.config import settings
+from src.app.core.worker.constants import queue_name
+from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph
+from src.app.services.ai_service import AIService
+from src.app.services.serp_service import SerpService
+from src.app.services.semrush_service import SemrushService
+from src.app.services.firecrawl import FirecrawlService
+
+# Import all task functions from the task modules
+from src.app.core.worker.tasks import (
+    # Brief tasks
+    attach_missing_sections,
+    
+    # Competitor tasks
+    competitor_page_scrape,
+    analyze_competitor_content,
+    generate_competitor_ai_insights,
+    
+    # Insights tasks
+    analyze_and_create_keyword_placements,
+    
+    # Keyword tasks
+    extract_keywords_from_snapshot,
+    extract_keywords,
+    calculate_competitor_usage_and_gap,
+    get_related_keywords_semrush,
+    get_google_autocomplete_suggestions,
+    generate_keywords_from_seed,
+    get_keyword_intents,
+    get_keyword_embeddings,
+    score_keywords,
+    get_keyword_data_from_semrush,
+    
+    # Page analysis tasks
+    extract_headings_from_snapshot,
+    analyze_page_snapshot,
+    
+    # Performance tasks
+    fetch_page_performance,
+    generate_performance_metrics_insights,
+    
+    # SERP tasks
+    serp_api_search,
+    
+    # Tracked page tasks
+    tracked_page_scrape,
+    generate_tracked_page_ai_insights,
+)
+
+async def startup(ctx):
+    """
+    Startup function for the worker.
+    
+    This function is called when the worker starts up. It initializes the services
+    and adds them to the worker context.
+    
+    Args:
+        ctx: Worker context
+    """
+    logger.info("Starting graph worker...")
+    
+    # Initialize services
+    ctx['ai_service'] = AIService(mock=settings.MOCK_API)
+    ctx['serp_service'] = SerpService()
+    ctx['semrush_service'] = SemrushService()
+    ctx['firecrawl_service'] = FirecrawlService()
+    
+    logger.info(f"Worker initialized with queue: {queue_name}")
+
+async def shutdown(ctx):
+    """
+    Shutdown function for the worker.
+    
+    This function is called when the worker shuts down. It closes any open
+    connections and performs cleanup.
+    
+    Args:
+        ctx: Worker context
+    """
+    logger.info("Shutting down graph worker...")
+    
+    # Close service connections
+    if 'serp_service' in ctx:
+        await ctx['serp_service'].close()
+    
+    logger.info("Worker shutdown complete")
+
+def get_redis_settings():
+    """
+    Get Redis connection settings.
+    
+    Returns:
+        RedisSettings: Redis connection settings
+    """
+    return RedisSettings(
+        host=settings.REDIS_QUEUE_HOST,
+        port=settings.REDIS_QUEUE_PORT,
+        password=settings.REDIS_PASSWORD if hasattr(settings, 'REDIS_PASSWORD') and settings.REDIS_PASSWORD else None,
+        database=settings.REDIS_DB,
+        conn_timeout=5,
+        conn_retries=10,
+        conn_retry_delay=1,
+        retry_on_timeout=True
+    )
+
+async def main():
+    """Run the worker."""
+    redis_settings = get_redis_settings()
+    
+    # Create the worker
+    worker = Worker(
+        functions=[
+            # Graph orchestrator
+            process_brief_with_graph,
+            
+            # Brief tasks
+            attach_missing_sections,
+            
+            # Competitor tasks
+            competitor_page_scrape,
+            analyze_competitor_content,
+            generate_competitor_ai_insights,
+            
+            # Insights tasks
+            analyze_and_create_keyword_placements,
+            
+            # Keyword tasks
+            extract_keywords_from_snapshot,
+            extract_keywords,
+            calculate_competitor_usage_and_gap,
+            get_related_keywords_semrush,
+            get_google_autocomplete_suggestions,
+            generate_keywords_from_seed,
+            get_keyword_intents,
+            get_keyword_embeddings,
+            score_keywords,
+            get_keyword_data_from_semrush,
+            
+            # Page analysis tasks
+            extract_headings_from_snapshot,
+            analyze_page_snapshot,
+            
+            # Performance tasks
+            fetch_page_performance,
+            generate_performance_metrics_insights,
+            
+            # SERP tasks
+            serp_api_search,
+            
+            # Tracked page tasks
+            tracked_page_scrape,
+            generate_tracked_page_ai_insights,
+        ],
+        redis_settings=redis_settings,
+        queue_name=queue_name,
+        on_startup=startup,
+        on_shutdown=shutdown,
+        max_jobs=settings.WORKER_MAX_JOBS,
+        job_timeout=settings.WORKER_JOB_TIMEOUT,
+        keep_result=settings.WORKER_KEEP_RESULT,
+        poll_delay=settings.WORKER_POLL_DELAY,
+    )
+    
+    # Start the worker
+    await worker.async_run()
+
+if __name__ == "__main__":
+    # Configure logging
+    logger.remove()
+    logger.add(
+        sys.stdout,
+        level=os.getenv("LOG_LEVEL", "INFO"),
+        format="<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>"
+    )
+    
+    # Run the worker
+    asyncio.run(main())

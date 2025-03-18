@@ -40,7 +40,6 @@ from src.app.core.worker.db import get_db_session
 from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
-from src.app.core.worker.tasks.brief_tasks import process_all_ai_insights
 from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT, MAX_RETRIES
 from src.app.utils import extract_domain
 
@@ -760,7 +759,7 @@ async def process_brief(ctx, brief_id):
                     logger.warning("Keyword placement failed, but continuing with other tasks")
                 
                 # Process AI insights tasks
-                await process_all_ai_insights(ctx, brief_id, redis, task_chain, queue_name, WAIT_TIMEOUT)
+                # await process_all_ai_insights(ctx, brief_id, redis, task_chain, queue_name, WAIT_TIMEOUT)
                 
                 # Update final status based on task chain state
                 task_chain_data = await task_chain.get_task_chain(redis)

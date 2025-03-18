@@ -22,8 +22,7 @@ from src.app.core.config import settings
 from src.app.services.ai_service import AIService, TrackedPageInsightRequest, AIInsightResponse
 from typing import Optional, List, Dict, Any
 import asyncio
-from src.app.core.worker.task_chain import BriefTaskChain
-from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages
+from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages, get_job_timeouts, get_tracked_pages
 from src.app.models.seo import PerformanceMetrics
 from src.app.models.serp import BriefCompetitor
 from urllib.parse import urlparse
@@ -62,6 +61,8 @@ from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
 from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT
+from redis.asyncio import Redis
+from src.app.core.utils.db_optimization import optimized_transaction_pattern
 
 async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
     """
@@ -444,60 +445,99 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
         logger.error(f"Error in generate_tracked_page_ai_insights: {str(e)}")
         return f"Error in generate_tracked_page_ai_insights: {str(e)}"
 
-async def process_tracked_page_insights(ctx: Worker, brief_id: int, redis, task_chain: BriefTaskChain, queue_name: str, wait_timeout: int) -> str:
+async def process_tracked_pages_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
     """
-    Process AI insights for tracked pages.
+    Process tracked pages for a brief using graph-based approach.
     
     Args:
-        ctx: ARQ worker context
-        brief_id: The ID of the brief to process
-        redis: Redis connection
-        task_chain: BriefTaskChain instance
-        queue_name: Queue name to use for jobs
-        wait_timeout: Timeout for waiting on job results
-    """
-    await task_chain.set_current_task(redis, 'tracked_page_ai_insights')
-    try:
-        # Get tracked pages for the brief
-        tracked_pages = await get_tracked_pages(brief_id)
+        redis: Redis client
+        brief_id: ID of the brief
         
-        if tracked_pages:
-            # Process each tracked page
-            for tracked_page in tracked_pages:
-                try:
-                    # Generate a deterministic job ID
-                    tracked_page_job_id = get_deterministic_job_id("tracked_page_insights", tracked_page.id)
-                    
-                    # Enqueue job for tracked page insights
-                    tracked_page_job = await redis.enqueue_job(
-                        'generate_tracked_page_ai_insights',
-                        tracked_page.id,
-                        _queue_name=queue_name,
-                        _job_id=tracked_page_job_id
-                    )
-                    
-                    if tracked_page_job is not None:
-                        try:
-                            # Wait for the job to complete
-                            tracked_page_result = await tracked_page_job.result(timeout=wait_timeout)
-                            logger.info(f"Tracked page AI insights completed: {tracked_page_result}")
-                        except asyncio.TimeoutError:
-                            logger.warning(f"Timeout waiting for tracked page insights for page {tracked_page.id}")
-                        except Exception as result_error:
-                            logger.error(f"Error getting result for tracked page insights job: {str(result_error)}")
-                except Exception as e:
-                    error_msg = f"Tracked page AI insights failed for page {tracked_page.id}: {str(e)}"
-                    logger.error(error_msg)
-                    await task_chain.add_error(redis, 'tracked_page_ai_insights', error_msg)
+    Returns:
+        Dict[str, Any]: Results for each tracked page
+    """
+    logger.info(f"Processing tracked pages for brief {brief_id}")
+    
+    # Get tracked pages using optimized DB access
+    tracked_pages = []
+    async with optimized_transaction_pattern() as session:
+        # Query with short transaction
+        async with session.begin():
+            stmt = (
+                select(TrackedPage)
+                .where(TrackedPage.brief_id == brief_id)
+            )
+            result = await session.execute(stmt)
+            tracked_pages = result.scalars().all()
+    
+    if not tracked_pages:
+        logger.warning(f"No tracked pages found for brief {brief_id}")
+        return {"status": "no_tracked_pages", "brief_id": brief_id}
+    
+    # Process each tracked page
+    results = {}
+    for tracked_page in tracked_pages:
+        # Generate a deterministic job ID
+        job_id = get_deterministic_job_id("tracked_page", tracked_page.id, f"brief_{brief_id}")
+        
+        # Enqueue job with proper error handling
+        try:
+            job = await redis.enqueue_job(
+                "tracked_page_scrape",
+                tracked_page.id,
+                _queue_name=queue_name,
+                _job_id=job_id
+            )
             
-            await task_chain.mark_task_complete(redis, 'tracked_page_ai_insights')
-        else:
-            logger.info(f"No tracked pages found for brief {brief_id}")
-            await task_chain.mark_task_complete(redis, 'tracked_page_ai_insights')
+            if job is None:
+                logger.info(f"Tracked page job for page {tracked_page.id} already in queue or running")
+                results[f"tracked_page_{tracked_page.id}"] = {"status": "job_already_in_queue", "tracked_page_id": tracked_page.id}
+            else:
+                logger.info(f"Queued tracked page job for page {tracked_page.id}")
+                
+                # Wait for job with timeout
+                try:
+                    result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT)
+                    results[f"tracked_page_{tracked_page.id}"] = result if result else {"status": "completed", "tracked_page_id": tracked_page.id}
+                except asyncio.TimeoutError:
+                    logger.warning(f"Timeout waiting for tracked page job {job_id}")
+                    results[f"tracked_page_{tracked_page.id}"] = {"status": "timeout", "tracked_page_id": tracked_page.id}
+                except Exception as e:
+                    logger.error(f"Error waiting for tracked page job {job_id}: {str(e)}")
+                    results[f"tracked_page_{tracked_page.id}"] = {"status": "error", "message": str(e), "tracked_page_id": tracked_page.id}
+        except Exception as e:
+            logger.error(f"Failed to queue tracked page {tracked_page.id}: {str(e)}")
+            results[f"tracked_page_{tracked_page.id}"] = {"status": "error", "message": str(e), "tracked_page_id": tracked_page.id}
+    
+    # Update brief metadata with tracked page processing status
+    try:
+        async with optimized_transaction_pattern() as session:
+            # Step 1: Query with short transaction
+            async with session.begin():
+                brief = await session.get(Brief, brief_id)
+                if not brief:
+                    logger.error(f"Brief {brief_id} not found when updating tracked page status")
+            
+            if brief:
+                # Step 2: Prepare data
+                metadata = {
+                    **(brief.brief_metadata or {}),
+                    "tracked_page_processing_completed_at": datetime.now(UTC).isoformat(),
+                    "tracked_page_processing_count": len(tracked_pages),
+                    "tracked_page_processing_results": {
+                        page_id: status.get("status", "unknown")
+                        for page_id, status in results.items()
+                    }
+                }
+                
+                # Step 3: Update with new transaction
+                async with session.begin():
+                    # Refresh the brief
+                    brief = await session.get(Brief, brief_id)
+                    if brief:
+                        brief.brief_metadata = metadata
     except Exception as e:
-        error_msg = f"Tracked page AI insights failed: {str(e)}"
-        logger.error(error_msg)
-        await task_chain.add_error(redis, 'tracked_page_ai_insights', error_msg)
-        # Continue with other tasks
-        await task_chain.mark_task_complete(redis, 'tracked_page_ai_insights')
+        logger.error(f"Error updating brief metadata for tracked page processing: {str(e)}")
+    
+    return results
 

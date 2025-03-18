@@ -288,12 +288,22 @@ async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id:
         return [keyword_map[kw] for kw in unique_keywords if kw in keyword_map]
 
 async def wait_for_job_with_timeout(job, timeout=WAIT_TIMEOUT, default_value=None):
-    """Wait for a job result with a timeout"""
+    """
+    Wait for a job result with a timeout.
+    
+    Args:
+        job: The ARQ job to wait for
+        timeout: Maximum seconds to wait (defaults to WAIT_TIMEOUT)
+        default_value: Value to return if timeout occurs
+        
+    Returns:
+        The job result if successful, or default_value if timeout occurs
+    """
     try:
         return await asyncio.wait_for(job.result(), timeout=timeout)
     except asyncio.TimeoutError:
         logger.warning(f"Timeout waiting for job {job.job_id} after {timeout}s")
         return default_value
     except Exception as e:
-        logger.error(f"Error getting job result: {str(e)}")
+        logger.error(f"Error getting job result for {job.job_id}: {str(e)}")
         return default_value

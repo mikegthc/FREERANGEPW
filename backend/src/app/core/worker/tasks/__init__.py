@@ -9,7 +9,7 @@ from .competitor_tasks import (
     competitor_page_scrape,
     analyze_competitor_content,
     generate_competitor_ai_insights,
-    process_competitor_insights,
+    process_competitors_for_graph,
 )
 
 from .insights_tasks import (
@@ -40,7 +40,6 @@ from .page_analysis_tasks import (
 
 from .performance_tasks import (
     fetch_page_performance,
-    process_performance_metrics_insights,
     generate_performance_metrics_insights,
 )
 
@@ -51,5 +50,5 @@ from .serp_tasks import (
 from .tracked_page_tasks import (
     tracked_page_scrape,
     generate_tracked_page_ai_insights,
-    process_tracked_page_insights,
+    process_tracked_pages_for_graph,
 )

@@ -40,10 +40,11 @@ from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.progress import JobProgress
-from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages, wait_for_job_with_timeout
 from src.app.core.worker.exceptions import NetworkError, DatabaseError, ValidationError
-
-from src.app.core.worker.constants import RETRY_DELAY
+from src.app.core.worker.constants import RETRY_DELAY, queue_name, WAIT_TIMEOUT
+from redis.asyncio import Redis
+from src.app.core.utils.db_optimization import optimized_transaction_pattern
 
 async def serp_api_search(ctx, brief_id):
     """
@@ -259,5 +260,71 @@ async def serp_api_search(ctx, brief_id):
             raise
         logger.error(f"Error in SERP search for Brief ID {brief_id}: {str(e)}")
         raise
+
+async def process_serp_search_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+    """
+    Process SERP search for a brief using graph-based approach.
+    
+    Args:
+        redis: Redis client
+        brief_id: ID of the brief
+        
+    Returns:
+        Dict[str, Any]: SERP search results
+    """
+    logger.info(f"Processing SERP search for brief {brief_id}")
+    
+    # Generate a deterministic job ID
+    job_id = get_deterministic_job_id("serp_search", brief_id)
+    
+    # Enqueue job with circuit breaker protection
+    try:
+        job = await redis.enqueue_job(
+            "serp_api_search",
+            brief_id,
+            _queue_name=queue_name,
+            _job_id=job_id
+        )
+        
+        if job is None:
+            logger.info(f"SERP search job for brief {brief_id} already in queue or running")
+            return {"status": "job_already_in_queue", "brief_id": brief_id}
+        
+        # Wait for job with timeout
+        result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT, 
+                                                {"status": "timeout", "brief_id": brief_id})
+        
+        # Update brief metadata with SERP search status
+        try:
+            async with optimized_transaction_pattern() as session:
+                # Step 1: Query brief with short transaction
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if not brief:
+                        logger.error(f"Brief {brief_id} not found when updating SERP status")
+                        return result
+                
+                # Step 2: Prepare metadata
+                metadata = {
+                    **(brief.brief_metadata or {}),
+                    "serp_search_completed_at": datetime.now(UTC).isoformat()
+                }
+                
+                if isinstance(result, dict) and "competitor_count" in result:
+                    metadata["serp_search_competitor_count"] = result["competitor_count"]
+                
+                # Step 3: Update with new transaction
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if brief:
+                        brief.brief_metadata = metadata
+        except Exception as e:
+            logger.error(f"Error updating brief metadata for SERP search: {str(e)}")
+        
+        return result
+        
+    except Exception as e:
+        logger.error(f"Error in SERP search for brief {brief_id}: {str(e)}")
+        return {"status": "error", "message": str(e), "brief_id": brief_id}
 
 

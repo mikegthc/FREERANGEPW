@@ -33,6 +33,7 @@ from src.app.crud.brief import crud_brief_competitors
 from src.app.crud.keyword import brief_keyword as brief_keyword_crud
 from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.tasks.orchestrator import prepare_for_reprocessing
+from src.app.core.worker.utils import get_deterministic_job_id
 
 
 router = APIRouter(
@@ -181,8 +182,8 @@ async def process_brief(
     4. Keyword Analysis - Extract and analyze keywords
     5. SEO Recommendations - Generate optimization suggestions
     
-    This endpoint can be used for both initial processing and reprocessing.
-    When reprocessing, it will clear previous job results before starting.
+    This endpoint uses graph-based orchestration for improved reliability
+    and performance through parallel execution and optimized database transactions.
     
     Args:
         brief_id: ID of the Brief to process
@@ -225,16 +226,35 @@ async def process_brief(
         brief.status = "processing"
         brief.started_at = datetime.now(UTC)
         brief.completed_at = None  # Reset completed_at in case of reprocessing
+        
+        # Update brief metadata 
+        brief.brief_metadata = {
+            **(brief.brief_metadata or {}),
+            "processing_type": "graph-based",
+            "processing_started_at": datetime.now(UTC).isoformat()
+        }
+        
         await db.commit()
         await db.refresh(brief)
 
+        # Use the graph-based approach
+        task_name = "process_brief_with_graph"
+        
+        # Create a deterministic job ID
+        job_id = get_deterministic_job_id("brief_graph", brief_id)
+
         # Start the processing pipeline
-        job = await request.app.state.arq_redis.enqueue_job(
-            "process_brief",
+        job = await redis.enqueue_job(
+            task_name,
             brief_id,
             _queue_name='arq:queue',
-            _job_id=f"brief_process_{brief_id}_{int(brief.started_at.timestamp())}"
+            _job_id=job_id
         )
+        
+        if job is None:
+            logger.info(f"Brief {brief_id} is already being processed with job ID {job_id}")
+        else:
+            logger.info(f"Started graph-based processing for brief {brief_id} with job ID {job_id}")
 
         return brief
 

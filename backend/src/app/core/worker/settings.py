@@ -28,6 +28,7 @@ from .lifecycle import startup, shutdown, on_job_start, on_job_end, _close_servi
 
 # Import functions from their new locations
 from src.app.core.worker.tasks.orchestrator import process_brief  # Main orchestrator function
+from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph  # Graph-based orchestrator
 from src.app.core.worker.tasks.serp_tasks import serp_api_search  # Internal function
 from src.app.core.worker.tasks.competitor_tasks import (
     competitor_page_scrape,  # Internal function
@@ -162,7 +163,11 @@ class WorkerSettings:
     on_shutdown = shutdown
     handle_signals = not ENABLE_HOT_RELOAD  # Disable signal handling in development for hot reload
     functions = [
-        process_brief,
+        # Main orchestrator functions
+        process_brief,                      # Sequential orchestrator
+        process_brief_with_graph,           # Graph-based orchestrator
+        
+        # Individual task functions
         serp_api_search,
         competitor_page_scrape,
         extract_keywords_from_snapshot,
@@ -180,11 +185,11 @@ class WorkerSettings:
         score_keywords,
         get_keyword_data_from_semrush,
         attach_missing_sections,
-        fetch_page_performance,  # Add our new page performance task
-        analyze_and_create_keyword_placements,  # Add keyword placement function with force parameter
-        generate_tracked_page_ai_insights,  # Add our new tracked page AI insights task
-        generate_performance_metrics_insights,  # Add our new performance metrics insights task
-        generate_competitor_ai_insights,  # Add our new competitor insights task
+        fetch_page_performance,             # Page performance task
+        analyze_and_create_keyword_placements,  # Keyword placement function
+        generate_tracked_page_ai_insights,  # Tracked page AI insights task
+        generate_performance_metrics_insights,  # Performance metrics insights task
+        generate_competitor_ai_insights,    # Competitor insights task
     ]
     
     # Custom job timeout handler
