@@ -47,7 +47,7 @@ from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.progress import JobProgress
-from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages, wait_for_job_with_timeout
 from datetime import datetime, UTC
 from typing import Dict, Any, Optional
 from arq import Worker

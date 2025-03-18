@@ -94,6 +94,34 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         cleared_jobs = await prepare_for_reprocessing(redis, brief_id)
         logger.info(f"Cleared {cleared_jobs} previous job results for brief {brief_id}")
         
+        # Set up initial progress state directly in Redis for frontend
+        # Create the Redis key that the processing-status API is looking for
+        status_key = f"brief:{brief_id}:task_chain"
+        
+        # Initialize the task statuses and progress information
+        now = datetime.now(UTC).isoformat()
+        initial_tasks = {
+            "tracked_pages": {"completed": False, "started_at": now, "completed_at": None},
+            "serp_search": {"completed": False, "started_at": now, "completed_at": None},
+            "competitor_scraping": {"completed": False, "started_at": now, "completed_at": None},
+            "content_analysis": {"completed": False, "started_at": now, "completed_at": None},
+            "keyword_extraction": {"completed": False, "started_at": now, "completed_at": None},
+            "keyword_placement": {"completed": False, "started_at": now, "completed_at": None},
+            "ai_insights": {"completed": False, "started_at": now, "completed_at": None},
+            "attach_sections": {"completed": False, "started_at": now, "completed_at": None},
+            "page_performance": {"completed": False, "started_at": now, "completed_at": None}
+        }
+        
+        # Store in Redis in the format expected by the processing-status API
+        pipeline = redis.pipeline()
+        pipeline.hset(status_key, "tasks", json.dumps(initial_tasks))
+        pipeline.hset(status_key, "current_task", "initialization")
+        pipeline.hset(status_key, "errors", json.dumps([]))
+        pipeline.hset(status_key, "started_at", now)
+        pipeline.hset(status_key, "updated_at", now)
+        pipeline.expire(status_key, 86400)  # 24 hour TTL
+        await pipeline.execute()
+        
         # Update initial progress
         await job_progress.update_progress(
             job_id=job_id,
@@ -101,7 +129,8 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
             status="in_progress",
             message="Starting brief processing with graph",
             details={
-                "brief_id": brief_id
+                "brief_id": brief_id,
+                "progress": 0
             }
         )
         
@@ -178,7 +207,128 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         
         # Execute the task graph
         logger.info(f"Executing task graph for brief {brief_id}")
+        
+        # Set up task execution tracking
+        total_tasks = len(task_graph.tasks)
+        completed_tasks = 0
+        
+        # Monitor task graph execution to update Redis with progress
+        async def task_monitor():
+            nonlocal completed_tasks
+            
+            while True:
+                try:
+                    # Get current task status
+                    status = await task_graph.get_status(redis)
+                    tasks_data = status.get("tasks", {})
+                    
+                    # Update completed task count - Handle bytes vs string in status values
+                    completed_tasks = sum(1 for task_data in tasks_data.values() 
+                                        if (b"status" in task_data and task_data[b"status"] == b"completed") or
+                                           ("status" in task_data and task_data["status"] == "completed"))
+                    
+                    # Get current running tasks - Handle bytes vs string in status values
+                    running_tasks = [
+                        task_name for task_name, task_data in tasks_data.items()
+                        if (b"status" in task_data and task_data[b"status"] == b"running") or
+                           ("status" in task_data and task_data["status"] == "running")
+                    ]
+                    
+                    # Calculate progress
+                    progress = int(completed_tasks / total_tasks * 100) if total_tasks > 0 else 0
+                    
+                    # Update Redis for processing-status API
+                    # Handle both bytes and string task names properly
+                    current_task = None
+                    if running_tasks:
+                        task_name = running_tasks[0]
+                        current_task = task_name.decode('utf-8') if isinstance(task_name, bytes) else task_name
+                    
+                    # Convert task_data to the format expected by the processing-status API
+                    formatted_tasks = {}
+                    for task_name, task_data in tasks_data.items():
+                        # Safe decoding of task_name if needed
+                        task_name_str = task_name.decode('utf-8') if isinstance(task_name, bytes) else task_name
+                        
+                        # Safe handling of status (might be bytes or string)
+                        if b"status" in task_data:
+                            status_val = task_data[b"status"].decode('utf-8')
+                        elif "status" in task_data:
+                            status_val = task_data["status"]
+                        else:
+                            status_val = "pending"
+                        
+                        # Safe handling of timestamps (might be bytes or string)
+                        if b"start_time" in task_data:
+                            started_at = task_data[b"start_time"].decode('utf-8')
+                        elif "start_time" in task_data:
+                            started_at = task_data["start_time"]
+                        else:
+                            started_at = ""
+                        
+                        if b"end_time" in task_data:
+                            completed_at = task_data[b"end_time"].decode('utf-8')
+                        elif "end_time" in task_data:
+                            completed_at = task_data["end_time"]
+                        else:
+                            completed_at = None
+                        
+                        formatted_tasks[task_name_str] = {
+                            "completed": status_val == "completed",
+                            "started_at": started_at,
+                            "completed_at": completed_at if status_val == "completed" else None
+                        }
+                    
+                    # Update task chain status for the frontend
+                    pipeline = redis.pipeline()
+                    now = datetime.now(UTC).isoformat()
+                    pipeline.hset(status_key, "tasks", json.dumps(formatted_tasks))
+                    pipeline.hset(status_key, "current_task", current_task)
+                    pipeline.hset(status_key, "updated_at", now)
+                    pipeline.hset(status_key, "progress", progress)
+                    await pipeline.execute()
+                    
+                    # Update job progress
+                    await job_progress.update_progress(
+                        job_id=job_id,
+                        step="processing" if progress < 100 else "completed",
+                        status="in_progress" if progress < 100 else "completed",
+                        message=f"Processing {current_task or 'tasks'}" if progress < 100 else "Processing completed",
+                        details={
+                            "brief_id": brief_id,
+                            "progress": progress,
+                            "current_task": current_task
+                        }
+                    )
+                    
+                    # Sleep briefly before checking again
+                    await asyncio.sleep(1)
+                    
+                    # If all tasks are complete, break the loop
+                    if completed_tasks >= total_tasks:
+                        break
+                        
+                except Exception as e:
+                    # Log error but continue monitoring
+                    logger.error(f"Error in task monitor: {str(e)}")
+                    await asyncio.sleep(1)
+        
+        # Start the monitor task
+        monitor_task = asyncio.create_task(task_monitor())
+        
+        # Execute the task graph and get results
         results = await task_graph.execute(redis)
+        
+        # Wait for monitor task to complete
+        await monitor_task
+        
+        # Update Redis to show 100% completion
+        pipeline = redis.pipeline()
+        now = datetime.now(UTC).isoformat()
+        pipeline.hset(status_key, "current_task", None)
+        pipeline.hset(status_key, "updated_at", now)
+        pipeline.hset(status_key, "progress", 100)
+        await pipeline.execute()
         
         # Update brief status based on results
         async with optimized_transaction_pattern() as session:
@@ -196,6 +346,9 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
             status = "completed"
             if errors:
                 status = "completed_with_warnings" if len(errors) < 3 else "failed"
+                
+                # Update errors in Redis
+                await redis.hset(status_key, "errors", json.dumps(errors))
             
             # Step 1: Query with a short transaction
             async with session.begin():
@@ -251,7 +404,8 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
             details={
                 "brief_id": brief_id,
                 "errors": errors if errors else [],
-                "completed_at": datetime.now(UTC).isoformat()
+                "completed_at": datetime.now(UTC).isoformat(),
+                "progress": 100  # Mark as 100% complete
             }
         )
         
@@ -259,6 +413,17 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         
     except Exception as e:
         logger.error(f"Error in graph-based brief processing: {str(e)}")
+        
+        # Update Redis with error status
+        try:
+            pipeline = redis.pipeline()
+            now = datetime.now(UTC).isoformat()
+            error_info = [{"task": "global", "error": str(e), "timestamp": now}]
+            pipeline.hset(status_key, "errors", json.dumps(error_info))
+            pipeline.hset(status_key, "updated_at", now)
+            await pipeline.execute()
+        except Exception as redis_error:
+            logger.error(f"Failed to update Redis with error: {str(redis_error)}")
         
         # Update brief status to failed using optimized DB pattern
         try:
@@ -310,7 +475,8 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                 message=f"Brief processing failed: {str(e)}",
                 details={
                     "brief_id": brief_id,
-                    "error": str(e)
+                    "error": str(e),
+                    "progress": 0  # Failed at 0% progress
                 }
             )
         except Exception as progress_error:
