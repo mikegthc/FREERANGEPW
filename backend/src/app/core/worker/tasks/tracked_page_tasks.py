@@ -313,11 +313,11 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
                 
                 # Collect technical SEO data
                 tech_data = {}
-                
+                content_analysis = latest_snapshot.content_analysis
                 # Include page meta data - safely handle None values
-                title = tracked_page.title or ""
-                description = tracked_page.description or ""
-                canonical_url = getattr(latest_snapshot, 'canonical_url', None)
+                title = tracked_page.title or latest_snapshot.title or ""
+                description = tracked_page.description or content_analysis.get('seo_metrics', {}).get('meta_tags', {}).get('description', "")
+                canonical_url = content_analysis.get('seo_metrics', {}).get('meta_tags', {}).get('canonical', None)
                 
                 tech_data["meta"] = {
                     "title_length": len(title),
@@ -327,7 +327,7 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
                 }
                 
                 # Include structured data if available - safely handle potential None values
-                structured_data = getattr(latest_snapshot, 'structured_data', None)
+                structured_data = content_analysis.get('structured_data', {})
                 if structured_data:
                     if isinstance(structured_data, str):
                         try:
@@ -336,33 +336,41 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
                         except json.JSONDecodeError:
                             tech_data["structured_data_types"] = []
                     else:
-                        tech_data["structured_data_types"] = list(structured_data.keys()) if isinstance(structured_data, dict) else []
+                        tech_data["structured_data_types"] = list(structured_data.get('by_type', {}).keys()) if isinstance(structured_data, dict) else []
                 else:
                     tech_data["structured_data_types"] = []
                 
-                # Include heading structure - safely handle None values
-                headings = getattr(latest_snapshot, 'headings', None)
-                if headings:
-                    heading_counts = {
-                        "h1": 0, "h2": 0, "h3": 0, "h4": 0, "h5": 0, "h6": 0
-                    }
-                    
-                    for heading in headings:
-                        if heading and heading.level in heading_counts:
-                            heading_counts[heading.level] += 1
-                    
-                    tech_data["headings"] = heading_counts
-                else:
-                    tech_data["headings"] = {
-                        "h1": 0, "h2": 0, "h3": 0, "h4": 0, "h5": 0, "h6": 0
-                    }
+                headings = content_analysis.get('seo_metrics', {}).get('heading_structure', {})
+
+                if any(headings.values()):
+                    tech_data["headings"] = headings
+                else:                
+                    stmt = select(SnapshotHeading).where(
+                        SnapshotHeading.snapshot_id == latest_snapshot.id
+                    ).order_by(SnapshotHeading.position)
+                    result = await db.execute(stmt)
+                    headings = result.scalars().all()
+                    if headings:
+                        heading_counts = {
+                            "h1": 0, "h2": 0, "h3": 0, "h4": 0, "h5": 0, "h6": 0
+                        }
+                        
+                        for heading in headings:
+                            if heading and heading.level in heading_counts:
+                                heading_counts[heading.level] += 1
+                        
+                        tech_data["headings"] = heading_counts
+                    else:
+                        tech_data["headings"] = {
+                            "h1": 0, "h2": 0, "h3": 0, "h4": 0, "h5": 0, "h6": 0
+                        }
                 
                 # Include image data - safely handle None values
-                images = getattr(latest_snapshot, 'images', None)
+                images = content_analysis.get("content_elements", {}).get("images", {})
                 if images:
                     tech_data["images"] = {
-                        "total_images": len(images),
-                        "missing_alt": sum(1 for img in images if img and not getattr(img, 'alt_text', None))
+                        "total_images": images.get("count", 0),
+                        "missing_alt": images.get("count", 0) - images.get("with_alt", 0)
                     }
                 else:
                     tech_data["images"] = {
@@ -371,14 +379,12 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
                     }
                 
                 # Include link data - safely handle None values
-                links = getattr(latest_snapshot, 'links', None)
-                if links and tracked_page.main_url:
-                    internal_links = sum(1 for link in links if link and getattr(link, 'href', None) and tracked_page.main_url in link.href)
-                    external_links = sum(1 for link in links if link and getattr(link, 'href', None) and tracked_page.main_url not in link.href)
+                links = content_analysis.get("content_elements", {}).get("links", {})
+                if links:
                     tech_data["links"] = {
-                        "total_links": len(links),
-                        "internal_links": internal_links,
-                        "external_links": external_links
+                        "total_links": links.get("internal_count", 0) + links.get("external_count", 0),
+                        "internal_links": links.get("internal_count", 0),
+                        "external_links": links.get("external_count", 0)
                     }
                 else:
                     tech_data["links"] = {
