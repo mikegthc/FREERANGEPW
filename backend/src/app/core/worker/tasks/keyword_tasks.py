@@ -62,6 +62,7 @@ from src.app.core.worker.constants import (
     MAX_KEYWORDS
 )
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
+import json
 
 async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id: int, source: str = 'tracked_page'):
     # Original extract_keywords_from_snapshot from keyword_extraction.py (Line 47)
@@ -660,7 +661,34 @@ async def extract_keywords(ctx: Worker, brief_id: int):
             else:
                 logger.error("Failed to queue job for scoring keywords")
             
-            return "✅ Successfully extracted keywords"
+            # Step 2: Prepare metadata - Safely handle brief.brief_metadata
+            existing_metadata = {}
+            if brief.brief_metadata:
+                if isinstance(brief.brief_metadata, dict):
+                    existing_metadata = brief.brief_metadata
+                elif isinstance(brief.brief_metadata, str):
+                    # Try to parse it as JSON if it's a string
+                    try:
+                        existing_metadata = json.loads(brief.brief_metadata)
+                    except json.JSONDecodeError:
+                        logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                else:
+                    logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+            
+            metadata = {
+                **existing_metadata,
+                "keyword_extraction_completed_at": datetime.now(UTC).isoformat(),
+                "keyword_extraction_results": result if isinstance(result, dict) else {"status": "error", "message": str(result)}
+            }
+            
+            # Step 3: Update with a new transaction
+            async with session.begin():
+                # Refresh the brief in case it was modified
+                brief = await session.get(Brief, brief_id)
+                if brief:
+                    brief.brief_metadata = metadata
+            
+            return f"✅ Successfully extracted keywords"
             
     except Exception as e:
         logger.error(f"Error in keyword extraction for brief {brief_id}: {str(e)}")
@@ -1335,11 +1363,24 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
                             logger.error(f"Brief {brief_id} not found")
                             return {"status": "error", "message": f"Brief {brief_id} not found"}
                     
-                    # Step 2: Prepare data (without holding locks)
+                    # Step 2: Prepare metadata - Safely handle brief.brief_metadata
+                    existing_metadata = {}
+                    if brief.brief_metadata:
+                        if isinstance(brief.brief_metadata, dict):
+                            existing_metadata = brief.brief_metadata
+                        elif isinstance(brief.brief_metadata, str):
+                            # Try to parse it as JSON if it's a string
+                            try:
+                                existing_metadata = json.loads(brief.brief_metadata)
+                            except json.JSONDecodeError:
+                                logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                        else:
+                            logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                    
                     metadata = {
-                        **(brief.brief_metadata or {}),
+                        **existing_metadata,
                         "keyword_extraction_completed_at": datetime.now(UTC).isoformat(),
-                        "keyword_extraction_count": len(result.get("keywords", []))
+                        "keyword_extraction_results": result if isinstance(result, dict) else {"status": "error", "message": str(result)}
                     }
                     
                     # Step 3: Update with a new transaction
@@ -1437,9 +1478,22 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
                         logger.error(f"Brief {brief_id} not found when updating placement status")
                 
                 if brief:
-                    # Step 2: Prepare data
+                    # Step 2: Prepare data - Handle case where brief_metadata might be a string
+                    existing_metadata = {}
+                    if brief.brief_metadata:
+                        if isinstance(brief.brief_metadata, dict):
+                            existing_metadata = brief.brief_metadata
+                        elif isinstance(brief.brief_metadata, str):
+                            # Try to parse it as JSON if it's a string
+                            try:
+                                existing_metadata = json.loads(brief.brief_metadata)
+                            except json.JSONDecodeError:
+                                logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                        else:
+                            logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                    
                     metadata = {
-                        **(brief.brief_metadata or {}),
+                        **existing_metadata,
                         "keyword_placement_completed_at": datetime.now(UTC).isoformat()
                     }
                     

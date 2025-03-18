@@ -5,7 +5,6 @@ from loguru import logger
 
 from src.app.core.config import settings
 from src.app.core.worker.constants import queue_name, RETRY_DELAY
-from src.app.core.worker.tasks.orchestrator import process_brief
 from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph
 from src.app.core.worker.tasks.tracked_page_tasks import tracked_page_scrape, generate_tracked_page_ai_insights
 from src.app.core.worker.tasks.serp_tasks import serp_api_search
@@ -38,7 +37,6 @@ async def startup(ctx):
     # Define worker functions
     functions = {
         # Main orchestration functions
-        'process_brief': process_brief,
         'process_brief_with_graph': process_brief_with_graph,  # New graph-based approach
         
         # Task-specific functions

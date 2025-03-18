@@ -604,13 +604,26 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
                     logger.error(f"Brief {brief_id} not found when updating competitor status")
             
             if brief:
-                # Step 2: Prepare data
+                # Step 2: Prepare data - Handle case where brief_metadata might be a string
+                existing_metadata = {}
+                if brief.brief_metadata:
+                    if isinstance(brief.brief_metadata, dict):
+                        existing_metadata = brief.brief_metadata
+                    elif isinstance(brief.brief_metadata, str):
+                        # Try to parse it as JSON if it's a string
+                        try:
+                            existing_metadata = json.loads(brief.brief_metadata)
+                        except json.JSONDecodeError:
+                            logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                    else:
+                        logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                
                 metadata = {
-                    **(brief.brief_metadata or {}),
+                    **existing_metadata,
                     "competitor_processing_completed_at": datetime.now(UTC).isoformat(),
                     "competitor_processing_count": len(competitors),
                     "competitor_processing_results": {
-                        f"competitor_{competitor_id}": status.get("status", "unknown")
+                        f"competitor_{competitor_id}": status.get("status", "unknown") if isinstance(status, dict) else "unknown"
                         for competitor_id, status in results.items()
                     }
                 }

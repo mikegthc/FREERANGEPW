@@ -27,7 +27,6 @@ from .constants import (
 from .lifecycle import startup, shutdown, on_job_start, on_job_end, _close_service
 
 # Import functions from their new locations
-from src.app.core.worker.tasks.orchestrator import process_brief  # Main orchestrator function
 from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph  # Graph-based orchestrator
 from src.app.core.worker.tasks.serp_tasks import serp_api_search  # Internal function
 from src.app.core.worker.tasks.competitor_tasks import (
@@ -164,7 +163,6 @@ class WorkerSettings:
     handle_signals = not ENABLE_HOT_RELOAD  # Disable signal handling in development for hot reload
     functions = [
         # Main orchestrator functions
-        process_brief,                      # Sequential orchestrator
         process_brief_with_graph,           # Graph-based orchestrator
         
         # Individual task functions

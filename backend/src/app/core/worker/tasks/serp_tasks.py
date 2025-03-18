@@ -304,10 +304,24 @@ async def process_serp_search_for_graph(redis: Redis, brief_id: int) -> Dict[str
                         logger.error(f"Brief {brief_id} not found when updating SERP status")
                         return result
                 
-                # Step 2: Prepare metadata
+                # Step 2: Prepare metadata (without holding locks)
+                existing_metadata = {}
+                if brief.brief_metadata:
+                    if isinstance(brief.brief_metadata, dict):
+                        existing_metadata = brief.brief_metadata
+                    elif isinstance(brief.brief_metadata, str):
+                        # Try to parse it as JSON if it's a string
+                        try:
+                            existing_metadata = json.loads(brief.brief_metadata)
+                        except json.JSONDecodeError:
+                            logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                    else:
+                        logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                
                 metadata = {
-                    **(brief.brief_metadata or {}),
-                    "serp_search_completed_at": datetime.now(UTC).isoformat()
+                    **existing_metadata,
+                    "serp_search_completed_at": datetime.now(UTC).isoformat(),
+                    "serp_search_results": result if isinstance(result, dict) else {"status": "error", "message": str(result)}
                 }
                 
                 if isinstance(result, dict) and "competitor_count" in result:

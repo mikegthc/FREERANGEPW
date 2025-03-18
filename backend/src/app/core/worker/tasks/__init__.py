@@ -29,8 +29,8 @@ from .keyword_tasks import (
     get_keyword_data_from_semrush,
 )
 
-from .orchestrator import (
-    process_brief,
+from .graph_orchestrator import (
+    process_brief_with_graph,
 )
 
 from .page_analysis_tasks import (

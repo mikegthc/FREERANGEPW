@@ -25,7 +25,7 @@ from sqlalchemy.orm import selectinload
 
 import src.app.core.worker.task_chain as tc
 from src.app.core.worker.db import get_db_session
-from src.app.core.worker.tasks.orchestrator import process_brief  # Main orchestrator function
+from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph  # Graph-based orchestrator
 from src.app.core.worker.tasks.serp_tasks import serp_api_search  # Internal function
 from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, analyze_competitor_content  # Competitor functions
 from src.app.core.worker.tasks.page_analysis_tasks import extract_headings_from_snapshot, analyze_page_snapshot  # Page analysis functions
@@ -623,9 +623,9 @@ async def test_calculate_competitor_usage_and_gap():
     assert "Error" not in result
 
 @pytest.mark.asyncio(loop_scope='session')
-async def test_process_brief(test_brief, test_brief_keyword, test_tracked_page, fake_arq_redis):
-
+async def test_process_brief_with_graph(test_brief, test_brief_keyword, test_tracked_page, fake_arq_redis):
+    """Test the graph-based brief processing function."""
     print("ID ###", test_brief.id)
     ctx['redis'] = fake_arq_redis
-    result = await process_brief(ctx, brief_id=test_brief.id)
+    result = await process_brief_with_graph(ctx, brief_id=test_brief.id)
     assert result

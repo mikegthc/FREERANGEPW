@@ -127,9 +127,9 @@ async def reset_task(brief_id: int, current_user = Depends(get_current_user)):
         task_chain = BriefTaskChain(brief_id)
         await task_chain.reset_state(redis)
         
-        # Re-queue the brief
-        job_id = f"process_brief_{brief_id}"
-        await redis.enqueue_job("process_brief", brief_id, _job_id=job_id)
+        # Re-queue the brief using the graph-based approach
+        job_id = f"brief_graph_{brief_id}"
+        await redis.enqueue_job("process_brief_with_graph", brief_id, _job_id=job_id)
         
         # Update brief status in database
         async with get_db_session() as session:

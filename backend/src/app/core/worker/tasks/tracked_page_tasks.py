@@ -7,62 +7,87 @@ Contains functions:
 moved from functions.py and relevant older tasks modules.
 """
 
-from datetime import datetime, UTC
-from typing import Dict, Any, Optional
-import json
-from arq import Worker
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-from loguru import logger
-from sqlalchemy.orm import selectinload
-from src.app.core.worker.db import get_db_session
-from src.app.models.tracked_page import TrackedPage
-from src.app.models.seo import PageSnapshot
-from src.app.core.config import settings
-from src.app.services.ai_service import AIService, TrackedPageInsightRequest, AIInsightResponse
-from typing import Optional, List, Dict, Any
 import asyncio
-from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages, get_job_timeouts, get_tracked_pages
-from src.app.models.seo import PerformanceMetrics
-from src.app.models.serp import BriefCompetitor
-from urllib.parse import urlparse
-from datetime import datetime, UTC, timedelta
-from typing import Optional, Dict, Any, List
-import httpx
-from bs4 import BeautifulSoup
+import json
 import re
-from src.app.models.enums import LanguageEnum
+from datetime import datetime, UTC, timedelta
+from typing import Dict, Any, List, Optional
+from urllib.parse import urlparse
+
+import httpx
 import uvloop
+from arq import Worker
 from arq.worker import Worker, Retry
 from arq.connections import RedisSettings, create_pool
+from bs4 import BeautifulSoup
+from firecrawl import FirecrawlApp
+from loguru import logger
+from pydantic import BaseModel, Field, field_validator
+from redis.asyncio import Redis
 from serpapi import GoogleSearch
 from sqlalchemy import select, insert, case, and_, or_
-from sqlalchemy.exc import SQLAlchemyError
-from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-import numpy as np
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from src.app.core.config import settings
+from src.app.core.content_analyzer import ContentAnalyzer
 from src.app.core.db.database import async_session
-from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate, Placement
+from src.app.core.utils.db_optimization import optimized_transaction_pattern
+from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT
+from src.app.core.worker.db import get_db_session
+from src.app.core.worker.progress import JobProgress
+from src.app.core.worker.utils import (
+    get_deterministic_job_id,
+    get_tracked_pages,
+    get_job_timeouts,
+    wait_for_job_with_timeout
+)
+from src.app.models.enums import LanguageEnum
+from src.app.models.seo import (
+    Brief,
+    BriefKeyword,
+    BriefSection,
+    Keyword,
+    PageSnapshot,
+    Placement,
+    SectionTemplate,
+    SnapshotHeading,
+    TrackedPage
+)
 from src.app.models.serp import (
+    BriefCompetitor,
     CompetitorHeading,
     CompetitorPage,
     CompetitorSnapshot,
     CompetitorSnapshotKeyword,
-    SerpQuery,
     SerpEntry,
-    BriefCompetitor
+    SerpQuery
 )
-from firecrawl import FirecrawlApp
+from src.app.services.ai_service import (
+    AIService,
+    AIInsightResponse,
+    ContentAnalysisRequest,
+    KeywordEmbeddingRequest,
+    KeywordExtractionRequest,
+    KeywordGenerationRequest,
+    KeywordIntentRequest,
+    TrackedPageInsightRequest
+)
 from src.app.services.firecrawl import FirecrawlService
-from src.app.services.ai_service import AIService, KeywordExtractionRequest, KeywordGenerationRequest, KeywordEmbeddingRequest, ContentAnalysisRequest, KeywordIntentRequest
-from src.app.services.serp_service import SerpService, SerpApiRequest, SerpApiKeywordRequest, SerpApiKeywordResponse
-from src.app.services.semrush_service import SemrushService, SemrushKeywordRequest, SemrushKeywordResponse, SemrushKeywordDataRequest
-from src.app.core.content_analyzer import ContentAnalyzer
-from src.app.core.worker.progress import JobProgress
-from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
-from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT
-from redis.asyncio import Redis
-from src.app.core.utils.db_optimization import optimized_transaction_pattern
+from src.app.services.semrush_service import (
+    SemrushService,
+    SemrushKeywordDataRequest,
+    SemrushKeywordRequest,
+    SemrushKeywordResponse
+)
+from src.app.services.serp_service import (
+    SerpService,
+    SerpApiKeywordRequest,
+    SerpApiKeywordResponse,
+    SerpApiRequest
+)
 
 async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
     """
@@ -519,13 +544,26 @@ async def process_tracked_pages_for_graph(redis: Redis, brief_id: int) -> Dict[s
                     logger.error(f"Brief {brief_id} not found when updating tracked page status")
             
             if brief:
-                # Step 2: Prepare data
+                # Step 2: Prepare data - Handle case where brief_metadata might be a string
+                existing_metadata = {}
+                if brief.brief_metadata:
+                    if isinstance(brief.brief_metadata, dict):
+                        existing_metadata = brief.brief_metadata
+                    elif isinstance(brief.brief_metadata, str):
+                        # Try to parse it as JSON if it's a string
+                        try:
+                            existing_metadata = json.loads(brief.brief_metadata)
+                        except json.JSONDecodeError:
+                            logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                    else:
+                        logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                
                 metadata = {
-                    **(brief.brief_metadata or {}),
+                    **existing_metadata,
                     "tracked_page_processing_completed_at": datetime.now(UTC).isoformat(),
                     "tracked_page_processing_count": len(tracked_pages),
                     "tracked_page_processing_results": {
-                        page_id: status.get("status", "unknown")
+                        page_id: status.get("status", "unknown") if isinstance(status, dict) else "unknown"
                         for page_id, status in results.items()
                     }
                 }
