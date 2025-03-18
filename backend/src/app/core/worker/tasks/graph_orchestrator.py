@@ -160,7 +160,15 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
             metadata = {
                 **existing_metadata,
                 "processing_started_at": datetime.now(UTC).isoformat(),
-                "processing_type": "graph-based"
+                "processing_type": "graph-based",
+                "processing_progress": {
+                    "status": "in_progress",
+                    "progress": 0,
+                    "current_task": "initialization",
+                    "tasks": initial_tasks,
+                    "started_at": now,
+                    "updated_at": now
+                }
             }
             
             # Step 3: Update database with a new transaction
@@ -215,6 +223,8 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         # Monitor task graph execution to update Redis with progress
         async def task_monitor():
             nonlocal completed_tasks
+            last_stored_progress = 0
+            last_stored_task = "initialization"
             
             while True:
                 try:
@@ -316,6 +326,62 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                         }
                     )
                     
+                    # Check if progress has changed significantly (>10% or new task) and update brief metadata
+                    if (abs(progress - last_stored_progress) >= 10 or 
+                        (current_task and current_task != last_stored_task)):
+                        
+                        # Update the brief metadata to store current progress
+                        try:
+                            async with optimized_transaction_pattern() as session:
+                                # Step 1: Query data with a short transaction
+                                async with session.begin():
+                                    brief = await session.get(Brief, brief_id)
+                                    if not brief:
+                                        logger.error(f"Brief {brief_id} not found when updating progress")
+                                        continue
+                                
+                                # Step 2: Prepare data
+                                existing_metadata = {}
+                                if brief.brief_metadata:
+                                    if isinstance(brief.brief_metadata, dict):
+                                        existing_metadata = brief.brief_metadata
+                                    elif isinstance(brief.brief_metadata, str):
+                                        try:
+                                            existing_metadata = json.loads(brief.brief_metadata)
+                                        except json.JSONDecodeError:
+                                            logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                                            continue
+                                    else:
+                                        logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                                        continue
+                                
+                                # Update the processing_progress field
+                                metadata = {
+                                    **existing_metadata,
+                                    "processing_progress": {
+                                        "status": "in_progress",
+                                        "progress": progress,
+                                        "current_task": current_task_value,
+                                        "tasks": formatted_tasks,
+                                        "started_at": existing_metadata.get("processing_progress", {}).get("started_at", now),
+                                        "updated_at": now
+                                    }
+                                }
+                                
+                                # Step 3: Update with a new transaction
+                                async with session.begin():
+                                    brief = await session.get(Brief, brief_id)
+                                    if brief:
+                                        brief.brief_metadata = metadata
+                                
+                                # Update stored values
+                                last_stored_progress = progress
+                                last_stored_task = current_task if current_task else last_stored_task
+                                
+                                logger.info(f"Updated brief {brief_id} metadata with progress {progress}% for task {current_task}")
+                        except Exception as e:
+                            logger.error(f"Error updating brief metadata with progress: {str(e)}")
+                    
                     # Sleep briefly before checking again
                     await asyncio.sleep(1)
                     
@@ -399,6 +465,15 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                 else:
                     logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
             
+            # Get final task status from Redis 
+            task_status = {}
+            try:
+                redis_task_status = await redis.hget(status_key, "tasks")
+                if redis_task_status:
+                    task_status = json.loads(redis_task_status.decode('utf-8') if isinstance(redis_task_status, bytes) else redis_task_status)
+            except Exception as e:
+                logger.error(f"Error getting task status from Redis: {str(e)}")
+            
             metadata = {
                 **existing_metadata,
                 "completed_at": datetime.now(UTC).isoformat(),
@@ -406,6 +481,15 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                 "task_graph_results": {
                     k: str(v) if isinstance(v, Exception) else v 
                     for k, v in results.items()
+                },
+                "processing_progress": {
+                    "status": status,
+                    "progress": 100,
+                    "current_task": "",
+                    "tasks": task_status,
+                    "started_at": existing_metadata.get("processing_progress", {}).get("started_at", now),
+                    "updated_at": now,
+                    "completed_at": now
                 }
             }
             
@@ -497,7 +581,16 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                         **existing_metadata,
                         "error": str(e),
                         "failed_at": datetime.now(UTC).isoformat(),
-                        "processing_type": "graph-based"
+                        "processing_type": "graph-based",
+                        "processing_progress": {
+                            "status": "failed",
+                            "progress": 0,
+                            "current_task": "",
+                            "error": str(e),
+                            "started_at": existing_metadata.get("processing_progress", {}).get("started_at", now),
+                            "updated_at": now,
+                            "failed_at": now
+                        }
                     }
                     
                     # Update with new transaction

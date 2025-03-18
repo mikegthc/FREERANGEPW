@@ -20,7 +20,6 @@
       <div
         id="header_center"
         class="w-full max-w-[300px] flex justify-center items-center">
-        <NavLinks />
       </div>
     </div>
     <div class="flex gap-2 items-center min-w-[300px] justify-end">
@@ -32,7 +31,6 @@
 
 <script setup lang="ts">
 import ThemeToggle from '~/components/ThemeToggle.vue'
-import NavLinks from '~/components/NavLinks.vue'
 
 const route = useRoute()
 const isDocumentsRoute = computed(() => {

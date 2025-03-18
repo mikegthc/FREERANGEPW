@@ -439,7 +439,7 @@ async def analyze_and_create_keyword_placements(ctx, brief_id, force=False):
                     }
                 )
                 
-                return error_msg
+                return f"Error: {error_msg}"
             
             if not suggestions:
                 logger.warning(f"No keyword placement suggestions generated for brief {brief_id}")
@@ -457,7 +457,7 @@ async def analyze_and_create_keyword_placements(ctx, brief_id, force=False):
                     }
                 )
                 
-                return f"No keyword placement suggestions generated for brief {brief_id}"
+                return f"Warning: No keyword placement suggestions generated for brief {brief_id}"
             
             # Update progress
             await progress.update_progress(
@@ -489,7 +489,7 @@ async def analyze_and_create_keyword_placements(ctx, brief_id, force=False):
             )
             
             logger.info(f"Successfully created {placements_created} placements for brief {brief_id}")
-            return f"Successfully created {placements_created} placements for brief {brief_id}"
+            return f"Success: Created {placements_created} keyword placements for brief {brief_id}"
     
     except Exception as e:
         error_msg = f"Error analyzing keyword placements for brief {brief_id}: {str(e)}"
@@ -511,7 +511,7 @@ async def analyze_and_create_keyword_placements(ctx, brief_id, force=False):
         except Exception as progress_error:
             logger.error(f"Failed to update progress: {str(progress_error)}")
         
-        return error_msg 
+        return f"Error: {error_msg}"
 
 async def process_ai_insights_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
     """
