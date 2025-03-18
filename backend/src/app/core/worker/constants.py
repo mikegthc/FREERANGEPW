@@ -1,8 +1,8 @@
 """Constants used across the worker modules."""
-from app.core.config import settings
+from src.app.core.config import settings
 
 # Constants for job management
-JOB_TIMEOUT = settings.WORKER_JOB_TIMEOUT
+JOB_TIMEOUT = 600  # 10 minute default job timeout
 HEALTH_CHECK_INTERVAL = settings.WORKER_HEALTH_CHECK_INTERVAL
 MAX_JOBS = settings.WORKER_MAX_JOBS
 POLL_DELAY = settings.WORKER_POLL_DELAY

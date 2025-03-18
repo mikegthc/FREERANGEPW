@@ -384,7 +384,7 @@ async def process_content_analysis_for_graph(redis: Redis, brief_id: int) -> Dic
                     "content_analysis_completed_at": datetime.now(UTC).isoformat(),
                     "content_analysis_count": len(snapshots),
                     "content_analysis_results": {
-                        f"snapshot_{snapshot_id}": status.get("status", "unknown")
+                        f"snapshot_{snapshot_id}": status if isinstance(status, str) else status.get("status", "unknown")
                         for snapshot_id, status in results.items()
                     }
                 }

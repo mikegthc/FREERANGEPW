@@ -290,128 +290,159 @@ async def extract_keywords(ctx: Worker, brief_id: int):
     redis = ctx['redis']
 
     try:
-        async with get_db_session() as session:
-            # Step 0: Create primary keyword - Same as original
-            brief = await session.get(Brief, brief_id)
-            if not brief:
-                raise ValueError(f"Brief {brief_id} not found")
-            if not brief.focus_keyword:
-                raise ValueError(f"No focus keyword found for brief {brief_id}")
-
-            # Handle focus keyword logic - same as original
-            stmt = select(BriefKeyword).where(
-                BriefKeyword.brief_id == brief_id,
-                BriefKeyword.is_primary.is_(True)
-            )
-            result = await session.execute(stmt)
-            focus_keyword = result.scalar_one_or_none()
-            if not focus_keyword:
-                logger.info("Focus keyword not added to the keyword tables, adding")
-                stmt = select(Keyword).where(
-                    Keyword.keyword_text == brief.focus_keyword,
-                    Keyword.language == brief.language.value.lower(),
-                )
-                result = await session.execute(stmt)
-                db_keyword = result.scalar_one_or_none()
-                if not db_keyword:
-                    db_keyword = Keyword(
-                        keyword_text=brief.focus_keyword,
-                        language=brief.language.value.lower(),
-                    )
-                    session.add(db_keyword)
-                    await session.commit()
-
-                # check if briefkeyword exists but without primary flag:
+        # Step 1: Get the brief and check for primary keyword
+        brief = None
+        focus_keyword = None
+        
+        async with optimized_transaction_pattern() as session:
+            # Step 1a: Query data with a short transaction
+            async with session.begin():
+                # Get brief data
+                brief = await session.get(Brief, brief_id)
+                if not brief:
+                    raise ValueError(f"Brief {brief_id} not found")
+                if not brief.focus_keyword:
+                    raise ValueError(f"No focus keyword found for brief {brief_id}")
+                
+                # Check for primary keyword
                 stmt = select(BriefKeyword).where(
                     BriefKeyword.brief_id == brief_id,
-                    BriefKeyword.keyword_id == db_keyword.id,
+                    BriefKeyword.is_primary.is_(True)
                 )
                 result = await session.execute(stmt)
                 focus_keyword = result.scalar_one_or_none()
-                if focus_keyword:
-                    focus_keyword.is_primary = True
-                    session.add(focus_keyword)
-                    await session.commit()
-                else:
-                    focus_keyword = BriefKeyword(
-                        brief_id=brief_id,
-                        keyword_id=db_keyword.id,
-                        is_primary=True,
+                # Commit happens automatically when block ends
+        
+        # Handle focus keyword if needed in a separate transaction
+        if not focus_keyword and brief:
+            async with optimized_transaction_pattern() as session:
+                logger.info("Focus keyword not added to the keyword tables, adding")
+                # Step 1b: Query existing keyword
+                db_keyword = None
+                async with session.begin():
+                    stmt = select(Keyword).where(
+                        Keyword.keyword_text == brief.focus_keyword,
+                        Keyword.language == brief.language.value.lower(),
                     )
-                    session.add(focus_keyword)
-                    await session.commit()
-            
-            # IMPROVEMENT 1: Get all tracked pages and competitors first
+                    result = await session.execute(stmt)
+                    db_keyword = result.scalar_one_or_none()
+                
+                # Step 1c: Create keyword if needed
+                if not db_keyword:
+                    async with session.begin():
+                        db_keyword = Keyword(
+                            keyword_text=brief.focus_keyword,
+                            language=brief.language.value.lower(),
+                        )
+                        session.add(db_keyword)
+                        await session.commit()  # Explicitly commit
+                
+                # Step 1d: Check existing brief keyword
+                async with session.begin():
+                    stmt = select(BriefKeyword).where(
+                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.keyword_id == db_keyword.id,
+                    )
+                    result = await session.execute(stmt)
+                    focus_keyword = result.scalar_one_or_none()
+                
+                # Step 1e: Update or create brief keyword
+                async with session.begin():
+                    if focus_keyword:
+                        focus_keyword.is_primary = True
+                        session.add(focus_keyword)
+                    else:
+                        focus_keyword = BriefKeyword(
+                            brief_id=brief_id,
+                            keyword_id=db_keyword.id,
+                            is_primary=True,
+                        )
+                        session.add(focus_keyword)
+                    # Commit happens automatically when block ends
+        
+        # Step 2: Get tracked pages and competitors in a separate transaction
+        tracked_pages = []
+        competitors = []
+        
+        async with optimized_transaction_pattern() as session:
+            # Get tracked pages
             tracked_pages = await get_tracked_pages(brief_id)
             
-            stmt = (
-                select(CompetitorPage)
-                .join(BriefCompetitor)
-                .where(BriefCompetitor.brief_id == brief_id)
-            )
-            result = await session.execute(stmt)
-            competitors = result.scalars().all()
+            # Get competitors
+            async with session.begin():
+                stmt = (
+                    select(CompetitorPage)
+                    .join(BriefCompetitor)
+                    .where(BriefCompetitor.brief_id == brief_id)
+                )
+                result = await session.execute(stmt)
+                competitors = result.scalars().all()
+            
             logger.info(f"Found {len(competitors)} competitors and {len(tracked_pages)} tracked pages to extract keywords from for brief {brief_id}")
+        
+        # Step 3: Submit extraction jobs
+        # IMPROVEMENT 2: Create job submission batches with optimization parameters
+        max_concurrent_jobs = 10  # Adjust based on your system capacity
+        job_submission_timeout = 300  # 5 minutes total for all job submissions
+        
+        # IMPROVEMENT 3: Function to batch submit keyword extraction jobs
+        async def batch_submit_extraction_jobs(
+            items, 
+            job_type, 
+            batch_size=5, 
+            source='tracked_page'
+        ):
+            """Submit jobs in batches and collect job handles"""
+            all_jobs = []
             
-            # IMPROVEMENT 2: Create job submission batches with optimization parameters
-            max_concurrent_jobs = 10  # Adjust based on your system capacity
-            job_submission_timeout = 300  # 5 minutes total for all job submissions
-            
-            # IMPROVEMENT 3: Function to batch submit keyword extraction jobs
-            async def batch_submit_extraction_jobs(
-                items, 
-                job_type, 
-                batch_size=5, 
-                source='tracked_page'
-            ):
-                """Submit jobs in batches and collect job handles"""
-                all_jobs = []
+            # Process items in batches to avoid flooding the queue
+            for i in range(0, len(items), batch_size):
+                batch = items[i:i + batch_size]
+                batch_jobs = []
                 
-                # Process items in batches to avoid flooding the queue
-                for i in range(0, len(items), batch_size):
-                    batch = items[i:i + batch_size]
-                    batch_jobs = []
-                    
-                    # Create semaphore to limit concurrent job submission
-                    semaphore = asyncio.Semaphore(max_concurrent_jobs)
-                    
-                    # Define job submission with retry and error handling
-                    async def submit_job_with_retry(item):
-                        async with semaphore:  # Limit concurrent submissions
-                            retry_count = 0
-                            max_retries = MAX_RETRIES
-                            job = None
-                            
+                # Create semaphore to limit concurrent job submission
+                semaphore = asyncio.Semaphore(max_concurrent_jobs)
+                
+                # Define job submission with retry and error handling
+                async def submit_job_with_retry(item):
+                    async with semaphore:  # Limit concurrent submissions
+                        retry_count = 0
+                        max_retries = MAX_RETRIES
+                        job = None
+                        
+                        # Use a new session for each job submission
+                        async with optimized_transaction_pattern() as job_session:
                             while retry_count < max_retries and job is None:
                                 try:
                                     # Get appropriate snapshot based on item type
                                     snapshot = None
-                                    if job_type == 'tracked_page':
-                                        result = await session.execute(
-                                            select(PageSnapshot)
-                                            .where(PageSnapshot.tracked_page_id == item.id)
-                                            .order_by(PageSnapshot.scraped_at.desc())
-                                            .limit(1)
-                                        )
-                                        snapshot = result.scalar_one_or_none()
-                                    else:  # competitor
-                                        # Check if competitor is blacklisted
-                                        is_black_listed = False
-                                        for domain_name in settings.DOMAIN_BLACKLIST:
-                                            if domain_name in item.url:
-                                                is_black_listed = True
-                                                break
-                                        if is_black_listed:
-                                            logger.info(f"Competitor page {item.url} is black listed, skipping keyword extraction")
-                                            return None
-                                            
-                                        result = await session.execute(
-                                            select(CompetitorSnapshot)
-                                            .where(CompetitorSnapshot.competitor_page_id == item.id)
-                                            .order_by(CompetitorSnapshot.scraped_at.desc())
-                                            .limit(1)
-                                        )
-                                        snapshot = result.scalar_one_or_none()
+                                    async with job_session.begin():
+                                        if job_type == 'tracked_page':
+                                            result = await job_session.execute(
+                                                select(PageSnapshot)
+                                                .where(PageSnapshot.tracked_page_id == item.id)
+                                                .order_by(PageSnapshot.scraped_at.desc())
+                                                .limit(1)
+                                            )
+                                            snapshot = result.scalar_one_or_none()
+                                        else:  # competitor
+                                            # Check if competitor is blacklisted
+                                            is_black_listed = False
+                                            for domain_name in settings.DOMAIN_BLACKLIST:
+                                                if domain_name in item.url:
+                                                    is_black_listed = True
+                                                    break
+                                            if is_black_listed:
+                                                logger.info(f"Competitor page {item.url} is black listed, skipping keyword extraction")
+                                                return None
+                                                
+                                            result = await job_session.execute(
+                                                select(CompetitorSnapshot)
+                                                .where(CompetitorSnapshot.competitor_page_id == item.id)
+                                                .order_by(CompetitorSnapshot.scraped_at.desc())
+                                                .limit(1)
+                                            )
+                                            snapshot = result.scalar_one_or_none()
                                     
                                     if not snapshot:
                                         logger.warning(f"No snapshot found for {job_type} {item.id}, skipping")
@@ -421,14 +452,14 @@ async def extract_keywords(ctx: Worker, brief_id: int):
                                     job_id = get_deterministic_job_id(
                                         "extract_keywords_from_snapshot_", 
                                         snapshot.id, 
-                                        f"brief_{brief.id}"
+                                        f"brief_{brief_id}"
                                     )
                                     
                                     # Enqueue job
                                     job = await redis.enqueue_job(
                                         'extract_keywords_from_snapshot',
                                         snapshot.id,
-                                        brief.id,
+                                        brief_id,
                                         source=source if job_type == 'tracked_page' else 'competitor',
                                         _queue_name=queue_name,
                                         _job_id=job_id
@@ -451,229 +482,182 @@ async def extract_keywords(ctx: Worker, brief_id: int):
                             if job is None:
                                 logger.error(f"Failed to enqueue job for {job_type} {item.id} after {max_retries} attempts")
                                 return None
+                
+                # Submit jobs for this batch concurrently
+                tasks = [submit_job_with_retry(item) for item in batch]
+                batch_results = await asyncio.gather(*tasks, return_exceptions=True)
+                
+                # Filter out None results and exceptions
+                for result in batch_results:
+                    if isinstance(result, Exception):
+                        logger.error(f"Exception in job submission: {str(result)}")
+                    elif result is not None:
+                        batch_jobs.append(result)
+                
+                all_jobs.extend(batch_jobs)
+                # Small delay between batches to avoid rate limits
+                await asyncio.sleep(0.5)
+            
+            return all_jobs
+
+        # IMPROVEMENT 4: Submit jobs in parallel for different sources
+        submit_tasks = []
+        
+        # Queue tracked page extraction
+        if tracked_pages:
+            submit_tasks.append(batch_submit_extraction_jobs(
+                tracked_pages, 'tracked_page', batch_size=5, source='tracked_page'
+            ))
+        
+        # Queue competitor extraction
+        if competitors:
+            submit_tasks.append(batch_submit_extraction_jobs(
+                competitors, 'competitor', batch_size=5, source='competitor'
+            ))
+            
+        # Queue SEMrush related keywords
+        semrush_job = await redis.enqueue_job(
+            "get_related_keywords_semrush",
+            brief_id,
+            _queue_name=queue_name,
+            _job_id=f"related_keywords_semrush_{brief_id}"
+        )
+        
+        # Wait for all job submissions with timeout
+        try:
+            submission_results = await asyncio.wait_for(
+                asyncio.gather(*submit_tasks, return_exceptions=True),
+                timeout=job_submission_timeout
+            )
+            
+            # Flatten job lists and filter out None values
+            extraction_jobs = []
+            for result in submission_results:
+                if isinstance(result, list):
+                    extraction_jobs.extend([job for job in result if job is not None])
+                elif isinstance(result, Exception):
+                    logger.error(f"Exception in batch submission: {str(result)}")
+            
+            if semrush_job:
+                extraction_jobs.append(semrush_job)
+                logger.info(f"Queued job for getting related keywords from semrush: {brief_id}")
+            else:
+                logger.error("Failed to queue job for getting related keywords")
+            
+            logger.info(f"Successfully queued {len(extraction_jobs)} extraction jobs")
+        except asyncio.TimeoutError:
+            logger.error(f"Timed out submitting extraction jobs after {job_submission_timeout} seconds")
+            extraction_jobs = []
+        
+        # Step 4: Process job results
+        # IMPROVEMENT 5: Wait for results in batches with proper error handling
+        batch_size = 10  # Process results in batches of 10
+        results_timeout = 600  # 10 minutes total to wait for all results
+        
+        # Only process actual ARQ jobs (not pseudo-job references)
+        actual_jobs = [job for job in extraction_jobs if not isinstance(job, dict)]
+        
+        try:
+            completed = 0
+            failed = 0
+            
+            # Process in batches to avoid memory issues with many concurrent awaits
+            for i in range(0, len(actual_jobs), batch_size):
+                batch = actual_jobs[i:i + batch_size]
+                
+                # Calculate remaining time for this batch
+                remaining_batches = (len(actual_jobs) - i) / batch_size
+                batch_timeout = results_timeout / max(remaining_batches, 1)
+                
+                try:
+                    batch_results = await asyncio.wait_for(
+                        asyncio.gather(*[job.result() for job in batch], return_exceptions=True),
+                        timeout=batch_timeout
+                    )
                     
-                    # Submit jobs for this batch concurrently
-                    tasks = [submit_job_with_retry(item) for item in batch]
-                    batch_results = await asyncio.gather(*tasks, return_exceptions=True)
-                    
-                    # Filter out None results and exceptions
+                    # Process batch results
                     for result in batch_results:
                         if isinstance(result, Exception):
-                            logger.error(f"Exception in job submission: {str(result)}")
-                        elif result is not None:
-                            batch_jobs.append(result)
+                            logger.error(f"Job failed with error: {str(result)}")
+                            failed += 1
+                        else:
+                            completed += 1
+                            logger.info(f"Job completed: {result}")
                     
-                    all_jobs.extend(batch_jobs)
-                    # Small delay between batches to avoid rate limits
-                    await asyncio.sleep(0.5)
-                
-                return all_jobs
+                except asyncio.TimeoutError:
+                    logger.error(f"Batch {i // batch_size + 1} timed out after {batch_timeout} seconds")
+                    failed += len(batch)
             
-            # IMPROVEMENT 4: Submit jobs in parallel for different sources
-            submit_tasks = []
+            # Log completion status
+            if failed > 0:
+                logger.warning(f"Completed {completed} jobs with {failed} failures")
+            else:
+                logger.info(f"Successfully completed all {completed} extraction jobs")
             
-            # Queue tracked page extraction
-            if tracked_pages:
-                submit_tasks.append(batch_submit_extraction_jobs(
-                    tracked_pages, 'tracked_page', batch_size=5, source='tracked_page'
-                ))
+            # Summary object for metadata
+            result = {
+                "completed": completed,
+                "failed": failed,
+                "total": len(actual_jobs)
+            }
             
-            # Queue competitor extraction
-            if competitors:
-                submit_tasks.append(batch_submit_extraction_jobs(
-                    competitors, 'competitor', batch_size=5, source='competitor'
-                ))
-                
-            # Queue SEMrush related keywords
-            semrush_job = await redis.enqueue_job(
-                "get_related_keywords_semrush",
-                brief_id,
-                _queue_name=queue_name,
-                _job_id=f"related_keywords_semrush_{brief_id}"
-            )
-            
-            # Wait for all job submissions with timeout
-            try:
-                submission_results = await asyncio.wait_for(
-                    asyncio.gather(*submit_tasks, return_exceptions=True),
-                    timeout=job_submission_timeout
-                )
-                
-                # Flatten job lists and filter out None values
-                extraction_jobs = []
-                for result in submission_results:
-                    if isinstance(result, list):
-                        extraction_jobs.extend([job for job in result if job is not None])
-                    elif isinstance(result, Exception):
-                        logger.error(f"Exception in batch submission: {str(result)}")
-                
-                if semrush_job:
-                    extraction_jobs.append(semrush_job)
-                    logger.info(f"Queued job for getting related keywords from semrush: {brief_id}")
-                else:
-                    logger.error("Failed to queue job for getting related keywords")
-                
-                logger.info(f"Successfully queued {len(extraction_jobs)} extraction jobs")
-            except asyncio.TimeoutError:
-                logger.error(f"Timed out submitting extraction jobs after {job_submission_timeout} seconds")
-                extraction_jobs = []
-            
-            # IMPROVEMENT 5: Wait for results in batches with proper error handling
-            batch_size = 10  # Process results in batches of 10
-            results_timeout = 600  # 10 minutes total to wait for all results
-            
-            # Only process actual ARQ jobs (not pseudo-job references)
-            actual_jobs = [job for job in extraction_jobs if not isinstance(job, dict)]
-            
-            try:
-                completed = 0
-                failed = 0
-                
-                # Process in batches to avoid memory issues with many concurrent awaits
-                for i in range(0, len(actual_jobs), batch_size):
-                    batch = actual_jobs[i:i + batch_size]
-                    
-                    # Calculate remaining time for this batch
-                    remaining_batches = (len(actual_jobs) - i) / batch_size
-                    batch_timeout = results_timeout / max(remaining_batches, 1)
-                    
-                    try:
-                        batch_results = await asyncio.wait_for(
-                            asyncio.gather(*[job.result() for job in batch], return_exceptions=True),
-                            timeout=batch_timeout
-                        )
-                        
-                        # Process batch results
-                        for result in batch_results:
-                            if isinstance(result, Exception):
-                                logger.error(f"Job failed with error: {str(result)}")
-                                failed += 1
-                            else:
-                                completed += 1
-                                logger.debug(f"Job completed successfully: {result}")
-                    
-                    except asyncio.TimeoutError:
-                        logger.warning(f"Timed out waiting for batch results after {batch_timeout} seconds")
-                        # Continue with next batch
-                    
-                    # Small delay between batches
-                    await asyncio.sleep(0.5)
-                
-                logger.info(f"Extracted keywords: {completed} completed, {failed} failed")
-            
-            except Exception as e:
-                logger.error(f"Error waiting for extraction jobs: {str(e)}")
-            
-            # Steps 8-11: Continue with the rest of the workflow (keyword data, scoring, etc.)
-            # These can remain mostly the same since they're sequential dependencies
-            
-            # Step 8: Queue job for getting keyword data from semrush
-            kw_query = (
-                select(Keyword.id)
-                .join(BriefKeyword, Keyword.id == BriefKeyword.keyword_id)
-                .where(
-                    BriefKeyword.brief_id == brief_id,
-                    or_(
-                        BriefKeyword.volume.is_(None),
-                        BriefKeyword.kd.is_(None),
-                        BriefKeyword.score.is_(None)
-                    )
-                ).distinct()
-            )
-            kw_results = await session.execute(kw_query)
-            keyword_ids = kw_results.scalars().all()
-            
-            # IMPROVEMENT 6: Use a more strategic approach to SEMrush API calls
-            # Split into smaller batches to avoid hitting API limits
-            semrush_batch_size = settings.SEMRUSH_DATA_BATCH_SIZE  # Use configured batch size
-            
-            # Process in smaller batches
-            for i in range(0, len(keyword_ids), semrush_batch_size):
-                batch_keyword_ids = keyword_ids[i:i + semrush_batch_size]
-                
-                job = await redis.enqueue_job(
-                    "get_keyword_data_from_semrush",
-                    brief_id,
-                    batch_keyword_ids,
-                    _queue_name=queue_name,
-                    _job_id=f"get_keyword_data_from_semrush_{brief_id}_{i}"
-                )
-                
-                if job:
-                    try:
-                        # Wait for each batch to complete before proceeding
-                        # This avoids overwhelming the SEMrush API
-                        await job.result(timeout=180)
-                        logger.info(f"Completed SEMrush data fetch for batch {i//semrush_batch_size + 1}")
-                    except Exception as e:
-                        logger.error(f"Failed to get SEMrush data for batch {i//semrush_batch_size + 1}: {str(e)}")
-                else:
-                    logger.error(f"Failed to queue job for getting keyword data batch {i//semrush_batch_size + 1}")
-            
-            # Step 9: Calculate keyword usage and gap
-            job = await redis.enqueue_job(
+        except Exception as e:
+            logger.error(f"Error waiting for extraction jobs: {str(e)}")
+            result = {
+                "error": str(e),
+                "status": "failed"
+            }
+        
+        # Step 5: Process additional tasks
+        # Initialize gap calculation job to None
+        gap_job = None
+        
+        # Try to enqueue gap calculation
+        try:
+            # Enqueue competitor usage and gap calculation
+            gap_job = await redis.enqueue_job(
                 "calculate_competitor_usage_and_gap",
                 brief_id,
                 _queue_name=queue_name,
-                _job_id=f"calculate_competitor_usage_and_gap_{brief_id}"
+                _job_id=f"gap_calculation_{brief_id}"
             )
+        except Exception as e:
+            logger.error(f"Failed to enqueue gap calculation: {str(e)}")
+        
+        # Wait for gap calculation to complete (required for scoring)
+        if gap_job:
+            try:
+                await gap_job.result(timeout=180)
+                logger.info("Competitor usage and gap calculation completed")
+            except Exception as e:
+                logger.error(f"Failed to calculate competitor usage and gap: {str(e)}")
+        
+        # Step 6: Score keywords
+        score_job = await redis.enqueue_job(
+            "score_keywords",
+            brief_id,
+            _queue_name=queue_name,
+            _job_id=f"score_keywords_{brief_id}"
+        )
+        
+        if score_job:
+            try:
+                await score_job.result(timeout=180)
+                logger.info("Keyword scoring completed")
+            except Exception as e:
+                logger.error(f"Failed to score keywords: {str(e)}")
+        else:
+            logger.error("Failed to queue job for scoring keywords")
+        
+        # Step 7: Update brief metadata in a final transaction
+        async with optimized_transaction_pattern() as session:
+            # Step 7a: Fetch the latest brief data
+            async with session.begin():
+                brief = await session.get(Brief, brief_id)
+                if not brief:
+                    raise ValueError(f"Brief {brief_id} not found")
             
-            # Step 10: Get keyword intents for any keywords missing them
-            kw_query = (
-                select(Keyword.id)
-                .join(BriefKeyword, Keyword.id == BriefKeyword.keyword_id)
-                .where(
-                    BriefKeyword.brief_id == brief_id,
-                    BriefKeyword.intent.is_(None),
-                ).distinct()
-            )
-            kw_results = await session.execute(kw_query)
-            keyword_ids = [row[0] for row in kw_results.all()]
-            
-            # IMPROVEMENT 7: Process intents in batches
-            intent_batch_size = 50
-            for i in range(0, len(keyword_ids), intent_batch_size):
-                batch_keyword_ids = keyword_ids[i:i + intent_batch_size]
-                
-                job = await redis.enqueue_job(
-                    "get_keyword_intents",
-                    brief_id,
-                    batch_keyword_ids,
-                    _queue_name=queue_name,
-                    _job_id=f"get_keyword_intents_{brief_id}_{i}"
-                )
-                
-                if job:
-                    logger.info(f"Queued job for getting keyword intents batch {i//intent_batch_size + 1}")
-                else:
-                    logger.error(f"Failed to queue job for getting keyword intents batch {i//intent_batch_size + 1}")
-            
-            # Wait for gap calculation to complete (required for scoring)
-            if job:
-                try:
-                    await job.result(timeout=180)
-                    logger.info("Competitor usage and gap calculation completed")
-                except Exception as e:
-                    logger.error(f"Failed to calculate competitor usage and gap: {str(e)}")
-            
-            # Step 11: Score keywords
-            job = await redis.enqueue_job(
-                "score_keywords",
-                brief_id,
-                _queue_name=queue_name,
-                _job_id=f"score_keywords_{brief_id}"
-            )
-            
-            if job:
-                try:
-                    await job.result(timeout=180)
-                    logger.info("Keyword scoring completed")
-                except Exception as e:
-                    logger.error(f"Failed to score keywords: {str(e)}")
-            else:
-                logger.error("Failed to queue job for scoring keywords")
-            
-            # Step 2: Prepare metadata - Safely handle brief.brief_metadata
+            # Step 7b: Prepare metadata - Safely handle brief.brief_metadata
             existing_metadata = {}
             if brief.brief_metadata:
                 if isinstance(brief.brief_metadata, dict):
@@ -693,15 +677,14 @@ async def extract_keywords(ctx: Worker, brief_id: int):
                 "keyword_extraction_results": result if isinstance(result, dict) else {"status": "error", "message": str(result)}
             }
             
-            # Step 3: Update with a new transaction
+            # Step 7c: Update with a new transaction
             async with session.begin():
-                # Refresh the brief in case it was modified
                 brief = await session.get(Brief, brief_id)
                 if brief:
                     brief.brief_metadata = metadata
-            
-            return f"✅ Successfully extracted keywords"
-            
+        
+        return f"✅ Successfully extracted keywords"
+        
     except Exception as e:
         logger.error(f"Error in keyword extraction for brief {brief_id}: {str(e)}")
         if isinstance(e, Retry):
@@ -1410,122 +1393,24 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
         logger.error(f"Error in keyword extraction for brief {brief_id}: {str(e)}")
         return {"status": "error", "message": str(e), "brief_id": brief_id}
 
-async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> str:
     """
-    Process keyword placement analysis for a brief using graph-based approach.
+    Process keyword placement task for the graph-based orchestrator.
+    This is a wrapper around analyze_and_create_keyword_placements for use in the task graph.
     
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        brief_id: ID of the brief to process
         
     Returns:
-        Dict[str, Any]: Results of keyword placement analysis
+        str: Result message
     """
-    logger.info(f"Processing keyword placement for brief {brief_id}")
+    from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
     
-    # First, get keywords and sections using optimized DB access
-    keywords = []
-    sections = []
+    # Create a mock context with redis for the analyze_and_create_keyword_placements function
+    ctx = {"redis": redis}
     
-    try:
-        async with optimized_transaction_pattern() as session:
-            # Step 1: Query data with a short transaction
-            async with session.begin():
-                # Get keywords
-                keyword_stmt = (
-                    select(BriefKeyword)
-                    .where(BriefKeyword.brief_id == brief_id)
-                    .order_by(BriefKeyword.importance.desc())
-                )
-                keyword_result = await session.execute(keyword_stmt)
-                keywords = keyword_result.scalars().all()
-                
-                # Get brief sections
-                section_stmt = (
-                    select(BriefSection)
-                    .where(BriefSection.brief_id == brief_id)
-                    .order_by(BriefSection.order)
-                )
-                section_result = await session.execute(section_stmt)
-                sections = section_result.scalars().all()
-    except Exception as e:
-        logger.error(f"Error querying brief data for keyword placement: {str(e)}")
-        return {"status": "error", "message": f"Database error: {str(e)}"}
-    
-    if not keywords:
-        logger.warning(f"No keywords found for brief {brief_id}, skipping placement analysis")
-        return {"status": "no_keywords", "brief_id": brief_id}
-    
-    if not sections:
-        logger.warning(f"No sections found for brief {brief_id}, skipping placement analysis")
-        return {"status": "no_sections", "brief_id": brief_id}
-    
-    # Generate a deterministic job ID
-    job_id = get_deterministic_job_id("keyword_placement", brief_id)
-    
-    # Enqueue job with proper error handling
-    try:
-        job = await redis.enqueue_job(
-            "analyze_and_create_keyword_placements",
-            brief_id,
-            _queue_name=queue_name,
-            _job_id=job_id
-        )
-        
-        if job is None:
-            logger.info(f"Keyword placement job for brief {brief_id} already in queue or running")
-            return {"status": "job_already_in_queue", "brief_id": brief_id}
-        
-        # Wait for job with timeout
-        result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT,
-                                               {"status": "timeout", "brief_id": brief_id})
-        
-        # Update brief metadata with placement analysis status
-        try:
-            async with optimized_transaction_pattern() as session:
-                # Step 1: Query with short transaction
-                async with session.begin():
-                    brief = await session.get(Brief, brief_id)
-                    if not brief:
-                        logger.error(f"Brief {brief_id} not found when updating placement status")
-                
-                if brief:
-                    # Step 2: Prepare data - Handle case where brief_metadata might be a string
-                    existing_metadata = {}
-                    if brief.brief_metadata:
-                        if isinstance(brief.brief_metadata, dict):
-                            existing_metadata = brief.brief_metadata
-                        elif isinstance(brief.brief_metadata, str):
-                            # Try to parse it as JSON if it's a string
-                            try:
-                                existing_metadata = json.loads(brief.brief_metadata)
-                            except json.JSONDecodeError:
-                                logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
-                        else:
-                            logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
-                    
-                    metadata = {
-                        **existing_metadata,
-                        "keyword_placement_completed_at": datetime.now(UTC).isoformat()
-                    }
-                    
-                    # Count placements
-                    placement_count = 0
-                    if isinstance(result, dict) and "placement_count" in result:
-                        placement_count = result["placement_count"]
-                        metadata["keyword_placement_count"] = placement_count
-                    
-                    # Step 3: Update with new transaction
-                    async with session.begin():
-                        brief = await session.get(Brief, brief_id)
-                        if brief:
-                            brief.brief_metadata = metadata
-        except Exception as e:
-            logger.error(f"Error updating brief metadata for keyword placement: {str(e)}")
-        
-        return result
-        
-    except Exception as e:
-        logger.error(f"Error in keyword placement for brief {brief_id}: {str(e)}")
-        return {"status": "error", "message": str(e), "brief_id": brief_id}
+    # Force recalculation since this is part of the graph execution
+    result = await analyze_and_create_keyword_placements(ctx, brief_id, force=True)
+    return result
 
