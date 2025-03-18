@@ -127,7 +127,19 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
 
             if response.error:
                 log.error(f"Error extracting keywords: {response.error}")
-                raise Exception(f"AI service error: {response.error}")
+                
+                # Improved error handling for empty error messages
+                error_message = response.error if response.error and response.error.strip() else "Unknown OpenAI API error (no error message)"
+                
+                # If we have an empty error message, it might be a temporary OpenAI issue
+                if not response.error or not response.error.strip():
+                    log.warning("Empty error message from OpenAI, likely a temporary service issue")
+                    # Attempt to retry with a delay (if we have retry attempts left)
+                    # This will be caught by the outer exception handler which will raise a Retry
+                    # if this function is being called by a retry-aware worker
+                    raise Exception(f"Temporary AI service error: Empty error message returned")
+                
+                raise Exception(f"AI service error: {error_message}")
 
             # Update snapshot metadata with extraction timestamp
             snapshot.page_metadata = {

@@ -283,10 +283,25 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                     pipeline = redis.pipeline()
                     now = datetime.now(UTC).isoformat()
                     pipeline.hset(status_key, "tasks", json.dumps(formatted_tasks))
-                    pipeline.hset(status_key, "current_task", current_task)
+                    # Handle None values properly - Redis doesn't accept None
+                    current_task_value = current_task if current_task is not None else ""
+                    pipeline.hset(status_key, "current_task", current_task_value)
                     pipeline.hset(status_key, "updated_at", now)
                     pipeline.hset(status_key, "progress", progress)
-                    await pipeline.execute()
+                    try:
+                        await pipeline.execute()
+                    except Exception as redis_error:
+                        logger.error(f"Redis pipeline error: {type(redis_error).__name__}: {str(redis_error)}")
+                        # Try to execute commands one by one to identify the problematic command
+                        try:
+                            await redis.hset(status_key, "tasks", json.dumps(formatted_tasks))
+                            await redis.hset(status_key, "current_task", current_task_value)
+                            await redis.hset(status_key, "updated_at", now)
+                            await redis.hset(status_key, "progress", progress)
+                            logger.info("Successfully executed Redis commands individually")
+                        except Exception as individual_error:
+                            logger.error(f"Individual Redis command error: {type(individual_error).__name__}: {str(individual_error)}")
+                            # Don't raise the exception, just continue monitoring
                     
                     # Update job progress
                     await job_progress.update_progress(
@@ -325,10 +340,23 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         # Update Redis to show 100% completion
         pipeline = redis.pipeline()
         now = datetime.now(UTC).isoformat()
-        pipeline.hset(status_key, "current_task", None)
+        # Redis doesn't accept None values, so use empty string instead
+        pipeline.hset(status_key, "current_task", "")
         pipeline.hset(status_key, "updated_at", now)
         pipeline.hset(status_key, "progress", 100)
-        await pipeline.execute()
+        try:
+            await pipeline.execute()
+        except Exception as redis_error:
+            logger.error(f"Final Redis update error: {type(redis_error).__name__}: {str(redis_error)}")
+            # Try individual commands
+            try:
+                await redis.hset(status_key, "current_task", "")
+                await redis.hset(status_key, "updated_at", now)
+                await redis.hset(status_key, "progress", 100)
+                logger.info("Successfully completed final Redis update with individual commands")
+            except Exception as individual_error:
+                logger.error(f"Individual Redis command error during final update: {str(individual_error)}")
+                # Continue with processing - don't let Redis errors fail the whole process
         
         # Update brief status based on results
         async with optimized_transaction_pattern() as session:
@@ -421,7 +449,22 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
             error_info = [{"task": "global", "error": str(e), "timestamp": now}]
             pipeline.hset(status_key, "errors", json.dumps(error_info))
             pipeline.hset(status_key, "updated_at", now)
-            await pipeline.execute()
+            # Set current_task to empty string instead of None
+            pipeline.hset(status_key, "current_task", "")
+            # Set progress to 0 to show failure
+            pipeline.hset(status_key, "progress", 0)
+            try:
+                await pipeline.execute()
+            except Exception as pipeline_error:
+                logger.error(f"Redis pipeline error during error handling: {type(pipeline_error).__name__}: {str(pipeline_error)}")
+                # Try individual commands
+                try:
+                    await redis.hset(status_key, "errors", json.dumps(error_info))
+                    await redis.hset(status_key, "updated_at", now)
+                    await redis.hset(status_key, "current_task", "")
+                    await redis.hset(status_key, "progress", 0)
+                except Exception as cmd_error:
+                    logger.error(f"Individual Redis command failed during error handling: {str(cmd_error)}")
         except Exception as redis_error:
             logger.error(f"Failed to update Redis with error: {str(redis_error)}")
         

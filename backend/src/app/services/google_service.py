@@ -53,8 +53,20 @@ class GoogleService:
             
             return service
             
+        except json.JSONDecodeError as e:
+            logger.error(f"GSC credentials JSON decoding error: {e}")
+            logger.error(f"First 20 characters of decoded credentials: {decoded_creds[:20]}...")
+            return None
+        except ValueError as e:
+            logger.error(f"GSC credentials value error: {e}")
+            logger.error(f"Credential details - Type: {cred_dict.get('type', 'MISSING')}, Project ID: {cred_dict.get('project_id', 'MISSING')}")
+            return None
+        except TypeError as e:
+            logger.error(f"GSC credentials type error: {e}")
+            logger.error(f"Credential details type: {type(cred_dict)}")
+            return None
         except Exception as e:
-            logger.error(f"Error in get_search_console_service: {str(e)}")
-            if isinstance(e, ValueError):
-                logger.debug("Credential details: %s, %s", cred_dict.get("type"), cred_dict.get("project_id"))
+            logger.error(f"GSC service initialization error: {type(e).__name__}: {str(e)}")
+            import traceback
+            logger.error(f"GSC error traceback: {traceback.format_exc()}")
             return None 

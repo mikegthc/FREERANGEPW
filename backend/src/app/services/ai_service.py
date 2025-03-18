@@ -392,6 +392,13 @@ class AIService:
                 )
             except Exception as e:
                 error_str = str(e).lower()
+                # Enhanced logging for OpenAI errors
+                logger.error(f"OpenAI API error details: {type(e).__name__}: {str(e)}")
+                
+                if not error_str or error_str.strip() == '':
+                    logger.warning("Empty error message from OpenAI API, treating as a service availability issue")
+                    raise Retry(defer=RETRY_DELAY * 2)
+                
                 if "rate limit" in error_str or "quota" in error_str:
                     logger.warning(f"Rate limit or quota error: {str(e)}")
                     raise Retry(defer=RETRY_DELAY)
@@ -401,6 +408,13 @@ class AIService:
                     raise Retry(defer=RETRY_DELAY * 2)
                 else:
                     logger.error(f"Unexpected OpenAI API error: {str(e)}")
+                    # Check if it might be a retryable error by looking for keywords
+                    if any(term in error_str for term in [
+                        "connection", "network", "server", "unavailable",
+                        "overloaded", "busy", "retry", "capacity"
+                    ]):
+                        logger.warning(f"Treating as retryable error: {error_str}")
+                        raise Retry(defer=RETRY_DELAY * 1.5)
                     raise
                 
             # Extract the JSON string from the response
@@ -418,8 +432,14 @@ class AIService:
         except Retry:
             raise
         except Exception as e:
-            error_msg = f"OpenAI API error: {str(e)}"
+            # More detailed error message with error type
+            error_msg = f"OpenAI API error: {type(e).__name__}: {str(e)}"
             logger.error(error_msg)
+            
+            # Check for empty error message
+            if not str(e) or str(e).strip() == '':
+                logger.warning("Empty error string detected, treating as temporary service issue")
+                raise Retry(defer=RETRY_DELAY * 2)
             
             # Check for various timeout and network related errors that should be retried
             error_str = str(e).lower()

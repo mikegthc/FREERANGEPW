@@ -80,32 +80,41 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> List[Dic
                             "dimension": "PAGE",
                             "expression": tracked_page.main_url,
                             "operator": "CONTAINS"  # Changed from EQUALS to CONTAINS for better matching
+                        },
+                        {
+                            "dimension": "QUERY",
+                            "expression": brief.focus_keyword,
+                            "operator": "CONTAINS"
                         }
                     ]
                 }
-            ]
+            ],
+            'rowLimit': 10000  # Get as much data as possible
         }
         
-        # Add keyword filter only if it's not empty
-        if brief.focus_keyword and brief.focus_keyword.strip():
-            request['dimensionFilterGroups'][0]['filters'].append({
-                "dimension": "QUERY",
-                "expression": brief.focus_keyword,
-                "operator": "CONTAINS"  # Changed from EQUALS to CONTAINS for better matching
-            })
-        
         try:
-            # Execute GSC query
+            # Log the query details for debugging
+            logger.debug(f"GSC API request details: site_url={site_url}, start_date={start_date}, end_date={end_date}")
+            logger.debug(f"GSC API query filters: page={tracked_page.main_url}, query={brief.focus_keyword}")
+            
+            # Make the API call
             response = gsc_result.searchanalytics().query(siteUrl=site_url, body=request).execute()
             
-            # Process metrics
+            if 'rows' not in response:
+                # Log missing rows error
+                logger.warning(f"GSC API response missing 'rows' field for site {site_url}")
+                logger.debug(f"GSC API response structure: {json.dumps(response, indent=2)[:500]}...")
+                return []
+            
             metrics = []
-            for row in response.get('rows', []):
-                date = datetime.strptime(row['keys'][0], '%Y-%m-%d')
-                month_year = date.strftime('%B %Y')  # Format as "January 2024"
+            for row in response['rows']:
+                # Parse date to get month name
+                row_date = datetime.strptime(row['keys'][0], '%Y-%m-%d')
+                month_year = row_date.strftime('%B %Y')
+                
                 metrics.append({
+                    'date': row['keys'][0],
                     'month': month_year,
-                    'date': date,  # Keep date for sorting
                     'clicks': row['clicks'],
                     'impressions': row['impressions'],
                     'ctr': row['ctr'],
@@ -157,12 +166,49 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> List[Dic
                 return []
                 
             return final_metrics
-        except Exception as e:
-            logger.warning(f"Error querying GSC API: {str(e)}")
+            
+        except Exception as gsc_api_error:
+            # Improved GSC API error handling and logging
+            from googleapiclient.errors import HttpError
+            
+            error_details = {
+                "error_type": type(gsc_api_error).__name__,
+                "error_message": str(gsc_api_error),
+                "site_url": site_url,
+                "url": tracked_page.main_url,
+                "keyword": brief.focus_keyword
+            }
+            
+            if isinstance(gsc_api_error, HttpError):
+                # Extract HTTP error details
+                error_details.update({
+                    "status_code": gsc_api_error.resp.status,
+                    "reason": gsc_api_error.resp.reason,
+                })
+                
+                # Log response content if available
+                try:
+                    content = gsc_api_error.content.decode('utf-8')
+                    error_details["response_content"] = content
+                    error_json = json.loads(content)
+                    if "error" in error_json:
+                        error_details["api_error_code"] = error_json["error"].get("code")
+                        error_details["api_error_message"] = error_json["error"].get("message")
+                        error_details["api_error_status"] = error_json["error"].get("status")
+                        error_details["api_error_details"] = error_json["error"].get("details", [])
+                except (UnicodeDecodeError, json.JSONDecodeError, AttributeError) as decode_error:
+                    error_details["response_decode_error"] = str(decode_error)
+            
+            logger.error(f"GSC API error details: {json.dumps(error_details, indent=2)}")
+            logger.warning(f"Error querying GSC API: {str(gsc_api_error)}")
             logger.info("Using mock data for testing")
             return []
+            
     except Exception as e:
-        logger.error(f"Error in fetch_gsc_metrics: {str(e)}")
+        # General error logging
+        logger.error(f"Error in fetch_gsc_metrics: {type(e).__name__}: {str(e)}")
+        import traceback
+        logger.error(f"Traceback: {traceback.format_exc()}")
         return []
 
 def _get_mock_metrics() -> List[Dict[str, Any]]:
