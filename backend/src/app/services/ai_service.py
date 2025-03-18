@@ -547,8 +547,7 @@ class AIService:
                 
                 Focus on these sections (translate these section names to {request.language}):
                 1. Content Quality and Structure
-                2. SEO Elements Analysis
-                3. Competitive Advantages and Weaknesses
+                2. Competitive Advantages and Weaknesses
                 
                 Take the domain {request.domain} into consideration in your analysis.
 
@@ -631,8 +630,7 @@ class AIService:
                 
                 Focus on:
                 1. Overall Content Quality
-                2. Technical SEO Elements
-                3. Main Strengths and Weaknesses
+                2. Main Strengths and Weaknesses
                 
                 Technical data about the page:
                 {json.dumps(request.tech_data, indent=2)}
