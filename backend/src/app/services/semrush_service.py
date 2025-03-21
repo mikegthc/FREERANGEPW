@@ -9,12 +9,14 @@ from arq.worker import Retry
 from src.app.core.config import settings
 from src.app.models.seo import Brief
 from loguru import logger
+from src.app.core.utils.circuit_breaker import CircuitBreaker
 
 
 # Constants
 HTTP_TIMEOUT = 30.0  # seconds
 MAX_RETRIES = 3
 RETRY_DELAY = 5  # seconds
+
 class SemrushKeywordRequest(BaseModel):
     keyword: str = Field(..., description="The search query")
     database: str = Field(..., description="The country code")
@@ -53,6 +55,14 @@ class SemrushService:
         self.mock = mock
         self.worker_ctx = worker_ctx
         self._client = None
+        # Initialize circuit breaker - FIXED: Always create a new instance if not provided
+        self.circuit_breaker = worker_ctx.get('semrush_circuit') if worker_ctx and 'semrush_circuit' in worker_ctx else CircuitBreaker(
+            "semrush-api",
+            failure_threshold=5,
+            recovery_timeout=30,
+            timeout=HTTP_TIMEOUT
+        )
+        logger.info(f"Initialized SemrushService with circuit breaker: {self.circuit_breaker}")
     
     @property
     def client(self) -> httpx.AsyncClient:
@@ -65,22 +75,26 @@ class SemrushService:
         return self._client
     
     async def get_related_keywords(self, request: SemrushKeywordRequest) -> SemrushKeywordResponse:
-        """Get keywords for a query."""
+        """Get keywords for a query with circuit breaker protection."""
         try:
             logger.info(f"{'Mock ' if self.mock else ''}getting keywords for query: {request}")
             
             if self.mock:
                 return self._get_mock_keywords(request)
             
-            # Make API call
+            # Make API call with circuit breaker
             try:
                 params = request.to_params()
                 logger.info(f"{'Mock ' if self.mock else ''}params: {params}")
-                response = await self.client.get(
+                
+                # Wrap the API call with circuit breaker
+                response = await self.circuit_breaker.execute(
+                    self.client.get,
                     settings.SEMRUSH_API_URL,
-                    params=request.to_params(),
+                    params=params
                 )
                 response.raise_for_status()
+                
             except httpx.TimeoutException as e:
                 logger.warning(f"SemrushAPI timeout: {str(e)}")
                 raise Retry(defer=RETRY_DELAY)
@@ -113,13 +127,15 @@ class SemrushService:
         except Exception as e:
             error_msg = f"SemrushAPI error: {str(e)}"
             logger.error(error_msg)
-            if "quota" in str(e).lower():
+            error_str = str(e).lower()
+            if "quota" in error_str or "rate limit" in error_str:
                 raise Retry(defer=RETRY_DELAY)
+            if "timeout" in error_str:
+                raise Retry(defer=RETRY_DELAY * 2)  # Longer delay for timeouts
             return SemrushKeywordResponse(
                 data=[],
                 error=error_msg
             )
-
     
     def _get_mock_keywords(self, request: SemrushKeywordRequest) -> SemrushKeywordResponse:
         if isinstance(request.keyword, str):
@@ -133,20 +149,34 @@ class SemrushService:
         )
     
     async def get_keyword_data(self, request: SemrushKeywordDataRequest, batch_size: int = settings.SEMRUSH_DATA_BATCH_SIZE) -> SemrushKeywordResponse:
+        """Get keyword data with circuit breaker protection."""
         if self.mock:
             return self._get_mock_keyword_data(request)
+            
         results = []
+        errors = []
+        
         for i in range(0, len(request.keywords), batch_size):
             try:
                 batch = request.keywords[i:i + batch_size]
                 params = request.to_params()
                 params["phrase"] = ";".join(batch)
-                response = await self.client.get(
-                    settings.SEMRUSH_API_URL, 
-                    params=params, 
-                    follow_redirects=True
-                )
-                response.raise_for_status()
+                
+                # Wrap the API call with circuit breaker
+                try:
+                    response = await self.circuit_breaker.execute(
+                        self.client.get,
+                        settings.SEMRUSH_API_URL,
+                        params=params,
+                        follow_redirects=True
+                    )
+                    response.raise_for_status()
+                except Exception as e:
+                    error_str = str(e).lower()
+                    if "timeout" in error_str or "rate limit" in error_str or "quota" in error_str:
+                        logger.warning(f"Temporary error processing batch: {error_str}")
+                        raise Retry(defer=RETRY_DELAY)
+                    raise
 
                 # Process CSV data from SEMrush
                 csv_data = response.text
@@ -159,20 +189,32 @@ class SemrushService:
                         "kd": int(row_values[2]),
                         "intents": row_values[3].replace(',',"").replace(" ","")
                     })
+                    
+                # Add delay between batches to avoid rate limits
+                if i + batch_size < len(request.keywords):
+                    await asyncio.sleep(1)
+                    
             except httpx.HTTPStatusError as e:
                 logger.error(f"HTTP error occurred: {e}")
+                errors.append(str(e))
                 continue
             except Exception as e:
                 logger.error(f"Error processing batch: {e}")
+                errors.append(str(e))
                 continue
+                
         if not results:
+            error_msg = "Failed to get any keyword data"
+            if errors:
+                error_msg += f": {'; '.join(errors)}"
             return SemrushKeywordResponse(
                 data=[],
-                error="Failed to get any keyword data"
+                error=error_msg
             )
+            
         return SemrushKeywordResponse(
             data=results,
-            error=None
+            error=None if not errors else f"Partial success with errors: {'; '.join(errors)}"
         )
 
     def _get_mock_keyword_data(self, request: SemrushKeywordDataRequest, batch_size: int = 100) -> SemrushKeywordResponse:

@@ -30,6 +30,8 @@ from redis.asyncio import Redis
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
 from src.app.core.worker.db import get_db_session
+from src.app.core.utils.db_optimization import optimized_transaction_pattern
+from src.app.core.utils.circuit_breaker import CircuitBreaker
 from src.app.models.seo import Brief, BriefKeyword, Keyword, PageSnapshot, TrackedPage, BriefSection, Placement
 from src.app.models.serp import (
     BriefCompetitor,
@@ -50,7 +52,13 @@ from src.app.services.semrush_service import (
     SemrushService,
 )
 from src.app.services.serp_service import SerpApiKeywordRequest
-from src.app.core.worker.utils import get_tracked_pages, get_deterministic_job_id, batch_insert_keywords, batch_process_with_semaphore, wait_for_job_with_timeout
+from src.app.core.worker.utils import (
+    get_tracked_pages, 
+    get_deterministic_job_id, 
+    batch_insert_keywords, 
+    batch_process_with_semaphore, 
+    wait_for_job_with_timeout
+)
 from src.app.core.worker.constants import (
     MAX_RETRIES,
     RETRY_DELAY,
@@ -127,7 +135,17 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                 content=snapshot.markdown_content,
                 language=brief.language.value,
                 max_keywords=MAX_KEYWORDS,
-                focus_keyword=brief.focus_keyword
+                focus_keyword=brief.focus_keyword,
+                prompt=f"""Extract relevant keywords from the content that are related to '{brief.focus_keyword}'. 
+                Return ONLY the keywords themselves, one per line. 
+                DO NOT include any explanatory text, introductions, or conclusions.
+                DO NOT include phrases like 'here are some keywords' or 'based on the content'.
+                DO NOT include any formatting or punctuation.
+                Each line should contain exactly one keyword or key phrase.
+                Example format:
+                keyword one
+                keyword two
+                keyword three"""
             )
             
             # Make the API call with circuit breaker (internal to AIService)
@@ -695,7 +713,7 @@ async def extract_keywords(ctx: Worker, brief_id: int):
         logger.error(f"Error in keyword extraction for brief {brief_id}: {str(e)}")
         if isinstance(e, Retry):
             raise
-        return f"❌ Failed to extract keywords: {str(e)}"
+        raise Exception(f"Failed to extract keywords: {str(e)}")
 
 async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int):
     """Calculate competitor usage and gap with optimized DB access."""
@@ -738,11 +756,13 @@ async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int):
                 result = await session.execute(stmt)
                 competitors = result.scalars().all()
                 
-                # Get tracked page snapshot
+                # Get tracked page snapshot - FIXED: Get only the most recent snapshot
                 stmt = (
                     select(PageSnapshot)
                     .join(TrackedPage, PageSnapshot.tracked_page_id == TrackedPage.id)
                     .where(TrackedPage.brief_id == brief_id)
+                    .order_by(PageSnapshot.scraped_at.desc())
+                    .limit(1)
                 )
                 result = await session.execute(stmt)
                 tracked_snapshot = result.scalar_one_or_none()
@@ -762,39 +782,113 @@ async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int):
                 raise ValueError(f"No tracked page snapshot found for brief {brief_id}")
             
             # Step 3: Process data without holding locks
+            # Pre-compile regex patterns for better performance
+            regex_patterns = {
+                keyword_text: re.compile(rf'\b{re.escape(keyword_text)}\b', re.IGNORECASE)
+                for _, keyword_text in keywords
+            }
+            
+            # Initialize progress tracking
+            total_keywords = len(keywords)
+            processed_keywords = 0
+            
             # Prepare the updates for bulk processing
             updates = []
+            batch_size = 50  # Process in batches of 50
             
-            for brief_keyword, keyword_text in keywords:
-                # Count occurrences in competitor content
-                values = []
-                for competitor in competitors:
-                    count = len(re.findall(rf'\b{re.escape(keyword_text)}\b', competitor.markdown_content)) if competitor.markdown_content else 0
-                    values.append(count)
+            # Process keywords in batches
+            for i in range(0, len(keywords), batch_size):
+                batch = keywords[i:i + batch_size]
+                batch_updates = []
                 
-                # Count occurrences in tracked page content
-                domestic_count = len(re.findall(rf'\b{re.escape(keyword_text)}\b', tracked_snapshot.markdown_content)) if tracked_snapshot.markdown_content else 0
+                for brief_keyword, keyword_text in batch:
+                    try:
+                        # Count occurrences in competitor content using pre-compiled pattern
+                        pattern = regex_patterns[keyword_text]
+                        values = []
+                        for competitor in competitors:
+                            count = len(pattern.findall(competitor.markdown_content)) if competitor.markdown_content else 0
+                            values.append(count)
+                        
+                        # Count occurrences in tracked page content
+                        domestic_count = len(pattern.findall(tracked_snapshot.markdown_content)) if tracked_snapshot.markdown_content else 0
+                        
+                        # Add to batch updates
+                        batch_updates.append({
+                            "brief_keyword_id": brief_keyword.id,
+                            "competitor_usage": {
+                                "competitor_usage": values,
+                                "domestic_usage": domestic_count
+                            }
+                        })
+                        
+                        processed_keywords += 1
+                        if processed_keywords % 10 == 0:  # Log progress every 10 keywords
+                            logger.info(f"Processed {processed_keywords}/{total_keywords} keywords")
+                            
+                    except Exception as e:
+                        logger.error(f"Error processing keyword {keyword_text}: {str(e)}")
+                        # Continue with next keyword instead of failing entire batch
+                        continue
                 
-                # Add to updates list
-                updates.append({
-                    "brief_keyword_id": brief_keyword.id,
-                    "competitor_usage": {
-                        "competitor_usage": values,
-                        "domestic_usage": domestic_count
-                    }
-                })
+                # Step 4: Apply batch updates with a new transaction
+                try:
+                    async with session.begin():
+                        for update in batch_updates:
+                            brief_keyword = await session.get(BriefKeyword, update["brief_keyword_id"])
+                            if brief_keyword:
+                                brief_keyword.competitor_usage = update["competitor_usage"]
+                    updates.extend(batch_updates)
+                except SQLAlchemyError as e:
+                    logger.error(f"Database error processing batch: {str(e)}")
+                    # Retry logic for database errors
+                    retry_count = 0
+                    max_retries = 3
+                    while retry_count < max_retries:
+                        try:
+                            await asyncio.sleep(1 * (retry_count + 1))  # Exponential backoff
+                            async with session.begin():
+                                for update in batch_updates:
+                                    brief_keyword = await session.get(BriefKeyword, update["brief_keyword_id"])
+                                    if brief_keyword:
+                                        brief_keyword.competitor_usage = update["competitor_usage"]
+                            updates.extend(batch_updates)
+                            break
+                        except SQLAlchemyError as retry_e:
+                            retry_count += 1
+                            if retry_count == max_retries:
+                                logger.error(f"Failed to process batch after {max_retries} retries: {str(retry_e)}")
+                                # Continue with next batch instead of failing entire process
+                                break
+                            logger.warning(f"Retry {retry_count} for batch processing: {str(retry_e)}")
             
-            # Step 4: Apply updates with a new transaction
-            async with session.begin():
-                for update in updates:
-                    brief_keyword = await session.get(BriefKeyword, update["brief_keyword_id"])
-                    if brief_keyword:
-                        brief_keyword.competitor_usage = update["competitor_usage"]
+            # Step 5: Update brief metadata with completion status
+            try:
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if brief:
+                        brief.brief_metadata = {
+                            **(brief.brief_metadata or {}),
+                            "competitor_usage_completed_at": datetime.now(UTC).isoformat(),
+                            "competitor_usage_status": "completed",
+                            "competitor_usage_stats": {
+                                "total_keywords": total_keywords,
+                                "processed_keywords": processed_keywords,
+                                "successful_updates": len(updates)
+                            }
+                        }
+            except SQLAlchemyError as e:
+                logger.error(f"Error updating brief metadata: {str(e)}")
+                # Don't raise here as the main task was completed
             
+            logger.info(f"Completed processing {processed_keywords}/{total_keywords} keywords with {len(updates)} successful updates")
             return "✅ Successfully calculated competitor usage and gap"
             
     except Exception as e:
         logger.exception(f"Error calculating competitor usage and gap for brief {brief_id}: {e}")
+        # Determine if we should retry based on the error type
+        if isinstance(e, (SQLAlchemyError, ConnectionError)) or "deadlock" in str(e).lower():
+            raise Retry(defer=RETRY_DELAY)
         raise
 
 async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
@@ -802,141 +896,178 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
     logger.info(f"Getting semrush related keywords for brief {brief_id}")
     
     try:
-        # Use optimized transaction pattern to reduce lock time
-        async with optimized_transaction_pattern() as session:
-            # Step 1: Query brief with a short transaction
-            brief = None
-            
+        # Step 1: Get brief with minimal transaction
+        async with get_db_session() as session:
             async with session.begin():
                 brief = await session.get(Brief, brief_id)
                 if not brief:
                     raise ValueError(f"Brief {brief_id} not found")
-                # Commit happens here, releasing locks
-            
-            # Step 2: Prepare API request without holding locks
-            # Get semrush service
-            semrush_service = ctx.get('semrush_service')
-            if not semrush_service:
-                semrush_service = SemrushService(worker_ctx=ctx)
-                logger.info("Created new Semrush service instance")
-            
-            # Create the request
-            request = SemrushKeywordRequest(
-                keyword=brief.focus_keyword,
-                database=brief.country.value.lower()
-            )
-            logger.info(f"Getting semrush related keywords for brief {brief_id} with query: {brief.focus_keyword}")
-            
-            # Step 3: Make API call with circuit breaker
-            # The circuit breaker should be implemented in the SemrushService class
-            related_keywords = await semrush_service.get_related_keywords(request)
-            if related_keywords.error:
-                logger.error(f"Error getting semrush related keywords: {related_keywords.error}")
-                raise Exception(f"Semrush API error: {related_keywords.error}")
-            
-            # Step 4: Filter keywords
-            filtered_keywords = []
-            for kw in related_keywords.data:
-                is_branded = False
-                for branded_kw in settings.BRAND_NAMES:
-                    if branded_kw.lower() in kw["keyword"].lower():
-                        is_branded = True
-                        break
-                if not is_branded:
-                    filtered_keywords.append(kw)
-            
-            # Use batched processing for better performance
-            # Process in batches of 50 keywords
-            batch_size = 50
-            processed_count = 0
-            
-            for i in range(0, len(filtered_keywords), batch_size):
-                batch = filtered_keywords[i:i + batch_size]
                 
-                # Step 5: Store batch in database with a new transaction
-                async with session.begin():
-                    for keyword in batch:
-                        # Skip branded keywords
-                        if any(brand_name.lower() in keyword["keyword"].lower() for brand_name in settings.BRAND_NAMES):
-                            logger.debug(f"Skipping branded keyword: {keyword['keyword']}")
-                            continue
-                        
-                        # Check if keyword exists
-                        keyword_text = keyword["keyword"]
-                        stmt = select(Keyword).where(
-                            Keyword.keyword_text == keyword_text,
-                            Keyword.is_deleted.is_(False),
-                            Keyword.language == brief.language.value.lower()
-                        )
-                        result = await session.execute(stmt)
-                        db_keyword = result.scalar_one_or_none()
-                        
-                        # Create or update keyword
-                        if not db_keyword:
-                            try:
-                                db_keyword = Keyword(
-                                    keyword_text=keyword_text,
-                                    language=brief.language.value.lower(),
-                                    volume=keyword["volume"],
-                                    kd=keyword["kd"],
+                # Update brief metadata to indicate processing started
+                brief.brief_metadata = {
+                    **(brief.brief_metadata or {}),
+                    "semrush_keywords_started_at": datetime.now(UTC).isoformat(),
+                    "semrush_keywords_status": "processing"
+                }
+        
+        # Step 2: Initialize services without holding transaction
+        semrush_service = ctx.get('semrush_service')
+        if not semrush_service:
+            # Create circuit breaker if not in context
+            if 'semrush_circuit' not in ctx:
+                ctx['semrush_circuit'] = CircuitBreaker(
+                    name="semrush-api",
+                    failure_threshold=5,
+                    recovery_timeout=30,
+                    timeout=HTTP_TIMEOUT
+                )
+                logger.info("Created new circuit breaker for Semrush service")
+            
+            # Create service with circuit breaker
+            semrush_service = SemrushService(worker_ctx=ctx)
+            ctx['semrush_service'] = semrush_service
+            logger.info("Created new Semrush service instance with circuit breaker")
+        
+        # Step 3: Make API call with circuit breaker protection
+        request = SemrushKeywordRequest(
+            keyword=brief.focus_keyword,
+            database=brief.country.value.lower(),
+            keyword_count=settings.SEMRUSH_RELATED_KEYWORD_COUNT
+        )
+        
+        logger.info(f"Requesting Semrush keywords for brief {brief_id} with query: {brief.focus_keyword}")
+        related_keywords = await semrush_service.get_related_keywords(request)
+        
+        if related_keywords.error:
+            logger.error(f"Error getting semrush related keywords: {related_keywords.error}")
+            raise Exception(f"Semrush API error: {related_keywords.error}")
+        
+        # Step 4: Filter and process keywords
+        filtered_keywords = []
+        for kw in related_keywords.data:
+            if not any(brand.lower() in kw["keyword"].lower() for brand in settings.BRAND_NAMES):
+                filtered_keywords.append(kw)
+        
+        logger.info(f"Found {len(filtered_keywords)} non-branded keywords")
+        
+        # Step 5: Process keywords in batches
+        batch_size = 50
+        total_keywords = len(filtered_keywords)
+        processed_count = 0
+        successful_count = 0
+        error_count = 0
+        
+        for i in range(0, total_keywords, batch_size):
+            batch = filtered_keywords[i:i + batch_size]
+            retry_count = 0
+            max_retries = 3
+            
+            while retry_count <= max_retries:
+                try:
+                    async with get_db_session() as session:
+                        async with session.begin():
+                            # Process batch
+                            for keyword_data in batch:
+                                keyword_text = keyword_data["keyword"].lower().strip()
+                                
+                                # Check if keyword exists - FIXED: Use keyword_text instead of text
+                                stmt = select(Keyword).where(Keyword.keyword_text == keyword_text)
+                                result = await session.execute(stmt)
+                                keyword = result.scalar_one_or_none()
+                                
+                                if not keyword:
+                                    # Create new keyword
+                                    keyword = Keyword(
+                                        keyword_text=keyword_text,
+                                        language=brief.language.value.lower(),
+                                        volume=keyword_data.get("volume", 0),
+                                        kd=keyword_data.get("kd", 0),
+                                        created_at=datetime.now(UTC),
+                                        updated_at=datetime.now(UTC)
+                                    )
+                                    session.add(keyword)
+                                    await session.flush()  # Get ID without committing
+                                
+                                # Create brief keyword association
+                                brief_keyword = BriefKeyword(
+                                    brief_id=brief_id,
+                                    keyword_id=keyword.id,
+                                    source="semrush",
+                                    is_primary=False,
+                                    suggested=False,
                                     created_at=datetime.now(UTC),
                                     updated_at=datetime.now(UTC)
                                 )
-                                session.add(db_keyword)
-                                await session.flush()
-                                logger.info(f"Created new keyword: {keyword_text}")
-                            except Exception as e:
-                                # Handle unique constraint violations
-                                if "unique constraint" in str(e).lower():
-                                    stmt = select(Keyword).where(
-                                        Keyword.keyword_text == keyword_text,
-                                        Keyword.language == brief.language.value.lower()
-                                    )
-                                    result = await session.execute(stmt)
-                                    db_keyword = result.scalar_one_or_none()
-                                    if not db_keyword:
-                                        raise  # Re-raise if we still can't find it
-                                else:
-                                    raise
-                        else:
-                            # Update existing keyword
-                            db_keyword.volume = keyword["volume"]
-                            db_keyword.kd = keyword["kd"]
-                            db_keyword.updated_at = datetime.now(UTC)
-                        
-                        # Create or update BriefKeyword association
-                        stmt = select(BriefKeyword).where(
-                            BriefKeyword.brief_id == brief_id,
-                            BriefKeyword.keyword_id == db_keyword.id,
-                        )
-                        result = await session.execute(stmt)
-                        brief_keyword = result.scalar_one_or_none()
-                        
-                        if not brief_keyword:
-                            brief_keyword = BriefKeyword(
-                                brief_id=brief_id,
-                                keyword_id=db_keyword.id,
-                                volume=keyword["volume"],
-                                kd=keyword["kd"],
-                                intent=keyword["intents"],
-                                created_at=datetime.now(UTC),
-                                updated_at=datetime.now(UTC)
-                            )
-                            session.add(brief_keyword)
-                        else:
-                            brief_keyword.volume = keyword["volume"]
-                            brief_keyword.kd = keyword["kd"]
-                            brief_keyword.intent = keyword["intents"]
-                        
-                        processed_count += 1
+                                session.add(brief_keyword)
+                            
+                            successful_count += len(batch)
+                            break  # Exit retry loop on success
+                            
+                except SQLAlchemyError as e:
+                    retry_count += 1
+                    if retry_count > max_retries:
+                        logger.error(f"Failed to process batch after {max_retries} retries: {str(e)}")
+                        error_count += len(batch)
+                        break
+                    logger.warning(f"Database error processing batch (attempt {retry_count}): {str(e)}")
+                    await asyncio.sleep(1 * retry_count)  # Exponential backoff
             
-            return f"Processed {processed_count} semrush related keywords for brief {brief_id}"
+            processed_count += len(batch)
+            if processed_count % 100 == 0:  # Log progress every 100 keywords
+                logger.info(f"Processed {processed_count}/{total_keywords} keywords")
             
-    except SQLAlchemyError as e:
-        logger.error(f"Database error storing semrush keywords: {str(e)}")
-        raise
+            # Add delay between batches to avoid rate limits
+            if i + batch_size < total_keywords:
+                await asyncio.sleep(0.5)
+        
+        # Step 6: Update brief metadata with completion status
+        try:
+            async with get_db_session() as session:
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if brief:
+                        brief.brief_metadata = {
+                            **(brief.brief_metadata or {}),
+                            "semrush_keywords_completed_at": datetime.now(UTC).isoformat(),
+                            "semrush_keywords_status": "completed",
+                            "semrush_keywords_stats": {
+                                "total_processed": processed_count,
+                                "successful": successful_count,
+                                "errors": error_count
+                            }
+                        }
+        except SQLAlchemyError as e:
+            logger.error(f"Error updating brief metadata: {str(e)}")
+            # Don't raise here as the main task was completed
+        
+        logger.info(f"Completed processing {successful_count}/{total_keywords} keywords for brief {brief_id}")
+        return f"✅ Successfully processed {successful_count} Semrush keywords for brief {brief_id}"
+        
     except Exception as e:
-        logger.error(f"Error getting semrush related keywords: {str(e)}")
+        error_msg = f"Error processing Semrush keywords for brief {brief_id}: {str(e)}"
+        logger.error(error_msg)
+        
+        # Update brief metadata with error status
+        try:
+            async with get_db_session() as session:
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if brief:
+                        brief.brief_metadata = {
+                            **(brief.brief_metadata or {}),
+                            "semrush_keywords_completed_at": datetime.now(UTC).isoformat(),
+                            "semrush_keywords_status": "error",
+                            "semrush_keywords_error": str(e)
+                        }
+        except Exception as metadata_error:
+            logger.error(f"Failed to update brief metadata with error: {str(metadata_error)}")
+        
+        # Determine if we should retry based on the error type
+        error_str = str(e).lower()
+        if isinstance(e, SQLAlchemyError) or "deadlock" in error_str:
+            raise Retry(defer=RETRY_DELAY)
+        if "timeout" in error_str or "rate limit" in error_str:
+            raise Retry(defer=RETRY_DELAY * 2)  # Longer delay for timeouts
         raise
 
 async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int):
@@ -1378,13 +1509,6 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, keyword_ids:
 async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
     """
     Process keyword extraction for a brief using graph-based approach with progress tracking.
-    
-    Args:
-        redis: Redis client
-        brief_id: ID of the brief
-        
-    Returns:
-        Dict[str, Any]: Results of keyword extraction
     """
     logger.info(f"Processing keyword extraction for brief {brief_id}")
     
@@ -1392,17 +1516,23 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
     graph_key = f"task_graph:brief_{brief_id}"
     task_key = f"task:brief_{brief_id}:keyword_extraction"
     
+    # Clear any existing keys to prevent type conflicts
+    try:
+        await redis.delete(task_key)
+    except Exception as e:
+        logger.error(f"Error clearing task key: {str(e)}")
+    
     # Set initial status in Redis
     try:
-        await redis.hset(
-            task_key,
-            mapping={
-                "name": "keyword_extraction",
-                "status": "running",
-                "start_time": str(datetime.now(UTC).timestamp()),
-                "progress": 0
-            }
-        )
+        initial_status = {
+            "name": "keyword_extraction",
+            "status": "running",
+            "start_time": str(datetime.now(UTC).timestamp()),
+            "progress": "0"  # Store as string to avoid type conflicts
+        }
+        
+        # Use hmset for better compatibility
+        await redis.hmset(task_key, initial_status)
         await redis.expire(task_key, 86400)  # 24 hours TTL
     except Exception as e:
         logger.error(f"Error updating task status in Redis: {str(e)}")
@@ -1412,7 +1542,10 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
         job_id = get_deterministic_job_id("full_keyword_extraction", brief_id)
         
         # Update progress to 10%
-        await redis.hset(task_key, "progress", 10)
+        try:
+            await redis.hset(task_key, "progress", "10")
+        except Exception as e:
+            logger.error(f"Error updating progress: {str(e)}")
         
         # Enqueue job with proper error handling
         job = await redis.enqueue_job(
@@ -1428,33 +1561,48 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
             return {"status": "job_already_in_queue", "brief_id": brief_id}
         
         # Update progress to 20%
-        await redis.hset(task_key, "progress", 20)
+        await redis.hset(task_key, "progress", "20")
         
         # Wait for job with timeout and progress updates
         try:
             # Set up periodic progress updates
             async def update_progress():
+                """Update progress in Redis with proper type handling."""
                 progress = 20
                 while progress < 90:
                     await asyncio.sleep(5)  # Check every 5 seconds
-                    # Attempt to get job status
                     try:
+                        # Check if key exists and has the right type
+                        key_type = await redis.type(task_key)
+                        if key_type.decode('utf-8') != 'hash':
+                            logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating")
+                            await redis.delete(task_key)
+                            await redis.hmset(task_key, {
+                                "name": "keyword_extraction",
+                                "status": "running",
+                                "progress": str(progress)
+                            })
+                            continue
+                            
+                        # Get job status
                         job_info = await redis.hgetall(f"arq:job:{job_id}")
                         if job_info:
                             status = job_info.get(b'status', b'').decode('utf-8')
                             if status == 'complete':
-                                await redis.hset(task_key, "progress", 90)
+                                await redis.hset(task_key, "progress", "90")
                                 return
                             elif status == 'failed':
                                 await redis.hset(task_key, "status", "failed")
                                 return
                         
-                        # No specific status, just increment progress slightly
+                        # Increment progress
                         progress += 2
                         progress = min(progress, 89)  # Cap at 89% until complete
-                        await redis.hset(task_key, "progress", progress)
+                        await redis.hset(task_key, "progress", str(progress))
                     except Exception as e:
                         logger.error(f"Error updating progress: {str(e)}")
+                        # Don't try to recover immediately to avoid spamming logs
+                        await asyncio.sleep(5)
             
             # Start progress updater in background
             progress_task = asyncio.create_task(update_progress())
@@ -1471,9 +1619,23 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
                 pass
             
             # Update progress to 100% for completed job
-            await redis.hset(task_key, "progress", 100)
-            await redis.hset(task_key, "status", "completed")
-            await redis.hset(task_key, "end_time", str(datetime.now(UTC).timestamp()))
+            try:
+                key_type = await redis.type(task_key)
+                if key_type.decode('utf-8') != 'hash':
+                    logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating")
+                    await redis.delete(task_key)
+                    await redis.hmset(task_key, {
+                        "name": "keyword_extraction",
+                        "status": "completed",
+                        "progress": "100",
+                        "end_time": str(datetime.now(UTC).timestamp())
+                    })
+                else:
+                    await redis.hset(task_key, "progress", "100")
+                    await redis.hset(task_key, "status", "completed")
+                    await redis.hset(task_key, "end_time", str(datetime.now(UTC).timestamp()))
+            except Exception as e:
+                logger.error(f"Error updating final progress: {str(e)}")
             
         except asyncio.TimeoutError:
             logger.warning(f"Timeout waiting for keyword extraction job {job_id}")
@@ -1549,18 +1711,27 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
     """
     logger.info(f"Processing keyword placement for brief {brief_id}")
     
-    # Initialize task status in Redis
+    # Clear any existing keys to prevent type conflicts
     task_key = f"task:brief_{brief_id}:keyword_placement"
-    await redis.hset(
-        task_key,
-        mapping={
-            "name": "keyword_placement",
-            "status": "running",
-            "start_time": str(datetime.now(UTC).timestamp()),
-            "progress": 0
-        }
-    )
-    await redis.expire(task_key, 86400)  # 24 hours TTL
+    try:
+        await redis.delete(task_key)
+    except Exception as e:
+        logger.error(f"Error clearing task key: {str(e)}")
+    
+    # Initialize task status in Redis
+    try:
+        await redis.hmset(
+            task_key,
+            {
+                "name": "keyword_placement",
+                "status": "running",
+                "start_time": str(datetime.now(UTC).timestamp()),
+                "progress": "0"  # Use string for consistent type
+            }
+        )
+        await redis.expire(task_key, 86400)  # 24 hours TTL
+    except Exception as e:
+        logger.error(f"Error initializing task status: {str(e)}")
     
     try:
         # 1. Check for prerequisite completion - keyword extraction
@@ -1568,37 +1739,62 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
         # but we can add an explicit check here
         
         extraction_key = f"task:brief_{brief_id}:keyword_extraction"
-        extraction_status = await redis.hget(extraction_key, "status")
-        
-        if not extraction_status or extraction_status.decode('utf-8') != "completed":
-            logger.warning(f"Keyword extraction not completed for brief {brief_id}")
-            await redis.hset(task_key, "status", "dependency_not_met")
-            return {
-                "status": "dependency_not_met", 
-                "message": "Keyword extraction must be completed first",
-                "brief_id": brief_id
-            }
+        try:
+            extraction_status = await redis.hget(extraction_key, "status")
+            
+            if not extraction_status or extraction_status.decode('utf-8') != "completed":
+                logger.warning(f"Keyword extraction not completed for brief {brief_id}")
+                await redis.hset(task_key, "status", "dependency_not_met")
+                return {
+                    "status": "dependency_not_met", 
+                    "message": "Keyword extraction must be completed first",
+                    "brief_id": brief_id
+                }
+        except Exception as e:
+            logger.error(f"Error checking dependency status: {str(e)}")
         
         # Update progress to 10%
-        await redis.hset(task_key, "progress", 10)
+        await redis.hset(task_key, "progress", "10")
         
         # 2. Create a mock context with redis for the analyze_and_create_keyword_placements function
         from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
         ctx = {"redis": redis}
         
         # Update progress to 20%
-        await redis.hset(task_key, "progress", 20)
+        await redis.hset(task_key, "progress", "20")
+        
+        # Generate a deterministic job ID for progress tracking
+        job_id = get_deterministic_job_id("keyword_placement", brief_id)
         
         # 3. Force recalculation since this is part of the graph execution
         try:
             # Create progress tracking coroutine
             async def update_progress():
+                """Update progress in Redis with proper type handling."""
                 progress = 20
                 while progress < 90:
-                    await asyncio.sleep(3)  # Update every 3 seconds
-                    progress += 2
-                    progress = min(progress, 89)  # Cap at 89% until complete
-                    await redis.hset(task_key, "progress", progress)
+                    await asyncio.sleep(5)  # Check every 5 seconds
+                    try:
+                        # Check if key exists and has the right type
+                        key_type = await redis.type(task_key)
+                        if key_type.decode('utf-8') != 'hash':
+                            logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating")
+                            await redis.delete(task_key)
+                            await redis.hmset(task_key, {
+                                "name": "keyword_placement",
+                                "status": "running",
+                                "progress": str(progress)
+                            })
+                            continue
+                            
+                        # Update progress
+                        progress += 2
+                        progress = min(progress, 89)  # Cap at 89% until complete
+                        await redis.hset(task_key, "progress", str(progress))
+                    except Exception as e:
+                        logger.error(f"Error updating progress: {str(e)}")
+                        # Don't try to recover immediately to avoid spamming logs
+                        await asyncio.sleep(5)
             
             # Start progress tracking
             progress_task = asyncio.create_task(update_progress())
@@ -1617,15 +1813,30 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
                 pass
             
             # Update final status
-            await redis.hset(
-                task_key,
-                mapping={
-                    "status": "completed",
-                    "end_time": str(datetime.now(UTC).timestamp()),
-                    "progress": 100,
-                    "result": result if isinstance(result, str) else str(result)
-                }
-            )
+            try:
+                key_type = await redis.type(task_key)
+                if key_type.decode('utf-8') != 'hash':
+                    logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating")
+                    await redis.delete(task_key)
+                    await redis.hmset(task_key, {
+                        "name": "keyword_placement",
+                        "status": "completed",
+                        "progress": "100",
+                        "end_time": str(datetime.now(UTC).timestamp()),
+                        "result": result if isinstance(result, str) else str(result)
+                    })
+                else:
+                    await redis.hmset(
+                        task_key,
+                        {
+                            "status": "completed",
+                            "end_time": str(datetime.now(UTC).timestamp()),
+                            "progress": "100",
+                            "result": result if isinstance(result, str) else str(result)
+                        }
+                    )
+            except Exception as e:
+                logger.error(f"Error updating final status: {str(e)}")
             
             # Parse success/failure from result message
             status = "completed"

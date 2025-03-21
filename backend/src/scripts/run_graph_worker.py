@@ -12,6 +12,7 @@ import sys
 from arq.worker import Worker
 from arq.connections import RedisSettings
 from loguru import logger
+from src.app.core.utils.circuit_breaker import CircuitBreaker, HTTP_TIMEOUT
 
 from src.app.core.config import settings
 from src.app.core.worker.constants import queue_name
@@ -74,11 +75,33 @@ async def startup(ctx):
     """
     logger.info("Starting graph worker...")
     
-    # Initialize services
-    ctx['ai_service'] = AIService(mock=settings.MOCK_API)
-    ctx['serp_service'] = SerpService()
-    ctx['semrush_service'] = SemrushService()
-    ctx['firecrawl_service'] = FirecrawlService()
+    # Initialize circuit breakers with proper configuration
+    ctx['openai_circuit'] = CircuitBreaker(
+        name="openai-api",
+        failure_threshold=5,
+        recovery_timeout=30,
+        timeout=HTTP_TIMEOUT
+    )
+    ctx['serp_circuit'] = CircuitBreaker(
+        name="serp-api",
+        failure_threshold=5,
+        recovery_timeout=30,
+        timeout=HTTP_TIMEOUT
+    )
+    ctx['semrush_circuit'] = CircuitBreaker(
+        name="semrush-api",
+        failure_threshold=5,
+        recovery_timeout=30,
+        timeout=HTTP_TIMEOUT
+    )
+    
+    logger.info("Initialized circuit breakers")
+    
+    # Initialize services with circuit breakers
+    ctx['ai_service'] = AIService(mock=settings.MOCK_API, worker_ctx=ctx)
+    ctx['serp_service'] = SerpService(mock=settings.MOCK_API, worker_ctx=ctx)
+    ctx['semrush_service'] = SemrushService(mock=settings.MOCK_API, worker_ctx=ctx)
+    ctx['firecrawl_service'] = FirecrawlService(mock=settings.MOCK_API)
     
     logger.info(f"Worker initialized with queue: {queue_name}")
 

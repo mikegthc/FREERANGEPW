@@ -20,24 +20,21 @@ T = TypeVar('T')
 
 class CircuitState(Enum):
     """Circuit breaker states."""
-    CLOSED = "CLOSED"  # Normal operation, requests pass through
-    OPEN = "OPEN"      # Circuit is open, requests fail fast
-    HALF_OPEN = "HALF_OPEN"  # Testing if service is back online
+    CLOSED = "CLOSED"  # Normal operation, allowing requests
+    OPEN = "OPEN"      # Circuit is open, failing fast
+    HALF_OPEN = "HALF_OPEN"  # Testing if service is back
 
 
 class CircuitBreaker:
     """
-    Circuit Breaker implementation for handling external service failures.
+    Circuit breaker implementation for protecting against API failures.
     
     Attributes:
-        name: Name of the service being protected
+        name: Identifier for this circuit breaker instance
         failure_threshold: Number of failures before opening circuit
         recovery_timeout: Seconds to wait before attempting recovery
-        timeout: Seconds to wait for a response before timing out
-        _state: Current state of the circuit
-        _failure_count: Current count of consecutive failures
-        _last_failure_time: Timestamp of the last failure
-        _lock: Lock for thread safety
+        timeout: Timeout for wrapped function calls
+        reset_timeout: Seconds after which failure count resets
     """
     
     # Class-level registry of circuit breakers
@@ -48,26 +45,29 @@ class CircuitBreaker:
         name: str,
         failure_threshold: int = 5,
         recovery_timeout: int = 30,
-        timeout: int = 10
+        timeout: float = 30.0,
+        reset_timeout: int = 60
     ):
         """
         Initialize a new CircuitBreaker.
         
         Args:
-            name: Name of the service being protected
+            name: Identifier for this circuit breaker instance
             failure_threshold: Number of failures before opening circuit
             recovery_timeout: Seconds to wait before attempting recovery
-            timeout: Seconds to wait for a response before timing out
+            timeout: Timeout for wrapped function calls
+            reset_timeout: Seconds after which failure count resets
         """
         self.name = name
         self.failure_threshold = failure_threshold
         self.recovery_timeout = recovery_timeout
         self.timeout = timeout
+        self.reset_timeout = reset_timeout
         
         self._state = CircuitState.CLOSED
         self._failure_count = 0
-        self._last_failure_time: Optional[float] = None
-        self._lock = asyncio.Lock()
+        self._last_failure_time = 0
+        self._last_attempt_time = 0
         
         # Register this instance
         CircuitBreaker._instances[name] = self
@@ -93,100 +93,78 @@ class CircuitBreaker:
             for name, cb in cls._instances.items()
         }
     
-    async def execute(self, func: Callable[..., Any], *args: Any, **kwargs: Any) -> T:
+    @property
+    def state(self) -> CircuitState:
+        """Get current circuit state, handling state transitions."""
+        if self._state == CircuitState.OPEN:
+            if time.time() - self._last_failure_time >= self.recovery_timeout:
+                logger.info(f"Circuit {self.name} entering half-open state")
+                self._state = CircuitState.HALF_OPEN
+        return self._state
+    
+    def _increment_failure(self) -> None:
+        """Record a failure, potentially opening the circuit."""
+        current_time = time.time()
+        
+        # Reset failure count if enough time has passed
+        if current_time - self._last_failure_time > self.reset_timeout:
+            self._failure_count = 0
+        
+        self._failure_count += 1
+        self._last_failure_time = current_time
+        
+        if self._failure_count >= self.failure_threshold:
+            if self._state != CircuitState.OPEN:
+                logger.warning(f"Circuit {self.name} opened after {self._failure_count} failures")
+                self._state = CircuitState.OPEN
+    
+    def _handle_success(self) -> None:
+        """Handle successful execution, potentially closing the circuit."""
+        if self._state == CircuitState.HALF_OPEN:
+            logger.info(f"Circuit {self.name} closed after successful recovery")
+            self._state = CircuitState.CLOSED
+            self._failure_count = 0
+            self._last_failure_time = 0
+    
+    async def execute(self, func: Callable, *args: Any, **kwargs: Any) -> Any:
         """
-        Execute a function with circuit breaker protection.
+        Execute the wrapped function with circuit breaker protection.
         
         Args:
-            func: The function to execute
-            *args: Positional arguments to pass to the function
-            **kwargs: Keyword arguments to pass to the function
+            func: The async function to execute
+            *args: Positional arguments for func
+            **kwargs: Keyword arguments for func
             
         Returns:
-            The result of the function call
+            The result of func(*args, **kwargs)
             
         Raises:
-            Exception: If the circuit is open or the function call fails
+            Exception: If circuit is open or if func raises an exception
         """
-        await self._check_state()
+        current_state = self.state
+        
+        if current_state == CircuitState.OPEN:
+            raise Exception(
+                f"Circuit {self.name} is OPEN. "
+                f"Failing fast. Will retry in {self.recovery_timeout} seconds"
+            )
         
         try:
-            # Set a timeout for the function call
+            # Add timeout to the function call
             result = await asyncio.wait_for(
                 func(*args, **kwargs),
                 timeout=self.timeout
             )
+            self._handle_success()
+            return result
             
-            # Reset failure count on success
-            if self._failure_count > 0:
-                async with self._lock:
-                    if self._state == CircuitState.HALF_OPEN:
-                        await self._close()
-                    self._failure_count = 0
-            
-            return cast(T, result)
+        except asyncio.TimeoutError as e:
+            self._increment_failure()
+            raise Exception(f"Timeout in circuit {self.name}: {str(e)}")
             
         except Exception as e:
-            await self._handle_failure(e)
-            raise
-    
-    async def _check_state(self) -> None:
-        """Check and potentially update the circuit state."""
-        if self._state == CircuitState.OPEN:
-            # Check if recovery timeout has elapsed
-            if (self._last_failure_time is not None and 
-                time.time() - self._last_failure_time >= self.recovery_timeout):
-                async with self._lock:
-                    if self._state == CircuitState.OPEN:
-                        await self._half_open()
-            else:
-                # Circuit is open and recovery time hasn't elapsed
-                raise CircuitOpenError(
-                    f"Circuit for {self.name} is OPEN. Service unavailable."
-                )
-    
-    async def _handle_failure(self, exception: Exception) -> None:
-        """Handle a failure by incrementing counters and potentially opening the circuit."""
-        async with self._lock:
-            self._failure_count += 1
-            self._last_failure_time = time.time()
-            
-            logger.warning(
-                f"Circuit breaker {self.name} failure: {str(exception)}. "
-                f"Count: {self._failure_count}/{self.failure_threshold}"
-            )
-            
-            if (self._state == CircuitState.CLOSED and 
-                self._failure_count >= self.failure_threshold):
-                await self._open()
-            elif self._state == CircuitState.HALF_OPEN:
-                await self._open()
-    
-    async def _open(self) -> None:
-        """Open the circuit."""
-        self._state = CircuitState.OPEN
-        logger.error(f"Circuit breaker {self.name} OPENED due to failures")
-    
-    async def _close(self) -> None:
-        """Close the circuit."""
-        self._state = CircuitState.CLOSED
-        self._failure_count = 0
-        logger.info(f"Circuit breaker {self.name} CLOSED")
-    
-    async def _half_open(self) -> None:
-        """Set circuit to half-open state to test recovery."""
-        self._state = CircuitState.HALF_OPEN
-        logger.info(f"Circuit breaker {self.name} HALF-OPEN, testing service")
-    
-    async def reset(self) -> None:
-        """Manually reset the circuit breaker to closed state."""
-        async with self._lock:
-            await self._close()
-    
-    @property
-    def state(self) -> CircuitState:
-        """Get the current state of the circuit."""
-        return self._state
+            self._increment_failure()
+            raise Exception(f"Error in circuit {self.name}: {str(e)}")
 
 
 class CircuitOpenError(Exception):
