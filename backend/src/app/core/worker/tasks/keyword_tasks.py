@@ -65,87 +65,79 @@ from src.app.core.utils.db_optimization import optimized_transaction_pattern
 import json
 
 async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id: int, source: str = 'tracked_page'):
-    # Original extract_keywords_from_snapshot from keyword_extraction.py (Line 47)
+    """Extract keywords from a snapshot with optimized DB handling."""
     log = logger.bind(snapshot_id=snapshot_id, brief_id=brief_id, source=source)
     log.info("Starting keyword extraction")
 
     try:
-        async with get_db_session() as session:
-            # Get the snapshot based on source
-            if source == 'competitor':
-                snapshot = await session.get(CompetitorSnapshot, snapshot_id)
-                if not snapshot:
-                    raise ValueError(f"CompetitorSnapshot with id {snapshot_id} not found")
-            else:
-                snapshot = await session.get(PageSnapshot, snapshot_id)
-                if not snapshot:
-                    raise ValueError(f"PageSnapshot with id {snapshot_id} not found")
+        # Use optimized transaction pattern instead of simple session
+        async with optimized_transaction_pattern() as session:
+            # Step 1: Query data with a short transaction
+            snapshot = None
+            brief = None
+            has_existing_keywords = False
+            
+            async with session.begin():
+                # Get the snapshot based on source
+                if source == 'competitor':
+                    snapshot = await session.get(CompetitorSnapshot, snapshot_id)
+                    if not snapshot:
+                        raise ValueError(f"CompetitorSnapshot with id {snapshot_id} not found")
+                else:
+                    snapshot = await session.get(PageSnapshot, snapshot_id)
+                    if not snapshot:
+                        raise ValueError(f"PageSnapshot with id {snapshot_id} not found")
+                
+                # Check if keywords have already been extracted
+                if (snapshot.page_metadata and snapshot.page_metadata.get("keyword_extraction_timestamp")):
+                    # Check for existing keyword associations
+                    if source == 'competitor':
+                        stmt = select(CompetitorSnapshotKeyword).where(
+                            CompetitorSnapshotKeyword.competitor_snapshot_id == snapshot_id
+                        ).limit(1)
+                    else:
+                        stmt = select(BriefKeyword).where(
+                            BriefKeyword.brief_id == brief_id,
+                        ).limit(1)
+
+                    result = await session.execute(stmt)
+                    has_existing_keywords = result.scalar_one_or_none() is not None
+                
+                # Get the brief
+                brief = await session.get(Brief, brief_id)
+                if not brief:
+                    raise ValueError(f"Brief with id {brief_id} not found")
+                # Commit happens here, releasing locks
+            
+            # Early return if already processed (outside the transaction)
+            if has_existing_keywords:
+                log.info(f"Keywords already extracted for snapshot {snapshot_id}")
+                return f"Keywords already extracted for snapshot {snapshot_id}"
+            
             if not snapshot.markdown_content:
                 logger.warning(f"No markdown content found for snapshot {snapshot_id}")
                 return "No markdown content found"
-            # Check if keywords have already been extracted
-            if (
-                snapshot.page_metadata
-                and snapshot.page_metadata.get("keyword_extraction_timestamp")
-            ):
-                # Check if we have keyword associations
-                if source == 'competitor':
-                    stmt = select(CompetitorSnapshotKeyword).where(
-                        CompetitorSnapshotKeyword.competitor_snapshot_id == snapshot_id
-                    ).limit(1)
-                else:
-                    stmt = select(BriefKeyword).where(
-                        BriefKeyword.brief_id == brief_id,
-                    ).limit(1)
-
-                result = await session.execute(stmt)
-                has_keywords = result.scalar_one_or_none() is not None
-
-                if has_keywords:
-                    log.info(f"Keywords already extracted for snapshot {snapshot_id} at \
-                        {snapshot.page_metadata['keyword_extraction_timestamp']}")
-                    return f"Keywords already extracted for snapshot {snapshot_id}"
-
-            # Get the brief
-            brief = await session.get(Brief, brief_id)
-            if not brief:
-                raise ValueError(f"Brief with id {brief_id} not found")
-
-            # Initialize AI service
-            ai_service = AIService()
-
-            # Prepare request
+            
+            # Step 2: Process data without holding locks
+            # Initialize AI service with circuit breaker
+            ai_service = AIService()  # Already uses circuit breaker internally
+            
+            # Extract keywords with full error handling and timeout
             request = KeywordExtractionRequest(
                 content=snapshot.markdown_content,
                 language=brief.language.value,
                 max_keywords=MAX_KEYWORDS,
                 focus_keyword=brief.focus_keyword
             )
-
-            # Extract keywords
+            
+            # Make the API call with circuit breaker (internal to AIService)
             response = await ai_service.extract_keywords(request)
-
+            
             if response.error:
-                log.error(f"Error extracting keywords: {response.error}")
-                
-                # Improved error handling for empty error messages
-                error_message = response.error if response.error and response.error.strip() else "Unknown OpenAI API error (no error message)"
-                
-                # If we have an empty error message, it might be a temporary OpenAI issue
-                if not response.error or not response.error.strip():
-                    log.warning("Empty error message from OpenAI, likely a temporary service issue")
-                    # Attempt to retry with a delay (if we have retry attempts left)
-                    # This will be caught by the outer exception handler which will raise a Retry
-                    # if this function is being called by a retry-aware worker
-                    raise Exception(f"Temporary AI service error: Empty error message returned")
-                
+                error_message = response.error if response.error and response.error.strip() else "Unknown AI API error"
+                log.error(f"Error extracting keywords: {error_message}")
                 raise Exception(f"AI service error: {error_message}")
-
-            # Update snapshot metadata with extraction timestamp
-            snapshot.page_metadata = {
-                **(snapshot.page_metadata or {}),
-                "keyword_extraction_timestamp": datetime.now(UTC).isoformat()
-            }
+            
             # Filter branded keywords
             filtered_keywords = []
             for kw in response.keywords:
@@ -156,7 +148,24 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                         break
                 if not is_branded:
                     filtered_keywords.append(kw)
-            # Store keywords using batch insert
+            
+            # Step 3: Update database in a new transaction
+            async with session.begin():
+                # Update snapshot metadata with extraction timestamp
+                refreshed_snapshot = None
+                if source == 'competitor':
+                    refreshed_snapshot = await session.get(CompetitorSnapshot, snapshot_id)
+                else:
+                    refreshed_snapshot = await session.get(PageSnapshot, snapshot_id)
+                
+                if refreshed_snapshot:
+                    refreshed_snapshot.page_metadata = {
+                        **(refreshed_snapshot.page_metadata or {}),
+                        "keyword_extraction_timestamp": datetime.now(UTC).isoformat()
+                    }
+            
+            # Step 4: Store keywords using batch insert in a separate session
+            processed_keywords = 0
             async with get_db_session() as keyword_session:
                 try:
                     # Use the batch insert function for better performance
@@ -184,7 +193,6 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                         ]
                         
                         if competitor_keyword_values:
-                            # Use the model directly with the correct constraint name
                             competitor_keyword_stmt = pg_insert(CompetitorSnapshotKeyword).values(competitor_keyword_values)
                             competitor_keyword_stmt = competitor_keyword_stmt.on_conflict_do_nothing(
                                 constraint='uq_competitor_snapshot_keyword'
@@ -196,7 +204,7 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                     processed_keywords = len(keyword_ids)
                 except Exception as e:
                     log.error(f"Error in batch keyword insertion: {str(e)}")
-                    # Fall back to original individual insertion logic
+                    # Fall back to original individual insertion logic with proper error handling
                     processed_keywords = 0
                     for keyword_text in filtered_keywords:
                         try:
@@ -271,9 +279,7 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                             await keyword_session.rollback()
                             # No need to rollback explicitly - it will be handled by the context manager
                             logger.error(f"Error processing keyword '{keyword_text}': {str(e)}")
-
-            # Update the snapshot metadata
-            await session.commit()
+            
             return f"Successfully extracted {processed_keywords} keywords from {source} snapshot {snapshot_id}"
 
     except Exception as e:
@@ -692,95 +698,143 @@ async def extract_keywords(ctx: Worker, brief_id: int):
         return f"❌ Failed to extract keywords: {str(e)}"
 
 async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int):
-    # Original calculate_competitor_usage_and_gap from keyword_extraction.py (Line 1167)
+    """Calculate competitor usage and gap with optimized DB access."""
     logger.info(f"Calculating competitor usage and gap for brief {brief_id}")
+    
     try:
-        async with get_db_session() as session:
-            # get keywords
-            stmt = (
-                select(BriefKeyword, Keyword.keyword_text)
-                .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                .where(BriefKeyword.brief_id == brief_id)
-            )
-            result = await session.execute(stmt)
-            keywords = result.all()
+        # Use optimized transaction pattern to reduce lock time
+        async with optimized_transaction_pattern() as session:
+            # Step 1: Query data with a short transaction
+            keywords = []
+            competitors = []
+            tracked_snapshot = None
+            
+            async with session.begin():
+                # Get keywords
+                stmt = (
+                    select(BriefKeyword, Keyword.keyword_text)
+                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
+                    .where(BriefKeyword.brief_id == brief_id)
+                )
+                result = await session.execute(stmt)
+                keywords = result.all()
+                
+                # Get competitor IDs
+                stmt = (
+                    select(CompetitorPage.id)
+                    .join(BriefCompetitor)
+                    .where(BriefCompetitor.brief_id == brief_id)
+                )
+                result = await session.execute(stmt)
+                competitor_ids = result.scalars().all()
+                
+                # Get competitor snapshots
+                stmt = (
+                    select(CompetitorSnapshot)
+                    .where(CompetitorSnapshot.competitor_page_id.in_(competitor_ids))
+                    .distinct(CompetitorSnapshot.competitor_page_id)
+                    .order_by(CompetitorSnapshot.competitor_page_id, CompetitorSnapshot.scraped_at.desc())
+                )
+                result = await session.execute(stmt)
+                competitors = result.scalars().all()
+                
+                # Get tracked page snapshot
+                stmt = (
+                    select(PageSnapshot)
+                    .join(TrackedPage, PageSnapshot.tracked_page_id == TrackedPage.id)
+                    .where(TrackedPage.brief_id == brief_id)
+                )
+                result = await session.execute(stmt)
+                tracked_snapshot = result.scalar_one_or_none()
+                # Commit happens here, releasing locks
+            
+            # Step 2: Validate data outside of transaction
             if not keywords:
                 logger.info(f"No keywords found for brief {brief_id}")
                 raise ValueError(f"No keywords found for brief {brief_id}")
-            # get competitor ids
-            stmt = (
-                select(CompetitorPage.id)
-                .join(BriefCompetitor)
-                .where(BriefCompetitor.brief_id == brief_id)
-            )
-            result = await session.execute(stmt)
-            competitor_ids = result.scalars().all()
-            # get competitor snapshots
-            stmt = (
-                select(CompetitorSnapshot)
-                .where(CompetitorSnapshot.competitor_page_id.in_(competitor_ids))
-                .distinct(CompetitorSnapshot.competitor_page_id)
-                .order_by(CompetitorSnapshot.competitor_page_id, CompetitorSnapshot.scraped_at.desc())
-                )
-            result = await session.execute(stmt)
-            competitors = result.scalars().all()
+                
             if not competitors:
                 logger.info(f"No competitors found for brief {brief_id}")
                 raise ValueError(f"No competitors found for brief {brief_id}")
-
-            #get tracked page snapshot
-            stmt = (
-                select(PageSnapshot)
-                .join(
-                    TrackedPage,
-                    PageSnapshot.tracked_page_id == TrackedPage.id
-                    )
-                .where(TrackedPage.brief_id == brief_id)
-            )
-            result = await session.execute(stmt)
-            tracked_snapshot = result.scalars().first()
+                
             if not tracked_snapshot:
                 logger.info(f"No tracked page snapshot found for brief {brief_id}")
                 raise ValueError(f"No tracked page snapshot found for brief {brief_id}")
+            
+            # Step 3: Process data without holding locks
+            # Prepare the updates for bulk processing
+            updates = []
+            
             for brief_keyword, keyword_text in keywords:
+                # Count occurrences in competitor content
                 values = []
                 for competitor in competitors:
-                    values.append(len(re.findall(rf'\b{re.escape(keyword_text)}\b', competitor.markdown_content)) if competitor.markdown_content else 0)
-                brief_keyword.competitor_usage = {"competitor_usage": values,
-                            "domestic_usage": len(re.findall(rf'\b{re.escape(keyword_text)}\b', tracked_snapshot.markdown_content)) if tracked_snapshot.markdown_content else 0}
-            await session.commit()
+                    count = len(re.findall(rf'\b{re.escape(keyword_text)}\b', competitor.markdown_content)) if competitor.markdown_content else 0
+                    values.append(count)
+                
+                # Count occurrences in tracked page content
+                domestic_count = len(re.findall(rf'\b{re.escape(keyword_text)}\b', tracked_snapshot.markdown_content)) if tracked_snapshot.markdown_content else 0
+                
+                # Add to updates list
+                updates.append({
+                    "brief_keyword_id": brief_keyword.id,
+                    "competitor_usage": {
+                        "competitor_usage": values,
+                        "domestic_usage": domestic_count
+                    }
+                })
+            
+            # Step 4: Apply updates with a new transaction
+            async with session.begin():
+                for update in updates:
+                    brief_keyword = await session.get(BriefKeyword, update["brief_keyword_id"])
+                    if brief_keyword:
+                        brief_keyword.competitor_usage = update["competitor_usage"]
+            
             return "✅ Successfully calculated competitor usage and gap"
+            
     except Exception as e:
         logger.exception(f"Error calculating competitor usage and gap for brief {brief_id}: {e}")
         raise
+
 async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
-    # Original get_related_keywords_semrush from keyword_extraction.py (Line 758)
-
+    """Get related keywords from Semrush with circuit breaker and optimized DB access."""
     logger.info(f"Getting semrush related keywords for brief {brief_id}")
-    async with get_db_session() as session:
-        try:
-            # Get brief
-            brief = await session.get(Brief, brief_id)
-            if not brief:
-                raise ValueError(f"Brief {brief_id} not found")
-
+    
+    try:
+        # Use optimized transaction pattern to reduce lock time
+        async with optimized_transaction_pattern() as session:
+            # Step 1: Query brief with a short transaction
+            brief = None
+            
+            async with session.begin():
+                brief = await session.get(Brief, brief_id)
+                if not brief:
+                    raise ValueError(f"Brief {brief_id} not found")
+                # Commit happens here, releasing locks
+            
+            # Step 2: Prepare API request without holding locks
             # Get semrush service
             semrush_service = ctx.get('semrush_service')
             if not semrush_service:
-                semrush_service= SemrushService(worker_ctx=ctx)
-                logger.info("Semrush service not configured")
-
-            # Get related keywords
+                semrush_service = SemrushService(worker_ctx=ctx)
+                logger.info("Created new Semrush service instance")
+            
+            # Create the request
             request = SemrushKeywordRequest(
                 keyword=brief.focus_keyword,
                 database=brief.country.value.lower()
             )
-            logger.info(f"Getting semrush related keywords for brief {brief_id} and request {request}")
-
+            logger.info(f"Getting semrush related keywords for brief {brief_id} with query: {brief.focus_keyword}")
+            
+            # Step 3: Make API call with circuit breaker
+            # The circuit breaker should be implemented in the SemrushService class
             related_keywords = await semrush_service.get_related_keywords(request)
             if related_keywords.error:
-                logger.error(f"Error getting semrush related keywords for brief {brief_id}: {related_keywords.error}")
+                logger.error(f"Error getting semrush related keywords: {related_keywords.error}")
                 raise Exception(f"Semrush API error: {related_keywords.error}")
+            
+            # Step 4: Filter keywords
             filtered_keywords = []
             for kw in related_keywords.data:
                 is_branded = False
@@ -790,92 +844,100 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
                         break
                 if not is_branded:
                     filtered_keywords.append(kw)
-            # Store related keywords in database
-            for keyword in filtered_keywords:
-                branded = False
-                for brand_name in settings.BRAND_NAMES:
-                    if brand_name in keyword["keyword"]:
-                        branded = True
-                        break
-                if branded:
-                    logger.debug(f"Skipping branded keyword: {keyword['keyword']}")
-                    continue
-                keyword_text = keyword["keyword"]
-                stmt = select(Keyword).where(
-                    Keyword.keyword_text == keyword_text,
-                    Keyword.is_deleted.is_(False),
-                    Keyword.language == brief.language.value.lower()
-                )
-                result = await session.execute(stmt)
-                db_keyword = result.scalar_one_or_none()
-                if not db_keyword:
-                    try:
-                        db_keyword = Keyword(
-                            keyword_text=keyword_text,
-                            language=brief.language.value.lower(),
-                            volume=keyword["volume"],
-                            kd=keyword["kd"],
-                            created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC)
+            
+            # Use batched processing for better performance
+            # Process in batches of 50 keywords
+            batch_size = 50
+            processed_count = 0
+            
+            for i in range(0, len(filtered_keywords), batch_size):
+                batch = filtered_keywords[i:i + batch_size]
+                
+                # Step 5: Store batch in database with a new transaction
+                async with session.begin():
+                    for keyword in batch:
+                        # Skip branded keywords
+                        if any(brand_name.lower() in keyword["keyword"].lower() for brand_name in settings.BRAND_NAMES):
+                            logger.debug(f"Skipping branded keyword: {keyword['keyword']}")
+                            continue
+                        
+                        # Check if keyword exists
+                        keyword_text = keyword["keyword"]
+                        stmt = select(Keyword).where(
+                            Keyword.keyword_text == keyword_text,
+                            Keyword.is_deleted.is_(False),
+                            Keyword.language == brief.language.value.lower()
                         )
-                        session.add(db_keyword)
-                        await session.flush()
-                        logger.info(f"Created new keyword: {keyword_text}")
-                    except Exception as e:
-                        # If we get a unique violation here, try to get the existing keyword again
-                        if "unique constraint" in str(e).lower():
-                            stmt = select(Keyword).where(
-                                Keyword.keyword_text == keyword_text,
-                                Keyword.language == brief.language.value.lower()
-                            )
-                            result = await session.execute(stmt)
-                            keyword = result.scalar_one_or_none()
-                            if not keyword:
-                                raise  # Re-raise if we still can't find it
+                        result = await session.execute(stmt)
+                        db_keyword = result.scalar_one_or_none()
+                        
+                        # Create or update keyword
+                        if not db_keyword:
+                            try:
+                                db_keyword = Keyword(
+                                    keyword_text=keyword_text,
+                                    language=brief.language.value.lower(),
+                                    volume=keyword["volume"],
+                                    kd=keyword["kd"],
+                                    created_at=datetime.now(UTC),
+                                    updated_at=datetime.now(UTC)
+                                )
+                                session.add(db_keyword)
+                                await session.flush()
+                                logger.info(f"Created new keyword: {keyword_text}")
+                            except Exception as e:
+                                # Handle unique constraint violations
+                                if "unique constraint" in str(e).lower():
+                                    stmt = select(Keyword).where(
+                                        Keyword.keyword_text == keyword_text,
+                                        Keyword.language == brief.language.value.lower()
+                                    )
+                                    result = await session.execute(stmt)
+                                    db_keyword = result.scalar_one_or_none()
+                                    if not db_keyword:
+                                        raise  # Re-raise if we still can't find it
+                                else:
+                                    raise
                         else:
-                            raise
-                else:
-                    db_keyword.volume = keyword["volume"]
-                    db_keyword.kd = keyword["kd"]
-                    db_keyword.updated_at = datetime.now(UTC)
-                    logger.info(f"Updated keyword: {keyword_text}")
-
-                # Create or update BriefKeyword for tracked page
-                stmt = select(BriefKeyword).where(
-                    BriefKeyword.brief_id == brief_id,
-                    BriefKeyword.keyword_id == db_keyword.id,
-                )
-                result = await session.execute(stmt)
-                brief_keyword = result.scalar_one_or_none()
-
-                if not brief_keyword:
-                    brief_keyword = BriefKeyword(
-                        brief_id=brief_id,
-                        keyword_id=db_keyword.id,
-                        volume=keyword["volume"],
-                        kd=keyword["kd"],
-                        intent=keyword["intents"],
-                        created_at=datetime.now(UTC),
-                        updated_at=datetime.now(UTC)
-                    )
-                    session.add(brief_keyword)
-                    logger.info(f"Created new brief-keyword link for: {keyword_text}")
-                else:
-                    brief_keyword.volume = keyword["volume"]
-                    brief_keyword.kd = keyword["kd"]
-                    brief_keyword.intent = keyword["intents"]
-                    logger.info(f"Updated brief-keyword link for: {keyword_text}")
-
-                # Commit changes
-            await session.commit()
-            logger.info(f"Stored semrush related keywords for brief {brief_id}")
-            return f"Stored semrush related keywords for brief {brief_id}"
-        except SQLAlchemyError as e:
-            logger.error(f"Error storing semrush related keywords for brief {brief_id}: {str(e)}")
-            raise
-        except Exception as e:
-            logger.error(f"Error getting semrush related keywords for brief {brief_id}: {str(e)}")
-            # raise
+                            # Update existing keyword
+                            db_keyword.volume = keyword["volume"]
+                            db_keyword.kd = keyword["kd"]
+                            db_keyword.updated_at = datetime.now(UTC)
+                        
+                        # Create or update BriefKeyword association
+                        stmt = select(BriefKeyword).where(
+                            BriefKeyword.brief_id == brief_id,
+                            BriefKeyword.keyword_id == db_keyword.id,
+                        )
+                        result = await session.execute(stmt)
+                        brief_keyword = result.scalar_one_or_none()
+                        
+                        if not brief_keyword:
+                            brief_keyword = BriefKeyword(
+                                brief_id=brief_id,
+                                keyword_id=db_keyword.id,
+                                volume=keyword["volume"],
+                                kd=keyword["kd"],
+                                intent=keyword["intents"],
+                                created_at=datetime.now(UTC),
+                                updated_at=datetime.now(UTC)
+                            )
+                            session.add(brief_keyword)
+                        else:
+                            brief_keyword.volume = keyword["volume"]
+                            brief_keyword.kd = keyword["kd"]
+                            brief_keyword.intent = keyword["intents"]
+                        
+                        processed_count += 1
+            
+            return f"Processed {processed_count} semrush related keywords for brief {brief_id}"
+            
+    except SQLAlchemyError as e:
+        logger.error(f"Database error storing semrush keywords: {str(e)}")
+        raise
+    except Exception as e:
+        logger.error(f"Error getting semrush related keywords: {str(e)}")
+        raise
 
 async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int):
     # Original get_google_autocomplete_suggestions from keyword_extraction.py (Line 212)
@@ -1315,7 +1377,7 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, keyword_ids:
 
 async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
     """
-    Process keyword extraction for a brief using graph-based approach.
+    Process keyword extraction for a brief using graph-based approach with progress tracking.
     
     Args:
         redis: Redis client
@@ -1326,11 +1388,33 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
     """
     logger.info(f"Processing keyword extraction for brief {brief_id}")
     
-    # Generate a deterministic job ID
-    job_id = get_deterministic_job_id("full_keyword_extraction", brief_id)
+    # Initialize progress tracking for the task
+    graph_key = f"task_graph:brief_{brief_id}"
+    task_key = f"task:brief_{brief_id}:keyword_extraction"
     
-    # Enqueue job with proper error handling
+    # Set initial status in Redis
     try:
+        await redis.hset(
+            task_key,
+            mapping={
+                "name": "keyword_extraction",
+                "status": "running",
+                "start_time": str(datetime.now(UTC).timestamp()),
+                "progress": 0
+            }
+        )
+        await redis.expire(task_key, 86400)  # 24 hours TTL
+    except Exception as e:
+        logger.error(f"Error updating task status in Redis: {str(e)}")
+    
+    try:
+        # Generate a deterministic job ID
+        job_id = get_deterministic_job_id("full_keyword_extraction", brief_id)
+        
+        # Update progress to 10%
+        await redis.hset(task_key, "progress", 10)
+        
+        # Enqueue job with proper error handling
         job = await redis.enqueue_job(
             "extract_keywords",
             brief_id,
@@ -1340,11 +1424,61 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
         
         if job is None:
             logger.info(f"Keyword extraction job for brief {brief_id} already in queue or running")
+            await redis.hset(task_key, "status", "job_already_in_queue")
             return {"status": "job_already_in_queue", "brief_id": brief_id}
         
-        # Wait for job with timeout
-        result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT, 
-                                               {"status": "timeout", "brief_id": brief_id})
+        # Update progress to 20%
+        await redis.hset(task_key, "progress", 20)
+        
+        # Wait for job with timeout and progress updates
+        try:
+            # Set up periodic progress updates
+            async def update_progress():
+                progress = 20
+                while progress < 90:
+                    await asyncio.sleep(5)  # Check every 5 seconds
+                    # Attempt to get job status
+                    try:
+                        job_info = await redis.hgetall(f"arq:job:{job_id}")
+                        if job_info:
+                            status = job_info.get(b'status', b'').decode('utf-8')
+                            if status == 'complete':
+                                await redis.hset(task_key, "progress", 90)
+                                return
+                            elif status == 'failed':
+                                await redis.hset(task_key, "status", "failed")
+                                return
+                        
+                        # No specific status, just increment progress slightly
+                        progress += 2
+                        progress = min(progress, 89)  # Cap at 89% until complete
+                        await redis.hset(task_key, "progress", progress)
+                    except Exception as e:
+                        logger.error(f"Error updating progress: {str(e)}")
+            
+            # Start progress updater in background
+            progress_task = asyncio.create_task(update_progress())
+            
+            # Wait for job with timeout
+            result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT, 
+                                                  {"status": "timeout", "brief_id": brief_id})
+            
+            # Cancel progress task
+            progress_task.cancel()
+            try:
+                await progress_task
+            except asyncio.CancelledError:
+                pass
+            
+            # Update progress to 100% for completed job
+            await redis.hset(task_key, "progress", 100)
+            await redis.hset(task_key, "status", "completed")
+            await redis.hset(task_key, "end_time", str(datetime.now(UTC).timestamp()))
+            
+        except asyncio.TimeoutError:
+            logger.warning(f"Timeout waiting for keyword extraction job {job_id}")
+            await redis.hset(task_key, "status", "timeout")
+            return {"status": "timeout", "brief_id": brief_id}
         
         # Process and store results using optimized DB pattern
         if result and isinstance(result, dict) and "status" not in result:
@@ -1375,7 +1509,7 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
                     metadata = {
                         **existing_metadata,
                         "keyword_extraction_completed_at": datetime.now(UTC).isoformat(),
-                        "keyword_extraction_results": result if isinstance(result, dict) else {"status": "error", "message": str(result)}
+                        "keyword_extraction_results": result if isinstance(result, dict) else {"status": "completed", "message": str(result)}
                     }
                     
                     # Step 3: Update with a new transaction
@@ -1386,31 +1520,171 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
                             brief.brief_metadata = metadata
             except Exception as e:
                 logger.error(f"Error updating brief metadata for keyword extraction: {str(e)}")
-                
+        
         return result
         
     except Exception as e:
         logger.error(f"Error in keyword extraction for brief {brief_id}: {str(e)}")
+        # Update failure status in Redis
+        await redis.hset(
+            task_key,
+            mapping={
+                "status": "failed",
+                "error": str(e),
+                "end_time": str(datetime.now(UTC).timestamp())
+            }
+        )
         return {"status": "error", "message": str(e), "brief_id": brief_id}
 
-async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> str:
+async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
     """
-    Process keyword placement task for the graph-based orchestrator.
-    This is a wrapper around analyze_and_create_keyword_placements for use in the task graph.
+    Process keyword placement task with proper dependencies for the graph-based orchestrator.
     
     Args:
         redis: Redis client
         brief_id: ID of the brief to process
         
     Returns:
-        str: Result message
+        Dict[str, Any]: Results of keyword placement processing
     """
-    from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
+    logger.info(f"Processing keyword placement for brief {brief_id}")
     
-    # Create a mock context with redis for the analyze_and_create_keyword_placements function
-    ctx = {"redis": redis}
+    # Initialize task status in Redis
+    task_key = f"task:brief_{brief_id}:keyword_placement"
+    await redis.hset(
+        task_key,
+        mapping={
+            "name": "keyword_placement",
+            "status": "running",
+            "start_time": str(datetime.now(UTC).timestamp()),
+            "progress": 0
+        }
+    )
+    await redis.expire(task_key, 86400)  # 24 hours TTL
     
-    # Force recalculation since this is part of the graph execution
-    result = await analyze_and_create_keyword_placements(ctx, brief_id, force=True)
-    return result
+    try:
+        # 1. Check for prerequisite completion - keyword extraction
+        # This is implicitly handled by the TaskGraph dependencies,
+        # but we can add an explicit check here
+        
+        extraction_key = f"task:brief_{brief_id}:keyword_extraction"
+        extraction_status = await redis.hget(extraction_key, "status")
+        
+        if not extraction_status or extraction_status.decode('utf-8') != "completed":
+            logger.warning(f"Keyword extraction not completed for brief {brief_id}")
+            await redis.hset(task_key, "status", "dependency_not_met")
+            return {
+                "status": "dependency_not_met", 
+                "message": "Keyword extraction must be completed first",
+                "brief_id": brief_id
+            }
+        
+        # Update progress to 10%
+        await redis.hset(task_key, "progress", 10)
+        
+        # 2. Create a mock context with redis for the analyze_and_create_keyword_placements function
+        from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
+        ctx = {"redis": redis}
+        
+        # Update progress to 20%
+        await redis.hset(task_key, "progress", 20)
+        
+        # 3. Force recalculation since this is part of the graph execution
+        try:
+            # Create progress tracking coroutine
+            async def update_progress():
+                progress = 20
+                while progress < 90:
+                    await asyncio.sleep(3)  # Update every 3 seconds
+                    progress += 2
+                    progress = min(progress, 89)  # Cap at 89% until complete
+                    await redis.hset(task_key, "progress", progress)
+            
+            # Start progress tracking
+            progress_task = asyncio.create_task(update_progress())
+            
+            # Execute the placement analysis with timeout
+            result = await asyncio.wait_for(
+                analyze_and_create_keyword_placements(ctx, brief_id, force=True),
+                timeout=WAIT_TIMEOUT
+            )
+            
+            # Stop progress tracking
+            progress_task.cancel()
+            try:
+                await progress_task
+            except asyncio.CancelledError:
+                pass
+            
+            # Update final status
+            await redis.hset(
+                task_key,
+                mapping={
+                    "status": "completed",
+                    "end_time": str(datetime.now(UTC).timestamp()),
+                    "progress": 100,
+                    "result": result if isinstance(result, str) else str(result)
+                }
+            )
+            
+            # Parse success/failure from result message
+            status = "completed"
+            message = str(result)
+            if "error" in message.lower() or "failed" in message.lower():
+                status = "completed_with_warnings"
+            
+            # Update brief metadata with placement results
+            async with optimized_transaction_pattern() as session:
+                # Query in a short transaction
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if not brief:
+                        logger.error(f"Brief {brief_id} not found")
+                        return {"status": "error", "message": f"Brief {brief_id} not found"}
+                
+                # Prepare metadata
+                existing_metadata = {}
+                if brief.brief_metadata:
+                    if isinstance(brief.brief_metadata, dict):
+                        existing_metadata = brief.brief_metadata
+                    elif isinstance(brief.brief_metadata, str):
+                        try:
+                            existing_metadata = json.loads(brief.brief_metadata)
+                        except json.JSONDecodeError:
+                            logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                    else:
+                        logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                
+                metadata = {
+                    **existing_metadata,
+                    "keyword_placement_completed_at": datetime.now(UTC).isoformat(),
+                    "keyword_placement_status": status,
+                    "keyword_placement_message": message
+                }
+                
+                # Update with a new transaction
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if brief:
+                        brief.brief_metadata = metadata
+            
+            return {"status": status, "message": message, "brief_id": brief_id}
+            
+        except asyncio.TimeoutError:
+            logger.warning(f"Timeout executing keyword placement for brief {brief_id}")
+            await redis.hset(task_key, "status", "timeout")
+            return {"status": "timeout", "message": f"Keyword placement timed out after {WAIT_TIMEOUT}s", "brief_id": brief_id}
+        
+    except Exception as e:
+        logger.error(f"Error processing keyword placement for brief {brief_id}: {str(e)}")
+        # Update failure status in Redis
+        await redis.hset(
+            task_key,
+            mapping={
+                "status": "failed",
+                "error": str(e),
+                "end_time": str(datetime.now(UTC).timestamp())
+            }
+        )
+        return {"status": "error", "message": str(e), "brief_id": brief_id}
 
