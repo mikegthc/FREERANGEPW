@@ -22,9 +22,9 @@ from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages
 from src.app.core.utils.task_graph import TaskGraph
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
+from src.app.core.utils.redis_helpers import update_task_status, safe_hmset
 from src.app.models.seo import Brief
 from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT, MAX_RETRIES
-from src.app.core.worker.tasks.keyword_tasks import update_progress
 
 async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
     """
@@ -261,13 +261,14 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                     now = str(datetime.now(UTC).timestamp())
                     status_key = f"brief_processing_status:{brief_id}"
                     
-                    # Use the update_progress helper for safer Redis operations
-                    await update_progress(
+                    # Use the update_task_status helper for safer Redis operations
+                    await update_task_status(
                         redis=redis,
                         task_key=status_key,
-                        progress_value=progress,
+                        status="running",
+                        progress=progress,
                         task_name="brief_processing",
-                        additional_data={
+                        metadata={
                             "tasks": json.dumps(formatted_tasks),
                             "current_task": current_task_value,
                             "updated_at": now
@@ -513,12 +514,13 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
             
         # Update task chain status for the frontend
         now = str(datetime.now(UTC).timestamp())
-        await update_progress(
+        await update_task_status(
             redis=redis,
             task_key=status_key,
-            progress_value=100,
+            status="completed",
+            progress=100,
             task_name="brief_processing",
-            additional_data={
+            metadata={
                 "current_task": "",
                 "updated_at": now,
                 "status": "completed"
@@ -560,13 +562,13 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         now = str(datetime.now(UTC).timestamp())
         
         # Use our helper function for safer Redis operations
-        await update_progress(
+        await update_task_status(
             redis=redis,
             task_key=status_key,
-            progress_value=0,
+            status="failed",
+            progress=0,
             task_name="brief_processing",
-            additional_data={
-                "status": "failed",
+            metadata={
                 "error": str(e),
                 "updated_at": now
             }

@@ -52,10 +52,11 @@ async def optimized_transaction_pattern() -> AsyncGenerator[AsyncSession, None]:
     try:
         yield session
     except Exception as e:
-        # Check if this is a Retry exception from ARQ
-        if hasattr(e, 'defer') and hasattr(e, '__class__') and e.__class__.__name__ == 'Retry':
-            # Just log and re-raise Retry exceptions without additional wrapping
-            logger.warning(f"Retry exception in optimized transaction with defer={e.defer}s. Allowing ARQ to handle retry.")
+        # Check if this is a Retry exception from ARQ - more robust detection
+        if hasattr(e, 'defer') or (hasattr(e, '__class__') and e.__class__.__name__ == 'Retry') or 'Retry' in str(type(e)):
+            # Just log as warning (not error) and re-raise Retry exceptions
+            defer_value = getattr(e, 'defer', 'unknown')
+            logger.warning(f"Retry exception in optimized transaction with defer={defer_value}. Allowing ARQ to handle retry.")
             raise
         else:
             # Regular exceptions get logged

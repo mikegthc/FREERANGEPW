@@ -44,7 +44,7 @@ from src.app.models.serp import (
 from src.app.core.worker.constants import RETRY_DELAY, queue_name, WAIT_TIMEOUT
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from redis.asyncio import Redis
-from src.app.core.worker.tasks.keyword_tasks import update_progress
+from src.app.core.utils.redis_helpers import update_task_status, safe_hmset, safe_hgetall
 
 async def competitor_page_scrape(ctx: Worker, competitor_page_id: int):
     """
@@ -565,10 +565,11 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
             await asyncio.sleep(0.1)
             
         # Initialize task status
-        await update_progress(
+        await update_task_status(
             redis=redis,
             task_key=task_key,
-            progress_value=0,
+            status="running",
+            progress=0,
             task_name="competitor_scraping"
         )
         await redis.expire(task_key, 86400)  # 24 hours TTL
@@ -592,10 +593,11 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
                 
                 # Update progress to 10%
                 try:
-                    await update_progress(
+                    await update_task_status(
                         redis=redis,
                         task_key=task_key,
-                        progress_value=10,
+                        status="running",
+                        progress=10,
                         task_name="competitor_scraping"
                     )
                 except Exception as redis_error:
@@ -603,13 +605,13 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
     except Exception as e:
         logger.error(f"Error querying competitors for brief {brief_id}: {str(e)}")
         try:
-            await update_progress(
+            await update_task_status(
                 redis=redis,
                 task_key=task_key,
-                progress_value=0,
+                status="error",
+                progress=0,
                 task_name="competitor_scraping",
-                additional_data={
-                    "status": "error",
+                metadata={
                     "error": f"Database error: {str(e)}",
                     "end_time": str(datetime.now(UTC).timestamp())
                 }
@@ -621,13 +623,13 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
     if not competitors:
         logger.warning(f"No competitors found for brief {brief_id}")
         try:
-            await update_progress(
+            await update_task_status(
                 redis=redis,
                 task_key=task_key,
-                progress_value=100,
+                status="completed",
+                progress=100,
                 task_name="competitor_scraping",
-                additional_data={
-                    "status": "completed",
+                metadata={
                     "message": "No competitors found",
                     "end_time": str(datetime.now(UTC).timestamp())
                 }
@@ -638,12 +640,13 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
     
     # Update progress - found competitors
     try:
-        await update_progress(
+        await update_task_status(
             redis=redis,
             task_key=task_key,
-            progress_value=20,
+            status="running",
+            progress=20,
             task_name="competitor_scraping",
-            additional_data={"total_competitors": str(len(competitors))}
+            metadata={"total_competitors": str(len(competitors))}
         )
     except Exception as redis_error:
         logger.error(f"Redis error updating progress: {str(redis_error)}")
@@ -773,12 +776,13 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
             # Update progress after each competitor
             try:
                 progress = int(20 + (completed + failed + skipped) * 70 / len(competitors))
-                await update_progress(
+                await update_task_status(
                     redis=redis,
                     task_key=task_key,
-                    progress_value=min(progress, 90),
+                    status="running",
+                    progress=min(progress, 90),
                     task_name="competitor_scraping",
-                    additional_data={
+                    metadata={
                         "completed": str(completed),
                         "failed": str(failed),
                         "skipped": str(skipped)
@@ -793,13 +797,13 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
     
     # Update progress to 100%
     try:
-        await update_progress(
+        await update_task_status(
             redis=redis,
             task_key=task_key,
-            progress_value=100,
+            status="completed",
+            progress=100,
             task_name="competitor_scraping",
-            additional_data={
-                "status": "completed",
+            metadata={
                 "end_time": str(datetime.now(UTC).timestamp()),
                 "completed": str(completed),
                 "failed": str(failed),

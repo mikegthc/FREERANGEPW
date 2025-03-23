@@ -1362,44 +1362,182 @@ async def get_brief_processing_status(
             except:
                 # If cache parsing fails, continue with normal flow
                 pass
-                
-        # Create task chain instance to access Redis data
-        task_chain = BriefTaskChain(brief_id)
-        task_chain_data = await task_chain.get_task_chain(redis)
         
-        # Extract detailed status information
-        tasks = task_chain_data.get("tasks", {})
-        errors = task_chain_data.get("errors", [])
-        steps = task_chain_data.get("steps", {})
-        current_task = task_chain_data.get("current_task")
+        # Look for graph-based processing status key first
+        graph_key = f"brief:{brief_id}:task_chain"
+        task_graph_key = f"task_graph:brief_{brief_id}"
         
-        # Calculate overall progress with support for both dictionary and boolean formats
-        completed_tasks = sum(1 for status in tasks.values() if status.get("completed", False))
-        total_tasks = len(tasks) if tasks else 0
-        overall_progress = (completed_tasks / total_tasks) * 100 if total_tasks > 0 else 0
+        # Check if graph keys exist
+        tr = redis.pipeline()
+        tr.exists(graph_key)
+        tr.exists(task_graph_key)
+        key_results = await tr.execute()
         
-        # Format task statuses for response
-        formatted_tasks = {}
-        for task_name, status in tasks.items():
-            formatted_tasks[task_name] = {
-                "completed": status.get("completed", False),
-                "started_at": status.get("started_at"),
-                "completed_at": status.get("completed_at"),
-                "status": "completed" if status.get("completed") else "in_progress"
-            }
+        graph_key_exists = key_results[0]
+        task_graph_exists = key_results[1]
         
-        # Prepare response data
+        # Initialize response data with brief status
         response_data = {
             "brief_id": brief_id,
             "status": brief.status,
-            "current_task": current_task,
-            "progress": round(overall_progress, 2),
-            "tasks": formatted_tasks,
-            "steps": steps,
-            "errors": errors,
-            "started_at": task_chain_data.get("started_at"),
-            "updated_at": task_chain_data.get("updated_at")
+            "progress": 0,
+            "current_task": "",
+            "tasks": {},
+            "errors": [],
+            "started_at": None,
+            "updated_at": None
         }
+        
+        if graph_key_exists:
+            # Use the graph-based status format
+            try:
+                # Get all data from the graph key
+                graph_data = await redis.hgetall(graph_key)
+                
+                # Convert bytes to strings if needed
+                graph_data = {
+                    k.decode('utf-8') if isinstance(k, bytes) else k: 
+                    v.decode('utf-8') if isinstance(v, bytes) else v 
+                    for k, v in graph_data.items()
+                }
+                
+                # Extract task data
+                tasks_str = graph_data.get("tasks", "{}")
+                tasks = json.loads(tasks_str) if tasks_str else {}
+                
+                # Extract errors
+                errors_str = graph_data.get("errors", "[]")
+                errors = json.loads(errors_str) if errors_str else []
+                
+                # Format task data to match expected format
+                formatted_tasks = {}
+                for task_name, task_data in tasks.items():
+                    formatted_tasks[task_name] = {
+                        "completed": task_data.get("completed", False),
+                        "started_at": task_data.get("started_at"),
+                        "completed_at": task_data.get("completed_at"),
+                        "status": "completed" if task_data.get("completed") else "in_progress"
+                    }
+                
+                # Calculate progress based on completed tasks
+                completed_tasks = sum(1 for t in tasks.values() if t.get("completed", False))
+                total_tasks = len(tasks) if tasks else 1
+                overall_progress = (completed_tasks / total_tasks) * 100 if total_tasks > 0 else 0
+                
+                # Build the response
+                response_data.update({
+                    "current_task": graph_data.get("current_task", ""),
+                    "progress": round(float(graph_data.get("progress", overall_progress)), 2),
+                    "tasks": formatted_tasks,
+                    "errors": errors,
+                    "started_at": graph_data.get("started_at"),
+                    "updated_at": graph_data.get("updated_at")
+                })
+            except Exception as e:
+                logger.error(f"Error parsing graph data: {str(e)}")
+                # Fall back to brief metadata if available
+                if brief.brief_metadata and "processing_progress" in brief.brief_metadata:
+                    progress_data = brief.brief_metadata["processing_progress"]
+                    response_data.update({
+                        "progress": progress_data.get("progress", 0),
+                        "current_task": progress_data.get("current_task", ""),
+                        "status": progress_data.get("status", brief.status),
+                        "started_at": progress_data.get("started_at"),
+                        "updated_at": progress_data.get("updated_at")
+                    })
+        
+        elif task_graph_exists:
+            # If task graph exists but not the brief key, get data from task graph
+            try:
+                # Get task graph status
+                graph_status = await redis.hget(task_graph_key, "status")
+                graph_status = graph_status.decode('utf-8') if isinstance(graph_status, bytes) else graph_status
+                
+                # Get error if any
+                graph_error = await redis.hget(task_graph_key, "error")
+                error_str = graph_error.decode('utf-8') if isinstance(graph_error, bytes) and graph_error else ""
+                
+                # Get task count and start/end times
+                task_count = await redis.hget(task_graph_key, "task_count")
+                task_count = int(task_count.decode('utf-8')) if isinstance(task_count, bytes) else int(task_count or 0)
+                
+                start_time = await redis.hget(task_graph_key, "start_time")
+                start_time = start_time.decode('utf-8') if isinstance(start_time, bytes) else start_time
+                
+                end_time = await redis.hget(task_graph_key, "end_time")
+                end_time = end_time.decode('utf-8') if isinstance(end_time, bytes) else end_time
+                
+                # Find task keys for this graph
+                task_pattern = f"task:brief_{brief_id}:*"
+                task_keys = await redis.keys(task_pattern)
+                
+                # Get status of each task
+                formatted_tasks = {}
+                completed_count = 0
+                current_task = ""
+                
+                for task_key in task_keys:
+                    task_key_str = task_key.decode('utf-8') if isinstance(task_key, bytes) else task_key
+                    task_name = task_key_str.split(':')[-1]
+                    
+                    task_data = await redis.hgetall(task_key)
+                    task_data = {
+                        k.decode('utf-8') if isinstance(k, bytes) else k: 
+                        v.decode('utf-8') if isinstance(v, bytes) else v 
+                        for k, v in task_data.items()
+                    }
+                    
+                    task_status = task_data.get("status", "pending")
+                    
+                    if task_status == "running":
+                        current_task = task_name
+                    
+                    if task_status == "completed":
+                        completed_count += 1
+                    
+                    formatted_tasks[task_name] = {
+                        "completed": task_status == "completed",
+                        "started_at": task_data.get("start_time"),
+                        "completed_at": task_data.get("end_time"),
+                        "status": task_status
+                    }
+                
+                # Calculate progress
+                progress = (completed_count / max(task_count, 1)) * 100
+                
+                # Build errors list
+                errors = []
+                if error_str:
+                    errors.append({
+                        "task": "overall_processing",
+                        "error": error_str,
+                        "timestamp": end_time or start_time
+                    })
+                
+                # Update response
+                response_data.update({
+                    "current_task": current_task,
+                    "progress": round(progress, 2),
+                    "tasks": formatted_tasks,
+                    "errors": errors,
+                    "started_at": start_time,
+                    "updated_at": end_time or start_time,
+                    "status": graph_status
+                })
+            except Exception as e:
+                logger.error(f"Error parsing task graph data: {str(e)}")
+        
+        else:
+            # Fallback to brief metadata if available
+            if brief.brief_metadata and "processing_progress" in brief.brief_metadata:
+                progress_data = brief.brief_metadata["processing_progress"]
+                response_data.update({
+                    "progress": progress_data.get("progress", 0),
+                    "current_task": progress_data.get("current_task", ""),
+                    "status": progress_data.get("status", brief.status),
+                    "started_at": progress_data.get("started_at"),
+                    "updated_at": progress_data.get("updated_at")
+                })
         
         # Cache the response for 2 seconds to reduce Redis load
         try:
@@ -1517,100 +1655,3 @@ async def refresh_brief_performance(
         # Ensure Redis connection is properly closed
         if redis:
             await redis.close()
-
-@router.post("/{brief_id}/resume-processing", response_model=Dict[str, Any])
-async def resume_brief_processing(
-    brief_id: int,
-    request: Request,
-    start_from_step: Optional[str] = None,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """Resume processing a brief from the point of failure or a specific step."""
-    try:
-        # Verify brief exists and user has access
-        stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-        result = await db.execute(stmt)
-        brief = result.scalar_one_or_none()
-        
-        if not brief:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Brief {brief_id} not found"
-            )
-            
-        # Check user permission
-        if not current_user.is_superuser and brief.tenant_id != current_user.default_tenant_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Not enough permissions to resume this brief"
-            )
-            
-        # Only allow resuming if brief is in failed or completed_with_warnings state
-        if brief.status not in ["failed", "completed_with_warnings"]:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Brief cannot be resumed from status: {brief.status}"
-            )
-            
-        # Reset brief status
-        brief.status = "processing"
-        brief.started_at = datetime.now(UTC) 
-        brief.completed_at = None
-        
-        # Reset error message if present
-        if brief.brief_metadata and "error_message" in brief.brief_metadata:
-            brief.brief_metadata.pop("error_message")
-            
-        # Add resume info
-        brief.brief_metadata["resumed_at"] = datetime.now(UTC).isoformat()
-        brief.brief_metadata["resumed_by"] = current_user.id
-        
-        # If starting from a specific step, update task chain
-        # Use app.state.arq_redis which is a pool-managed connection
-        if start_from_step:
-            task_chain = BriefTaskChain(brief_id)
-            redis = request.app.state.arq_redis
-            
-            # Reset task statuses from the specified step onwards
-            task_chain_data = await task_chain.get_task_chain(redis)
-            tasks = task_chain_data.get("tasks", {})
-            
-            # Find the index of the start_from_step
-            task_list = list(tasks.keys())
-            try:
-                start_index = task_list.index(start_from_step)
-                # Reset all tasks from this point
-                for task in task_list[start_index:]:
-                    await task_chain.update_task_status(redis, task, False)
-            except ValueError:
-                # If step not found, just continue with normal resume
-                pass
-                
-        # Commit changes to database
-        await db.commit()
-        
-        # Create a deterministic job ID
-        job_id = f"brief_process_{brief_id}_{int(brief.started_at.timestamp())}"
-        
-        # Enqueue the job
-        redis = request.app.state.arq_redis
-        job = await redis.enqueue_job(
-            "process_brief",
-            brief_id,
-            _queue_name='arq:queue',
-            _job_id=job_id
-        )
-        
-        return {
-            "status": "success",
-            "message": f"Brief {brief_id} processing resumed",
-            "job_id": job.job_id
-        }
-        
-    except Exception as e:
-        logger.error(f"Error resuming brief processing: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Failed to resume processing: {str(e)}"
-        )
