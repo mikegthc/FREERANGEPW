@@ -378,6 +378,18 @@ async def fetch_page_performance(
                                     except ValueError:
                                         logger.error(f"Invalid position value: {metric['avg_positions']}")
                                 
+                                # Ensure metrics are properly structured for consistent JSON serialization
+                                standardized_metric = {
+                                    "month": month_year,
+                                    "clicks": metric['clicks'],
+                                    "impressions": metric['impressions'],
+                                    "ctr": metric['ctr'],
+                                    "avg_positions": metric['avg_positions']
+                                }
+                                
+                                # Log the metric for debugging
+                                logger.debug(f"Processed metric: {json.dumps(standardized_metric)}")
+                                
                                 # Create or update metrics record
                                 stmt = (
                                     select(PerformanceMetrics)
@@ -394,7 +406,7 @@ async def fetch_page_performance(
                                     existing_metric.clicks = metric['clicks']
                                     existing_metric.ctr = ctr_value
                                     existing_metric.position = position_value
-                                    existing_metric.metrics = metric
+                                    existing_metric.metrics = standardized_metric  # Use standardized format
                                     existing_metric.source = "gsc"
                                     session.add(existing_metric)
                                     performance_data.append(existing_metric)
@@ -406,7 +418,7 @@ async def fetch_page_performance(
                                         clicks=metric['clicks'],
                                         ctr=ctr_value,
                                         position=position_value,
-                                        metrics=metric,
+                                        metrics=standardized_metric,  # Use standardized format
                                         source="gsc"
                                     )
                                     session.add(new_metric)
@@ -420,6 +432,10 @@ async def fetch_page_performance(
                             logger.error(f"Circuit breaker prevented GSC API call: {str(e)}")
                         else:
                             logger.error(f"Error fetching GSC metrics: {str(e)}")
+                            
+                        # Log stack trace for debugging
+                        import traceback
+                        logger.error(f"Stack trace: {traceback.format_exc()}")
                         
                         # Use mock data for testing
                         mock_metrics = _get_mock_metrics()
@@ -432,6 +448,15 @@ async def fetch_page_performance(
                             # Convert to naive datetime for PostgreSQL
                             metric_date = metric_date.replace(tzinfo=None)
                             
+                            # Standardize the metrics
+                            standardized_metric = {
+                                "month": metric['month'],
+                                "clicks": metric['clicks'],
+                                "impressions": metric['impressions'],
+                                "ctr": metric['ctr'],
+                                "avg_positions": metric['avg_positions']
+                            }
+                            
                             new_metric = PerformanceMetrics(
                                 tracked_page_id=tracked_page.id,
                                 date=metric_date,
@@ -439,7 +464,7 @@ async def fetch_page_performance(
                                 clicks=metric['clicks'],
                                 ctr=float(metric['ctr'].rstrip('%')) / 100,
                                 position=float(metric['avg_positions']),
-                                metrics=metric,
+                                metrics=standardized_metric,  # Use standardized format
                                 source="mock"
                             )
                             session.add(new_metric)
@@ -463,7 +488,7 @@ async def fetch_page_performance(
                 }
                 await session.commit()
                 
-            return f"Successfully fetched performance metrics for brief {brief_id}"
+            return f"Successfully fetched performance metrics for brief {brief_id} ({len(performance_data)} metrics)"
             
     except Exception as e:
         logger.error(f"Error fetching performance metrics for brief {brief_id}: {str(e)}")

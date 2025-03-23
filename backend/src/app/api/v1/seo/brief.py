@@ -500,45 +500,178 @@ async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db
     
     # If we have a tracked page, try to get performance metrics
     if tracked_page:
-        # Get performance metrics for this tracked page
+        # Get ALL performance metrics for this tracked page
         performance_result = await db.execute(
             select(PerformanceMetrics)
             .where(PerformanceMetrics.tracked_page_id == tracked_page.id)
-            .order_by(PerformanceMetrics.id.desc())
-            .limit(1)
+            .order_by(PerformanceMetrics.date.desc())
         )
-        performance = performance_result.scalar_one_or_none()
+        performance_metrics = performance_result.scalars().all()
+        
+        # Get the most recent record for insights
+        latest_performance = performance_metrics[0] if performance_metrics else None
         
         # If we have performance data, update the response
-        if performance:
+        if performance_metrics:
             try:
-                metrics_data = json.loads(performance.metrics)
-                performance_data["metrics"] = metrics_data
-                performance_data["insights"] = performance.insights or "No insights available."
+                # Handle metrics parsing and normalization
+                all_metrics_data = []
+                unique_months = set()
                 
-                # Treat ai_insights as a simple string field
-                if performance.ai_insights:
-                    # Check if it's using the legacy format
-                    if performance.ai_insights.get('legacy_format'):
-                        performance_data["ai_insights"] = performance.ai_insights.get('summary', '')
-                    # Check if it has a summary field that's a string
-                    elif isinstance(performance.ai_insights.get('summary'), str):
-                        performance_data["ai_insights"] = performance.ai_insights['summary']
-                    # Check if it has a summary field that's a list
-                    elif isinstance(performance.ai_insights.get('summary'), list):
-                        performance_data["ai_insights"] = "\n\n".join(performance.ai_insights['summary'])
-                    # Fallback to string representation of the whole object
-                    else:
+                # Process each performance metric record
+                for performance in performance_metrics:
+                    raw_metrics = performance.metrics
+                    
+                    # Handle string vs dict/list format
+                    if isinstance(raw_metrics, str):
                         try:
-                            performance_data["ai_insights"] = str(performance.ai_insights)
-                        except:
-                            performance_data["ai_insights"] = None
-                else:
-                    performance_data["ai_insights"] = None
-            except (json.JSONDecodeError, TypeError):
-                logger.warning(f"Failed to parse performance metrics for brief {brief_id}")
+                            raw_metrics = json.loads(raw_metrics)
+                        except json.JSONDecodeError as e:
+                            logger.error(f"Failed to parse metrics JSON string for brief {brief_id}: {str(e)}")
+                            logger.debug(f"Raw metrics content: {raw_metrics[:100]}...")
+                            raw_metrics = {}
+                    
+                    # Now handle different formats of metrics data
+                    if isinstance(raw_metrics, dict):
+                        # If it's a single metric entry as a dict
+                        normalized = normalize_metric(raw_metrics)
+                        # Only add if we haven't seen this month before
+                        if normalized["month"] not in unique_months:
+                            all_metrics_data.append(normalized)
+                            unique_months.add(normalized["month"])
+                    elif isinstance(raw_metrics, list):
+                        # If it's a list of metrics
+                        for metric in raw_metrics:
+                            normalized = normalize_metric(metric)
+                            # Only add if we haven't seen this month before
+                            if normalized["month"] not in unique_months:
+                                all_metrics_data.append(normalized)
+                                unique_months.add(normalized["month"])
+                    else:
+                        # Fallback for unknown format
+                        logger.warning(f"Unknown metrics format for brief {brief_id}: {type(raw_metrics)}")
+                
+                performance_data["metrics"] = all_metrics_data
+                
+                # Get insights from the most recent performance record
+                if latest_performance:
+                    performance_data["insights"] = latest_performance.insights or "No insights available"
+                    
+                    # Process AI insights
+                    if latest_performance.ai_insights:
+                        # Handle various formats of ai_insights
+                        ai_insights = latest_performance.ai_insights
+                        
+                        if isinstance(ai_insights, str):
+                            performance_data["ai_insights"] = ai_insights
+                        elif isinstance(ai_insights, dict):
+                            # Try to get the summary if available
+                            if ai_insights.get('summary'):
+                                if isinstance(ai_insights['summary'], list):
+                                    performance_data["ai_insights"] = "\n\n".join(ai_insights['summary'])
+                                else:
+                                    performance_data["ai_insights"] = str(ai_insights['summary'])
+                            else:
+                                # Try to stringify the whole object
+                                try:
+                                    performance_data["ai_insights"] = str(ai_insights)
+                                except Exception as e:
+                                    logger.error(f"Error converting AI insights to string: {str(e)}")
+                                    performance_data["ai_insights"] = "AI insights available but could not be displayed"
+                        else:
+                            # Try to convert to string
+                            try:
+                                performance_data["ai_insights"] = str(ai_insights)
+                            except Exception as e:
+                                logger.error(f"Error converting AI insights to string: {str(e)}")
+                
+            except Exception as e:
+                logger.error(f"Error processing performance data for brief {brief_id}: {str(e)}")
+                logger.exception(e)  # Log the full stack trace
     
     return BriefPerformance(**performance_data)
+    
+def normalize_metric(metric):
+    """
+    Normalize a metric object to ensure it has all required fields in the correct format.
+    
+    Args:
+        metric: A metric object that might be in different formats
+        
+    Returns:
+        Dict: A normalized metric object with all required fields
+    """
+    normalized = {
+        "month": "Unknown",
+        "clicks": 0,
+        "impressions": 0,
+        "ctr": "0%",
+        "avg_positions": "0.0"
+    }
+    
+    # Handle month field
+    if 'month' in metric and metric['month']:
+        normalized['month'] = str(metric['month'])
+    elif 'date' in metric and metric['date']:
+        try:
+            # If it's a date string like YYYY-MM-DD, convert to Month YYYY
+            if isinstance(metric['date'], str) and len(metric['date']) >= 10:
+                from datetime import datetime
+                date_obj = datetime.strptime(metric['date'][:10], '%Y-%m-%d')
+                normalized['month'] = date_obj.strftime('%B %Y')
+            else:
+                normalized['month'] = str(metric['date'])
+        except Exception:
+            # Keep default if conversion fails
+            pass
+    
+    # Handle numeric fields
+    if 'clicks' in metric and metric['clicks'] is not None:
+        try:
+            normalized['clicks'] = int(metric['clicks'])
+        except (ValueError, TypeError):
+            # Keep default if conversion fails
+            pass
+    
+    if 'impressions' in metric and metric['impressions'] is not None:
+        try:
+            normalized['impressions'] = int(metric['impressions'])
+        except (ValueError, TypeError):
+            # Keep default if conversion fails
+            pass
+    
+    # Handle CTR (could be a string with % or a float)
+    if 'ctr' in metric and metric['ctr'] is not None:
+        if isinstance(metric['ctr'], str):
+            # If it's already a string, ensure it has %
+            if '%' not in metric['ctr']:
+                try:
+                    ctr_value = float(metric['ctr']) * 100
+                    normalized['ctr'] = f"{ctr_value:.2f}%"
+                except (ValueError, TypeError):
+                    normalized['ctr'] = metric['ctr']
+            else:
+                normalized['ctr'] = metric['ctr']
+        elif isinstance(metric['ctr'], (int, float)):
+            # Convert numeric value to percentage string
+            if metric['ctr'] <= 1:  # Assuming it's a ratio (0.0-1.0)
+                normalized['ctr'] = f"{metric['ctr'] * 100:.2f}%"
+            else:  # Assuming it's already a percentage (0-100)
+                normalized['ctr'] = f"{metric['ctr']:.2f}%"
+    
+    # Handle average positions
+    if 'avg_positions' in metric and metric['avg_positions'] is not None:
+        if isinstance(metric['avg_positions'], str):
+            normalized['avg_positions'] = metric['avg_positions']
+        elif isinstance(metric['avg_positions'], (int, float)):
+            normalized['avg_positions'] = f"{metric['avg_positions']:.1f}"
+    elif 'position' in metric and metric['position'] is not None:
+        if isinstance(metric['position'], str):
+            normalized['avg_positions'] = metric['position']
+        elif isinstance(metric['position'], (int, float)):
+            normalized['avg_positions'] = f"{metric['position']:.1f}"
+    
+    return normalized
 
 @router.get("/{brief_id}/keyword_analysis", response_model=BriefKeywordAnalysis)
 async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(get_db)):
@@ -1665,12 +1798,9 @@ async def refresh_brief_performance(
     current_user: User = Depends(get_current_user)
 ):
     """
-    Refresh performance data for a brief.
-    
-    This endpoint triggers a background task to fetch fresh performance data
-    from Google Search Console for a specific brief.
+    Refresh performance metrics for a brief.
     """
-    # Check if brief exists
+    # Validate that the brief exists
     brief = await db.get(Brief, brief_id)
     if not brief:
         raise HTTPException(
@@ -1678,26 +1808,85 @@ async def refresh_brief_performance(
             detail=f"Brief with ID {brief_id} not found"
         )
     
-    # Use the better connection management function
-    redis = None
+    # Get tracked pages to validate that we have at least one
+    tracked_pages_result = await db.execute(
+        select(TrackedPage)
+        .where(TrackedPage.brief_id == brief_id)
+        .where(TrackedPage.is_deleted == False)  # noqa: E712
+    )
+    tracked_pages = tracked_pages_result.scalars().all()
+    
+    if not tracked_pages:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Brief must have at least one tracked page to fetch performance data"
+        )
     
     try:
-        # Get Redis client
-        redis = await get_redis_client_from_config()
+        arq_redis = await get_arq_redis_connection()
+        job_id = f"fetch_page_performance_{brief_id}"
         
-        # Enqueue the task to refresh performance data
-        job = await redis.enqueue_job(
-            'fetch_page_performance',
+        # Check if job is already running
+        job_status = None
+        try:
+            from src.app.core.worker.utils import get_job_status_safely
+            job_status = await get_job_status_safely(job_id, arq_redis, "unknown")
+            
+            if job_status in ["queued", "in_progress", "started"]:
+                return {
+                    "status": "job_already_running",
+                    "message": f"Performance metrics refresh already in progress for brief {brief_id}",
+                    "job_status": job_status
+                }
+        except Exception as e:
+            logger.warning(f"Error checking job status: {str(e)}")
+        
+        # Enqueue job
+        job = await arq_redis.enqueue_job(
+            "fetch_page_performance",
             brief_id,
-            True,  # Force refresh
-            _job_id=f"fetch_page_performance_{brief_id}"
+            force_refresh=True,  # Force refresh even if we have recent data
+            _job_id=job_id
         )
         
-        return {
-            "message": "Performance data refresh has been scheduled",
-            "job_id": job.job_id
+        # Update brief metadata to indicate refresh is in progress
+        brief.brief_metadata = {
+            **(brief.brief_metadata or {}),
+            "performance_metrics_refresh_requested_at": datetime.now(UTC).isoformat(),
+            "performance_metrics_refresh_status": "in_progress"
         }
-    finally:
-        # Ensure Redis connection is properly closed
-        if redis:
-            await redis.close()
+        await db.commit()
+        
+        # Return success response with job details
+        return {
+            "status": "refresh_initiated",
+            "message": "Performance metrics refresh has been initiated",
+            "brief_id": brief_id,
+            "job_id": job_id
+        }
+        
+    except Exception as e:
+        # Provide detailed error information
+        logger.error(f"Error initiating performance metrics refresh for brief {brief_id}: {str(e)}")
+        
+        # Log stack trace for debugging
+        import traceback
+        logger.error(f"Exception traceback: {traceback.format_exc()}")
+        
+        # Update brief metadata to indicate refresh failed
+        try:
+            brief.brief_metadata = {
+                **(brief.brief_metadata or {}),
+                "performance_metrics_refresh_requested_at": datetime.now(UTC).isoformat(),
+                "performance_metrics_refresh_status": "error",
+                "performance_metrics_refresh_error": str(e)
+            }
+            await db.commit()
+        except Exception as db_error:
+            logger.error(f"Error updating brief metadata: {str(db_error)}")
+        
+        # Raise HTTP exception with the error detail
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error initiating performance metrics refresh: {str(e)}"
+        )

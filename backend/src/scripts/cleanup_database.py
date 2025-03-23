@@ -44,6 +44,10 @@ async def cleanup_database():
             print("Deleting Placement records...")
             await session.execute(delete(Placement))
             
+            # PERFORMANCE METRICS
+            print("Deleting PerformanceMetrics records...")
+            await session.execute(delete(PerformanceMetrics))
+
             print("Deleting BriefKeyword records...")
             await session.execute(delete(BriefKeyword))
             

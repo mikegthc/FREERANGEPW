@@ -19,7 +19,13 @@ from src.app.core.config import settings
 from src.app.core.db.database import async_session
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.progress import JobProgress
-from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages, get_job_status_safely
+from src.app.core.worker.utils import (
+    get_deterministic_job_id, 
+    get_tracked_pages, 
+    get_job_status_safely,
+    get_task_status_safely,
+    diagnose_redis_key
+)
 from src.app.core.utils.task_graph import TaskGraph
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import update_task_status, safe_hmset, safe_hgetall, safe_hset, check_key_type, is_valid_key_type

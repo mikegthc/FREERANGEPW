@@ -415,3 +415,100 @@ async def get_job_status_safely(job_id: str, redis, default_status: str = "unkno
     
     # Return status
     return job_info.get("status", default_status)
+
+async def diagnose_redis_key(redis, key, logger_instance=None):
+    """
+    Diagnose issues with a Redis key and log detailed information.
+    
+    Args:
+        redis: Redis client
+        key: The Redis key to diagnose
+        logger_instance: Optional logger instance (defaults to the module logger)
+    
+    Returns:
+        dict: Diagnostic information about the key
+    """
+    log = logger_instance or logger
+    diagnostics = {
+        "key": key,
+        "exists": False,
+        "type": None,
+        "ttl": None,
+        "size": None,
+        "sample_data": None,
+        "issues": []
+    }
+    
+    try:
+        # Check if key exists
+        exists = await redis.exists(key)
+        diagnostics["exists"] = bool(exists)
+        
+        if not exists:
+            diagnostics["issues"].append("Key does not exist")
+            log.warning(f"Redis key '{key}' does not exist")
+            return diagnostics
+            
+        # Get key type
+        key_type = await redis.type(key)
+        diagnostics["type"] = key_type.decode('utf-8') if isinstance(key_type, bytes) else key_type
+        
+        # Get TTL
+        ttl = await redis.ttl(key)
+        diagnostics["ttl"] = ttl
+        if ttl == -1:
+            diagnostics["issues"].append("Key has no expiration")
+            log.warning(f"Redis key '{key}' has no expiration")
+        elif ttl < 60:
+            diagnostics["issues"].append(f"Key expires soon (in {ttl}s)")
+            log.warning(f"Redis key '{key}' expires soon (in {ttl}s)")
+            
+        # Get size and sample data based on type
+        if diagnostics["type"] == "hash":
+            # For hash, get all fields and values
+            data = await redis.hgetall(key)
+            diagnostics["size"] = len(data) if data else 0
+            # Convert bytes to strings for better readability
+            sample_data = {}
+            for k, v in data.items():
+                k_str = k.decode('utf-8') if isinstance(k, bytes) else str(k)
+                v_str = v.decode('utf-8') if isinstance(v, bytes) else str(v)
+                sample_data[k_str] = v_str
+            diagnostics["sample_data"] = sample_data
+            
+        elif diagnostics["type"] == "string":
+            # For string, get length and value
+            size = await redis.strlen(key)
+            diagnostics["size"] = size
+            if size <= 1000:  # Only get sample if not too large
+                value = await redis.get(key)
+                diagnostics["sample_data"] = value.decode('utf-8') if isinstance(value, bytes) else str(value)
+            
+        elif diagnostics["type"] == "list":
+            # For list, get length and first few elements
+            size = await redis.llen(key)
+            diagnostics["size"] = size
+            if size > 0:
+                elements = await redis.lrange(key, 0, min(5, size-1))
+                diagnostics["sample_data"] = [e.decode('utf-8') if isinstance(e, bytes) else str(e) for e in elements]
+                
+        elif diagnostics["type"] == "set":
+            # For set, get size and some members
+            size = await redis.scard(key)
+            diagnostics["size"] = size
+            if size > 0:
+                members = await redis.smembers(key)
+                diagnostics["sample_data"] = [m.decode('utf-8') if isinstance(m, bytes) else str(m) for m in list(members)[:5]]
+            
+        # Log comprehensive diagnostic information
+        log.info(f"Redis key '{key}' diagnostics: type={diagnostics['type']}, ttl={diagnostics['ttl']}s, size={diagnostics['size']}")
+        if diagnostics["issues"]:
+            log.warning(f"Redis key '{key}' issues: {', '.join(diagnostics['issues'])}")
+            
+        return diagnostics
+            
+    except Exception as e:
+        error_msg = f"Error diagnosing Redis key '{key}': {str(e)}"
+        log.error(error_msg)
+        diagnostics["issues"].append(error_msg)
+        return diagnostics

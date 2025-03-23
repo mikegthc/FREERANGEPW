@@ -65,7 +65,10 @@ from src.app.core.worker.utils import (
     batch_process_with_semaphore, 
     wait_for_job_with_timeout,
     get_batch_job_results,
-    get_arq_job_status
+    get_arq_job_status,
+    get_job_status_safely,
+    get_task_status_safely,
+    diagnose_redis_key
 )
 from src.app.core.worker.constants import (
     MAX_RETRIES,
@@ -2021,11 +2024,23 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
         try:
             # Set up periodic progress updates with better error handling
             async def update_progress_periodically():
-                """Update progress in Redis with proper type handling."""
+                """Update progress in Redis with proper type handling and improved logging."""
                 progress = 20
+                error_count = 0
+                logger.info(f"Starting progress updates for task {task_key}")
+                
                 while progress < 90:
                     await asyncio.sleep(5)  # Check every 5 seconds
                     try:
+                        logger.debug(f"Updating progress for {task_key} to {progress}%")
+                        
+                        # Run diagnostics on the task key to verify its state
+                        if error_count > 0 or progress % 10 == 0:  # Every 10% or after an error
+                            logger.info(f"Running diagnostics on task key {task_key}")
+                            diagnostics = await diagnose_redis_key(redis, task_key)
+                            if diagnostics["issues"]:
+                                logger.warning(f"Found issues with task key: {diagnostics['issues']}")
+                        
                         # Check if the task_key is valid before trying to update it
                         is_valid = await is_valid_key_type(redis, task_key, "hash")
                         if not is_valid:
@@ -2050,12 +2065,37 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
                                 },
                                 expire_seconds=3600  # 1 hour TTL
                             )
+                            logger.info(f"Successfully recreated task key {task_key}")
                         
-                        # Check job status using our safer method
-                        job_status = await get_job_status_safely(job_id, redis, "unknown")
+                        # Check job status with detailed logging
+                        logger.debug(f"Checking job status for job ID: {job_id}")
+                        job_status = None
+                        try:
+                            job_status = await get_job_status_safely(job_id, redis, "unknown")
+                            logger.debug(f"Job {job_id} status: {job_status}")
+                            
+                            # Also run diagnostics on ARQ job key for better troubleshooting
+                            if error_count > 0 or progress % 20 == 0:  # Every 20% or after an error
+                                job_key = f"arq:job:{job_id}"
+                                logger.info(f"Running diagnostics on job key {job_key}")
+                                job_diagnostics = await diagnose_redis_key(redis, job_key)
+                                if job_diagnostics["issues"]:
+                                    logger.warning(f"Found issues with job key: {job_diagnostics['issues']}")
+                            
+                        except Exception as job_status_error:
+                            logger.error(f"Error getting job status: {type(job_status_error).__name__}: {str(job_status_error)}")
+                            # Trace back the error with stack trace
+                            import traceback
+                            logger.error(f"Traceback: {traceback.format_exc()}")
+                            
+                            # Try to diagnose the job key directly
+                            job_key = f"arq:job:{job_id}"
+                            logger.info(f"Running diagnostics on job key {job_key} after error")
+                            await diagnose_redis_key(redis, job_key)
                         
                         if job_status == 'complete':
                             # Update to 90% when job completes
+                            logger.info(f"Job {job_id} completed. Updating progress to 90%")
                             await update_task_status(
                                 redis=redis,
                                 task_key=task_key,
@@ -2067,6 +2107,7 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
                             return
                         elif job_status == 'failed':
                             # Mark as failed
+                            logger.warning(f"Job {job_id} failed. Updating task status to failed")
                             await update_task_status(
                                 redis=redis,
                                 task_key=task_key,
@@ -2090,18 +2131,46 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
                             progress=progress,
                             task_name="keyword_extraction"
                         )
+                        
+                        # Reset error count on successful update
+                        if error_count > 0:
+                            logger.info(f"Progress update succeeded after {error_count} previous errors")
+                            error_count = 0
+                            
                     except Exception as e:
-                        logger.error(f"Error updating progress: {str(e)}")
+                        error_count += 1
+                        error_type = type(e).__name__
+                        
+                        # Enhanced error logging with more context
+                        logger.error(f"Error updating progress ({error_count}): {error_type}: {str(e)}")
+                        
+                        # Add stack trace for better debugging
+                        import traceback
+                        logger.error(f"Stack trace: {traceback.format_exc()}")
+                        
+                        # Run comprehensive diagnostics on the Redis key
+                        logger.info(f"Running comprehensive diagnostics on task key {task_key} after error")
+                        await diagnose_redis_key(redis, task_key)
+                        
+                        # Also check the ARQ job key
+                        job_key = f"arq:job:{job_id}"
+                        logger.info(f"Running diagnostics on job key {job_key} after error")
+                        await diagnose_redis_key(redis, job_key)
+                        
                         # Try to diagnose specific Redis issues
                         if "WRONGTYPE" in str(e):
                             logger.warning(f"WRONGTYPE error detected for key {task_key}, attempting recovery")
                             try:
                                 # Force delete and recreate on next iteration
                                 await redis.delete(task_key)
+                                logger.info(f"Successfully deleted key with wrong type: {task_key}")
                             except Exception as del_error:
                                 logger.error(f"Error deleting key with wrong type: {str(del_error)}")
+                        
                         # Add longer delay after errors to avoid log spam
-                        await asyncio.sleep(10)
+                        backoff_time = min(10 * error_count, 60)  # Exponential backoff up to 60 seconds
+                        logger.info(f"Backing off for {backoff_time} seconds before retrying")
+                        await asyncio.sleep(backoff_time)
             
             # Start progress updater in background
             progress_task = asyncio.create_task(update_progress_periodically())
@@ -2227,12 +2296,17 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
         
         extraction_key = f"task:brief_{brief_id}:keyword_extraction"
         
+        # Run diagnostics on the prerequisite task key
+        logger.info(f"Running diagnostics on prerequisite task {extraction_key}")
+        extraction_diagnostics = await diagnose_redis_key(redis, extraction_key)
+        if extraction_diagnostics["issues"]:
+            logger.warning(f"Issues found with prerequisite task: {extraction_diagnostics['issues']}")
+        
         # Use our utility to safely check task status with proper type handling
-        from src.app.core.worker.utils import get_task_status_safely
         extraction_status = await get_task_status_safely(redis, extraction_key, {})
         
         if not extraction_status or extraction_status.get("status") != "completed":
-            logger.warning(f"Keyword extraction not completed for brief {brief_id}")
+            logger.warning(f"Keyword extraction not completed for brief {brief_id}, status: {extraction_status}")
             
             # Update task status using helper
             await update_task_status(
@@ -2280,9 +2354,21 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
             async def update_progress():
                 """Update progress in Redis periodically."""
                 progress = 20
+                error_count = 0
+                logger.info(f"Starting progress updates for placement task {task_key}")
+                
                 while progress < 90:
                     await asyncio.sleep(5)  # Check every 5 seconds
                     try:
+                        logger.debug(f"Updating placement progress to {progress}%")
+                        
+                        # Run diagnostics periodically
+                        if error_count > 0 or progress % 10 == 0:  # Every 10% or after errors
+                            logger.info(f"Running diagnostics on placement task key {task_key}")
+                            diagnostics = await diagnose_redis_key(redis, task_key)
+                            if diagnostics["issues"]:
+                                logger.warning(f"Found issues with placement task key: {diagnostics['issues']}")
+                        
                         # First check if task_key is valid before trying to update it
                         is_valid = await is_valid_key_type(redis, task_key, "hash")
                         if not is_valid:
@@ -2307,6 +2393,7 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
                                 },
                                 expire_seconds=3600  # 1 hour TTL
                             )
+                            logger.info(f"Successfully recreated placement task key {task_key}")
                         
                         # Increment progress
                         progress += 2
@@ -2320,18 +2407,24 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
                             progress=progress,
                             task_name="keyword_placement"
                         )
+                        
+                        # Reset error count on successful update
+                        if error_count > 0:
+                            logger.info(f"Progress update succeeded after {error_count} previous errors")
+                            error_count = 0
+                            
                     except Exception as e:
-                        logger.error(f"Error updating progress: {str(e)}")
-                        # Try to diagnose specific Redis issues
-                        if "WRONGTYPE" in str(e):
-                            logger.warning(f"WRONGTYPE error detected for key {task_key}, attempting recovery")
-                            try:
-                                # Force delete and recreate on next iteration
-                                await redis.delete(task_key)
-                            except Exception as del_error:
-                                logger.error(f"Error deleting key with wrong type: {str(del_error)}")
+                        error_count += 1
+                        logger.error(f"Error updating placement progress ({error_count}): {str(e)}")
+                        
+                        # Run diagnostics after errors
+                        logger.info(f"Running diagnostics on placement task key {task_key} after error")
+                        await diagnose_redis_key(redis, task_key)
+                        
                         # Add longer delay after errors to avoid log spam
-                        await asyncio.sleep(10)
+                        backoff_time = min(10 * error_count, 60)
+                        logger.info(f"Backing off for {backoff_time} seconds before retrying")
+                        await asyncio.sleep(backoff_time)
             
             # Start progress tracking
             progress_task = asyncio.create_task(update_progress())
@@ -2405,6 +2498,10 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
         except asyncio.TimeoutError:
             logger.warning(f"Timeout executing keyword placement for brief {brief_id}")
             
+            # Run diagnostics on the task key to help debug timeouts
+            logger.info(f"Running diagnostics on task key {task_key} after timeout")
+            await diagnose_redis_key(redis, task_key)
+            
             # Update task status with timeout error
             await update_task_status(
                 redis=redis,
@@ -2419,6 +2516,14 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
         
     except Exception as e:
         logger.error(f"Error processing keyword placement for brief {brief_id}: {str(e)}")
+        
+        # Add stack trace for better debugging
+        import traceback
+        logger.error(f"Stack trace: {traceback.format_exc()}")
+        
+        # Run diagnostics on the task key to help debug exceptions
+        logger.info(f"Running diagnostics on task key {task_key} after exception")
+        await diagnose_redis_key(redis, task_key)
         
         # Update failure status using helper
         await update_task_status(
