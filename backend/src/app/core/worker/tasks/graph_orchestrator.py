@@ -24,6 +24,7 @@ from src.app.core.utils.task_graph import TaskGraph
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.models.seo import Brief
 from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT, MAX_RETRIES
+from src.app.core.worker.tasks.keyword_tasks import update_progress
 
 async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
     """
@@ -248,70 +249,30 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                     progress = int(completed_tasks / total_tasks * 100) if total_tasks > 0 else 0
                     
                     # Update Redis for processing-status API
-                    # Handle both bytes and string task names properly
-                    current_task = None
-                    if running_tasks:
-                        task_name = running_tasks[0]
-                        current_task = task_name.decode('utf-8') if isinstance(task_name, bytes) else task_name
+                    formatted_tasks = {
+                        name: {k.decode('utf-8') if isinstance(k, bytes) else k: 
+                               v.decode('utf-8') if isinstance(v, bytes) else v 
+                               for k, v in details.items()} 
+                        if isinstance(details, dict) else details
+                        for name, details in tasks_data.items()
+                    }
+                    current_task = running_tasks[0] if running_tasks else ""
+                    current_task_value = current_task
+                    now = str(datetime.now(UTC).timestamp())
+                    status_key = f"brief_processing_status:{brief_id}"
                     
-                    # Convert task_data to the format expected by the processing-status API
-                    formatted_tasks = {}
-                    for task_name, task_data in tasks_data.items():
-                        # Safe decoding of task_name if needed
-                        task_name_str = task_name.decode('utf-8') if isinstance(task_name, bytes) else task_name
-                        
-                        # Safe handling of status (might be bytes or string)
-                        if b"status" in task_data:
-                            status_val = task_data[b"status"].decode('utf-8')
-                        elif "status" in task_data:
-                            status_val = task_data["status"]
-                        else:
-                            status_val = "pending"
-                        
-                        # Safe handling of timestamps (might be bytes or string)
-                        if b"start_time" in task_data:
-                            started_at = task_data[b"start_time"].decode('utf-8')
-                        elif "start_time" in task_data:
-                            started_at = task_data["start_time"]
-                        else:
-                            started_at = ""
-                        
-                        if b"end_time" in task_data:
-                            completed_at = task_data[b"end_time"].decode('utf-8')
-                        elif "end_time" in task_data:
-                            completed_at = task_data["end_time"]
-                        else:
-                            completed_at = None
-                        
-                        formatted_tasks[task_name_str] = {
-                            "completed": status_val == "completed",
-                            "started_at": started_at,
-                            "completed_at": completed_at if status_val == "completed" else None
+                    # Use the update_progress helper for safer Redis operations
+                    await update_progress(
+                        redis=redis,
+                        task_key=status_key,
+                        progress_value=progress,
+                        task_name="brief_processing",
+                        additional_data={
+                            "tasks": json.dumps(formatted_tasks),
+                            "current_task": current_task_value,
+                            "updated_at": now
                         }
-                    
-                    # Update task chain status for the frontend
-                    pipeline = redis.pipeline()
-                    now = datetime.now(UTC).isoformat()
-                    pipeline.hset(status_key, "tasks", json.dumps(formatted_tasks))
-                    # Handle None values properly - Redis doesn't accept None
-                    current_task_value = current_task if current_task is not None else ""
-                    pipeline.hset(status_key, "current_task", current_task_value)
-                    pipeline.hset(status_key, "updated_at", now)
-                    pipeline.hset(status_key, "progress", progress)
-                    try:
-                        await pipeline.execute()
-                    except Exception as redis_error:
-                        logger.error(f"Redis pipeline error: {type(redis_error).__name__}: {str(redis_error)}")
-                        # Try to execute commands one by one to identify the problematic command
-                        try:
-                            await redis.hset(status_key, "tasks", json.dumps(formatted_tasks))
-                            await redis.hset(status_key, "current_task", current_task_value)
-                            await redis.hset(status_key, "updated_at", now)
-                            await redis.hset(status_key, "progress", progress)
-                            logger.info("Successfully executed Redis commands individually")
-                        except Exception as individual_error:
-                            logger.error(f"Individual Redis command error: {type(individual_error).__name__}: {str(individual_error)}")
-                            # Don't raise the exception, just continue monitoring
+                    )
                     
                     # Update job progress
                     await job_progress.update_progress(
@@ -521,104 +482,155 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
             }
         )
         
-        return f"Brief {brief_id} processing completed with status: {status}"
-        
-    except Exception as e:
-        logger.error(f"Error in graph-based brief processing: {str(e)}")
-        
-        # Update Redis with error status
-        try:
-            pipeline = redis.pipeline()
-            now = datetime.now(UTC).isoformat()
-            error_info = [{"task": "global", "error": str(e), "timestamp": now}]
-            pipeline.hset(status_key, "errors", json.dumps(error_info))
-            pipeline.hset(status_key, "updated_at", now)
-            # Set current_task to empty string instead of None
-            pipeline.hset(status_key, "current_task", "")
-            # Set progress to 0 to show failure
-            pipeline.hset(status_key, "progress", 0)
-            try:
-                await pipeline.execute()
-            except Exception as pipeline_error:
-                logger.error(f"Redis pipeline error during error handling: {type(pipeline_error).__name__}: {str(pipeline_error)}")
-                # Try individual commands
-                try:
-                    await redis.hset(status_key, "errors", json.dumps(error_info))
-                    await redis.hset(status_key, "updated_at", now)
-                    await redis.hset(status_key, "current_task", "")
-                    await redis.hset(status_key, "progress", 0)
-                except Exception as cmd_error:
-                    logger.error(f"Individual Redis command failed during error handling: {str(cmd_error)}")
-        except Exception as redis_error:
-            logger.error(f"Failed to update Redis with error: {str(redis_error)}")
-        
-        # Update brief status to failed using optimized DB pattern
+        # Update brief metadata to store completed status
         try:
             async with optimized_transaction_pattern() as session:
-                # Query with short transaction
+                # Query in a short transaction
                 async with session.begin():
                     brief = await session.get(Brief, brief_id)
                     if not brief:
-                        logger.error(f"Brief {brief_id} not found")
-                    # Commit happens here
+                        logger.error(f"Brief {brief_id} not found when marking as completed")
                 
-                if brief:
-                    # Prepare metadata
-                    existing_metadata = {}
-                    if brief.brief_metadata:
-                        if isinstance(brief.brief_metadata, dict):
-                            existing_metadata = brief.brief_metadata
-                        elif isinstance(brief.brief_metadata, str):
-                            # Try to parse it as JSON if it's a string
-                            try:
-                                existing_metadata = json.loads(brief.brief_metadata)
-                            except json.JSONDecodeError:
-                                logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
-                        else:
-                            logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
-                    
-                    metadata = {
-                        **existing_metadata,
-                        "error": str(e),
-                        "failed_at": datetime.now(UTC).isoformat(),
-                        "processing_type": "graph-based",
-                        "processing_progress": {
-                            "status": "failed",
-                            "progress": 0,
-                            "current_task": "",
-                            "error": str(e),
-                            "started_at": existing_metadata.get("processing_progress", {}).get("started_at", now),
-                            "updated_at": now,
-                            "failed_at": now
-                        }
-                    }
-                    
-                    # Update with new transaction
-                    async with session.begin():
-                        brief = await session.get(Brief, brief_id)
-                        if brief:
-                            brief.status = "failed"
-                            brief.brief_metadata = metadata
-        except Exception as db_error:
-            logger.error(f"Failed to update brief status: {str(db_error)}")
-        
-        # Update progress to failed
-        try:
-            await job_progress.update_progress(
-                job_id=job_id,
-                step="failed",
-                status="failed",
-                message=f"Brief processing failed: {str(e)}",
-                details={
-                    "brief_id": brief_id,
-                    "error": str(e),
-                    "progress": 0  # Failed at 0% progress
+                # Prepare metadata
+                existing_metadata = {}
+                if brief.brief_metadata and isinstance(brief.brief_metadata, dict):
+                    existing_metadata = brief.brief_metadata
+                
+                metadata = {
+                    **existing_metadata,
+                    "process_completed_at": datetime.now(UTC).isoformat(),
+                    "process_completed_with": "success",
+                    "process_progress": 100
                 }
-            )
-        except Exception as progress_error:
-            logger.error(f"Failed to update progress: {str(progress_error)}")
+                
+                # Update with a new transaction
+                async with session.begin():
+                    updated_brief = await session.get(Brief, brief_id)
+                    if updated_brief:
+                        updated_brief.brief_metadata = metadata
+        except Exception as update_error:
+            logger.error(f"Error updating brief metadata: {str(update_error)}")
+            
+        # Update task chain status for the frontend
+        now = str(datetime.now(UTC).timestamp())
+        await update_progress(
+            redis=redis,
+            task_key=status_key,
+            progress_value=100,
+            task_name="brief_processing",
+            additional_data={
+                "current_task": "",
+                "updated_at": now,
+                "status": "completed"
+            }
+        )
         
-        raise
+        # When all tasks done, update job progress to 100%
+        await job_progress.update_progress(
+            job_id=job_id,
+            step="completed",
+            status="completed",
+            message="All processing completed",
+            details={"brief_id": brief_id, "progress": 100}
+        )
+        
+        # Store results in Redis with expiration
+        try:
+            results_key = f"brief_processing_results:{brief_id}"
+            # Clear existing results to avoid type errors
+            if await redis.exists(results_key):
+                await redis.delete(results_key)
+            await redis.hmset(results_key, {
+                "status": "completed",
+                "timestamp": now,
+                "tasks_completed": str(completed_tasks),
+                "total_tasks": str(total_tasks)
+            })
+            await redis.expire(results_key, 86400 * 7)  # 7 days TTL
+        except Exception as redis_error:
+            logger.error(f"Error storing results in Redis: {str(redis_error)}")
+        
+        return f"Successfully processed brief {brief_id} with {completed_tasks}/{total_tasks} tasks completed"
+        
+    except Exception as e:
+        logger.error(f"Error in task graph execution: {str(e)}")
+        
+        # Update Redis status to failed
+        status_key = f"brief_processing_status:{brief_id}"
+        now = str(datetime.now(UTC).timestamp())
+        
+        # Use our helper function for safer Redis operations
+        await update_progress(
+            redis=redis,
+            task_key=status_key,
+            progress_value=0,
+            task_name="brief_processing",
+            additional_data={
+                "status": "failed",
+                "error": str(e),
+                "updated_at": now
+            }
+        )
+        
+        # Add error details in a separate key to avoid Redis entry size limits
+        error_info = [
+            {
+                "task": "overall_processing",
+                "error": str(e),
+                "timestamp": now
+            }
+        ]
+        
+        # Store error details safely
+        try:
+            errors_key = f"brief_processing_errors:{brief_id}"
+            if await redis.exists(errors_key):
+                await redis.delete(errors_key)
+            await redis.set(errors_key, json.dumps(error_info))
+            await redis.expire(errors_key, 86400 * 7)  # 7 days TTL
+        except Exception as redis_error:
+            logger.error(f"Error storing error details: {str(redis_error)}")
+        
+        # Update brief metadata with error status
+        try:
+            async with optimized_transaction_pattern() as session:
+                # Query in a short transaction
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if not brief:
+                        logger.error(f"Brief {brief_id} not found when updating error status")
+                
+                # Prepare metadata
+                existing_metadata = {}
+                if brief and brief.brief_metadata and isinstance(brief.brief_metadata, dict):
+                    existing_metadata = brief.brief_metadata
+                
+                metadata = {
+                    **existing_metadata,
+                    "process_completed_at": datetime.now(UTC).isoformat(),
+                    "process_completed_with": "error",
+                    "process_error": str(e)
+                }
+                
+                # Update with a new transaction
+                if brief:
+                    async with session.begin():
+                        updated_brief = await session.get(Brief, brief_id)
+                        if updated_brief:
+                            updated_brief.brief_metadata = metadata
+        except Exception as metadata_error:
+            logger.error(f"Error updating brief metadata with error: {str(metadata_error)}")
+        
+        # Update job progress
+        await job_progress.update_progress(
+            job_id=job_id,
+            step="error",
+            status="failed",
+            message=f"Processing failed: {str(e)}",
+            details={"brief_id": brief_id, "error": str(e)}
+        )
+        
+        return f"Failed to process brief {brief_id}: {str(e)}"
 
 # Task functions
 

@@ -44,6 +44,7 @@ from src.app.models.serp import (
 from src.app.core.worker.constants import RETRY_DELAY, queue_name, WAIT_TIMEOUT
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from redis.asyncio import Redis
+from src.app.core.worker.tasks.keyword_tasks import update_progress
 
 async def competitor_page_scrape(ctx: Worker, competitor_page_id: int):
     """
@@ -564,12 +565,12 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
             await asyncio.sleep(0.1)
             
         # Initialize task status
-        await redis.hmset(task_key, {
-            "name": "competitor_processing",
-            "status": "running",
-            "start_time": str(datetime.now(UTC).timestamp()),
-            "progress": "0" 
-        })
+        await update_progress(
+            redis=redis,
+            task_key=task_key,
+            progress_value=0,
+            task_name="competitor_scraping"
+        )
         await redis.expire(task_key, 86400)  # 24 hours TTL
     except Exception as e:
         logger.error(f"Error initializing Redis task key: {str(e)}")
@@ -591,17 +592,28 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
                 
                 # Update progress to 10%
                 try:
-                    await redis.hset(task_key, "progress", "10")
+                    await update_progress(
+                        redis=redis,
+                        task_key=task_key,
+                        progress_value=10,
+                        task_name="competitor_scraping"
+                    )
                 except Exception as redis_error:
                     logger.error(f"Redis error updating progress: {str(redis_error)}")
     except Exception as e:
         logger.error(f"Error querying competitors for brief {brief_id}: {str(e)}")
         try:
-            await redis.hmset(task_key, {
-                "status": "error",
-                "error": f"Database error: {str(e)}",
-                "end_time": str(datetime.now(UTC).timestamp())
-            })
+            await update_progress(
+                redis=redis,
+                task_key=task_key,
+                progress_value=0,
+                task_name="competitor_scraping",
+                additional_data={
+                    "status": "error",
+                    "error": f"Database error: {str(e)}",
+                    "end_time": str(datetime.now(UTC).timestamp())
+                }
+            )
         except Exception:
             pass
         return {"status": "error", "message": f"Database error: {str(e)}"}
@@ -609,19 +621,30 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
     if not competitors:
         logger.warning(f"No competitors found for brief {brief_id}")
         try:
-            await redis.hmset(task_key, {
-                "status": "completed",
-                "message": "No competitors found",
-                "end_time": str(datetime.now(UTC).timestamp())
-            })
+            await update_progress(
+                redis=redis,
+                task_key=task_key,
+                progress_value=100,
+                task_name="competitor_scraping",
+                additional_data={
+                    "status": "completed",
+                    "message": "No competitors found",
+                    "end_time": str(datetime.now(UTC).timestamp())
+                }
+            )
         except Exception:
             pass
         return {"status": "no_competitors", "brief_id": brief_id}
     
     # Update progress - found competitors
     try:
-        await redis.hset(task_key, "progress", "20")
-        await redis.hset(task_key, "total_competitors", str(len(competitors)))
+        await update_progress(
+            redis=redis,
+            task_key=task_key,
+            progress_value=20,
+            task_name="competitor_scraping",
+            additional_data={"total_competitors": str(len(competitors))}
+        )
     except Exception as redis_error:
         logger.error(f"Redis error updating progress: {str(redis_error)}")
     
@@ -750,10 +773,17 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
             # Update progress after each competitor
             try:
                 progress = int(20 + (completed + failed + skipped) * 70 / len(competitors))
-                await redis.hset(task_key, "progress", str(min(progress, 90)))
-                await redis.hset(task_key, "completed", str(completed))
-                await redis.hset(task_key, "failed", str(failed))
-                await redis.hset(task_key, "skipped", str(skipped))
+                await update_progress(
+                    redis=redis,
+                    task_key=task_key,
+                    progress_value=min(progress, 90),
+                    task_name="competitor_scraping",
+                    additional_data={
+                        "completed": str(completed),
+                        "failed": str(failed),
+                        "skipped": str(skipped)
+                    }
+                )
             except Exception as redis_error:
                 logger.error(f"Redis error updating progress: {str(redis_error)}")
     
@@ -763,15 +793,20 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
     
     # Update progress to 100%
     try:
-        await redis.hmset(task_key, {
-            "progress": "100",
-            "status": "completed",
-            "end_time": str(datetime.now(UTC).timestamp()),
-            "completed": str(completed),
-            "failed": str(failed),
-            "skipped": str(skipped),
-            "total": str(len(competitors))
-        })
+        await update_progress(
+            redis=redis,
+            task_key=task_key,
+            progress_value=100,
+            task_name="competitor_scraping",
+            additional_data={
+                "status": "completed",
+                "end_time": str(datetime.now(UTC).timestamp()),
+                "completed": str(completed),
+                "failed": str(failed),
+                "skipped": str(skipped),
+                "total": str(len(competitors))
+            }
+        )
     except Exception as redis_error:
         logger.error(f"Redis error updating final status: {str(redis_error)}")
     

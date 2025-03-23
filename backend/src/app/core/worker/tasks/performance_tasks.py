@@ -345,7 +345,10 @@ async def fetch_page_performance(
                                 # Parse month year to date
                                 month_year = metric['month']
                                 try:
+                                    # First create timezone-aware datetime, then convert to naive for DB
                                     metric_date = datetime.strptime(month_year, '%B %Y').replace(tzinfo=UTC)
+                                    # Convert to naive datetime for PostgreSQL
+                                    metric_date = metric_date.replace(tzinfo=None)
                                 except ValueError:
                                     logger.error(f"Invalid date format: {month_year}")
                                     continue
@@ -417,6 +420,8 @@ async def fetch_page_performance(
                         for i, metric in enumerate(mock_metrics):
                             # Create a date series of the last few months
                             metric_date = datetime.now(UTC) - timedelta(days=30 * (len(mock_metrics) - i))
+                            # Convert to naive datetime for PostgreSQL
+                            metric_date = metric_date.replace(tzinfo=None)
                             
                             new_metric = PerformanceMetrics(
                                 tracked_page_id=tracked_page.id,
@@ -444,7 +449,7 @@ async def fetch_page_performance(
             if brief:
                 brief.brief_metadata = {
                     **(brief.brief_metadata or {}),
-                    "performance_metrics_updated_at": datetime.now(UTC).isoformat(),
+                    "performance_metrics_updated_at": datetime.now(UTC).replace(tzinfo=None).isoformat(),
                     "performance_metrics_count": len(performance_data)
                 }
                 await session.commit()
