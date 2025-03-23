@@ -52,8 +52,15 @@ async def optimized_transaction_pattern() -> AsyncGenerator[AsyncSession, None]:
     try:
         yield session
     except Exception as e:
-        logger.error(f"Error in optimized transaction: {str(e)}")
-        raise
+        # Check if this is a Retry exception from ARQ
+        if hasattr(e, 'defer') and hasattr(e, '__class__') and e.__class__.__name__ == 'Retry':
+            # Just log and re-raise Retry exceptions without additional wrapping
+            logger.warning(f"Retry exception in optimized transaction with defer={e.defer}s. Allowing ARQ to handle retry.")
+            raise
+        else:
+            # Regular exceptions get logged
+            logger.error(f"Error in optimized transaction: {str(e)}")
+            raise
     finally:
         await session.close()
 

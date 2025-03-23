@@ -5,12 +5,33 @@ from loguru import logger
 
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
+from src.app.core.utils.circuit_breaker import CircuitBreaker
 
 class GoogleService:
     """Service for interacting with Google APIs."""
 
-    def __init__(self):
-        pass
+    def __init__(self, worker_ctx=None):
+        """
+        Initialize Google service with circuit breaker.
+        
+        Args:
+            worker_ctx: Optional worker context
+        """
+        # Get or create circuit breaker
+        self.circuit_breaker = None
+        if worker_ctx and 'gsc_circuit' in worker_ctx:
+            self.circuit_breaker = worker_ctx['gsc_circuit']
+        else:
+            self.circuit_breaker = CircuitBreaker(
+                name="gsc-api",
+                failure_threshold=3,
+                recovery_timeout=60,
+                timeout=45.0  # Lower the timeout from 60s to 45s to fail faster
+            )
+            if worker_ctx:
+                worker_ctx['gsc_circuit'] = self.circuit_breaker
+                
+        logger.debug("GoogleService initialized with circuit breaker")
 
     async def get_search_console_service(self):
         """
@@ -22,14 +43,14 @@ class GoogleService:
         Returns:
             A Google Search Console service object or None if initialization fails
         """
-        # Then try to get credentials from settings
+        # Try to get credentials from settings first
         try:
             from src.app.core.config import settings
             secret = settings.GSC_CREDENTIALS
         except ImportError:
             logger.warning("Could not import settings, falling back to environment variables")
         
-        # Finally, fall back to environment variable
+        # Then fall back to environment variable
         if not secret:
             secret = os.getenv('GSC_CREDENTIALS')
             
@@ -38,21 +59,29 @@ class GoogleService:
             return None
 
         try:
-            # Decode and parse the credentials
-            decoded_creds = base64.b64decode(secret).decode("utf-8")
-            cred_dict = json.loads(decoded_creds)
-            
-            # Create credentials object directly from the dictionary
-            credentials = service_account.Credentials.from_service_account_info(
-                cred_dict,
-                scopes=['https://www.googleapis.com/auth/webmasters', 'https://www.googleapis.com/auth/webmasters.readonly']
-            ).with_subject("om@digital-loop.com")
+            # Define function that will be protected by circuit breaker
+            async def initialize_gsc_service():
+                # Decode and parse the credentials
+                decoded_creds = base64.b64decode(secret).decode("utf-8")
+                cred_dict = json.loads(decoded_creds)
+                
+                # Create credentials object directly from the dictionary
+                credentials = service_account.Credentials.from_service_account_info(
+                    cred_dict,
+                    scopes=['https://www.googleapis.com/auth/webmasters', 'https://www.googleapis.com/auth/webmasters.readonly']
+                ).with_subject("om@digital-loop.com")
 
-            service = build('searchconsole', 'v1',
-                          credentials=credentials, cache_discovery=False)
+                service = build('searchconsole', 'v1',
+                            credentials=credentials, cache_discovery=False)
+                
+                return service
             
-            return service
-            
+            # Use circuit breaker to protect initialization
+            if self.circuit_breaker:
+                return await self.circuit_breaker.execute(initialize_gsc_service)
+            else:
+                return await initialize_gsc_service()
+                
         except json.JSONDecodeError as e:
             logger.error(f"GSC credentials JSON decoding error: {e}")
             logger.error(f"First 20 characters of decoded credentials: {decoded_creds[:20]}...")

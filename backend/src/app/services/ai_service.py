@@ -119,7 +119,24 @@ class AIService:
         self.worker_ctx = worker_ctx
         self.api_key = api_key
         self._client = None
-        self.circuit_breaker = CircuitBreaker("openai-api", timeout=60.0)
+        
+        # Create circuit breakers with different timeouts for different operations
+        self.circuit_breaker = CircuitBreaker(
+            name="openai-api", 
+            timeout=settings.CIRCUIT_BREAKER_TIMEOUT,
+            failure_threshold=5,
+            recovery_timeout=30
+        )
+        
+        # Create a separate circuit breaker with longer timeout for content extraction
+        self.extraction_circuit = CircuitBreaker(
+            name="openai-extraction", 
+            timeout=settings.OPENAI_TIMEOUT,  # Use the longer timeout from settings
+            failure_threshold=3,  # More lenient threshold for long-running operations
+            recovery_timeout=60,  # Longer recovery time
+            reset_timeout=120  # Longer reset time for failure count
+        )
+        
         with open(prompt_file, "r") as f:
             self.prompts = json.load(f)["prompts"]
     @property
@@ -378,17 +395,21 @@ class AIService:
                     - Do not include numbers, bullet points, or additional characters before the keywords.
                     - Return only keywords, nothing else."""
             
-            # Make API call using the official client
+            # Content size-based timeout adjustment
+            content_size = len(request.content)
+            # Log the content size for monitoring
+            logger.info(f"Content size for keyword extraction: {content_size} characters")
+            
+            # Make API call using the content extraction circuit breaker for better timeout handling
             try:
-                # Set a longer timeout for large content
-                completion = await self.circuit_breaker.execute(
+                # Use the extraction-specific circuit breaker with longer timeout
+                completion = await self.extraction_circuit.execute(
                     self.client.chat.completions.create,
                     model=settings.OPENAI_MODEL,
                     messages=[
                         {"role": "user", "content": prompt}
                     ],
                     temperature=0.3,  # Lower temperature for more focused results
-                    timeout=180.0  # Increased timeout for large content
                 )
             except Exception as e:
                 error_str = str(e).lower()
@@ -420,7 +441,8 @@ class AIService:
             # Extract the JSON string from the response
             try:
                 results = completion.choices[0].message.content
-                keywords = [kw.strip().lower() for kw in results.split("\n")]
+                keywords = [kw.strip().lower() for kw in results.split("\n") if kw.strip()]
+                logger.info(f"Successfully extracted {len(keywords)} keywords")
                 return KeywordExtractionResponse(keywords=keywords)
             except (KeyError, json.JSONDecodeError) as e:
                 logger.error(f"Error parsing OpenAI response: {str(e)}")

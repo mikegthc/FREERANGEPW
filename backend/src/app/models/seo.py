@@ -354,6 +354,7 @@ class BriefKeyword(Base):
     ai_suggested: Mapped[bool] = mapped_column(default=False)
     competitor_usage: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
+    source: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # e.g., "semrush", "tracked_page", "competitor"
 
     # Relationships
     brief = relationship("Brief", back_populates="keywords")

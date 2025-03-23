@@ -473,6 +473,21 @@ async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int)
                     content_length = len(snapshot.markdown_content) if snapshot.markdown_content else 0
                     logger.debug(f"Markdown content length: {content_length} chars")
                 
+                # Check if content is empty
+                content = snapshot.markdown_content if hasattr(snapshot, 'markdown_content') and snapshot.markdown_content else None
+                if not content or len(content.strip()) == 0:
+                    error_msg = f"Empty content for competitor page {competitor_page.id}, unable to generate insights"
+                    logger.warning(error_msg)
+                    
+                    # Update brief competitor with error status
+                    brief_competitor.ai_insights = {
+                        "error": error_msg,
+                        "status": "failed",
+                        "timestamp": str(datetime.now(UTC).timestamp())
+                    }
+                    
+                    return f"Warning: {error_msg}"
+                
                 # Generate AI insights
                 from src.app.core.config import settings
                 ai_service = AIService(mock=settings.MOCK_API)
@@ -483,8 +498,6 @@ async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int)
                     logger.error(f"Brief {brief_competitor.brief_id} not found")
                     return f"Error: Brief {brief_competitor.brief_id} not found"
                 
-                # Create request
-                content = snapshot.markdown_content if hasattr(snapshot, 'markdown_content') else ""
                 # Use the brief's language instead of the competitor's language
                 language = str(brief.language.value) if hasattr(brief, 'language') and brief.language else "en"
                 
@@ -539,6 +552,28 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
     """
     logger.info(f"Processing competitors for brief {brief_id}")
     
+    # Initialize task key for tracking progress
+    task_key = f"task:brief_{brief_id}:competitor_processing"
+    try:
+        # Check if key exists before deleting to avoid creating a "none" type key
+        exists = await redis.exists(task_key)
+        if exists:
+            logger.info(f"Deleting existing task key: {task_key}")
+            await redis.delete(task_key)
+            # Small delay to ensure deletion propagates in Redis
+            await asyncio.sleep(0.1)
+            
+        # Initialize task status
+        await redis.hmset(task_key, {
+            "name": "competitor_processing",
+            "status": "running",
+            "start_time": str(datetime.now(UTC).timestamp()),
+            "progress": "0" 
+        })
+        await redis.expire(task_key, 86400)  # 24 hours TTL
+    except Exception as e:
+        logger.error(f"Error initializing Redis task key: {str(e)}")
+    
     # Get competitors using optimized DB pattern
     competitors = []
     
@@ -553,46 +588,192 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
                 )
                 result = await session.execute(stmt)
                 competitors = result.scalars().all()
+                
+                # Update progress to 10%
+                try:
+                    await redis.hset(task_key, "progress", "10")
+                except Exception as redis_error:
+                    logger.error(f"Redis error updating progress: {str(redis_error)}")
     except Exception as e:
         logger.error(f"Error querying competitors for brief {brief_id}: {str(e)}")
+        try:
+            await redis.hmset(task_key, {
+                "status": "error",
+                "error": f"Database error: {str(e)}",
+                "end_time": str(datetime.now(UTC).timestamp())
+            })
+        except Exception:
+            pass
         return {"status": "error", "message": f"Database error: {str(e)}"}
     
     if not competitors:
         logger.warning(f"No competitors found for brief {brief_id}")
+        try:
+            await redis.hmset(task_key, {
+                "status": "completed",
+                "message": "No competitors found",
+                "end_time": str(datetime.now(UTC).timestamp())
+            })
+        except Exception:
+            pass
         return {"status": "no_competitors", "brief_id": brief_id}
+    
+    # Update progress - found competitors
+    try:
+        await redis.hset(task_key, "progress", "20")
+        await redis.hset(task_key, "total_competitors", str(len(competitors)))
+    except Exception as redis_error:
+        logger.error(f"Redis error updating progress: {str(redis_error)}")
     
     # Process each competitor
     results = {}
-    for competitor in competitors:
-        # Generate a deterministic job ID
-        job_id = get_deterministic_job_id("competitor_scrape", competitor.id, f"brief_{brief_id}")
+    completed = 0
+    failed = 0
+    skipped = 0
+    
+    # Process competitors with a concurrency limit
+    max_concurrent = min(5, len(competitors))  # Maximum 5 concurrent scrapes
+    semaphore = asyncio.Semaphore(max_concurrent)
+    
+    async def process_competitor(competitor):
+        nonlocal completed, failed, skipped
         
-        # Enqueue job with circuit breaker pattern
-        try:
-            job = await redis.enqueue_job(
-                "competitor_page_scrape",
-                competitor.id,
-                _queue_name=queue_name,
-                _job_id=job_id
-            )
+        # Use semaphore to limit concurrency
+        async with semaphore:
+            # Generate a deterministic job ID
+            job_id = get_deterministic_job_id("competitor_scrape", competitor.id, f"brief_{brief_id}")
             
-            if job is None:
-                logger.info(f"Competitor job for competitor {competitor.id} already in queue or running")
-                results[f"competitor_{competitor.id}"] = {"status": "job_already_in_queue", "competitor_id": competitor.id}
-            else:
-                # Wait for job with timeout
-                try:
-                    result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT)
-                    results[f"competitor_{competitor.id}"] = result if result else {"status": "completed", "competitor_id": competitor.id}
-                except asyncio.TimeoutError:
-                    logger.warning(f"Timeout waiting for competitor job {job_id}")
-                    results[f"competitor_{competitor.id}"] = {"status": "timeout", "competitor_id": competitor.id}
-                except Exception as e:
-                    logger.error(f"Error waiting for competitor job {job_id}: {str(e)}")
-                    results[f"competitor_{competitor.id}"] = {"status": "error", "message": str(e), "competitor_id": competitor.id}
-        except Exception as e:
-            logger.error(f"Failed to queue competitor {competitor.id}: {str(e)}")
-            results[f"competitor_{competitor.id}"] = {"status": "error", "message": str(e), "competitor_id": competitor.id}
+            # Enqueue job with circuit breaker pattern
+            try:
+                job = await redis.enqueue_job(
+                    "competitor_page_scrape",
+                    competitor.id,
+                    _queue_name=queue_name,
+                    _job_id=job_id
+                )
+                
+                if job is None:
+                    logger.info(f"Competitor job for competitor {competitor.id} already in queue or running")
+                    job_key = f"arq:job:{job_id}"
+                    job_exists = await redis.exists(job_key)
+                    
+                    if job_exists:
+                        # Check job status
+                        job_info = await redis.hgetall(job_key)
+                        status = job_info.get(b'status', b'').decode('utf-8') if job_info else 'unknown'
+                        
+                        if status == 'complete':
+                            completed += 1
+                            results[f"competitor_{competitor.id}"] = {"status": "completed", "competitor_id": competitor.id}
+                        elif status == 'failed':
+                            failed += 1
+                            results[f"competitor_{competitor.id}"] = {"status": "failed", "competitor_id": competitor.id}
+                        else:
+                            skipped += 1
+                            results[f"competitor_{competitor.id}"] = {"status": "job_already_in_queue", "competitor_id": competitor.id}
+                    else:
+                        skipped += 1
+                        results[f"competitor_{competitor.id}"] = {"status": "job_already_in_queue", "competitor_id": competitor.id}
+                else:
+                    # Wait for job with timeout and proper error handling
+                    try:
+                        result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT)
+                        
+                        # Check if result contains error indicators
+                        if isinstance(result, str) and "error" in result.lower():
+                            logger.warning(f"Job completed with error for competitor {competitor.id}: {result}")
+                            failed += 1
+                            results[f"competitor_{competitor.id}"] = {"status": "error", "message": result, "competitor_id": competitor.id}
+                        elif isinstance(result, str) and "failed to scrape" in result.lower():
+                            logger.warning(f"Scraping failed for competitor {competitor.id}: {result}")
+                            failed += 1
+                            results[f"competitor_{competitor.id}"] = {"status": "scrape_failed", "message": result, "competitor_id": competitor.id}
+                        else:
+                            logger.info(f"Successfully processed competitor {competitor.id}")
+                            completed += 1
+                            # Extract snapshot_id if available in the result
+                            snapshot_id = None
+                            if isinstance(result, str) and "|" in result:
+                                result_parts = result.split("|")
+                                if len(result_parts) > 1:
+                                    try:
+                                        snapshot_id = int(result_parts[1])
+                                    except ValueError:
+                                        pass
+                            
+                            results[f"competitor_{competitor.id}"] = {
+                                "status": "completed", 
+                                "competitor_id": competitor.id,
+                                "snapshot_id": snapshot_id,
+                                "message": result
+                            }
+                            
+                            # If we got a snapshot ID, queue insights generation
+                            if snapshot_id:
+                                # Find the brief_competitor_id
+                                try:
+                                    async with get_db_session() as insight_session:
+                                        stmt = select(BriefCompetitor.id).where(
+                                            BriefCompetitor.brief_id == brief_id,
+                                            BriefCompetitor.competitor_page_id == competitor.id
+                                        )
+                                        result = await insight_session.execute(stmt)
+                                        brief_competitor_id = result.scalar_one_or_none()
+                                        
+                                        if brief_competitor_id:
+                                            # Queue insights generation
+                                            insight_job_id = get_deterministic_job_id("competitor_insights", brief_competitor_id)
+                                            insight_job = await redis.enqueue_job(
+                                                "generate_competitor_ai_insights",
+                                                brief_competitor_id,
+                                                _queue_name=queue_name,
+                                                _job_id=insight_job_id
+                                            )
+                                            logger.info(f"Queued insights generation for competitor {competitor.id} (brief_competitor_id={brief_competitor_id})")
+                                        else:
+                                            logger.warning(f"Could not find brief_competitor_id for brief {brief_id} and competitor {competitor.id}")
+                                except Exception as insight_error:
+                                    logger.error(f"Error queueing insights generation: {str(insight_error)}")
+                    except asyncio.TimeoutError:
+                        logger.warning(f"Timeout waiting for competitor job {job_id}")
+                        failed += 1
+                        results[f"competitor_{competitor.id}"] = {"status": "timeout", "competitor_id": competitor.id}
+                    except Exception as e:
+                        logger.error(f"Error waiting for competitor job {job_id}: {str(e)}")
+                        failed += 1
+                        results[f"competitor_{competitor.id}"] = {"status": "error", "message": str(e), "competitor_id": competitor.id}
+            except Exception as e:
+                logger.error(f"Failed to queue competitor {competitor.id}: {str(e)}")
+                failed += 1
+                results[f"competitor_{competitor.id}"] = {"status": "error", "message": str(e), "competitor_id": competitor.id}
+            
+            # Update progress after each competitor
+            try:
+                progress = int(20 + (completed + failed + skipped) * 70 / len(competitors))
+                await redis.hset(task_key, "progress", str(min(progress, 90)))
+                await redis.hset(task_key, "completed", str(completed))
+                await redis.hset(task_key, "failed", str(failed))
+                await redis.hset(task_key, "skipped", str(skipped))
+            except Exception as redis_error:
+                logger.error(f"Redis error updating progress: {str(redis_error)}")
+    
+    # Process all competitors concurrently with controlled concurrency
+    tasks = [process_competitor(competitor) for competitor in competitors]
+    await asyncio.gather(*tasks)
+    
+    # Update progress to 100%
+    try:
+        await redis.hmset(task_key, {
+            "progress": "100",
+            "status": "completed",
+            "end_time": str(datetime.now(UTC).timestamp()),
+            "completed": str(completed),
+            "failed": str(failed),
+            "skipped": str(skipped),
+            "total": str(len(competitors))
+        })
+    except Exception as redis_error:
+        logger.error(f"Redis error updating final status: {str(redis_error)}")
     
     # Update brief metadata with competitor processing status
     try:
@@ -621,10 +802,15 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
                 metadata = {
                     **existing_metadata,
                     "competitor_processing_completed_at": datetime.now(UTC).isoformat(),
-                    "competitor_processing_count": len(competitors),
+                    "competitor_processing_stats": {
+                        "total": len(competitors),
+                        "completed": completed,
+                        "failed": failed,
+                        "skipped": skipped
+                    },
                     "competitor_processing_results": {
-                        f"competitor_{competitor_id}": status.get("status", "unknown") if isinstance(status, dict) else "unknown"
-                        for competitor_id, status in results.items()
+                        competitor_id: results[competitor_id]["status"] if isinstance(results[competitor_id], dict) else "unknown"
+                        for competitor_id in results
                     }
                 }
                 
@@ -636,5 +822,14 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
     except Exception as e:
         logger.error(f"Error updating brief metadata for competitor processing: {str(e)}")
     
-    return results
+    return {
+        "status": "completed",
+        "stats": {
+            "total": len(competitors),
+            "completed": completed,
+            "failed": failed,
+            "skipped": skipped
+        },
+        "results": results
+    }
 

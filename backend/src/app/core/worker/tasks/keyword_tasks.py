@@ -130,6 +130,11 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
             # Initialize AI service with circuit breaker
             ai_service = AIService()  # Already uses circuit breaker internally
             
+            # Check content size for potential timeout issues
+            content_size = len(snapshot.markdown_content)
+            if content_size > 100000:  # 100KB of text is quite large
+                log.warning(f"Very large content detected: {content_size} characters. This may cause timeouts.")
+            
             # Extract keywords with full error handling and timeout
             request = KeywordExtractionRequest(
                 content=snapshot.markdown_content,
@@ -149,12 +154,30 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
             )
             
             # Make the API call with circuit breaker (internal to AIService)
-            response = await ai_service.extract_keywords(request)
+            try:
+                response = await ai_service.extract_keywords(request)
+            except Retry as retry_error:
+                # If we get a retry exception, log appropriately but re-raise to let ARQ handle it
+                log.warning(f"Timeout or rate limit encountered during keyword extraction. Retrying with {retry_error.defer}s delay.")
+                raise  # Re-raise to let ARQ handle the retry
+            except Exception as e:
+                # For other exceptions, we'll handle them directly
+                error_message = str(e) if str(e) else "Unknown AI API error"
+                log.error(f"Error extracting keywords: {error_message}")
+                raise Exception(f"AI service error: {error_message}")
             
+            # Check if the response contains an error
             if response.error:
                 error_message = response.error if response.error and response.error.strip() else "Unknown AI API error"
                 log.error(f"Error extracting keywords: {error_message}")
                 raise Exception(f"AI service error: {error_message}")
+            
+            # Validate we have at least some keywords
+            if not response.keywords or len(response.keywords) < 2:  # Require at least 2 keywords
+                log.warning(f"AI returned too few keywords: {len(response.keywords) if response.keywords else 0}")
+                if len(response.keywords or []) == 0:
+                    # If we got no keywords, raise an exception to retry
+                    raise Retry(defer=RETRY_DELAY * 2)
             
             # Filter branded keywords
             filtered_keywords = []
@@ -166,6 +189,11 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                         break
                 if not is_branded:
                     filtered_keywords.append(kw)
+            
+            # Log how many keywords we filtered out
+            branded_count = len(response.keywords) - len(filtered_keywords)
+            if branded_count > 0:
+                log.info(f"Filtered out {branded_count} branded keywords")
             
             # Step 3: Update database in a new transaction
             async with session.begin():
@@ -300,10 +328,13 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
             
             return f"Successfully extracted {processed_keywords} keywords from {source} snapshot {snapshot_id}"
 
+    except Retry as retry_error:
+        # This is a special case for retryable errors - we need to let ARQ handle it
+        logger.warning(f"Retryable error with {retry_error.defer}s delay for snapshot_id {snapshot_id}")
+        raise  # Re-raise Retry exception to let ARQ handle it properly
     except Exception as e:
         logger.error(f"Error in keyword extraction: {str(e)} - for snapshot_id {snapshot_id}")
-        if isinstance(e, Retry):
-            raise
+        # If it's a Retry, let ARQ handle it, otherwise wrap in a more informative exception
         raise Exception(f"Failed to extract keywords: {str(e)}")
 
 async def extract_keywords(ctx: Worker, brief_id: int):
@@ -703,6 +734,7 @@ async def extract_keywords(ctx: Worker, brief_id: int):
             
             # Step 7c: Update with a new transaction
             async with session.begin():
+                # Refresh the brief in case it was modified
                 brief = await session.get(Brief, brief_id)
                 if brief:
                     brief.brief_metadata = metadata
@@ -895,7 +927,49 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
     """Get related keywords from Semrush with circuit breaker and optimized DB access."""
     logger.info(f"Getting semrush related keywords for brief {brief_id}")
     
+    # Get Redis client from worker context
+    redis = ctx['redis']
+    # Create a dedicated task key for this operation
+    semrush_task_key = f"task:brief_{brief_id}:semrush_keywords"
+    
     try:
+        # Delete any existing key to avoid type conflicts
+        if await redis.exists(semrush_task_key):
+            key_type = await redis.type(semrush_task_key)
+            if key_type.decode('utf-8') != 'hash':
+                logger.warning(f"Existing semrush task key has wrong type: {key_type}, recreating")
+                await redis.delete(semrush_task_key)
+        
+        # Initialize the task in Redis
+        await redis.hmset(semrush_task_key, {
+            "name": "semrush_keywords",
+            "brief_id": str(brief_id),
+            "status": "running",
+            "progress": "10",
+            "start_time": str(datetime.now(UTC).timestamp())
+        })
+        await redis.expire(semrush_task_key, 3600)  # 1 hour TTL
+        
+        # Define a dedicated progress update function
+        async def update_semrush_progress(progress_value):
+            """Update progress for Semrush task with error handling."""
+            try:
+                # Verify key is the right type before updating
+                key_type = await redis.type(semrush_task_key)
+                if key_type.decode('utf-8') != 'hash':
+                    logger.warning(f"Semrush task key has wrong type: {key_type}, recreating")
+                    await redis.delete(semrush_task_key)
+                    await redis.hmset(semrush_task_key, {
+                        "name": "semrush_keywords",
+                        "brief_id": str(brief_id),
+                        "status": "running",
+                        "progress": str(progress_value)
+                    })
+                else:
+                    await redis.hset(semrush_task_key, "progress", str(progress_value))
+            except Exception as e:
+                logger.error(f"Error updating Semrush progress: {str(e)}")
+        
         # Step 1: Get brief with minimal transaction
         async with get_db_session() as session:
             async with session.begin():
@@ -909,6 +983,8 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
                     "semrush_keywords_started_at": datetime.now(UTC).isoformat(),
                     "semrush_keywords_status": "processing"
                 }
+        
+        await update_semrush_progress(20)
         
         # Step 2: Initialize services without holding transaction
         semrush_service = ctx.get('semrush_service')
@@ -928,6 +1004,8 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
             ctx['semrush_service'] = semrush_service
             logger.info("Created new Semrush service instance with circuit breaker")
         
+        await update_semrush_progress(30)
+        
         # Step 3: Make API call with circuit breaker protection
         request = SemrushKeywordRequest(
             keyword=brief.focus_keyword,
@@ -940,7 +1018,11 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
         
         if related_keywords.error:
             logger.error(f"Error getting semrush related keywords: {related_keywords.error}")
+            await redis.hset(semrush_task_key, "status", "error")
+            await redis.hset(semrush_task_key, "error", str(related_keywords.error))
             raise Exception(f"Semrush API error: {related_keywords.error}")
+        
+        await update_semrush_progress(50)
         
         # Step 4: Filter and process keywords
         filtered_keywords = []
@@ -949,6 +1031,7 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
                 filtered_keywords.append(kw)
         
         logger.info(f"Found {len(filtered_keywords)} non-branded keywords")
+        await update_semrush_progress(60)
         
         # Step 5: Process keywords in batches
         batch_size = 50
@@ -961,6 +1044,10 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
             batch = filtered_keywords[i:i + batch_size]
             retry_count = 0
             max_retries = 3
+            
+            # Update progress proportionally based on batch progress
+            progress_value = 60 + int((i / total_keywords) * 30)
+            await update_semrush_progress(min(progress_value, 89))
             
             while retry_count <= max_retries:
                 try:
@@ -992,7 +1079,7 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
                                 brief_keyword = BriefKeyword(
                                     brief_id=brief_id,
                                     keyword_id=keyword.id,
-                                    source="semrush",
+                                    source="semrush",  # This is now a valid field after our model update
                                     is_primary=False,
                                     suggested=False,
                                     created_at=datetime.now(UTC),
@@ -1003,22 +1090,23 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
                             successful_count += len(batch)
                             break  # Exit retry loop on success
                             
-                except SQLAlchemyError as e:
+                except Exception as e:
                     retry_count += 1
+                    error_count += len(batch)
+                    logger.error(f"Error processing keyword batch: {str(e)}, retry {retry_count}/{max_retries}")
                     if retry_count > max_retries:
-                        logger.error(f"Failed to process batch after {max_retries} retries: {str(e)}")
-                        error_count += len(batch)
+                        logger.error(f"Max retries reached, skipping batch")
                         break
-                    logger.warning(f"Database error processing batch (attempt {retry_count}): {str(e)}")
-                    await asyncio.sleep(1 * retry_count)  # Exponential backoff
+                    await asyncio.sleep(1)  # Small delay before retry
             
             processed_count += len(batch)
-            if processed_count % 100 == 0:  # Log progress every 100 keywords
-                logger.info(f"Processed {processed_count}/{total_keywords} keywords")
-            
-            # Add delay between batches to avoid rate limits
             if i + batch_size < total_keywords:
                 await asyncio.sleep(0.5)
+        
+        # Mark as completed with 100% progress
+        await update_semrush_progress(100)
+        await redis.hset(semrush_task_key, "status", "completed")
+        await redis.hset(semrush_task_key, "end_time", str(datetime.now(UTC).timestamp()))
         
         # Step 6: Update brief metadata with completion status
         try:
@@ -1046,6 +1134,13 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
     except Exception as e:
         error_msg = f"Error processing Semrush keywords for brief {brief_id}: {str(e)}"
         logger.error(error_msg)
+        
+        # Update Redis task status to error
+        try:
+            await redis.hset(semrush_task_key, "status", "error")
+            await redis.hset(semrush_task_key, "error", str(e))
+        except Exception as redis_error:
+            logger.error(f"Failed to update Redis task status: {str(redis_error)}")
         
         # Update brief metadata with error status
         try:
@@ -1518,7 +1613,13 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
     
     # Clear any existing keys to prevent type conflicts
     try:
-        await redis.delete(task_key)
+        # Check if key exists before deleting
+        exists = await redis.exists(task_key)
+        if exists:
+            logger.info(f"Deleting existing task key: {task_key}")
+            await redis.delete(task_key)
+            # Small delay to ensure deletion propagates in Redis
+            await asyncio.sleep(0.1)
     except Exception as e:
         logger.error(f"Error clearing task key: {str(e)}")
     
@@ -1534,6 +1635,17 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
         # Use hmset for better compatibility
         await redis.hmset(task_key, initial_status)
         await redis.expire(task_key, 86400)  # 24 hours TTL
+        
+        # Verify key was created correctly
+        key_type = await redis.type(task_key)
+        if key_type.decode('utf-8') != 'hash':
+            logger.error(f"Failed to create task key as hash, got: {key_type}. Trying alternate method.")
+            # Try alternate method: delete and create with hset
+            await redis.delete(task_key)
+            await asyncio.sleep(0.1)  # Small delay
+            for k, v in initial_status.items():
+                await redis.hset(task_key, k, v)
+            await redis.expire(task_key, 86400)
     except Exception as e:
         logger.error(f"Error updating task status in Redis: {str(e)}")
     
@@ -1541,9 +1653,22 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
         # Generate a deterministic job ID
         job_id = get_deterministic_job_id("full_keyword_extraction", brief_id)
         
-        # Update progress to 10%
+        # Update progress to 10% with proper error handling
         try:
-            await redis.hset(task_key, "progress", "10")
+            # Check if key exists and has the right type
+            key_type = await redis.type(task_key)
+            if key_type.decode('utf-8') != 'hash':
+                logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating")
+                await redis.delete(task_key)
+                await asyncio.sleep(0.1)  # Small delay
+                await redis.hmset(task_key, {
+                    "name": "keyword_extraction",
+                    "status": "running",
+                    "start_time": str(datetime.now(UTC).timestamp()),
+                    "progress": "10"
+                })
+            else:
+                await redis.hset(task_key, "progress", "10")
         except Exception as e:
             logger.error(f"Error updating progress: {str(e)}")
         
@@ -1557,52 +1682,118 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
         
         if job is None:
             logger.info(f"Keyword extraction job for brief {brief_id} already in queue or running")
-            await redis.hset(task_key, "status", "job_already_in_queue")
+            # Check key type before update
+            key_type = await redis.type(task_key)
+            if key_type.decode('utf-8') != 'hash':
+                logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating for status update")
+                await redis.delete(task_key)
+                await asyncio.sleep(0.1)  # Small delay
+                await redis.hmset(task_key, {
+                    "name": "keyword_extraction",
+                    "status": "job_already_in_queue",
+                    "start_time": str(datetime.now(UTC).timestamp())
+                })
+            else:
+                await redis.hset(task_key, "status", "job_already_in_queue")
             return {"status": "job_already_in_queue", "brief_id": brief_id}
         
         # Update progress to 20%
-        await redis.hset(task_key, "progress", "20")
+        # Verify key still has the right type
+        key_type = await redis.type(task_key)
+        if key_type.decode('utf-8') != 'hash':
+            logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating for progress update")
+            await redis.delete(task_key)
+            await asyncio.sleep(0.1)  # Small delay
+            await redis.hmset(task_key, {
+                "name": "keyword_extraction",
+                "status": "running",
+                "start_time": str(datetime.now(UTC).timestamp()),
+                "progress": "20"
+            })
+        else:
+            await redis.hset(task_key, "progress", "20")
         
         # Wait for job with timeout and progress updates
         try:
-            # Set up periodic progress updates
+            # Set up periodic progress updates with better error handling
             async def update_progress():
                 """Update progress in Redis with proper type handling."""
                 progress = 20
                 while progress < 90:
                     await asyncio.sleep(5)  # Check every 5 seconds
                     try:
-                        # Check if key exists and has the right type
-                        key_type = await redis.type(task_key)
-                        if key_type.decode('utf-8') != 'hash':
-                            logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating")
-                            await redis.delete(task_key)
+                        # First check if key exists
+                        exists = await redis.exists(task_key)
+                        if not exists:
+                            logger.info(f"Task key {task_key} doesn't exist, creating")
                             await redis.hmset(task_key, {
                                 "name": "keyword_extraction",
                                 "status": "running",
+                                "start_time": str(datetime.now(UTC).timestamp()),
                                 "progress": str(progress)
                             })
+                            await redis.expire(task_key, 3600)  # Set 1 hour expiry
                             continue
                             
-                        # Get job status
-                        job_info = await redis.hgetall(f"arq:job:{job_id}")
-                        if job_info:
-                            status = job_info.get(b'status', b'').decode('utf-8')
-                            if status == 'complete':
-                                await redis.hset(task_key, "progress", "90")
-                                return
-                            elif status == 'failed':
-                                await redis.hset(task_key, "status", "failed")
-                                return
+                        # Check key type
+                        key_type = await redis.type(task_key)
+                        if key_type.decode('utf-8') != 'hash':
+                            logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating")
+                            # Delete the key first to avoid type conflicts
+                            await redis.delete(task_key)
+                            # Wait a moment to ensure deletion propagates
+                            await asyncio.sleep(0.5)
+                            # Create a new hash
+                            await redis.hmset(task_key, {
+                                "name": "keyword_extraction",
+                                "status": "running",
+                                "start_time": str(datetime.now(UTC).timestamp()),
+                                "progress": str(progress)
+                            })
+                            await redis.expire(task_key, 3600)  # Set 1 hour expiry
+                            continue
+                            
+                        # Get job status from ARQ
+                        job_key = f"arq:job:{job_id}"
+                        job_exists = await redis.exists(job_key)
+                        if job_exists:
+                            job_info = await redis.hgetall(job_key)
+                            if job_info:
+                                status = job_info.get(b'status', b'').decode('utf-8')
+                                if status == 'complete':
+                                    # Safely update progress to 90%
+                                    key_type = await redis.type(task_key)
+                                    if key_type.decode('utf-8') == 'hash':
+                                        await redis.hset(task_key, "progress", "90")
+                                    return
+                                elif status == 'failed':
+                                    # Safely update status to failed
+                                    key_type = await redis.type(task_key)
+                                    if key_type.decode('utf-8') == 'hash':
+                                        await redis.hset(task_key, "status", "failed")
+                                    return
                         
-                        # Increment progress
-                        progress += 2
-                        progress = min(progress, 89)  # Cap at 89% until complete
-                        await redis.hset(task_key, "progress", str(progress))
+                        # Only increment progress if key is still valid
+                        key_type = await redis.type(task_key)
+                        if key_type.decode('utf-8') == 'hash':
+                            # Increment progress
+                            progress += 2
+                            progress = min(progress, 89)  # Cap at 89% until complete
+                            await redis.hset(task_key, "progress", str(progress))
                     except Exception as e:
                         logger.error(f"Error updating progress: {str(e)}")
+                        # Try to clean up on error
+                        try:
+                            exists = await redis.exists(task_key)
+                            if exists:
+                                key_type = await redis.type(task_key)
+                                if key_type.decode('utf-8') != 'hash':
+                                    await redis.delete(task_key)
+                                    logger.info(f"Deleted problematic key {task_key} after error")
+                        except Exception as cleanup_err:
+                            logger.error(f"Error during cleanup: {str(cleanup_err)}")
                         # Don't try to recover immediately to avoid spamming logs
-                        await asyncio.sleep(5)
+                        await asyncio.sleep(10)
             
             # Start progress updater in background
             progress_task = asyncio.create_task(update_progress())
@@ -1618,12 +1809,11 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
             except asyncio.CancelledError:
                 pass
             
-            # Update progress to 100% for completed job
+            # Update progress to 100% for completed job with robust error handling
             try:
-                key_type = await redis.type(task_key)
-                if key_type.decode('utf-8') != 'hash':
-                    logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating")
-                    await redis.delete(task_key)
+                exists = await redis.exists(task_key)
+                if not exists:
+                    logger.warning(f"Task key {task_key} doesn't exist for final update, creating")
                     await redis.hmset(task_key, {
                         "name": "keyword_extraction",
                         "status": "completed",
@@ -1631,15 +1821,40 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
                         "end_time": str(datetime.now(UTC).timestamp())
                     })
                 else:
-                    await redis.hset(task_key, "progress", "100")
-                    await redis.hset(task_key, "status", "completed")
-                    await redis.hset(task_key, "end_time", str(datetime.now(UTC).timestamp()))
+                    key_type = await redis.type(task_key)
+                    if key_type.decode('utf-8') != 'hash':
+                        logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating for final update")
+                        await redis.delete(task_key)
+                        await asyncio.sleep(0.2)  # Longer delay for final update
+                        await redis.hmset(task_key, {
+                            "name": "keyword_extraction",
+                            "status": "completed",
+                            "progress": "100",
+                            "end_time": str(datetime.now(UTC).timestamp())
+                        })
+                    else:
+                        # Key exists and is the right type
+                        await redis.hset(task_key, "progress", "100")
+                        await redis.hset(task_key, "status", "completed")
+                        await redis.hset(task_key, "end_time", str(datetime.now(UTC).timestamp()))
             except Exception as e:
                 logger.error(f"Error updating final progress: {str(e)}")
             
         except asyncio.TimeoutError:
             logger.warning(f"Timeout waiting for keyword extraction job {job_id}")
-            await redis.hset(task_key, "status", "timeout")
+            # Handle the same key type checking for timeout status
+            exists = await redis.exists(task_key)
+            if exists:
+                key_type = await redis.type(task_key)
+                if key_type.decode('utf-8') == 'hash':
+                    await redis.hset(task_key, "status", "timeout")
+                else:
+                    await redis.delete(task_key)
+                    await redis.hmset(task_key, {
+                        "name": "keyword_extraction",
+                        "status": "timeout",
+                        "end_time": str(datetime.now(UTC).timestamp())
+                    })
             return {"status": "timeout", "brief_id": brief_id}
         
         # Process and store results using optimized DB pattern
@@ -1714,22 +1929,39 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
     # Clear any existing keys to prevent type conflicts
     task_key = f"task:brief_{brief_id}:keyword_placement"
     try:
-        await redis.delete(task_key)
+        # Check if key exists before deleting to avoid creating a "none" type key
+        exists = await redis.exists(task_key)
+        if exists:
+            logger.info(f"Deleting existing task key: {task_key}")
+            await redis.delete(task_key)
+            # Small delay to ensure deletion propagates in Redis
+            await asyncio.sleep(0.1)
     except Exception as e:
         logger.error(f"Error clearing task key: {str(e)}")
     
-    # Initialize task status in Redis
+    # Initialize task status in Redis with robust error handling
     try:
-        await redis.hmset(
-            task_key,
-            {
-                "name": "keyword_placement",
-                "status": "running",
-                "start_time": str(datetime.now(UTC).timestamp()),
-                "progress": "0"  # Use string for consistent type
-            }
-        )
+        initial_status = {
+            "name": "keyword_placement",
+            "status": "running",
+            "start_time": str(datetime.now(UTC).timestamp()),
+            "progress": "0"  # Use string for consistent type
+        }
+        
+        # Use hmset for better compatibility
+        await redis.hmset(task_key, initial_status)
         await redis.expire(task_key, 86400)  # 24 hours TTL
+        
+        # Verify key was created correctly
+        key_type = await redis.type(task_key)
+        if key_type.decode('utf-8') != 'hash':
+            logger.error(f"Failed to create task key as hash, got: {key_type}. Trying alternate method.")
+            # Try alternate method: delete and create with hset
+            await redis.delete(task_key)
+            await asyncio.sleep(0.1)  # Small delay
+            for k, v in initial_status.items():
+                await redis.hset(task_key, k, v)
+            await redis.expire(task_key, 86400)
     except Exception as e:
         logger.error(f"Error initializing task status: {str(e)}")
     
@@ -1740,54 +1972,112 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
         
         extraction_key = f"task:brief_{brief_id}:keyword_extraction"
         try:
-            extraction_status = await redis.hget(extraction_key, "status")
-            
-            if not extraction_status or extraction_status.decode('utf-8') != "completed":
-                logger.warning(f"Keyword extraction not completed for brief {brief_id}")
-                await redis.hset(task_key, "status", "dependency_not_met")
-                return {
-                    "status": "dependency_not_met", 
-                    "message": "Keyword extraction must be completed first",
-                    "brief_id": brief_id
-                }
+            exists = await redis.exists(extraction_key)
+            if exists:
+                key_type = await redis.type(extraction_key)
+                if key_type.decode('utf-8') == 'hash':
+                    extraction_status = await redis.hget(extraction_key, "status")
+                    
+                    if not extraction_status or extraction_status.decode('utf-8') != "completed":
+                        logger.warning(f"Keyword extraction not completed for brief {brief_id}")
+                        # Safely update our task status
+                        key_type = await redis.type(task_key)
+                        if key_type.decode('utf-8') == 'hash':
+                            await redis.hset(task_key, "status", "dependency_not_met")
+                        else:
+                            await redis.delete(task_key)
+                            await redis.hmset(task_key, {
+                                "name": "keyword_placement",
+                                "status": "dependency_not_met",
+                                "start_time": str(datetime.now(UTC).timestamp())
+                            })
+                        return {
+                            "status": "dependency_not_met", 
+                            "message": "Keyword extraction must be completed first",
+                            "brief_id": brief_id
+                        }
+                else:
+                    logger.warning(f"Keyword extraction task has wrong type: {key_type}")
+            else:
+                logger.warning("Keyword extraction task doesn't exist")
         except Exception as e:
             logger.error(f"Error checking dependency status: {str(e)}")
         
-        # Update progress to 10%
-        await redis.hset(task_key, "progress", "10")
+        # Update progress to 10% with proper error handling
+        key_type = await redis.type(task_key)
+        if key_type.decode('utf-8') != 'hash':
+            logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating for progress update")
+            await redis.delete(task_key)
+            await asyncio.sleep(0.1)
+            await redis.hmset(task_key, {
+                "name": "keyword_placement",
+                "status": "running",
+                "start_time": str(datetime.now(UTC).timestamp()),
+                "progress": "10"
+            })
+        else:
+            await redis.hset(task_key, "progress", "10")
         
         # 2. Create a mock context with redis for the analyze_and_create_keyword_placements function
         from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
         ctx = {"redis": redis}
         
         # Update progress to 20%
-        await redis.hset(task_key, "progress", "20")
+        key_type = await redis.type(task_key)
+        if key_type.decode('utf-8') != 'hash':
+            logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating for progress update")
+            await redis.delete(task_key)
+            await asyncio.sleep(0.1)
+            await redis.hmset(task_key, {
+                "name": "keyword_placement",
+                "status": "running", 
+                "start_time": str(datetime.now(UTC).timestamp()),
+                "progress": "20"
+            })
+        else:
+            await redis.hset(task_key, "progress", "20")
         
         # Generate a deterministic job ID for progress tracking
         job_id = get_deterministic_job_id("keyword_placement", brief_id)
         
         # 3. Force recalculation since this is part of the graph execution
         try:
-            # Create progress tracking coroutine
+            # Create progress tracking coroutine with proper error handling
             async def update_progress():
                 """Update progress in Redis with proper type handling."""
                 progress = 20
                 while progress < 90:
                     await asyncio.sleep(5)  # Check every 5 seconds
                     try:
-                        # Check if key exists and has the right type
+                        # Check if key exists
+                        exists = await redis.exists(task_key)
+                        if not exists:
+                            logger.info(f"Task key {task_key} doesn't exist, creating")
+                            await redis.hmset(task_key, {
+                                "name": "keyword_placement",
+                                "status": "running",
+                                "start_time": str(datetime.now(UTC).timestamp()),
+                                "progress": str(progress)
+                            })
+                            await redis.expire(task_key, 3600)  # Set 1 hour expiry
+                            continue
+                            
+                        # Check key type
                         key_type = await redis.type(task_key)
                         if key_type.decode('utf-8') != 'hash':
                             logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating")
                             await redis.delete(task_key)
+                            await asyncio.sleep(0.5)
                             await redis.hmset(task_key, {
                                 "name": "keyword_placement",
                                 "status": "running",
+                                "start_time": str(datetime.now(UTC).timestamp()),
                                 "progress": str(progress)
                             })
+                            await redis.expire(task_key, 3600)  # Set 1 hour expiry
                             continue
                             
-                        # Update progress
+                        # Update progress only if key exists and has right type
                         progress += 2
                         progress = min(progress, 89)  # Cap at 89% until complete
                         await redis.hset(task_key, "progress", str(progress))
@@ -1812,12 +2102,11 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
             except asyncio.CancelledError:
                 pass
             
-            # Update final status
+            # Update final status with robust error handling
             try:
-                key_type = await redis.type(task_key)
-                if key_type.decode('utf-8') != 'hash':
-                    logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating")
-                    await redis.delete(task_key)
+                exists = await redis.exists(task_key)
+                if not exists:
+                    logger.warning(f"Task key {task_key} doesn't exist for final update, creating")
                     await redis.hmset(task_key, {
                         "name": "keyword_placement",
                         "status": "completed",
@@ -1826,15 +2115,29 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
                         "result": result if isinstance(result, str) else str(result)
                     })
                 else:
-                    await redis.hmset(
-                        task_key,
-                        {
+                    key_type = await redis.type(task_key)
+                    if key_type.decode('utf-8') != 'hash':
+                        logger.warning(f"Task key {task_key} has wrong type: {key_type}, recreating for final update")
+                        await redis.delete(task_key)
+                        await asyncio.sleep(0.2)  # Longer delay for final update
+                        await redis.hmset(task_key, {
+                            "name": "keyword_placement",
                             "status": "completed",
+                            "progress": "100", 
                             "end_time": str(datetime.now(UTC).timestamp()),
-                            "progress": "100",
                             "result": result if isinstance(result, str) else str(result)
-                        }
-                    )
+                        })
+                    else:
+                        # Key exists and is the right type
+                        await redis.hmset(
+                            task_key,
+                            {
+                                "status": "completed",
+                                "end_time": str(datetime.now(UTC).timestamp()),
+                                "progress": "100",
+                                "result": result if isinstance(result, str) else str(result)
+                            }
+                        )
             except Exception as e:
                 logger.error(f"Error updating final status: {str(e)}")
             
@@ -1883,19 +2186,54 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
             
         except asyncio.TimeoutError:
             logger.warning(f"Timeout executing keyword placement for brief {brief_id}")
-            await redis.hset(task_key, "status", "timeout")
+            # Handle timeout with robust key handling
+            exists = await redis.exists(task_key)
+            if exists:
+                key_type = await redis.type(task_key)
+                if key_type.decode('utf-8') == 'hash':
+                    await redis.hset(task_key, "status", "timeout")
+                else:
+                    await redis.delete(task_key)
+                    await redis.hmset(task_key, {
+                        "name": "keyword_placement",
+                        "status": "timeout",
+                        "end_time": str(datetime.now(UTC).timestamp())
+                    })
             return {"status": "timeout", "message": f"Keyword placement timed out after {WAIT_TIMEOUT}s", "brief_id": brief_id}
         
     except Exception as e:
         logger.error(f"Error processing keyword placement for brief {brief_id}: {str(e)}")
-        # Update failure status in Redis
-        await redis.hset(
-            task_key,
-            mapping={
-                "status": "failed",
-                "error": str(e),
-                "end_time": str(datetime.now(UTC).timestamp())
-            }
-        )
+        # Update failure status in Redis with robust error handling
+        try:
+            exists = await redis.exists(task_key)
+            if exists:
+                key_type = await redis.type(task_key)
+                if key_type.decode('utf-8') == 'hash':
+                    await redis.hmset(
+                        task_key,
+                        mapping={
+                            "status": "failed",
+                            "error": str(e),
+                            "end_time": str(datetime.now(UTC).timestamp())
+                        }
+                    )
+                else:
+                    await redis.delete(task_key)
+                    await redis.hmset(task_key, {
+                        "name": "keyword_placement",
+                        "status": "failed",
+                        "error": str(e),
+                        "end_time": str(datetime.now(UTC).timestamp())
+                    })
+            else:
+                await redis.hmset(task_key, {
+                    "name": "keyword_placement",
+                    "status": "failed",
+                    "error": str(e),
+                    "end_time": str(datetime.now(UTC).timestamp())
+                })
+        except Exception as redis_error:
+            logger.error(f"Error updating Redis failure status: {str(redis_error)}")
+        
         return {"status": "error", "message": str(e), "brief_id": brief_id}
 
