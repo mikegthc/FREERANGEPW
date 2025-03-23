@@ -416,4 +416,77 @@ async def update_task_status(
         return await safe_hmset(redis, task_key, data)
     except Exception as e:
         logger.error(f"Error updating task status for {task_key}: {str(e)}")
-        return False 
+        return False
+
+# New function to handle ARQ job status regardless of key type
+async def get_arq_job_status(
+    redis: Redis,
+    job_id: str,
+    default_value: Dict[str, Any] = None
+) -> Dict[str, Any]:
+    """
+    Get ARQ job status handling both string and hash data structures.
+    
+    ARQ may store job information in different Redis data structures (string or hash)
+    depending on the version and configuration. This function handles either type.
+    
+    Args:
+        redis: Redis instance
+        job_id: Job ID (without 'arq:job:' prefix)
+        default_value: Default value if job not found
+        
+    Returns:
+        Dict with job status information or default_value
+    """
+    if default_value is None:
+        default_value = {"status": "unknown"}
+    
+    job_key = f"arq:job:{job_id}"
+    
+    try:
+        # Check if key exists
+        exists = await redis.exists(job_key)
+        if not exists:
+            return default_value
+        
+        # Check key type
+        key_type = await redis.type(job_key)
+        key_type_str = key_type.decode('utf-8') if isinstance(key_type, bytes) else str(key_type)
+        
+        if key_type_str.lower() == 'hash':
+            # If it's a hash, get all fields
+            result = await redis.hgetall(job_key)
+            status_data = {
+                k.decode('utf-8') if isinstance(k, bytes) else k: 
+                v.decode('utf-8') if isinstance(v, bytes) else v 
+                for k, v in result.items()
+            }
+            return status_data
+            
+        elif key_type_str.lower() == 'string':
+            # If it's a string, get the value and parse it
+            value = await redis.get(job_key)
+            if value:
+                try:
+                    # Try to parse as JSON
+                    value_str = value.decode('utf-8') if isinstance(value, bytes) else value
+                    if value_str.startswith('{') and value_str.endswith('}'):
+                        try:
+                            return json.loads(value_str)
+                        except json.JSONDecodeError:
+                            # Not valid JSON
+                            pass
+                    
+                    # Return as a status field
+                    return {"status": value_str}
+                except Exception:
+                    # If any parsing fails, return the raw value
+                    return {"status": str(value)}
+        
+        # Unknown type, log warning and return default
+        logger.warning(f"Unknown ARQ job key type: {key_type_str} for job {job_id}")
+        return default_value
+        
+    except Exception as e:
+        logger.error(f"Error getting ARQ job status for {job_id}: {str(e)}")
+        return default_value 

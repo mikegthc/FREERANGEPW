@@ -35,7 +35,7 @@ from src.app.core.utils.circuit_breaker import CircuitBreaker
 # Import all Redis helper functions for consistent usage
 from src.app.core.utils.redis_helpers import (
     update_task_status, safe_hmset, safe_hgetall, safe_hset, 
-    is_valid_key_type, check_key_type, ensure_hash_key
+    is_valid_key_type, check_key_type, ensure_hash_key, get_arq_job_status
 )
 from src.app.models.seo import Brief, BriefKeyword, Keyword, PageSnapshot, TrackedPage, BriefSection, Placement
 from src.app.models.serp import (
@@ -50,6 +50,7 @@ from src.app.services.ai_service import (
     KeywordExtractionRequest,
     KeywordGenerationRequest,
     KeywordIntentRequest,
+    KeywordExtractionResponse,
 )
 from src.app.services.semrush_service import (
     SemrushKeywordDataRequest,
@@ -63,7 +64,8 @@ from src.app.core.worker.utils import (
     batch_insert_keywords, 
     batch_process_with_semaphore, 
     wait_for_job_with_timeout,
-    get_batch_job_results
+    get_batch_job_results,
+    get_arq_job_status
 )
 from src.app.core.worker.constants import (
     MAX_RETRIES,
@@ -79,7 +81,6 @@ from src.app.core.utils.db_optimization import optimized_transaction_pattern
 import json
 from src.app.core.utils.redis_helpers import update_task_status
 
-# Add the update_progress function back for backward compatibility
 async def update_progress(redis: Redis, task_key: str, progress_value: str or int, task_name: str = "task", additional_data: Dict[str, Any] = None):
     """
     Update progress in Redis with proper type handling.
@@ -113,16 +114,63 @@ async def update_progress(redis: Redis, task_key: str, progress_value: str or in
     if additional_data:
         metadata.update(additional_data)
     
-    # Note: update_task_status uses 'progress' not 'progress_value'
-    # and 'metadata' not 'additional_data'
-    await update_task_status(
-        redis=redis,
-        task_key=task_key,
-        status=status,
-        progress=progress_value,  # Map progress_value to progress
-        task_name=task_name,
-        metadata=metadata  # Map additional_data to metadata
-    )
+    # First try checking the key type and potentially fixing it
+    try:
+        # Check if the key is valid
+        is_valid = await is_valid_key_type(redis, task_key, "hash")
+        if not is_valid and await redis.exists(task_key):
+            # If key exists but is wrong type, delete it first to avoid WRONGTYPE errors
+            logger.warning(f"Key {task_key} exists but is not a hash, deleting before update")
+            await redis.delete(task_key)
+            await asyncio.sleep(0.1)  # Small delay to ensure deletion completes
+    except Exception as type_error:
+        logger.warning(f"Error checking/fixing key type: {str(type_error)}")
+        # Continue despite this error
+    
+    # Now try updating the status with the more robust helper function
+    try:
+        # Note: update_task_status uses 'progress' not 'progress_value'
+        # and 'metadata' not 'additional_data'
+        await update_task_status(
+            redis=redis,
+            task_key=task_key,
+            status=status,
+            progress=progress_value,  # Map progress_value to progress
+            task_name=task_name,
+            metadata=metadata  # Map additional_data to metadata
+        )
+    except Exception as update_error:
+        # If we get an error here, log it and try a more direct approach as a fallback
+        logger.error(f"Error in update_progress via update_task_status: {str(update_error)}")
+        
+        if "WRONGTYPE" in str(update_error):
+            try:
+                # Try to delete and recreate if it's a wrong type error
+                logger.warning(f"WRONGTYPE error detected for key {task_key}, attempting recovery")
+                await redis.delete(task_key)
+                await asyncio.sleep(0.1)
+                
+                # Create a new hash with very basic values to recover
+                mapping = {
+                    "status": status,
+                    "progress": str(progress_value),
+                    "updated_at": str(datetime.now(UTC).timestamp())
+                }
+                
+                # Add task_name if provided
+                if task_name:
+                    mapping["name"] = task_name
+                
+                # Add additional_data if provided
+                if additional_data:
+                    for k, v in additional_data.items():
+                        mapping[k] = str(v)
+                
+                # Use the helper that already handles WRONGTYPE errors
+                await safe_hmset(redis, task_key, mapping, expire_seconds=3600)
+            except Exception as recovery_error:
+                logger.error(f"Failed to recover from WRONGTYPE error: {str(recovery_error)}")
+                # At this point, we've tried everything - just have to accept failure
 
 async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id: int, source: str = 'tracked_page'):
     """Extract keywords from a snapshot with optimized DB handling."""
@@ -247,31 +295,51 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                 max_keywords=MAX_KEYWORDS,
                 focus_keyword=brief.focus_keyword,
                 prompt=f"""Extract relevant keywords from the content that are related to '{brief.focus_keyword}'. 
-                Return ONLY the keywords themselves, one per line. 
-                DO NOT include any explanatory text, introductions, or conclusions.
-                DO NOT include phrases like 'here are some keywords' or 'based on the content'.
-                DO NOT include any formatting or punctuation.
-                Each line should contain exactly one keyword or key phrase.
-                Example format:
+                RETURN ONLY KEYWORDS, ONE PER LINE.
+
+                CRITICAL INSTRUCTIONS:
+                - DO NOT write any explanatory text, introductions, or conclusions
+                - DO NOT include phrases like 'here are some keywords' or 'based on the content'
+                - DO NOT explain that you 'cannot access the content' or any other difficulties
+                - DO NOT write sentences of any kind
+                - DO NOT include any formatting, punctuation, bullet points, or numbering
+                - ONLY output a list of keywords/phrases, one per line
+                - If the content appears empty or corrupted, return keywords related to '{brief.focus_keyword}' instead
+                
+                Example of CORRECT format:
                 keyword one
                 keyword two
-                keyword three"""
+                keyword three
+
+                Example of INCORRECT format:
+                I'm unable to access the content but here are some keywords related to {brief.focus_keyword}:
+                - keyword one
+                - keyword two"""
             )
             
-            # Make the API call with circuit breaker (internal to AIService)
-            try:
-                # Update progress to 30%
-                if redis:
-                    await update_task_status(
-                        redis=redis,
-                        task_key=task_key,
-                        status="running",
-                        progress=30,
-                        task_name="keyword_extraction",
-                        metadata={"step": "Starting AI extraction"}
-                    )
+            # Validate content before sending to AI
+            if not snapshot.markdown_content or len(snapshot.markdown_content.strip()) < 20:
+                log.warning(f"Content appears to be empty or too short for meaningful keyword extraction: {len(snapshot.markdown_content)} chars")
+                # Generate basic keywords from focus keyword instead of querying AI
+                basic_keywords = [
+                    brief.focus_keyword.lower(),
+                    f"{brief.focus_keyword} benefits".lower(),
+                    f"{brief.focus_keyword} types".lower(),
+                    f"best {brief.focus_keyword}".lower(),
+                    f"{brief.focus_keyword} examples".lower(),
+                ]
                 
-                response = await ai_service.extract_keywords(request)
+                # Add metadata about empty content but don't fail the task
+                if refreshed_snapshot:
+                    refreshed_snapshot.page_metadata = {
+                        **(refreshed_snapshot.page_metadata or {}),
+                        "keyword_extraction_timestamp": datetime.now(UTC).isoformat(),
+                        "content_status": "empty_or_too_short",
+                        "keyword_source": "generated_from_focus_keyword"
+                    }
+                
+                # Use our basic keywords instead of calling AI service
+                response = KeywordExtractionResponse(keywords=basic_keywords)
                 
                 # Update progress to 50%
                 if redis:
@@ -281,37 +349,63 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                         status="running",
                         progress=50,
                         task_name="keyword_extraction",
-                        metadata={"step": "Received AI response"}
+                        metadata={"step": "Generated basic keywords from focus keyword"}
                     )
-            except Retry as retry_error:
-                # If we get a retry exception, log appropriately but re-raise to let ARQ handle it
+            else:
+                # Make the API call with circuit breaker (internal to AIService)
                 try:
-                    # Try to access defer attribute safely
-                    defer_value = getattr(retry_error, 'defer', None)
-                    if defer_value:
-                        log.warning(f"Timeout or rate limit encountered during keyword extraction. Retrying with {defer_value}s delay.")
-                    else:
-                        log.warning(f"Timeout or rate limit encountered during keyword extraction. Retrying (no defer value).")
-                except Exception:
-                    log.warning("Timeout or rate limit encountered during keyword extraction. Retrying.")
-                
-                # Update status in Redis
-                if redis:
-                    await update_task_status(
-                        redis=redis,
-                        task_key=task_key,
-                        status="retry",
-                        progress=30,
-                        task_name="keyword_extraction",
-                        error="Rate limit or timeout, retrying"
-                    )
-                
-                raise  # Re-raise to let ARQ handle the retry
-            except Exception as e:
-                # For other exceptions, we'll handle them directly
-                error_message = str(e) if str(e) else "Unknown AI API error"
-                log.error(f"Error extracting keywords: {error_message}")
-                raise Exception(f"AI service error: {error_message}")
+                    # Update progress to 30%
+                    if redis:
+                        await update_task_status(
+                            redis=redis,
+                            task_key=task_key,
+                            status="running",
+                            progress=30,
+                            task_name="keyword_extraction",
+                            metadata={"step": "Starting AI extraction"}
+                        )
+                    
+                    response = await ai_service.extract_keywords(request)
+                    
+                    # Update progress to 50%
+                    if redis:
+                        await update_task_status(
+                            redis=redis,
+                            task_key=task_key,
+                            status="running",
+                            progress=50,
+                            task_name="keyword_extraction",
+                            metadata={"step": "Received AI response"}
+                        )
+                except Retry as retry_error:
+                    # If we get a retry exception, log appropriately but re-raise to let ARQ handle it
+                    try:
+                        # Try to access defer attribute safely
+                        defer_value = getattr(retry_error, 'defer', None)
+                        if defer_value:
+                            log.warning(f"Timeout or rate limit encountered during keyword extraction. Retrying with {defer_value}s delay.")
+                        else:
+                            log.warning(f"Timeout or rate limit encountered during keyword extraction. Retrying (no defer value).")
+                    except Exception:
+                        log.warning("Timeout or rate limit encountered during keyword extraction. Retrying.")
+                    
+                    # Update status in Redis
+                    if redis:
+                        await update_task_status(
+                            redis=redis,
+                            task_key=task_key,
+                            status="retry",
+                            progress=30,
+                            task_name="keyword_extraction",
+                            error="Rate limit or timeout, retrying"
+                        )
+                    
+                    raise  # Re-raise to let ARQ handle the retry
+                except Exception as e:
+                    # For other exceptions, we'll handle them directly
+                    error_message = str(e) if str(e) else "Unknown AI API error"
+                    log.error(f"Error extracting keywords: {error_message}")
+                    raise Exception(f"AI service error: {error_message}")
             
             # Check if the response contains an error
             if response.error:
@@ -323,12 +417,28 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
             if not response.keywords or len(response.keywords) < 2:  # Require at least 2 keywords
                 log.warning(f"AI returned too few keywords: {len(response.keywords) if response.keywords else 0}")
                 if len(response.keywords or []) == 0:
-                    # If we got no keywords, raise an exception to retry
-                    raise Retry(defer=RETRY_DELAY * 2)
+                    # If we got no keywords, generate some from focus keyword
+                    if brief.focus_keyword:
+                        log.info("Generating fallback keywords from focus keyword")
+                        response.keywords = [
+                            brief.focus_keyword.lower(),
+                            f"{brief.focus_keyword} benefits".lower(),
+                            f"{brief.focus_keyword} types".lower(),
+                            f"best {brief.focus_keyword}".lower(),
+                            f"{brief.focus_keyword} examples".lower(),
+                        ]
+                    else:
+                        # If there's no focus keyword either, retry
+                        raise Retry(defer=RETRY_DELAY * 2)
             
             # Filter branded keywords
             filtered_keywords = []
             for kw in response.keywords:
+                # Skip keywords that look like explanations
+                if len(kw.split()) > 10 or len(kw) > 60:
+                    log.warning(f"Skipping keyword that looks like an explanation: {kw}")
+                    continue
+                    
                 is_branded = False
                 for branded_kw in settings.BRAND_NAMES:
                     if branded_kw.lower() in kw.lower():
@@ -829,7 +939,12 @@ async def extract_keywords(ctx: Worker, brief_id: int):
         # Wait for gap calculation to complete (required for scoring)
         if gap_job:
             try:
-                await gap_job.result(timeout=180)
+                # Replace direct result call with our timeout wrapper
+                result = await wait_for_job_with_timeout(
+                    gap_job, 
+                    timeout=180, 
+                    default_value={"status": "timeout", "message": "Gap calculation timed out"}
+                )
                 logger.info("Competitor usage and gap calculation completed")
             except Exception as e:
                 logger.error(f"Failed to calculate competitor usage and gap: {str(e)}")
@@ -844,7 +959,12 @@ async def extract_keywords(ctx: Worker, brief_id: int):
         
         if score_job:
             try:
-                await score_job.result(timeout=180)
+                # Replace direct result call with our timeout wrapper
+                result = await wait_for_job_with_timeout(
+                    score_job, 
+                    timeout=180, 
+                    default_value={"status": "timeout", "message": "Keyword scoring timed out"}
+                )
                 logger.info("Keyword scoring completed")
             except Exception as e:
                 logger.error(f"Failed to score keywords: {str(e)}")
@@ -1817,7 +1937,10 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
         )
         
         if job is None:
-            logger.info(f"Keyword extraction job for brief {brief_id} already in queue or running")
+            # Check job status using our safer method
+            job_status = await get_job_status_safely(job_id, redis, default_status="unknown")
+            logger.info(f"Keyword extraction job for brief {brief_id} already exists with status: {job_status}")
+            
             # Update status using helper function
             await update_task_status(
                 redis=redis,
@@ -1825,9 +1948,12 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
                 status="running",
                 progress=10,
                 task_name="keyword_extraction",
-                metadata={"message": "Job already in queue"}
+                metadata={
+                    "message": f"Job already in queue with status: {job_status}",
+                    "job_id": job_id
+                }
             )
-            return {"status": "job_already_in_queue", "brief_id": brief_id}
+            return {"status": "job_already_in_queue", "brief_id": brief_id, "job_status": job_status}
         
         # Update progress to 20%
         await update_task_status(
@@ -1847,42 +1973,63 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
                 while progress < 90:
                     await asyncio.sleep(5)  # Check every 5 seconds
                     try:
-                        # Check if the job is completed or failed
-                        job_key = f"arq:job:{job_id}"
-                        job_exists = await redis.exists(job_key)
-                        if job_exists:
-                            job_info = await redis.hgetall(job_key)
-                            if job_info:
-                                # Handle byte strings from Redis
-                                status_bytes = job_info.get(b'status')
-                                status = status_bytes.decode('utf-8') if status_bytes else ''
-                                
-                                if status == 'complete':
-                                    # Update to 90% when job completes
-                                    await update_task_status(
-                                        redis=redis,
-                                        task_key=task_key,
-                                        status="running",
-                                        progress=90,
-                                        task_name="keyword_extraction"
-                                    )
-                                    return
-                                elif status == 'failed':
-                                    # Mark as failed
-                                    await update_task_status(
-                                        redis=redis,
-                                        task_key=task_key,
-                                        status="failed",
-                                        progress=progress,
-                                        task_name="keyword_extraction"
-                                    )
-                                    return
+                        # Check if the task_key is valid before trying to update it
+                        is_valid = await is_valid_key_type(redis, task_key, "hash")
+                        if not is_valid:
+                            # If key doesn't exist or is wrong type, recreate it
+                            logger.warning(f"Task key {task_key} is not a hash or doesn't exist, recreating")
+                            # Delete if exists (regardless of type)
+                            if await redis.exists(task_key):
+                                await redis.delete(task_key)
+                                await asyncio.sleep(0.1)  # Small delay to ensure deletion completes
+                            
+                            # Reinitialize the key with proper hash type
+                            await safe_hmset(
+                                redis=redis,
+                                key=task_key,
+                                mapping={
+                                    "status": "running",
+                                    "progress": str(progress),
+                                    "name": "keyword_extraction",
+                                    "start_time": str(datetime.now(UTC).timestamp()),
+                                    "updated_at": str(datetime.now(UTC).timestamp()),
+                                    "brief_id": str(brief_id)
+                                },
+                                expire_seconds=3600  # 1 hour TTL
+                            )
+                        
+                        # Check job status using our safer method
+                        job_status = await get_job_status_safely(job_id, redis, "unknown")
+                        
+                        if job_status == 'complete':
+                            # Update to 90% when job completes
+                            await update_task_status(
+                                redis=redis,
+                                task_key=task_key,
+                                status="running",
+                                progress=90,
+                                task_name="keyword_extraction",
+                                metadata={"job_status": "complete"}
+                            )
+                            return
+                        elif job_status == 'failed':
+                            # Mark as failed
+                            await update_task_status(
+                                redis=redis,
+                                task_key=task_key,
+                                status="failed",
+                                progress=progress,
+                                task_name="keyword_extraction",
+                                error="Job failed",
+                                metadata={"job_status": "failed"}
+                            )
+                            return
                         
                         # Increment progress
                         progress += 2
                         progress = min(progress, 89)  # Cap at 89% until complete
                         
-                        # Use the helper function for safer Redis operations
+                        # Use the update_task_status helper for safer Redis operations
                         await update_task_status(
                             redis=redis,
                             task_key=task_key,
@@ -1892,7 +2039,15 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
                         )
                     except Exception as e:
                         logger.error(f"Error updating progress: {str(e)}")
-                        # Don't try to recover immediately to avoid spamming logs
+                        # Try to diagnose specific Redis issues
+                        if "WRONGTYPE" in str(e):
+                            logger.warning(f"WRONGTYPE error detected for key {task_key}, attempting recovery")
+                            try:
+                                # Force delete and recreate on next iteration
+                                await redis.delete(task_key)
+                            except Exception as del_error:
+                                logger.error(f"Error deleting key with wrong type: {str(del_error)}")
+                        # Add longer delay after errors to avoid log spam
                         await asyncio.sleep(10)
             
             # Start progress updater in background
@@ -2075,6 +2230,31 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
                 while progress < 90:
                     await asyncio.sleep(5)  # Check every 5 seconds
                     try:
+                        # First check if task_key is valid before trying to update it
+                        is_valid = await is_valid_key_type(redis, task_key, "hash")
+                        if not is_valid:
+                            # If key doesn't exist or is wrong type, recreate it
+                            logger.warning(f"Task key {task_key} is not a hash or doesn't exist, recreating")
+                            # Delete if exists (regardless of type)
+                            if await redis.exists(task_key):
+                                await redis.delete(task_key)
+                                await asyncio.sleep(0.1)  # Small delay to ensure deletion completes
+                            
+                            # Reinitialize the key with proper hash type
+                            await safe_hmset(
+                                redis=redis,
+                                key=task_key,
+                                mapping={
+                                    "status": "running",
+                                    "progress": str(progress),
+                                    "name": "keyword_placement",
+                                    "start_time": str(datetime.now(UTC).timestamp()),
+                                    "updated_at": str(datetime.now(UTC).timestamp()),
+                                    "brief_id": str(brief_id)
+                                },
+                                expire_seconds=3600  # 1 hour TTL
+                            )
+                        
                         # Increment progress
                         progress += 2
                         progress = min(progress, 89)  # Cap at 89% until complete
@@ -2089,8 +2269,16 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
                         )
                     except Exception as e:
                         logger.error(f"Error updating progress: {str(e)}")
-                        # Don't try to recover immediately to avoid spamming logs
-                        await asyncio.sleep(5)
+                        # Try to diagnose specific Redis issues
+                        if "WRONGTYPE" in str(e):
+                            logger.warning(f"WRONGTYPE error detected for key {task_key}, attempting recovery")
+                            try:
+                                # Force delete and recreate on next iteration
+                                await redis.delete(task_key)
+                            except Exception as del_error:
+                                logger.error(f"Error deleting key with wrong type: {str(del_error)}")
+                        # Add longer delay after errors to avoid log spam
+                        await asyncio.sleep(10)
             
             # Start progress tracking
             progress_task = asyncio.create_task(update_progress())

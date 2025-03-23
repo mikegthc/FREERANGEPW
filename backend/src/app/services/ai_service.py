@@ -390,10 +390,22 @@ class AIService:
                     - Expand the list with relevant terms that users might search for when looking for content like this.
                     - For each extracted keyword, note synonyms, alternative phrasings, and related terms.
                     
-                4. Output Formatting:
-                    - Each keyword or phrase (single or multiple words) should be returned on a single line without any other formatting.
-                    - Do not include numbers, bullet points, or additional characters before the keywords.
-                    - Return only keywords, nothing else."""
+                4. Output Formatting (CRITICAL - FOLLOW EXACTLY):
+                    - ONLY return a list of keywords, one per line, with NO additional text.
+                    - DO NOT include any explanations, introductions, conclusions, or headers.
+                    - DO NOT include phrases like "here are some keywords" or "based on the content".
+                    - DO NOT write sentences explaining that you couldn't access content or explaining your reasoning.
+                    - DO NOT write sentences AT ALL - ONLY keywords, one per line.
+                    - DO NOT include numbers, bullet points, or additional characters before the keywords.
+                    - DO NOT format the output in any way other than one keyword per line.
+                    - If the content appears to be empty, corrupted, or meaningless, return a small set of generic keywords related to the focus keyword.
+                    - NEVER explain what you're doing or why you're doing it.
+                    
+                Output example (FOLLOW THIS EXACTLY):
+                keyword one
+                keyword two
+                keyword phrase three
+                another keyword"""
             
             # Content size-based timeout adjustment
             content_size = len(request.content)
@@ -438,12 +450,68 @@ class AIService:
                         raise Retry(defer=RETRY_DELAY * 1.5)
                     raise
                 
-            # Extract the JSON string from the response
+            # Extract the keywords from the response with improved validation
             try:
                 results = completion.choices[0].message.content
+                
+                # Check for signs of LLM "talking" instead of listing keywords
+                explanation_phrases = [
+                    "i'm unable to", "i can't", "i don't", "i cannot", 
+                    "there is no", "here are", "based on", "sorry",
+                    "unable to access", "could not access", "as requested",
+                    "here is a list", "i've extracted", "i have extracted"
+                ]
+                
+                # Check if the response looks like prose/explanation rather than keywords
+                if any(phrase in results.lower() for phrase in explanation_phrases):
+                    logger.warning(f"LLM appears to be 'talking' instead of listing keywords: {results[:100]}...")
+                    if request.focus_keyword:
+                        # Generate fallback keywords based on focus keyword
+                        logger.info(f"Using focus keyword to generate fallback keywords")
+                        # Use the fallback strategy - just return variations of the focus keyword
+                        fallback_keywords = [
+                            request.focus_keyword.lower(),
+                            f"{request.focus_keyword} benefits".lower(),
+                            f"{request.focus_keyword} types".lower(),
+                            f"best {request.focus_keyword}".lower(),
+                            f"{request.focus_keyword} examples".lower(),
+                        ]
+                        return KeywordExtractionResponse(keywords=fallback_keywords)
+                    else:
+                        # If even the focus keyword is missing, this is a serious issue
+                        logger.error("Cannot extract keywords and no focus keyword available for fallback")
+                        raise Retry(defer=RETRY_DELAY * 2)
+                
+                # Normal parsing - one keyword per line
                 keywords = [kw.strip().lower() for kw in results.split("\n") if kw.strip()]
-                logger.info(f"Successfully extracted {len(keywords)} keywords")
-                return KeywordExtractionResponse(keywords=keywords)
+                
+                # Additional validation for keywords
+                # Remove keywords that are too long (likely sentences/explanations)
+                max_keyword_length = 60  # Most keywords aren't longer than 60 chars
+                filtered_keywords = [kw for kw in keywords if len(kw) <= max_keyword_length]
+                
+                # Check if we filtered out too many keywords
+                if len(keywords) > 0 and len(filtered_keywords) < len(keywords) * 0.5:
+                    logger.warning(f"Filtered out {len(keywords) - len(filtered_keywords)} keywords that look like sentences")
+                
+                # If we have too few keywords after filtering, try again
+                if len(filtered_keywords) < 2:
+                    logger.warning(f"Too few valid keywords after filtering: {filtered_keywords}")
+                    if request.focus_keyword:
+                        # Fall back to variations of the focus keyword
+                        fallback_keywords = [
+                            request.focus_keyword.lower(),
+                            f"{request.focus_keyword} benefits".lower(),
+                            f"best {request.focus_keyword}".lower(),
+                            f"{request.focus_keyword} examples".lower(),
+                        ]
+                        return KeywordExtractionResponse(keywords=fallback_keywords)
+                    else:
+                        # If all else fails, retry
+                        raise Retry(defer=RETRY_DELAY * 2)
+                
+                logger.info(f"Successfully extracted {len(filtered_keywords)} keywords")
+                return KeywordExtractionResponse(keywords=filtered_keywords)
             except (KeyError, json.JSONDecodeError) as e:
                 logger.error(f"Error parsing OpenAI response: {str(e)}")
                 return KeywordExtractionResponse(

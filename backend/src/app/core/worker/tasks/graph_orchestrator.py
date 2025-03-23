@@ -19,10 +19,10 @@ from src.app.core.config import settings
 from src.app.core.db.database import async_session
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.progress import JobProgress
-from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages
+from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages, get_job_status_safely
 from src.app.core.utils.task_graph import TaskGraph
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
-from src.app.core.utils.redis_helpers import update_task_status, safe_hmset, safe_hgetall, safe_hset, check_key_type
+from src.app.core.utils.redis_helpers import update_task_status, safe_hmset, safe_hgetall, safe_hset, check_key_type, is_valid_key_type
 # Import our common task helpers
 from src.app.core.utils.task_helpers import (
     execute_task_with_progress,
@@ -288,10 +288,36 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
             
             while True:
                 try:
-                    # Get current task status
+                    # Check if the task_key is valid before trying to update it
+                    is_valid = await is_valid_key_type(redis, status_key, "hash")
+                    if not is_valid:
+                        # If key doesn't exist or is wrong type, recreate it
+                        logger.warning(f"Status key {status_key} is not a hash or doesn't exist, recreating")
+                        # Delete if exists (regardless of type)
+                        if await redis.exists(status_key):
+                            await redis.delete(status_key)
+                            await asyncio.sleep(0.1)  # Small delay to ensure deletion completes
+                        
+                        # Reinitialize the key with proper hash type
+                        await safe_hmset(
+                            redis=redis,
+                            key=status_key,
+                            mapping={
+                                "status": "running",
+                                "progress": "0",
+                                "current_task": "initialization",
+                                "tasks": json.dumps(initial_tasks),
+                                "started_at": str(datetime.now(UTC).timestamp()),
+                                "updated_at": str(datetime.now(UTC).timestamp()),
+                                "brief_id": str(brief_id)
+                            },
+                            expire_seconds=86400  # 24 hour TTL
+                        )
+                    
+                    # Get current task status using task_graph.get_status
                     status = await task_graph.get_status(redis)
                     
-                    # Get tasks progress
+                    # Get tasks data from status - no need for additional checking as task_graph.get_status handles this
                     tasks_data = status.get("tasks", {})
                     
                     # Update formatted_tasks and current_task with a helper function
@@ -740,6 +766,12 @@ async def enqueue_attach_sections(redis: Redis, brief_id: int) -> str:
     # Generate a deterministic job ID
     job_id = get_deterministic_job_id("attach_sections", brief_id)
     
+    # Check if job is already running using our safer method
+    job_status = await get_job_status_safely(job_id, redis, default_status="unknown")
+    if job_status in ["queued", "in_progress", "started"]:
+        logger.info(f"Section attachment job for brief {brief_id} already running with status: {job_status}")
+        return f"Job already in queue with status: {job_status}"
+    
     # Enqueue job
     try:
         job = await redis.enqueue_job(
@@ -774,6 +806,12 @@ async def enqueue_page_performance(redis: Redis, brief_id: int) -> str:
     
     # Generate a deterministic job ID
     job_id = get_deterministic_job_id("page_performance", brief_id)
+    
+    # Check if job is already running using our safer method
+    job_status = await get_job_status_safely(job_id, redis, default_status="unknown")
+    if job_status in ["queued", "in_progress", "started"]:
+        logger.info(f"Page performance job for brief {brief_id} already running with status: {job_status}")
+        return f"Job already in queue with status: {job_status}"
     
     # Enqueue job
     try:

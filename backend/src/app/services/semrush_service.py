@@ -10,7 +10,7 @@ from src.app.core.config import settings
 from src.app.models.seo import Brief
 from loguru import logger
 from src.app.core.utils.circuit_breaker import CircuitBreaker
-
+import asyncio
 
 # Constants
 HTTP_TIMEOUT = 30.0  # seconds

@@ -27,10 +27,11 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
 
 ## Priority 1
 
-- [ ] allow scoring to be manipulated in frontend
-- [ ] allow reprocessing specific sections
-- [ ] calculate cosine similiarity as a scoring variable
+- [ ] allow scoring to be manipulated in frontend.
+- [ ] allow reprocessing specific sections.
+- [ ] calculate cosine similiarity as a scoring variable.
+- [ ] Revert 1000 to 10,000 character for keyword extraction.
   
 ## Priority 2
-- [ ] show failed urls in crawling
-- [ ] allow complete frontend management of keywords (full offloading keyword list)
+- [ ] show failed urls in crawling.
+- [ ] allow complete frontend management of keywords (full offloading keyword list).

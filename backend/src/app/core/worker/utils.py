@@ -10,7 +10,7 @@ from datetime import datetime, UTC, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 import asyncio
 from src.app.core.worker.constants import WAIT_TIMEOUT
-from src.app.core.utils.redis_helpers import update_task_status, safe_hgetall, check_key_type
+from src.app.core.utils.redis_helpers import update_task_status, safe_hgetall, check_key_type, get_arq_job_status
 
 def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: str = "") -> str:
     """
@@ -393,3 +393,25 @@ async def get_batch_job_results(jobs, batch_size=10, timeout_per_batch=300, defa
             all_results.extend([default_value] * len(batch))
     
     return all_results
+
+async def get_job_status_safely(job_id: str, redis, default_status: str = "unknown") -> str:
+    """
+    Get ARQ job status safely handling different key types in Redis.
+    
+    Args:
+        job_id: The job ID (with or without 'arq:job:' prefix)
+        redis: Redis client
+        default_status: Default status to return if job status cannot be determined
+        
+    Returns:
+        str: Job status ('pending', 'queued', 'in_progress', 'complete', 'failed', etc.)
+    """
+    # Remove prefix if included
+    if job_id.startswith("arq:job:"):
+        job_id = job_id[8:]
+    
+    # Get job status using our helper that handles different key types
+    job_info = await get_arq_job_status(redis, job_id, {"status": default_status})
+    
+    # Return status
+    return job_info.get("status", default_status)
