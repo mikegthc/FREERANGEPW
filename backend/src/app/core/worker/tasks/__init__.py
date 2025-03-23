@@ -12,6 +12,11 @@ from .competitor_tasks import (
     process_competitors_for_graph,
 )
 
+from .content_analyzer_tasks import (
+    process_content_analysis_for_graph,
+    analyze_page_content,
+)
+
 from .insights_tasks import (
     analyze_and_create_keyword_placements,
 )

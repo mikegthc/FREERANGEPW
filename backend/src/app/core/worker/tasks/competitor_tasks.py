@@ -36,7 +36,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from typing import Dict, Any, Optional
 from src.app.services.ai_service import AIService, CompetitorInsightRequest
 from src.app.services.firecrawl import FirecrawlService
-from src.app.core.content_analyzer import ContentAnalyzer
+from src.app.core.worker.tasks.content_analyzer_tasks import ContentAnalyzer
 from src.app.models.serp import (
     CompetitorPage,
     CompetitorSnapshot,

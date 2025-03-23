@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from src.app.core.config import settings
-from src.app.core.content_analyzer import ContentAnalyzer
+from src.app.core.worker.tasks.content_analyzer_tasks import ContentAnalyzer
 from src.app.core.db.database import async_session
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT

@@ -1,13 +1,41 @@
-"""Content analysis utilities for competitor pages."""
+"""
+Content analysis tasks for website analysis.
 
+This module implements content analysis functionality in the task system,
+moving code from content_analyzer.py into the task framework.
+"""
+
+import asyncio
 from bs4 import BeautifulSoup
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional
 import json
 import re
 from loguru import logger
 import extruct
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 from urllib.parse import urljoin, urlparse
+from redis.asyncio import Redis
+from sqlalchemy import select
+
+from src.app.core.utils.redis_helpers import update_task_status, safe_hmset, safe_hgetall, safe_hset, check_key_type
+from src.app.core.worker.utils import (
+    get_deterministic_job_id, 
+    wait_for_job_with_timeout,
+    get_task_status_safely,
+    diagnose_redis_key,
+    get_tracked_pages
+)
+from src.app.core.utils.task_helpers import (
+    execute_task_with_progress,
+    execute_arq_job_with_progress,
+    update_brief_metadata
+)
+from src.app.core.utils.db_optimization import optimized_transaction_pattern
+from src.app.core.worker.constants import WAIT_TIMEOUT, queue_name
+
+from src.app.models.seo import Brief, TrackedPage, PageSnapshot
+from src.app.models.serp import CompetitorPage, CompetitorSnapshot, BriefCompetitor
+from src.app.core.worker.db import get_db_session
 
 def get_base_url(url: str, html_content: str) -> str:
     """Extract base URL from the page URL or base tag."""
@@ -41,13 +69,6 @@ class ContentAnalyzer:
         self.html_content = html_content
         self.base_url = get_base_url(url, html_content)
     
-    # def analyze_structured_data(self) -> Dict:
-    #     return {
-    #         'schemas_found': ["Schema1", "Schema2"],
-    #         'by_type': "",
-    #         'counts': "",
-    #         'summary': ""
-    #     }
     def analyze_faqs(self) -> Dict:
         """
         Extract and analyze FAQ sections.
@@ -363,31 +384,8 @@ class ContentAnalyzer:
         Extract and analyze all structured data from the page.
         Includes JSON-LD, Microdata, RDFa, and Open Graph.
         
-        This method implements a tiered extraction approach for maximum robustness:
-        
-        1. Primary extraction: Uses extruct's high-level extract function to parse all structured data
-           formats in one pass. This works for most well-formed structured data.
-           
-        2. Specialized extraction: If primary extraction fails due to JSON parsing errors, falls back
-           to using extruct's specialized JsonLdExtractor which may handle certain edge cases better.
-           
-        3. Manual extraction: If both automated methods fail, performs manual extraction by:
-           - Finding all script tags with type="application/ld+json"
-           - Cleaning the JSON content (removing comments, fixing trailing commas)
-           - Handling unquoted property names (including those with @ symbols)
-           - Processing both single objects and arrays of objects
-           
-        This approach ensures maximum compatibility with various JSON-LD implementations found
-        in the wild, including malformed JSON that doesn't strictly adhere to the JSON spec.
-        
         Returns:
-            Dict containing structured data analysis results with the following structure:
-            {
-                'schemas_found': List of schema types found (e.g., ['Product', 'Organization']),
-                'by_type': Dict of structured data organized by schema type,
-                'counts': Counts of different structured data formats,
-                'summary': Summary statistics about the structured data
-            }
+            Dict containing structured data analysis results
         """
         # Helper function to safely get values from potentially non-dictionary objects
         def safe_get(obj, key, default=None):
@@ -412,7 +410,7 @@ class ContentAnalyzer:
                 )
             except json.JSONDecodeError as json_err:
                 logger.warning(f"JSON decode error in extruct: {str(json_err)}. Trying fallback extraction.")
-                # Fallback: try using the specialized JsonLdExtractor for better JSON-LD handling
+                # Fallback with simplified extraction for JSON-LD
                 try:
                     from extruct.jsonld import JsonLdExtractor
                     json_ld_extractor = JsonLdExtractor()
@@ -426,62 +424,23 @@ class ContentAnalyzer:
                             'rdfa': [],
                             'opengraph': []
                         }
-                        logger.info(f"Successfully extracted JSON-LD using specialized extractor: {len(json_ld_data)} items")
-                    else:
-                        # If specialized extractor didn't work, try manual extraction
-                        raise Exception("Specialized extractor returned empty results")
-                        
-                except Exception as specialized_err:
-                    logger.warning(f"Specialized JSON-LD extractor failed: {str(specialized_err)}. Trying manual extraction.")
+                except Exception:
                     # Manual extraction as a last resort
                     json_ld_data = []
                     json_ld_scripts = self.soup.find_all('script', type='application/ld+json')
                     
                     for script in json_ld_scripts:
                         try:
-                            # Get the script content
-                            json_str = script.string.strip() if script.string else ""
-                            if not json_str:
-                                continue
-                                
-                            # Try to clean the JSON string before parsing
-                            # Remove any trailing commas before closing brackets/braces
-                            json_str = re.sub(r',\s*([\]}])', r'\1', json_str)
-                            
-                            # Handle potential multiple JSON objects in a single script tag
-                            # by wrapping in array brackets if it doesn't already look like an array
-                            if not (json_str.startswith('[') and json_str.endswith(']')):
-                                # Check if it might be multiple objects (not starting with { or [)
-                                if not json_str.startswith('{'):
-                                    # Multiple objects - wrap each in an array
-                                    json_str = f"[{json_str}]"
-                            
-                            # Parse the cleaned JSON
-                            try:
+                            if script.string:
+                                json_str = script.string.strip()
+                                # Try to fix common JSON syntax errors
+                                json_str = re.sub(r',\s*([\]}])', r'\1', json_str)
                                 json_data = json.loads(json_str)
-                                # If it's a single object, wrap it in a list for consistency
                                 if isinstance(json_data, dict):
                                     json_ld_data.append(json_data)
-                                # If it's already a list, extend our results
                                 elif isinstance(json_data, list):
                                     json_ld_data.extend(json_data)
-                                else:
-                                    logger.warning(f"Unexpected JSON-LD data type: {type(json_data)}")
-                            except json.JSONDecodeError:
-                                # Try more aggressive cleaning for malformed JSON
-                                try:
-                                    # Try to fix common JSON syntax errors
-                                    # Updated regex to handle @context, @type and other properties with @ symbol
-                                    json_str = re.sub(r'([{,])\s*([@a-zA-Z0-9_]+)\s*:', r'\1"\2":', json_str)
-                                    json_data = json.loads(json_str)
-                                    if isinstance(json_data, dict):
-                                        json_ld_data.append(json_data)
-                                    elif isinstance(json_data, list):
-                                        json_ld_data.extend(json_data)
-                                except Exception as e:
-                                    logger.warning(f"Could not parse JSON-LD script even after cleaning: {str(e)}")
-                        except Exception as script_err:
-                            logger.warning(f"Error processing JSON-LD script: {str(script_err)}")
+                        except Exception:
                             continue
                     
                     # Add the manually extracted JSON-LD data
@@ -491,13 +450,9 @@ class ContentAnalyzer:
                         'rdfa': [],
                         'opengraph': []
                     }
-                    
-                    if json_ld_data:
-                        logger.info(f"Successfully extracted {len(json_ld_data)} JSON-LD items using manual extraction")
             
             # Ensure data is a dictionary
             if not isinstance(data, dict):
-                logger.warning(f"Extruct returned non-dictionary data: {type(data)}. Converting to empty dict.")
                 data = {}
             
             # Initialize results structure
@@ -517,20 +472,11 @@ class ContentAnalyzer:
                 }
             }
             
-            # Process JSON-LD - IMPROVED to handle both dictionaries and lists
+            # Process JSON-LD
             for item in safe_get(data, 'json-ld', []):
-                # Skip empty items but process both dicts and lists
                 if not item:
                     continue
-                    
-                # Handle case where item is a list
-                if isinstance(item, list):
-                    logger.info(f"Processing JSON-LD item that is a list with {len(item)} elements")
-                    for sub_item in item:
-                        self._process_schema_item(sub_item, 'json-ld', results)
-                else:
-                    # Process dictionary or other item types
-                    self._process_schema_item(item, 'json-ld', results)
+                self._process_schema_item(item, 'json-ld', results)
             
             # Process Microdata
             for item in safe_get(data, 'microdata', []):
@@ -544,10 +490,8 @@ class ContentAnalyzer:
                     continue
                 self._process_schema_item(item, 'rdfa', results)
             
-            # Process Open Graph tags - FIXED VERSION
+            # Process Open Graph tags
             og_dict = {}
-            
-            # First try to extract directly from the soup as a fallback
             og_meta_tags = self.soup.find_all('meta', property=lambda x: x and x.startswith('og:'))
             if og_meta_tags:
                 for tag in og_meta_tags:
@@ -555,36 +499,6 @@ class ContentAnalyzer:
                     content = tag.get('content', '')
                     if prop and content:
                         og_dict[prop] = content
-            
-            # Then try to process from extruct data if available
-            if safe_get(data, 'opengraph'):
-                for og_set in safe_get(data, 'opengraph', []):
-                    # Handle different structures that extruct might return
-                    if isinstance(og_set, dict):
-                        # Case 1: Dictionary with properties key containing list of property-content pairs
-                        if 'properties' in og_set and isinstance(og_set['properties'], list):
-                            for prop in og_set['properties']:
-                                if isinstance(prop, dict) and 'property' in prop and 'content' in prop:
-                                    og_dict[prop['property']] = prop['content']
-                        
-                        # Case 2: Dictionary with direct property-content pairs
-                        elif 'properties' in og_set and isinstance(og_set['properties'], dict):
-                            for prop, content in og_set['properties'].items():
-                                og_dict[prop] = content
-                        
-                        # Case 3: Dictionary with direct og: prefixed keys
-                        else:
-                            for prop, content in og_set.items():
-                                if prop.startswith('og:'):
-                                    og_dict[prop] = content
-                    elif isinstance(og_set, list):
-                        # Handle case where og_set is a list
-                        logger.warning("OpenGraph data is a list, not a dictionary. Attempting to process.")
-                        for item in og_set:
-                            if isinstance(item, dict):
-                                for prop, content in item.items():
-                                    if prop.startswith('og:'):
-                                        og_dict[prop] = content
             
             # Add to by_type for consistent access
             if og_dict:
@@ -628,7 +542,6 @@ class ContentAnalyzer:
     def _process_schema_item(self, item, source_type, results):
         """Helper method to process a schema item and add it to results."""
         if not isinstance(item, dict):
-            logger.info(f"{source_type} item is not a dictionary: {type(item)}. Attempting to process anyway.")
             # Try to get schema type from non-dictionary item if possible
             schema_type = None
             if hasattr(item, '@type'):
@@ -673,4 +586,316 @@ class ContentAnalyzer:
                 results['by_type'][st].append({
                     'source': source_type,
                     'properties': properties
-                }) 
+                })
+
+# Main graph orchestration entry point
+async def process_content_analysis_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+    """
+    Process content analysis as part of the graph-based brief processing.
+    
+    Args:
+        redis: Redis client
+        brief_id: ID of the brief to process
+        
+    Returns:
+        Dict[str, Any]: Results of content analysis processing
+    """
+    logger.info(f"Starting content analysis processing for brief {brief_id}")
+    
+    # Use the task execution pattern with proper progress tracking
+    return await execute_task_with_progress(
+        redis=redis,
+        brief_id=brief_id,
+        task_name="content_analysis",
+        task_func=analyze_content_for_brief,
+        timeout=1200  # 20 minutes
+    )
+
+async def analyze_content_for_brief(brief_id: int) -> Dict[str, Any]:
+    """
+    Analyze content for both tracked pages and competitor pages.
+    
+    Args:
+        brief_id: ID of the brief to analyze
+        
+    Returns:
+        Dict[str, Any]: Results of content analysis
+    """
+    logger.info(f"Analyzing content for brief {brief_id}")
+    
+    try:
+        # Get tracked pages
+        tracked_pages = await get_tracked_pages(brief_id)
+        
+        # Get competitor pages
+        async with optimized_transaction_pattern() as session:
+            # Using a short transaction for query only
+            async with session.begin():
+                # Get all competitor pages for the brief
+                stmt = (
+                    select(CompetitorPage)
+                    .join(BriefCompetitor, BriefCompetitor.competitor_id == CompetitorPage.competitor_id)
+                    .where(
+                        BriefCompetitor.brief_id == brief_id,
+                        CompetitorPage.is_deleted == False
+                    )
+                )
+                result = await session.execute(stmt)
+                competitor_pages = result.scalars().all()
+            
+        logger.info(f"Found {len(tracked_pages)} tracked pages and {len(competitor_pages)} competitor pages for brief {brief_id}")
+            
+        # Process all tracked pages
+        tracked_results = {}
+        for page in tracked_pages:
+            try:
+                # Get latest snapshot
+                async with optimized_transaction_pattern() as session:
+                    async with session.begin():
+                        stmt = (
+                            select(PageSnapshot)
+                            .where(
+                                PageSnapshot.tracked_page_id == page.id,
+                                PageSnapshot.is_deleted == False
+                            )
+                            .order_by(PageSnapshot.created_at.desc())
+                            .limit(1)
+                        )
+                        result = await session.execute(stmt)
+                        snapshot = result.scalar_one_or_none()
+                        
+                        if not snapshot or not snapshot.raw_html:
+                            logger.warning(f"No valid snapshot found for tracked page {page.id}")
+                            continue
+                    
+                    # Analyze content (without holding transaction)
+                    analysis_results = await analyze_page_content(
+                        snapshot.raw_html, 
+                        page.url, 
+                        snapshot.id,
+                        "tracked_page"
+                    )
+                    
+                    # Update snapshot in a new transaction
+                    async with session.begin():
+                        # Get snapshot again in case it was modified
+                        updated_snapshot = await session.get(PageSnapshot, snapshot.id)
+                        if updated_snapshot:
+                            updated_snapshot.content_analysis = analysis_results
+                            updated_snapshot.analyzed_at = datetime.now(UTC)
+                    
+                    # Add to results
+                    tracked_results[page.id] = {
+                        "url": page.url,
+                        "snapshot_id": snapshot.id,
+                        "title": analysis_results.get("seo_metrics", {}).get("meta_tags", {}).get("title", ""),
+                        "analysis_summary": {
+                            "word_count": analysis_results.get("seo_metrics", {}).get("word_count", 0),
+                            "schemas_found": analysis_results.get("structured_data", {}).get("schemas_found", []),
+                            "faqs_count": analysis_results.get("content_elements", {}).get("faqs", {}).get("count", 0),
+                            "image_count": analysis_results.get("content_elements", {}).get("images", {}).get("count", 0)
+                        }
+                    }
+                    
+                    logger.info(f"Successfully analyzed tracked page {page.id}: {page.url}")
+            except Exception as e:
+                logger.error(f"Error analyzing tracked page {page.id}: {str(e)}")
+                
+        # Process all competitor pages
+        competitor_results = {}
+        for page in competitor_pages:
+            try:
+                # Get latest snapshot
+                async with optimized_transaction_pattern() as session:
+                    async with session.begin():
+                        stmt = (
+                            select(CompetitorSnapshot)
+                            .where(
+                                CompetitorSnapshot.competitor_page_id == page.id,
+                                CompetitorSnapshot.is_deleted == False
+                            )
+                            .order_by(CompetitorSnapshot.created_at.desc())
+                            .limit(1)
+                        )
+                        result = await session.execute(stmt)
+                        snapshot = result.scalar_one_or_none()
+                        
+                        if not snapshot or not snapshot.raw_html:
+                            logger.warning(f"No valid snapshot found for competitor page {page.id}")
+                            continue
+                    
+                    # Analyze content (without holding transaction)
+                    analysis_results = await analyze_page_content(
+                        snapshot.raw_html, 
+                        page.url, 
+                        snapshot.id,
+                        "competitor_page"
+                    )
+                    
+                    # Update snapshot in a new transaction
+                    async with session.begin():
+                        # Get snapshot again in case it was modified
+                        updated_snapshot = await session.get(CompetitorSnapshot, snapshot.id)
+                        if updated_snapshot:
+                            updated_snapshot.content_analysis = analysis_results
+                            updated_snapshot.analyzed_at = datetime.now(UTC)
+                    
+                    # Add to results
+                    competitor_results[page.id] = {
+                        "url": page.url,
+                        "snapshot_id": snapshot.id,
+                        "domain": urlparse(page.url).netloc,
+                        "title": analysis_results.get("seo_metrics", {}).get("meta_tags", {}).get("title", ""),
+                        "analysis_summary": {
+                            "word_count": analysis_results.get("seo_metrics", {}).get("word_count", 0),
+                            "schemas_found": analysis_results.get("structured_data", {}).get("schemas_found", []),
+                            "faqs_count": analysis_results.get("content_elements", {}).get("faqs", {}).get("count", 0),
+                            "image_count": analysis_results.get("content_elements", {}).get("images", {}).get("count", 0)
+                        }
+                    }
+                    
+                    logger.info(f"Successfully analyzed competitor page {page.id}: {page.url}")
+            except Exception as e:
+                logger.error(f"Error analyzing competitor page {page.id}: {str(e)}")
+        
+        # Update brief metadata with analysis results
+        await update_brief_metadata(
+            brief_id=brief_id,
+            metadata={
+                "content_analysis_results": {
+                    "tracked_pages_analyzed": len(tracked_results),
+                    "competitor_pages_analyzed": len(competitor_results),
+                    "completed_at": datetime.now(UTC).isoformat()
+                }
+            }
+        )
+        
+        return {
+            "status": "completed",
+            "tracked_pages_analyzed": len(tracked_results),
+            "competitor_pages_analyzed": len(competitor_results),
+            "tracked_results": tracked_results,
+            "competitor_results": competitor_results
+        }
+    
+    except Exception as e:
+        logger.error(f"Error in content analysis for brief {brief_id}: {str(e)}")
+        raise
+
+async def analyze_page_content(
+    html_content: str, 
+    url: str, 
+    snapshot_id: int,
+    page_type: str = "tracked_page"
+) -> Dict[str, Any]:
+    """
+    Analyze page content and extract structured information.
+    
+    Args:
+        html_content: HTML content to analyze
+        url: URL of the page
+        snapshot_id: ID of the snapshot
+        page_type: Type of page ('tracked_page' or 'competitor_page')
+        
+    Returns:
+        Dict[str, Any]: Content analysis results
+    """
+    logger.info(f"Analyzing content for {page_type} snapshot {snapshot_id}")
+    
+    try:
+        # Create analyzer instance
+        analyzer = ContentAnalyzer(html_content, url)
+        
+        # Run analyses
+        structured_data = analyzer.analyze_structured_data()
+        visual_elements = analyzer.analyze_visual_elements()
+        cta_positions = analyzer.find_cta_positions()
+        faq_analysis = analyzer.analyze_faqs()
+        
+        # Calculate word count and text/HTML ratio
+        text_content = analyzer.soup.get_text(strip=True)
+        word_count = len(text_content.split())
+        text_html_ratio = len(text_content) / len(html_content) if html_content else None
+        
+        # Count headings
+        heading_counts = {
+            f'h{i}_count': len(analyzer.soup.find_all(f'h{i}'))
+            for i in range(1, 7)
+        }
+        
+        # Extract meta tags
+        meta_tags = {
+            'title': analyzer.soup.title.string if analyzer.soup.title else None,
+            'description': analyzer.soup.find('meta', {'name': 'description'})['content'] if analyzer.soup.find('meta', {'name': 'description'}) else None,
+            'robots': analyzer.soup.find('meta', {'name': 'robots'})['content'] if analyzer.soup.find('meta', {'name': 'robots'}) else None,
+            'canonical': analyzer.soup.find('link', {'rel': 'canonical'})['href'] if analyzer.soup.find('link', {'rel': 'canonical'}) else None
+        }
+        
+        # Count resources
+        resource_counts = {
+            'scripts': len(analyzer.soup.find_all('script')),
+            'stylesheets': len(analyzer.soup.find_all('link', {'rel': 'stylesheet'})),
+            'images': len(analyzer.soup.find_all('img')),
+            'fonts': len(analyzer.soup.find_all('link', {'rel': ['preload', 'stylesheet'], 'as': 'font'}))
+        }
+        
+        # Store all analysis data in the structured format
+        analysis_data = {
+            'version': '1.0',
+            'analyzed_at': datetime.now(UTC).isoformat(),
+            'structured_data': {
+                'schemas_found': structured_data['schemas_found'],
+                'by_type': structured_data['by_type'],
+                'counts': structured_data['counts'],
+                'summary': structured_data['summary']
+            },
+            'content_elements': {
+                'faqs': {
+                    'count': faq_analysis['count'],
+                    'items': faq_analysis['faqs'],
+                    'has_schema_markup': faq_analysis['has_schema_markup']
+                },
+                'images': {
+                    'count': visual_elements['images']['count'],
+                    'with_alt': visual_elements['images']['with_alt'],
+                    'details': visual_elements['images']['details']
+                },
+                'tables': {
+                    'count': visual_elements['tables']['count'],
+                    'with_headers': len([t for t in visual_elements['tables']['details'] if t['has_header']]),
+                    'details': visual_elements['tables']['details']
+                },
+                'links': {
+                    'internal_count': visual_elements['links']['internal_count'],
+                    'external_count': visual_elements['links']['external_count'],
+                    'internal_links': visual_elements['links']['internal_links'],
+                    'external_links': visual_elements['links']['external_links']
+                },
+                'ctas': {
+                    'count': len(cta_positions),
+                    'items': cta_positions
+                }
+            },
+            'seo_metrics': {
+                'text_html_ratio': text_html_ratio,
+                'word_count': word_count,
+                'heading_structure': heading_counts,
+                'meta_tags': meta_tags
+            },
+            'performance_metrics': {
+                'page_size': len(html_content),
+                'resource_counts': resource_counts
+            }
+        }
+        
+        return analysis_data
+        
+    except Exception as e:
+        logger.error(f"Error analyzing content for {page_type} snapshot {snapshot_id}: {str(e)}")
+        # Return basic error analysis
+        return {
+            'version': '1.0',
+            'analyzed_at': datetime.now(UTC).isoformat(),
+            'error': str(e),
+            'status': 'failed'
+        } 
