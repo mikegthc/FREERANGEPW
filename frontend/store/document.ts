@@ -26,7 +26,7 @@ export interface DocumentCreateParams {
   page_type: string
   country: string
   language: string
-  tenant_id: number
+  tenant_id?: number
 }
 
 interface DocumentCreateResponse {
@@ -539,33 +539,62 @@ export const useDocumentStore = defineStore('documents', () => {
 
   const recalculatePlacements = async (document_id: string) => {
     try {
-      const data: any = await $fetch(
-        `/api/documents/${document_id}/recalculate_placements`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: { force: true }
-        }
-      )
-
-      toast({
-        title: 'Success',
-        description: 'Keyword placement analysis triggered successfully',
-        variant: 'default'
+      const response = await $fetch(`/api/documents/${document_id}/recalculate_placements`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
       })
 
-      return data
-    } catch (error: any) {
-      console.error('[DEBUG] Error recalculating placements:', error)
-
+      if (response) {
+        toast({
+          title: 'Success',
+          description: 'Keyword placement recalculation has been started',
+          duration: 3000
+        })
+        return true
+      }
+      return false
+    } catch (error) {
+      console.error('Error recalculating placements:', error)
       toast({
         title: 'Error',
-        description:
-          error?.data?.message || 'Failed to recalculate keyword placements',
-        variant: 'destructive'
+        description: 'Failed to recalculate keyword placements',
+        variant: 'destructive',
+        duration: 3000
       })
+      return false
+    }
+  }
 
-      return null
+  const processDocument = async (document_id: string) => {
+    try {
+      const response = await api.processDocument(document_id)
+
+      if (response) {
+        // Find the document in the store and update its status
+        const docIndex = documents.value.findIndex((d) => d.id.toString() === document_id)
+        if (docIndex !== -1) {
+          documents.value[docIndex].status = 'processing'
+          // Add to polling to track progress
+          addToPolling(document_id)
+        }
+
+        toast({
+          title: 'Success',
+          description: 'Document processing has started',
+          duration: 3000
+        })
+        return true
+      }
+      return false
+    } catch (error) {
+      console.error('Error processing document:', error)
+      toast({
+        title: 'Error',
+        description: 'Failed to start document processing',
+        variant: 'destructive',
+        duration: 3000
+      })
+      return false
     }
   }
 
@@ -574,44 +603,29 @@ export const useDocumentStore = defineStore('documents', () => {
       const response = await api.reprocessDocument(document_id)
 
       if (response) {
-        // Make sure the document is in the processing queue
-        addToPolling(document_id)
-        
-        // Update document status to processing if it exists in the documents array
-        const docIndex = documents.value.findIndex(doc => doc.id.toString() === document_id)
+        // Find the document in the store and update its status
+        const docIndex = documents.value.findIndex((d) => d.id.toString() === document_id)
         if (docIndex !== -1) {
-          documents.value = documents.value.map((doc, index) => 
-            index === docIndex ? { ...doc, status: 'processing' } : doc
-          )
+          documents.value[docIndex].status = 'processing'
+          // Add to polling to track progress
+          addToPolling(document_id)
         }
-        
-        // Refresh the list to get updated status
-        await fetchDocuments()
-        
+
         toast({
           title: 'Success',
-          description: 'Document processing started'
+          description: 'Document reprocessing has started',
+          duration: 3000
         })
         return true
       }
       return false
-    } catch (error: any) {
-      console.error('[DEBUG] Error reprocessing document:', error)
-
-      // Handle authentication errors
-      if (error.statusCode === 401) {
-        toast({
-          title: 'Authentication Error',
-          description: 'Please log in again to continue.',
-          variant: 'destructive'
-        })
-        return false
-      }
-
+    } catch (error) {
+      console.error('Error reprocessing document:', error)
       toast({
         title: 'Error',
-        description: 'Failed to reprocess document',
-        variant: 'destructive'
+        description: 'Failed to start document reprocessing',
+        variant: 'destructive',
+        duration: 3000
       })
       return false
     }
@@ -678,25 +692,26 @@ export const useDocumentStore = defineStore('documents', () => {
   })
 
   return {
-    fetchDocuments,
+    documents,
+    isLoading,
     documentsFetched,
+    isCreatingDocument,
+    fetchDocuments,
     getDocument,
+    createDocument,
+    deleteDocument,
+    processDocument,
+    reprocessDocument,
+    updateSectionText,
+    updateSectionDisplay,
+    recalculatePlacements,
     getDocumentOverview,
     getDocumentPerformance,
     getDocumentKeywordAnalysis,
     getDocumentCompetitorAnalysis,
     getDocumentContentAnalysis,
     getDocumentSEOStructure,
-    createDocument,
-    deleteDocument,
-    reprocessDocument,
-    updateSectionText,
-    updateSectionDisplay,
-    recalculatePlacements,
-    documents,
-    isCreatingDocument,
-    isLoading,
-    processingDocuments, // Export for component use if needed
+    processingDocuments,
     getProcessingStatus
   }
 })

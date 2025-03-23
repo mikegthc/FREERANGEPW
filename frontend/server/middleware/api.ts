@@ -43,7 +43,8 @@ export default defineEventHandler(async (event) => {
       '/api/v1/seo/briefs/$1/keyword_placements',
     '/api/documents/keyword_placements/(\\d+)':
       '/api/v1/seo/briefs/keyword_placements/$1',
-    '/api/documents/(\\d+)/reprocess': '/api/v1/seo/briefs/$1/process',
+    '/api/documents/(\\d+)/process': '/api/v1/seo/briefs/$1/process',
+    '/api/documents/(\\d+)/reprocess': '/api/v1/seo/briefs/$1/process?force=true',
     '/api/documents/(\\d+)/processing-status':
       '/api/v1/seo/briefs/$1/processing-status',
     '/api/documents/(\\d+)/recalculate_placements':

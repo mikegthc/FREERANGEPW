@@ -30,7 +30,7 @@ from redis.asyncio import Redis
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
 from src.app.core.worker.db import get_db_session
-from src.app.core.utils.db_optimization import optimized_transaction_pattern
+from src.app.core.utils.db_optimization import optimized_transaction_pattern, bulk_insert_with_conflict_handling
 from src.app.core.utils.circuit_breaker import CircuitBreaker
 # Import all Redis helper functions for consistent usage
 from src.app.core.utils.redis_helpers import (
@@ -1338,39 +1338,70 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
                 try:
                     async with get_db_session() as session:
                         async with session.begin():
-                            # Process batch
+                            # Step 5a: Process keywords to get their IDs first
+                            keyword_ids = []
                             for keyword_data in batch:
                                 keyword_text = keyword_data["keyword"].lower().strip()
                                 
-                                # Check if keyword exists - FIXED: Use keyword_text instead of text
-                                stmt = select(Keyword).where(Keyword.keyword_text == keyword_text)
-                                result = await session.execute(stmt)
-                                keyword = result.scalar_one_or_none()
-                                
-                                if not keyword:
-                                    # Create new keyword
-                                    keyword = Keyword(
+                                # Use PostgreSQL-specific insert with ON CONFLICT
+                                keyword_stmt = (
+                                    pg_insert(Keyword)
+                                    .values(
                                         keyword_text=keyword_text,
                                         language=brief.language.value.lower(),
                                         volume=keyword_data.get("volume", 0),
                                         kd=keyword_data.get("kd", 0),
                                         created_at=datetime.now(UTC),
-                                        updated_at=datetime.now(UTC)
+                                        updated_at=datetime.now(UTC),
+                                        is_deleted=False
                                     )
-                                    session.add(keyword)
-                                    await session.flush()  # Get ID without committing
-                                
-                                # Create brief keyword association
-                                brief_keyword = BriefKeyword(
-                                    brief_id=brief_id,
-                                    keyword_id=keyword.id,
-                                    source="semrush",  # This is now a valid field after our model update
-                                    is_primary=False,
-                                    suggested=False,
-                                    created_at=datetime.now(UTC),
-                                    updated_at=datetime.now(UTC)
+                                    .on_conflict_do_nothing(
+                                        constraint='uq_keyword_text_language'
+                                    )
+                                    .returning(Keyword.id)
                                 )
-                                session.add(brief_keyword)
+                                result = await session.execute(keyword_stmt)
+                                keyword_id = result.scalar_one_or_none()
+                                
+                                # If keyword_id is None, it means the keyword already exists, so get its ID
+                                if keyword_id is None:
+                                    stmt = select(Keyword.id).where(
+                                        Keyword.keyword_text == keyword_text,
+                                        Keyword.language == brief.language.value.lower()
+                                    )
+                                    result = await session.execute(stmt)
+                                    keyword_id = result.scalar_one()
+                                
+                                if keyword_id:
+                                    keyword_ids.append((keyword_id, keyword_data))
+                            
+                            # Step 5b: Now create brief-keyword associations using ON CONFLICT DO NOTHING
+                            now = datetime.now(UTC)
+                            brief_keyword_values = [
+                                {
+                                    "brief_id": brief_id,
+                                    "keyword_id": keyword_id,
+                                    "volume": keyword_data.get("volume", 0),
+                                    "kd": keyword_data.get("kd", 0),
+                                    "source": "semrush",
+                                    "is_primary": False,
+                                    "suggested": False,
+                                    "ai_suggested": False,
+                                    "created_at": now,
+                                    "updated_at": now,
+                                    "is_deleted": False
+                                }
+                                for keyword_id, keyword_data in keyword_ids
+                            ]
+                            
+                            if brief_keyword_values:
+                                # Use the new utility function for better error handling
+                                await bulk_insert_with_conflict_handling(
+                                    session=session,
+                                    table=BriefKeyword.__table__,
+                                    values=brief_keyword_values,
+                                    unique_constraint='uq_brief_keyword'
+                                )
                             
                             successful_count += len(batch)
                             break  # Exit retry loop on success
@@ -1378,9 +1409,31 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int):
                 except Exception as e:
                     retry_count += 1
                     error_count += len(batch)
-                    logger.error(f"Error processing keyword batch: {str(e)}, retry {retry_count}/{max_retries}")
+                    # Enhanced error logging with detailed information
+                    error_type = type(e).__name__
+                    error_msg = str(e)
+                    logger.error(f"Error processing keyword batch: {error_type}: {error_msg}, retry {retry_count}/{max_retries}")
+                    
+                    # Log more details about the batch for debugging
+                    if hasattr(e, '__cause__') and e.__cause__:
+                        logger.error(f"Caused by: {str(e.__cause__)}")
+                    
+                    # Log the first few keywords that might be causing issues
+                    sample_keywords = [kw["keyword"] for kw in batch[:5]]
+                    logger.error(f"Problematic batch sample: {sample_keywords}")
+                    
+                    # Log database constraint details for violations
+                    if "UniqueViolation" in error_type or "unique constraint" in error_msg.lower():
+                        if "brief_id" in error_msg and "keyword_id" in error_msg:
+                            # Try to extract the violating IDs
+                            import re
+                            id_match = re.search(r"Key \(brief_id, keyword_id\)=\((\d+), (\d+)\)", error_msg)
+                            if id_match:
+                                b_id, k_id = id_match.groups()
+                                logger.error(f"Unique constraint violation for brief_id={b_id}, keyword_id={k_id}")
+                    
                     if retry_count > max_retries:
-                        logger.error(f"Max retries reached, skipping batch")
+                        logger.error(f"Max retries reached, skipping batch of {len(batch)} keywords")
                         break
                     await asyncio.sleep(1)  # Small delay before retry
             

@@ -34,6 +34,7 @@ from src.app.crud.keyword import brief_keyword as brief_keyword_crud
 from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.tasks.graph_orchestrator import prepare_for_reprocessing
 from src.app.core.worker.utils import get_deterministic_job_id
+import uuid
 
 
 router = APIRouter(
@@ -171,6 +172,7 @@ async def process_brief(
     brief_id: int,
     request: Request,
     background_tasks: BackgroundTasks,
+    force: bool = False,  # Add force parameter with default False
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -189,6 +191,7 @@ async def process_brief(
         brief_id: ID of the Brief to process
         request: FastAPI request object
         background_tasks: FastAPI background tasks
+        force: If True, override existing job detection and start a new job regardless
         db: Database session
         current_user: Current authenticated user
 
@@ -243,6 +246,29 @@ async def process_brief(
         # Create a deterministic job ID
         job_id = get_deterministic_job_id("brief_graph", brief_id)
 
+        # If force is True, we need to delete any existing job first
+        if force:
+            # Check if job exists
+            job_exists = await redis.exists(f"arq:job:{job_id}")
+            result_exists = await redis.exists(f"arq:result:{job_id}")
+            
+            if job_exists or result_exists:
+                logger.info(f"Force parameter used - removing existing job {job_id} for brief {brief_id}")
+                
+                # Try to cancel the job if it's still running
+                if job_exists:
+                    try:
+                        await redis.delete(f"arq:job:{job_id}")
+                    except Exception as e:
+                        logger.warning(f"Error deleting job {job_id}: {str(e)}")
+                
+                # Delete the result
+                if result_exists:
+                    try:
+                        await redis.delete(f"arq:result:{job_id}")
+                    except Exception as e:
+                        logger.warning(f"Error deleting job result {job_id}: {str(e)}")
+
         # Start the processing pipeline
         job = await redis.enqueue_job(
             task_name,
@@ -251,10 +277,28 @@ async def process_brief(
             _job_id=job_id
         )
         
-        if job is None:
+        if job is None and not force:
             logger.info(f"Brief {brief_id} is already being processed with job ID {job_id}")
+        elif job is None and force:
+            # This shouldn't happen after deleting the existing job, but handle it just in case
+            logger.warning(f"Force parameter used but couldn't create new job for brief {brief_id}")
+            # Try once more with a unique job ID as a fallback
+            fallback_job_id = f"{job_id}_{uuid.uuid4().hex[:8]}"
+            job = await redis.enqueue_job(
+                task_name,
+                brief_id,
+                _queue_name='arq:queue',
+                _job_id=fallback_job_id
+            )
+            if job is not None:
+                logger.info(f"Successfully created fallback job {fallback_job_id} for brief {brief_id}")
+            else:
+                logger.error(f"Failed to create fallback job for brief {brief_id}")
         else:
-            logger.info(f"Started graph-based processing for brief {brief_id} with job ID {job_id}")
+            if force:
+                logger.info(f"Force reprocessing started for brief {brief_id} with job ID {job_id}")
+            else:
+                logger.info(f"Started graph-based processing for brief {brief_id} with job ID {job_id}")
 
         return brief
 
@@ -506,7 +550,9 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         raise HTTPException(status_code=404, detail="Brief not found")
     if not brief.brief_metadata:
         raise HTTPException(status_code=404, detail="Brief metadata not found")
-    domestic_rank = brief.brief_metadata.get("tracked_page_rank", None)
+    domestic_rank = brief.brief_metadata.get("tracked_page_rank", 6)  # Default to 6 if not found
+    if domestic_rank is None:
+        domestic_rank = 6  # Default to 6 if None
     if domestic_rank == 1:
         return BriefKeywordAnalysis(
         section_text="Tracked Page is ranked #1, No Keyword Suggestion Generated",
@@ -639,7 +685,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         "domestic": False
         }
         for c in competitors]
-    competitors_dicts = sorted(competitors_dicts, key=lambda c: c["position"])[:min(5, domestic_rank-1)]
+    competitors_dicts = sorted(competitors_dicts, key=lambda c: c["position"] or float('inf'))[:min(5, max(1, domestic_rank-1))]
 
 
     domestic_is_in_competitors = False

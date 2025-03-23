@@ -919,10 +919,10 @@ const dialogDescription = computed(() => {
 const reprocessDocument = async (document_id: string) => {
   try {
     console.log(`[DEBUG] Starting reprocessing for document ${document_id}`)
-    const response = await api.reprocessDocument(document_id)
-    console.log(`[DEBUG] Reprocess API response:`, response)
+    const success = await documentStore.reprocessDocument(document_id)
+    console.log(`[DEBUG] Reprocess success:`, success)
 
-    if (response) {
+    if (success) {
       // Add only this document to the processing queue
       processingDocumentIds.value.clear() // Clear any existing processing documents
       processingDocumentIds.value.add(document_id)
@@ -974,15 +974,15 @@ const documentCreated = async (document_id: string) => {
   // Start polling immediately
   startPolling()
 
-  // Automatically trigger reprocessing for the new document
+  // Automatically trigger processing for the new document
   try {
     console.log(
-      `[DEBUG] Automatically triggering reprocessing for new document ${document_id}`
+      `[DEBUG] Automatically triggering processing for new document ${document_id}`
     )
-    const success = await documentStore.reprocessDocument(document_id)
+    const success = await documentStore.processDocument(document_id)
     if (success) {
       console.log(
-        `[DEBUG] Reprocessing successfully triggered for document ${document_id}`
+        `[DEBUG] Processing successfully triggered for document ${document_id}`
       )
 
       toast({
@@ -991,7 +991,7 @@ const documentCreated = async (document_id: string) => {
       })
     } else {
       console.error(
-        `[DEBUG] Failed to trigger reprocessing for document ${document_id}`
+        `[DEBUG] Failed to trigger processing for document ${document_id}`
       )
       toast({
         title: 'Warning',
@@ -1002,7 +1002,7 @@ const documentCreated = async (document_id: string) => {
     }
   } catch (error) {
     console.error(
-      `[DEBUG] Error triggering reprocessing for document ${document_id}:`,
+      `[DEBUG] Error triggering processing for document ${document_id}:`,
       error
     )
     toast({

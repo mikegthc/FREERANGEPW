@@ -18,6 +18,10 @@ from redis.asyncio import Redis
 from contextlib import asynccontextmanager
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import Table, Column, select
+from sqlalchemy.sql import Select
+from datetime import datetime, UTC
 
 from src.app.core.worker.db import get_db_session
 from src.app.core.db.database import async_session
@@ -458,3 +462,81 @@ class TaskGraph:
                 )
                 
                 logger.error(f"Task {task_name} failed: {str(e)}")
+
+async def bulk_insert_with_conflict_handling(
+    session: AsyncSession,
+    table: Table,
+    values: List[Dict[str, Any]],
+    unique_constraint: str,
+    update_fields: Optional[List[str]] = None,
+    return_ids: bool = False
+) -> List[int]:
+    """
+    Inserts multiple rows into a table with proper handling for unique constraint violations.
+    
+    Args:
+        session: SQLAlchemy async session
+        table: SQLAlchemy Table object
+        values: List of dictionaries with column values
+        unique_constraint: Name of the unique constraint to handle
+        update_fields: List of field names to update on conflict (if None, do nothing)
+        return_ids: Whether to return the IDs of inserted/updated rows
+        
+    Returns:
+        List of IDs if return_ids is True, otherwise empty list
+    """
+    if not values:
+        return []
+    
+    try:
+        # Create the insert statement
+        stmt = pg_insert(table).values(values)
+        
+        # Handle conflicts
+        if update_fields:
+            # Update specified fields on conflict
+            set_dict = {
+                key: getattr(stmt.excluded, key) 
+                for key in update_fields
+            }
+            # Always update updated_at if it exists
+            if hasattr(table.c, 'updated_at'):
+                set_dict['updated_at'] = datetime.now(UTC)
+                
+            stmt = stmt.on_conflict_do_update(
+                constraint=unique_constraint,
+                set_=set_dict
+            )
+        else:
+            # Do nothing on conflict
+            stmt = stmt.on_conflict_do_nothing(
+                constraint=unique_constraint
+            )
+        
+        # Return IDs if requested
+        if return_ids and hasattr(table.c, 'id'):
+            stmt = stmt.returning(table.c.id)
+            result = await session.execute(stmt)
+            return [row[0] for row in result]
+        else:
+            await session.execute(stmt)
+            return []
+            
+    except Exception as e:
+        error_type = type(e).__name__
+        logger.error(f"Error in bulk insert: {error_type}: {str(e)}")
+        
+        # If it's a database error, log more details
+        if hasattr(e, '__cause__') and e.__cause__:
+            logger.error(f"Caused by: {str(e.__cause__)}")
+        
+        # Try to extract constraint violation details
+        if "UniqueViolation" in error_type or "unique constraint" in str(e).lower():
+            import re
+            match = re.search(r"Key \((.*?)\)=\((.*?)\)", str(e))
+            if match:
+                columns, values = match.groups()
+                logger.error(f"Unique constraint violation for {columns}={values}")
+        
+        # Re-raise the exception
+        raise
