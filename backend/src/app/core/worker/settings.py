@@ -62,6 +62,7 @@ from src.app.core.worker.tasks.performance_tasks import (
     generate_performance_metrics_insights,  # Performance metrics insights
 )
 from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
+from src.app.core.worker.tasks.content_analyzer_tasks import process_content_analysis_for_graph  # Content analysis function
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
 from src.app.services.firecrawl import FirecrawlService
@@ -188,6 +189,7 @@ class WorkerSettings:
         generate_tracked_page_ai_insights,  # Tracked page AI insights task
         generate_performance_metrics_insights,  # Performance metrics insights task
         generate_competitor_ai_insights,    # Competitor insights task
+        process_content_analysis_for_graph,  # Content analysis function
     ]
     
     # Custom job timeout handler

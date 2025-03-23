@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 from src.app.core.db.database import get_db
 from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword, PerformanceMetrics, SectionTemplate, TrackedPage, PageSnapshot
 from src.app.models.tenant_user import TenantUser
+from src.app.models.tenant import Tenant
 from src.app.schemas.seo import (
     BriefCreateAPI, BriefCreateDB, BriefInDB, BriefUpdate,
     BriefOverview, BriefPerformance, BriefKeywordAnalysis,
@@ -19,7 +20,6 @@ from src.app.models.user import User
 from src.app.crud.seo import crud_briefs
 from loguru import logger
 from datetime import datetime, UTC
-from src.app.models.tenant import Tenant
 from src.app.core.worker.progress import JobProgress
 from arq.connections import RedisSettings, create_pool, Redis
 from src.app.core.config import settings
@@ -35,6 +35,7 @@ from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.tasks.graph_orchestrator import prepare_for_reprocessing
 from src.app.core.worker.utils import get_deterministic_job_id
 import uuid
+import time
 
 
 router = APIRouter(
@@ -1889,4 +1890,117 @@ async def refresh_brief_performance(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error initiating performance metrics refresh: {str(e)}"
+        )
+
+@router.post("/{brief_id}/process-section/{section_name}", response_model=dict)
+async def process_brief_section(
+    brief_id: int,
+    section_name: str,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """
+    Process a specific section of a brief.
+    
+    This endpoint allows triggering a specific part of the content analysis pipeline:
+    - content_analysis: Process content analysis for tracked and competitor pages
+    - keyword_extraction: Extract and analyze keywords
+    - serp_search: Find competitor pages via SERP API
+    
+    Args:
+        brief_id: ID of the Brief to process
+        section_name: Name of the section to process
+        request: FastAPI request object
+        background_tasks: FastAPI background tasks
+        db: Database session
+        current_user: Current authenticated user
+
+    Returns:
+        Status message indicating the section processing was started
+
+    Raises:
+        HTTPException: If brief not found, user doesn't have permission, or section name is invalid
+    """
+    # Verify brief exists and user has access
+    brief = await crud_briefs.get(db=db, id=brief_id)
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Get the user's first tenant_id
+    stmt = select(TenantUser).where(
+        TenantUser.user_id == current_user.id,
+        TenantUser.is_deleted == False
+    ).limit(1)
+    result = await db.execute(stmt)
+    tenant_user = result.scalar_one_or_none()
+    
+    if not tenant_user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User is not associated with any tenant"
+        )
+    
+    # Check if user has access to this brief
+    if not current_user.is_superuser and brief.tenant_id != tenant_user.tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not enough permissions to process this brief"
+        )
+    
+    # Validate section name
+    valid_sections = ["content_analysis", "keyword_extraction", "serp_search", "competitor_scraping"]
+    if section_name not in valid_sections:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Invalid section name. Valid sections are: {', '.join(valid_sections)}"
+        )
+    
+    # Create ARQ job context
+    ctx = {"tenant_id": tenant_user.tenant_id, "user_id": current_user.id}
+    
+    # Get ARQ Redis connection
+    redis = request.app.state.arq_redis
+    if not redis:
+        raise HTTPException(status_code=500, detail="Redis connection not available")
+    
+    try:
+        # Generate a deterministic job ID 
+        job_id = f"{section_name}_{brief_id}_{int(time.time())}"
+        
+        # Different function names based on section
+        function_name_map = {
+            "content_analysis": "process_content_analysis_for_graph",
+            "keyword_extraction": "process_keyword_extraction_for_brief",
+            "serp_search": "process_serp_search_for_brief",
+            "competitor_scraping": "process_competitors_for_brief"
+        }
+        
+        function_name = function_name_map.get(section_name)
+        
+        # Enqueue the job
+        job = await redis.enqueue_job(
+            function_name,
+            brief_id,
+            _job_id=job_id,
+            _queue_name=settings.WORKER_QUEUE_NAME,
+            _ctx=ctx
+        )
+        
+        # Update brief status
+        brief.status = "processing"
+        await db.commit()
+        
+        return {
+            "status": "success", 
+            "message": f"Started processing section: {section_name}", 
+            "job_id": job_id
+        }
+    
+    except Exception as e:
+        logger.error(f"Error enqueueing section processing job: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to start section processing: {str(e)}"
         )

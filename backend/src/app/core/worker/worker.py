@@ -13,6 +13,7 @@ from src.app.core.worker.tasks.keyword_tasks import extract_keywords, analyze_an
 from src.app.core.worker.tasks.brief_tasks import attach_missing_sections
 from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
 from src.app.core.utils.circuit_breaker import CircuitBreaker
+from src.app.core.worker.tasks.content_analyzer_tasks import process_content_analysis_for_graph
 
 async def startup(ctx):
     """Initialize worker context."""
@@ -50,6 +51,7 @@ async def startup(ctx):
         'score_keywords': score_keywords,
         'attach_missing_sections': attach_missing_sections,
         'fetch_page_performance': fetch_page_performance,
+        'process_content_analysis_for_graph': process_content_analysis_for_graph,  # Added content analysis task
         
         # AI Insights functions
         'generate_tracked_page_ai_insights': generate_tracked_page_ai_insights,

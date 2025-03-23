@@ -118,7 +118,8 @@ async def execute_task_with_progress(
                 status="completed",
                 progress=100,
                 task_name=task_name,
-                result=json.dumps(result) if result is not None else None
+                result=json.dumps(result) if result is not None else None,
+                metadata={"completed": True, "completed_at": datetime.now(UTC).isoformat()}
             )
             
             return result
