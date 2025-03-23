@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Script to clean up all briefs and related data from the database."""
+"""Script to clean up processed data while preserving Brief, BriefSection, and user data."""
 import asyncio
 import sys
 from pathlib import Path
@@ -32,10 +32,12 @@ from app.models.serp import (
 from sqlalchemy import delete
 
 async def cleanup_database():
-    """Clean up all briefs and related data."""
+    """Clean up all generated data while preserving Brief, BriefSection, and user management data."""
     async with async_session() as session:
         async with session.begin():
-            # Delete in order to respect foreign key constraints
+            # Delete everything except Brief, BriefSection, users, and tenants
+            # Order matters due to foreign key constraints
+            
             print("Deleting CompetitorSnapshotKeyword records...")
             await session.execute(delete(CompetitorSnapshotKeyword))
             
@@ -75,16 +77,10 @@ async def cleanup_database():
             print("Deleting SerpQuery records...")
             await session.execute(delete(SerpQuery))
             
-            print("Deleting BriefSection records...")
-            await session.execute(delete(BriefSection))
-            
             print("Deleting TrackedPage records...")
             await session.execute(delete(TrackedPage))
             
-            print("Deleting Brief records...")
-            await session.execute(delete(Brief))
-            
-            print("Database cleaned successfully!")
+            print("Database cleaned successfully! Brief, BriefSection, and user management data preserved.")
 
 if __name__ == "__main__":
     asyncio.run(cleanup_database()) 

@@ -34,7 +34,29 @@ async def update_task_status(
     redis, task_key, status, progress=None, task_name=None, 
     error=None, result=None, metadata=None
 )
+
+# New type checking utilities:
+async def check_key_type(
+    redis, key, expected_type, delete_if_wrong_type=False,
+    return_default_if_wrong_type=True, default_value=None
+)
+async def is_valid_key_type(redis, key, expected_type)
 ```
+
+The new type checking utilities provide robust handling for Redis key type conflicts:
+
+* `check_key_type` - Comprehensive utility that:
+  * Checks if a key exists and is of the expected type
+  * Optionally deletes keys of the wrong type
+  * Returns the appropriate value based on the key type
+  * Handles byte to string conversion automatically
+
+* `is_valid_key_type` - Simplified version for quick type validation:
+  * Returns a boolean indicating if the key is the correct type
+  * Doesn't modify the key or return its value
+  * Useful for defensive checking before operations
+
+These functions handle common Redis issues like byte string conversion, non-existent keys, and wrong type errors, providing a consistent approach across the codebase.
 
 ### 2. Task Execution Pattern
 
@@ -86,7 +108,7 @@ For each task module (`competitor_tasks.py`, `insights_tasks.py`, etc.):
 
 1. Import the new Redis helpers:
    ```python
-   from src.app.core.utils.redis_helpers import update_task_status, safe_hmset, safe_hgetall
+   from src.app.core.utils.redis_helpers import update_task_status, safe_hmset, safe_hgetall, check_key_type
    ```
 
 2. Replace all `update_progress` calls with `update_task_status`:
@@ -117,6 +139,19 @@ For each task module (`competitor_tasks.py`, `insights_tasks.py`, etc.):
    
    # NEW:
    await safe_hmset(redis, task_key, {"status": "completed", "progress": "100"})
+   ```
+
+4. Add type checking before critical Redis operations:
+   ```python
+   # Defensive check before operation
+   if await is_valid_key_type(redis, task_key, "hash"):
+       # Proceed with operation
+       await redis.hset(task_key, "field", "value")
+   else:
+       # Handle wrong type
+       logger.warning(f"Key {task_key} is not a hash, recreating")
+       await redis.delete(task_key)
+       await redis.hset(task_key, "field", "value")
    ```
 
 ### Phase 2: Implement New Task Pattern

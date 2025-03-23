@@ -10,6 +10,7 @@ from datetime import datetime, UTC, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 import asyncio
 from src.app.core.worker.constants import WAIT_TIMEOUT
+from src.app.core.utils.redis_helpers import update_task_status, safe_hgetall, check_key_type
 
 def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: str = "") -> str:
     """
@@ -307,3 +308,88 @@ async def wait_for_job_with_timeout(job, timeout=WAIT_TIMEOUT, default_value=Non
     except Exception as e:
         logger.error(f"Error getting job result for {job.job_id}: {str(e)}")
         return default_value
+
+async def get_task_status_safely(redis, task_key, default=None):
+    """
+    Safely get task status from Redis using our helper functions with type checking.
+    
+    Args:
+        redis: Redis client
+        task_key: Key for the task status hash
+        default: Default value to return if key doesn't exist or has wrong type
+        
+    Returns:
+        Task status dictionary or default value
+    """
+    try:
+        # Use check_key_type to verify the key type and get the value
+        is_hash, hash_data = await check_key_type(
+            redis=redis,
+            key=task_key,
+            expected_type="hash",
+            delete_if_wrong_type=False,
+            return_default_if_wrong_type=True,
+            default_value=default if default is not None else {}
+        )
+        
+        # Return the hash data if valid, otherwise return the default
+        return hash_data if is_hash else (default if default is not None else {})
+    except Exception as e:
+        logger.error(f"Error getting task status for {task_key}: {str(e)}")
+        return default if default is not None else {}
+
+async def get_batch_job_results(jobs, batch_size=10, timeout_per_batch=300, default_value=None):
+    """
+    Get results from multiple jobs with batching, timeouts, and error handling.
+    
+    Args:
+        jobs: List of ARQ job objects
+        batch_size: Number of jobs to process in each batch
+        timeout_per_batch: Timeout in seconds for each batch
+        default_value: Default value to return for failed or timed out jobs
+        
+    Returns:
+        List of job results or default values for failed jobs
+    """
+    if not jobs:
+        return []
+    
+    all_results = []
+    for i in range(0, len(jobs), batch_size):
+        batch = jobs[i:i + batch_size]
+        
+        try:
+            # Calculate appropriate timeout based on remaining batches
+            remaining_batches = (len(jobs) - i) / batch_size
+            batch_timeout = min(timeout_per_batch, timeout_per_batch / max(remaining_batches, 1))
+            
+            # Prepare individual job result tasks with timeouts
+            batch_tasks = [
+                wait_for_job_with_timeout(job, timeout=batch_timeout, default_value=default_value) 
+                for job in batch
+            ]
+            
+            # Wait for all jobs in this batch
+            batch_results = await asyncio.gather(*batch_tasks, return_exceptions=True)
+            
+            # Process results, replacing exceptions with default values
+            processed_results = []
+            for result in batch_results:
+                if isinstance(result, Exception):
+                    logger.error(f"Error in batch job result: {str(result)}")
+                    processed_results.append(default_value)
+                else:
+                    processed_results.append(result)
+            
+            all_results.extend(processed_results)
+            
+            # Add small delay between batches to avoid overwhelming the system
+            if i + batch_size < len(jobs):
+                await asyncio.sleep(0.5)
+                
+        except Exception as e:
+            logger.error(f"Error processing batch of jobs: {str(e)}")
+            # For batch failures, add default values for all jobs in the batch
+            all_results.extend([default_value] * len(batch))
+    
+    return all_results

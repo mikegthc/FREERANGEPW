@@ -325,10 +325,19 @@ async def fetch_page_performance(
                     result = await session.execute(stmt)
                     latest_metrics = result.scalar_one_or_none()
                     
-                    if latest_metrics and latest_metrics.date > datetime.now(UTC) - timedelta(days=7):
-                        logger.info(f"Using existing performance data for {tracked_page.main_url} (less than 7 days old)")
-                        refresh_needed = False
-                        performance_data.append(latest_metrics)
+                    # Make sure we compare dates with the same timezone awareness
+                    if latest_metrics:
+                        # Check if latest_metrics.date is naive (no timezone)
+                        if latest_metrics.date.tzinfo is None:
+                            # Convert naive datetime to UTC for comparison
+                            metrics_date_utc = latest_metrics.date.replace(tzinfo=UTC)
+                        else:
+                            metrics_date_utc = latest_metrics.date
+                            
+                        if metrics_date_utc > datetime.now(UTC) - timedelta(days=7):
+                            logger.info(f"Using existing performance data for {tracked_page.main_url} (less than 7 days old)")
+                            refresh_needed = False
+                            performance_data.append(latest_metrics)
                 
                 if refresh_needed:
                     # Get GSC metrics with circuit breaker protection

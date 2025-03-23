@@ -65,31 +65,25 @@ async def safe_hmset(
         # Convert all values to strings
         str_mapping = {k: str(v) for k, v in mapping.items()}
         
-        # Check if key exists
-        exists = await redis.exists(key)
+        # Use check_key_type to verify key type
+        is_hash, _ = await check_key_type(
+            redis=redis,
+            key=key,
+            expected_type='hash',
+            delete_if_wrong_type=True,
+            return_default_if_wrong_type=True
+        )
         
-        if exists:
-            # Check key type
-            key_type = await redis.type(key)
-            key_type_str = key_type.decode('utf-8') if isinstance(key_type, bytes) else str(key_type)
-            
-            if key_type_str != 'hash':
-                # Delete and recreate if wrong type
-                logger.warning(f"Key {key} has wrong type {key_type_str}, recreating")
-                await redis.delete(key)
-                await asyncio.sleep(0.2)  # Small delay to ensure deletion propagates
-                await redis.hmset(key, str_mapping)
-                await redis.expire(key, expire_seconds)
-            else:
-                # Update existing hash
-                await redis.hmset(key, str_mapping)
-                # Refresh expiration
-                await redis.expire(key, expire_seconds)
+        if is_hash:
+            # Update existing hash
+            await redis.hmset(key, str_mapping)
+            # Refresh expiration
+            await redis.expire(key, expire_seconds)
         else:
             # Create new hash
             await redis.hmset(key, str_mapping)
             await redis.expire(key, expire_seconds)
-        
+            
         return True
     except Exception as e:
         # Try to recover from WRONGTYPE error
@@ -173,28 +167,18 @@ async def safe_hgetall(
         default = {}
     
     try:
-        # Check if key exists
-        exists = await redis.exists(key)
-        if not exists:
-            return default
+        # Use check_key_type to verify key type and get value
+        is_hash, hash_data = await check_key_type(
+            redis=redis,
+            key=key,
+            expected_type='hash',
+            delete_if_wrong_type=False,  # Don't delete even if wrong type
+            return_default_if_wrong_type=True,
+            default_value=default
+        )
         
-        # Check key type
-        key_type = await redis.type(key)
-        key_type_str = key_type.decode('utf-8') if isinstance(key_type, bytes) else str(key_type)
-        
-        if key_type_str != 'hash':
-            logger.warning(f"Key {key} has wrong type {key_type_str}, returning default")
-            return default
-        
-        # Get all fields
-        result = await redis.hgetall(key)
-        
-        # Convert bytes to strings
-        return {
-            k.decode('utf-8') if isinstance(k, bytes) else k: 
-            v.decode('utf-8') if isinstance(v, bytes) else v 
-            for k, v in result.items()
-        }
+        # Return hash data or default
+        return hash_data if is_hash else default
     except Exception as e:
         logger.error(f"Error getting all hash fields for key {key}: {str(e)}")
         return default
@@ -245,6 +229,112 @@ async def ensure_hash_key(
         logger.error(f"Error ensuring hash key {key}: {str(e)}")
         return False
 
+async def check_key_type(
+    redis: Redis,
+    key: str,
+    expected_type: str,
+    delete_if_wrong_type: bool = False,
+    return_default_if_wrong_type: bool = True,
+    default_value: Any = None
+) -> tuple[bool, Any]:
+    """
+    Check if a Redis key exists and is of the expected type.
+    
+    Args:
+        redis: Redis instance
+        key: Redis key to check
+        expected_type: Expected Redis type ('hash', 'string', 'list', 'set', 'zset')
+        delete_if_wrong_type: Whether to delete the key if it's the wrong type
+        return_default_if_wrong_type: Whether to return default_value if wrong type
+        default_value: Default value to return if key doesn't exist or is wrong type
+        
+    Returns:
+        Tuple of (is_correct_type: bool, value_or_default: Any)
+    """
+    try:
+        # Check if key exists
+        exists = await redis.exists(key)
+        if not exists:
+            return False, default_value
+        
+        # Check key type
+        key_type = await redis.type(key)
+        key_type_str = key_type.decode('utf-8') if isinstance(key_type, bytes) else str(key_type)
+        
+        if key_type_str.lower() != expected_type.lower():
+            logger.warning(f"Key {key} has wrong type: expected {expected_type}, got {key_type_str}")
+            
+            # Delete if requested
+            if delete_if_wrong_type:
+                logger.info(f"Deleting key {key} with wrong type {key_type_str}")
+                await redis.delete(key)
+                await asyncio.sleep(0.2)  # Small delay to ensure deletion propagates
+            
+            # Return default or raise error
+            if return_default_if_wrong_type:
+                return False, default_value
+            else:
+                raise TypeError(f"Key {key} has wrong type: expected {expected_type}, got {key_type_str}")
+        
+        # Get value based on type
+        if expected_type.lower() == 'hash':
+            result = await redis.hgetall(key)
+            # Convert bytes to strings
+            value = {
+                k.decode('utf-8') if isinstance(k, bytes) else k: 
+                v.decode('utf-8') if isinstance(v, bytes) else v 
+                for k, v in result.items()
+            }
+        elif expected_type.lower() == 'string':
+            value = await redis.get(key)
+            value = value.decode('utf-8') if isinstance(value, bytes) else value
+        elif expected_type.lower() == 'list':
+            value = await redis.lrange(key, 0, -1)
+            value = [v.decode('utf-8') if isinstance(v, bytes) else v for v in value]
+        elif expected_type.lower() == 'set':
+            value = await redis.smembers(key)
+            value = {v.decode('utf-8') if isinstance(v, bytes) else v for v in value}
+        elif expected_type.lower() == 'zset':
+            value = await redis.zrange(key, 0, -1, withscores=True)
+            value = [(v[0].decode('utf-8') if isinstance(v[0], bytes) else v[0], v[1]) for v in value]
+        else:
+            value = None
+            
+        return True, value
+        
+    except Exception as e:
+        logger.error(f"Error checking key type for {key}: {str(e)}")
+        return False, default_value
+
+async def is_valid_key_type(redis: Redis, key: str, expected_type: str) -> bool:
+    """
+    Simple utility to check if a Redis key exists and is of the expected type.
+    Unlike check_key_type, this function doesn't modify the key or return its value.
+    
+    Args:
+        redis: Redis instance
+        key: Redis key to check
+        expected_type: Expected Redis type ('hash', 'string', 'list', 'set', 'zset')
+        
+    Returns:
+        bool: True if key exists and is of the expected type, False otherwise
+    """
+    try:
+        # Check if key exists
+        exists = await redis.exists(key)
+        if not exists:
+            return False
+        
+        # Check key type
+        key_type = await redis.type(key)
+        key_type_str = key_type.decode('utf-8') if isinstance(key_type, bytes) else str(key_type)
+        
+        # Return whether the type matches
+        return key_type_str.lower() == expected_type.lower()
+    except Exception as e:
+        logger.error(f"Error checking key type for {key}: {str(e)}")
+        return False
+
 async def update_task_status(
     redis: Redis,
     task_key: str,
@@ -272,6 +362,19 @@ async def update_task_status(
         bool: True if operation succeeded, False otherwise
     """
     try:
+        # First, check if the key exists and is of the correct type
+        is_hash, _ = await check_key_type(
+            redis=redis,
+            key=task_key,
+            expected_type='hash',
+            delete_if_wrong_type=True,
+            return_default_if_wrong_type=True
+        )
+        
+        # If key doesn't exist or was wrong type and deleted, ensure it's a hash
+        if not is_hash:
+            await ensure_hash_key(redis, task_key)
+            
         # Prepare data
         data = {"status": status}
         

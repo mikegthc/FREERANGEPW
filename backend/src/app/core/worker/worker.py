@@ -8,8 +8,7 @@ from src.app.core.worker.constants import queue_name, RETRY_DELAY
 from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph
 from src.app.core.worker.tasks.tracked_page_tasks import tracked_page_scrape, generate_tracked_page_ai_insights
 from src.app.core.worker.tasks.serp_tasks import serp_api_search
-from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, generate_competitor_ai_insights
-from src.app.core.worker.tasks.page_analysis_tasks import analyze_competitor_content
+from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, generate_competitor_ai_insights, analyze_competitor_content, scrape_competitor
 from src.app.core.worker.tasks.keyword_tasks import extract_keywords, analyze_and_create_keyword_placements, calculate_competitor_usage_and_gap, score_keywords
 from src.app.core.worker.tasks.brief_tasks import attach_missing_sections
 from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
@@ -43,6 +42,7 @@ async def startup(ctx):
         'tracked_page_scrape': tracked_page_scrape,
         'serp_api_search': serp_api_search,
         'competitor_page_scrape': competitor_page_scrape,
+        'scrape_competitor': scrape_competitor,
         'analyze_competitor_content': analyze_competitor_content,
         'extract_keywords': extract_keywords,
         'analyze_and_create_keyword_placements': analyze_and_create_keyword_placements,
