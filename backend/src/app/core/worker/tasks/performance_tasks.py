@@ -61,7 +61,10 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> List[Dic
         start_date = end_date - timedelta(days=365)
         
         # Format site URL (sc-domain: for domain properties)
-        site_url = tracked_page.domain
+        site_url = None
+        if hasattr(tracked_page, 'domain'):
+            site_url = tracked_page.domain
+            
         if not site_url:
             # Extract domain from main_url if not set explicitly
             from urllib.parse import urlparse

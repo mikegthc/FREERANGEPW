@@ -1774,12 +1774,35 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
                                     return
                         
                         # Only increment progress if key is still valid
-                        key_type = await redis.type(task_key)
-                        if key_type.decode('utf-8') == 'hash':
-                            # Increment progress
+                        try:
+                            exists = await redis.exists(task_key)
+                            if not exists:
+                                logger.warning(f"Task key {task_key} no longer exists, skipping progress update")
+                                continue
+                                
+                            key_type = await redis.type(task_key)
+                            key_type_str = key_type.decode('utf-8') if isinstance(key_type, bytes) else str(key_type)
+                            
+                            if key_type_str != 'hash':
+                                logger.warning(f"Task key {task_key} has wrong type: {key_type_str}, deleting and recreating")
+                                await redis.delete(task_key)
+                                await asyncio.sleep(0.5)
+                                await redis.hmset(task_key, {
+                                    "name": "keyword_extraction",
+                                    "status": "running",
+                                    "start_time": str(datetime.now(UTC).timestamp()),
+                                    "progress": str(progress)
+                                })
+                                await redis.expire(task_key, 3600)
+                                continue
+                                
+                            # Increment progress only if key is hash type
                             progress += 2
                             progress = min(progress, 89)  # Cap at 89% until complete
                             await redis.hset(task_key, "progress", str(progress))
+                        except Exception as type_check_err:
+                            logger.error(f"Error checking key type or updating progress: {str(type_check_err)}")
+                            await asyncio.sleep(5)  # Wait before retrying
                     except Exception as e:
                         logger.error(f"Error updating progress: {str(e)}")
                         # Try to clean up on error
@@ -2078,9 +2101,30 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
                             continue
                             
                         # Update progress only if key exists and has right type
-                        progress += 2
-                        progress = min(progress, 89)  # Cap at 89% until complete
-                        await redis.hset(task_key, "progress", str(progress))
+                        try:
+                            key_type = await redis.type(task_key)
+                            key_type_str = key_type.decode('utf-8') if isinstance(key_type, bytes) else str(key_type)
+                            
+                            if key_type_str != 'hash':
+                                logger.warning(f"Task key {task_key} has wrong type: {key_type_str}, recreating for progress update")
+                                await redis.delete(task_key)
+                                await asyncio.sleep(0.5)
+                                await redis.hmset(task_key, {
+                                    "name": "keyword_placement",
+                                    "status": "running",
+                                    "start_time": str(datetime.now(UTC).timestamp()),
+                                    "progress": str(progress)
+                                })
+                                await redis.expire(task_key, 3600)  # Set 1 hour expiry
+                                continue
+                            
+                            # Only update if key is hash type
+                            progress += 2
+                            progress = min(progress, 89)  # Cap at 89% until complete
+                            await redis.hset(task_key, "progress", str(progress))
+                        except Exception as type_check_err:
+                            logger.error(f"Error checking key type or updating progress: {str(type_check_err)}")
+                            await asyncio.sleep(5)  # Wait before retrying
                     except Exception as e:
                         logger.error(f"Error updating progress: {str(e)}")
                         # Don't try to recover immediately to avoid spamming logs
