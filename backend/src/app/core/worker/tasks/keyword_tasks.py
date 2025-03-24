@@ -2074,6 +2074,30 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
                             job_status = await get_job_status_safely(job_id, redis, "unknown")
                             logger.debug(f"Job {job_id} status: {job_status}")
                             
+                            # If job_status is "serialized" or "binary", it means we have data but can't decode it
+                            # This generally indicates the job is running but we can't parse the status exactly
+                            if job_status in ["serialized", "binary"]:
+                                # Get raw data to log it for troubleshooting
+                                try:
+                                    job_key = f"arq:job:{job_id}"
+                                    raw_data = await redis.get(job_key)
+                                    logger.debug(f"Job {job_id} has binary data of length {len(raw_data) if raw_data else 'unknown'}")
+                                    
+                                    # Check if the job is in the active queue
+                                    job_in_active_queue = await redis.zscore("arq:queue", job_id)
+                                    if job_in_active_queue is not None:
+                                        logger.info(f"Job {job_id} is in active queue with score {job_in_active_queue}")
+                                        # Continue as normal - job is queued but not completed
+                                    else:
+                                        # Job might be running or completed, try to check for result
+                                        result_key = f"arq:result:{job_id}"
+                                        result_exists = await redis.exists(result_key)
+                                        if result_exists:
+                                            logger.info(f"Job {job_id} has a result, treating as complete")
+                                            job_status = "complete"
+                                except Exception as e:
+                                    logger.warning(f"Error checking additional job status info: {str(e)}")
+                            
                             # Also run diagnostics on ARQ job key for better troubleshooting
                             if error_count > 0 or progress % 20 == 0:  # Every 20% or after an error
                                 job_key = f"arq:job:{job_id}"

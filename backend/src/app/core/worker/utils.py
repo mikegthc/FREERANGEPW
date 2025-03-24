@@ -413,8 +413,31 @@ async def get_job_status_safely(job_id: str, redis, default_status: str = "unkno
     # Get job status using our helper that handles different key types
     job_info = await get_arq_job_status(redis, job_id, {"status": default_status})
     
-    # Return status
-    return job_info.get("status", default_status)
+    # Get the status from the info
+    status = job_info.get("status", default_status)
+    
+    # Special handling for binary data
+    if status in ["serialized", "binary"]:
+        # For serialized/binary data, check if the job is still in the queue
+        try:
+            # Check if job is in the queue
+            is_queued = await redis.zscore("arq:queue", job_id)
+            if is_queued is not None:
+                return "queued"
+            
+            # Check if job has a result
+            result_exists = await redis.exists(f"arq:result:{job_id}")
+            if result_exists:
+                return "complete"
+            
+            # Otherwise, we assume it's in progress
+            return "in_progress"
+        except Exception:
+            # If any error, return the original serialized/binary status
+            return status
+    
+    # Return the status
+    return status
 
 async def diagnose_redis_key(redis, key, logger_instance=None):
     """
@@ -472,7 +495,11 @@ async def diagnose_redis_key(redis, key, logger_instance=None):
             sample_data = {}
             for k, v in data.items():
                 k_str = k.decode('utf-8') if isinstance(k, bytes) else str(k)
-                v_str = v.decode('utf-8') if isinstance(v, bytes) else str(v)
+                try:
+                    # Try to decode as UTF-8, otherwise use str() representation
+                    v_str = v.decode('utf-8') if isinstance(v, bytes) else str(v)
+                except UnicodeDecodeError:
+                    v_str = f"[Binary data ({len(v)} bytes)]"
                 sample_data[k_str] = v_str
             diagnostics["sample_data"] = sample_data
             
@@ -482,7 +509,18 @@ async def diagnose_redis_key(redis, key, logger_instance=None):
             diagnostics["size"] = size
             if size <= 1000:  # Only get sample if not too large
                 value = await redis.get(key)
-                diagnostics["sample_data"] = value.decode('utf-8') if isinstance(value, bytes) else str(value)
+                
+                # Check if it's binary data (like pickled objects)
+                if isinstance(value, bytes) and (value.startswith(b'\x80\x04') or value.startswith(b'\x80\x03')):
+                    # This is likely pickle data
+                    diagnostics["sample_data"] = f"[Binary/Pickle data ({len(value)} bytes)]"
+                else:
+                    try:
+                        # Try to decode as UTF-8
+                        diagnostics["sample_data"] = value.decode('utf-8') if isinstance(value, bytes) else str(value)
+                    except UnicodeDecodeError:
+                        # If decoding fails, include information about the binary data
+                        diagnostics["sample_data"] = f"[Binary data ({len(value)} bytes): {str(value)[:50]}...]"
             
         elif diagnostics["type"] == "list":
             # For list, get length and first few elements
@@ -490,7 +528,11 @@ async def diagnose_redis_key(redis, key, logger_instance=None):
             diagnostics["size"] = size
             if size > 0:
                 elements = await redis.lrange(key, 0, min(5, size-1))
-                diagnostics["sample_data"] = [e.decode('utf-8') if isinstance(e, bytes) else str(e) for e in elements]
+                try:
+                    diagnostics["sample_data"] = [e.decode('utf-8') if isinstance(e, bytes) else str(e) for e in elements]
+                except UnicodeDecodeError:
+                    # If decoding fails, include information about binary elements
+                    diagnostics["sample_data"] = [f"[Binary data ({len(e)} bytes)]" if isinstance(e, bytes) else str(e) for e in elements]
                 
         elif diagnostics["type"] == "set":
             # For set, get size and some members
@@ -498,7 +540,11 @@ async def diagnose_redis_key(redis, key, logger_instance=None):
             diagnostics["size"] = size
             if size > 0:
                 members = await redis.smembers(key)
-                diagnostics["sample_data"] = [m.decode('utf-8') if isinstance(m, bytes) else str(m) for m in list(members)[:5]]
+                try:
+                    diagnostics["sample_data"] = [m.decode('utf-8') if isinstance(m, bytes) else str(m) for m in list(members)[:5]]
+                except UnicodeDecodeError:
+                    # If decoding fails, include information about binary members
+                    diagnostics["sample_data"] = [f"[Binary data ({len(m)} bytes)]" if isinstance(m, bytes) else str(m) for m in list(members)[:5]]
             
         # Log comprehensive diagnostic information
         log.info(f"Redis key '{key}' diagnostics: type={diagnostics['type']}, ttl={diagnostics['ttl']}s, size={diagnostics['size']}")

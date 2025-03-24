@@ -265,7 +265,7 @@ interface TaskChainState {
   errors: Array<{ task: string; error: string; timestamp: string }>
   started_at?: string
   updated_at?: string
-  tasks?: Record<string, boolean>
+  tasks?: Record<string, { completed: boolean }>
   task_details?: {
     main_task: string
     description: string
@@ -287,6 +287,13 @@ interface BriefMetadata {
   current_task?: string
   errors?: Array<{ task: string; error: string; timestamp: string }>
   task_chain?: TaskChainState
+  // Legacy fields
+  competitors?: string[]
+  content_goals?: string[]
+  target_region?: string
+  market_segment?: string
+  target_audience?: string
+  created_by_name?: string
 }
 
 interface ApiDocument {
@@ -331,6 +338,7 @@ const processingDocumentIds = ref<Set<string>>(new Set())
 // Add a reactive reference to track document statuses and progress
 const documentStatuses = ref<Record<string, string>>({})
 const documentProgress = ref<Record<string, number>>({})
+const highestCompletedTasksCount = ref<Record<string, number>>({})
 const documentTasks = ref<
   Record<
     string,
@@ -416,6 +424,30 @@ const pollDocumentUpdates = async () => {
           return
         }
 
+        // Add detailed logging about the response 
+        console.log(`[DEBUG] Status response for document ${docId}:`, {
+          status: status.status,
+          progress: status.progress,
+          current_task: status.current_task,
+          task_count: status.tasks ? Object.keys(status.tasks).length : 0,
+          core_tasks: status.tasks ? Object.keys(status.tasks).filter((t: string) => 
+            !['attach_sections', 'page_performance'].includes(t)
+          ) : []
+        });
+
+        // If there are tasks present, log details about task status
+        if (status.tasks && Object.keys(status.tasks).length > 0) {
+          const taskDetails = Object.entries(status.tasks).map(([name, info]: [string, any]) => {
+            return {
+              name,
+              completed: info.completed || info.status === 'completed',
+              status: info.status,
+              is_core: info.is_core_task !== false && !['attach_sections', 'page_performance'].includes(name)
+            };
+          });
+          console.log(`[DEBUG] Detailed task status for ${docId}:`, taskDetails);
+        }
+
         // Verify that the response is for the correct document
         if (status.brief_id && status.brief_id.toString() !== docId) {
           console.log(
@@ -435,28 +467,111 @@ const pollDocumentUpdates = async () => {
 
         const doc = documentStore.documents[docIndex]
 
-        // Calculate task information only for this specific document
-        const tasks = status.tasks || {}
-        const completedTasks = Object.values(tasks).filter(
-          (t) => t.completed
-        ).length
-        const totalTasks = Object.keys(tasks).length
-        const taskInfo = {
-          currentTask: status.current_task || '',
-          completedTasks,
-          totalTasks
+        // Get comprehensive task information
+        let currentTask = status.current_task || ''
+        let completedTasks = 0
+        let totalTasks = 1
+
+        // Process task information from the response
+        if (status.tasks) {
+          // Count completed tasks properly
+          completedTasks = 0
+          // Filter to only count core tasks (excluding background tasks)
+          const coreTaskNames = Object.keys(status.tasks).filter(name => 
+            !['attach_sections', 'page_performance'].includes(name)
+          )
+          
+          for (const taskName of coreTaskNames) {
+            const taskInfo = status.tasks[taskName]
+            if (taskInfo.completed || taskInfo.status === 'completed') {
+              completedTasks++
+            }
+          }
+          
+          // Check if we've seen a higher completed count for this document before
+          // This prevents the count from going backward
+          if (!highestCompletedTasksCount.value[docId] || completedTasks > highestCompletedTasksCount.value[docId]) {
+            highestCompletedTasksCount.value[docId] = completedTasks
+          } else {
+            // Use the highest count we've seen so far to prevent going backward
+            completedTasks = highestCompletedTasksCount.value[docId]
+          }
+
+          // If no current task is specified but we have tasks, find an in-progress task
+          if (!currentTask) {
+            for (const [taskName, taskInfo] of Object.entries(status.tasks)) {
+              // Skip background tasks
+              if (['attach_sections', 'page_performance'].includes(taskName)) {
+                continue
+              }
+              
+              if (taskInfo.status === 'running' || 
+                  (!taskInfo.completed && taskInfo.started_at && !taskInfo.completed_at)) {
+                currentTask = taskName
+                break
+              }
+            }
+            
+            // If we still don't have a current task but some tasks aren't complete,
+            // find the first non-completed task
+            if (!currentTask && completedTasks < 7) {
+              for (const [taskName, taskInfo] of Object.entries(status.tasks)) {
+                if (!['attach_sections', 'page_performance'].includes(taskName) && 
+                    !taskInfo.completed && taskInfo.status !== 'completed') {
+                  currentTask = taskName
+                  break
+                }
+              }
+            }
+          }
+          
+          // Format task name for display (convert snake_case to Title Case)
+          if (currentTask) {
+            currentTask = currentTask
+              .split('_')
+              .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+              .join(' ')
+          }
         }
 
-        // Update document status based on the processing status response
+        // Update task info calculation to consistently track core tasks
+        const taskInfo = {
+          currentTask,
+          completedTasks,
+          totalTasks: 7  // Always use 7 as total core tasks, matching backend core_tasks list
+        }
+        documentTasks.value[docId] = taskInfo
+
+        // Special case: If progress is high (>90%) but task count is low, adjust task count
+        if (status.progress >= 90 && completedTasks < 6) {
+          documentTasks.value[docId].completedTasks = 6
+          highestCompletedTasksCount.value[docId] = 6
+          console.log(`[DEBUG] Adjusted task count to 6/7 because progress is high (${status.progress}%)`)
+        }
+
+        // Log consistent task counts
+        console.log(`[DEBUG] Document ${docId} progress: ${status.progress}%, task: ${currentTask}, completed: ${completedTasks}/${taskInfo.totalTasks}`)
+
+        // Pass updated task info in all status updates
         if (
           status.status === 'completed' ||
           status.status === 'completed_with_warnings'
         ) {
+          // When status is completed, always show full task completion
+          const completedTaskInfo = {
+            currentTask: '',
+            completedTasks: 7, // All tasks completed
+            totalTasks: 7
+          }
+          
+          // Update highest seen count
+          highestCompletedTasksCount.value[docId] = 7
+          
           updateDocumentStatus(
             docId,
             status.status,
             status.progress || 100,
-            taskInfo
+            completedTaskInfo
           )
           processingDocumentIds.value.delete(docId)
           completedDocs.push(doc.title)
@@ -541,11 +656,53 @@ onMounted(async () => {
   // Initialize document statuses
   documentStore.documents.forEach((doc) => {
     documentStatuses.value[doc.id] = doc.status
-    documentProgress.value[doc.id] = 0 // Initialize with 0 progress
+    
+    // Initialize progress based on brief_metadata if available
+    let progress = 0
+    if (doc.brief_metadata) {
+      // Use type casting to access potentially missing properties
+      const metadata = doc.brief_metadata as any
+      if (metadata.processing_progress) {
+        progress = metadata.processing_progress
+      }
+    }
+    documentProgress.value[doc.id] = progress
+    
+    // Initialize task information
+    let currentTask = ''
+    let completedTasks = 0
+    const totalTasks = 7  // Always use 7 as the fixed core task count
+    
+    // If brief_metadata has task_chain data, use it to initialize tasks
+    if (doc.brief_metadata) {
+      // Use type casting to access potentially missing properties
+      const metadata = doc.brief_metadata as any
+      if (metadata.task_chain) {
+        const taskChain = metadata.task_chain
+        currentTask = taskChain.current_task || ''
+        
+        // Count completed tasks
+        if (taskChain.tasks) {
+          completedTasks = Object.values(taskChain.tasks).filter(
+            (task: any) => task.completed
+          ).length
+        }
+      }
+    }
+    
+    // Initialize highest completed task count
+    highestCompletedTasksCount.value[doc.id] = completedTasks
+    
+    // Store task information for display
+    documentTasks.value[doc.id] = {
+      currentTask,
+      completedTasks,
+      totalTasks
+    }
 
     // Only add to processing queue if it's actually still processing
     if (doc.status === 'processing') {
-      processingDocumentIds.value.add(doc.id)
+      processingDocumentIds.value.add(doc.id.toString())
     }
   })
 

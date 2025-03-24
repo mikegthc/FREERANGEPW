@@ -41,26 +41,23 @@ export interface KeywordPlacement {
 }
 
 export interface ProcessingStatus {
-  brief_id: number;
+  brief_id?: number;
   status: string;
-  message: string;
+  message?: string;
   progress: number;
   current_task: string | null;
   started_at: string | null;
   completed_at: string | null;
-  tasks: Record<string, { completed: boolean; has_errors: boolean }>;
-  active_steps: Record<string, {
-    task: string;
-    step: string;
-    progress: number;
-    total: number;
-    percentage: number;
-    status: string;
-    details: Record<string, any>;
-    updated_at: string;
+  tasks: Record<string, { 
+    completed: boolean; 
+    has_errors?: boolean;
+    started_at?: string;
+    completed_at?: string;
+    status?: string;
   }>;
   errors: Array<{ task: string; error: string; timestamp: string }>;
-  is_job_active: boolean;
+  warnings?: Array<{ task: string; message: string; timestamp: string }>;
+  is_job_active?: boolean;
 }
 
 export const useApi = () => {

@@ -61,6 +61,9 @@ interface ProcessingStatus {
   current_task: string | null
   errors: Array<{ task: string; error: string; timestamp: string }>
   warnings?: Array<{ task: string; error: string; timestamp: string }>
+  tasks?: Record<string, { completed: boolean; started_at?: string; completed_at?: string; status?: string }>
+  started_at?: string | null
+  completed_at?: string | null
 }
 
 interface BriefMetadata {
@@ -606,7 +609,24 @@ export const useDocumentStore = defineStore('documents', () => {
         // Find the document in the store and update its status
         const docIndex = documents.value.findIndex((d) => d.id.toString() === document_id)
         if (docIndex !== -1) {
+          // Update document status to 'processing'
           documents.value[docIndex].status = 'processing'
+          
+          // Reset any existing progress data in brief_metadata
+          if (documents.value[docIndex].brief_metadata) {
+            // Use type casting to avoid TypeScript errors
+            const briefMetadata = documents.value[docIndex].brief_metadata as any
+            
+            // Create a new object to trigger reactivity
+            documents.value[docIndex].brief_metadata = {
+              ...documents.value[docIndex].brief_metadata,
+              // Use any type for these additional properties
+              processing_progress: 0,
+              current_task: 'initializing',
+              task_chain: undefined // Clear any existing task chain
+            } as any
+          }
+          
           // Add to polling to track progress
           addToPolling(document_id)
         }
@@ -636,49 +656,21 @@ export const useDocumentStore = defineStore('documents', () => {
     documentId: string
   ): Promise<ProcessingStatus | null> => {
     try {
-      const response = await $fetch<{
-        status: string
-        brief_metadata?: {
-          task_chain?: TaskChainState
-        }
-        details?: {
-          progress: number
-          errors: any[]
-        }
-        step?: string
-      }>(`/api/documents/${documentId}/processing-status`, {
-        method: 'GET',
-        headers: { 'Content-Type': 'application/json' }
-      })
+      const response = await api.getProcessingStatus(documentId)
 
       if (!response) return null
 
-      // Handle new response format (from our updated API)
-      if (response.details && response.step) {
-        return {
-          status: response.status,
-          progress: response.details.progress || 0,
-          current_task: response.step,
-          errors: response.details.errors || []
-        }
-      }
-
-      // Handle old response format
-      const taskChain = response.brief_metadata?.task_chain
-      if (!taskChain) {
-        return {
-          status: response.status,
-          progress: 0,
-          current_task: null,
-          errors: []
-        }
-      }
-
+      // Process the response data to return a standardized format
       return {
-        status: response.status,
-        progress: taskChain.progress,
-        current_task: taskChain.current_task,
-        errors: taskChain.errors
+        status: response.status || 'unknown',
+        progress: response.progress || 0,
+        current_task: response.current_task || null,
+        errors: response.errors || [],
+        tasks: response.tasks || {},
+        started_at: response.started_at || null,
+        completed_at: response.completed_at || null,
+        // Log the received task data to help with debugging
+        ...(window.location.hostname === 'localhost' ? { debug_data: JSON.stringify(response).substring(0, 500) } : {})
       }
     } catch (error) {
       console.error('Error fetching processing status:', error)

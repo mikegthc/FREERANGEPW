@@ -468,20 +468,46 @@ async def get_arq_job_status(
             value = await redis.get(job_key)
             if value:
                 try:
-                    # Try to parse as JSON
-                    value_str = value.decode('utf-8') if isinstance(value, bytes) else value
-                    if value_str.startswith('{') and value_str.endswith('}'):
-                        try:
-                            return json.loads(value_str)
-                        except json.JSONDecodeError:
-                            # Not valid JSON
-                            pass
+                    # Check if it starts with pickle header (\x80\x04) which indicates serialized data
+                    if value.startswith(b'\x80\x04') or value.startswith(b'\x80\x03'):
+                        # This is likely pickled data - don't try to decode it as UTF-8
+                        # Just return a status that indicates it's binary serialized
+                        return {
+                            "status": "serialized",
+                            "data_type": "binary", 
+                            "length": len(value),
+                            "format": "pickle",
+                            "raw": str(value)[:50] + "..." if len(str(value)) > 50 else str(value)
+                        }
                     
-                    # Return as a status field
-                    return {"status": value_str}
-                except Exception:
-                    # If any parsing fails, return the raw value
-                    return {"status": str(value)}
+                    # Try to decode as UTF-8 text
+                    try:
+                        value_str = value.decode('utf-8') if isinstance(value, bytes) else value
+                        # Try to parse as JSON
+                        if value_str.startswith('{') and value_str.endswith('}'):
+                            try:
+                                return json.loads(value_str)
+                            except json.JSONDecodeError:
+                                # Not valid JSON
+                                pass
+                        
+                        # Return as a status field
+                        return {"status": value_str}
+                    except UnicodeDecodeError:
+                        # Cannot decode as UTF-8, return information about binary data
+                        return {
+                            "status": "binary",
+                            "data_type": "binary", 
+                            "length": len(value),
+                            "raw": str(value)[:50] + "..." if len(str(value)) > 50 else str(value)
+                        }
+                except Exception as e:
+                    # If any parsing fails, return info about the raw value
+                    return {
+                        "status": "unknown",
+                        "error": str(e),
+                        "raw": str(value)[:50] + "..." if len(str(value)) > 50 else str(value)
+                    }
         
         # Unknown type, log warning and return default
         logger.warning(f"Unknown ARQ job key type: {key_type_str} for job {job_id}")

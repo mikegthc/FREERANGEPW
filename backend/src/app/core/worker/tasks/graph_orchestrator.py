@@ -39,6 +39,35 @@ from src.app.core.utils.task_helpers import (
 from src.app.models.seo import Brief
 from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT, MAX_RETRIES
 
+# Define the task priority list at the module level for consistent use
+# Define core processing tasks (these count toward progress)
+core_tasks = [
+    "tracked_pages", 
+    "serp_search", 
+    "competitor_scraping", 
+    "content_analysis", 
+    "keyword_extraction", 
+    "keyword_placement", 
+    "ai_insights"
+]
+
+# Define task priority for displaying current task - order based on execution flow
+task_priority = [
+    "tracked_pages",  # Can start in parallel with serp_search
+    "serp_search",  # First task
+    "competitor_scraping",  # Depends on serp_search
+    "content_analysis",  # Depends on competitor_scraping and tracked_pages
+    "keyword_extraction",  # Depends on content_analysis
+    "keyword_placement",  # Depends on keyword_extraction
+    "ai_insights"  # Final core task, depends on keyword_placement
+]
+
+# Define background tasks (these don't count toward progress calculation)
+background_tasks = [
+    "attach_sections",
+    "page_performance"
+]
+
 async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
     """
     Clear all job results associated with a brief before reprocessing.
@@ -53,9 +82,17 @@ async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
     logger.info(f"Preparing brief {brief_id} for reprocessing by clearing previous job results")
     
     try:
+        # Clear all job-related keys for better cleanup
+        keys_to_clear = []
+        
         # Get all job IDs associated with this brief
         job_prefix = f"brief_{brief_id}"
-        keys = await redis.keys(f"arq:result:*{job_prefix}*")
+        result_keys = await redis.keys(f"arq:result:*{job_prefix}*")
+        keys_to_clear.extend(result_keys)
+        
+        # Also clear job keys (not just results)
+        job_keys = await redis.keys(f"arq:job:*{job_prefix}*")
+        keys_to_clear.extend(job_keys)
         
         # Also clear task-specific job results
         task_types = [
@@ -68,11 +105,38 @@ async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
         # Clear any task status keys
         status_keys = [
             f"brief:{brief_id}:task_chain",  # Legacy key
-            f"brief:{brief_id}:task_graph",  # New key
+            f"brief:{brief_id}:task_graph",  # New key format
             f"brief_processing_status:{brief_id}",  # Alternative key
-            f"task_graph:brief_{brief_id}"  # Graph metadata key
+            f"task_graph:brief_{brief_id}",  # Graph metadata key
+            f"brief_processing_results:{brief_id}",  # Results key
+            f"brief_processing_errors:{brief_id}"   # Errors key
         ]
         
+        # Find more variations using pattern matching
+        for pattern in [
+            f"brief:{brief_id}:*",
+            f"brief_*:{brief_id}:*",
+            f"*:{brief_id}:task_*"
+        ]:
+            pattern_keys = await redis.keys(pattern)
+            for key in pattern_keys:
+                key_str = key.decode('utf-8') if isinstance(key, bytes) else key
+                status_keys.append(key_str)
+        
+        # Explicitly clear ALL task:brief_ keys with this brief_id
+        task_pattern = f"task:brief_{brief_id}:*"
+        task_keys = await redis.keys(task_pattern)
+        logger.info(f"Found {len(task_keys)} task keys matching {task_pattern}")
+        
+        # Add all found task keys to our deletion list
+        for key in task_keys:
+            key_str = key.decode('utf-8') if isinstance(key, bytes) else key
+            status_keys.append(key_str)
+        
+        # Log all the status keys we're going to delete
+        logger.debug(f"Will delete these status keys for brief {brief_id}: {status_keys}")
+        
+        # Delete all status keys
         for key in status_keys:
             if await redis.exists(key):
                 try:
@@ -81,40 +145,40 @@ async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
                 except Exception as e:
                     logger.warning(f"Error deleting status key {key}: {str(e)}")
         
+        # Add all regular task job IDs
         for task_type in task_types:
             task_job_id = get_deterministic_job_id(task_type, brief_id)
             task_key = f"arq:result:{task_job_id}"
-            task_status_key = f"task:brief_{brief_id}:{task_type}"
+            keys_to_clear.append(task_key)
             
-            # Add job result key
-            keys.append(task_key)
+            # Also clear job keys
+            job_key = f"arq:job:{task_job_id}"
+            keys_to_clear.append(job_key)
             
-            # Also clear any task status keys
-            if await redis.exists(task_status_key):
-                try:
-                    await redis.delete(task_status_key)
-                    logger.info(f"Deleted existing task status: {task_status_key}")
-                except Exception as e:
-                    logger.warning(f"Error deleting task status {task_status_key}: {str(e)}")
+            # Clear any specific error keys
+            error_key = f"{task_type}_error:{brief_id}"
+            keys_to_clear.append(error_key)
         
         # Remove duplicates
-        keys = list(set(keys))
+        keys_to_clear = list(set(keys_to_clear))
         
-        if keys:
-            logger.info(f"Clearing {len(keys)} job results for brief {brief_id}")
+        if keys_to_clear:
+            logger.info(f"Clearing {len(keys_to_clear)} job results for brief {brief_id}")
             # Delete keys in batches to avoid blocking Redis for too long
             batch_size = 50
             cleared_count = 0
             
-            for i in range(0, len(keys), batch_size):
-                batch = keys[i:i + batch_size]
+            for i in range(0, len(keys_to_clear), batch_size):
+                batch = keys_to_clear[i:i + batch_size]
                 if batch:
                     try:
-                        await redis.delete(*batch)
-                        cleared_count += len(batch)
+                        deleted = await redis.delete(*batch)
+                        cleared_count += deleted
+                        logger.debug(f"Deleted batch of {deleted} keys")
                     except Exception as e:
                         logger.error(f"Error deleting batch of keys: {str(e)}")
             
+            logger.info(f"Successfully cleared {cleared_count} keys for brief {brief_id}")
             return cleared_count
         else:
             logger.info(f"No job results found for brief {brief_id}")
@@ -152,22 +216,30 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         logger.info(f"Cleared {cleared_jobs} previous job results for brief {brief_id}")
         
         # Set up initial progress state directly in Redis for frontend
-        # Create the Redis key using task_graph naming convention instead of task_chain
+        # Create the Redis key using task_graph naming convention
         status_key = f"brief:{brief_id}:task_graph"
         
         # Initialize the task statuses and progress information
         now = datetime.now(UTC).isoformat()
-        initial_tasks = {
-            "tracked_pages": {"completed": False, "started_at": now, "completed_at": None},
-            "serp_search": {"completed": False, "started_at": now, "completed_at": None},
-            "competitor_scraping": {"completed": False, "started_at": now, "completed_at": None},
-            "content_analysis": {"completed": False, "started_at": now, "completed_at": None},
-            "keyword_extraction": {"completed": False, "started_at": now, "completed_at": None},
-            "keyword_placement": {"completed": False, "started_at": now, "completed_at": None},
-            "ai_insights": {"completed": False, "started_at": now, "completed_at": None},
-            "attach_sections": {"completed": False, "started_at": now, "completed_at": None},
-            "page_performance": {"completed": False, "started_at": now, "completed_at": None}
-        }
+        initial_tasks = {}
+
+        # Add core tasks
+        for task in core_tasks:
+            initial_tasks[task] = {
+                "completed": False, 
+                "started_at": now, 
+                "completed_at": None, 
+                "is_core_task": True
+            }
+
+        # Add background tasks 
+        for task in background_tasks:
+            initial_tasks[task] = {
+                "completed": False, 
+                "started_at": now, 
+                "completed_at": None, 
+                "is_core_task": False
+            }
         
         # Store in Redis in the format expected by the processing-status API using safe helpers
         try:
@@ -187,6 +259,9 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         except Exception as e:
             logger.error(f"Error initializing status in Redis: {str(e)}")
             # Continue despite this error, it's not critical
+        
+        # In the log message right after Redis initialization:
+        logger.debug(f"Created initial status key in Redis: {status_key}")
         
         # Update initial progress
         await job_progress.update_progress(
@@ -285,6 +360,7 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         # Set up task execution tracking
         total_tasks = len(task_graph.tasks)
         completed_tasks = 0
+        total_core_tasks = 0
         
         # Monitor task graph execution to update Redis with progress
         async def task_monitor():
@@ -343,22 +419,94 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                     
                     formatted_tasks = format_tasks_data(tasks_data)
                     
-                    # Calculate completed tasks by checking formatted status values
-                    completed_tasks = sum(1 for task_data in formatted_tasks.values() 
-                                      if isinstance(task_data, dict) and task_data.get("status") == "completed")
+                    # Log diagnostic info to help debug task counting issues      
+                    logger.debug(f"Task data contains {len(formatted_tasks)} total tasks")
+                    core_task_names = [name for name in formatted_tasks.keys() if name in core_tasks]
+                    background_task_names = [name for name in formatted_tasks.keys() if name in background_tasks]
+                    unexpected_tasks = [name for name in formatted_tasks.keys() if name not in core_tasks and name not in background_tasks]
+
+                    if unexpected_tasks:
+                        logger.warning(f"Found unexpected tasks not in core_tasks or background_tasks: {unexpected_tasks}")
+
+                    logger.debug(f"Found {len(core_task_names)} core tasks: {core_task_names}")
+                    logger.debug(f"Found {len(background_task_names)} background tasks: {background_task_names}")
+
+                    # Ensure we're only counting core tasks in formatted_tasks
+                    completed_core_tasks = 0
+                    found_core_tasks = 0
+
+                    # Counter to track ALL completed tasks for diagnostics
+                    all_completed_tasks = 0
+
+                    for task_name, task_data in formatted_tasks.items():
+                        if isinstance(task_data, dict):
+                            # For diagnostics, count all completed tasks regardless of type
+                            if ((task_data.get("status") == "completed") or
+                                (task_data.get("completed") is True) or
+                                (task_data.get("completed") == "true")):
+                                all_completed_tasks += 1
+                            
+                            # Skip background tasks using both checks
+                            is_background_task = task_name in background_tasks
+                            is_core_task = task_data.get("is_core_task", None)
+                            
+                            # Skip if explicitly marked as non-core or if it's in background_tasks list
+                            if is_background_task or is_core_task is False:
+                                logger.debug(f"Skipping non-core task: {task_name}")
+                                continue
+                                
+                            # Count this as a core task
+                            found_core_tasks += 1
+                            
+                            # Check various ways a task might be marked as completed
+                            if ((task_data.get("status") == "completed") or
+                                (task_data.get("completed") is True) or
+                                (task_data.get("completed") == "true")):
+                                completed_core_tasks += 1
+                                logger.debug(f"Counted completed core task: {task_name}")
+
+                    # Use the fixed list of core tasks to ensure a consistent total
+                    total_core_tasks = len(core_tasks)
+                    if found_core_tasks != total_core_tasks:
+                        logger.warning(f"Core task count mismatch: found {found_core_tasks} but expected {total_core_tasks}")
+                        # Log specifics about which core tasks were found/missing
+                        missing_tasks = [task for task in core_tasks if task not in core_task_names]
+                        if missing_tasks:
+                            logger.warning(f"Missing core tasks: {missing_tasks}")
+
+                    # Calculate progress based only on CORE tasks
+                    progress = int(completed_core_tasks / max(total_core_tasks, 1) * 100)
                     
-                    # Determine current task from running tasks
-                    running_tasks = [
-                        task_name for task_name, task_data in tasks_data.items()
-                        if (b"status" in task_data and task_data[b"status"] == b"running") or
-                           ("status" in task_data and task_data["status"] == "running")
-                    ]
+                    # Determine current active task(s)
+                    running_tasks = []
+                    for task_name, task_data in formatted_tasks.items():
+                        if isinstance(task_data, dict):
+                            # Skip background tasks when calculating current task
+                            if task_name in ["attach_sections", "page_performance"]:
+                                continue
+                                
+                            # Check various ways a task might be marked as running
+                            if ((task_data.get("status") == "running") or 
+                                (task_data.get("started_at") and not task_data.get("completed_at") and not task_data.get("completed"))):
+                                running_tasks.append(task_name)
                     
-                    current_task = running_tasks[0] if running_tasks else ""
+                    # Set current task - prioritize core tasks over background tasks
+                    current_task = ""
+                    if running_tasks:
+                        # Sort running tasks by priority (using the global task_priority variable)
+                        running_tasks.sort(key=lambda t: task_priority.index(t) if t in task_priority else 999)
+                        current_task = running_tasks[0]
+                    
+                    # If no running tasks but not all tasks completed, find first incomplete core task
+                    if not current_task and completed_core_tasks < len(core_tasks):
+                        for task_name in task_priority:
+                            task_data = formatted_tasks.get(task_name, {})
+                            if isinstance(task_data, dict):
+                                if not task_data.get("completed") and not task_data.get("status") == "completed":
+                                    current_task = task_name
+                                    break
+                    
                     now = str(datetime.now(UTC).timestamp())
-                    
-                    # Calculate progress
-                    progress = int(completed_tasks / total_tasks * 100) if total_tasks > 0 else 0
                     
                     # Use update_task_status for consistent Redis updates
                     await update_task_status(
@@ -447,7 +595,7 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                     await asyncio.sleep(1)
                     
                     # If all tasks are complete, break the loop
-                    if completed_tasks >= total_tasks:
+                    if progress >= 100:
                         break
                         
                 except Exception as e:
@@ -467,18 +615,68 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         # Update Redis to show 100% completion
         now = datetime.now(UTC).isoformat()
         
-        # Use safe_hmset for the final status update
+        # Ensure all task statuses are properly set in Redis
         try:
-            await safe_hmset(
+            # First get all task status data
+            is_valid, current_data = await check_key_type(
                 redis=redis,
                 key=status_key,
-                mapping={
-                    "current_task": "",  # Empty string instead of None
-                    "updated_at": now,
-                    "progress": "100"
-                },
-                expire_seconds=86400  # 24 hour TTL
+                expected_type="hash",
+                return_default_if_wrong_type=True
             )
+            
+            if is_valid and "tasks" in current_data:
+                try:
+                    tasks_dict = json.loads(current_data["tasks"])
+                    
+                    # Mark all tasks as completed
+                    for task_name, task_info in tasks_dict.items():
+                        if isinstance(task_info, dict) and not task_info.get("completed") and not task_info.get("status") == "completed":
+                            tasks_dict[task_name]["completed"] = True
+                            tasks_dict[task_name]["status"] = "completed"
+                            tasks_dict[task_name]["completed_at"] = now
+                    
+                    # Update Redis with final task statuses
+                    await safe_hmset(
+                        redis=redis,
+                        key=status_key,
+                        mapping={
+                            "current_task": "",  # Empty string instead of None
+                            "updated_at": now,
+                            "progress": "100",
+                            "tasks": json.dumps(tasks_dict),
+                            "status": "completed"
+                        },
+                        expire_seconds=86400  # 24 hour TTL
+                    )
+                    logger.info("Successfully updated final status in Redis with all tasks completed")
+                except Exception as json_error:
+                    logger.error(f"Error parsing tasks JSON: {str(json_error)}")
+                    # Fall back to simple update
+                    await safe_hmset(
+                        redis=redis,
+                        key=status_key,
+                        mapping={
+                            "current_task": "",  # Empty string instead of None
+                            "updated_at": now,
+                            "progress": "100",
+                            "status": "completed"
+                        },
+                        expire_seconds=86400  # 24 hour TTL
+                    )
+            else:
+                # Simple update if tasks data isn't available
+                await safe_hmset(
+                    redis=redis,
+                    key=status_key,
+                    mapping={
+                        "current_task": "",  # Empty string instead of None
+                        "updated_at": now,
+                        "progress": "100",
+                        "status": "completed"
+                    },
+                    expire_seconds=86400  # 24 hour TTL
+                )
             logger.info("Successfully updated final status in Redis")
         except Exception as redis_error:
             logger.error(f"Final Redis update error: {type(redis_error).__name__}: {str(redis_error)}")
@@ -487,6 +685,7 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                 await safe_hset(redis, status_key, "current_task", "")
                 await safe_hset(redis, status_key, "updated_at", now)
                 await safe_hset(redis, status_key, "progress", 100)
+                await safe_hset(redis, status_key, "status", "completed")
                 logger.info("Successfully completed final Redis update with individual commands")
             except Exception as individual_error:
                 logger.error(f"Individual Redis command error during final update: {str(individual_error)}")
@@ -665,7 +864,22 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         except Exception as redis_error:
             logger.error(f"Error storing results in Redis: {str(redis_error)}")
         
-        return f"Successfully processed brief {brief_id} with {completed_tasks}/{total_tasks} tasks completed"
+        # Log detailed task counts
+        logger.debug(f"Progress calculation: {completed_core_tasks}/{total_core_tasks} core tasks completed ({all_completed_tasks} total completed tasks)")
+
+        # Count how many core tasks were actually completed
+        final_completed_core_tasks = 0
+        total_core_tasks = len(core_tasks)
+
+        for task_name in core_tasks:
+            task_data = results.get(task_name, {})
+            if not isinstance(task_data, Exception) and task_data:
+                final_completed_core_tasks += 1
+
+        # Log detailed task counts
+        logger.debug(f"Final task calculation: {final_completed_core_tasks}/{total_core_tasks} core tasks completed")
+
+        return f"Successfully processed brief {brief_id} with {final_completed_core_tasks}/{total_core_tasks} core tasks completed"
         
     except Exception as e:
         logger.error(f"Error in task graph execution: {str(e)}")
