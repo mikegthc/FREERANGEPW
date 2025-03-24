@@ -1,21 +1,23 @@
 """
-Content analysis tasks for website analysis.
+Unified Page Analysis Tasks
 
-This module implements content analysis functionality in the task system,
-moving code from content_analyzer.py into the task framework.
+This module provides a unified approach to analyzing both tracked pages and competitor pages.
+It combines and streamlines functionality previously separated in content_analyzer_tasks.py
+and page_analysis_tasks.py.
 """
 
 import asyncio
 from bs4 import BeautifulSoup
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional, Tuple, Union
 import json
 import re
 from loguru import logger
 import extruct
-from datetime import datetime, timezone, UTC
+from datetime import datetime, UTC
 from urllib.parse import urljoin, urlparse
 from redis.asyncio import Redis
 from sqlalchemy import select
+from arq.worker import Worker, Retry
 
 from src.app.core.utils.redis_helpers import update_task_status, safe_hmset, safe_hgetall, safe_hset, check_key_type
 from src.app.core.worker.utils import (
@@ -33,8 +35,8 @@ from src.app.core.utils.task_helpers import (
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.worker.constants import WAIT_TIMEOUT, queue_name
 
-from src.app.models.seo import Brief, TrackedPage, PageSnapshot
-from src.app.models.serp import CompetitorPage, CompetitorSnapshot, BriefCompetitor
+from src.app.models.seo import Brief, TrackedPage, PageSnapshot, SnapshotHeading
+from src.app.models.serp import CompetitorPage, CompetitorSnapshot, BriefCompetitor, CompetitorHeading
 from src.app.core.worker.db import get_db_session
 
 def get_base_url(url: str, html_content: str) -> str:
@@ -46,7 +48,7 @@ def get_base_url(url: str, html_content: str) -> str:
     return url
 
 class ContentAnalyzer:
-    """Analyzes competitor page content for various features."""
+    """Analyzes page content for various features."""
     
     SCHEMA_TYPES_OF_INTEREST = {
         'FAQPage': ['mainEntity', 'mainEntityOfPage'],
@@ -625,10 +627,39 @@ def clean_for_serialization(obj, max_depth=5, current_depth=0):
     
     return obj
 
-# Main graph orchestration entry point
-async def process_content_analysis_for_graph(*args, **kwargs) -> Dict[str, Any]:
+async def get_snapshot_info(session, snapshot_id: int) -> Tuple[Any, bool]:
+    """
+    Get a snapshot by ID and determine if it's a competitor or tracked page snapshot.
+    
+    Args:
+        session: Database session
+        snapshot_id: ID of the snapshot
+        
+    Returns:
+        Tuple[Any, bool]: (snapshot, is_competitor)
+    """
+    # Try to get PageSnapshot first
+    snapshot = await session.get(PageSnapshot, snapshot_id)
+    is_competitor = False
+    
+    # If not found, try CompetitorSnapshot
+    if not snapshot:
+        snapshot = await session.get(CompetitorSnapshot, snapshot_id)
+        is_competitor = True
+        
+    return snapshot, is_competitor
+
+async def process_unified_content_analysis_for_graph(*args, **kwargs) -> Dict[str, Any]:
     """
     Process content analysis as part of the graph-based brief processing.
+    Handles both tracked pages and competitor pages in a unified way.
+    
+    The function expects:
+    - redis: Redis client instance
+    - brief_id: ID of the brief to process
+    
+    These can be provided as positional arguments (redis, brief_id), 
+    keyword arguments, or inside a context dictionary.
     
     Args:
         *args: Variable positional arguments
@@ -638,97 +669,72 @@ async def process_content_analysis_for_graph(*args, **kwargs) -> Dict[str, Any]:
         Dict[str, Any]: Results of content analysis processing
     """
     try:
-        # Log all arguments for debugging
-        logger.info(f"Content analysis called with: args={args}, kwargs keys={list(kwargs.keys())}")
+        # Log the invocation
+        logger.info(f"Unified content analysis invoked with {len(args)} args and {len(kwargs)} kwargs")
         
-        # Get brief_id and context
+        # Initialize variables
+        redis = None
         brief_id = None
-        ctx = None
         
-        # Extract context and brief_id from args depending on order
-        if len(args) >= 2:
-            # ARQ passes (context, brief_id) or (brief_id, context)
-            # Check which one is the dict and which is the int
-            if isinstance(args[0], dict) and isinstance(args[1], int):
-                ctx = args[0]
-                brief_id = args[1]
-                logger.info(f"Found ctx as args[0] (dict) and brief_id as args[1] (int): {brief_id}")
-            elif isinstance(args[0], int) and isinstance(args[1], dict):
-                brief_id = args[0]
-                ctx = args[1]
-                logger.info(f"Found brief_id as args[0] (int) and ctx as args[1] (dict): {brief_id}")
-            else:
-                # If types don't match expectations, try to determine based on content
-                if hasattr(args[0], 'get') and 'redis' in args[0]:
-                    ctx = args[0]
-                    brief_id = args[1] if isinstance(args[1], int) else None
-                    logger.info(f"Inferred ctx from args[0] and brief_id from args[1]: {brief_id}")
-                else:
-                    brief_id = args[0] if isinstance(args[0], int) else None
-                    ctx = args[1] if isinstance(args[1], dict) and hasattr(args[1], 'get') else None
-                    logger.info(f"Inferred brief_id from args[0] and ctx from args[1]: {brief_id}")
-        elif len(args) == 1:
-            # Single arg could be either brief_id or context
-            if isinstance(args[0], int):
-                brief_id = args[0]
-                logger.info(f"Found brief_id as args[0]: {brief_id}")
-            elif isinstance(args[0], dict):
-                ctx = args[0]
-                logger.info("Found ctx as args[0]")
+        # Simple extraction from kwargs first (most explicit)
+        if 'redis' in kwargs:
+            redis = kwargs['redis']
+            logger.info("Found Redis in kwargs")
         
-        # Check kwargs for brief_id or ctx
-        if brief_id is None and 'brief_id' in kwargs:
+        if 'brief_id' in kwargs:
             brief_id = kwargs['brief_id']
             logger.info(f"Found brief_id in kwargs: {brief_id}")
         
-        if ctx is None and '_ctx' in kwargs:
-            ctx = kwargs['_ctx']
-            logger.info("Found ctx in kwargs['_ctx']")
+        # Handle standard positional args pattern (redis, brief_id)
+        if len(args) >= 2 and redis is None and brief_id is None:
+            if isinstance(args[0], Redis) and isinstance(args[1], int):
+                redis = args[0]
+                brief_id = args[1]
+                logger.info(f"Using standard positional args pattern (redis, brief_id): {brief_id}")
         
-        # Attempt to extract brief_id from context if still not found
-        if brief_id is None and isinstance(ctx, dict) and 'brief_id' in ctx:
-            brief_id = ctx['brief_id']
-            logger.info(f"Extracted brief_id from ctx: {brief_id}")
-            
-        # Final fallback - check if there's a job_id that indicates the brief_id
-        if brief_id is None and isinstance(ctx, dict) and 'job_id' in ctx:
-            job_id = ctx['job_id']
-            if isinstance(job_id, str) and 'content_analysis_' in job_id:
-                # Extract brief_id from job_id (format: content_analysis_BRIEF_ID_TIMESTAMP)
-                parts = job_id.split('_')
-                if len(parts) >= 3 and parts[2].isdigit():
-                    brief_id = int(parts[2])
-                    logger.info(f"Extracted brief_id from job_id: {brief_id}")
+        # Check for context dict pattern
+        for arg in args:
+            if isinstance(arg, dict):
+                # Try to find redis
+                if redis is None and 'redis' in arg:
+                    redis = arg['redis']
+                    logger.info("Found Redis in context dict")
+                
+                # Try to find brief_id
+                if brief_id is None and 'brief_id' in arg:
+                    brief_id = arg['brief_id']
+                    logger.info(f"Found brief_id in context dict: {brief_id}")
         
-        # Final validation
+        # Check for int arg (assume it's brief_id)
+        if brief_id is None:
+            for arg in args:
+                if isinstance(arg, int):
+                    brief_id = arg
+                    logger.info(f"Found brief_id as integer arg: {brief_id}")
+                    break
+        
+        # Validate we have the necessary parameters
         if brief_id is None or not isinstance(brief_id, int):
-            raise ValueError(f"Could not determine valid brief_id from args={args} and kwargs={kwargs}")
+            raise ValueError("Missing or invalid brief_id parameter")
             
-        # Get Redis from context or kwargs
-        redis = None
-        if isinstance(ctx, dict) and 'redis' in ctx:
-            redis = ctx['redis']
-            logger.info("Using Redis from context")
-        elif 'redis' in kwargs:
-            redis = kwargs['redis']
-            logger.info("Using Redis from kwargs")
-        else:
-            # Get Redis client if not provided
+        # Get Redis client if not provided
+        if redis is None:
+            logger.info("Redis client not provided, creating a new one")
             from src.app.core.redis_pool import get_redis_client_from_config
             redis = await get_redis_client_from_config()
-            logger.info("Created new Redis client")
-            
-        # Use the task execution pattern with proper progress tracking
+        
+        # Execute the content analysis task with progress tracking
         return await execute_task_with_progress(
             redis=redis,
             brief_id=brief_id,
             task_name="content_analysis",
             task_func=analyze_content_for_brief,
-            task_args={"redis": redis},  # Pass redis as a keyword argument
-            timeout=1200  # 20 minutes
+            task_args={"redis": redis},
+            timeout=1800  # 30 minutes timeout
         )
+        
     except Exception as e:
-        logger.error(f"Error in process_content_analysis_for_graph: {str(e)}", exc_info=True)
+        logger.error(f"Error in process_unified_content_analysis_for_graph: {str(e)}", exc_info=True)
         return {
             "status": "error",
             "message": str(e)
@@ -786,7 +792,7 @@ async def analyze_content_for_brief(brief_id: int, redis: Optional[Redis] = None
         # Update status for progress tracking
         status_key = f"task:brief_{brief_id}:content_analysis"
         await update_task_status(
-            redis=redis,  # Pass the redis client directly
+            redis=redis,
             task_key=status_key,
             status="running",
             progress=0,
@@ -821,34 +827,40 @@ async def analyze_content_for_brief(brief_id: int, redis: Optional[Redis] = None
                             logger.warning(f"No valid snapshot found for tracked page {page.id}")
                             continue
                     
-                    # Analyze content (without holding transaction)
-                    analysis_results = await analyze_page_content(
-                        snapshot.raw_html, 
-                        page.main_url, 
-                        snapshot.id,
-                        "tracked_page"
-                    )
+                    # Create a minimal context for analyze_snapshot
+                    ctx = {'redis': redis, 'brief_id': brief_id}
                     
-                    # Update snapshot in a new transaction
-                    async with session.begin():
-                        # Get snapshot again in case it was modified
-                        updated_snapshot = await session.get(PageSnapshot, snapshot.id)
-                        if updated_snapshot:
-                            updated_snapshot.content_analysis = analysis_results
-                            updated_snapshot.analyzed_at = datetime.now(UTC)
+                    # Use the unified analyze_snapshot function
+                    result = await analyze_snapshot(ctx, snapshot.id)
                     
-                    # Add to results
-                    tracked_results[page.id] = {
-                        "url": page.main_url,
-                        "snapshot_id": snapshot.id,
-                        "title": analysis_results.get("seo_metrics", {}).get("meta_tags", {}).get("title", ""),
-                        "analysis_summary": {
-                            "word_count": analysis_results.get("seo_metrics", {}).get("word_count", 0),
-                            "schemas_found": analysis_results.get("structured_data", {}).get("schemas_found", []),
-                            "faqs_count": analysis_results.get("content_elements", {}).get("faqs", {}).get("count", 0),
-                            "image_count": analysis_results.get("content_elements", {}).get("images", {}).get("count", 0)
+                    # Extract title and analysis summary from snapshot content_analysis
+                    if hasattr(snapshot, 'content_analysis') and snapshot.content_analysis:
+                        analysis_results = snapshot.content_analysis
+                        
+                        # Add to results
+                        tracked_results[page.id] = {
+                            "url": page.main_url,
+                            "snapshot_id": snapshot.id,
+                            "title": analysis_results.get("seo_metrics", {}).get("meta_tags", {}).get("title", ""),
+                            "analysis_summary": {
+                                "word_count": analysis_results.get("seo_metrics", {}).get("word_count", 0),
+                                "schemas_found": analysis_results.get("structured_data", {}).get("schemas_found", []),
+                                "faqs_count": analysis_results.get("content_elements", {}).get("faqs", {}).get("count", 0),
+                                "image_count": analysis_results.get("content_elements", {}).get("images", {}).get("count", 0)
+                            }
                         }
-                    }
+                    else:
+                        tracked_results[page.id] = {
+                            "url": page.main_url,
+                            "snapshot_id": snapshot.id,
+                            "title": "",
+                            "analysis_summary": {
+                                "word_count": 0,
+                                "schemas_found": [],
+                                "faqs_count": 0,
+                                "image_count": 0
+                            }
+                        }
                     
                     # Update progress
                     processed_pages += 1
@@ -856,7 +868,7 @@ async def analyze_content_for_brief(brief_id: int, redis: Optional[Redis] = None
                     
                     # Update task status with progress
                     await update_task_status(
-                        redis=redis,  # Pass the redis client directly
+                        redis=redis,
                         task_key=status_key,
                         status="running",
                         progress=progress,
@@ -873,11 +885,9 @@ async def analyze_content_for_brief(brief_id: int, redis: Optional[Redis] = None
             except Exception as e:
                 logger.error(f"Error analyzing tracked page {page.id}: {str(e)}")
                 
-        # Process competitor pages in batches for better performance
+        # Process competitor pages
         competitor_results = {}
-        
-        # Define the processing function for a single competitor page
-        async def process_competitor_page(page):
+        for page in competitor_pages:
             try:
                 # Get latest snapshot
                 async with optimized_transaction_pattern() as session:
@@ -896,105 +906,66 @@ async def analyze_content_for_brief(brief_id: int, redis: Optional[Redis] = None
                         
                         if not snapshot or not snapshot.raw_html:
                             logger.warning(f"No valid snapshot found for competitor page {page.id}")
-                            return None
+                            continue
                     
-                    # Analyze content (without holding transaction)
-                    analysis_results = await analyze_page_content(
-                        snapshot.raw_html, 
-                        page.url, 
-                        snapshot.id,
-                        "competitor_page"
+                    # Create a minimal context for analyze_snapshot
+                    ctx = {'redis': redis, 'brief_id': brief_id}
+                    
+                    # Use the unified analyze_snapshot function
+                    result = await analyze_snapshot(ctx, snapshot.id)
+                    
+                    # Extract data from snapshot content_analysis
+                    if hasattr(snapshot, 'content_analysis') and snapshot.content_analysis:
+                        analysis_results = snapshot.content_analysis
+                        
+                        competitor_results[page.id] = {
+                            "url": page.url,
+                            "snapshot_id": snapshot.id,
+                            "domain": urlparse(page.url).netloc,
+                            "title": analysis_results.get("seo_metrics", {}).get("meta_tags", {}).get("title", ""),
+                            "analysis_summary": {
+                                "word_count": analysis_results.get("seo_metrics", {}).get("word_count", 0),
+                                "schemas_found": analysis_results.get("structured_data", {}).get("schemas_found", []),
+                                "faqs_count": analysis_results.get("content_elements", {}).get("faqs", {}).get("count", 0),
+                                "image_count": analysis_results.get("content_elements", {}).get("images", {}).get("count", 0)
+                            }
+                        }
+                    else:
+                        competitor_results[page.id] = {
+                            "url": page.url,
+                            "snapshot_id": snapshot.id,
+                            "domain": urlparse(page.url).netloc,
+                            "title": "",
+                            "analysis_summary": {
+                                "word_count": 0,
+                                "schemas_found": [],
+                                "faqs_count": 0,
+                                "image_count": 0
+                            }
+                        }
+                    
+                    # Update progress
+                    processed_pages += 1
+                    progress = int((processed_pages / total_pages) * 100) if total_pages > 0 else 0
+                    
+                    # Update task status with progress
+                    await update_task_status(
+                        redis=redis,
+                        task_key=status_key,
+                        status="running",
+                        progress=progress,
+                        task_name="content_analysis",
+                        metadata={
+                            "total_pages": total_pages,
+                            "processed_pages": processed_pages,
+                            "current_page": f"competitor_page:{page.id}",
+                            "page_url": page.url
+                        }
                     )
                     
-                    # Update snapshot in a new transaction
-                    async with session.begin():
-                        # Get snapshot again in case it was modified
-                        updated_snapshot = await session.get(CompetitorSnapshot, snapshot.id)
-                        if updated_snapshot:
-                            updated_snapshot.content_analysis = analysis_results
-                            updated_snapshot.analyzed_at = datetime.now(UTC)
-                    
-                    return {
-                        "page_id": page.id,
-                        "url": page.url,
-                        "snapshot_id": snapshot.id,
-                        "domain": urlparse(page.url).netloc,
-                        "title": analysis_results.get("seo_metrics", {}).get("meta_tags", {}).get("title", ""),
-                        "analysis_summary": {
-                            "word_count": analysis_results.get("seo_metrics", {}).get("word_count", 0),
-                            "schemas_found": analysis_results.get("structured_data", {}).get("schemas_found", []),
-                            "faqs_count": analysis_results.get("content_elements", {}).get("faqs", {}).get("count", 0),
-                            "image_count": analysis_results.get("content_elements", {}).get("images", {}).get("count", 0)
-                        }
-                    }
+                    logger.info(f"Successfully analyzed competitor page {page.id}: {page.url} ({processed_pages}/{total_pages})")
             except Exception as e:
-                logger.error(f"Error processing competitor page {page.id}: {str(e)}")
-                return None
-        
-        # Get the batch processing function from utils or use a local version
-        try:
-            from src.app.core.worker.utils import batch_process_with_semaphore
-            # Process competitor pages in batches using utility function
-            batch_results = await batch_process_with_semaphore(
-                competitor_pages,
-                process_competitor_page,
-                batch_size=5,  # Process 5 pages at a time
-                max_concurrency=3,  # Max 3 concurrent processes
-                delay_between_batches=0.5  # 500ms delay between batches
-            )
-        except ImportError:
-            # If the function isn't available, use a simple implementation
-            logger.warning("batch_process_with_semaphore not found, using local implementation")
-            
-            # Simple local implementation
-            async def local_batch_process(items, process_func):
-                results = []
-                semaphore = asyncio.Semaphore(3)  # Max 3 concurrent processes
-                
-                async def process_with_semaphore(item):
-                    async with semaphore:
-                        return await process_func(item)
-                
-                # Process all items with controlled concurrency
-                tasks = [process_with_semaphore(item) for item in items]
-                batch_results = await asyncio.gather(*tasks, return_exceptions=True)
-                
-                # Filter out exceptions
-                for result in batch_results:
-                    if not isinstance(result, Exception) and result is not None:
-                        results.append(result)
-                
-                return results
-            
-            # Use the local implementation
-            batch_results = await local_batch_process(competitor_pages, process_competitor_page)
-        
-        # Process results and update progress
-        for result in batch_results:
-            if result:
-                page_id = result.pop("page_id")
-                competitor_results[page_id] = result
-                
-                # Update progress
-                processed_pages += 1
-                progress = int((processed_pages / total_pages) * 100) if total_pages > 0 else 0
-                
-                # Update task status with progress
-                await update_task_status(
-                    redis=redis,  # Pass the redis client directly
-                    task_key=status_key,
-                    status="running",
-                    progress=progress,
-                    task_name="content_analysis",
-                    metadata={
-                        "total_pages": total_pages,
-                        "processed_pages": processed_pages,
-                        "current_page": f"competitor_page:{page_id}",
-                        "page_url": result.get("url", "")
-                    }
-                )
-                
-                logger.info(f"Successfully analyzed competitor page {page_id}: {result.get('url', '')} ({processed_pages}/{total_pages})")
+                logger.error(f"Error analyzing competitor page {page.id}: {str(e)}")
         
         # Update brief metadata with analysis results
         await update_brief_metadata(
@@ -1016,7 +987,7 @@ async def analyze_content_for_brief(brief_id: int, redis: Optional[Redis] = None
         
         # Final status update
         await update_task_status(
-            redis=redis,  # Pass the redis client directly
+            redis=redis,
             task_key=status_key,
             status="completed",
             progress=100,
@@ -1093,7 +1064,7 @@ async def analyze_content_for_brief(brief_id: int, redis: Optional[Redis] = None
         try:
             status_key = f"task:brief_{brief_id}:content_analysis"
             await update_task_status(
-                redis=redis,  # Pass the redis client directly
+                redis=redis,
                 task_key=status_key,
                 status="failed",
                 task_name="content_analysis",
@@ -1261,4 +1232,148 @@ async def analyze_page_content(
             'analyzed_at': datetime.now(UTC).isoformat(),
             'error': str(e),
             'status': 'failed'
-        } 
+        }
+
+async def analyze_snapshot(ctx: Union[Worker, Dict[str, Any]], snapshot_id: int) -> str:
+    """
+    Analyze page snapshot content and extract headings in a single operation.
+    Works with both PageSnapshot and CompetitorSnapshot.
+    
+    This unified function combines:
+    1. Page content analysis (schema, links, images, etc.)
+    2. Heading extraction and storage
+    
+    Both functions are performed in a single database transaction to reduce
+    overhead and ensure consistency between heading data and content analysis.
+    
+    Args:
+        ctx: Worker context or context dictionary
+        snapshot_id: ID of the snapshot to analyze
+        
+    Returns:
+        str: Success message
+    """
+    logger.info(f"Starting unified content analysis [snapshot_id={snapshot_id}]")
+    
+    try:
+        async with get_db_session() as session:
+            # Get snapshot and determine type
+            snapshot, is_competitor = await get_snapshot_info(session, snapshot_id)
+            
+            if not snapshot:
+                logger.error(f"Snapshot {snapshot_id} not found")
+                return f"Error: Snapshot {snapshot_id} not found"
+            
+            if not snapshot.raw_html:
+                logger.error(f"No HTML content found in snapshot {snapshot_id}")
+                return f"Error: No HTML content found in snapshot {snapshot_id}"
+            
+            snapshot_type = "competitor_page" if is_competitor else "tracked_page"
+            url = snapshot.url if hasattr(snapshot, 'url') else snapshot.page_url
+            
+            # Analyze content
+            try:
+                analysis_results = await analyze_page_content(
+                    snapshot.raw_html,
+                    url,
+                    snapshot_id,
+                    snapshot_type
+                )
+                
+                # Update snapshot with results
+                snapshot.content_analysis = analysis_results
+                snapshot.analyzed_at = datetime.now(UTC)
+                if hasattr(snapshot, 'status'):
+                    snapshot.status = "analyzed"
+                
+                # Extract headings
+                soup = BeautifulSoup(snapshot.raw_html, 'html.parser')
+                headings = []
+                position = 0
+                now = datetime.now(UTC)
+                
+                for tag in soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']):
+                    # Skip empty headings
+                    text = tag.get_text(strip=True)
+                    if not text:
+                        continue
+                    
+                    # Get heading level from tag name
+                    level = int(tag.name[1])
+                    
+                    # Create heading record using appropriate model
+                    if is_competitor:
+                        heading = CompetitorHeading(
+                            competitor_snapshot_id=snapshot_id,
+                            level=level,
+                            text=text[:255],  # Truncate to fit in String column
+                            position=position,
+                            created_at=now,
+                            updated_at=now,
+                            is_deleted=False
+                        )
+                    else:
+                        heading = SnapshotHeading(
+                            snapshot_id=snapshot_id,
+                            level=level,
+                            text=text[:255],  # Truncate to fit in String column
+                            position=position,
+                            created_at=now,
+                            updated_at=now,
+                            is_deleted=False
+                        )
+                    session.add(heading)
+                    headings.append(heading)
+                    position += 1
+                
+                # Update snapshot metadata with headings info
+                snapshot.page_metadata = {
+                    **(snapshot.page_metadata or {}),
+                    "heading_extraction_timestamp": now.isoformat(),
+                    "heading_count": len(headings),
+                    "heading_structure": "\n".join([
+                        f"H{h.level}: {h.text}" for h in sorted(headings, key=lambda x: x.position)
+                    ])
+                }
+                
+                await session.commit()
+                
+                # Log analysis results summary
+                page_type = "competitor" if is_competitor else "tracked"
+                logger.info(f"Successfully analyzed {page_type} snapshot {snapshot_id}")
+                logger.info(f"Content Analysis Summary for {url}:")
+                logger.info(f"- Word Count: {analysis_results.get('seo_metrics', {}).get('word_count', 0)}")
+                logger.info(f"- Headings: {len(headings)}")
+                
+                image_count = analysis_results.get('content_elements', {}).get('images', {}).get('count', 0)
+                with_alt = analysis_results.get('content_elements', {}).get('images', {}).get('with_alt', 0)
+                logger.info(f"- Images: {image_count} ({with_alt} with alt text)")
+                
+                internal = analysis_results.get('content_elements', {}).get('links', {}).get('internal_count', 0)
+                external = analysis_results.get('content_elements', {}).get('links', {}).get('external_count', 0)
+                logger.info(f"- Links: {internal} internal, {external} external")
+                
+                faq_count = analysis_results.get('content_elements', {}).get('faqs', {}).get('count', 0)
+                logger.info(f"- FAQs: {faq_count}")
+                
+                cta_count = analysis_results.get('content_elements', {}).get('ctas', {}).get('count', 0)
+                logger.info(f"- CTAs: {cta_count}")
+                
+                schemas = analysis_results.get('structured_data', {}).get('schemas_found', [])
+                logger.info(f"- Schema.org types: {', '.join(schemas) or 'None'}")
+                
+                return f"Successfully analyzed {page_type} page snapshot {snapshot_id} with {len(headings)} headings"
+                
+            except Exception as analysis_error:
+                logger.error(f"Error analyzing snapshot {snapshot_id}: {str(analysis_error)}")
+                if hasattr(snapshot, 'status'):
+                    snapshot.status = "analysis_failed"
+                if hasattr(snapshot, 'error_message'):
+                    snapshot.error_message = f"Analysis failed: {str(analysis_error)}"
+                
+                await session.commit()
+                return f"Failed to analyze snapshot: {str(analysis_error)}"
+    
+    except Exception as e:
+        logger.error(f"Critical error in analyze_snapshot: {str(e)}")
+        return f"Critical error in analyze_snapshot: {str(e)}"

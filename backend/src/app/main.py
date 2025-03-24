@@ -9,7 +9,6 @@ from contextlib import asynccontextmanager
 from src.app.core.config import settings
 from src.app.api.v1 import router as api_v1_router
 from src.app.core.admin import setup_admin
-from src.app.core.monitoring import dashboard
 
 
 @asynccontextmanager
@@ -81,6 +80,3 @@ async def health_check():
 
 # Include API router
 app.include_router(api_v1_router, prefix=settings.API_V1_STR)
-
-# Add monitoring dashboard endpoints
-app.include_router(dashboard.router, prefix=f"{settings.API_V1_STR}/monitoring", tags=["monitoring"])

@@ -329,7 +329,7 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         from src.app.core.worker.tasks.tracked_page_tasks import process_tracked_pages_for_graph
         from src.app.core.worker.tasks.serp_tasks import process_serp_search_for_graph
         from src.app.core.worker.tasks.competitor_tasks import process_competitors_for_graph
-        from src.app.core.worker.tasks.content_analyzer_tasks import process_content_analysis_for_graph
+        from src.app.core.worker.tasks.unified_page_analysis import process_unified_content_analysis_for_graph
         from src.app.core.worker.tasks.keyword_tasks import process_keyword_extraction_for_graph, process_keyword_placement_for_graph
         from src.app.core.worker.tasks.insights_tasks import process_ai_insights_for_graph
         
@@ -341,7 +341,7 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         task_graph.add_task("tracked_pages", process_tracked_pages_for_graph, redis, brief_id)
         task_graph.add_task("serp_search", process_serp_search_for_graph, redis, brief_id)
         task_graph.add_task("competitor_scraping", process_competitors_for_graph, redis, brief_id)
-        task_graph.add_task("content_analysis", process_content_analysis_for_graph, brief_id, redis=redis)
+        task_graph.add_task("content_analysis", process_unified_content_analysis_for_graph, redis, brief_id)
         task_graph.add_task("keyword_extraction", process_keyword_extraction_for_graph, redis, brief_id)
         task_graph.add_task("keyword_placement", process_keyword_placement_for_graph, redis, brief_id)
         task_graph.add_task("ai_insights", process_ai_insights_for_graph, redis, brief_id)

@@ -2,7 +2,6 @@ import asyncio
 from datetime import datetime, UTC, timedelta
 from loguru import logger
 import json
-from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.models.seo import Brief
 from src.app.core.worker.db import get_db_session
 
@@ -66,29 +65,18 @@ class DeadlockDetector:
         logger.info(f"Resolving deadlock for Brief {brief_id}, Task {current_task}")
         
         try:
-            # Create task chain and force completion
-            task_chain = BriefTaskChain(brief_id)
-            await task_chain.mark_task_complete(self.redis, current_task)
+            # Delete the task chain data
+            key = f"brief:{brief_id}:task_chain"
+            await self.redis.delete(key)
             
-            # Add note to the task chain about forced completion
-            tasks_data = await self.redis.hget(f"brief:{brief_id}:task_chain", "tasks")
-            if tasks_data:
-                tasks = json.loads(tasks_data.decode('utf-8'))
-                if current_task in tasks:
-                    tasks[current_task]["forced_completion"] = True
-                    tasks[current_task]["forced_at"] = datetime.now(UTC).isoformat()
-                    await self.redis.hset(
-                        f"brief:{brief_id}:task_chain", 
-                        "tasks", 
-                        json.dumps(tasks)
-                    )
+            # Re-queue the brief using the graph-based approach
+            job_id = f"brief_graph_{brief_id}"
+            await self.redis.enqueue_job("process_brief_with_graph", brief_id, _job_id=job_id)
             
-            logger.info(f"Successfully forced completion of task {current_task} for Brief {brief_id}")
-            
-            # Update brief status in database to reflect intervention
+            # Update brief status in database
             async with get_db_session() as session:
                 brief = await session.get(Brief, brief_id)
-                if brief and brief.status == "processing":
+                if brief:
                     brief.brief_metadata = {
                         **(brief.brief_metadata or {}),
                         "deadlock_resolved": True,
@@ -96,6 +84,8 @@ class DeadlockDetector:
                         "deadlock_task": current_task
                     }
                     await session.commit()
+            
+            logger.info(f"Successfully reset task chain for Brief {brief_id}")
         
         except Exception as e:
             logger.error(f"Failed to resolve deadlock for Brief {brief_id}: {str(e)}") 

@@ -1,16 +1,52 @@
-"""ARQ worker settings and initialization."""
-import sys
-from pathlib import Path
-from arq.connections import RedisSettings
-from typing import Optional, Dict, Any
-from loguru import logger
-import asyncio
-from concurrent.futures import ProcessPoolExecutor
-import httpx
-from functools import wraps
+"""
+ARQ worker settings configuration.
+
+This module defines the settings for ARQ workers, including timeouts, concurrency,
+and function registry. It allows for different settings in development and production.
+"""
+
 import os
-from datetime import datetime
-import json
+import asyncio
+import logging
+import sys
+from functools import partial
+from loguru import logger
+from arq.connections import RedisSettings
+from dotenv import load_dotenv
+
+# Import job processing functions
+from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph
+from src.app.core.worker.tasks.serp_tasks import serp_api_search
+from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, analyze_competitor_content
+from src.app.core.worker.tasks.keyword_tasks import (
+    extract_keywords_from_snapshot, extract_keywords, 
+    calculate_competitor_usage_and_gap, analyze_and_create_keyword_placements
+)
+from src.app.core.worker.tasks.tracked_page_tasks import tracked_page_scrape
+from src.app.core.worker.tasks.keyword_provider_tasks import (
+    get_related_keywords_semrush, get_google_autocomplete_suggestions,
+    generate_keywords_from_seed, get_keyword_intents, get_keyword_embeddings,
+    score_keywords, get_keyword_data_from_semrush
+)
+from src.app.core.worker.tasks.section_tasks import attach_missing_sections
+from src.app.core.worker.tasks.performance_tasks import fetch_page_performance
+from src.app.core.worker.tasks.insights_tasks import (
+    generate_tracked_page_ai_insights, generate_performance_metrics_insights,
+    generate_competitor_ai_insights
+)
+
+# Add import for our new unified functions
+from src.app.core.worker.tasks.unified_page_analysis import (
+    process_unified_content_analysis_for_graph,
+    analyze_snapshot,
+    extract_headings_from_snapshot as unified_extract_headings
+)
+
+from src.app.core.redis_pool import get_arq_redis, close_redis_connections, get_redis_client_from_config
+from src.app.core.worker.deadlock_detector import DeadlockDetector
+
+# Import lifecycle functions
+from src.app.core.worker.lifecycle import startup, shutdown
 
 # Add the project root to Python path
 project_root = str(Path(__file__).parent.parent.parent.parent.parent)
@@ -25,50 +61,6 @@ from .constants import (
 )
 # Import lifecycle functions
 from .lifecycle import startup, shutdown, on_job_start, on_job_end, _close_service
-
-# Import functions from their new locations
-from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph  # Graph-based orchestrator
-from src.app.core.worker.tasks.serp_tasks import serp_api_search  # Internal function
-from src.app.core.worker.tasks.competitor_tasks import (
-    competitor_page_scrape,  # Internal function
-    analyze_competitor_content,  # Analysis function
-    generate_competitor_ai_insights,  # Competitor insights function
-)
-from src.app.core.worker.tasks.page_analysis_tasks import (
-    extract_headings_from_snapshot,  # Heading extraction function
-    analyze_page_snapshot,  # Page analysis function
-)
-from src.app.core.worker.tasks.tracked_page_tasks import (
-    tracked_page_scrape,  # Tracked page scraping
-    generate_tracked_page_ai_insights,  # Tracked page AI insights
-)
-from src.app.core.worker.tasks.brief_tasks import (
-    attach_missing_sections,  # Section attachment function
-)
-from src.app.core.worker.tasks.keyword_tasks import (
-    extract_keywords,
-    extract_keywords_from_snapshot,  # Keyword extraction function
-    calculate_competitor_usage_and_gap,
-    get_related_keywords_semrush,
-    get_google_autocomplete_suggestions,
-    generate_keywords_from_seed,
-    get_keyword_intents,
-    get_keyword_embeddings,
-    score_keywords,
-    get_keyword_data_from_semrush,
-)
-from src.app.core.worker.tasks.performance_tasks import (
-    fetch_page_performance,  # Page performance function
-    generate_performance_metrics_insights,  # Performance metrics insights
-)
-from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
-from src.app.core.worker.tasks.content_analyzer_tasks import process_content_analysis_for_graph  # Content analysis function
-from src.app.services.ai_service import AIService
-from src.app.services.serp_service import SerpService
-from src.app.services.firecrawl import FirecrawlService
-from src.app.services.semrush_service import SemrushService
-from src.app.core.redis_pool import get_arq_redis, close_redis_connections, get_redis_client_from_config
-from src.app.core.worker.deadlock_detector import DeadlockDetector
 
 # Redis settings with environment variable overrides and improved connection handling
 REDIS_SETTINGS = RedisSettings(
@@ -170,10 +162,10 @@ class WorkerSettings:
         serp_api_search,
         competitor_page_scrape,
         extract_keywords_from_snapshot,
-        extract_headings_from_snapshot,
+        unified_extract_headings,           # Unified headings extraction function
         analyze_competitor_content,
         tracked_page_scrape,
-        analyze_page_snapshot,
+        analyze_snapshot,                   # Unified page analysis function
         extract_keywords,
         calculate_competitor_usage_and_gap,
         get_related_keywords_semrush,
@@ -189,7 +181,7 @@ class WorkerSettings:
         generate_tracked_page_ai_insights,  # Tracked page AI insights task
         generate_performance_metrics_insights,  # Performance metrics insights task
         generate_competitor_ai_insights,    # Competitor insights task
-        process_content_analysis_for_graph,  # Content analysis function
+        process_unified_content_analysis_for_graph,  # Unified content analysis function
     ]
     
     # Custom job timeout handler

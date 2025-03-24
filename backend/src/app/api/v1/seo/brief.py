@@ -31,7 +31,6 @@ import random
 from src.app.crud.competitor_analysis import get_competitor_analysis, get_snapshot_analysis
 from src.app.crud.brief import crud_brief_competitors
 from src.app.crud.keyword import brief_keyword as brief_keyword_crud
-from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.tasks.graph_orchestrator import prepare_for_reprocessing
 from src.app.core.worker.utils import get_deterministic_job_id
 import uuid
