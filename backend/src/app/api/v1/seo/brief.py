@@ -1486,7 +1486,7 @@ async def get_brief_processing_status(
     # Get polling frequency from Redis to detect potential connection issues
     redis = request.app.state.arq_redis
     poll_key = f"brief_status_poll:{brief_id}"
-        rate_limit_cache_key = f"brief_status_cache:{brief_id}"
+    rate_limit_cache_key = f"brief_status_cache:{brief_id}"
     
     try:
         # Track polling frequency

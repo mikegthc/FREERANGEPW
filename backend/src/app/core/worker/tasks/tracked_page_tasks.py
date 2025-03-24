@@ -433,6 +433,11 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
                 
                 logger.debug(f"Creating request with: url={tracked_page.main_url}, title_length={len(title)}, content_length={len(content)}, language={language}")
                 
+                # Make sure content is never empty to satisfy validation requirements
+                if not content.strip():
+                    content = "[No content available]"
+                    logger.warning(f"No content available for tracked page {tracked_page_id}, using placeholder text")
+                
                 # Create request
                 request = TrackedPageInsightRequest(
                     url=tracked_page.main_url or "",

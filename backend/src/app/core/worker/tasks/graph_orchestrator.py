@@ -419,17 +419,13 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                     
                     formatted_tasks = format_tasks_data(tasks_data)
                     
-                    # Log diagnostic info to help debug task counting issues      
-                    logger.debug(f"Task data contains {len(formatted_tasks)} total tasks")
+                    # Log only critical task counting info      
                     core_task_names = [name for name in formatted_tasks.keys() if name in core_tasks]
                     background_task_names = [name for name in formatted_tasks.keys() if name in background_tasks]
                     unexpected_tasks = [name for name in formatted_tasks.keys() if name not in core_tasks and name not in background_tasks]
 
                     if unexpected_tasks:
                         logger.warning(f"Found unexpected tasks not in core_tasks or background_tasks: {unexpected_tasks}")
-
-                    logger.debug(f"Found {len(core_task_names)} core tasks: {core_task_names}")
-                    logger.debug(f"Found {len(background_task_names)} background tasks: {background_task_names}")
 
                     # Ensure we're only counting core tasks in formatted_tasks
                     completed_core_tasks = 0
@@ -452,7 +448,6 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                             
                             # Skip if explicitly marked as non-core or if it's in background_tasks list
                             if is_background_task or is_core_task is False:
-                                logger.debug(f"Skipping non-core task: {task_name}")
                                 continue
                                 
                             # Count this as a core task
@@ -463,16 +458,14 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                                 (task_data.get("completed") is True) or
                                 (task_data.get("completed") == "true")):
                                 completed_core_tasks += 1
-                                #logger.debug(f"Counted completed core task: {task_name}")
 
                     # Use the fixed list of core tasks to ensure a consistent total
                     total_core_tasks = len(core_tasks)
                     if found_core_tasks != total_core_tasks:
-                        logger.warning(f"Core task count mismatch: found {found_core_tasks} but expected {total_core_tasks}")
-                        # Log specifics about which core tasks were found/missing
+                        # Log only if there's a mismatch in core tasks
                         missing_tasks = [task for task in core_tasks if task not in core_task_names]
                         if missing_tasks:
-                            logger.warning(f"Missing core tasks: {missing_tasks}")
+                            logger.warning(f"Core task count mismatch: found {found_core_tasks} but expected {total_core_tasks}. Missing tasks: {missing_tasks}")
 
                     # Calculate progress based only on CORE tasks
                     progress = int(completed_core_tasks / max(total_core_tasks, 1) * 100)
@@ -863,6 +856,11 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
             }, expire_seconds=86400 * 7)  # 7 days TTL
         except Exception as redis_error:
             logger.error(f"Error storing results in Redis: {str(redis_error)}")
+        
+        # Initialize variables that were defined in task_monitor but are used here
+        completed_core_tasks = 0
+        total_core_tasks = len(core_tasks)
+        all_completed_tasks = 0
         
         # Log detailed task counts
         logger.debug(f"Progress calculation: {completed_core_tasks}/{total_core_tasks} core tasks completed ({all_completed_tasks} total completed tasks)")
