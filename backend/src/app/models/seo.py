@@ -21,6 +21,7 @@ class Brief(UserTrackedBase):
     __tablename__ = "brief"
     __allow_unmapped__ = True  # Allow non-mapped attributes
 
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=True)

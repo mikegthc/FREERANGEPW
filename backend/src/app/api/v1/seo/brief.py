@@ -1486,6 +1486,7 @@ async def get_brief_processing_status(
     # Get polling frequency from Redis to detect potential connection issues
     redis = request.app.state.arq_redis
     poll_key = f"brief_status_poll:{brief_id}"
+        rate_limit_cache_key = f"brief_status_cache:{brief_id}"
     
     try:
         # Track polling frequency
@@ -1495,10 +1496,21 @@ async def get_brief_processing_status(
         poll_results = await tr.execute()
         poll_count = poll_results[0]
         
-        # Log warning if polling is excessive (more than 10 calls in 10 seconds)
-        if poll_count > 10:
+        # Rate limit - if more than 5 requests in 10 seconds, use cached data
+        if poll_count > 5:
             logger.warning(f"Excessive polling detected for brief {brief_id}: {poll_count} requests in 10 seconds")
-    except:
+            
+            # Try to retrieve cached response first
+            cached_data = await redis.get(rate_limit_cache_key)
+            if cached_data:
+                try:
+                    return json.loads(cached_data.decode('utf-8') if isinstance(cached_data, bytes) else cached_data)
+                except Exception as e:
+                    logger.error(f"Error parsing cached data: {str(e)}")
+                    # Fall through to normal processing if cache fails
+            
+    except Exception as e:
+        logger.error(f"Redis rate limiting error: {str(e)}")
         # Don't block the main functionality if this monitoring fails
         pass
         
@@ -1719,10 +1731,16 @@ async def get_brief_processing_status(
                     "updated_at": progress_data.get("updated_at")
                 })
         
-        # Cache the response for 2 seconds to reduce Redis load
+        # Cache the response for future use
         try:
+            # Regular cache for normal operation
             await redis.setex(cache_key, 2, json.dumps(response_data))
-        except:
+            
+            # Also store in the rate limit cache with longer duration
+            # This ensures we have a valid response even when rate limited
+            await redis.setex(rate_limit_cache_key, 10, json.dumps(response_data))
+        except Exception as e:
+            logger.error(f"Error caching response: {str(e)}")
             # If caching fails, just continue
             pass
         

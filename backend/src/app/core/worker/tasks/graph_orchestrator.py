@@ -463,7 +463,7 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
                                 (task_data.get("completed") is True) or
                                 (task_data.get("completed") == "true")):
                                 completed_core_tasks += 1
-                                logger.debug(f"Counted completed core task: {task_name}")
+                                #logger.debug(f"Counted completed core task: {task_name}")
 
                     # Use the fixed list of core tasks to ensure a consistent total
                     total_core_tasks = len(core_tasks)

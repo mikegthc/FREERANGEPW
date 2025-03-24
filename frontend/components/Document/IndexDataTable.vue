@@ -390,9 +390,9 @@ const updateDocumentStatus = (
 
 // Start polling for document updates
 const startPolling = () => {
-  // Poll every 2 seconds (reduced from 3 seconds)
+  // Poll every 10 seconds to prevent excessive polling
   if (!pollingInterval.value) {
-    pollingInterval.value = window.setInterval(pollDocumentUpdates, 4000)
+    pollingInterval.value = window.setInterval(pollDocumentUpdates, 10000)
     console.log('[DEBUG] Started polling for document updates')
   }
 }
