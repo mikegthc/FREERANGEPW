@@ -599,7 +599,13 @@ async def _extract_keywords_with_ai(markdown_content: str, focus_keyword: str, l
     # Check content size for potential timeout issues
     content_size = len(markdown_content)
     if content_size > 1000:  # 100KB of text is quite large
-        logger.warning(f"Very large content detected: {content_size} characters. This may cause timeouts.")
+
+        # if not in production, then chop the content in half
+        if not settings.ENVIRONMENT == "production":
+            markdown_content = markdown_content[:content_size//5]
+            logger.warning("Content was chopped to 20% of its original size due to non-production environment")
+        else:
+            logger.warning(f"Very large content detected: {content_size} characters. This may cause timeouts.")
     
     # If content is empty or too short, return basic keywords
     if not markdown_content or len(markdown_content.strip()) < 20:
@@ -1144,7 +1150,6 @@ async def _store_keywords_in_database(keywords: List[str], brief_id: int, snapsh
                             is_primary=False,
                             suggested=False,
                             ai_suggested=True,
-                            importance=0.0,
                             created_at=now,
                             updated_at=now,
                             is_deleted=False

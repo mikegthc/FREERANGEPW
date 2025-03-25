@@ -279,7 +279,6 @@ async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id:
             "suggested": False,
             "ai_suggested": True,
             "source": "extraction",  # Adding source field
-            "importance": 0.0  # Adding importance field to avoid unconsumed column error
         }
         for kw in unique_keywords if kw in keyword_map
     ]
