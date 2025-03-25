@@ -32,7 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from src.app.core.config import settings
-from src.app.core.worker.tasks.content_analyzer_tasks import ContentAnalyzer
+from src.app.core.worker.tasks.unified_page_analysis import ContentAnalyzer
 from src.app.core.db.database import async_session
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.worker.constants import queue_name, WAIT_TIMEOUT
@@ -251,31 +251,18 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
                 try:
                     redis = ctx['redis']
                     
-                    # Queue heading extraction task
-                    heading_job_id = get_deterministic_job_id("extract_headings", snapshot.id)
-                    heading_job = await redis.enqueue_job(
-                        'extract_headings_from_snapshot',
-                        snapshot.id,
-                        _queue_name=queue_name,
-                        _job_id=heading_job_id
-                    )
-                    if heading_job:
-                        logger.info(f"Queued heading extraction for snapshot {snapshot.id}")
-                    else:
-                        logger.info(f"Heading extraction already queued for snapshot {snapshot.id}")
-                    
-                    # Queue content analysis task
+                    # Queue unified analysis task - handles both content analysis and heading extraction
                     analysis_job_id = get_deterministic_job_id("analyze_snapshot", snapshot.id)
                     analysis_job = await redis.enqueue_job(
-                        'analyze_page_snapshot',
+                        'analyze_snapshot',
                         snapshot.id,
                         _queue_name=queue_name,
                         _job_id=analysis_job_id
                     )
                     if analysis_job:
-                        logger.info(f"Queued content analysis for snapshot {snapshot.id}")
+                        logger.info(f"Queued unified snapshot analysis for snapshot {snapshot.id}")
                     else:
-                        logger.info(f"Content analysis already queued for snapshot {snapshot.id}")
+                        logger.info(f"Unified snapshot analysis already queued for snapshot {snapshot.id}")
                     
                 except Exception as queue_error:
                     logger.error(f"Failed to queue analysis tasks: {str(queue_error)}")

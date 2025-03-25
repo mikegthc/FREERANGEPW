@@ -9,7 +9,9 @@ import os
 import asyncio
 import logging
 import sys
+import json
 from functools import partial
+from pathlib import Path
 from loguru import logger
 from arq.connections import RedisSettings
 from dotenv import load_dotenv
@@ -17,29 +19,20 @@ from dotenv import load_dotenv
 # Import job processing functions
 from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph
 from src.app.core.worker.tasks.serp_tasks import serp_api_search
-from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, analyze_competitor_content
+from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, analyze_competitor_content, generate_competitor_ai_insights
 from src.app.core.worker.tasks.keyword_tasks import (
     extract_keywords_from_snapshot, extract_keywords, 
-    calculate_competitor_usage_and_gap, analyze_and_create_keyword_placements
+    process_keyword_placement_for_graph,
+    calculate_competitor_usage_and_gap,
+    score_keywords
 )
-from src.app.core.worker.tasks.tracked_page_tasks import tracked_page_scrape
-from src.app.core.worker.tasks.keyword_provider_tasks import (
-    get_related_keywords_semrush, get_google_autocomplete_suggestions,
-    generate_keywords_from_seed, get_keyword_intents, get_keyword_embeddings,
-    score_keywords, get_keyword_data_from_semrush
-)
-from src.app.core.worker.tasks.section_tasks import attach_missing_sections
-from src.app.core.worker.tasks.performance_tasks import fetch_page_performance
-from src.app.core.worker.tasks.insights_tasks import (
-    generate_tracked_page_ai_insights, generate_performance_metrics_insights,
-    generate_competitor_ai_insights
-)
+from src.app.core.worker.tasks.tracked_page_tasks import tracked_page_scrape, generate_tracked_page_ai_insights
+from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
 
 # Add import for our new unified functions
 from src.app.core.worker.tasks.unified_page_analysis import (
     process_unified_content_analysis_for_graph,
-    analyze_snapshot,
-    extract_headings_from_snapshot as unified_extract_headings
+    analyze_snapshot
 )
 
 from src.app.core.redis_pool import get_arq_redis, close_redis_connections, get_redis_client_from_config
@@ -47,10 +40,6 @@ from src.app.core.worker.deadlock_detector import DeadlockDetector
 
 # Import lifecycle functions
 from src.app.core.worker.lifecycle import startup, shutdown
-
-# Add the project root to Python path
-project_root = str(Path(__file__).parent.parent.parent.parent.parent)
-sys.path.insert(0, project_root)
 
 from src.app.core.config import settings
 # Import constants from constants.py
@@ -162,22 +151,14 @@ class WorkerSettings:
         serp_api_search,
         competitor_page_scrape,
         extract_keywords_from_snapshot,
-        unified_extract_headings,           # Unified headings extraction function
         analyze_competitor_content,
         tracked_page_scrape,
         analyze_snapshot,                   # Unified page analysis function
         extract_keywords,
+        process_keyword_placement_for_graph,
         calculate_competitor_usage_and_gap,
-        get_related_keywords_semrush,
-        get_google_autocomplete_suggestions,
-        generate_keywords_from_seed,
-        get_keyword_intents,
-        get_keyword_embeddings,
         score_keywords,
-        get_keyword_data_from_semrush,
-        attach_missing_sections,
         fetch_page_performance,             # Page performance task
-        analyze_and_create_keyword_placements,  # Keyword placement function
         generate_tracked_page_ai_insights,  # Tracked page AI insights task
         generate_performance_metrics_insights,  # Performance metrics insights task
         generate_competitor_ai_insights,    # Competitor insights task

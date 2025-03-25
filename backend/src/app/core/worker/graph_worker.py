@@ -20,7 +20,8 @@ from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, a
 from src.app.core.worker.tasks.keyword_tasks import (
     extract_keywords_from_snapshot, extract_keywords, calculate_competitor_usage_and_gap,
     get_related_keywords_semrush, get_google_autocomplete_suggestions, generate_keywords_from_seed,
-    get_keyword_intents, get_keyword_embeddings, score_keywords, get_keyword_data_from_semrush
+    get_keyword_intents, get_keyword_embeddings, score_keywords, get_keyword_data_from_semrush,
+    process_keyword_placement_for_graph
 )
 from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
 from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
@@ -52,7 +53,7 @@ class GraphWorkerSettings:
         get_keyword_embeddings,
         score_keywords,
         get_keyword_data_from_semrush,
-        analyze_and_create_keyword_placements,
+        process_keyword_placement_for_graph,
         fetch_page_performance,
         generate_performance_metrics_insights,
         extract_headings_from_snapshot,

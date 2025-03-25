@@ -1,61 +1,115 @@
 """API dependencies."""
-from typing import Annotated
+from typing import Annotated, AsyncGenerator
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, status, Request
+from fastapi.security import OAuth2PasswordBearer
+from jose import jwt
+from loguru import logger
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from fastapi.security import OAuth2PasswordBearer
-from jose import jwt, JWTError
-from pydantic import ValidationError
+from arq.connections import Redis, RedisSettings
 
-from ..core.config import settings
-from ..core.db.database import get_db
-from ..core.exceptions.http_exceptions import ForbiddenException
-from ..core.logger import logging
-from ..core.security import TokenType, verify_token, oauth2_scheme, ALGORITHM, SECRET_KEY
-from ..crud import crud_users
-from ..models.user import User
-from ..models.tenant import Tenant
-from ..models.tenant_user import TenantUser
-from arq.connections import Redis
-from arq.connections import RedisSettings
+from src.app.core.config import settings
+from src.app.core.security import ALGORITHM, TokenType, verify_token, SECRET_KEY
+from src.app.core.db.database import get_db
+from src.app.core.exceptions.http_exceptions import ForbiddenException
+from src.app.core.redis_pool import get_arq_redis
+from src.app.crud import crud_users
+from src.app.models.user import User
+from src.app.models.tenant import Tenant
+from src.app.models.tenant_user import TenantUser
+from src.app.schemas.token import TokenPayload
 
-logger = logging.getLogger(__name__)
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/login/access-token")
-
+reusable_oauth2 = OAuth2PasswordBearer(
+    tokenUrl=f"{settings.API_V1_STR}/auth/login/access-token"
+)
 
 async def get_current_user(
     db: AsyncSession = Depends(get_db),
-    token: str = Depends(oauth2_scheme)
+    token: str = Depends(reusable_oauth2)
 ) -> User:
     """
-    Get the current user from the token.
+    Get the current user based on the JWT token.
     """
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Could not validate credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
     try:
         payload = jwt.decode(
-            token, settings.SECRET_KEY, algorithms=[ALGORITHM]
+            token, SECRET_KEY, algorithms=[ALGORITHM]
         )
-        user_id: str = payload.get("sub")
-        if user_id is None:
-            raise credentials_exception
-    except JWTError:
-        raise credentials_exception
+        token_data = TokenPayload(**payload)
+    except (jwt.JWTError, ValidationError) as e:
+        logger.error(f"Error decoding token: {str(e)}")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Could not validate credentials",
+        )
     
-    # Get user from database
-    result = await db.execute(select(User).where(User.id == int(user_id)))
-    user = result.scalar_one_or_none()
-    
-    if user is None:
-        raise credentials_exception
-    
+    user = await crud_users.get(db, id=token_data.sub)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    if not user.is_active:
+        raise HTTPException(status_code=400, detail="Inactive user")
     return user
 
+async def get_current_active_user(
+    current_user: Annotated[User, Depends(get_current_user)]
+) -> User:
+    """
+    Get the current active user.
+    """
+    if not current_user.is_active:
+        raise HTTPException(status_code=400, detail="Inactive user")
+    return current_user
+
+async def get_current_active_superuser(
+    current_user: Annotated[User, Depends(get_current_user)]
+) -> User:
+    """
+    Get the current active superuser.
+    """
+    if not current_user.is_superuser:
+        raise HTTPException(
+            status_code=400, detail="The user doesn't have enough privileges"
+        )
+    return current_user
+
+async def get_current_tenant_user(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    tenant_id: int = None
+) -> TenantUser:
+    """
+    Get the current tenant user.
+    """
+    if not tenant_id:
+        raise HTTPException(
+            status_code=400,
+            detail="Tenant ID is required"
+        )
+    
+    tenant_user = await crud_users.get_tenant_user(db, user_id=current_user.id, tenant_id=tenant_id)
+    if not tenant_user:
+        raise ForbiddenException("User does not have access to this tenant")
+    
+    return tenant_user
+
+async def get_arq_redis_pool() -> AsyncGenerator[Redis, None]:
+    """
+    Get a Redis connection from the pool for ARQ.
+    This is a dependency that can be used in FastAPI endpoints.
+    """
+    redis_settings = RedisSettings(
+        host=settings.REDIS_QUEUE_HOST,
+        port=settings.REDIS_QUEUE_PORT,
+        password=settings.REDIS_PASSWORD if hasattr(settings, 'REDIS_PASSWORD') and settings.REDIS_PASSWORD else None,
+        database=settings.REDIS_DB
+    )
+    
+    redis = await get_arq_redis(redis_settings)
+    try:
+        yield redis
+    finally:
+        await redis.close()
 
 async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db)) -> User | None:
     """Get current user from token if available."""
@@ -75,14 +129,6 @@ async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db)
         return user
     except Exception:
         return None
-
-
-async def get_current_superuser(current_user: Annotated[User, Depends(get_current_user)]) -> User:
-    """Get current superuser."""
-    if not current_user.is_superuser:
-        raise ForbiddenException("You do not have enough privileges.")
-    return current_user
-
 
 async def get_default_tenant(
     db: AsyncSession = Depends(get_db),
@@ -116,29 +162,4 @@ async def get_default_tenant(
             detail="Tenant not found"
         )
     
-    return tenant
-
-
-async def get_arq_redis_connection() -> Redis:
-    """
-    Get the ARQ Redis connection.
-    This is a dependency that can be used in FastAPI endpoints.
-    """
-    from ..core.redis_pool import get_arq_redis
-    
-    # Create Redis settings
-    redis_settings = RedisSettings(
-        host=settings.REDIS_QUEUE_HOST,
-        port=settings.REDIS_QUEUE_PORT,
-        password=settings.REDIS_PASSWORD,
-        database=settings.REDIS_DB
-    )
-    
-    # Get the ARQ Redis connection
-    redis = await get_arq_redis(redis_settings)
-    
-    try:
-        yield redis
-    finally:
-        # We don't close the connection here because it's managed by the pool
-        pass 
+    return tenant 

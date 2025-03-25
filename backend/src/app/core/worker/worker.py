@@ -9,11 +9,11 @@ from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_grap
 from src.app.core.worker.tasks.tracked_page_tasks import tracked_page_scrape, generate_tracked_page_ai_insights
 from src.app.core.worker.tasks.serp_tasks import serp_api_search
 from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, generate_competitor_ai_insights, analyze_competitor_content, scrape_competitor
-from src.app.core.worker.tasks.keyword_tasks import extract_keywords, analyze_and_create_keyword_placements, calculate_competitor_usage_and_gap, score_keywords
+from src.app.core.worker.tasks.keyword_tasks import extract_keywords, process_keyword_placement_for_graph, calculate_competitor_usage_and_gap, score_keywords
 from src.app.core.worker.tasks.brief_tasks import attach_missing_sections
 from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
 from src.app.core.utils.circuit_breaker import CircuitBreaker
-from src.app.core.worker.tasks.content_analyzer_tasks import process_content_analysis_for_graph
+from src.app.core.worker.tasks.unified_page_analysis import process_unified_content_analysis_for_graph
 
 async def startup(ctx):
     """Initialize worker context."""
@@ -46,12 +46,12 @@ async def startup(ctx):
         'scrape_competitor': scrape_competitor,
         'analyze_competitor_content': analyze_competitor_content,
         'extract_keywords': extract_keywords,
-        'analyze_and_create_keyword_placements': analyze_and_create_keyword_placements,
+        'process_keyword_placement_for_graph': process_keyword_placement_for_graph,
         'calculate_competitor_usage_and_gap': calculate_competitor_usage_and_gap,
         'score_keywords': score_keywords,
         'attach_missing_sections': attach_missing_sections,
         'fetch_page_performance': fetch_page_performance,
-        'process_content_analysis_for_graph': process_content_analysis_for_graph,  # Added content analysis task
+        'process_content_analysis_for_graph': process_unified_content_analysis_for_graph,  # Using unified content analysis
         
         # AI Insights functions
         'generate_tracked_page_ai_insights': generate_tracked_page_ai_insights,

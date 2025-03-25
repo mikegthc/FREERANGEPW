@@ -5,6 +5,7 @@ from fastapi import Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from arq.connections import RedisSettings, create_pool
+from loguru import logger
 
 from .config import settings
 from .db.database import get_db
@@ -12,9 +13,6 @@ from .security import TokenType, verify_token, oauth2_scheme
 from .redis_pool import get_arq_redis
 from ..models.user import User
 from ..models.tenant import Tenant
-from ..core.logger import logging
-
-logger = logging.getLogger(__name__)
 
 # Re-export dependencies from other modules
 get_db = get_db

@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Request, BackgroundTasks
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Annotated
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from urllib.parse import urlparse
@@ -15,7 +15,7 @@ from src.app.schemas.seo import (
     KeywordPlacementCreate, KeywordPlacementResponse,
     SectionHeadingUpdate
 )
-from src.app.api.dependencies import get_current_user, get_default_tenant, get_arq_redis_connection
+from src.app.api.dependencies import get_current_user, get_default_tenant, get_arq_redis_pool
 from src.app.models.user import User
 from src.app.crud.seo import crud_briefs
 from loguru import logger
@@ -35,6 +35,7 @@ from src.app.core.worker.tasks.graph_orchestrator import prepare_for_reprocessin
 from src.app.core.worker.utils import get_deterministic_job_id
 import uuid
 import time
+from src.app.core.exceptions.http_exceptions import NotFoundException
 
 
 router = APIRouter(
@@ -1426,7 +1427,7 @@ async def recalculate_placements(
     force: bool = True,  # Default to True to force recalculation
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    arq_redis: Redis = Depends(get_arq_redis_connection)
+    arq_redis: Redis = Depends(get_arq_redis_pool)
 ):
     """
     Trigger recalculation of AI keyword placement suggestions.
@@ -1457,7 +1458,7 @@ async def recalculate_placements(
     
     # Enqueue ARQ task
     job = await arq_redis.enqueue_job(
-        "analyze_and_create_keyword_placements",
+        "process_keyword_placement_for_graph",
         brief_id,
         force,  # Pass the force parameter to the task
         _job_id=f"keyword_placements_{brief_id}_{datetime.now(UTC).timestamp()}"
@@ -1841,7 +1842,7 @@ async def refresh_brief_performance(
         )
     
     try:
-        arq_redis = await get_arq_redis_connection()
+        arq_redis = await get_arq_redis_pool()
         job_id = f"fetch_page_performance_{brief_id}"
         
         # Check if job is already running

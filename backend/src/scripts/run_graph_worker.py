@@ -12,10 +12,11 @@ import sys
 from arq.worker import Worker
 from arq.connections import RedisSettings
 from loguru import logger
-from src.app.core.utils.circuit_breaker import CircuitBreaker, HTTP_TIMEOUT
+from src.app.core.utils.circuit_breaker import CircuitBreaker
+from src.app.core.worker.constants import HTTP_TIMEOUT
 
 from src.app.core.config import settings
-from src.app.core.worker.constants import queue_name
+from src.app.core.worker.constants import queue_name, JOB_RESULT_TTL
 from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph
 from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
@@ -32,24 +33,14 @@ from src.app.core.worker.tasks import (
     analyze_competitor_content,
     generate_competitor_ai_insights,
     
-    # Insights tasks
-    analyze_and_create_keyword_placements,
-    
     # Keyword tasks
-    extract_keywords_from_snapshot,
     extract_keywords,
     calculate_competitor_usage_and_gap,
-    get_related_keywords_semrush,
-    get_google_autocomplete_suggestions,
-    generate_keywords_from_seed,
-    get_keyword_intents,
-    get_keyword_embeddings,
     score_keywords,
-    get_keyword_data_from_semrush,
+    process_keyword_placement_for_graph,
     
     # Page analysis tasks
-    extract_headings_from_snapshot,
-    analyze_page_snapshot,
+    process_unified_content_analysis_for_graph,
     
     # Performance tasks
     fetch_page_performance,
@@ -62,6 +53,19 @@ from src.app.core.worker.tasks import (
     tracked_page_scrape,
     generate_tracked_page_ai_insights,
 )
+
+# Import additional functions directly from their modules
+from src.app.core.worker.tasks.keyword_tasks import (
+    extract_keywords_from_snapshot,
+    get_related_keywords_semrush,
+    get_google_autocomplete_suggestions,
+    generate_keywords_from_seed,
+    get_keyword_intents,
+    get_keyword_embeddings,
+    get_keyword_data_from_semrush
+)
+
+from src.app.core.worker.tasks.unified_page_analysis import analyze_snapshot
 
 async def startup(ctx):
     """
@@ -159,9 +163,6 @@ async def main():
             analyze_competitor_content,
             generate_competitor_ai_insights,
             
-            # Insights tasks
-            analyze_and_create_keyword_placements,
-            
             # Keyword tasks
             extract_keywords_from_snapshot,
             extract_keywords,
@@ -173,10 +174,11 @@ async def main():
             get_keyword_embeddings,
             score_keywords,
             get_keyword_data_from_semrush,
+            process_keyword_placement_for_graph,
             
             # Page analysis tasks
-            extract_headings_from_snapshot,
-            analyze_page_snapshot,
+            analyze_snapshot,
+            process_unified_content_analysis_for_graph,
             
             # Performance tasks
             fetch_page_performance,
@@ -195,7 +197,7 @@ async def main():
         on_shutdown=shutdown,
         max_jobs=settings.WORKER_MAX_JOBS,
         job_timeout=settings.WORKER_JOB_TIMEOUT,
-        keep_result=settings.WORKER_KEEP_RESULT,
+        keep_result=JOB_RESULT_TTL,
         poll_delay=settings.WORKER_POLL_DELAY,
     )
     

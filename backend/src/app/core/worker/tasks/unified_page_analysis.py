@@ -7,17 +7,18 @@ and page_analysis_tasks.py.
 """
 
 import asyncio
-from bs4 import BeautifulSoup
-from typing import Dict, List, Any, Optional, Tuple, Union
+import time
+from datetime import UTC, datetime
+from typing import Any, Dict, List, Optional, Tuple, Union, Generator, Iterable, Set
 import json
 import re
 from loguru import logger
 import extruct
-from datetime import datetime, UTC
 from urllib.parse import urljoin, urlparse
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import select, func
 from arq.worker import Worker, Retry
+from bs4 import BeautifulSoup, Tag
 
 from src.app.core.utils.redis_helpers import update_task_status, safe_hmset, safe_hgetall, safe_hset, check_key_type
 from src.app.core.worker.utils import (
@@ -37,7 +38,7 @@ from src.app.core.worker.constants import WAIT_TIMEOUT, queue_name
 
 from src.app.models.seo import Brief, TrackedPage, PageSnapshot, SnapshotHeading
 from src.app.models.serp import CompetitorPage, CompetitorSnapshot, BriefCompetitor, CompetitorHeading
-from src.app.core.worker.db import get_db_session
+from src.app.core.worker.db import get_db_session, async_session
 
 def get_base_url(url: str, html_content: str) -> str:
     """Extract base URL from the page URL or base tag."""
@@ -1243,9 +1244,6 @@ async def analyze_snapshot(ctx: Union[Worker, Dict[str, Any]], snapshot_id: int)
     1. Page content analysis (schema, links, images, etc.)
     2. Heading extraction and storage
     
-    Both functions are performed in a single database transaction to reduce
-    overhead and ensure consistency between heading data and content analysis.
-    
     Args:
         ctx: Worker context or context dictionary
         snapshot_id: ID of the snapshot to analyze
@@ -1255,59 +1253,213 @@ async def analyze_snapshot(ctx: Union[Worker, Dict[str, Any]], snapshot_id: int)
     """
     logger.info(f"Starting unified content analysis [snapshot_id={snapshot_id}]")
     
+    # Initialize variables we'll need
+    raw_html = None
+    url = None
+    is_competitor = False
+    snapshot_type = None
+    analysis_results = None
+    headings_data = []
+    soup = None
+    
+    # Step 1: Fetch the snapshot and extract necessary data 
+    # Use a single function call with one session to get everything we need
     try:
-        async with get_db_session() as session:
-            # Get snapshot and determine type
-            snapshot, is_competitor = await get_snapshot_info(session, snapshot_id)
+        fetch_result = await fetch_snapshot_data(snapshot_id)
+        if isinstance(fetch_result, str):
+            # Error message was returned
+            return fetch_result
             
+        # Extract the returned data
+        raw_html = fetch_result['raw_html']
+        url = fetch_result['url'] 
+        is_competitor = fetch_result['is_competitor']
+        snapshot_type = "competitor_page" if is_competitor else "tracked_page"
+        
+    except Exception as e:
+        logger.error(f"Failed to fetch snapshot data: {str(e)}", exc_info=True)
+        return f"Error fetching snapshot data: {str(e)}"
+    
+    # Step 2: Analyze content without any session
+    try:
+        # Analyze content
+        analysis_results = await analyze_page_content(
+            raw_html,
+            url,
+            snapshot_id,
+            snapshot_type
+        )
+        
+        # Parse HTML for headings
+        soup = BeautifulSoup(raw_html, 'html.parser')
+        position = 0
+        for tag in soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']):
+            # Skip empty headings
+            text = tag.get_text(strip=True)
+            if not text:
+                continue
+            
+            # Get heading level from tag name
+            level = int(tag.name[1])
+            
+            # Store heading data
+            headings_data.append({
+                'level': level,
+                'text': text[:255],  # Truncate to fit in String column
+                'position': position
+            })
+            position += 1
+    except Exception as e:
+        logger.error(f"Failed to analyze content: {str(e)}", exc_info=True)
+        return f"Error analyzing content: {str(e)}"
+    
+    # Step 3: Update the database with our analysis results
+    try:
+        # Capture the results of the update operation
+        update_result = await update_snapshot_with_analysis(
+            snapshot_id, 
+            is_competitor, 
+            analysis_results, 
+            headings_data
+        )
+        if isinstance(update_result, str) and update_result.startswith("Error"):
+            return update_result
+    except Exception as e:
+        logger.error(f"Failed to update snapshot with analysis: {str(e)}", exc_info=True)
+        # Try to set the error status
+        await mark_snapshot_analysis_failed(snapshot_id, is_competitor, str(e))
+        return f"Error updating snapshot with analysis: {str(e)}"
+    
+    # Step 4: Log analysis results summary
+    try:
+        # Only log if analysis was successful
+        page_type = "competitor" if is_competitor else "tracked"
+        logger.info(f"Successfully analyzed {page_type} snapshot {snapshot_id}")
+        logger.info(f"Content Analysis Summary for {url}:")
+        logger.info(f"- Word Count: {analysis_results.get('seo_metrics', {}).get('word_count', 0)}")
+        logger.info(f"- Headings: {len(headings_data)}")
+        
+        image_count = analysis_results.get('content_elements', {}).get('images', {}).get('count', 0)
+        with_alt = analysis_results.get('content_elements', {}).get('images', {}).get('with_alt', 0)
+        logger.info(f"- Images: {image_count} ({with_alt} with alt text)")
+        
+        internal = analysis_results.get('content_elements', {}).get('links', {}).get('internal_count', 0)
+        external = analysis_results.get('content_elements', {}).get('links', {}).get('external_count', 0)
+        logger.info(f"- Links: {internal} internal, {external} external")
+        
+        faq_count = analysis_results.get('content_elements', {}).get('faqs', {}).get('count', 0)
+        logger.info(f"- FAQs: {faq_count}")
+        
+        cta_count = analysis_results.get('content_elements', {}).get('ctas', {}).get('count', 0)
+        logger.info(f"- CTAs: {cta_count}")
+        
+        schemas = analysis_results.get('structured_data', {}).get('schemas_found', [])
+        logger.info(f"- Schema.org types: {', '.join(schemas) or 'None'}")
+    except Exception as e:
+        # Logging errors shouldn't affect the overall success
+        logger.error(f"Error logging analysis results: {str(e)}")
+    
+    # Return success
+    return f"Successfully analyzed {page_type} page snapshot {snapshot_id} with {len(headings_data)} headings"
+
+async def fetch_snapshot_data(snapshot_id: int) -> Union[Dict[str, Any], str]:
+    """
+    Fetch snapshot data from the database.
+    
+    Args:
+        snapshot_id: ID of the snapshot
+        
+    Returns:
+        Dict with raw_html, url, and is_competitor, or error string
+    """
+    try:
+        session = async_session()
+        try:
+            # Try to get PageSnapshot first
+            snapshot = await session.get(PageSnapshot, snapshot_id)
+            is_competitor = False
+            
+            # If not found, try CompetitorSnapshot
             if not snapshot:
-                logger.error(f"Snapshot {snapshot_id} not found")
+                snapshot = await session.get(CompetitorSnapshot, snapshot_id)
+                is_competitor = True
+                
+            if not snapshot:
                 return f"Error: Snapshot {snapshot_id} not found"
             
             if not snapshot.raw_html:
-                logger.error(f"No HTML content found in snapshot {snapshot_id}")
                 return f"Error: No HTML content found in snapshot {snapshot_id}"
             
-            snapshot_type = "competitor_page" if is_competitor else "tracked_page"
-            url = snapshot.url if hasattr(snapshot, 'url') else snapshot.page_url
+            # Get the URL based on the snapshot type
+            if is_competitor:
+                if not snapshot.competitor_page:
+                    return f"Error: Competitor page not found for snapshot {snapshot_id}"
+                url = snapshot.competitor_page.url
+            else:
+                url = snapshot.url
+                
+            # Return data
+            return {
+                'raw_html': snapshot.raw_html,
+                'url': url,
+                'is_competitor': is_competitor
+            }
+        finally:
+            await session.close()
+    except Exception as e:
+        logger.error(f"Error fetching snapshot {snapshot_id}: {str(e)}", exc_info=True)
+        return f"Error: Failed to fetch snapshot: {str(e)}"
+
+async def update_snapshot_with_analysis(
+    snapshot_id: int,
+    is_competitor: bool,
+    analysis_results: Dict[str, Any],
+    headings_data: List[Dict[str, Any]]
+) -> Union[Dict[str, Any], str]:
+    """
+    Update snapshot with analysis results.
+    
+    Args:
+        snapshot_id: ID of the snapshot
+        is_competitor: Whether this is a competitor snapshot
+        analysis_results: Analysis results to store
+        headings_data: Heading data to store
+        
+    Returns:
+        Success message or error string
+    """
+    try:
+        session = async_session()
+        try:
+            # Create a timestamp for all records
+            now = datetime.now(UTC)
             
-            # Analyze content
-            try:
-                analysis_results = await analyze_page_content(
-                    snapshot.raw_html,
-                    url,
-                    snapshot_id,
-                    snapshot_type
-                )
+            # Start a transaction
+            async with session.begin():
+                # Get the snapshot
+                if is_competitor:
+                    snapshot = await session.get(CompetitorSnapshot, snapshot_id)
+                else:
+                    snapshot = await session.get(PageSnapshot, snapshot_id)
+                
+                if not snapshot:
+                    return f"Error: Snapshot {snapshot_id} not found during update"
                 
                 # Update snapshot with results
                 snapshot.content_analysis = analysis_results
-                snapshot.analyzed_at = datetime.now(UTC)
+                snapshot.analyzed_at = now
                 if hasattr(snapshot, 'status'):
                     snapshot.status = "analyzed"
                 
-                # Extract headings
-                soup = BeautifulSoup(snapshot.raw_html, 'html.parser')
+                # Create heading records
                 headings = []
-                position = 0
-                now = datetime.now(UTC)
-                
-                for tag in soup.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6']):
-                    # Skip empty headings
-                    text = tag.get_text(strip=True)
-                    if not text:
-                        continue
-                    
-                    # Get heading level from tag name
-                    level = int(tag.name[1])
-                    
-                    # Create heading record using appropriate model
+                for heading_data in headings_data:
                     if is_competitor:
                         heading = CompetitorHeading(
                             competitor_snapshot_id=snapshot_id,
-                            level=level,
-                            text=text[:255],  # Truncate to fit in String column
-                            position=position,
+                            level=heading_data['level'],
+                            text=heading_data['text'],
+                            position=heading_data['position'],
                             created_at=now,
                             updated_at=now,
                             is_deleted=False
@@ -1315,16 +1467,15 @@ async def analyze_snapshot(ctx: Union[Worker, Dict[str, Any]], snapshot_id: int)
                     else:
                         heading = SnapshotHeading(
                             snapshot_id=snapshot_id,
-                            level=level,
-                            text=text[:255],  # Truncate to fit in String column
-                            position=position,
+                            level=heading_data['level'],
+                            text=heading_data['text'],
+                            position=heading_data['position'],
                             created_at=now,
                             updated_at=now,
                             is_deleted=False
                         )
                     session.add(heading)
                     headings.append(heading)
-                    position += 1
                 
                 # Update snapshot metadata with headings info
                 snapshot.page_metadata = {
@@ -1336,44 +1487,43 @@ async def analyze_snapshot(ctx: Union[Worker, Dict[str, Any]], snapshot_id: int)
                     ])
                 }
                 
-                await session.commit()
-                
-                # Log analysis results summary
-                page_type = "competitor" if is_competitor else "tracked"
-                logger.info(f"Successfully analyzed {page_type} snapshot {snapshot_id}")
-                logger.info(f"Content Analysis Summary for {url}:")
-                logger.info(f"- Word Count: {analysis_results.get('seo_metrics', {}).get('word_count', 0)}")
-                logger.info(f"- Headings: {len(headings)}")
-                
-                image_count = analysis_results.get('content_elements', {}).get('images', {}).get('count', 0)
-                with_alt = analysis_results.get('content_elements', {}).get('images', {}).get('with_alt', 0)
-                logger.info(f"- Images: {image_count} ({with_alt} with alt text)")
-                
-                internal = analysis_results.get('content_elements', {}).get('links', {}).get('internal_count', 0)
-                external = analysis_results.get('content_elements', {}).get('links', {}).get('external_count', 0)
-                logger.info(f"- Links: {internal} internal, {external} external")
-                
-                faq_count = analysis_results.get('content_elements', {}).get('faqs', {}).get('count', 0)
-                logger.info(f"- FAQs: {faq_count}")
-                
-                cta_count = analysis_results.get('content_elements', {}).get('ctas', {}).get('count', 0)
-                logger.info(f"- CTAs: {cta_count}")
-                
-                schemas = analysis_results.get('structured_data', {}).get('schemas_found', [])
-                logger.info(f"- Schema.org types: {', '.join(schemas) or 'None'}")
-                
-                return f"Successfully analyzed {page_type} page snapshot {snapshot_id} with {len(headings)} headings"
-                
-            except Exception as analysis_error:
-                logger.error(f"Error analyzing snapshot {snapshot_id}: {str(analysis_error)}")
-                if hasattr(snapshot, 'status'):
-                    snapshot.status = "analysis_failed"
-                if hasattr(snapshot, 'error_message'):
-                    snapshot.error_message = f"Analysis failed: {str(analysis_error)}"
-                
-                await session.commit()
-                return f"Failed to analyze snapshot: {str(analysis_error)}"
-    
+                # Commit happens automatically at the end of the context
+            
+            return {
+                'status': 'success',
+                'headings_count': len(headings)
+            }
+        finally:
+            await session.close()
     except Exception as e:
-        logger.error(f"Critical error in analyze_snapshot: {str(e)}")
-        return f"Critical error in analyze_snapshot: {str(e)}"
+        logger.error(f"Error updating snapshot {snapshot_id} with analysis: {str(e)}", exc_info=True)
+        return f"Error: Failed to update snapshot with analysis: {str(e)}"
+
+async def mark_snapshot_analysis_failed(snapshot_id: int, is_competitor: bool, error_message: str) -> None:
+    """
+    Mark a snapshot as having failed analysis.
+    
+    Args:
+        snapshot_id: ID of the snapshot
+        is_competitor: Whether this is a competitor snapshot
+        error_message: Error message to store
+    """
+    try:
+        session = async_session()
+        try:
+            async with session.begin():
+                if is_competitor:
+                    snapshot = await session.get(CompetitorSnapshot, snapshot_id)
+                else:
+                    snapshot = await session.get(PageSnapshot, snapshot_id)
+                    
+                if snapshot:
+                    if hasattr(snapshot, 'status'):
+                        snapshot.status = "analysis_failed"
+                    if hasattr(snapshot, 'error_message'):
+                        snapshot.error_message = f"Analysis failed: {error_message}"
+        finally:
+            await session.close()
+    except Exception as e:
+        logger.error(f"Failed to update error status for snapshot {snapshot_id}: {str(e)}")
+        # We can't do much if this fails

@@ -36,7 +36,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from typing import Dict, Any, Optional
 from src.app.services.ai_service import AIService, CompetitorInsightRequest
 from src.app.services.firecrawl import FirecrawlService
-from src.app.core.worker.tasks.content_analyzer_tasks import ContentAnalyzer
+from src.app.core.worker.tasks.unified_page_analysis import ContentAnalyzer
 from src.app.models.serp import (
     CompetitorPage,
     CompetitorSnapshot,
@@ -162,31 +162,18 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int):
                     # Queue analysis tasks with unique job IDs
                     redis = ctx['redis']
                     
-                    # Queue heading extraction task
-                    heading_job_id = get_deterministic_job_id("extract_headings", snapshot.id)
-                    heading_job = await redis.enqueue_job(
-                        'extract_headings_from_snapshot',
-                        snapshot.id,
-                        _queue_name=queue_name,
-                        _job_id=heading_job_id
-                    )
-                    if heading_job:
-                        logger.info(f"Queued heading extraction [snapshot_id={snapshot.id}, job_id={heading_job_id}]")
-                    else:
-                        logger.info(f"Heading extraction already queued for snapshot {snapshot.id}")
-                    
-                    # Queue content analysis task
-                    analysis_job_id = get_deterministic_job_id("analyze_content", snapshot.id)
+                    # Queue unified analysis task - handles both content analysis and heading extraction
+                    analysis_job_id = get_deterministic_job_id("analyze_snapshot", snapshot.id)
                     analysis_job = await redis.enqueue_job(
-                        'analyze_competitor_content',
+                        'analyze_snapshot',
                         snapshot.id,
                         _queue_name=queue_name,
                         _job_id=analysis_job_id
                     )
                     if analysis_job:
-                        logger.info(f"Queued content analysis [snapshot_id={snapshot.id}, job_id={analysis_job_id}]")
+                        logger.info(f"Queued unified snapshot analysis [snapshot_id={snapshot.id}, job_id={analysis_job_id}]")
                     else:
-                        logger.info(f"Content analysis already queued for snapshot {snapshot.id}")
+                        logger.info(f"Unified snapshot analysis already queued for snapshot {snapshot.id}")
                     
                     return f"Successfully created snapshot for competitor page {competitor_page_id}|{snapshot.id}"
                     
