@@ -27,11 +27,20 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
 
 ## Priority 1
 
-- [ ] allow scoring to be manipulated in frontend.
-- [ ] allow reprocessing specific sections.
-- [ ] calculate cosine similiarity as a scoring variable.
+- [ ] allow scoring to be manipulated in frontend, and values stored in brief metadata.
+  - [ ] allow reprocessing specific sections.
+  - [ ] allow complete frontend management of keywords (full offloading keyword list).
+- [ ] allow reprocessing specific keywords.
 - [ ] Revert 1000 to 10,000 character for keyword extraction.
-  
+
+# Bugs
+- [ ] get keyword internet is not processing/executurd. @todo: fix.
+- [ ] get_keyword_data_from_semrush is not working. @todo: fix.
+
 ## Priority 2
+- [ ] GIAM integration. @todo: GIAM documentation?
+- [ ] Firecrawl advanced settings.
+- [ ] Better solution than regex for matching keywords. WE have a very aggressive regex that is not catching all keywords.
+  
+## Priority 3
 - [ ] show failed urls in crawling.
-- [ ] allow complete frontend management of keywords (full offloading keyword list).

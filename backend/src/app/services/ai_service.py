@@ -2,20 +2,15 @@
 from loguru import logger
 from typing import Optional, Dict, Any, List
 import json
-import numpy as np
-from numpy._core.defchararray import str_len
-from openai import OpenAI, AsyncOpenAI
+from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 from arq.worker import Retry
 
 from src.app.core.config import settings
 from src.app.core.utils.circuit_breaker import CircuitBreaker
 
-
 # Constants
-OPENAI_API_URL = "https://api.openai.com/v1"
 HTTP_TIMEOUT = 60.0  # 60 seconds for LLM calls
-MAX_RETRIES = 3
 RETRY_DELAY = 5  # seconds
 
 class KeywordExtractionRequest(BaseModel):
@@ -104,16 +99,15 @@ class AIInsightResponse(BaseModel):
     error: Optional[str] = None
 
 class AIService:
-    """Service for handling AI operations using OpenAI."""
+    """Service for handling raw OpenAI API calls."""
 
-    def __init__(self, api_key: str = settings.OPENAI_API_KEY, mock: bool = settings.MOCK_API, worker_ctx: Optional[Dict[str, Any]] = None, prompt_file: str = settings.PROMPT_FILE):
+    def __init__(self, api_key: str = settings.OPENAI_API_KEY, mock: bool = settings.MOCK_API, worker_ctx: Optional[Dict[str, Any]] = None):
         """Initialize the service.
         
         Args:
             api_key: OpenAI API key
             mock: Whether to use mock data instead of real API calls
             worker_ctx: Optional ARQ worker context for resource sharing
-            prompt_file: Path to the prompt file
         """
         self.mock = mock
         self.worker_ctx = worker_ctx
@@ -136,9 +130,7 @@ class AIService:
             recovery_timeout=60,  # Longer recovery time
             reset_timeout=120  # Longer reset time for failure count
         )
-        
-        with open(prompt_file, "r") as f:
-            self.prompts = json.load(f)["prompts"]
+    
     @property
     def client(self) -> AsyncOpenAI:
         """Lazy initialization of OpenAI client."""
@@ -156,469 +148,94 @@ class AIService:
     async def __aexit__(self, exc_type, exc_val, exc_tb):
         """Async context manager exit."""
         await self.close()
-        
-    def _get_mock_keywords(self, request: KeywordExtractionRequest) -> KeywordExtractionResponse:
-        """Generate mock keywords for testing.
-        
-        Args:
-            request: Keyword extraction request
-            
-        Returns:
-            KeywordExtractionResponse with mock data
-        """
-        mock_keywords = [
-            "mock keyword 1",
-            "mock keyword 2",
-            "mock keyword 3"
-        ]
-        
-        if request.focus_keyword:
-            mock_keywords.append(
-                request.focus_keyword,
-            )
-        
-        return KeywordExtractionResponse(keywords=mock_keywords)
-
-    def _get_mock_generation(self, request: KeywordGenerationRequest) -> KeywordGenerationResponse:
-        """Generate mock generation for testing.
-        
-        Args:
-            request: Keyword generation request
-            
-        Returns:
-            KeywordGenerationResponse with mock data
-        """
-        return KeywordGenerationResponse(
-            keywords=[{"keyword": "mock_generated_kw1", "intent": "1"}, {"keyword": "mock_generated_kw2", "intent": "2"}],
-            error=None)
-    def _get_mock_intents(self, request: KeywordIntentRequest) -> KeywordIntentResponse:
-        """Generate mock intents for testing.
-        
-        Args:
-            request: Keyword intent request
-            
-        Returns:
-            KeywordIntentResponse with mock data
-        """
-        return KeywordIntentResponse(intents=['1']*len(request.keywords))
-
-    def _get_mock_embeddings(self, request: KeywordEmbeddingRequest) -> KeywordEmbeddingResponse:
-        """Generate mock embeddings for testing.
-        
-        Args:
-            request: Keyword embedding request
-            
-        Returns:
-            KeywordEmbeddingResponse with mock data
-        """
-        return KeywordEmbeddingResponse(similarity_scores=np.random.uniform(0, 1, len(request.keywords)).tolist())
-
-    async def generate_keywords_from_seed(self, request: KeywordGenerationRequest) -> KeywordGenerationResponse:
-        """Generate keywords from a seed keyword.
-        """
-        try:
-            logger.info(f"{'Mock ' if self.mock else ''}generating keywords from seed: {request.seed_keyword}")
-            
-            if self.mock:
-                return self._get_mock_generation(request)
-
-            prompt1 = "\n".join(self.prompts["seeded_generation_with_intent_alignment"]).format(
-                Keyword=request.seed_keyword,
-                Intent=request.keyword_intent,
-                Language=request.language
-            )
-            prompt2 = "\n".join(self.prompts["seeded_generation_without_intent_alignment"]).format(
-                Keyword=request.seed_keyword,
-                Language=request.language
-            )
-            outputs = []
-            for prompt in [prompt1, prompt2]:
-                # Make API call using the official client
-                try:
-                    completion = await self.circuit_breaker.execute(
-                        self.client.chat.completions.create,
-                        model=settings.OPENAI_MODEL,
-                        messages=[
-                            {"role": "system", "content": prompt},
-                        ],
-                        temperature=1  # Lower temperature for more focused results
-                    )
-                    outputs.append(completion.choices[0].message.content.split("\n"))
-                except Exception as e:
-                    if "rate limit" in str(e).lower() or "quota" in str(e).lower():
-                        logger.warning(f"Rate limit or quota error: {str(e)}")
-                        raise Retry(defer=RETRY_DELAY)
-                    raise
-                
-            # Extract the JSON string from the response
-            try:
-                keywords = [{"keyword": kw.split(",")[0].strip(), "intent": "".join([r.strip() for r in kw.split(",")[1:]])} for kw in outputs[0] if "," in kw]
-                return KeywordGenerationResponse(keywords=keywords)
-            except (IndexError, ValueError) as e:
-                logger.error(f"Error parsing OpenAI response: {str(e)}")
-                return KeywordGenerationResponse(
-                    keywords=[],
-                    error=f"Failed to parse AI response: {str(e)}"
-                )
-
-        except Retry:
-            raise
-        except Exception as e:
-            error_msg = f"OpenAI API error: {str(e)}"
-            logger.error(error_msg)
-            
-            # Check for various timeout and network related errors that should be retried
-            error_str = str(e).lower()
-            if any(term in error_str for term in [
-                "rate", "timeout", "timed out", "connection", "network", 
-                "server", "unavailable", "overloaded", "busy", "retry", 
-                "limit", "quota", "capacity"
-            ]):
-                logger.warning(f"Retryable error detected: {error_str}")
-                # Use exponential backoff for network issues
-                raise Retry(defer=RETRY_DELAY * 2)
-                
-            # For other errors, just return the error in the response
-            return KeywordExtractionResponse(keywords=[], error=error_msg)
-
-    async def get_keyword_intents(self, request: KeywordIntentRequest) -> KeywordIntentResponse:
-        """Get keyword intents using OpenAI.
-        
-        Args:
-            request: Keyword intent request
-            
-        Returns:
-            KeywordIntentResponse with intents or error
-            
-        Raises:
-            Retry: When a retryable error occurs
-        """
-        try:
-            logger.debug(f"{'Mock ' if self.mock else ''}getting keyword intents for {len(request.keywords)} keywords")
-            
-            if self.mock:
-                return self._get_mock_intents(request)
-            
-            prompt = "\n".join(self.prompts["get_keyword_intents"]).format(
-                Language=request.language,
-                Keywords="\n".join(request.keywords)
-            )            
-            # Make API call
-            try:
-                response = await self.circuit_breaker.execute(
-                    self.client.chat.completions.create,
-                    model=settings.OPENAI_MODEL,
-                    messages=[
-                        {"role": "system", "content": prompt},
-                    ],
-                )
-
-            except Exception as e:
-                error_msg = f"OpenAI API error: {str(e)}"
-                logger.error(error_msg)
-                if "rate" in str(e).lower() or "timeout" in str(e).lower():
-                    raise Retry(defer=RETRY_DELAY)
-                return KeywordIntentResponse(intents=[], error=error_msg)
-            try:
-                intents = [intent.replace(",", "").replace(" ", "") for intent in response.choices[0].message.content.split("\n")]
-                return KeywordIntentResponse(intents=intents)
-            except (IndexError, ValueError) as e:
-                logger.error(f"Error parsing OpenAI response: {str(e)}")
-                return KeywordIntentResponse(
-                    intents=[],
-                    error=f"Failed to parse AI response: {str(e)}"
-                )
-        except Retry:
-            raise
-        except Exception as e:
-            error_msg = f"OpenAI API error: {str(e)}"
-            logger.error(error_msg)
-            if "rate" in str(e).lower() or "timeout" in str(e).lower():
-                raise Retry(defer=RETRY_DELAY)
-            return KeywordIntentResponse(intents=[], error=error_msg)
     
-    async def extract_keywords(self, request: KeywordExtractionRequest) -> KeywordExtractionResponse:
-        """Extract keywords from content using OpenAI.
+    async def create_chat_completion(self, messages: List[Dict[str, str]], model: str = settings.OPENAI_MODEL, temperature: float = 0.7, use_extraction_circuit: bool = False) -> Dict[str, Any]:
+        """Create a chat completion using OpenAI's API.
         
         Args:
-            request: Keyword extraction request
+            messages: List of message dictionaries with role and content
+            model: OpenAI model to use
+            temperature: Temperature for response generation
+            use_extraction_circuit: Whether to use the extraction circuit breaker
             
         Returns:
-            KeywordExtractionResponse with extracted keywords or error
+            Dict containing the API response
             
         Raises:
             Retry: When a retryable error occurs
         """
-        try:
-            logger.info(f"{'Mock ' if self.mock else ''}extracting keywords from content")
-            
-            if self.mock:
-                return self._get_mock_keywords(request)
-            
-            # Prepare the prompt
-            prompt = f"""
-                You are an experienced SEO manager at Allianz tasked with optimizing content for a specific focus keyword. Your goal is to analyze website
-                content, extract relevant keywords, enrich the keyword list, and filter out branded or trademark keywords such as the ones you will be given.
-                
-                Here is the website content (in markdown format):
-                
-                
-                <content>
-                {request.content}
-                </content>
-                
-                Here are the key details for this task:
-                
-                Focus Keyword: <focus_keyword>{request.focus_keyword}</focus_keyword>
-                Document Language: <language>{request.language}</language>
-                Seed List of Branded Keywords: <branded>{settings.BRAND_NAMES}</branded>
-                Please follow these steps to complete the task:
-                
-                1. Read and Understand the Article:
-                    - Carefully read the entire article to understand its core
-                    topics and main ideas.
-                    
-                2. Extract Keywords:
-                    - Identify relevant long-tail and short-tail keywords directly mentioned on the page (e.g., headings, subheadings, body text, metadata, and alt tags).
-                    - Avoid common stop words like 'the,' 'and,' or 'with.' or similiar in the language or country provided to you.
-                    - Focus on terms that accurately reflect the key concepts discussed.
-                    - Exclude overly generic terms unless they are critical to the topic.
-                    
-                3. Enrich the Keyword List:
-                    - Use context and semantic relationships to generate related keywords (e.g., synonyms, alternative phrasing, and user intent).
-                    - Prioritize long-tail phrases when they better capture core ideas (e.g., 'benefits of electric vehicles' instead of 'electric vehicles').
-                    - Expand the list with relevant terms that users might search for when looking for content like this.
-                    - For each extracted keyword, note synonyms, alternative phrasings, and related terms.
-                    
-                4. Output Formatting (CRITICAL - FOLLOW EXACTLY):
-                    - ONLY return a list of keywords, one per line, with NO additional text.
-                    - DO NOT include any explanations, introductions, conclusions, or headers.
-                    - DO NOT include phrases like "here are some keywords" or "based on the content".
-                    - DO NOT write sentences explaining that you couldn't access content or explaining your reasoning.
-                    - DO NOT write sentences AT ALL - ONLY keywords, one per line.
-                    - DO NOT include numbers, bullet points, or additional characters before the keywords.
-                    - DO NOT format the output in any way other than one keyword per line.
-                    - If the content appears to be empty, corrupted, or meaningless, return a small set of generic keywords related to the focus keyword.
-                    - NEVER explain what you're doing or why you're doing it.
-                    
-                Output example (FOLLOW THIS EXACTLY):
-                keyword one
-                keyword two
-                keyword phrase three
-                another keyword"""
-            
-            # Content size-based timeout adjustment
-            content_size = len(request.content)
-            # Log the content size for monitoring
-            logger.info(f"Content size for keyword extraction: {content_size} characters")
-            
-            # Make API call using the content extraction circuit breaker for better timeout handling
-            try:
-                # Use the extraction-specific circuit breaker with longer timeout
-                completion = await self.extraction_circuit.execute(
-                    self.client.chat.completions.create,
-                    model=settings.OPENAI_MODEL,
-                    messages=[
-                        {"role": "user", "content": prompt}
-                    ],
-                    temperature=0.3,  # Lower temperature for more focused results
-                )
-            except Exception as e:
-                error_str = str(e).lower()
-                # Enhanced logging for OpenAI errors
-                logger.error(f"OpenAI API error details: {type(e).__name__}: {str(e)}")
-                
-                if not error_str or error_str.strip() == '':
-                    logger.warning("Empty error message from OpenAI API, treating as a service availability issue")
-                    raise Retry(defer=RETRY_DELAY * 2)
-                
-                if "rate limit" in error_str or "quota" in error_str:
-                    logger.warning(f"Rate limit or quota error: {str(e)}")
-                    raise Retry(defer=RETRY_DELAY)
-                elif "timeout" in error_str or "timed out" in error_str:
-                    logger.warning(f"OpenAI API timeout error: {str(e)}. Retrying with exponential backoff.")
-                    # Use a longer delay for timeouts to give the API more time to recover
-                    raise Retry(defer=RETRY_DELAY * 2)
-                else:
-                    logger.error(f"Unexpected OpenAI API error: {str(e)}")
-                    # Check if it might be a retryable error by looking for keywords
-                    if any(term in error_str for term in [
-                        "connection", "network", "server", "unavailable",
-                        "overloaded", "busy", "retry", "capacity"
-                    ]):
-                        logger.warning(f"Treating as retryable error: {error_str}")
-                        raise Retry(defer=RETRY_DELAY * 1.5)
-                    raise
-                
-            # Extract the keywords from the response with improved validation
-            try:
-                results = completion.choices[0].message.content
-                
-                # Check for signs of LLM "talking" instead of listing keywords
-                explanation_phrases = [
-                    "i'm unable to", "i can't", "i don't", "i cannot", 
-                    "there is no", "here are", "based on", "sorry",
-                    "unable to access", "could not access", "as requested",
-                    "here is a list", "i've extracted", "i have extracted"
-                ]
-                
-                # Check if the response looks like prose/explanation rather than keywords
-                if any(phrase in results.lower() for phrase in explanation_phrases):
-                    logger.warning(f"LLM appears to be 'talking' instead of listing keywords: {results[:100]}...")
-                    if request.focus_keyword:
-                        # Generate fallback keywords based on focus keyword
-                        logger.info(f"Using focus keyword to generate fallback keywords")
-                        # Use the fallback strategy - just return variations of the focus keyword
-                        fallback_keywords = [
-                            request.focus_keyword.lower(),
-                            f"{request.focus_keyword} benefits".lower(),
-                            f"{request.focus_keyword} types".lower(),
-                            f"best {request.focus_keyword}".lower(),
-                            f"{request.focus_keyword} examples".lower(),
-                        ]
-                        return KeywordExtractionResponse(keywords=fallback_keywords)
-                    else:
-                        # If even the focus keyword is missing, this is a serious issue
-                        logger.error("Cannot extract keywords and no focus keyword available for fallback")
-                        raise Retry(defer=RETRY_DELAY * 2)
-                
-                # Normal parsing - one keyword per line
-                keywords = [kw.strip().lower() for kw in results.split("\n") if kw.strip()]
-                
-                # Additional validation for keywords
-                # Remove keywords that are too long (likely sentences/explanations)
-                max_keyword_length = 60  # Most keywords aren't longer than 60 chars
-                filtered_keywords = [kw for kw in keywords if len(kw) <= max_keyword_length]
-                
-                # Check if we filtered out too many keywords
-                if len(keywords) > 0 and len(filtered_keywords) < len(keywords) * 0.5:
-                    logger.warning(f"Filtered out {len(keywords) - len(filtered_keywords)} keywords that look like sentences")
-                
-                # If we have too few keywords after filtering, try again
-                if len(filtered_keywords) < 2:
-                    logger.warning(f"Too few valid keywords after filtering: {filtered_keywords}")
-                    if request.focus_keyword:
-                        # Fall back to variations of the focus keyword
-                        fallback_keywords = [
-                            request.focus_keyword.lower(),
-                            f"{request.focus_keyword} benefits".lower(),
-                            f"best {request.focus_keyword}".lower(),
-                            f"{request.focus_keyword} examples".lower(),
-                        ]
-                        return KeywordExtractionResponse(keywords=fallback_keywords)
-                    else:
-                        # If all else fails, retry
-                        raise Retry(defer=RETRY_DELAY * 2)
-                
-                logger.info(f"Successfully extracted {len(filtered_keywords)} keywords")
-                return KeywordExtractionResponse(keywords=filtered_keywords)
-            except (KeyError, json.JSONDecodeError) as e:
-                logger.error(f"Error parsing OpenAI response: {str(e)}")
-                return KeywordExtractionResponse(
-                    keywords=[],
-                    error=f"Failed to parse AI response: {str(e)}"
-                )
-
-        except Retry:
-            raise
-        except Exception as e:
-            # More detailed error message with error type
-            error_msg = f"OpenAI API error: {type(e).__name__}: {str(e)}"
-            logger.error(error_msg)
-            
-            # Check for empty error message
-            if not str(e) or str(e).strip() == '':
-                logger.warning("Empty error string detected, treating as temporary service issue")
-                raise Retry(defer=RETRY_DELAY * 2)
-            
-            # Check for various timeout and network related errors that should be retried
-            error_str = str(e).lower()
-            if any(term in error_str for term in [
-                "rate", "timeout", "timed out", "connection", "network", 
-                "server", "unavailable", "overloaded", "busy", "retry", 
-                "limit", "quota", "capacity"
-            ]):
-                logger.warning(f"Retryable error detected: {error_str}")
-                # Use exponential backoff for network issues
-                raise Retry(defer=RETRY_DELAY * 2)
-                
-            # For other errors, just return the error in the response
-            return KeywordExtractionResponse(keywords=[], error=error_msg)
-
-    async def get_keyword_embeddings(self, request: KeywordEmbeddingRequest, batch_size: int = 500) -> KeywordEmbeddingResponse:
         if self.mock:
-            return self._get_mock_embeddings(request)
-        try:
-            # Get embedding for focus keyword
-            try:
-                response = await self.circuit_breaker.execute(
-                    self.client.embeddings.create,
-                    input=request.focus_keyword, 
-                    model=settings.OPENAI_EMBEDDING_MODEL,
-                    timeout=60.0  # Increase timeout for embedding requests
-                )
-                focus_keyword_embedding = response.data[0].embedding
-            except Exception as e:
-                error_str = str(e).lower()
-                if any(term in error_str for term in ["timeout", "rate limit", "quota", "capacity"]):
-                    logger.warning(f"Retryable error in focus keyword embedding: {error_str}")
-                    raise Retry(defer=RETRY_DELAY * 2)
-                raise
-                
-            # Process keyword batches
-            similarity_scores = []
-            for i in range(0, len(request.keywords), batch_size):
-                batch = request.keywords[i:i + batch_size]
-                try:
-                    response = await self.circuit_breaker.execute(
-                        self.client.embeddings.create,
-                        input=batch, 
-                        model=settings.OPENAI_EMBEDDING_MODEL,
-                        timeout=60.0  # Increase timeout for batched requests
-                    )
-                    batch_scores = [
-                        np.dot(r.embedding, focus_keyword_embedding) / 
-                        (np.linalg.norm(r.embedding) * np.linalg.norm(focus_keyword_embedding)) 
-                        for r in response.data
-                    ]
-                    similarity_scores.extend(batch_scores)
-                except Exception as batch_error:
-                    error_str = str(batch_error).lower()
-                    if any(term in error_str for term in ["timeout", "rate limit", "quota", "capacity"]):
-                        logger.warning(f"Retryable error in batch embedding: {error_str}")
-                        raise Retry(defer=RETRY_DELAY * 2)
-                    raise
-                    
-            return KeywordEmbeddingResponse(
-                similarity_scores=similarity_scores,
-                error=None
-            )
-        except Retry:
-            raise
-        except Exception as e:
-            error_msg = f"OpenAI API error: {str(e)}"
-            logger.error(error_msg)
-            
-            # Check for various timeout and network related errors
-            error_str = str(e).lower()
-            if any(term in error_str for term in [
-                "rate", "timeout", "timed out", "connection", "network", 
-                "server", "unavailable", "overloaded", "busy", "retry", 
-                "limit", "quota", "capacity"
-            ]):
-                logger.warning(f"Retryable error detected in embeddings: {error_str}")
-                raise Retry(defer=RETRY_DELAY * 2)
-                
-            return KeywordEmbeddingResponse(
-                similarity_scores=[],
-                error=error_msg
-            )
+            return {"choices": [{"message": {"content": "Mock response"}}]}
         
-    async def close(self):
-        """Close the OpenAI client."""
-        # OpenAI client doesn't need explicit cleanup
-        self._client = None
-
+        try:
+            circuit = self.extraction_circuit if use_extraction_circuit else self.circuit_breaker
+            completion = await circuit.execute(
+                self.client.chat.completions.create,
+                model=model,
+                messages=messages,
+                temperature=temperature
+            )
+            return completion
+        except Exception as e:
+            error_str = str(e).lower()
+            
+            # Enhanced logging for OpenAI errors
+            logger.error(f"OpenAI API error details: {type(e).__name__}: {str(e)}")
+            
+            if not error_str or error_str.strip() == '':
+                logger.warning("Empty error message from OpenAI API, treating as a service availability issue")
+                raise Retry(defer=RETRY_DELAY * 2)
+            
+            if "rate limit" in error_str or "quota" in error_str:
+                logger.warning(f"Rate limit or quota error: {str(e)}")
+                raise Retry(defer=RETRY_DELAY)
+            elif "timeout" in error_str or "timed out" in error_str:
+                logger.warning(f"OpenAI API timeout error: {str(e)}. Retrying with exponential backoff.")
+                raise Retry(defer=RETRY_DELAY * 2)
+            else:
+                logger.error(f"Unexpected OpenAI API error: {str(e)}")
+                # Check if it might be a retryable error by looking for keywords
+                if any(term in error_str for term in [
+                    "connection", "network", "server", "unavailable",
+                    "overloaded", "busy", "retry", "capacity"
+                ]):
+                    logger.warning(f"Treating as retryable error: {error_str}")
+                    raise Retry(defer=RETRY_DELAY * 1.5)
+                raise
+    
+    async def create_embedding(self, input_text: str | List[str], model: str = settings.OPENAI_EMBEDDING_MODEL) -> Dict[str, Any]:
+        """Create embeddings using OpenAI's API.
+        
+        Args:
+            input_text: Text or list of texts to embed
+            model: OpenAI model to use for embeddings
+            
+        Returns:
+            Dict containing the API response
+            
+        Raises:
+            Retry: When a retryable error occurs
+        """
+        if self.mock:
+            import numpy as np
+            mock_embedding = np.random.uniform(-1, 1, 1536).tolist()  # OpenAI embeddings are 1536-dimensional
+            return {"data": [{"embedding": mock_embedding}]}
+        
+        try:
+            response = await self.circuit_breaker.execute(
+                self.client.embeddings.create,
+                input=input_text,
+                model=model,
+                timeout=60.0  # Increase timeout for embedding requests
+            )
+            return response
+        except Exception as e:
+            error_str = str(e).lower()
+            if any(term in error_str for term in ["timeout", "rate limit", "quota", "capacity"]):
+                logger.warning(f"Retryable error in embeddings: {error_str}")
+                raise Retry(defer=RETRY_DELAY * 2)
+            raise
+    
     async def generate_competitor_insights(self, request: CompetitorInsightRequest) -> AIInsightResponse:
         """Generate AI insights for a competitor page.
         
@@ -677,9 +294,7 @@ class AIService:
                     """
             
             try:
-                response = await self.circuit_breaker.execute(
-                    self.client.chat.completions.create,
-                    model=settings.OPENAI_MODEL,
+                response = await self.create_chat_completion(
                     messages=[
                         {"role": "system", "content": legacy_prompt},
                     ]
@@ -765,9 +380,7 @@ class AIService:
                 """
             
             try:
-                response = await self.circuit_breaker.execute(
-                    self.client.chat.completions.create,
-                    model=settings.OPENAI_MODEL,
+                response = await self.create_chat_completion(
                     messages=[
                         {"role": "system", "content": legacy_prompt},
                     ]
@@ -854,9 +467,7 @@ Additional metrics: {json.dumps(request.additional_metrics)}
                 """
             # Make API call
             try:
-                response = await self.circuit_breaker.execute(
-                    self.client.chat.completions.create,
-                    model=settings.OPENAI_MODEL,
+                response = await self.create_chat_completion(
                     messages=[
                         {"role": "system", "content": legacy_prompt},
                     ]
@@ -883,3 +494,7 @@ Additional metrics: {json.dumps(request.additional_metrics)}
         except Exception as e:
             logger.error(f"Error generating performance metrics insights: {str(e)}")
             return AIInsightResponse(error=f"Failed to generate insights: {str(e)}")
+    
+    async def close(self):
+        """Close the OpenAI client."""
+        self._client = None

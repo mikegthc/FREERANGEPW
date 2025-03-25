@@ -1,29 +1,11 @@
-"""
-Module: keyword_tasks.py
-Contains functions:
-  - extract_keywords_from_snapshot
-  - extract_keywords
-  - calculate_competitor_usage_and_gap
-  - get_related_keywords_semrush
-  - get_google_autocomplete_suggestions
-  - generate_keywords_from_seed
-  - get_keyword_intents
-  - get_keyword_embeddings
-  - score_keywords
-  - get_keyword_data_from_semrush
-  - process_keyword_extraction_for_graph
-  - process_keyword_placement_for_graph
-Moved from keyword_extraction.py.
-"""
-
 import asyncio
 import re
 from datetime import UTC, datetime
-from typing import Any, List, Optional, Dict
+from typing import Any, List, Dict, Optional
 import numpy as np
 from arq.worker import Retry, Worker
 from loguru import logger
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from redis.asyncio import Redis
@@ -32,12 +14,12 @@ from src.app.core.db.database import async_session
 from src.app.core.worker.db import get_db_session
 from src.app.core.utils.db_optimization import optimized_transaction_pattern, bulk_insert_with_conflict_handling
 from src.app.core.utils.circuit_breaker import CircuitBreaker
-# Import all Redis helper functions for consistent usage
+
 from src.app.core.utils.redis_helpers import (
     update_task_status, safe_hmset, safe_hgetall, safe_hset, 
-    is_valid_key_type, check_key_type, ensure_hash_key, get_arq_job_status
+    is_valid_key_type
 )
-from src.app.models.seo import Brief, BriefKeyword, Keyword, PageSnapshot, TrackedPage, BriefSection, Placement
+from src.app.models.seo import Brief, BriefKeyword, Keyword, PageSnapshot, TrackedPage
 from src.app.models.serp import (
     BriefCompetitor,
     CompetitorPage,
@@ -51,6 +33,9 @@ from src.app.services.ai_service import (
     KeywordGenerationRequest,
     KeywordIntentRequest,
     KeywordExtractionResponse,
+    KeywordEmbeddingResponse,
+    KeywordIntentResponse,
+    KeywordGenerationResponse,
 )
 from src.app.services.semrush_service import (
     SemrushKeywordDataRequest,
@@ -62,10 +47,7 @@ from src.app.core.worker.utils import (
     get_tracked_pages, 
     get_deterministic_job_id, 
     batch_insert_keywords, 
-    batch_process_with_semaphore, 
     wait_for_job_with_timeout,
-    get_batch_job_results,
-    get_arq_job_status,
     get_job_status_safely,
     get_task_status_safely,
     diagnose_redis_key
@@ -74,106 +56,1150 @@ from src.app.core.worker.constants import (
     MAX_RETRIES,
     RETRY_DELAY,
     HTTP_TIMEOUT,
-    DB_TRANSACTION_TIMEOUT,
-    JOB_TIMEOUT,
     WAIT_TIMEOUT,
     queue_name,
     MAX_KEYWORDS
 )
-from src.app.core.utils.db_optimization import optimized_transaction_pattern
 import json
-from src.app.core.utils.redis_helpers import update_task_status
 
-async def update_progress(redis: Redis, task_key: str, progress_value: str or int, task_name: str = "task", additional_data: Dict[str, Any] = None):
-    """
-    Update progress in Redis with proper type handling.
-    This is a backward compatibility wrapper for the redis_helpers.update_task_status function.
+class KeywordAIService:
+    """Service for handling keyword-related AI operations directly in the keyword tasks module."""
     
-    DEPRECATED: Use update_task_status from src.app.core.utils.redis_helpers instead.
-    This function will be removed in a future version.
+    def __init__(self, worker_ctx=None):
+        """Initialize the service.
+        
+        Args:
+            worker_ctx: Optional ARQ worker context for resource sharing
+        """
+        self.worker_ctx = worker_ctx
+        self.mock = settings.MOCK_API
+        self.api_key = settings.OPENAI_API_KEY
+        
+        # Get or create AI service from worker context
+        self._ai_service = worker_ctx.get('ai_service') if worker_ctx else None
+        if not self._ai_service:
+            self._ai_service = AIService(api_key=self.api_key, mock=self.mock)
+    
+    def _get_mock_keywords(self, request: KeywordExtractionRequest) -> KeywordExtractionResponse:
+        """Generate mock keywords for testing.
+        
+        Args:
+            request: Keyword extraction request
+            
+        Returns:
+            KeywordExtractionResponse with mock data
+        """
+        mock_keywords = [
+            "mock keyword 1",
+            "mock keyword 2",
+            "mock keyword 3"
+        ]
+        
+        if request.focus_keyword:
+            mock_keywords.append(request.focus_keyword)
+        
+        return KeywordExtractionResponse(keywords=mock_keywords)
+
+    def _get_mock_generation(self, request: KeywordGenerationRequest) -> KeywordGenerationResponse:
+        """Generate mock generation for testing.
+        
+        Args:
+            request: Keyword generation request
+            
+        Returns:
+            KeywordGenerationResponse with mock data
+        """
+        return KeywordGenerationResponse(
+            keywords=[{"keyword": "mock_generated_kw1", "intent": "1"}, {"keyword": "mock_generated_kw2", "intent": "2"}],
+            error=None)
+
+    def _get_mock_intents(self, request: KeywordIntentRequest) -> KeywordIntentResponse:
+        """Generate mock intents for testing.
+        
+        Args:
+            request: Keyword intent request
+            
+        Returns:
+            KeywordIntentResponse with mock data
+        """
+        return KeywordIntentResponse(intents=['1']*len(request.keywords))
+
+    def _get_mock_embeddings(self, request: KeywordEmbeddingRequest) -> KeywordEmbeddingResponse:
+        """Generate mock embeddings for testing.
+        
+        Args:
+            request: Keyword embedding request
+            
+        Returns:
+            KeywordEmbeddingResponse with mock data
+        """
+        import numpy as np
+        return KeywordEmbeddingResponse(similarity_scores=np.random.uniform(0, 1, len(request.keywords)).tolist())
+    
+    async def extract_keywords(self, request: KeywordExtractionRequest) -> KeywordExtractionResponse:
+        """Extract keywords from content using OpenAI.
+        
+        Args:
+            request: Keyword extraction request
+            
+        Returns:
+            KeywordExtractionResponse with extracted keywords or error
+            
+        Raises:
+            Retry: When a retryable error occurs
+        """
+        try:
+            logger.info(f"{'Mock ' if self.mock else ''}extracting keywords from content")
+            
+            if self.mock:
+                return self._get_mock_keywords(request)
+            
+            # Prepare the prompt
+            prompt = f"""
+                You are an experienced SEO manager at Allianz tasked with optimizing content for a specific focus keyword. Your goal is to analyze website
+                content, extract relevant keywords, enrich the keyword list, and filter out branded or trademark keywords such as the ones you will be given.
+                
+                Here is the website content (in markdown format):
+                
+                
+                <content>
+                {request.content}
+                </content>
+                
+                Here are the key details for this task:
+                
+                Focus Keyword: <focus_keyword>{request.focus_keyword}</focus_keyword>
+                Document Language: <language>{request.language}</language>
+                Seed List of Branded Keywords: <branded>{settings.BRAND_NAMES}</branded>
+                Please follow these steps to complete the task:
+                
+                1. Read and Understand the Article:
+                    - Carefully read the entire article to understand its core
+                    topics and main ideas.
+                    
+                2. Extract Keywords:
+                    - Identify relevant long-tail and short-tail keywords directly mentioned on the page (e.g., headings, subheadings, body text, metadata, and alt tags).
+                    - Avoid common stop words like 'the,' 'and,' or 'with.' or similiar in the language or country provided to you.
+                    - Focus on terms that accurately reflect the key concepts discussed.
+                    - Exclude overly generic terms unless they are critical to the topic.
+                    
+                3. Enrich the Keyword List:
+                    - Use context and semantic relationships to generate related keywords (e.g., synonyms, alternative phrasing, and user intent).
+                    - Prioritize long-tail phrases when they better capture core ideas (e.g., 'benefits of electric vehicles' instead of 'electric vehicles').
+                    - Expand the list with relevant terms that users might search for when looking for content like this.
+                    - For each extracted keyword, note synonyms, alternative phrasings, and related terms.
+                    
+                4. Output Formatting (CRITICAL - FOLLOW EXACTLY):
+                    - ONLY return a list of keywords, one per line, with NO additional text.
+                    - DO NOT include any explanations, introductions, conclusions, or headers.
+                    - DO NOT include phrases like "here are some keywords" or "based on the content".
+                    - DO NOT write sentences explaining that you couldn't access content or explaining your reasoning.
+                    - DO NOT write sentences AT ALL - ONLY keywords, one per line.
+                    - DO NOT include numbers, bullet points, or additional characters before the keywords.
+                    - DO NOT format the output in any way other than one keyword per line.
+                    - If the content appears to be empty, corrupted, or meaningless, return a small set of generic keywords related to the focus keyword.
+                    - NEVER explain what you're doing or why you're doing it.
+                    
+                Output example (FOLLOW THIS EXACTLY):
+                keyword one
+                keyword two
+                keyword phrase three
+                another keyword"""
+            
+            # Make API call using the content extraction circuit breaker for better timeout handling
+            try:
+                # Use the extraction-specific circuit breaker with longer timeout
+                completion = await self._ai_service.create_chat_completion(
+                    messages=[{"role": "user", "content": prompt}],
+                    temperature=0.3,  # Lower temperature for more focused results
+                    use_extraction_circuit=True
+                )
+            except Exception as e:
+                error_str = str(e).lower()
+                # Enhanced logging for OpenAI errors
+                logger.error(f"OpenAI API error details: {type(e).__name__}: {str(e)}")
+                
+                if not error_str or error_str.strip() == '':
+                    logger.warning("Empty error message from OpenAI API, treating as a service availability issue")
+                    raise Retry(defer=RETRY_DELAY * 2)
+                
+                if "rate limit" in error_str or "quota" in error_str:
+                    logger.warning(f"Rate limit or quota error: {str(e)}")
+                    raise Retry(defer=RETRY_DELAY)
+                elif "timeout" in error_str or "timed out" in error_str:
+                    logger.warning(f"OpenAI API timeout error: {str(e)}. Retrying with exponential backoff.")
+                    # Use a longer delay for timeouts to give the API more time to recover
+                    raise Retry(defer=RETRY_DELAY * 2)
+                else:
+                    logger.error(f"Unexpected OpenAI API error: {str(e)}")
+                    # Check if it might be a retryable error by looking for keywords
+                    if any(term in error_str for term in [
+                        "connection", "network", "server", "unavailable",
+                        "overloaded", "busy", "retry", "capacity"
+                    ]):
+                        logger.warning(f"Treating as retryable error: {error_str}")
+                        raise Retry(defer=RETRY_DELAY * 1.5)
+                    raise
+                
+            # Extract the keywords from the response with improved validation
+            try:
+                results = completion.choices[0].message.content
+                
+                # Check for signs of LLM "talking" instead of listing keywords
+                explanation_phrases = [
+                    "i'm unable to", "i can't", "i don't", "i cannot", 
+                    "there is no", "here are", "based on", "sorry",
+                    "unable to access", "could not access", "as requested",
+                    "here is a list", "i've extracted", "i have extracted"
+                ]
+                
+                # Check if the response looks like prose/explanation rather than keywords
+                if any(phrase in results.lower() for phrase in explanation_phrases):
+                    logger.warning(f"LLM appears to be 'talking' instead of listing keywords: {results[:100]}...")
+                    if request.focus_keyword:
+                        # Generate fallback keywords based on focus keyword
+                        logger.info(f"Using focus keyword to generate fallback keywords")
+                        # Use the fallback strategy - just return variations of the focus keyword
+                        fallback_keywords = [
+                            request.focus_keyword.lower(),
+                            f"{request.focus_keyword} benefits".lower(),
+                            f"{request.focus_keyword} types".lower(),
+                            f"best {request.focus_keyword}".lower(),
+                            f"{request.focus_keyword} examples".lower(),
+                        ]
+                        return KeywordExtractionResponse(keywords=fallback_keywords)
+                    else:
+                        # If even the focus keyword is missing, this is a serious issue
+                        logger.error("Cannot extract keywords and no focus keyword available for fallback")
+                        raise Retry(defer=RETRY_DELAY * 2)
+                
+                # Normal parsing - one keyword per line
+                keywords = [kw.strip().lower() for kw in results.split("\n") if kw.strip()]
+                
+                # Additional validation for keywords
+                # Remove keywords that are too long (likely sentences/explanations)
+                max_keyword_length = 60  # Most keywords aren't longer than 60 chars
+                filtered_keywords = [kw for kw in keywords if len(kw) <= max_keyword_length]
+                
+                # Check if we filtered out too many keywords
+                if len(keywords) > 0 and len(filtered_keywords) < len(keywords) * 0.5:
+                    logger.warning(f"Filtered out {len(keywords) - len(filtered_keywords)} keywords that look like sentences")
+                
+                # If we have too few keywords after filtering, try again
+                if len(filtered_keywords) < 2:
+                    logger.warning(f"Too few valid keywords after filtering: {filtered_keywords}")
+                    if request.focus_keyword:
+                        # Fall back to variations of the focus keyword
+                        fallback_keywords = [
+                            request.focus_keyword.lower(),
+                            f"{request.focus_keyword} benefits".lower(),
+                            f"best {request.focus_keyword}".lower(),
+                            f"{request.focus_keyword} examples".lower(),
+                        ]
+                        return KeywordExtractionResponse(keywords=fallback_keywords)
+                    else:
+                        # If all else fails, retry
+                        raise Retry(defer=RETRY_DELAY * 2)
+                
+                logger.info(f"Successfully extracted {len(filtered_keywords)} keywords")
+                return KeywordExtractionResponse(keywords=filtered_keywords)
+            except (KeyError, json.JSONDecodeError) as e:
+                logger.error(f"Error parsing OpenAI response: {str(e)}")
+                return KeywordExtractionResponse(
+                    keywords=[],
+                    error=f"Failed to parse AI response: {str(e)}"
+                )
+
+        except Retry:
+            raise
+        except Exception as e:
+            # More detailed error message with error type
+            error_msg = f"OpenAI API error: {type(e).__name__}: {str(e)}"
+            logger.error(error_msg)
+            
+            # Check for empty error message
+            if not str(e) or str(e).strip() == '':
+                logger.warning("Empty error string detected, treating as temporary service issue")
+                raise Retry(defer=RETRY_DELAY * 2)
+            
+            # Check for various timeout and network related errors that should be retried
+            error_str = str(e).lower()
+            if any(term in error_str for term in [
+                "rate", "timeout", "timed out", "connection", "network", 
+                "server", "unavailable", "overloaded", "busy", "retry", 
+                "limit", "quota", "capacity"
+            ]):
+                logger.warning(f"Retryable error detected: {error_str}")
+                # Use exponential backoff for network issues
+                raise Retry(defer=RETRY_DELAY * 2)
+                
+            # For other errors, just return the error in the response
+            return KeywordExtractionResponse(keywords=[], error=error_msg)
+    
+    async def generate_keywords_from_seed(self, request: KeywordGenerationRequest) -> KeywordGenerationResponse:
+        """Generate keywords from a seed keyword.
+        """
+        try:
+            logger.info(f"{'Mock ' if self.mock else ''}generating keywords from seed: {request.seed_keyword}")
+            
+            if self.mock:
+                return self._get_mock_generation(request)
+
+            prompt1 = """You are an SEO expert tasked with generating keyword variations from a seed keyword.
+                Your goal is to generate relevant and semantically related keywords that align with the given intent.
+                
+                Seed Keyword: {Keyword}
+                Target Intent: {Intent}
+                Language: {Language}
+                
+                Please generate a list of keywords that:
+                1. Are semantically related to the seed keyword
+                2. Match the target intent
+                3. Are relevant for SEO purposes
+                4. Are formatted as: keyword, intent
+                
+                Example output:
+                seed keyword benefits, 1
+                best seed keyword options, 2
+                seed keyword types, 1
+                """.format(
+                    Keyword=request.seed_keyword,
+                    Intent=request.keyword_intent,
+                    Language=request.language
+                )
+            
+            prompt2 = """You are an SEO expert tasked with generating keyword variations from a seed keyword.
+                Your goal is to generate relevant and semantically related keywords without considering intent.
+                
+                Seed Keyword: {Keyword}
+                Language: {Language}
+                
+                Please generate a list of keywords that:
+                1. Are semantically related to the seed keyword
+                2. Are relevant for SEO purposes
+                3. Are formatted as: keyword, intent
+                
+                Example output:
+                seed keyword benefits, 1
+                best seed keyword options, 2
+                seed keyword types, 1
+                """.format(
+                    Keyword=request.seed_keyword,
+                    Language=request.language
+                )
+            
+            outputs = []
+            for prompt in [prompt1, prompt2]:
+                # Make API call using the official client
+                try:
+                    completion = await self._ai_service.create_chat_completion(
+                        messages=[{"role": "system", "content": prompt}],
+                        temperature=1  # Higher temperature for more variety
+                    )
+                    outputs.append(completion.choices[0].message.content.split("\n"))
+                except Exception as e:
+                    if "rate limit" in str(e).lower() or "quota" in str(e).lower():
+                        logger.warning(f"Rate limit or quota error: {str(e)}")
+                        raise Retry(defer=RETRY_DELAY)
+                    raise
+                
+            # Extract the JSON string from the response
+            try:
+                keywords = [{"keyword": kw.split(",")[0].strip(), "intent": "".join([r.strip() for r in kw.split(",")[1:]])} for kw in outputs[0] if "," in kw]
+                return KeywordGenerationResponse(keywords=keywords)
+            except (IndexError, ValueError) as e:
+                logger.error(f"Error parsing OpenAI response: {str(e)}")
+                return KeywordGenerationResponse(
+                    keywords=[],
+                    error=f"Failed to parse AI response: {str(e)}"
+                )
+
+        except Retry:
+            raise
+        except Exception as e:
+            error_msg = f"OpenAI API error: {str(e)}"
+            logger.error(error_msg)
+            
+            # Check for various timeout and network related errors that should be retried
+            error_str = str(e).lower()
+            if any(term in error_str for term in [
+                "rate", "timeout", "timed out", "connection", "network", 
+                "server", "unavailable", "overloaded", "busy", "retry", 
+                "limit", "quota", "capacity"
+            ]):
+                logger.warning(f"Retryable error detected: {error_str}")
+                # Use exponential backoff for network issues
+                raise Retry(defer=RETRY_DELAY * 2)
+                
+            # For other errors, just return the error in the response
+            return KeywordGenerationResponse(keywords=[], error=error_msg)
+
+    async def get_keyword_intents(self, request: KeywordIntentRequest) -> KeywordIntentResponse:
+        """Get keyword intents using OpenAI.
+        
+        Args:
+            request: Keyword intent request
+            
+        Returns:
+            KeywordIntentResponse with intents or error
+            
+        Raises:
+            Retry: When a retryable error occurs
+        """
+        try:
+            logger.debug(f"{'Mock ' if self.mock else ''}getting keyword intents for {len(request.keywords)} keywords")
+            
+            if self.mock:
+                return self._get_mock_intents(request)
+            
+            prompt = """You are an SEO expert tasked with determining the intent behind keywords.
+                Your goal is to classify each keyword's intent as:
+                1 = Informational
+                2 = Commercial
+                3 = Transactional
+                
+                Language: {Language}
+                
+                Please analyze these keywords and return ONLY the intent numbers, one per line:
+                {Keywords}
+                
+                Example output:
+                1
+                2
+                3
+                """.format(
+                    Language=request.language,
+                    Keywords="\n".join(request.keywords)
+                )
+            
+            # Make API call
+            try:
+                response = await self._ai_service.create_chat_completion(
+                    messages=[{"role": "system", "content": prompt}],
+                    temperature=0.3  # Lower temperature for consistent results
+                )
+
+            except Exception as e:
+                error_msg = f"OpenAI API error: {str(e)}"
+                logger.error(error_msg)
+                if "rate" in str(e).lower() or "timeout" in str(e).lower():
+                    raise Retry(defer=RETRY_DELAY)
+                return KeywordIntentResponse(intents=[], error=error_msg)
+            try:
+                intents = [intent.replace(",", "").replace(" ", "") for intent in response.choices[0].message.content.split("\n")]
+                return KeywordIntentResponse(intents=intents)
+            except (IndexError, ValueError) as e:
+                logger.error(f"Error parsing OpenAI response: {str(e)}")
+                return KeywordIntentResponse(
+                    intents=[],
+                    error=f"Failed to parse AI response: {str(e)}"
+                )
+        except Retry:
+            raise
+        except Exception as e:
+            error_msg = f"OpenAI API error: {str(e)}"
+            logger.error(error_msg)
+            if "rate" in str(e).lower() or "timeout" in str(e).lower():
+                raise Retry(defer=RETRY_DELAY)
+            return KeywordIntentResponse(intents=[], error=error_msg)
+    
+    async def get_keyword_embeddings(self, request: KeywordEmbeddingRequest) -> KeywordEmbeddingResponse:
+        """Get keyword embeddings using OpenAI.
+        
+        Args:
+            request: Keyword embedding request
+            
+        Returns:
+            KeywordEmbeddingResponse with embeddings or error
+            
+        Raises:
+            Retry: When a retryable error occurs
+        """
+        if self.mock:
+            return self._get_mock_embeddings(request)
+        try:
+            # Get embedding for focus keyword
+            try:
+                response = await self._ai_service.create_embedding(
+                    input_text=request.focus_keyword,
+                    model=settings.OPENAI_EMBEDDING_MODEL
+                )
+                focus_keyword_embedding = response.data[0].embedding
+            except Exception as e:
+                error_str = str(e).lower()
+                if any(term in error_str for term in ["timeout", "rate limit", "quota", "capacity"]):
+                    logger.warning(f"Retryable error in focus keyword embedding: {error_str}")
+                    raise Retry(defer=RETRY_DELAY * 2)
+                raise
+                
+            # Process keyword batches
+            batch_size = 500  # OpenAI's recommended batch size
+            similarity_scores = []
+            for i in range(0, len(request.keywords), batch_size):
+                batch = request.keywords[i:i + batch_size]
+                try:
+                    response = await self._ai_service.create_embedding(
+                        input_text=batch,
+                        model=settings.OPENAI_EMBEDDING_MODEL
+                    )
+                    batch_scores = [
+                        np.dot(r.embedding, focus_keyword_embedding) / 
+                        (np.linalg.norm(r.embedding) * np.linalg.norm(focus_keyword_embedding)) 
+                        for r in response.data
+                    ]
+                    similarity_scores.extend(batch_scores)
+                except Exception as batch_error:
+                    error_str = str(batch_error).lower()
+                    if any(term in error_str for term in ["timeout", "rate limit", "quota", "capacity"]):
+                        logger.warning(f"Retryable error in batch embedding: {error_str}")
+                        raise Retry(defer=RETRY_DELAY * 2)
+                    raise
+                    
+            return KeywordEmbeddingResponse(
+                similarity_scores=similarity_scores,
+                error=None
+            )
+        except Retry:
+            raise
+        except Exception as e:
+            error_msg = f"OpenAI API error: {str(e)}"
+            logger.error(error_msg)
+            
+            # Check for various timeout and network related errors
+            error_str = str(e).lower()
+            if any(term in error_str for term in [
+                "rate", "timeout", "timed out", "connection", "network", 
+                "server", "unavailable", "overloaded", "busy", "retry", 
+                "limit", "quota", "capacity"
+            ]):
+                logger.warning(f"Retryable error detected in embeddings: {error_str}")
+                raise Retry(defer=RETRY_DELAY * 2)
+                
+            return KeywordEmbeddingResponse(
+                similarity_scores=[],
+                error=error_msg
+            )
+
+async def _extract_keywords_with_ai(markdown_content: str, focus_keyword: str, language: str, worker_ctx: Dict[str, Any] = None) -> List[str]:
+    """
+    Extract keywords from content using AI service.
     
     Args:
-        redis: Redis instance
-        task_key: Redis key for the task
-        progress_value: Progress value (integer or string)
-        task_name: Name of the task for logging
-        additional_data: Additional data to set in the hash
+        markdown_content: Content to extract keywords from
+        focus_keyword: Focus keyword to use for extraction
+        language: Language of the content
+        worker_ctx: Optional worker context for service sharing
+        
+    Returns:
+        List[str]: Extracted keywords
     """
-    # Log deprecation warning
-    logger.warning(
-        "DEPRECATED: update_progress is deprecated and will be removed in a future version. "
-        "Use update_task_status from src.app.core.utils.redis_helpers instead."
+    # Initialize KeywordAIService with context
+    keyword_service = KeywordAIService(worker_ctx=worker_ctx)
+    
+    # Check content size for potential timeout issues
+    content_size = len(markdown_content)
+    if content_size > 1000:  # 100KB of text is quite large
+        logger.warning(f"Very large content detected: {content_size} characters. This may cause timeouts.")
+    
+    # If content is empty or too short, return basic keywords
+    if not markdown_content or len(markdown_content.strip()) < 20:
+        logger.warning(f"Content appears to be empty or too short for meaningful keyword extraction: {len(markdown_content)} chars")
+        # Generate basic keywords from focus keyword
+        return [
+            focus_keyword.lower(),
+        ]
+    
+    # Extract keywords with full error handling and timeout
+    request = KeywordExtractionRequest(
+        content=markdown_content,
+        language=language,
+        max_keywords=MAX_KEYWORDS,
+        focus_keyword=focus_keyword,
     )
     
-    # Set default status
-    status = "running"
-    metadata = {}
-    
-    # Extract status if provided in additional_data
-    if additional_data and "status" in additional_data:
-        status = additional_data.pop("status")
-    
-    # Add remaining additional data to metadata
-    if additional_data:
-        metadata.update(additional_data)
-    
-    # First try checking the key type and potentially fixing it
+    # Make the API call using our service
     try:
-        # Check if the key is valid
-        is_valid = await is_valid_key_type(redis, task_key, "hash")
-        if not is_valid and await redis.exists(task_key):
-            # If key exists but is wrong type, delete it first to avoid WRONGTYPE errors
-            logger.warning(f"Key {task_key} exists but is not a hash, deleting before update")
-            await redis.delete(task_key)
-            await asyncio.sleep(0.1)  # Small delay to ensure deletion completes
-    except Exception as type_error:
-        logger.warning(f"Error checking/fixing key type: {str(type_error)}")
-        # Continue despite this error
+        response = await keyword_service.extract_keywords(request)
+    except Retry as retry_error:
+        # If we get a retry exception, log appropriately but re-raise to let ARQ handle it
+        try:
+            defer_value = getattr(retry_error, 'defer', None)
+            if defer_value:
+                logger.warning(f"Timeout or rate limit encountered during keyword extraction. Retrying with {defer_value}s delay.")
+            else:
+                logger.warning(f"Timeout or rate limit encountered during keyword extraction. Retrying (no defer value).")
+        except Exception:
+            logger.warning("Timeout or rate limit encountered during keyword extraction. Retrying.")
+        raise  # Re-raise to let ARQ handle the retry
     
-    # Now try updating the status with the more robust helper function
-    try:
-        # Note: update_task_status uses 'progress' not 'progress_value'
-        # and 'metadata' not 'additional_data'
-        await update_task_status(
-            redis=redis,
-            task_key=task_key,
-            status=status,
-            progress=progress_value,  # Map progress_value to progress
-            task_name=task_name,
-            metadata=metadata  # Map additional_data to metadata
-        )
-    except Exception as update_error:
-        # If we get an error here, log it and try a more direct approach as a fallback
-        logger.error(f"Error in update_progress via update_task_status: {str(update_error)}")
+    # Check if the response contains an error
+    if response.error:
+        error_message = response.error if response.error and response.error.strip() else "Unknown AI API error"
+        logger.error(f"Error extracting keywords: {error_message}")
+        raise Exception(f"AI service error: {error_message}")
+    
+    # Validate we have at least some keywords
+    if not response.keywords or len(response.keywords) < 2:  # Require at least 2 keywords
+        logger.warning(f"AI returned too few keywords: {len(response.keywords) if response.keywords else 0}")
+        if len(response.keywords or []) == 0:
+            # If we got no keywords, generate some from focus keyword
+            if focus_keyword:
+                logger.info("Generating fallback keywords from focus keyword")
+                return [
+                    focus_keyword.lower(),
+                    f"{focus_keyword} benefits".lower(),
+                    f"{focus_keyword} types".lower(),
+                    f"best {focus_keyword}".lower(),
+                    f"{focus_keyword} examples".lower(),
+                ]
+            else:
+                # If there's no focus keyword either, retry
+                raise Retry(defer=RETRY_DELAY * 2)
+    
+    # Filter branded keywords
+    filtered_keywords = []
+    for kw in response.keywords:
+        # Skip keywords that look like explanations
+        if len(kw.split()) > 10 or len(kw) > 60:
+            logger.warning(f"Skipping keyword that looks like an explanation: {kw}")
+            continue
+            
+        is_branded = False
+        for branded_kw in settings.BRAND_NAMES:
+            if branded_kw.lower() in kw.lower():
+                is_branded = True
+                break
+        if not is_branded:
+            filtered_keywords.append(kw)
+    
+    # Log how many keywords we filtered out
+    branded_count = len(response.keywords) - len(filtered_keywords)
+    if branded_count > 0:
+        logger.info(f"Filtered out {branded_count} branded keywords")
+    
+    return filtered_keywords
+
+async def extract_keywords_with_ai(ctx: Worker, markdown_content: str, focus_keyword: str, language: str) -> List[str]:
+    """
+    Worker-compatible function to extract keywords from content.
+    
+    Args:
+        ctx: Worker context
+        markdown_content: Content to extract keywords from
+        focus_keyword: Focus keyword to use for extraction
+        language: Language of the content
         
-        if "WRONGTYPE" in str(update_error):
-            try:
-                # Try to delete and recreate if it's a wrong type error
-                logger.warning(f"WRONGTYPE error detected for key {task_key}, attempting recovery")
-                await redis.delete(task_key)
-                await asyncio.sleep(0.1)
+    Returns:
+        List[str]: Extracted keywords
+    """
+    return await _extract_keywords_with_ai(markdown_content, focus_keyword, language, worker_ctx=ctx)
+
+async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_id: int):
+    """
+    Generate keywords from a seed keyword.
+    
+    Args:
+        ctx: Worker context
+        brief_id: ID of the brief
+        seed_keyword_id: ID of the seed keyword
+        
+    Returns:
+        str: Result message
+    """
+    logger.info(f"Generating keywords from seed: {seed_keyword_id}")
+    try:
+        async with get_db_session() as session:
+            # Get brief and keyword data
+            brief = await session.get(Brief, brief_id)
+            if not brief:
+                raise ValueError(f"Brief not found: {brief_id}")
+            language = brief.language.value.lower()
+            
+            seed_keyword = await session.get(Keyword, seed_keyword_id)
+            if not seed_keyword:
+                raise ValueError(f"Seed keyword not found: {seed_keyword_id}")
+            
+            # Get intent
+            result = await session.execute(
+                select(BriefKeyword.intent)
+                .where(
+                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.is_primary.is_(True)
+                )
+            )
+            intent = result.scalar_one_or_none()
+            if not intent:
+                intent = "1"
+                logger.warning("Intent not found for focus keyword")
+            
+            # Initialize KeywordAIService
+            keyword_service = KeywordAIService(worker_ctx=ctx)
+            
+            # Make the request
+            response = await keyword_service.generate_keywords_from_seed(KeywordGenerationRequest(
+                seed_keyword=seed_keyword.keyword_text,
+                language=language,
+                keyword_intent=intent
+            ))
+            
+            # Handle errors
+            if response.error:
+                logger.error(f"Error generating keywords from seed: {response.error}")
+                raise Retry(defer=RETRY_DELAY)
+            
+            # Process and store keywords
+            for keyword_data in response.keywords:
+                keyword_text = keyword_data["keyword"].strip().lower()
                 
-                # Create a new hash with very basic values to recover
-                mapping = {
-                    "status": status,
-                    "progress": str(progress_value),
-                    "updated_at": str(datetime.now(UTC).timestamp())
+                # Create keyword
+                stmt = (
+                    pg_insert(Keyword)
+                    .values(
+                        keyword_text=keyword_text,
+                        language=brief.language.value.lower(),
+                        volume=None,
+                        kd=None,
+                        score=None,
+                        competitor_usage=None,
+                        created_at=datetime.now(UTC),
+                        updated_at=datetime.now(UTC)
+                    )
+                    .on_conflict_do_nothing(
+                        constraint='uq_keyword_text_language'
+                    )
+                    .returning(Keyword.id)
+                )
+                result = await session.execute(stmt)
+                keyword_id = result.scalar_one_or_none()
+                
+                # If keyword already exists, get its ID
+                if keyword_id is None:
+                    stmt = select(Keyword.id).where(Keyword.keyword_text == keyword_text)
+                    result = await session.execute(stmt)
+                    keyword_id = result.scalar_one()
+                
+                if not keyword_id:
+                    logger.warning(f"Failed to create keyword: {keyword_text}")
+                    continue
+                    
+                logger.debug(f"Created new keyword: {keyword_text}")
+                
+                # Create brief-keyword link
+                stmt = (
+                    pg_insert(BriefKeyword)
+                    .values(
+                        brief_id=brief_id,
+                        keyword_id=keyword_id,
+                        created_at=datetime.now(UTC),
+                        updated_at=datetime.now(UTC)
+                    )
+                    .on_conflict_do_nothing(
+                        constraint='uq_brief_keyword'
+                    )
+                )
+                await session.execute(stmt)
+                logger.debug(f"Created new brief-keyword link for: {keyword_text}")
+            
+            # Commit changes
+            await session.commit()
+            return f"Successfully generated {len(response.keywords)} keywords from seed: {seed_keyword_id}"
+    except Exception as e:
+        logger.error(f"Error generating keywords from seed: {str(e)}")
+        raise
+
+async def get_keyword_intents(ctx: Worker, brief_id: int, keyword_ids: list[int] = None):
+    """
+    Get keyword intents for a list of keywords.
+    
+    Args:
+        ctx: Worker context
+        brief_id: ID of the brief
+        keyword_ids: List of keyword IDs
+        
+    Returns:
+        str: Result message
+    """
+    if not keyword_ids:
+        logger.info(f"No keywords given for intention extraction, skipping")
+        return f"Skipped intention extraction for brief {brief_id}"
+        
+    logger.debug(f"Getting keyword intents for brief {brief_id} and {len(keyword_ids)} keywords")
+    try:
+        async with get_db_session() as session:
+            # Get brief
+            stmt = select(Brief).where(Brief.id == brief_id)
+            result = await session.execute(stmt)
+            brief = result.scalar_one_or_none()
+            if not brief:
+                raise ValueError(f"Brief {brief_id} not found")
+                
+            language = brief.language.value
+            
+            # Get keywords from db
+            stmt = select(Keyword).filter(Keyword.id.in_(keyword_ids))
+            result = await session.execute(stmt)
+            keywords = result.scalars().all()
+            if not keywords:
+                logger.info(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
+                raise ValueError(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
+            
+            # Initialize KeywordAIService
+            keyword_service = KeywordAIService(worker_ctx=ctx)
+            
+            # Create request
+            request = KeywordIntentRequest(
+                keywords=[keyword.keyword_text for keyword in keywords],
+                language=language
+            )
+            
+            # Make API call
+            response = await keyword_service.get_keyword_intents(request)
+            if not response:
+                logger.info(f"No keyword intent found for brief {brief_id} and keywords {keyword_ids}")
+                raise ValueError(f"No keyword intent found for brief {brief_id} and keywords {keyword_ids}")
+                
+            if response.error:
+                logger.error(f"Error getting keyword intent for brief {brief_id}: {response.error}")
+                raise Exception(f"AI API error: {response.error}")
+            
+            # Store keyword data in db
+            for keyword_id, intents in zip(keyword_ids, response.intents):
+                stmt = (
+                    select(BriefKeyword)
+                    .where(
+                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.keyword_id == keyword_id,
+                    )
+                )
+                result = await session.execute(stmt)
+                db_keyword = result.scalar_one_or_none()
+                if not db_keyword:
+                    raise ValueError(f"Keyword {keyword_id} not found")
+                    
+                db_keyword.intent = intents
+                
+            # Commit changes
+            await session.commit()
+            logger.info(f"Stored keyword intents for brief {brief_id}")
+            return f"Stored keyword intents for brief {brief_id}"
+            
+    except SQLAlchemyError as e:
+        logger.error(f"Error getting keyword intents for brief {brief_id}: {str(e)}")
+        raise
+    except Exception as e:
+        logger.error(f"Error getting keyword intents for brief {brief_id}: {str(e)}")
+        raise
+
+async def get_keyword_embeddings(ctx: Worker, brief_id: int, keyword_ids: list[int] = None):
+    """
+    Get keyword embeddings for a list of keywords.
+    
+    Args:
+        ctx: Worker context
+        brief_id: ID of the brief
+        keyword_ids: List of keyword IDs
+        
+    Returns:
+        str: Result message
+    """
+    logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
+    try:
+        async with get_db_session() as session:
+            # Get brief
+            stmt = select(Brief).where(Brief.id == brief_id)
+            result = await session.execute(stmt)
+            brief = result.scalar_one_or_none()
+            if not brief:
+                raise ValueError(f"Brief {brief_id} not found")
+                
+            focus_keyword = brief.focus_keyword
+            
+            # Get keywords from db
+            stmt = select(Keyword).filter(Keyword.id.in_(keyword_ids))
+            result = await session.execute(stmt)
+            keywords = result.scalars().all()
+            if not keywords:
+                logger.info(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
+                raise ValueError(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
+            
+            # Initialize KeywordAIService
+            keyword_service = KeywordAIService(worker_ctx=ctx)
+            
+            # Create request
+            request = KeywordEmbeddingRequest(
+                keywords=[keyword.keyword_text for keyword in keywords],
+                focus_keyword=focus_keyword
+            )
+            
+            # Make API call
+            response = await keyword_service.get_keyword_embeddings(request)
+            if not response:
+                logger.info(f"No keyword data found for brief {brief_id} and keywords {keyword_ids}")
+                raise ValueError(f"No keyword data found for brief {brief_id} and keywords {keyword_ids}")
+                
+            if response.error:
+                logger.error(f"Error getting keyword data for brief {brief_id}: {response.error}")
+                raise Exception(f"AI API error: {response.error}")
+            
+            # Store keyword data in db
+            for keyword_id, similarity_score in zip(keyword_ids, response.similarity_scores):
+                stmt = (
+                    select(BriefKeyword)
+                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
+                    .where(
+                        BriefKeyword.brief_id == brief_id,
+                        Keyword.id == keyword_id,
+                    )
+                )
+                result = await session.execute(stmt)
+                db_keyword = result.scalar_one_or_none()
+                if not db_keyword:
+                    raise ValueError(f"Keyword {keyword_id} not found")
+                    
+                db_keyword.cosine_similarity = similarity_score
+                
+            # Commit changes
+            await session.commit()
+            logger.info(f"Stored keyword data for brief {brief_id}")
+            return f"Stored keyword data for brief {brief_id}"
+            
+    except SQLAlchemyError as e:
+        logger.error(f"Error getting keyword data for brief {brief_id}: {str(e)}")
+        raise
+    except Exception as e:
+        logger.error(f"Error getting keyword data for brief {brief_id}: {str(e)}")
+        raise
+
+async def _store_keywords_in_database(keywords: List[str], brief_id: int, snapshot_id: int, source: str, language: str) -> int:
+    """
+    Store keywords in the database.
+    
+    Args:
+        keywords: List of keywords to store
+        brief_id: ID of the brief
+        snapshot_id: ID of the snapshot
+        source: Source of the keywords (tracked_page or competitor)
+        language: Language of the keywords
+        
+    Returns:
+        int: Number of keywords processed
+    """
+    # Update snapshot metadata with extraction timestamp
+    async with optimized_transaction_pattern() as session:
+        async with session.begin():
+            # Update snapshot metadata with extraction timestamp
+            refreshed_snapshot = None
+            if source == 'competitor':
+                refreshed_snapshot = await session.get(CompetitorSnapshot, snapshot_id)
+            else:
+                refreshed_snapshot = await session.get(PageSnapshot, snapshot_id)
+            
+            if refreshed_snapshot:
+                refreshed_snapshot.page_metadata = {
+                    **(refreshed_snapshot.page_metadata or {}),
+                    "keyword_extraction_timestamp": datetime.now(UTC).isoformat()
                 }
+    
+    # Store keywords using batch insert in a separate session
+    processed_keywords = 0
+    async with get_db_session() as keyword_session:
+        try:
+            # Get snapshot for competitor keyword associations
+            snapshot = None
+            if source == 'competitor':
+                snapshot = await keyword_session.get(CompetitorSnapshot, snapshot_id)
+            
+            # Use the batch insert function for better performance
+            keyword_ids = await batch_insert_keywords(
+                db=keyword_session,
+                keywords=keywords,
+                brief_id=brief_id,
+                language=language
+            )
+            
+            # If this is a competitor snapshot, create the competitor-keyword associations
+            if source == 'competitor' and snapshot:
+                # Create competitor snapshot keyword associations in bulk
+                now = datetime.now(UTC)
+                competitor_keyword_values = [
+                    {
+                        "competitor_snapshot_id": snapshot.id,
+                        "keyword_id": keyword_id,
+                        "created_at": now,
+                        "updated_at": now,
+                        "coverage_score": 0.0,
+                        "is_deleted": False
+                    }
+                    for keyword_id in keyword_ids
+                ]
                 
-                # Add task_name if provided
-                if task_name:
-                    mapping["name"] = task_name
-                
-                # Add additional_data if provided
-                if additional_data:
-                    for k, v in additional_data.items():
-                        mapping[k] = str(v)
-                
-                # Use the helper that already handles WRONGTYPE errors
-                await safe_hmset(redis, task_key, mapping, expire_seconds=3600)
-            except Exception as recovery_error:
-                logger.error(f"Failed to recover from WRONGTYPE error: {str(recovery_error)}")
-                # At this point, we've tried everything - just have to accept failure
+                if competitor_keyword_values:
+                    competitor_keyword_stmt = pg_insert(CompetitorSnapshotKeyword).values(competitor_keyword_values)
+                    competitor_keyword_stmt = competitor_keyword_stmt.on_conflict_do_nothing(
+                        constraint='uq_competitor_snapshot_keyword'
+                    )
+                    await keyword_session.execute(competitor_keyword_stmt)
+                    await keyword_session.commit()
+            
+            logger.info(f"Successfully inserted {len(keyword_ids)} keywords from {source} snapshot {snapshot_id}")
+            processed_keywords = len(keyword_ids)
+        except Exception as e:
+            logger.error(f"Error in batch keyword insertion: {str(e)}")
+            # Fall back to original individual insertion logic with proper error handling
+            processed_keywords = 0
+            for keyword_text in keywords:
+                try:
+                    # Use PostgreSQL-specific insert with ON CONFLICT
+                    stmt = (
+                        pg_insert(Keyword)
+                        .values(
+                            keyword_text=keyword_text,
+                            language=language,
+                            created_at=datetime.now(UTC),
+                            is_deleted=False
+                        )
+                        .on_conflict_do_nothing(
+                            constraint='uq_keyword_text_language'
+                        )
+                        .returning(Keyword.id)
+                    )
+                    result = await keyword_session.execute(stmt)
+                    keyword_id = result.scalar_one_or_none()
+
+                    # If keyword_id is None, it means the keyword already exists, so get its ID
+                    if keyword_id is None:
+                        stmt = select(Keyword.id).where(
+                            Keyword.keyword_text == keyword_text,
+                            Keyword.language == language
+                            )
+                        result = await keyword_session.execute(stmt)
+                        keyword_id = result.scalar_one()
+
+                    # Create snapshot-keyword link if not exists
+                    if source == 'competitor' and snapshot:
+                        # Use the model directly with the correct constraint name
+                        snapshot_keyword_stmt = (
+                            pg_insert(CompetitorSnapshotKeyword)
+                            .values(
+                                competitor_snapshot_id=snapshot.id,
+                                keyword_id=keyword_id,
+                                created_at=datetime.now(UTC),
+                                updated_at=datetime.now(UTC),
+                                coverage_score=0.0,
+                                is_deleted=False
+                            )
+                            .on_conflict_do_nothing(
+                                constraint='uq_competitor_snapshot_keyword'
+                            )
+                        )
+                        await keyword_session.execute(snapshot_keyword_stmt)
+
+                    # Create brief-keyword link if not exists
+                    stmt = (
+                        pg_insert(BriefKeyword)
+                        .values(
+                            brief_id=brief_id,
+                            keyword_id=keyword_id,
+                            source=source,
+                            importance=0.0,
+                            is_primary=False,
+                            created_at=datetime.now(UTC),
+                            updated_at=datetime.now(UTC)
+                        )
+                        .on_conflict_do_nothing(
+                            constraint='uq_brief_keyword'
+                        )
+                    )
+                    await keyword_session.execute(stmt)
+                    
+                    # Commit changes for this keyword
+                    await keyword_session.commit()
+                    processed_keywords += 1
+
+                except Exception as e:
+                    await keyword_session.rollback()
+                    logger.error(f"Error processing keyword '{keyword_text}': {str(e)}")
+    
+    return processed_keywords
+
+async def _process_snapshot_extraction(snapshot_id: int, brief_id: int, source: str, worker_ctx: Dict[str, Any] = None) -> str:
+    """
+    Process keyword extraction for a single snapshot.
+    
+    Args:
+        snapshot_id: ID of the snapshot
+        brief_id: ID of the brief
+        source: Source of the keywords (tracked_page or competitor)
+        worker_ctx: Optional worker context for service sharing
+        
+    Returns:
+        str: Result message
+    """
+    # Use optimized transaction pattern for initial queries
+    async with optimized_transaction_pattern() as session:
+        # Get the snapshot and brief data
+        snapshot = None
+        brief = None
+        has_existing_keywords = False
+        
+        async with session.begin():
+            # Get the snapshot based on source
+            if source == 'competitor':
+                snapshot = await session.get(CompetitorSnapshot, snapshot_id)
+                if not snapshot:
+                    raise ValueError(f"CompetitorSnapshot with id {snapshot_id} not found")
+            else:
+                snapshot = await session.get(PageSnapshot, snapshot_id)
+                if not snapshot:
+                    raise ValueError(f"PageSnapshot with id {snapshot_id} not found")
+            
+            # Check if keywords have already been extracted
+            if (snapshot.page_metadata and snapshot.page_metadata.get("keyword_extraction_timestamp")):
+                # Check for existing keyword associations
+                if source == 'competitor':
+                    stmt = select(CompetitorSnapshotKeyword).where(
+                        CompetitorSnapshotKeyword.competitor_snapshot_id == snapshot_id
+                    ).limit(1)
+                else:
+                    stmt = select(BriefKeyword).where(
+                        BriefKeyword.brief_id == brief_id,
+                    ).limit(1)
+
+                result = await session.execute(stmt)
+                has_existing_keywords = result.scalar_one_or_none() is not None
+            
+            # Get the brief
+            brief = await session.get(Brief, brief_id)
+            if not brief:
+                raise ValueError(f"Brief with id {brief_id} not found")
+        
+        # Early return if already processed
+        if has_existing_keywords:
+            return f"Keywords already extracted for snapshot {snapshot_id}"
+        
+        # Check for markdown content
+        if not snapshot.markdown_content:
+            logger.warning(f"No markdown content found for snapshot {snapshot_id}")
+            return "No markdown content found"
+        
+        # Extract keywords with AI
+        keywords = await _extract_keywords_with_ai(
+            markdown_content=snapshot.markdown_content,
+            focus_keyword=brief.focus_keyword,
+            language=brief.language.value,
+            worker_ctx=worker_ctx
+        )
+        
+        # Store keywords in database
+        processed_keywords = await _store_keywords_in_database(
+            keywords=keywords,
+            brief_id=brief_id,
+            snapshot_id=snapshot_id,
+            source=source,
+            language=brief.language.value.lower()
+        )
+        
+        return f"Successfully extracted {processed_keywords} keywords from {source} snapshot {snapshot_id}"
 
 async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id: int, source: str = 'tracked_page'):
     """Extract keywords from a snapshot with optimized DB handling."""
@@ -182,426 +1208,82 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
     
     # Create Redis client and task key for status tracking
     redis = ctx.get('redis')
-    if redis:
-        task_key = f"task:snapshot_{snapshot_id}:keyword_extraction"
-        
-        # Check if task key already exists with the right type before initializing
-        if await is_valid_key_type(redis, task_key, "hash"):
-            # Check if task is already completed
-            task_data = await safe_hgetall(redis, task_key, {})
-            if task_data.get("status") == "completed":
-                log.info(f"Task for snapshot {snapshot_id} already completed according to Redis")
-                return f"Task already completed for snapshot {snapshot_id}"
-            elif task_data.get("status") == "running":
-                log.info(f"Task for snapshot {snapshot_id} already running according to Redis")
-        
-        # Initialize task status
-        await update_task_status(
-            redis=redis,
-            task_key=task_key,
-            status="running",
-            progress=0,
-            task_name="keyword_extraction",
-            metadata={"brief_id": str(brief_id), "source": source}
-        )
-
+    task_key = f"task:snapshot_{snapshot_id}:keyword_extraction"
+    
+    # Process with proper progress tracking
     try:
-        # Use optimized transaction pattern instead of simple session
-        async with optimized_transaction_pattern() as session:
-            # Step 1: Query data with a short transaction
-            snapshot = None
-            brief = None
-            has_existing_keywords = False
+        # Initialize task status if Redis is available
+        if redis:
+            # Check if task already completed
+            is_valid = await is_valid_key_type(redis, task_key, "hash")
+            if is_valid:
+                task_data = await safe_hgetall(redis, task_key, {})
+                if task_data.get("status") == "completed":
+                    log.info(f"Task for snapshot {snapshot_id} already completed according to Redis")
+                    return f"Task already completed for snapshot {snapshot_id}"
+                elif task_data.get("status") == "running":
+                    log.info(f"Task for snapshot {snapshot_id} already running according to Redis")
             
-            async with session.begin():
-                # Get the snapshot based on source
-                if source == 'competitor':
-                    snapshot = await session.get(CompetitorSnapshot, snapshot_id)
-                    if not snapshot:
-                        raise ValueError(f"CompetitorSnapshot with id {snapshot_id} not found")
-                else:
-                    snapshot = await session.get(PageSnapshot, snapshot_id)
-                    if not snapshot:
-                        raise ValueError(f"PageSnapshot with id {snapshot_id} not found")
-                
-                # Check if keywords have already been extracted
-                if (snapshot.page_metadata and snapshot.page_metadata.get("keyword_extraction_timestamp")):
-                    # Check for existing keyword associations
-                    if source == 'competitor':
-                        stmt = select(CompetitorSnapshotKeyword).where(
-                            CompetitorSnapshotKeyword.competitor_snapshot_id == snapshot_id
-                        ).limit(1)
-                    else:
-                        stmt = select(BriefKeyword).where(
-                            BriefKeyword.brief_id == brief_id,
-                        ).limit(1)
-
-                    result = await session.execute(stmt)
-                    has_existing_keywords = result.scalar_one_or_none() is not None
-                
-                # Get the brief
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    raise ValueError(f"Brief with id {brief_id} not found")
-                # Commit happens here, releasing locks
-            
-            # Early return if already processed (outside the transaction)
-            if has_existing_keywords:
-                log.info(f"Keywords already extracted for snapshot {snapshot_id}")
-                if redis:
-                    await update_task_status(
-                        redis=redis,
-                        task_key=task_key,
-                        status="completed",
-                        progress=100,
-                        task_name="keyword_extraction",
-                        metadata={"message": "Keywords already extracted"}
-                    )
-                return f"Keywords already extracted for snapshot {snapshot_id}"
-            
-            if not snapshot.markdown_content:
-                logger.warning(f"No markdown content found for snapshot {snapshot_id}")
-                if redis:
-                    await update_task_status(
-                        redis=redis,
-                        task_key=task_key,
-                        status="failed",
-                        error="No markdown content found",
-                        task_name="keyword_extraction"
-                    )
-                return "No markdown content found"
-            
-            # Step 2: Process data without holding locks
-            # Initialize AI service with circuit breaker
-            ai_service = AIService()  # Already uses circuit breaker internally
-            
-            # Check content size for potential timeout issues
-            content_size = len(snapshot.markdown_content)
-            if content_size > 1000:  # 100KB of text is quite large
-                log.warning(f"Very large content detected: {content_size} characters. This may cause timeouts.")
-            
-            # Update progress to 20%
-            if redis:
-                await update_task_status(
-                    redis=redis,
-                    task_key=task_key,
-                    status="running",
-                    progress=20,
-                    task_name="keyword_extraction",
-                    metadata={"content_size": str(content_size)}
-                )
-            
-            # Extract keywords with full error handling and timeout
-            request = KeywordExtractionRequest(
-                content=snapshot.markdown_content,
-                language=brief.language.value,
-                max_keywords=MAX_KEYWORDS,
-                focus_keyword=brief.focus_keyword,
-                prompt=f"""Extract relevant keywords from the content that are related to '{brief.focus_keyword}'. 
-                RETURN ONLY KEYWORDS, ONE PER LINE.
-
-                CRITICAL INSTRUCTIONS:
-                - DO NOT write any explanatory text, introductions, or conclusions
-                - DO NOT include phrases like 'here are some keywords' or 'based on the content'
-                - DO NOT explain that you 'cannot access the content' or any other difficulties
-                - DO NOT write sentences of any kind
-                - DO NOT include any formatting, punctuation, bullet points, or numbering
-                - ONLY output a list of keywords/phrases, one per line
-                - If the content appears empty or corrupted, return keywords related to '{brief.focus_keyword}' instead
-                
-                Example of CORRECT format:
-                keyword one
-                keyword two
-                keyword three
-
-                Example of INCORRECT format:
-                I'm unable to access the content but here are some keywords related to {brief.focus_keyword}:
-                - keyword one
-                - keyword two"""
+            # Initialize task status
+            await update_task_status(
+                redis=redis,
+                task_key=task_key,
+                status="running",
+                progress=0,
+                task_name="keyword_extraction",
+                metadata={"brief_id": str(brief_id), "source": source}
             )
-            
-            # Validate content before sending to AI
-            if not snapshot.markdown_content or len(snapshot.markdown_content.strip()) < 20:
-                log.warning(f"Content appears to be empty or too short for meaningful keyword extraction: {len(snapshot.markdown_content)} chars")
-                # Generate basic keywords from focus keyword instead of querying AI
-                basic_keywords = [
-                    brief.focus_keyword.lower(),
-                    f"{brief.focus_keyword} benefits".lower(),
-                    f"{brief.focus_keyword} types".lower(),
-                    f"best {brief.focus_keyword}".lower(),
-                    f"{brief.focus_keyword} examples".lower(),
-                ]
-                
-                # Add metadata about empty content but don't fail the task
-                if refreshed_snapshot:
-                    refreshed_snapshot.page_metadata = {
-                        **(refreshed_snapshot.page_metadata or {}),
-                        "keyword_extraction_timestamp": datetime.now(UTC).isoformat(),
-                        "content_status": "empty_or_too_short",
-                        "keyword_source": "generated_from_focus_keyword"
-                    }
-                
-                # Use our basic keywords instead of calling AI service
-                response = KeywordExtractionResponse(keywords=basic_keywords)
-                
-                # Update progress to 50%
-                if redis:
-                    await update_task_status(
-                        redis=redis,
-                        task_key=task_key,
-                        status="running",
-                        progress=50,
-                        task_name="keyword_extraction",
-                        metadata={"step": "Generated basic keywords from focus keyword"}
-                    )
-            else:
-                # Make the API call with circuit breaker (internal to AIService)
-                try:
-                    # Update progress to 30%
-                    if redis:
-                        await update_task_status(
-                            redis=redis,
-                            task_key=task_key,
-                            status="running",
-                            progress=30,
-                            task_name="keyword_extraction",
-                            metadata={"step": "Starting AI extraction"}
-                        )
-                    
-                    response = await ai_service.extract_keywords(request)
-                    
-                    # Update progress to 50%
-                    if redis:
-                        await update_task_status(
-                            redis=redis,
-                            task_key=task_key,
-                            status="running",
-                            progress=50,
-                            task_name="keyword_extraction",
-                            metadata={"step": "Received AI response"}
-                        )
-                except Retry as retry_error:
-                    # If we get a retry exception, log appropriately but re-raise to let ARQ handle it
-                    try:
-                        # Try to access defer attribute safely
-                        defer_value = getattr(retry_error, 'defer', None)
-                        if defer_value:
-                            log.warning(f"Timeout or rate limit encountered during keyword extraction. Retrying with {defer_value}s delay.")
-                        else:
-                            log.warning(f"Timeout or rate limit encountered during keyword extraction. Retrying (no defer value).")
-                    except Exception:
-                        log.warning("Timeout or rate limit encountered during keyword extraction. Retrying.")
-                    
-                    # Update status in Redis
-                    if redis:
-                        await update_task_status(
-                            redis=redis,
-                            task_key=task_key,
-                            status="retry",
-                            progress=30,
-                            task_name="keyword_extraction",
-                            error="Rate limit or timeout, retrying"
-                        )
-                    
-                    raise  # Re-raise to let ARQ handle the retry
-                except Exception as e:
-                    # For other exceptions, we'll handle them directly
-                    error_message = str(e) if str(e) else "Unknown AI API error"
-                    log.error(f"Error extracting keywords: {error_message}")
-                    raise Exception(f"AI service error: {error_message}")
-            
-            # Check if the response contains an error
-            if response.error:
-                error_message = response.error if response.error and response.error.strip() else "Unknown AI API error"
-                log.error(f"Error extracting keywords: {error_message}")
-                raise Exception(f"AI service error: {error_message}")
-            
-            # Validate we have at least some keywords
-            if not response.keywords or len(response.keywords) < 2:  # Require at least 2 keywords
-                log.warning(f"AI returned too few keywords: {len(response.keywords) if response.keywords else 0}")
-                if len(response.keywords or []) == 0:
-                    # If we got no keywords, generate some from focus keyword
-                    if brief.focus_keyword:
-                        log.info("Generating fallback keywords from focus keyword")
-                        response.keywords = [
-                            brief.focus_keyword.lower(),
-                            f"{brief.focus_keyword} benefits".lower(),
-                            f"{brief.focus_keyword} types".lower(),
-                            f"best {brief.focus_keyword}".lower(),
-                            f"{brief.focus_keyword} examples".lower(),
-                        ]
-                    else:
-                        # If there's no focus keyword either, retry
-                        raise Retry(defer=RETRY_DELAY * 2)
-            
-            # Filter branded keywords
-            filtered_keywords = []
-            for kw in response.keywords:
-                # Skip keywords that look like explanations
-                if len(kw.split()) > 10 or len(kw) > 60:
-                    log.warning(f"Skipping keyword that looks like an explanation: {kw}")
-                    continue
-                    
-                is_branded = False
-                for branded_kw in settings.BRAND_NAMES:
-                    if branded_kw.lower() in kw.lower():
-                        is_branded = True
-                        break
-                if not is_branded:
-                    filtered_keywords.append(kw)
-            
-            # Log how many keywords we filtered out
-            branded_count = len(response.keywords) - len(filtered_keywords)
-            if branded_count > 0:
-                log.info(f"Filtered out {branded_count} branded keywords")
-            
-            # Step 3: Update database in a new transaction
-            async with session.begin():
-                # Update snapshot metadata with extraction timestamp
-                refreshed_snapshot = None
-                if source == 'competitor':
-                    refreshed_snapshot = await session.get(CompetitorSnapshot, snapshot_id)
-                else:
-                    refreshed_snapshot = await session.get(PageSnapshot, snapshot_id)
-                
-                if refreshed_snapshot:
-                    refreshed_snapshot.page_metadata = {
-                        **(refreshed_snapshot.page_metadata or {}),
-                        "keyword_extraction_timestamp": datetime.now(UTC).isoformat()
-                    }
-            
-            # Step 4: Store keywords using batch insert in a separate session
-            processed_keywords = 0
-            async with get_db_session() as keyword_session:
-                try:
-                    # Use the batch insert function for better performance
-                    keyword_ids = await batch_insert_keywords(
-                        db=keyword_session,
-                        keywords=filtered_keywords,
-                        brief_id=brief_id,
-                        language=brief.language.value.lower()
-                    )
-                    
-                    # If this is a competitor snapshot, create the competitor-keyword associations
-                    if source == 'competitor':
-                        # Create competitor snapshot keyword associations in bulk
-                        now = datetime.now(UTC)
-                        competitor_keyword_values = [
-                            {
-                                "competitor_snapshot_id": snapshot.id,
-                                "keyword_id": keyword_id,
-                                "created_at": now,
-                                "updated_at": now,
-                                "coverage_score": 0.0,
-                                "is_deleted": False
-                            }
-                            for keyword_id in keyword_ids
-                        ]
-                        
-                        if competitor_keyword_values:
-                            competitor_keyword_stmt = pg_insert(CompetitorSnapshotKeyword).values(competitor_keyword_values)
-                            competitor_keyword_stmt = competitor_keyword_stmt.on_conflict_do_nothing(
-                                constraint='uq_competitor_snapshot_keyword'
-                            )
-                            await keyword_session.execute(competitor_keyword_stmt)
-                            await keyword_session.commit()
-                    
-                    log.info(f"Successfully inserted {len(keyword_ids)} keywords from {source} snapshot {snapshot_id}")
-                    processed_keywords = len(keyword_ids)
-                except Exception as e:
-                    log.error(f"Error in batch keyword insertion: {str(e)}")
-                    # Fall back to original individual insertion logic with proper error handling
-                    processed_keywords = 0
-                    for keyword_text in filtered_keywords:
-                        try:
-                            # Use PostgreSQL-specific insert with ON CONFLICT
-                            stmt = (
-                                pg_insert(Keyword)
-                                .values(
-                                    keyword_text=keyword_text,
-                                    language=brief.language.value.lower(),
-                                    created_at=datetime.now(UTC),
-                                    is_deleted=False
-                                )
-                                .on_conflict_do_nothing(
-                                    constraint='uq_keyword_text_language'
-                                )
-                                .returning(Keyword.id)
-                            )
-                            result = await keyword_session.execute(stmt)
-                            keyword_id = result.scalar_one_or_none()
-
-                            # If keyword_id is None, it means the keyword already exists, so get its ID
-                            if keyword_id is None:
-                                stmt = select(Keyword.id).where(
-                                    Keyword.keyword_text == keyword_text,
-                                    Keyword.language == brief.language.value.lower()
-                                    )
-                                result = await keyword_session.execute(stmt)
-                                keyword_id = result.scalar_one()
-
-                            # Create snapshot-keyword link if not exists
-                            if source == 'competitor':
-                                # Use the model directly with the correct constraint name
-                                snapshot_keyword_stmt = (
-                                    pg_insert(CompetitorSnapshotKeyword)
-                                    .values(
-                                        competitor_snapshot_id=snapshot.id,
-                                        keyword_id=keyword_id,
-                                        created_at=datetime.now(UTC),
-                                        updated_at=datetime.now(UTC),
-                                        coverage_score=0.0,
-                                        is_deleted=False
-                                    )
-                                    .on_conflict_do_nothing(
-                                        constraint='uq_competitor_snapshot_keyword'
-                                    )
-                                )
-                                await keyword_session.execute(snapshot_keyword_stmt)
-
-                            # Create brief-keyword link if not exists
-                            stmt = (
-                                pg_insert(BriefKeyword)
-                                .values(
-                                    brief_id=brief_id,
-                                    keyword_id=keyword_id,
-                                    source=source,
-                                    importance=0.0,
-                                    is_primary=False,
-                                    created_at=datetime.now(UTC),
-                                    updated_at=datetime.now(UTC)
-                                )
-                                .on_conflict_do_nothing(
-                                    constraint='uq_brief_keyword'
-                                )
-                            )
-                            await keyword_session.execute(stmt)
-                            
-                            # Commit changes for this keyword
-                            await keyword_session.commit()
-                            processed_keywords += 1
-
-                        except Exception as e:
-                            await keyword_session.rollback()
-                            # No need to rollback explicitly - it will be handled by the context manager
-                            logger.error(f"Error processing keyword '{keyword_text}': {str(e)}")
-            
-            return f"Successfully extracted {processed_keywords} keywords from {source} snapshot {snapshot_id}"
-
+        
+        # Process the snapshot with progress updates
+        result = await _process_snapshot_extraction(snapshot_id, brief_id, source, worker_ctx=ctx)
+        
+        # Update task status if Redis is available
+        if redis:
+            await update_task_status(
+                redis=redis,
+                task_key=task_key,
+                status="completed",
+                progress=100,
+                task_name="keyword_extraction",
+                result=result
+            )
+        
+        return result
     except Retry as retry_error:
         # This is a special case for retryable errors - we need to let ARQ handle it
         try:
             # Try to access defer attribute but handle the case when it doesn't exist
             defer_value = getattr(retry_error, 'defer', None)
             if defer_value:
-                logger.warning(f"Retryable error with {defer_value}s delay for snapshot_id {snapshot_id}")
+                log.warning(f"Retryable error with {defer_value}s delay for snapshot_id {snapshot_id}")
             else:
-                logger.warning(f"Retryable error (no defer value) for snapshot_id {snapshot_id}")
+                log.warning(f"Retryable error (no defer value) for snapshot_id {snapshot_id}")
         except Exception:
-            logger.warning(f"Retryable error (attribute access error) for snapshot_id {snapshot_id}")
+            log.warning(f"Retryable error (attribute access error) for snapshot_id {snapshot_id}")
+        
+        # Update Redis status if available
+        if redis:
+            await update_task_status(
+                redis=redis,
+                task_key=task_key,
+                status="retry",
+                progress=30,
+                error="Rate limit or timeout, retrying"
+            )
+        
         raise  # Re-raise Retry exception to let ARQ handle it properly
     except Exception as e:
-        logger.error(f"Error in keyword extraction: {str(e)} - for snapshot_id {snapshot_id}")
+        log.error(f"Error in keyword extraction: {str(e)} - for snapshot_id {snapshot_id}")
+        
+        # Update Redis status if available
+        if redis:
+            await update_task_status(
+                redis=redis,
+                task_key=task_key,
+                status="failed",
+                error=str(e)
+            )
+        
         # If it's a Retry, let ARQ handle it, otherwise wrap in a more informative exception
         raise Exception(f"Failed to extract keywords: {str(e)}")
 
@@ -1594,212 +2276,6 @@ async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int):
             return keyword_ids
     except Exception as e:
         logger.error(f"Error getting autocomplete suggestions: {str(e)}")
-        raise
-
-async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_id: int):
-    # Original generate_keywords_from_seed from keyword_extraction.py (Line 298)
-
-    logger.info(f"Generating keywords from seed: {seed_keyword_id}")
-    try:
-        async with get_db_session() as session:
-            brief = await session.get(Brief, brief_id)
-            if not brief:
-                raise ValueError(f"Brief not found: {brief_id}")
-            language = brief.language.value.lower()
-            seed_keyword = await session.get(Keyword, seed_keyword_id)
-            if not seed_keyword:
-                raise ValueError(f"Seed keyword not found: {seed_keyword_id}")
-            result = await session.execute(
-                select(BriefKeyword.intent)
-                .where(
-                    BriefKeyword.brief_id == brief_id,
-                    BriefKeyword.is_primary.is_(True)
-                )
-            )
-            intent = result.scalar_one_or_none()
-            if not intent:
-                intent = "1"
-                logger.warning("Intent not found for focus keyword")
-            service = ctx.get('ai_service')
-            if not service:
-                raise ValueError("AI service not configured")
-
-            response = await service.generate_keywords_from_seed(KeywordGenerationRequest(
-                seed_keyword=seed_keyword.keyword_text,
-                language=language,
-                keyword_intent=intent
-            ))
-            if response.error:
-                logger.error(f"Error generating keywords from seed: {response.error}")
-                raise Retry(defer=RETRY_DELAY)
-            for keyword_data in response.keywords:
-                keyword_text = keyword_data["keyword"].strip().lower()
-                stmt = (
-                    pg_insert(Keyword)
-                    .values(
-                        keyword_text=keyword_text,
-                        language=brief.language.value.lower(),
-                        volume=None,
-                        kd=None,
-                        score=None,
-                        competitor_usage=None,
-                        created_at=datetime.now(UTC),
-                        updated_at=datetime.now(UTC)
-                    )
-                    .on_conflict_do_nothing(
-                        constraint='uq_keyword_text_language'
-                    )
-                    .returning(Keyword.id)
-                )
-                result = await session.execute(stmt)
-                keyword_id = result.scalar_one_or_none()
-                # If keyword_id is None, it means the keyword already exists, so get its ID
-                if keyword_id is None:
-                    stmt = select(Keyword.id).where(Keyword.keyword_text == keyword_text)
-                    result = await session.execute(stmt)
-                    keyword_id = result.scalar_one()
-                if not keyword_id:
-                    logger.warning(f"Failed to create keyword: {keyword_text}")
-                    continue
-                logger.debug(f"Created new keyword: {keyword_text}")
-                stmt = (
-                    pg_insert(BriefKeyword)
-                    .values(
-                        brief_id=brief_id,
-                        keyword_id=keyword_id,
-                        created_at=datetime.now(UTC),
-                        updated_at=datetime.now(UTC)
-                    )
-                    .on_conflict_do_nothing(
-                        constraint='uq_brief_keyword'
-                    )
-                )
-                await session.execute(stmt)
-                logger.debug(f"Created new brief-keyword link for: {keyword_text}")
-            return f"Successfully generated {len(response.keywords)} keywords from seed: {seed_keyword_id}"
-    except Exception as e:
-        logger.error(f"Error generating keywords from seed: {str(e)}")
-        raise
-
-async def get_keyword_intents(ctx: Worker, brief_id: int, keyword_ids: list[int] = None):
-    # Original get_keyword_intents from keyword_extraction.py (Line 1029)
-    if not keyword_ids:
-        logger.info(f"No keywords given for intention extraction, skipping")
-        return f"Skipped intention extraction for brief {brief_id}"
-    logger.debug(f"Getting keyword intents for brief {brief_id} and {len(keyword_ids)} keywords")
-    try:
-        async with get_db_session() as session:
-            # get brief
-            stmt = select(Brief).where(Brief.id == brief_id)
-            result = await session.execute(stmt)
-            brief = result.scalar_one_or_none()
-            if not brief:
-                raise ValueError(f"Brief {brief_id} not found")
-            language = brief.language.value
-            # get keywords from db
-            stmt = select(Keyword).filter(Keyword.id.in_(keyword_ids))
-            result = await session.execute(stmt)
-            keywords = result.scalars().all()
-            if not keywords:
-                logger.info(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
-                raise ValueError(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
-
-            request = KeywordIntentRequest(
-                keywords=[keyword.keyword_text for keyword in keywords],
-                language=language
-            )
-            ai_service = ctx.get('ai_service')
-            if not ai_service:
-                raise ValueError("AI service not configured")
-            response = await ai_service.get_keyword_intents(request)
-            if not response:
-                logger.info(f"No keyword intent found for brief {brief_id} and keywords {keyword_ids}")
-                raise ValueError(f"No keyword intent found for brief {brief_id} and keywords {keyword_ids}")
-            if response.error:
-                logger.error(f"Error getting keyword intent for brief {brief_id}: {response.error}")
-                raise Exception(f"AI API error: {response.error}")
-            # store keyword data in db
-            for keyword_id, intents in zip(keyword_ids, response.intents):
-                stmt = (
-                    select(BriefKeyword)
-                    .where(
-                        BriefKeyword.brief_id == brief_id,
-                        BriefKeyword.keyword_id == keyword_id,
-                    )
-                )
-                result = await session.execute(stmt)
-                db_keyword = result.scalar_one_or_none()
-                if not db_keyword:
-                    raise ValueError(f"Keyword {keyword_id} not found")
-                db_keyword.intent = intents
-            await session.commit()
-            logger.info(f"Stored keyword intents for brief {brief_id}")
-            return f"Stored keyword intents for brief {brief_id}"
-    except SQLAlchemyError as e:
-        logger.error(f"Error getting keyword intents for brief {brief_id}: {str(e)}")
-        raise
-    except Exception as e:
-        logger.error(f"Error getting keyword intents for brief {brief_id}: {str(e)}")
-        raise
-
-async def get_keyword_embeddings(ctx: Worker, brief_id: int, keyword_ids: list[int] = None):
-    # Original get_keyword_embeddings from keyword_extraction.py (Line 962)
-
-    logger.info(f"Getting keyword embeddings for brief {brief_id} and keywords {keyword_ids}")
-    try:
-        async with get_db_session() as session:
-            # get brief
-            stmt = select(Brief).where(Brief.id == brief_id)
-            result = await session.execute(stmt)
-            brief = result.scalar_one_or_none()
-            if not brief:
-                raise ValueError(f"Brief {brief_id} not found")
-            focus_keyword = brief.focus_keyword
-            # get keywords from db
-            stmt = select(Keyword).filter(Keyword.id.in_(keyword_ids))
-            result = await session.execute(stmt)
-            keywords = result.scalars().all()
-            if not keywords:
-                logger.info(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
-                raise ValueError(f"No keywords found for brief {brief_id} and keywords {keyword_ids}")
-
-            request = KeywordEmbeddingRequest(
-                keywords=[keyword.keyword_text for keyword in keywords],
-                focus_keyword=focus_keyword
-            )
-            ai_service = ctx.get('ai_service')
-            if not ai_service:
-                raise ValueError("AI service not configured")
-            response = await ai_service.get_keyword_embeddings(request)
-            if not response:
-                logger.info(f"No keyword data found for brief {brief_id} and keywords {keyword_ids}")
-                raise ValueError(f"No keyword data found for brief {brief_id} and keywords {keyword_ids}")
-            if response.error:
-                logger.error(f"Error getting keyword data for brief {brief_id}: {response.error}")
-                raise Exception(f"AI API error: {response.error}")
-            # store keyword data in db
-            for keyword_id, similarity_score in zip(keyword_ids, response.similarity_scores):
-                stmt = (
-                    select(BriefKeyword)
-                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(
-                        BriefKeyword.brief_id == brief_id,
-                        Keyword.id == keyword_id,
-                    )
-                )
-                result = await session.execute(stmt)
-                db_keyword = result.scalar_one_or_none()
-                if not db_keyword:
-                    raise ValueError(f"Keyword {keyword_id} not found")
-                db_keyword.cosine_similarity = similarity_score
-            await session.commit()
-            logger.info(f"Stored keyword data for brief {brief_id}")
-            return f"Stored keyword data for brief {brief_id}"
-    except SQLAlchemyError as e:
-        logger.error(f"Error getting keyword data for brief {brief_id}: {str(e)}")
-        raise
-    except Exception as e:
-        logger.error(f"Error getting keyword data for brief {brief_id}: {str(e)}")
         raise
 
 async def score_keywords(ctx: Worker, brief_id: int):
