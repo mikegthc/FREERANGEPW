@@ -250,8 +250,9 @@ async def execute_arq_job_with_progress(
         # Generate a deterministic job ID
         job_id = get_deterministic_job_id(task_name, brief_id)
         
-        # Prepare job arguments
-        all_job_args = {**job_args, "brief_id": brief_id}
+        # Prepare job arguments - don't automatically add brief_id to all jobs
+        # This caused problems with functions that don't accept brief_id
+        all_job_args = job_args.copy() if job_args else {}
         
         # Enqueue the job
         logger.info(f"Enqueuing job {job_func_name} with ID {job_id} for brief {brief_id}")

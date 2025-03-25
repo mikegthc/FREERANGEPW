@@ -1124,9 +1124,25 @@ async def process_tracked_page_insights_core(redis: Redis, brief_id: int) -> Dic
         
         # Format the results by tracked page ID
         formatted_results = {}
-        for i, tracked_page in enumerate(tracked_pages):
-            if i < len(results):
-                formatted_results[f"page_{tracked_page.id}"] = results[i]
+        
+        # Check if results is a dictionary with a 'results' key (from execute_batch_tasks_with_progress)
+        if isinstance(results, dict) and 'results' in results:
+            # Get results from the nested dictionary
+            formatted_results = results['results']
+        else:
+            # Fallback to our original logic
+            for i, tracked_page in enumerate(tracked_pages):
+                try:
+                    if i < len(results):
+                        formatted_results[f"page_{tracked_page.id}"] = results[i]
+                except (IndexError, KeyError, TypeError) as e:
+                    logger.warning(f"Issue accessing result for tracked page {tracked_page.id}: {str(e)}")
+                    # Add empty result to avoid missing entries
+                    formatted_results[f"page_{tracked_page.id}"] = {
+                        "status": "error",
+                        "message": f"Result not available: {str(e)}",
+                        "tracked_page_id": tracked_page.id
+                    }
         
         return {"status": "success", "results": formatted_results}
     
@@ -1195,7 +1211,7 @@ async def process_competitor_insights_core(redis: Redis, brief_id: int) -> Dict[
                 brief_id=brief_id,
                 task_name=f"competitor_insights_{competitor.id}",
                 job_func_name="generate_competitor_ai_insights",
-                job_args={"competitor_id": competitor.id},
+                job_args={"brief_competitor_id": competitor.id},
                 timeout=WAIT_TIMEOUT
             )
         
@@ -1212,9 +1228,25 @@ async def process_competitor_insights_core(redis: Redis, brief_id: int) -> Dict[
         
         # Format the results by competitor ID
         formatted_results = {}
-        for i, competitor in enumerate(competitors):
-            if i < len(results):
-                formatted_results[f"competitor_{competitor.id}"] = results[i]
+        
+        # Check if results is a dictionary with a 'results' key (from execute_batch_tasks_with_progress)
+        if isinstance(results, dict) and 'results' in results:
+            # Get results from the nested dictionary
+            formatted_results = results['results']
+        else:
+            # Fallback to our original logic
+            for i, competitor in enumerate(competitors):
+                try:
+                    if i < len(results):
+                        formatted_results[f"competitor_{competitor.id}"] = results[i]
+                except (IndexError, KeyError, TypeError) as e:
+                    logger.warning(f"Issue accessing result for competitor {competitor.id}: {str(e)}")
+                    # Add empty result to avoid missing entries
+                    formatted_results[f"competitor_{competitor.id}"] = {
+                        "status": "error",
+                        "message": f"Result not available: {str(e)}",
+                        "competitor_id": competitor.id
+                    }
         
         return {"status": "success", "results": formatted_results}
     
