@@ -20,43 +20,38 @@ from src.app.core.utils.db_optimization import optimized_transaction_pattern
 
 async def execute_task_with_progress(
     redis: Redis,
-    brief_id: int,
+    task_key: str,
     task_name: str,
-    task_func: Callable,
-    task_args: Dict[str, Any] = None,
+    brief_id: int,
+    task_function: Callable,
+    function_args: List[Any] = None,
     timeout: int = WAIT_TIMEOUT,
-    progress_update_interval: int = 5
+    progress_update_interval: int = 5,
+    should_update_metadata: bool = False,
+    completion_metadata: Dict[str, Any] = None
 ) -> Any:
     """
     Execute a task with consistent progress tracking and error handling.
     
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        task_key: Redis key for tracking task status
         task_name: Name of the task for progress tracking
-        task_func: Async function to execute
-        task_args: Arguments to pass to the task function
+        brief_id: ID of the brief
+        task_function: Async function to execute
+        function_args: Positional arguments to pass to the task function
         timeout: Timeout in seconds for task execution
         progress_update_interval: Interval in seconds to update progress
+        should_update_metadata: Whether to update brief metadata with result
+        completion_metadata: Additional metadata to add to brief on completion
         
     Returns:
         Any: Result of the task execution
     """
-    if task_args is None:
-        task_args = {}
-    
-    # Initialize task key for tracking progress
-    task_key = f"task:brief_{brief_id}:{task_name}"
+    function_args = function_args or []
+    completion_metadata = completion_metadata or {}
     
     try:
-        # Check if key exists before deleting to avoid creating a "none" type key
-        exists = await redis.exists(task_key)
-        if exists:
-            logger.info(f"Deleting existing task key: {task_key}")
-            await redis.delete(task_key)
-            # Small delay to ensure deletion propagates in Redis
-            await asyncio.sleep(0.1)
-            
         # Initialize task status
         await update_task_status(
             redis=redis,
@@ -83,7 +78,8 @@ async def execute_task_with_progress(
                 try:
                     # Only increase progress up to 90% during execution
                     if progress < 90:
-                        progress += 1
+                        progress += 2
+                        progress = min(progress, 89)  # Cap at 89% until complete
                     
                     await update_task_status(
                         redis=redis,
@@ -103,13 +99,16 @@ async def execute_task_with_progress(
         # Execute the task with timeout
         try:
             result = await asyncio.wait_for(
-                task_func(brief_id=brief_id, **task_args),
+                task_function(*function_args),
                 timeout=timeout
             )
             
             # Stop progress updates
             stop_progress_updates.set()
-            await progress_task
+            try:
+                await progress_task
+            except asyncio.CancelledError:
+                pass
             
             # Update task status to completed
             await update_task_status(
@@ -118,15 +117,42 @@ async def execute_task_with_progress(
                 status="completed",
                 progress=100,
                 task_name=task_name,
-                result=json.dumps(result) if result is not None else None,
-                metadata={"completed": True, "completed_at": datetime.now(UTC).isoformat()}
+                result=result
             )
             
+            # Determine task status based on result
+            status = "completed"
+            message = str(result) if result else ""
+            
+            if isinstance(result, dict):
+                if result.get("status") in ["error", "failed", "timeout"]:
+                    status = result.get("status")
+                    message = result.get("message", "")
+                elif "error" in message.lower() or "failed" in message.lower():
+                    status = "completed_with_warnings"
+            
+            # Update brief metadata with completion information if needed
+            if should_update_metadata:
+                merged_metadata = {
+                    f"{task_name}_completed_at": datetime.now(UTC).isoformat(),
+                    f"{task_name}_status": status,
+                    f"{task_name}_message": message,
+                    **completion_metadata
+                }
+                
+                # Import the function within this context to avoid shadowing the parameter name
+                from src.app.core.utils.task_helpers import update_brief_metadata
+                await update_brief_metadata(brief_id, merged_metadata)
+            
             return result
+            
         except asyncio.TimeoutError:
             # Stop progress updates
             stop_progress_updates.set()
-            await progress_task
+            try:
+                await progress_task
+            except asyncio.CancelledError:
+                pass
             
             error_msg = f"Task {task_name} timed out after {timeout} seconds"
             logger.error(error_msg)
@@ -135,24 +161,28 @@ async def execute_task_with_progress(
             await update_task_status(
                 redis=redis,
                 task_key=task_key,
-                status="error",
+                status="timeout",
                 progress=progress,
                 task_name=task_name,
                 error=error_msg
             )
             
-            return {"status": "error", "message": error_msg}
+            return {"status": "timeout", "message": error_msg, "brief_id": brief_id}
     except Exception as e:
         # Handle any task execution errors
         error_msg = f"Error executing task {task_name}: {str(e)}"
         logger.error(error_msg)
+        
+        # Add stack trace for better debugging
+        import traceback
+        logger.error(f"Stack trace: {traceback.format_exc()}")
         
         try:
             # Update task status to error
             await update_task_status(
                 redis=redis,
                 task_key=task_key,
-                status="error",
+                status="failed",
                 progress=progress if 'progress' in locals() else 0,
                 task_name=task_name,
                 error=error_msg
@@ -160,7 +190,7 @@ async def execute_task_with_progress(
         except Exception as redis_error:
             logger.error(f"Error updating task status: {str(redis_error)}")
         
-        return {"status": "error", "message": error_msg}
+        return {"status": "error", "message": error_msg, "brief_id": brief_id}
 
 async def execute_arq_job_with_progress(
     redis: Redis,

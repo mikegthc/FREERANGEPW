@@ -714,11 +714,13 @@ async def process_unified_content_analysis_for_graph(*args, **kwargs) -> Dict[st
         # Execute the content analysis task with progress tracking
         return await execute_task_with_progress(
             redis=redis,
-            brief_id=brief_id,
+            task_key=f"task:brief_{brief_id}:content_analysis",
             task_name="content_analysis",
-            task_func=analyze_content_for_brief,
-            task_args={"redis": redis},
-            timeout=1800  # 30 minutes timeout
+            brief_id=brief_id,
+            task_function=analyze_content_for_brief,
+            function_args=[brief_id, redis],
+            timeout=1800,  # 30 minutes timeout
+            should_update_metadata=False
         )
         
     except Exception as e:

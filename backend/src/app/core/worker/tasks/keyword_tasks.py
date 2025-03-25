@@ -14,6 +14,7 @@ from src.app.core.db.database import async_session
 from src.app.core.worker.db import get_db_session
 from src.app.core.utils.db_optimization import optimized_transaction_pattern, bulk_insert_with_conflict_handling
 from src.app.core.utils.circuit_breaker import CircuitBreaker
+from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
 
 from src.app.core.utils.redis_helpers import (
     update_task_status, safe_hmset, safe_hgetall, safe_hset, 
@@ -2833,54 +2834,28 @@ async def process_keyword_placement_for_graph(ctx_or_redis: Union[Dict[str, Any]
     """
     logger.info(f"Processing keyword placement for brief {brief_id}")
     
-    # Handle both context dict and direct Redis client
-    if isinstance(ctx_or_redis, dict):
-        # Context dict case
-        redis = ctx_or_redis.get('redis')
-        if not redis:
-            logger.error(f"Redis connection not found in context [brief_id={brief_id}]")
-            return {"status": "error", "message": "Redis connection not found", "brief_id": brief_id}
-    else:
-        # Direct Redis client case
-        redis = ctx_or_redis
-        
-    # Check if Redis is None
+    # Get Redis client from context or use directly
+    redis = ctx_or_redis.get('redis') if isinstance(ctx_or_redis, dict) else ctx_or_redis
     if redis is None:
-        logger.error(f"Redis client is None [brief_id={brief_id}]")
-        return {"status": "error", "message": "Redis client is None", "brief_id": brief_id}
+        error_msg = f"Redis client is None [brief_id={brief_id}]"
+        logger.error(error_msg)
+        return {"status": "error", "message": error_msg, "brief_id": brief_id}
     
     # Initialize task status
     task_key = f"task:brief_{brief_id}:keyword_placement"
     
-    # Use update_task_status for safer Redis operations
-    await update_task_status(
-        redis=redis,
-        task_key=task_key,
-        status="running",
-        progress=0,
-        task_name="keyword_placement"
-    )
+    # Use helpers from utils/task_helpers.py for consistent task execution
+    from src.app.core.utils.task_helpers import execute_task_with_progress
     
     try:
-        # 1. Check for prerequisite completion - keyword extraction
-        # This is implicitly handled by the TaskGraph dependencies,
-        # but we can add an explicit check here
-        
+        # Check prerequisite task completion (keyword_extraction)
         extraction_key = f"task:brief_{brief_id}:keyword_extraction"
-        
-        # Run diagnostics on the prerequisite task key
-        logger.info(f"Running diagnostics on prerequisite task {extraction_key}")
-        extraction_diagnostics = await diagnose_redis_key(redis, extraction_key)
-        if extraction_diagnostics["issues"]:
-            logger.warning(f"Issues found with prerequisite task: {extraction_diagnostics['issues']}")
-        
-        # Use our utility to safely check task status with proper type handling
         extraction_status = await get_task_status_safely(redis, extraction_key, {})
         
         if not extraction_status or extraction_status.get("status") != "completed":
-            logger.warning(f"Keyword extraction not completed for brief {brief_id}, status: {extraction_status}")
+            error_msg = f"Keyword extraction not completed for brief {brief_id}, status: {extraction_status}"
+            logger.warning(error_msg)
             
-            # Update task status using helper
             await update_task_status(
                 redis=redis,
                 task_key=task_key,
@@ -2895,215 +2870,36 @@ async def process_keyword_placement_for_graph(ctx_or_redis: Union[Dict[str, Any]
                 "brief_id": brief_id
             }
         
-        # Update progress to 10%
-        await update_task_status(
+        # Create a context for the analyze_and_create_keyword_placements function
+        new_ctx = {"redis": redis}
+        
+        # Execute the task with proper progress tracking
+        return await execute_task_with_progress(
             redis=redis,
             task_key=task_key,
-            status="running",
-            progress=10,
-            task_name="keyword_placement"
+            task_name="keyword_placement",
+            brief_id=brief_id,
+            task_function=analyze_and_create_keyword_placements,
+            function_args=[new_ctx, brief_id, force],
+            timeout=WAIT_TIMEOUT,
+            should_update_metadata=True,
+            completion_metadata={
+                "keyword_placement_completed_at": datetime.now(UTC).isoformat()
+            }
         )
-        
-        # 2. Create a mock context with redis for the analyze_and_create_keyword_placements function
-        from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
-        new_ctx = {"redis": redis}  # Create a new context for the insights task
-        
-        # Update progress to 20%
-        await update_task_status(
-            redis=redis,
-            task_key=task_key,
-            status="running",
-            progress=20,
-            task_name="keyword_placement"
-        )
-        
-        # Generate a deterministic job ID for progress tracking
-        job_id = get_deterministic_job_id("keyword_placement", brief_id)
-        
-        # 3. Force recalculation since this is part of the graph execution
-        try:
-            # Create progress tracking coroutine
-            async def update_progress():
-                """Update progress in Redis periodically."""
-                progress = 20
-                error_count = 0
-                logger.info(f"Starting progress updates for placement task {task_key}")
-                
-                while progress < 90:
-                    await asyncio.sleep(5)  # Check every 5 seconds
-                    try:
-                        logger.debug(f"Updating placement progress to {progress}%")
-                        
-                        # Run diagnostics periodically
-                        if error_count > 0 or progress % 10 == 0:  # Every 10% or after errors
-                            logger.info(f"Running diagnostics on placement task key {task_key}")
-                            diagnostics = await diagnose_redis_key(redis, task_key)
-                            if diagnostics["issues"]:
-                                logger.warning(f"Found issues with placement task key: {diagnostics['issues']}")
-                        
-                        # First check if task_key is valid before trying to update it
-                        is_valid = await is_valid_key_type(redis, task_key, "hash")
-                        if not is_valid:
-                            # If key doesn't exist or is wrong type, recreate it
-                            logger.warning(f"Task key {task_key} is not a hash or doesn't exist, recreating")
-                            # Delete if exists (regardless of type)
-                            if await redis.exists(task_key):
-                                await redis.delete(task_key)
-                                await asyncio.sleep(0.1)  # Small delay to ensure deletion completes
-                            
-                            # Reinitialize the key with proper hash type
-                            await safe_hmset(
-                                redis=redis,
-                                key=task_key,
-                                mapping={
-                                    "status": "running",
-                                    "progress": str(progress),
-                                    "name": "keyword_placement",
-                                    "start_time": str(datetime.now(UTC).timestamp()),
-                                    "updated_at": str(datetime.now(UTC).timestamp()),
-                                    "brief_id": str(brief_id)
-                                },
-                                expire_seconds=3600  # 1 hour TTL
-                            )
-                            logger.info(f"Successfully recreated placement task key {task_key}")
-                        
-                        # Increment progress
-                        progress += 2
-                        progress = min(progress, 89)  # Cap at 89% until complete
-                        
-                        # Use update_task_status for safer Redis operations
-                        await update_task_status(
-                            redis=redis,
-                            task_key=task_key,
-                            status="running",
-                            progress=progress,
-                            task_name="keyword_placement"
-                        )
-                        
-                        # Reset error count on successful update
-                        if error_count > 0:
-                            logger.info(f"Progress update succeeded after {error_count} previous errors")
-                            error_count = 0
-                            
-                    except Exception as e:
-                        error_count += 1
-                        logger.error(f"Error updating placement progress ({error_count}): {str(e)}")
-                        
-                        # Run diagnostics after errors
-                        logger.info(f"Running diagnostics on placement task key {task_key} after error")
-                        await diagnose_redis_key(redis, task_key)
-                        
-                        # Add longer delay after errors to avoid log spam
-                        backoff_time = min(10 * error_count, 60)
-                        logger.info(f"Backing off for {backoff_time} seconds before retrying")
-                        await asyncio.sleep(backoff_time)
-            
-            # Start progress tracking
-            progress_task = asyncio.create_task(update_progress())
-            
-            # Execute the placement analysis with timeout
-            result = await asyncio.wait_for(
-                analyze_and_create_keyword_placements(new_ctx, brief_id, force=force),
-                timeout=WAIT_TIMEOUT
-            )
-            
-            # Stop progress tracking
-            progress_task.cancel()
-            try:
-                await progress_task
-            except asyncio.CancelledError:
-                pass
-            
-            # Update final status
-            await update_task_status(
-                redis=redis,
-                task_key=task_key,
-                status="completed",
-                progress=100,
-                task_name="keyword_placement",
-                result=result
-            )
-            
-            # Parse success/failure from result message
-            status = "completed"
-            message = str(result)
-            if "error" in message.lower() or "failed" in message.lower():
-                status = "completed_with_warnings"
-            
-            # Update brief metadata with placement results
-            async with optimized_transaction_pattern() as session:
-                # Query in a short transaction
-                async with session.begin():
-                    brief = await session.get(Brief, brief_id)
-                    if not brief:
-                        logger.error(f"Brief {brief_id} not found")
-                        return {"status": "error", "message": f"Brief {brief_id} not found"}
-                
-                # Prepare metadata
-                existing_metadata = {}
-                if brief.brief_metadata:
-                    if isinstance(brief.brief_metadata, dict):
-                        existing_metadata = brief.brief_metadata
-                    elif isinstance(brief.brief_metadata, str):
-                        try:
-                            existing_metadata = json.loads(brief.brief_metadata)
-                        except json.JSONDecodeError:
-                            logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
-                    else:
-                        logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
-                
-                metadata = {
-                    **existing_metadata,
-                    "keyword_placement_completed_at": datetime.now(UTC).isoformat(),
-                    "keyword_placement_status": status,
-                    "keyword_placement_message": message
-                }
-                
-                # Update with a new transaction
-                async with session.begin():
-                    brief = await session.get(Brief, brief_id)
-                    if brief:
-                        brief.brief_metadata = metadata
-            
-            return {"status": status, "message": message, "brief_id": brief_id}
-            
-        except asyncio.TimeoutError:
-            logger.warning(f"Timeout executing keyword placement for brief {brief_id}")
-            
-            # Run diagnostics on the task key to help debug timeouts
-            logger.info(f"Running diagnostics on task key {task_key} after timeout")
-            await diagnose_redis_key(redis, task_key)
-            
-            # Update task status with timeout error
-            await update_task_status(
-                redis=redis,
-                task_key=task_key,
-                status="timeout",
-                progress=50,
-                task_name="keyword_placement",
-                error=f"Placement analysis timed out after {WAIT_TIMEOUT}s"
-            )
-            
-            return {"status": "timeout", "message": f"Keyword placement timed out after {WAIT_TIMEOUT}s", "brief_id": brief_id}
-        
     except Exception as e:
-        logger.error(f"Error processing keyword placement for brief {brief_id}: {str(e)}")
+        error_msg = f"Error processing keyword placement for brief {brief_id}: {str(e)}"
+        logger.error(error_msg)
         
         # Add stack trace for better debugging
         import traceback
         logger.error(f"Stack trace: {traceback.format_exc()}")
         
-        # Run diagnostics on the task key to help debug exceptions
-        logger.info(f"Running diagnostics on task key {task_key} after exception")
-        await diagnose_redis_key(redis, task_key)
-        
-        # Update failure status using helper
+        # Update failure status
         await update_task_status(
             redis=redis,
             task_key=task_key,
             status="failed",
-            progress=0,
-            task_name="keyword_placement",
             error=str(e)
         )
         
