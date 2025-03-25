@@ -1,7 +1,7 @@
 import asyncio
 import re
 from datetime import UTC, datetime
-from typing import Any, List, Dict, Optional
+from typing import Any, List, Dict, Optional, Union
 import numpy as np
 from arq.worker import Retry, Worker
 from loguru import logger
@@ -1010,13 +1010,19 @@ async def _store_keywords_in_database(keywords: List[str], brief_id: int, snapsh
     processed_keywords = 0
     try:
         # Try batch insertion first - this is the optimized path
+        # Create a completely new session specifically for batch insertion
+        # rather than reusing a potentially transaction-active session
+        processed_keywords = 0
+        
+        # Get snapshot for competitor keyword associations separately if needed
+        snapshot = None
+        if source == 'competitor':
+            async with get_db_session() as snapshot_session:
+                snapshot = await snapshot_session.get(CompetitorSnapshot, snapshot_id)
+        
+        # Use a fresh session specifically for batch insertion
         async with get_db_session() as keyword_session:
             try:
-                # Get snapshot for competitor keyword associations
-                snapshot = None
-                if source == 'competitor':
-                    snapshot = await keyword_session.get(CompetitorSnapshot, snapshot_id)
-                
                 # Use the batch insert function for better performance
                 keyword_ids = await batch_insert_keywords(
                     db=keyword_session,
@@ -1042,12 +1048,14 @@ async def _store_keywords_in_database(keywords: List[str], brief_id: int, snapsh
                     ]
                     
                     if competitor_keyword_values:
-                        async with keyword_session.begin():
-                            competitor_keyword_stmt = pg_insert(CompetitorSnapshotKeyword).values(competitor_keyword_values)
-                            competitor_keyword_stmt = competitor_keyword_stmt.on_conflict_do_nothing(
-                                constraint='uq_competitor_snapshot_keyword'
-                            )
-                            await keyword_session.execute(competitor_keyword_stmt)
+                        # Use yet another fresh session for competitor associations
+                        async with get_db_session() as comp_session:
+                            async with comp_session.begin():
+                                competitor_keyword_stmt = pg_insert(CompetitorSnapshotKeyword).values(competitor_keyword_values)
+                                competitor_keyword_stmt = competitor_keyword_stmt.on_conflict_do_nothing(
+                                    constraint='uq_competitor_snapshot_keyword'
+                                )
+                                await comp_session.execute(competitor_keyword_stmt)
                 
                 logger.info(f"Successfully inserted {len(keyword_ids)} keywords from {source} snapshot {snapshot_id}")
                 processed_keywords = len(keyword_ids)
@@ -2811,19 +2819,35 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
         )
         return {"status": "error", "message": str(e), "brief_id": brief_id}
 
-async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+async def process_keyword_placement_for_graph(ctx_or_redis: Union[Dict[str, Any], Redis], brief_id: int, force: bool = True) -> Dict[str, Any]:
     """
     Process keyword placement task with proper dependencies for the graph-based orchestrator.
     
-    
     Args:
-        redis: Redis client
+        ctx_or_redis: Either ARQ worker context dict or Redis client directly
         brief_id: ID of the brief to process
+        force: If True, will recalculate placements even if they already exist
         
     Returns:
         Dict[str, Any]: Results of keyword placement processing
     """
     logger.info(f"Processing keyword placement for brief {brief_id}")
+    
+    # Handle both context dict and direct Redis client
+    if isinstance(ctx_or_redis, dict):
+        # Context dict case
+        redis = ctx_or_redis.get('redis')
+        if not redis:
+            logger.error(f"Redis connection not found in context [brief_id={brief_id}]")
+            return {"status": "error", "message": "Redis connection not found", "brief_id": brief_id}
+    else:
+        # Direct Redis client case
+        redis = ctx_or_redis
+        
+    # Check if Redis is None
+    if redis is None:
+        logger.error(f"Redis client is None [brief_id={brief_id}]")
+        return {"status": "error", "message": "Redis client is None", "brief_id": brief_id}
     
     # Initialize task status
     task_key = f"task:brief_{brief_id}:keyword_placement"
@@ -2882,7 +2906,7 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
         
         # 2. Create a mock context with redis for the analyze_and_create_keyword_placements function
         from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
-        ctx = {"redis": redis}
+        new_ctx = {"redis": redis}  # Create a new context for the insights task
         
         # Update progress to 20%
         await update_task_status(
@@ -2979,7 +3003,7 @@ async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Di
             
             # Execute the placement analysis with timeout
             result = await asyncio.wait_for(
-                analyze_and_create_keyword_placements(ctx, brief_id, force=True),
+                analyze_and_create_keyword_placements(new_ctx, brief_id, force=force),
                 timeout=WAIT_TIMEOUT
             )
             

@@ -343,7 +343,7 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         task_graph.add_task("competitor_scraping", process_competitors_for_graph, redis, brief_id)
         task_graph.add_task("content_analysis", process_unified_content_analysis_for_graph, redis, brief_id)
         task_graph.add_task("keyword_extraction", process_keyword_extraction_for_graph, redis, brief_id)
-        task_graph.add_task("keyword_placement", process_keyword_placement_for_graph, redis, brief_id)
+        task_graph.add_task("keyword_placement", process_keyword_placement_for_graph, redis, brief_id, True)
         task_graph.add_task("ai_insights", process_ai_insights_for_graph, redis, brief_id)
         
         # Define dependencies

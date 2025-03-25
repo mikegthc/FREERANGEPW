@@ -242,29 +242,57 @@ async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id:
         for kw in unique_keywords
     ]
     
-    # First transaction - just for keyword insertion
-    async with db.begin():
-        # Bulk insert keywords with on conflict do nothing
-        keyword_stmt = pg_insert(Keyword).values(keyword_values)
-        keyword_stmt = keyword_stmt.on_conflict_do_nothing(
-            constraint='uq_keyword_text_language'
-        )
-        await db.execute(keyword_stmt)
-        
-        # Get IDs of all keywords (both new and existing)
-        query = select(Keyword.id, Keyword.keyword_text).where(
-            Keyword.keyword_text.in_(unique_keywords),
-            Keyword.language == language
-        )
-        result = await db.execute(query)
-        keyword_map = {row[1]: row[0] for row in result}
+    # Check if session is already in a transaction
+    transaction_in_progress = db.in_transaction()
+    
+    try:
+        if not transaction_in_progress:
+            # Start a new transaction if none exists
+            async with db.begin():
+                # Bulk insert keywords with on conflict do nothing
+                keyword_stmt = pg_insert(Keyword).values(keyword_values)
+                keyword_stmt = keyword_stmt.on_conflict_do_nothing(
+                    constraint='uq_keyword_text_language'
+                )
+                await db.execute(keyword_stmt)
+                
+                # Get IDs of all keywords (both new and existing)
+                query = select(Keyword.id, Keyword.keyword_text).where(
+                    Keyword.keyword_text.in_(unique_keywords),
+                    Keyword.language == language
+                )
+                result = await db.execute(query)
+                keyword_map = {row[1]: row[0] for row in result}
+        else:
+            # Execute within existing transaction
+            # Bulk insert keywords with on conflict do nothing
+            keyword_stmt = pg_insert(Keyword).values(keyword_values)
+            keyword_stmt = keyword_stmt.on_conflict_do_nothing(
+                constraint='uq_keyword_text_language'
+            )
+            await db.execute(keyword_stmt)
+            
+            # Get IDs of all keywords (both new and existing)
+            query = select(Keyword.id, Keyword.keyword_text).where(
+                Keyword.keyword_text.in_(unique_keywords),
+                Keyword.language == language
+            )
+            result = await db.execute(query)
+            keyword_map = {row[1]: row[0] for row in result}
+    except Exception as e:
+        logger.error(f"Error in keyword insertion: {str(e)}")
+        if not transaction_in_progress:
+            # Only raise if we started the transaction
+            raise
+        # If we're using an existing transaction, let the caller handle errors
+        return []
     
     # If no keywords were found/created, return empty list
     if not keyword_map:
         logger.warning("No keywords found or created")
         return []
     
-    # Step 2: Create brief-keyword associations in a separate transaction
+    # Step 2: Create brief-keyword associations
     keyword_ids = []
     
     # Now create brief-keyword associations in bulk
@@ -286,10 +314,23 @@ async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id:
     # Second transaction - for brief-keyword associations
     if brief_keyword_values:
         try:
-            async with db.begin():
-                # Process in smaller batches to avoid PostgreSQL limitations
-                # PostgreSQL has a limit on the number of parameters in a single query
-                batch_size = 50  # Adjust based on your needs
+            if not transaction_in_progress:
+                # Start a new transaction if none exists
+                async with db.begin():
+                    # Process in smaller batches to avoid PostgreSQL limitations
+                    # PostgreSQL has a limit on the number of parameters in a single query
+                    batch_size = 50  # Adjust based on your needs
+                    for i in range(0, len(brief_keyword_values), batch_size):
+                        batch = brief_keyword_values[i:i + batch_size]
+                        brief_keyword_stmt = pg_insert(BriefKeyword).values(batch)
+                        brief_keyword_stmt = brief_keyword_stmt.on_conflict_do_update(
+                            constraint="uq_brief_keyword",
+                            set_={"updated_at": now}
+                        )
+                        await db.execute(brief_keyword_stmt)
+            else:
+                # Execute within existing transaction
+                batch_size = 50
                 for i in range(0, len(brief_keyword_values), batch_size):
                     batch = brief_keyword_values[i:i + batch_size]
                     brief_keyword_stmt = pg_insert(BriefKeyword).values(batch)
@@ -303,6 +344,9 @@ async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id:
             keyword_ids = [keyword_map[kw] for kw in unique_keywords if kw in keyword_map]
         except Exception as e:
             logger.error(f"Error in brief-keyword association: {str(e)}")
+            if not transaction_in_progress:
+                # Only raise if we started the transaction
+                raise
             # Return the keyword IDs we created even if associations failed
             keyword_ids = list(keyword_map.values())
     else:
