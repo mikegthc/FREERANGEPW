@@ -47,7 +47,7 @@ def get_job_timeouts(job_type: str) -> Tuple[float, float]:
     timeouts = {
         # AI-intensive tasks need longer timeouts
         'extract_keywords': (1200.0, 180.0),  # 20 min job, 3 min http
-        'analyze_and_create_keyword_placements': (1200.0, 180.0),  # 20 min job, 3 min http
+        'process_keyword_placement_for_graph': (1200.0, 180.0),  # 20 min job, 3 min http
         'analyze_competitor_content': (900.0, 120.0),  # 15 min job, 2 min http
         'process_brief': (3600.0, 60.0),  # 1 hour job, 1 min http
         

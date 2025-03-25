@@ -37,7 +37,6 @@ from src.app.core.worker.tasks import (
     extract_keywords,
     calculate_competitor_usage_and_gap,
     score_keywords,
-    process_keyword_placement_for_graph,
     
     # Page analysis tasks
     process_unified_content_analysis_for_graph,
@@ -63,6 +62,16 @@ from src.app.core.worker.tasks.keyword_tasks import (
     get_keyword_intents,
     get_keyword_embeddings,
     get_keyword_data_from_semrush
+)
+
+# Import insights tasks directly from the module
+from src.app.core.worker.tasks.insights_tasks import (
+    process_ai_insights_for_graph,
+    process_tracked_page_insights_core,
+    process_competitor_insights_core,
+    process_performance_insights_core,
+    analyze_and_create_keyword_placements_core,
+    process_keyword_placement_for_graph
 )
 
 from src.app.core.worker.tasks.unified_page_analysis import analyze_snapshot
@@ -174,6 +183,13 @@ async def main():
             get_keyword_embeddings,
             score_keywords,
             get_keyword_data_from_semrush,
+            analyze_and_create_keyword_placements_core,
+            
+            # Insights tasks
+            process_ai_insights_for_graph,
+            process_tracked_page_insights_core,
+            process_competitor_insights_core,
+            process_performance_insights_core,
             process_keyword_placement_for_graph,
             
             # Page analysis tasks

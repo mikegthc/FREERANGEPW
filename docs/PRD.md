@@ -34,12 +34,13 @@ The AI Marketing Suite is a comprehensive platform designed to help manage and o
 - [ ] Revert 1000 to 10,000 character for keyword extraction.
 
 # Bugs
+- [ ] progress is empty after 40%.
 - [ ] get keyword internet is not processing/executurd. @todo: fix.
 - [ ] get_keyword_data_from_semrush is not working. @todo: fix.
 
 ## Priority 2
 - [ ] GIAM integration. @todo: GIAM documentation?
-- [ ] Firecrawl advanced settings.
+- ✅ Firecrawl advanced settings. Added country and language settings.
 - [ ] Better solution than regex for matching keywords. WE have a very aggressive regex that is not catching all keywords.
   
 ## Priority 3

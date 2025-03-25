@@ -9,11 +9,12 @@ from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_grap
 from src.app.core.worker.tasks.tracked_page_tasks import tracked_page_scrape, generate_tracked_page_ai_insights
 from src.app.core.worker.tasks.serp_tasks import serp_api_search
 from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, generate_competitor_ai_insights, analyze_competitor_content, scrape_competitor
-from src.app.core.worker.tasks.keyword_tasks import extract_keywords, process_keyword_placement_for_graph, calculate_competitor_usage_and_gap, score_keywords
+from src.app.core.worker.tasks.keyword_tasks import extract_keywords, score_keywords, calculate_competitor_usage_and_gap
 from src.app.core.worker.tasks.brief_tasks import attach_missing_sections
 from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
 from src.app.core.utils.circuit_breaker import CircuitBreaker
 from src.app.core.worker.tasks.unified_page_analysis import process_unified_content_analysis_for_graph
+from src.app.core.worker.tasks.insights_tasks import process_keyword_placement_for_graph
 
 async def startup(ctx):
     """Initialize worker context."""

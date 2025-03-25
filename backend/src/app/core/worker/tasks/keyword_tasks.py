@@ -14,7 +14,7 @@ from src.app.core.db.database import async_session
 from src.app.core.worker.db import get_db_session
 from src.app.core.utils.db_optimization import optimized_transaction_pattern, bulk_insert_with_conflict_handling
 from src.app.core.utils.circuit_breaker import CircuitBreaker
-from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
+from src.app.core.worker.tasks.insights_tasks import process_keyword_placement_for_graph, analyze_and_create_keyword_placements_core
 
 from src.app.core.utils.redis_helpers import (
     update_task_status, safe_hmset, safe_hgetall, safe_hset, 
@@ -2879,8 +2879,8 @@ async def process_keyword_placement_for_graph(ctx_or_redis: Union[Dict[str, Any]
             task_key=task_key,
             task_name="keyword_placement",
             brief_id=brief_id,
-            task_function=analyze_and_create_keyword_placements,
-            function_args=[new_ctx, brief_id, force],
+            task_function=analyze_and_create_keyword_placements_core,
+            function_args=[redis, brief_id, force],
             timeout=WAIT_TIMEOUT,
             should_update_metadata=True,
             completion_metadata={

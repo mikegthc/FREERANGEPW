@@ -23,7 +23,7 @@ from src.app.core.worker.tasks.keyword_tasks import (
     get_keyword_intents, get_keyword_embeddings, score_keywords, get_keyword_data_from_semrush,
     process_keyword_placement_for_graph
 )
-from src.app.core.worker.tasks.insights_tasks import analyze_and_create_keyword_placements
+from src.app.core.worker.tasks.insights_tasks import process_keyword_placement_for_graph
 from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
 from src.app.core.worker.tasks.page_analysis_tasks import extract_headings_from_snapshot, analyze_page_snapshot
 
