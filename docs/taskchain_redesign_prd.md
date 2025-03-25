@@ -94,6 +94,43 @@ else:
     return ErrorResponse(error=f"Service unavailable after {retry_count} retries")
 ```
 
+### 5. Fix SQLAlchemy Session Reference Issues ✅
+
+**Issue:** "greenlet_spawn has not been called" errors when accessing session-bound objects after session closing.
+
+**DONE:**
+```python
+# Using explicit reference cleanup for all database operations
+async def fetch_data(id: int):
+    session = async_session()
+    try:
+        async with session.begin():
+            # Get the entity
+            entity = await session.get(Entity, id)
+            if not entity:
+                return None
+                
+            # Create a detached copy of the data to avoid session dependency
+            result = {
+                'id': entity.id,
+                'name': entity.name,
+                'other_data': entity.other_data,
+            }
+            
+            # Explicitly remove reference to session-bound object
+            # to avoid any lazy loading after session is closed
+            del entity
+            
+            # Return detached data with no session dependency
+            return result
+    finally:
+        # Always close the session and remove reference
+        await session.close()
+        session = None
+```
+
+This pattern prevents the common "greenlet_spawn has not been called" errors by ensuring that any references to session-bound objects are explicitly removed before closing the session. This addresses a subtle but common issue with SQLAlchemy's async API where objects might attempt to lazy-load attributes after the session has been closed.
+
 ## 🔧 Short-Term Improvements (1-2 Weeks)
 
 ### 1. Implement Circuit Breaker Pattern ✅

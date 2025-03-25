@@ -1,11 +1,3 @@
-"""
-Unified Page Analysis Tasks
-
-This module provides a unified approach to analyzing both tracked pages and competitor pages.
-It combines and streamlines functionality previously separated in content_analyzer_tasks.py
-and page_analysis_tasks.py.
-"""
-
 import asyncio
 import time
 from datetime import UTC, datetime
@@ -22,23 +14,18 @@ from bs4 import BeautifulSoup, Tag
 
 from src.app.core.utils.redis_helpers import update_task_status, safe_hmset, safe_hgetall, safe_hset, check_key_type
 from src.app.core.worker.utils import (
-    get_deterministic_job_id, 
-    wait_for_job_with_timeout,
-    get_task_status_safely,
-    diagnose_redis_key,
     get_tracked_pages
 )
 from src.app.core.utils.task_helpers import (
     execute_task_with_progress,
-    execute_arq_job_with_progress,
     update_brief_metadata
 )
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.worker.constants import WAIT_TIMEOUT, queue_name
 
-from src.app.models.seo import Brief, TrackedPage, PageSnapshot, SnapshotHeading
+from src.app.models.seo import PageSnapshot, SnapshotHeading
 from src.app.models.serp import CompetitorPage, CompetitorSnapshot, BriefCompetitor, CompetitorHeading
-from src.app.core.worker.db import get_db_session, async_session
+from src.app.core.worker.db import async_session
 
 def get_base_url(url: str, html_content: str) -> str:
     """Extract base URL from the page URL or base tag."""
@@ -1364,7 +1351,7 @@ async def analyze_snapshot(ctx: Union[Worker, Dict[str, Any]], snapshot_id: int)
 
 async def fetch_snapshot_data(snapshot_id: int) -> Union[Dict[str, Any], str]:
     """
-    Fetch snapshot data from the database.
+    Fetch snapshot data from the database ensuring proper session cleanup.
     
     Args:
         snapshot_id: ID of the snapshot
@@ -1373,39 +1360,63 @@ async def fetch_snapshot_data(snapshot_id: int) -> Union[Dict[str, Any], str]:
         Dict with raw_html, url, and is_competitor, or error string
     """
     try:
+        # Create a new session
         session = async_session()
         try:
-            # Try to get PageSnapshot first
-            snapshot = await session.get(PageSnapshot, snapshot_id)
-            is_competitor = False
-            
-            # If not found, try CompetitorSnapshot
-            if not snapshot:
-                snapshot = await session.get(CompetitorSnapshot, snapshot_id)
-                is_competitor = True
+            # Begin transaction
+            async with session.begin():
+                # Try to get PageSnapshot first
+                snapshot = await session.get(PageSnapshot, snapshot_id)
+                is_competitor = False
                 
-            if not snapshot:
-                return f"Error: Snapshot {snapshot_id} not found"
-            
-            if not snapshot.raw_html:
-                return f"Error: No HTML content found in snapshot {snapshot_id}"
-            
-            # Get the URL based on the snapshot type
-            if is_competitor:
-                if not snapshot.competitor_page:
-                    return f"Error: Competitor page not found for snapshot {snapshot_id}"
-                url = snapshot.competitor_page.url
-            else:
-                url = snapshot.url
+                # If not found, try CompetitorSnapshot
+                if not snapshot:
+                    snapshot = await session.get(CompetitorSnapshot, snapshot_id)
+                    is_competitor = True
+                    
+                if not snapshot:
+                    return f"Error: Snapshot {snapshot_id} not found"
                 
-            # Return data
-            return {
-                'raw_html': snapshot.raw_html,
-                'url': url,
-                'is_competitor': is_competitor
-            }
+                if not snapshot.raw_html:
+                    return f"Error: No HTML content found in snapshot {snapshot_id}"
+                
+                # Get the URL based on the snapshot type
+                url = ""
+                if is_competitor:
+                    # Explicitly load competitor_page to avoid lazy loading after session close
+                    if hasattr(snapshot, 'competitor_page_id') and snapshot.competitor_page_id:
+                        competitor_stmt = select(CompetitorPage).where(CompetitorPage.id == snapshot.competitor_page_id)
+                        competitor_result = await session.execute(competitor_stmt)
+                        competitor_page = competitor_result.scalar_one_or_none()
+                        
+                        if not competitor_page:
+                            return f"Error: Competitor page not found for snapshot {snapshot_id}"
+                        url = competitor_page.url
+                    else:
+                        return f"Error: Competitor page ID not found for snapshot {snapshot_id}"
+                else:
+                    url = snapshot.url
+                
+                # Create a completely detached copy of the data we need
+                # This ensures no references to the session remain
+                result = {
+                    'raw_html': snapshot.raw_html,
+                    'url': url,
+                    'is_competitor': is_competitor
+                }
+                
+                # Explicitly remove references to database objects
+                del snapshot
+                if is_competitor and 'competitor_page' in locals():
+                    del competitor_page
+                
+                # Return the detached data
+                return result
         finally:
+            # Always close the session
             await session.close()
+            # Force session cleanup to ensure no lingering references
+            session = None
     except Exception as e:
         logger.error(f"Error fetching snapshot {snapshot_id}: {str(e)}", exc_info=True)
         return f"Error: Failed to fetch snapshot: {str(e)}"
@@ -1429,12 +1440,13 @@ async def update_snapshot_with_analysis(
         Success message or error string
     """
     try:
+        # Create a timestamp for all records
+        now = datetime.now(UTC)
+        
+        # Create a new session
         session = async_session()
         try:
-            # Create a timestamp for all records
-            now = datetime.now(UTC)
-            
-            # Start a transaction
+            # Begin transaction
             async with session.begin():
                 # Get the snapshot
                 if is_competitor:
@@ -1487,14 +1499,24 @@ async def update_snapshot_with_analysis(
                     ])
                 }
                 
-                # Commit happens automatically at the end of the context
-            
-            return {
-                'status': 'success',
-                'headings_count': len(headings)
-            }
+                # Capture the count before clearing references
+                headings_count = len(headings)
+                
+                # Explicitly remove references to session-bound objects before commit
+                # to avoid any lazy loading after session is closed
+                del snapshot
+                del headings
+                
+                # Return success result with no session dependencies
+                return {
+                    'status': 'success',
+                    'headings_count': headings_count
+                }
         finally:
+            # Always close the session
             await session.close()
+            # Force session cleanup
+            session = None
     except Exception as e:
         logger.error(f"Error updating snapshot {snapshot_id} with analysis: {str(e)}", exc_info=True)
         return f"Error: Failed to update snapshot with analysis: {str(e)}"
@@ -1509,9 +1531,12 @@ async def mark_snapshot_analysis_failed(snapshot_id: int, is_competitor: bool, e
         error_message: Error message to store
     """
     try:
+        # Create a new session
         session = async_session()
         try:
+            # Begin transaction
             async with session.begin():
+                # Get the snapshot
                 if is_competitor:
                     snapshot = await session.get(CompetitorSnapshot, snapshot_id)
                 else:
@@ -1522,8 +1547,18 @@ async def mark_snapshot_analysis_failed(snapshot_id: int, is_competitor: bool, e
                         snapshot.status = "analysis_failed"
                     if hasattr(snapshot, 'error_message'):
                         snapshot.error_message = f"Analysis failed: {error_message}"
+                    
+                    # Explicitly remove reference to session-bound object before commit
+                    # to avoid any lazy loading after session is closed
+                    del snapshot
+                else:
+                    # No snapshot found
+                    pass
         finally:
+            # Always close the session
             await session.close()
+            # Force session cleanup
+            session = None
     except Exception as e:
         logger.error(f"Failed to update error status for snapshot {snapshot_id}: {str(e)}")
         # We can't do much if this fails
