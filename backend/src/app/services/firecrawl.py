@@ -1,7 +1,7 @@
 """Firecrawl service for handling web scraping."""
 from loguru import logger
 from datetime import datetime, UTC
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, List
 import httpx
 import asyncio
 
@@ -99,12 +99,15 @@ class FirecrawlService:
             }
         }
 
-    async def _make_api_request(self, url: str, retry_count: int = 0) -> Dict[str, Any]:
+    async def _make_api_request(self, url: str, origin_country: Optional[Any] = None, language: Optional[Any] = None, retry_count: int = 0, use_location: bool = True) -> Dict[str, Any]:
         """Make the actual API request with retry logic.
         
         Args:
             url: The URL to scrape
+            origin_country: ISO country code or CountryEnum object to use for geolocation
+            language: Language code or LanguageEnum object to use for the request
             retry_count: Current retry attempt number
+            use_location: Whether to include location parameter in the request
             
         Returns:
             Dict with API response
@@ -113,21 +116,97 @@ class FirecrawlService:
             Various httpx exceptions that will be caught by the caller
         """
         try:
+            # Create request data with base parameters
+            request_data = {
+                "url": url,
+                "formats": ["markdown", "html", "rawHtml"],
+                "onlyMainContent": True,
+                "waitFor": 5000,
+                "blockAds": True,
+                "timeout": 30000,  # 30 seconds
+                "proxy": "basic",  # Default proxy type
+            }
+            
+            # Add location configuration if country is specified and use_location is True
+            if origin_country is not None and use_location:
+                # Extract country code - handle enums and string values
+                if hasattr(origin_country, 'value'):
+                    country_code = str(origin_country.value).upper()  # Convert to uppercase string
+                else:
+                    country_code = str(origin_country).upper()  # Convert to uppercase string
+                
+                # Create location object with country code
+                location = {"country": country_code}
+                
+                # Add languages array if language is specified
+                if language is not None:
+                    # Extract language code
+                    if hasattr(language, 'value'):
+                        language_code = str(language.value).lower()  # Convert to lowercase string
+                    else:
+                        language_code = str(language).lower()  # Convert to lowercase string
+                    
+                    # Map language and country to proper Accept-Language format
+                    # Use simplified format with just one language tag based on the example
+                    language_tag = None
+                    
+                    if language_code == "en":
+                        if country_code == "AU":
+                            language_tag = "en-AU"
+                        elif country_code == "IE":
+                            language_tag = "en-IE"
+                        else:
+                            language_tag = "en-US"
+                    elif language_code == "de":
+                        if country_code == "CH":
+                            language_tag = "de-CH"
+                        else:
+                            language_tag = "de-DE"
+                    elif language_code == "cs":
+                        language_tag = "cs-CZ"
+                    else:
+                        # Default is just the language code
+                        language_tag = language_code
+                    
+                    # Add single language tag to array per example
+                    location["languages"] = [language_tag]
+                
+                # Add location to the request data
+                request_data["location"] = location
+                
+                # Use "basic" proxy when using location, as shown in the example
+                request_data["proxy"] = "basic"
+                
+                logger.info(f"Using location: {location} with proxy: {request_data['proxy']}")
+            else:
+                if not use_location:
+                    logger.info("Skipping location parameter due to previous error")
+                else:
+                    logger.info("No location specified")
+            
+            logger.debug(f"Sending request to Firecrawl API: {request_data}")
+            
             async with httpx.AsyncClient() as client:
                 response = await client.post(
                     FIRECRAWL_API_URL,
                     headers=self.headers,
-                    json={
-                        "url": url,
-                        "formats": ["markdown", "html", "rawHtml", "links"],
-                        "onlyMainContent": True,
-                        "blockAds": True,
-                        "timeout": 30000,  # 30 seconds
-                        "proxy": "stealth"
-                    },
+                    json=request_data,
                     timeout=35.0  # Give slightly more time than the scrape timeout
                 )
                 
+                # Log the status code for debugging
+                logger.info(f"API response status code: {response.status_code}")
+                
+                # Handle 500 Internal Server Error - retry without location parameter
+                if response.status_code == 500 and use_location and origin_country is not None:
+                    logger.error(f"Firecrawl API returned 500 Internal Server Error for {url}")
+                    logger.error(f"Request payload that caused 500 error: {request_data}")
+                    logger.info("Retrying request without location parameter")
+                    
+                    # Retry the request without location parameter
+                    return await self._make_api_request(url, origin_country, language, retry_count, use_location=False)
+                
+                # Handle other HTTP errors
                 response.raise_for_status()
                 return response.json()
                 
@@ -137,7 +216,7 @@ class FirecrawlService:
                 retry_count += 1
                 logger.warning(f"Firecrawl timeout (408) for {url}. Retrying in {self.retry_delay}s... (Attempt {retry_count}/{self.max_retries})")
                 await asyncio.sleep(self.retry_delay)
-                return await self._make_api_request(url, retry_count)
+                return await self._make_api_request(url, origin_country, language, retry_count, use_location)
             raise
 
         except httpx.TimeoutException as e:
@@ -146,14 +225,16 @@ class FirecrawlService:
                 retry_count += 1
                 logger.warning(f"Firecrawl client timeout for {url}. Retrying in {self.retry_delay}s... (Attempt {retry_count}/{self.max_retries})")
                 await asyncio.sleep(self.retry_delay)
-                return await self._make_api_request(url, retry_count)
+                return await self._make_api_request(url, origin_country, language, retry_count, use_location)
             raise
 
-    async def scrape_url(self, url: str) -> Dict[str, Any]:
+    async def scrape_url(self, url: str, origin_country: Optional[Any] = None, language: Optional[Any] = None) -> Dict[str, Any]:
         """Scrape a URL using Firecrawl API.
         
         Args:
             url: The URL to scrape
+            origin_country: ISO country code or CountryEnum object to use for geolocation
+            language: Language code or LanguageEnum object to use for the request
             
         Returns:
             Dict[str, Any]: Response with structure:
@@ -170,9 +251,29 @@ class FirecrawlService:
                         - llm_extraction: Optional[Dict]
                         - warning: Optional[str]
                 }
+                
+            Note: Even in error cases, this method always returns a dict with 'success' and 'error' keys,
+            never None.
         """
         try:
-            logger.info(f"{'Mock ' if self.mock else ''}scraping URL: {url}")
+            # Format country and language for logging
+            country_str = None
+            if origin_country:
+                if hasattr(origin_country, 'value'):
+                    country_str = f"{origin_country.name}({origin_country.value})"
+                else:
+                    country_str = str(origin_country)
+                    
+            language_str = None
+            if language:
+                if hasattr(language, 'value'):
+                    language_str = f"{language.name}({language.value})"
+                else:
+                    language_str = str(language)
+            
+            logger.info(f"{'Mock ' if self.mock else ''}scraping URL: {url} "
+                      f"{f'(country: {country_str})' if country_str else ''} "
+                      f"{f'(language: {language_str})' if language_str else ''}")
             
             if self.mock:
                 return self._get_mock_content(url)
@@ -185,7 +286,49 @@ class FirecrawlService:
                 }
             
             # Make API request with retry logic
-            result = await self._make_api_request(url)
+            try:
+                result = await self._make_api_request(url, origin_country, language)
+            except (httpx.TimeoutException, httpx.HTTPStatusError) as e:
+                # If we've exhausted all retries, try one last time with stealth proxy and no geolocation
+                logger.warning(f"All retries failed for {url}. Trying one final attempt with stealth proxy and no geolocation")
+                
+                # Build request data with stealth proxy and no geolocation params
+                request_data = {
+                    "url": url,
+                    "formats": ["markdown", "html", "rawHtml"],
+                    "onlyMainContent": True,
+                    "waitFor": 5000,
+                    "blockAds": True,
+                    "timeout": 30000,  # 30 seconds
+                    "proxy": "stealth",  # Use stealth proxy instead of basic
+                }
+                
+                logger.info(f"Final attempt using stealth proxy for {url}")
+                
+                # Make direct API request without retries or location parameters
+                async with httpx.AsyncClient() as client:
+                    try:
+                        response = await client.post(
+                            FIRECRAWL_API_URL,
+                            headers=self.headers,
+                            json=request_data,
+                            timeout=35.0  # Give slightly more time than the scrape timeout
+                        )
+                        response.raise_for_status()
+                        result = response.json()
+                        logger.info(f"Final stealth proxy attempt succeeded for {url}")
+                    except Exception as final_e:
+                        logger.error(f"Final stealth proxy attempt also failed for {url}: {str(final_e)}")
+                        # Re-raise the original exception if final attempt fails
+                        raise e
+            
+            # Check if result is None (should never happen with proper error handling)
+            if result is None:
+                return {
+                    'success': False,
+                    'error': "Empty response from _make_api_request",
+                    'data': None
+                }
             
             # Validate response structure
             if not isinstance(result, dict):
@@ -206,7 +349,7 @@ class FirecrawlService:
             data = result.get('data', {})
             
             # Validate required data fields
-            required_fields = {'rawHtml', 'markdown', 'links', 'metadata'}
+            required_fields = {'rawHtml', 'markdown', 'metadata'}
             missing_fields = required_fields - set(data.keys())
             if missing_fields:
                 return {

@@ -13,6 +13,7 @@ import asyncio
 import httpx
 from loguru import logger
 from sqlalchemy import select
+from sqlalchemy.orm import joinedload
 from arq import Worker, Retry
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages, check_snapshot_age, wait_for_job_with_timeout
@@ -88,8 +89,29 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int):
                 firecrawl_service = FirecrawlService()
                 now = datetime.now(UTC)
                 
+                # Get brief country and language if available
+                country = None
+                language = None
+                # We need to get the brief through the BriefCompetitor relationship
+                brief_competitor_result = await session.execute(
+                    select(BriefCompetitor)
+                    .where(BriefCompetitor.competitor_page_id == competitor_page.id)
+                    .options(joinedload(BriefCompetitor.brief))
+                )
+                brief_competitor = brief_competitor_result.scalar_one_or_none()
+                
+                if brief_competitor and brief_competitor.brief:
+                    # Use the country and language objects directly
+                    country = brief_competitor.brief.country
+                    language = brief_competitor.brief.language
+                    logger.info(f"Using brief country: {country.name if hasattr(country, 'name') else country} and language: {language.name if hasattr(language, 'name') else language} for competitor page scraping")
+                
                 try:
-                    response = await firecrawl_service.scrape_url(competitor_page.url)
+                    response = await firecrawl_service.scrape_url(
+                        competitor_page.url,
+                        origin_country=country,
+                        language=language
+                    )
                     if not response or not response.get('success'):
                         error_msg = response.get('error', 'Unknown scraping error') if response else 'Empty response'
                         logger.error(f"❌ Failed to scrape page {competitor_page.url}: {error_msg}")

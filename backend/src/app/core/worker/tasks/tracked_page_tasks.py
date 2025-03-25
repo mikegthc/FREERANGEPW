@@ -113,9 +113,28 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
                 
                 now = datetime.now(UTC)
                 
+                # Get brief country and language if available
+                country = None
+                language = None
+                if tracked_page.brief_id:
+                    # Get the associated brief to access country and language
+                    brief_result = await session.execute(
+                        select(Brief).where(Brief.id == tracked_page.brief_id)
+                    )
+                    brief = brief_result.scalar_one_or_none()
+                    if brief:
+                        # Use country and language objects directly
+                        country = brief.country
+                        language = brief.language
+                        logger.info(f"Using brief country: {country.name if hasattr(country, 'name') else country} and language: {language.name if hasattr(language, 'name') else language} for page scraping")
+                
                 # Scrape the page
                 try:
-                    response = await scraping_service.scrape_url(tracked_page.main_url)
+                    response = await scraping_service.scrape_url(
+                        tracked_page.main_url,
+                        origin_country=country,
+                        language=language
+                    )
                     if not response.get('success'):
                         raise Exception(response.get('error', 'Unknown scraping error'))
                     
