@@ -149,7 +149,14 @@ class AIService:
         """Async context manager exit."""
         await self.close()
     
-    async def create_chat_completion(self, messages: List[Dict[str, str]], model: str = settings.OPENAI_MODEL, temperature: float = 0.7, use_extraction_circuit: bool = False) -> Dict[str, Any]:
+    async def create_chat_completion(
+        self, 
+        messages: List[Dict[str, str]], 
+        model: str = settings.OPENAI_MODEL, 
+        temperature: float = 0.7, 
+        use_extraction_circuit: bool = False,
+        max_tokens: Optional[int] = None
+    ) -> Dict[str, Any]:
         """Create a chat completion using OpenAI's API.
         
         Args:
@@ -157,6 +164,7 @@ class AIService:
             model: OpenAI model to use
             temperature: Temperature for response generation
             use_extraction_circuit: Whether to use the extraction circuit breaker
+            max_tokens: Maximum number of tokens to generate
             
         Returns:
             Dict containing the API response
@@ -169,13 +177,89 @@ class AIService:
         
         try:
             circuit = self.extraction_circuit if use_extraction_circuit else self.circuit_breaker
+            params = {
+                "model": model,
+                "messages": messages,
+                "temperature": temperature
+            }
+            
+            # Add max_tokens if specified
+            if max_tokens is not None:
+                params["max_tokens"] = max_tokens
+                
             completion = await circuit.execute(
                 self.client.chat.completions.create,
-                model=model,
-                messages=messages,
-                temperature=temperature
+                **params
             )
             return completion
+        except Exception as e:
+            error_str = str(e).lower()
+            
+            # Enhanced logging for OpenAI errors
+            logger.error(f"OpenAI API error details: {type(e).__name__}: {str(e)}")
+            
+            if not error_str or error_str.strip() == '':
+                logger.warning("Empty error message from OpenAI API, treating as a service availability issue")
+                raise Retry(defer=RETRY_DELAY * 2)
+            
+            if "rate limit" in error_str or "quota" in error_str:
+                logger.warning(f"Rate limit or quota error: {str(e)}")
+                raise Retry(defer=RETRY_DELAY)
+            elif "timeout" in error_str or "timed out" in error_str:
+                logger.warning(f"OpenAI API timeout error: {str(e)}. Retrying with exponential backoff.")
+                raise Retry(defer=RETRY_DELAY * 2)
+            else:
+                logger.error(f"Unexpected OpenAI API error: {str(e)}")
+                # Check if it might be a retryable error by looking for keywords
+                if any(term in error_str for term in [
+                    "connection", "network", "server", "unavailable",
+                    "overloaded", "busy", "retry", "capacity"
+                ]):
+                    logger.warning(f"Treating as retryable error: {error_str}")
+                    raise Retry(defer=RETRY_DELAY * 1.5)
+                raise
+    
+    async def create_response(
+        self,
+        system_prompt: str,
+        model: str = settings.OPENAI_MODEL,
+        temperature: float = 0.7,
+        max_output_tokens: int = 4096,
+        use_extraction_circuit: bool = False,
+    ) -> Dict[str, Any]:
+        """Create a response using OpenAI's API with extended token limits.
+        
+        Args:
+            system_prompt: The system prompt content
+            model: OpenAI model to use
+            temperature: Temperature for response generation
+            max_output_tokens: Maximum number of tokens to generate in the response
+            use_extraction_circuit: Whether to use the extraction circuit breaker
+            
+        Returns:
+            Dict containing the API response
+            
+        Raises:
+            Retry: When a retryable error occurs
+        """
+        if self.mock:
+            return {"choices": [{"message": {"content": "Mock response"}}]}
+        
+        try:
+            logger.info(f"Using OpenAI API with model {model} and max_tokens={max_output_tokens}")
+            
+            circuit = self.extraction_circuit if use_extraction_circuit else self.circuit_breaker
+            
+            response = await circuit.execute(
+                self.client.chat.completions.create,
+                model=model,
+                messages=[
+                    {"role": "system", "content": system_prompt}
+                ],
+                temperature=temperature,
+                max_tokens=max_output_tokens,
+            )
+            return response
         except Exception as e:
             error_str = str(e).lower()
             

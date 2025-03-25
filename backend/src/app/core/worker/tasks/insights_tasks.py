@@ -106,15 +106,36 @@ class KeywordPlacementAnalyzer:
             # Log before making API call
             logger.info(f"Making OpenAI API call for keyword placement analysis with timeout of {timeout}s")
             
-            # Use AIService's chat completion method which already handles circuit breaking
-            response = await self.ai_service.create_chat_completion(
-                messages=[{"role": "user", "content": prompt}],
-                model=settings.OPENAI_MODEL,
-                temperature=0.8,
-            )
+            # Use the API with higher token limits
+            try:
+                # First try using the API with higher token limits
+                logger.info("Using OpenAI API with 10k token limit")
+                response = await self.ai_service.create_response(
+                    system_prompt=prompt,
+                    model=settings.OPENAI_MODEL,
+                    temperature=0.8,
+                    max_output_tokens=10000,  # Set to 10k tokens for large outputs
+                    use_extraction_circuit=True,
+                )
+                
+                # Extract content from the API format - standard format used by chat.completions
+                content = response.choices[0].message.content
+                logger.info("OpenAI API call with high token limit completed successfully")
+            except Exception as e:
+                # Fall back to the regular chat completion API if Responses API fails
+                logger.warning(f"Extended token API failed: {str(e)}. Falling back to standard chat completion.")
+                response = await self.ai_service.create_chat_completion(
+                    messages=[{"role": "user", "content": prompt}],
+                    model=settings.OPENAI_MODEL,
+                    temperature=0.8,
+                    use_extraction_circuit=True,
+                    max_tokens=4096,  # Use the maximum allowed for chat completion
+                )
+                content = response.choices[0].message.content
+                logger.info("OpenAI API call completed successfully using fallback method")
             
-            content = response.choices[0].message.content
-            logger.info("OpenAI API call completed successfully")
+            # Clean up the content by removing markdown code blocks if present
+            content = self._clean_response_content(content)
             
             # Parse the response directly without circuit breaker since it's a synchronous operation
             return self._parse_ai_response(content)
@@ -182,6 +203,39 @@ HEADLINES: {headings}
 KEYWORDS: {keywords}
         """
     
+    def _clean_response_content(self, content: str) -> str:
+        """
+        Clean up the response content by removing markdown code blocks.
+        
+        Args:
+            content: Raw response content
+            
+        Returns:
+            Cleaned content
+        """
+        # Remove markdown code block indicators
+        lines = content.split('\n')
+        cleaned_lines = []
+        skip_current_line = False
+        
+        for line in lines:
+            # Skip if this line contains only the code block marker
+            if line.strip() == '```':
+                skip_current_line = True
+                continue
+            
+            # Skip if this line starts a language-specific block
+            if line.strip().startswith('```') and len(line.strip()) > 3:
+                skip_current_line = True
+                continue
+                
+            if not skip_current_line:
+                cleaned_lines.append(line)
+            else:
+                skip_current_line = False
+        
+        return '\n'.join(cleaned_lines)
+    
     def _parse_ai_response(self, content: str) -> List[Dict[str, Any]]:
         """
         Parse the AI response into structured keyword placement suggestions.
@@ -207,8 +261,8 @@ KEYWORDS: {keywords}
         for rec in recommendations:
             processed_lines += 1
             
-            # Skip empty lines
-            if not rec.strip():
+            # Skip empty lines and markdown code block markers
+            if not rec.strip() or rec.strip() == "```":
                 skipped_lines += 1
                 continue
                 
@@ -409,6 +463,7 @@ async def create_placements(brief_id: int, suggestions: Optional[List[Dict[str, 
     # If suggestions were not passed, fetch them
     if suggestions is None:
         try:
+            logger.info(f"No suggestions provided to create_placements, fetching them for brief {brief_id}")
             suggestions = await get_keyword_suggestions(brief_id)
         except Exception as e:
             logger.error(f"Error fetching keyword suggestions: {str(e)}")
@@ -621,7 +676,15 @@ async def _process_keyword_placement_core(redis: Redis, brief_id: int, force: bo
     # Add tasks to the graph with clear naming
     task_graph.add_task("check_existing_placements", check_existing_placements, brief_id, force)
     task_graph.add_task("get_keyword_suggestions", get_keyword_suggestions, brief_id, redis)
-    task_graph.add_task("create_placements", create_placements, brief_id)
+    
+    # Define a wrapper function to use the results from get_keyword_suggestions
+    async def create_placements_with_suggestions():
+        # This will only be called after get_keyword_suggestions completes
+        # task_graph.results will contain the results of completed tasks
+        suggestions = task_graph.results.get("get_keyword_suggestions")
+        return await create_placements(brief_id, suggestions)
+    
+    task_graph.add_task("create_placements", create_placements_with_suggestions)
     
     # Define dependencies
     task_graph.add_dependency("get_keyword_suggestions", "check_existing_placements")
@@ -752,14 +815,22 @@ async def _run_keyword_placement_graph(ctx_or_redis, brief_id: int, force: bool 
     # Add tasks to the graph
     task_graph.add_task("check_existing_placements", check_existing_placements, brief_id, force)
     task_graph.add_task("get_keyword_suggestions", get_keyword_suggestions, brief_id, redis)
-    task_graph.add_task("create_placements", create_placements, brief_id)
+    
+    # Define a wrapper function to use the results from get_keyword_suggestions
+    async def create_placements_with_suggestions():
+        # This will only be called after get_keyword_suggestions completes
+        # task_graph.results will contain the results of completed tasks
+        suggestions = task_graph.results.get("get_keyword_suggestions")
+        return await create_placements(brief_id, suggestions)
+    
+    task_graph.add_task("create_placements", create_placements_with_suggestions)
     
     # Define dependencies
     task_graph.add_dependency("get_keyword_suggestions", "check_existing_placements")
     task_graph.add_dependency("create_placements", "get_keyword_suggestions")
     
     try:
-        # Execute the task graph with concurrency control
+        # Execute the task graph with controlled concurrency
         results = await task_graph.execute(redis, max_concurrency=2)
         
         # Process results
