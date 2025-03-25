@@ -35,10 +35,27 @@ from src.app.core.worker.tasks import (
     
     # Keyword tasks
     extract_keywords,
+    extract_keywords_from_snapshot,
+    process_keyword_extraction_for_graph,
+    process_keyword_placement_for_graph,
     calculate_competitor_usage_and_gap,
     score_keywords,
+    get_related_keywords_semrush,
+    get_google_autocomplete_suggestions,
+    generate_keywords_from_seed,
+    get_keyword_intents,
+    get_keyword_embeddings,
+    get_keyword_data_from_semrush,
+    
+    # Insights tasks
+    process_ai_insights_for_graph,
+    process_tracked_page_insights_core,
+    process_competitor_insights_core,
+    process_performance_insights_core,
+    analyze_and_create_keyword_placements_core,
     
     # Page analysis tasks
+    analyze_snapshot,
     process_unified_content_analysis_for_graph,
     
     # Performance tasks
@@ -52,29 +69,6 @@ from src.app.core.worker.tasks import (
     tracked_page_scrape,
     generate_tracked_page_ai_insights,
 )
-
-# Import additional functions directly from their modules
-from src.app.core.worker.tasks.keyword_tasks import (
-    extract_keywords_from_snapshot,
-    get_related_keywords_semrush,
-    get_google_autocomplete_suggestions,
-    generate_keywords_from_seed,
-    get_keyword_intents,
-    get_keyword_embeddings,
-    get_keyword_data_from_semrush
-)
-
-# Import insights tasks directly from the module
-from src.app.core.worker.tasks.insights_tasks import (
-    process_ai_insights_for_graph,
-    process_tracked_page_insights_core,
-    process_competitor_insights_core,
-    process_performance_insights_core,
-    analyze_and_create_keyword_placements_core,
-    process_keyword_placement_for_graph
-)
-
-from src.app.core.worker.tasks.unified_page_analysis import analyze_snapshot
 
 async def startup(ctx):
     """
@@ -173,24 +167,25 @@ async def main():
             generate_competitor_ai_insights,
             
             # Keyword tasks
-            extract_keywords_from_snapshot,
             extract_keywords,
+            extract_keywords_from_snapshot,
+            process_keyword_extraction_for_graph,
+            process_keyword_placement_for_graph,
             calculate_competitor_usage_and_gap,
+            score_keywords,
             get_related_keywords_semrush,
             get_google_autocomplete_suggestions,
             generate_keywords_from_seed,
             get_keyword_intents,
             get_keyword_embeddings,
-            score_keywords,
             get_keyword_data_from_semrush,
-            analyze_and_create_keyword_placements_core,
             
             # Insights tasks
             process_ai_insights_for_graph,
             process_tracked_page_insights_core,
             process_competitor_insights_core,
             process_performance_insights_core,
-            process_keyword_placement_for_graph,
+            analyze_and_create_keyword_placements_core,
             
             # Page analysis tasks
             analyze_snapshot,

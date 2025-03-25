@@ -20,10 +20,17 @@ from dotenv import load_dotenv
 from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph
 from src.app.core.worker.tasks.serp_tasks import serp_api_search
 from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, analyze_competitor_content, generate_competitor_ai_insights
-from src.app.core.worker.tasks.keyword_tasks import (
-    extract_keywords_from_snapshot, extract_keywords, 
+from src.app.core.worker.tasks.keyword_extraction_tasks import (
+    extract_keywords, 
+    extract_keywords_from_snapshot,
     calculate_competitor_usage_and_gap,
-    score_keywords
+    get_related_keywords_semrush,
+    get_google_autocomplete_suggestions,
+    get_keyword_intents,
+    get_keyword_embeddings,
+    score_keywords,
+    get_keyword_data_from_semrush,
+    generate_keywords_from_seed
 )
 # Import the process_keyword_placement_for_graph from insights_tasks
 from src.app.core.worker.tasks.insights_tasks import process_keyword_placement_for_graph

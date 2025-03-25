@@ -330,7 +330,7 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         from src.app.core.worker.tasks.serp_tasks import process_serp_search_for_graph
         from src.app.core.worker.tasks.competitor_tasks import process_competitors_for_graph
         from src.app.core.worker.tasks.unified_page_analysis import process_unified_content_analysis_for_graph
-        from src.app.core.worker.tasks.keyword_tasks import process_keyword_extraction_for_graph, process_keyword_placement_for_graph
+        from src.app.core.worker.tasks.keyword_extraction_tasks import process_keyword_extraction_for_graph, process_keyword_placement_for_graph
         from src.app.core.worker.tasks.insights_tasks import process_ai_insights_for_graph
         
         # Define background tasks (non-blocking)

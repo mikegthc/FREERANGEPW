@@ -1987,12 +1987,12 @@ async def process_brief_section(
         # Generate a deterministic job ID 
         job_id = f"{section_name}_{brief_id}_{int(time.time())}"
         
-        # Different function names based on section
+        # Different function names based on section - FIXED to match registered functions in worker.py
         function_name_map = {
             "content_analysis": "process_content_analysis_for_graph",
-            "keyword_extraction": "process_keyword_extraction_for_brief",
-            "serp_search": "process_serp_search_for_brief",
-            "competitor_scraping": "process_competitors_for_brief"
+            "keyword_extraction": "extract_keywords",
+            "serp_search": "serp_api_search",
+            "competitor_scraping": "scrape_competitor"
         }
         
         function_name = function_name_map.get(section_name)

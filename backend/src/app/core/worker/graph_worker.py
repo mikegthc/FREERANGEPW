@@ -17,11 +17,12 @@ from src.app.core.worker.tasks.brief_tasks import attach_missing_sections
 from src.app.core.worker.tasks.tracked_page_tasks import tracked_page_scrape, generate_tracked_page_ai_insights
 from src.app.core.worker.tasks.serp_tasks import serp_api_search
 from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, analyze_competitor_content, generate_competitor_ai_insights
-from src.app.core.worker.tasks.keyword_tasks import (
-    extract_keywords_from_snapshot, extract_keywords, calculate_competitor_usage_and_gap,
-    get_related_keywords_semrush, get_google_autocomplete_suggestions, generate_keywords_from_seed,
-    get_keyword_intents, get_keyword_embeddings, score_keywords, get_keyword_data_from_semrush,
-    process_keyword_placement_for_graph
+from src.app.core.worker.tasks.keyword_extraction_tasks import (
+    extract_keywords,
+    process_keyword_extraction_for_graph,
+    process_keyword_placement_for_graph,
+    calculate_competitor_usage_and_gap,
+    score_keywords
 )
 from src.app.core.worker.tasks.insights_tasks import process_keyword_placement_for_graph
 from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
