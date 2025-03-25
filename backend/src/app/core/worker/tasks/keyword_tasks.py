@@ -1002,53 +1002,71 @@ async def _store_keywords_in_database(keywords: List[str], brief_id: int, snapsh
     
     # Store keywords using batch insert in a separate session
     processed_keywords = 0
-    async with get_db_session() as keyword_session:
-        try:
-            # Get snapshot for competitor keyword associations
-            snapshot = None
-            if source == 'competitor':
-                snapshot = await keyword_session.get(CompetitorSnapshot, snapshot_id)
-            
-            # Use the batch insert function for better performance
-            keyword_ids = await batch_insert_keywords(
-                db=keyword_session,
-                keywords=keywords,
-                brief_id=brief_id,
-                language=language
-            )
-            
-            # If this is a competitor snapshot, create the competitor-keyword associations
-            if source == 'competitor' and snapshot:
-                # Create competitor snapshot keyword associations in bulk
-                now = datetime.now(UTC)
-                competitor_keyword_values = [
-                    {
-                        "competitor_snapshot_id": snapshot.id,
-                        "keyword_id": keyword_id,
-                        "created_at": now,
-                        "updated_at": now,
-                        "coverage_score": 0.0,
-                        "is_deleted": False
-                    }
-                    for keyword_id in keyword_ids
-                ]
+    try:
+        # Try batch insertion first - this is the optimized path
+        async with get_db_session() as keyword_session:
+            try:
+                # Get snapshot for competitor keyword associations
+                snapshot = None
+                if source == 'competitor':
+                    snapshot = await keyword_session.get(CompetitorSnapshot, snapshot_id)
                 
-                if competitor_keyword_values:
-                    competitor_keyword_stmt = pg_insert(CompetitorSnapshotKeyword).values(competitor_keyword_values)
-                    competitor_keyword_stmt = competitor_keyword_stmt.on_conflict_do_nothing(
-                        constraint='uq_competitor_snapshot_keyword'
-                    )
-                    await keyword_session.execute(competitor_keyword_stmt)
-                    await keyword_session.commit()
-            
-            logger.info(f"Successfully inserted {len(keyword_ids)} keywords from {source} snapshot {snapshot_id}")
-            processed_keywords = len(keyword_ids)
-        except Exception as e:
-            logger.error(f"Error in batch keyword insertion: {str(e)}")
-            # Fall back to original individual insertion logic with proper error handling
-            processed_keywords = 0
-            for keyword_text in keywords:
-                try:
+                # Use the batch insert function for better performance
+                keyword_ids = await batch_insert_keywords(
+                    db=keyword_session,
+                    keywords=keywords,
+                    brief_id=brief_id,
+                    language=language
+                )
+                
+                # If this is a competitor snapshot, create the competitor-keyword associations
+                if source == 'competitor' and snapshot and keyword_ids:
+                    # Create competitor snapshot keyword associations in bulk
+                    now = datetime.now(UTC)
+                    competitor_keyword_values = [
+                        {
+                            "competitor_snapshot_id": snapshot.id,
+                            "keyword_id": keyword_id,
+                            "created_at": now,
+                            "updated_at": now,
+                            "coverage_score": 0.0,
+                            "is_deleted": False
+                        }
+                        for keyword_id in keyword_ids
+                    ]
+                    
+                    if competitor_keyword_values:
+                        async with keyword_session.begin():
+                            competitor_keyword_stmt = pg_insert(CompetitorSnapshotKeyword).values(competitor_keyword_values)
+                            competitor_keyword_stmt = competitor_keyword_stmt.on_conflict_do_nothing(
+                                constraint='uq_competitor_snapshot_keyword'
+                            )
+                            await keyword_session.execute(competitor_keyword_stmt)
+                
+                logger.info(f"Successfully inserted {len(keyword_ids)} keywords from {source} snapshot {snapshot_id}")
+                processed_keywords = len(keyword_ids)
+                return processed_keywords
+                
+            except Exception as e:
+                logger.error(f"Error in batch keyword insertion: {str(e)}")
+                # Session is automatically closed by context manager
+    except Exception as outer_e:
+        logger.error(f"Outer error in batch keyword insertion: {str(outer_e)}")
+    
+    # Fall back to individual insertion logic if batch insertion failed
+    # Use a new session to avoid any issues with the previous session
+    processed_keywords = 0
+    logger.info("Falling back to individual keyword insertion")
+    
+    # Use a completely separate procedure that creates a new session for each keyword
+    # to avoid any transaction conflicts or greenlet_spawn errors
+    for keyword_text in keywords:
+        keyword_id = None
+        
+        # Step 1: Create or get the keyword
+        try:
+            async with get_db_session() as keyword_session:
+                async with keyword_session.begin():
                     # Use PostgreSQL-specific insert with ON CONFLICT
                     stmt = (
                         pg_insert(Keyword)
@@ -1056,6 +1074,7 @@ async def _store_keywords_in_database(keywords: List[str], brief_id: int, snapsh
                             keyword_text=keyword_text,
                             language=language,
                             created_at=datetime.now(UTC),
+                            updated_at=datetime.now(UTC),
                             is_deleted=False
                         )
                         .on_conflict_do_nothing(
@@ -1065,60 +1084,83 @@ async def _store_keywords_in_database(keywords: List[str], brief_id: int, snapsh
                     )
                     result = await keyword_session.execute(stmt)
                     keyword_id = result.scalar_one_or_none()
-
+                    
                     # If keyword_id is None, it means the keyword already exists, so get its ID
                     if keyword_id is None:
                         stmt = select(Keyword.id).where(
                             Keyword.keyword_text == keyword_text,
                             Keyword.language == language
-                            )
+                        )
                         result = await keyword_session.execute(stmt)
                         keyword_id = result.scalar_one()
-
-                    # Create snapshot-keyword link if not exists
-                    if source == 'competitor' and snapshot:
-                        # Use the model directly with the correct constraint name
-                        snapshot_keyword_stmt = (
-                            pg_insert(CompetitorSnapshotKeyword)
-                            .values(
-                                competitor_snapshot_id=snapshot.id,
-                                keyword_id=keyword_id,
-                                created_at=datetime.now(UTC),
-                                updated_at=datetime.now(UTC),
-                                coverage_score=0.0,
-                                is_deleted=False
+        except Exception as e:
+            logger.error(f"Error creating/finding keyword '{keyword_text}': {str(e)}")
+            continue  # Skip to next keyword on error
+        
+        if not keyword_id:
+            logger.warning(f"Failed to create or find keyword: {keyword_text}")
+            continue  # Skip to next keyword if we couldn't get an ID
+            
+        # Step 2: Create competitor keyword association if needed
+        snapshot = None
+        if source == 'competitor':
+            try:
+                async with get_db_session() as snapshot_session:
+                    async with snapshot_session.begin():
+                        snapshot = await snapshot_session.get(CompetitorSnapshot, snapshot_id)
+                        
+                        if snapshot:
+                            # Use the model directly with the correct constraint name
+                            snapshot_keyword_stmt = (
+                                pg_insert(CompetitorSnapshotKeyword)
+                                .values(
+                                    competitor_snapshot_id=snapshot.id,
+                                    keyword_id=keyword_id,
+                                    created_at=datetime.now(UTC),
+                                    updated_at=datetime.now(UTC),
+                                    coverage_score=0.0,
+                                    is_deleted=False
+                                )
+                                .on_conflict_do_nothing(
+                                    constraint='uq_competitor_snapshot_keyword'
+                                )
                             )
-                            .on_conflict_do_nothing(
-                                constraint='uq_competitor_snapshot_keyword'
-                            )
-                        )
-                        await keyword_session.execute(snapshot_keyword_stmt)
-
-                    # Create brief-keyword link if not exists
+                            await snapshot_session.execute(snapshot_keyword_stmt)
+            except Exception as e:
+                logger.error(f"Error linking competitor snapshot for keyword '{keyword_text}': {str(e)}")
+                # Continue to brief association even if competitor association fails
+        
+        # Step 3: Create brief-keyword association
+        try:
+            async with get_db_session() as brief_session:
+                async with brief_session.begin():
+                    now = datetime.now(UTC)
                     stmt = (
                         pg_insert(BriefKeyword)
                         .values(
                             brief_id=brief_id,
                             keyword_id=keyword_id,
                             source=source,
-                            importance=0.0,
                             is_primary=False,
-                            created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC)
+                            suggested=False,
+                            ai_suggested=True,
+                            importance=0.0,
+                            created_at=now,
+                            updated_at=now,
+                            is_deleted=False
                         )
                         .on_conflict_do_nothing(
                             constraint='uq_brief_keyword'
                         )
                     )
-                    await keyword_session.execute(stmt)
+                    await brief_session.execute(stmt)
                     
-                    # Commit changes for this keyword
-                    await keyword_session.commit()
+                    # Success!
                     processed_keywords += 1
-
-                except Exception as e:
-                    await keyword_session.rollback()
-                    logger.error(f"Error processing keyword '{keyword_text}': {str(e)}")
+                    logger.debug(f"Successfully processed keyword: {keyword_text}")
+        except Exception as e:
+            logger.error(f"Error linking brief for keyword '{keyword_text}': {str(e)}")
+            # Continue to next keyword
     
     return processed_keywords
 
@@ -2767,6 +2809,7 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int) -> D
 async def process_keyword_placement_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
     """
     Process keyword placement task with proper dependencies for the graph-based orchestrator.
+    
     
     Args:
         redis: Redis client

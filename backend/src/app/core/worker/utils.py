@@ -232,14 +232,17 @@ async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id:
     from sqlalchemy.dialects.postgresql import insert as pg_insert
     from src.app.models.seo import Keyword, BriefKeyword
     
-    # Prepare values for bulk insert
+    # Step 1: Create or find keywords
+    keyword_map = {}
     now = datetime.now(UTC)
+    
+    # Prepare values for bulk insert
     keyword_values = [
         {"keyword_text": kw, "language": language, "created_at": now, "updated_at": now, "is_deleted": False}
         for kw in unique_keywords
     ]
     
-    # Use a transaction
+    # First transaction - just for keyword insertion
     async with db.begin():
         # Bulk insert keywords with on conflict do nothing
         keyword_stmt = pg_insert(Keyword).values(keyword_values)
@@ -255,38 +258,59 @@ async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id:
         )
         result = await db.execute(query)
         keyword_map = {row[1]: row[0] for row in result}
-        
-        # Now create brief-keyword associations in bulk
-        brief_keyword_values = [
-            {
-                "brief_id": brief_id,
-                "keyword_id": keyword_map[kw],
-                "created_at": now,
-                "updated_at": now,
-                "is_deleted": False,
-                "is_primary": False,
-                "suggested": False,
-                "ai_suggested": True
-            }
-            for kw in unique_keywords if kw in keyword_map
-        ]
-        
-        # Only proceed if we have values
-        if brief_keyword_values:
-            # Process in smaller batches to avoid PostgreSQL limitations
-            # PostgreSQL has a limit on the number of parameters in a single query
-            batch_size = 50  # Adjust based on your needs
-            for i in range(0, len(brief_keyword_values), batch_size):
-                batch = brief_keyword_values[i:i + batch_size]
-                brief_keyword_stmt = pg_insert(BriefKeyword).values(batch)
-                brief_keyword_stmt = brief_keyword_stmt.on_conflict_do_update(
-                    constraint="uq_brief_keyword",
-                    set_={"updated_at": now}
-                )
-                await db.execute(brief_keyword_stmt)
-        
-        # Return the keyword IDs
-        return [keyword_map[kw] for kw in unique_keywords if kw in keyword_map]
+    
+    # If no keywords were found/created, return empty list
+    if not keyword_map:
+        logger.warning("No keywords found or created")
+        return []
+    
+    # Step 2: Create brief-keyword associations in a separate transaction
+    keyword_ids = []
+    
+    # Now create brief-keyword associations in bulk
+    brief_keyword_values = [
+        {
+            "brief_id": brief_id,
+            "keyword_id": keyword_map[kw],
+            "created_at": now,
+            "updated_at": now,
+            "is_deleted": False,
+            "is_primary": False,
+            "suggested": False,
+            "ai_suggested": True,
+            "source": "extraction",  # Adding source field
+            "importance": 0.0  # Adding importance field to avoid unconsumed column error
+        }
+        for kw in unique_keywords if kw in keyword_map
+    ]
+    
+    # Second transaction - for brief-keyword associations
+    if brief_keyword_values:
+        try:
+            async with db.begin():
+                # Process in smaller batches to avoid PostgreSQL limitations
+                # PostgreSQL has a limit on the number of parameters in a single query
+                batch_size = 50  # Adjust based on your needs
+                for i in range(0, len(brief_keyword_values), batch_size):
+                    batch = brief_keyword_values[i:i + batch_size]
+                    brief_keyword_stmt = pg_insert(BriefKeyword).values(batch)
+                    brief_keyword_stmt = brief_keyword_stmt.on_conflict_do_update(
+                        constraint="uq_brief_keyword",
+                        set_={"updated_at": now}
+                    )
+                    await db.execute(brief_keyword_stmt)
+            
+            # Store successful IDs
+            keyword_ids = [keyword_map[kw] for kw in unique_keywords if kw in keyword_map]
+        except Exception as e:
+            logger.error(f"Error in brief-keyword association: {str(e)}")
+            # Return the keyword IDs we created even if associations failed
+            keyword_ids = list(keyword_map.values())
+    else:
+        keyword_ids = list(keyword_map.values())
+    
+    # Return the keyword IDs
+    return keyword_ids
 
 async def wait_for_job_with_timeout(job, timeout=WAIT_TIMEOUT, default_value=None):
     """
