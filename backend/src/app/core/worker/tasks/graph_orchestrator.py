@@ -353,7 +353,8 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         task_graph.add_dependency("content_analysis", "tracked_pages")
         task_graph.add_dependency("keyword_extraction", "content_analysis")
         task_graph.add_dependency("keyword_placement", "keyword_extraction")
-        task_graph.add_dependency("ai_insights", "keyword_placement")
+        task_graph.add_dependency("ai_insights", "keyword_extraction")
+        task_graph.add_dependency("ai_insights", "content_analysis")
         
         # Execute the task graph
         logger.info(f"Executing task graph for brief {brief_id}")
