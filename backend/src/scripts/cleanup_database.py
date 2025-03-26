@@ -86,6 +86,10 @@ async def cleanup_database():
             # Delete keyword associations but keep the keywords themselves
             print("Deleting BriefKeyword records...")
             await session.execute(delete(BriefKeyword))
+
+            # let's delete the keywords table
+            print("Deleting Keyword records...")
+            await session.execute(delete(Keyword))
             
             # Reset brief statuses to 'draft'
             print("Resetting brief statuses to 'draft'...")

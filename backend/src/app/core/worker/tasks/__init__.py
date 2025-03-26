@@ -9,7 +9,6 @@ from .keyword_extraction_tasks import (
     extract_keywords,
     extract_keywords_from_snapshot,
     process_keyword_extraction_for_graph,
-    process_keyword_placement_for_graph,
     calculate_competitor_usage_and_gap,
     score_keywords,
     get_related_keywords_semrush,
@@ -24,7 +23,8 @@ from .insights_tasks import (
     process_tracked_page_insights_core,
     process_competitor_insights_core,
     process_performance_insights_core,
-    analyze_and_create_keyword_placements_core
+    analyze_and_create_keyword_placements_core,
+    process_keyword_placement_for_graph
 )
 from .unified_page_analysis import (
     process_unified_content_analysis_for_graph,
@@ -53,7 +53,6 @@ __all__ = [
     'extract_keywords',
     'extract_keywords_from_snapshot',
     'process_keyword_extraction_for_graph',
-    'process_keyword_placement_for_graph',
     'calculate_competitor_usage_and_gap',
     'score_keywords',
     'get_related_keywords_semrush',
@@ -69,6 +68,7 @@ __all__ = [
     'process_competitor_insights_core',
     'process_performance_insights_core',
     'analyze_and_create_keyword_placements_core',
+    'process_keyword_placement_for_graph',
     
     # Page analysis
     'process_unified_content_analysis_for_graph',

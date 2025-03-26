@@ -108,11 +108,30 @@ class SemrushService:
             reader = csv.DictReader(io.StringIO(csv_data), delimiter=';')
             for row in reader:
                 row_values = list(row.values())
+                
+                # Handle potential None or empty values safely
+                keyword = row_values[0].lower().strip() if len(row_values) > 0 and row_values[0] else ""
+                
+                # Safe conversion for volume
+                try:
+                    volume = int(row_values[1]) if len(row_values) > 1 and row_values[1] else 0
+                except (ValueError, TypeError):
+                    volume = 0
+                
+                # Safe conversion for KD
+                try:
+                    kd = int(row_values[2]) if len(row_values) > 2 and row_values[2] else 0
+                except (ValueError, TypeError):
+                    kd = 0
+                
+                # Safe handling for intents
+                intents = row_values[3].replace(',', '').replace(' ', '') if len(row_values) > 3 and row_values[3] else ""
+                
                 results.append({
-                    "keyword": row_values[0].lower().strip(),
-                    "volume": int(row_values[1]),
-                    "kd": int(row_values[2]),
-                    "intents": row_values[3].replace(',',"").replace(" ","")
+                    "keyword": keyword,
+                    "volume": volume,
+                    "kd": kd,
+                    "intents": intents
                 })
         
             if not results:
@@ -183,11 +202,30 @@ class SemrushService:
                 reader = csv.DictReader(io.StringIO(csv_data), delimiter=';')
                 for row in reader:
                     row_values = list(row.values())
+                    
+                    # Handle potential None or empty values safely
+                    keyword = row_values[0] if len(row_values) > 0 else ""
+                    
+                    # Safe conversion for volume
+                    try:
+                        volume = int(row_values[1]) if len(row_values) > 1 and row_values[1] else 0
+                    except (ValueError, TypeError):
+                        volume = 0
+                    
+                    # Safe conversion for KD
+                    try:
+                        kd = int(row_values[2]) if len(row_values) > 2 and row_values[2] else 0
+                    except (ValueError, TypeError):
+                        kd = 0
+                    
+                    # Safe handling for intents
+                    intents = row_values[3].replace(',', '').replace(' ', '') if len(row_values) > 3 and row_values[3] else ""
+                    
                     results.append({
-                        "keyword": row_values[0],
-                        "volume": int(row_values[1]),
-                        "kd": int(row_values[2]),
-                        "intents": row_values[3].replace(',',"").replace(" ","")
+                        "keyword": keyword,
+                        "volume": volume,
+                        "kd": kd,
+                        "intents": intents
                     })
                     
                 # Add delay between batches to avoid rate limits
