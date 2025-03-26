@@ -49,15 +49,19 @@ from redis.asyncio import Redis
 from src.app.core.utils.redis_helpers import update_task_status, safe_hmset, safe_hgetall
 from src.app.core.utils.task_helpers import execute_batch_tasks_with_progress
 
-async def competitor_page_scrape(ctx: Worker, competitor_page_id: int):
+async def competitor_page_scrape(ctx: Worker, competitor_page_id: int, force: bool = False):
     """
-    Scrape a competitor page and create a snapshot.
+    Scrape a competitor page and store the result.
     
     Args:
         ctx: ARQ worker context
-        competitor_page_id: The ID of the competitor page to scrape
+        competitor_page_id: ID of the competitor page to scrape
+        force: If True, force reprocessing even if already done
+        
+    Returns:
+        str: Result message in format 'success|snapshot_id' or error message
     """
-    logger.info(f"🔍 Starting competitor page scrape [competitor_page_id={competitor_page_id}]")
+    logger.info(f"Scraping competitor page {competitor_page_id} with force={force}")
     
     try:
         async with get_db_session() as session:
@@ -551,18 +555,19 @@ async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int)
         logger.error(f"Error in generate_competitor_insights: {str(e)}")
         return f"Error in generate_competitor_insights: {str(e)}"
 
-async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+async def process_competitors_for_graph(redis: Redis, brief_id: int, force: bool = False) -> Dict[str, Any]:
     """
     Process competitors for a brief using graph-based approach.
     
     Args:
         redis: Redis client
         brief_id: ID of the brief
+        force: If True, will force reprocessing even if already done
         
     Returns:
         Dict[str, Any]: Results for each competitor
     """
-    logger.info(f"Processing competitors for brief {brief_id}")
+    logger.info(f"Processing competitors for brief {brief_id} with force={force}")
     
     # Get competitors using optimized DB pattern
     competitors = []
@@ -591,12 +596,31 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
                 competitor_key = f"competitor:{competitor.id}"
                 competitor_data = await safe_hgetall(redis, competitor_key)
                 
-                if competitor_data and competitor_data.get("processed") == "true":
+                if not force and competitor_data and competitor_data.get("processed") == "true":
                     logger.info(f"Competitor {competitor.id} already processed, skipping")
                     return {"status": "skipped", "message": "Already processed", "competitor_id": competitor.id}
                 
                 # Generate a deterministic job ID
                 job_id = get_deterministic_job_id(f"competitor_{competitor.id}", brief_id)
+                
+                # If force is true, check and delete existing job first
+                if force:
+                    # Delete the competitor status key
+                    if competitor_data:
+                        logger.info(f"Force parameter used - removing competitor status for {competitor.id}")
+                        await redis.delete(competitor_key)
+                    
+                    # Check if job result exists
+                    result_exists = await redis.exists(f"arq:result:{job_id}")
+                    if result_exists:
+                        logger.info(f"Force parameter used - removing existing job result for {job_id}")
+                        await redis.delete(f"arq:result:{job_id}")
+                    
+                    # Check if job is in progress
+                    job_exists = await redis.exists(f"arq:job:{job_id}")
+                    if job_exists:
+                        logger.info(f"Force parameter used - removing existing job for {job_id}")
+                        await redis.delete(f"arq:job:{job_id}")
                 
                 # Enqueue competitor scraping job
                 logger.info(f"Enqueueing competitor scraping job for competitor {competitor.id} with job_id {job_id}")
@@ -604,6 +628,7 @@ async def process_competitors_for_graph(redis: Redis, brief_id: int) -> Dict[str
                 job = await redis.enqueue_job(
                     "competitor_page_scrape",  # Use competitor_page_scrape instead of scrape_competitor
                     competitor.id,  # Pass only competitor_id as that's what competitor_page_scrape expects
+                    force=force,  # Pass force parameter to the job
                     _job_id=job_id,
                     _queue_name=queue_name
                 )

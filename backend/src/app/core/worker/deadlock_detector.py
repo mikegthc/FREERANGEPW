@@ -71,7 +71,7 @@ class DeadlockDetector:
             
             # Re-queue the brief using the graph-based approach
             job_id = f"brief_graph_{brief_id}"
-            await self.redis.enqueue_job("process_brief_with_graph", brief_id, _job_id=job_id)
+            await self.redis.enqueue_job("process_brief_with_graph", brief_id, force=True, _job_id=job_id)
             
             # Update brief status in database
             async with get_db_session() as session:

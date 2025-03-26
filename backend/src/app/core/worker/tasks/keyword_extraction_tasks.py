@@ -2642,9 +2642,23 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, force: bool 
                     # Add delay between batches to avoid rate limits
                     if batch_index < len(batches) - 1:
                         await asyncio.sleep(1)
+                    else:
+                        # Add a longer delay before processing the last batch (often smaller)
+                        logger.info(f"Adding extra delay before processing final batch of {len(batch['keywords'])} keywords")
+                        await asyncio.sleep(2)
                         
                 except Exception as batch_error:
-                    logger.error(f"Error processing batch {batch_index+1}: {str(batch_error)}")
+                    error_msg = str(batch_error)
+                    logger.error(f"Error processing batch {batch_index+1}: {error_msg}")
+                    
+                    # Check for specific error types that might be more actionable
+                    if "rate limit" in error_msg.lower() or "quota" in error_msg.lower():
+                        logger.warning(f"SEMrush API rate limit or quota exceeded. Adding extra delay and continuing.")
+                        await asyncio.sleep(3)  # Add longer delay for rate limits
+                    elif "timeout" in error_msg.lower():
+                        logger.warning(f"SEMrush API timeout. Adding extra delay and continuing.")
+                        await asyncio.sleep(2)  # Add delay for timeouts
+                    
                     # Continue with next batch instead of failing entire process
             
             # Update brief metadata with completion status

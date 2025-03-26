@@ -89,15 +89,19 @@ from src.app.services.serp_service import (
     SerpApiRequest
 )
 
-async def tracked_page_scrape(ctx: Worker, tracked_page_id: int) -> str:
+async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = False) -> str:
     """
-    Scrape a tracked page and create a snapshot.
+    Scrape a tracked page and store the results.
     
     Args:
         ctx: ARQ worker context
-        tracked_page_id: The ID of the tracked page to scrape
+        tracked_page_id: ID of the tracked page to scrape
+        force: If True, force reprocessing even if already done
+        
+    Returns:
+        str: Result message
     """
-    logger.info(f"Starting tracked page scrape [tracked_page_id={tracked_page_id}]")
+    logger.info(f"Scraping tracked page {tracked_page_id} with force={force}")
     
     try:
         async with get_db_session() as session:
@@ -481,18 +485,19 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
         logger.error(f"Error in generate_tracked_page_ai_insights: {str(e)}")
         return f"Error in generate_tracked_page_ai_insights: {str(e)}"
 
-async def process_tracked_pages_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+async def process_tracked_pages_for_graph(redis: Redis, brief_id: int, force: bool = False) -> Dict[str, Any]:
     """
     Process tracked pages for a brief using graph-based approach.
     
     Args:
         redis: Redis client
         brief_id: ID of the brief
+        force: If True, will force reprocessing even if already done
         
     Returns:
         Dict[str, Any]: Results for each tracked page
     """
-    logger.info(f"Processing tracked pages for brief {brief_id}")
+    logger.info(f"Processing tracked pages for brief {brief_id} with force={force}")
     
     # Get tracked pages using optimized DB access
     tracked_pages = []
@@ -516,11 +521,26 @@ async def process_tracked_pages_for_graph(redis: Redis, brief_id: int) -> Dict[s
         # Generate a deterministic job ID
         job_id = get_deterministic_job_id("tracked_page", tracked_page.id, f"brief_{brief_id}")
         
+        # If force is true, check and delete existing job first
+        if force:
+            # Check if job result exists
+            result_exists = await redis.exists(f"arq:result:{job_id}")
+            if result_exists:
+                logger.info(f"Force parameter used - removing existing job result for {job_id}")
+                await redis.delete(f"arq:result:{job_id}")
+            
+            # Check if job is in progress
+            job_exists = await redis.exists(f"arq:job:{job_id}")
+            if job_exists:
+                logger.info(f"Force parameter used - removing existing job for {job_id}")
+                await redis.delete(f"arq:job:{job_id}")
+        
         # Enqueue job with proper error handling
         try:
             job = await redis.enqueue_job(
                 "tracked_page_scrape",
                 tracked_page.id,
+                force=force,  # Pass force parameter to the job
                 _queue_name=queue_name,
                 _job_id=job_id
             )

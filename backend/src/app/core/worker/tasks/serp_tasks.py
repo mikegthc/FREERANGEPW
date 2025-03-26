@@ -45,15 +45,19 @@ from src.app.core.worker.constants import RETRY_DELAY, queue_name, WAIT_TIMEOUT
 from redis.asyncio import Redis
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 
-async def serp_api_search(ctx, brief_id):
+async def serp_api_search(ctx, brief_id, force: bool = False):
     """
-    Perform a SERP API search for a brief.
+    Search for SERP results for a brief.
     
     Args:
         ctx: ARQ worker context
-        brief_id: The ID of the brief to search for
+        brief_id: ID of the brief to search for
+        force: If True, force reprocessing even if already done
+        
+    Returns:
+        str: Result message
     """
-    logger.info(f"Starting SERP search [brief_id={brief_id}]")
+    logger.info(f"Searching SERP API for brief {brief_id} with force={force}")
     
     try:
         async with get_db_session() as session:
@@ -260,27 +264,43 @@ async def serp_api_search(ctx, brief_id):
         logger.error(f"Error in SERP search for Brief ID {brief_id}: {str(e)}")
         raise
 
-async def process_serp_search_for_graph(redis: Redis, brief_id: int) -> Dict[str, Any]:
+async def process_serp_search_for_graph(redis: Redis, brief_id: int, force: bool = False) -> Dict[str, Any]:
     """
     Process SERP search for a brief using graph-based approach.
     
     Args:
         redis: Redis client
         brief_id: ID of the brief
+        force: If True, will force reprocessing even if already done
         
     Returns:
         Dict[str, Any]: SERP search results
     """
-    logger.info(f"Processing SERP search for brief {brief_id}")
+    logger.info(f"Processing SERP search for brief {brief_id} with force={force}")
     
     # Generate a deterministic job ID
     job_id = get_deterministic_job_id("serp_search", brief_id)
     
     # Enqueue job with circuit breaker protection
     try:
+        # If force is true, check and delete existing job first
+        if force:
+            # Check if job result exists
+            result_exists = await redis.exists(f"arq:result:{job_id}")
+            if result_exists:
+                logger.info(f"Force parameter used - removing existing job result for {job_id}")
+                await redis.delete(f"arq:result:{job_id}")
+            
+            # Check if job is in progress
+            job_exists = await redis.exists(f"arq:job:{job_id}")
+            if job_exists:
+                logger.info(f"Force parameter used - removing existing job for {job_id}")
+                await redis.delete(f"arq:job:{job_id}")
+        
         job = await redis.enqueue_job(
             "serp_api_search",
             brief_id,
+            force=force,  # Pass force parameter to the job
             _queue_name=queue_name,
             _job_id=job_id
         )

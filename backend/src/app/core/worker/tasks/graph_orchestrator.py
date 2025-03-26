@@ -47,6 +47,7 @@ core_tasks = [
     "competitor_scraping", 
     "content_analysis", 
     "keyword_extraction", 
+    "semrush_data",
     "keyword_placement", 
     "ai_insights"
 ]
@@ -58,7 +59,8 @@ task_priority = [
     "competitor_scraping",  # Depends on serp_search
     "content_analysis",  # Depends on competitor_scraping and tracked_pages
     "keyword_extraction",  # Depends on content_analysis
-    "keyword_placement",  # Depends on keyword_extraction
+    "semrush_data",  # Depends on keyword_extraction
+    "keyword_placement",  # Depends on semrush_data
     "ai_insights"  # Final core task, depends on keyword_placement
 ]
 
@@ -187,18 +189,19 @@ async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
         logger.error(f"Error in prepare_for_reprocessing: {str(e)}")
         return 0
 
-async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
+async def process_brief_with_graph(ctx: Worker, brief_id: int, force: bool = False) -> str:
     """
     Process a brief using the graph-based approach.
     
     Args:
         ctx: ARQ worker context
         brief_id: ID of the brief to process
+        force: If True, will force reprocessing of all steps even if data already exists
         
     Returns:
         str: Result message
     """
-    logger.info(f"🚀 Starting brief processing with graph [brief_id={brief_id}]")
+    logger.info(f"🚀 Starting brief processing with graph [brief_id={brief_id}, force={force}]")
     
     # Get Redis connection from context
     redis = ctx.get('redis')
@@ -335,18 +338,18 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         from src.app.core.worker.tasks.insights_tasks import process_ai_insights_for_graph
         
         # Define background tasks (non-blocking)
-        task_graph.add_task("attach_sections", enqueue_attach_sections, redis, brief_id)
-        task_graph.add_task("page_performance", enqueue_page_performance, redis, brief_id)
+        task_graph.add_task("attach_sections", enqueue_attach_sections, redis, brief_id, force)
+        task_graph.add_task("page_performance", enqueue_page_performance, redis, brief_id, force)
         
         # Define core processing tasks
-        task_graph.add_task("tracked_pages", process_tracked_pages_for_graph, redis, brief_id)
-        task_graph.add_task("serp_search", process_serp_search_for_graph, redis, brief_id)
-        task_graph.add_task("competitor_scraping", process_competitors_for_graph, redis, brief_id)
-        task_graph.add_task("content_analysis", process_unified_content_analysis_for_graph, redis, brief_id)
-        task_graph.add_task("keyword_extraction", process_keyword_extraction_for_graph, redis, brief_id)
+        task_graph.add_task("tracked_pages", process_tracked_pages_for_graph, redis, brief_id, force)
+        task_graph.add_task("serp_search", process_serp_search_for_graph, redis, brief_id, force)
+        task_graph.add_task("competitor_scraping", process_competitors_for_graph, redis, brief_id, force)
+        task_graph.add_task("content_analysis", process_unified_content_analysis_for_graph, redis, brief_id, force)
+        task_graph.add_task("keyword_extraction", process_keyword_extraction_for_graph, redis, brief_id, force)
         task_graph.add_task("semrush_data", enqueue_semrush_data, redis, brief_id, force)
-        task_graph.add_task("keyword_placement", process_keyword_placement_for_graph, redis, brief_id, True)
-        task_graph.add_task("ai_insights", process_ai_insights_for_graph, redis, brief_id)
+        task_graph.add_task("keyword_placement", process_keyword_placement_for_graph, redis, brief_id, force)
+        task_graph.add_task("ai_insights", process_ai_insights_for_graph, redis, brief_id, force)
         
         # Define dependencies
         task_graph.add_dependency("competitor_scraping", "serp_search")
@@ -972,33 +975,49 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
 
 # Task functions
 
-async def enqueue_attach_sections(redis: Redis, brief_id: int) -> str:
+async def enqueue_attach_sections(redis: Redis, brief_id: int, force: bool = False) -> str:
     """
     Enqueue a job to attach missing sections to a brief without waiting for completion.
     
     Args:
         redis: Redis client
         brief_id: ID of the brief
+        force: Whether to force the job to run even if it's already queued or running
         
     Returns:
         str: Result message
     """
-    logger.info(f"Enqueuing section attachment job for brief {brief_id}")
+    logger.info(f"Enqueuing section attachment job for brief {brief_id} with force={force}")
     
     # Generate a deterministic job ID
     job_id = get_deterministic_job_id("attach_sections", brief_id)
     
     # Check if job is already running using our safer method
     job_status = await get_job_status_safely(job_id, redis, default_status="unknown")
-    if job_status in ["queued", "in_progress", "started"]:
+    if job_status in ["queued", "in_progress", "started"] and not force:
         logger.info(f"Section attachment job for brief {brief_id} already running with status: {job_status}")
         return f"Job already in queue with status: {job_status}"
+    
+    # If force is true, check and delete existing job first
+    if force:
+        # Check if job result exists
+        result_exists = await redis.exists(f"arq:result:{job_id}")
+        if result_exists:
+            logger.info(f"Force parameter used - removing existing job result for {job_id}")
+            await redis.delete(f"arq:result:{job_id}")
+        
+        # Check if job is in progress
+        job_exists = await redis.exists(f"arq:job:{job_id}")
+        if job_exists:
+            logger.info(f"Force parameter used - removing existing job for {job_id}")
+            await redis.delete(f"arq:job:{job_id}")
     
     # Enqueue job
     try:
         job = await redis.enqueue_job(
             "attach_missing_sections",
             brief_id,
+            force=force,  # Pass force parameter to the job
             _queue_name=queue_name,
             _job_id=job_id
         )
@@ -1013,33 +1032,49 @@ async def enqueue_attach_sections(redis: Redis, brief_id: int) -> str:
         logger.error(f"Error enqueuing section attachment job: {str(e)}")
         return f"Error: {str(e)}"
 
-async def enqueue_page_performance(redis: Redis, brief_id: int) -> str:
+async def enqueue_page_performance(redis: Redis, brief_id: int, force: bool = False) -> str:
     """
     Enqueue a job to fetch page performance metrics without waiting for completion.
     
     Args:
         redis: Redis client
         brief_id: ID of the brief
+        force: Whether to force the job to run even if it's already queued or running
         
     Returns:
         str: Result message
     """
-    logger.info(f"Enqueuing page performance job for brief {brief_id}")
+    logger.info(f"Enqueuing page performance job for brief {brief_id} with force={force}")
     
     # Generate a deterministic job ID
     job_id = get_deterministic_job_id("page_performance", brief_id)
     
     # Check if job is already running using our safer method
     job_status = await get_job_status_safely(job_id, redis, default_status="unknown")
-    if job_status in ["queued", "in_progress", "started"]:
+    if job_status in ["queued", "in_progress", "started"] and not force:
         logger.info(f"Page performance job for brief {brief_id} already running with status: {job_status}")
         return f"Job already in queue with status: {job_status}"
+    
+    # If force is true, check and delete existing job first
+    if force:
+        # Check if job result exists
+        result_exists = await redis.exists(f"arq:result:{job_id}")
+        if result_exists:
+            logger.info(f"Force parameter used - removing existing job result for {job_id}")
+            await redis.delete(f"arq:result:{job_id}")
+        
+        # Check if job is in progress
+        job_exists = await redis.exists(f"arq:job:{job_id}")
+        if job_exists:
+            logger.info(f"Force parameter used - removing existing job for {job_id}")
+            await redis.delete(f"arq:job:{job_id}")
     
     # Enqueue job
     try:
         job = await redis.enqueue_job(
             "fetch_page_performance",
             brief_id,
+            force_refresh=force,  # Map our force parameter to force_refresh, which is what fetch_page_performance expects
             _queue_name=queue_name,
             _job_id=job_id
         )
@@ -1054,7 +1089,7 @@ async def enqueue_page_performance(redis: Redis, brief_id: int) -> str:
         logger.error(f"Error enqueuing page performance job: {str(e)}")
         return f"Error: {str(e)}"
 
-async def enqueue_semrush_data(redis: Redis, brief_id: int, force: bool) -> str:
+async def enqueue_semrush_data(redis: Redis, brief_id: int, force: bool = False) -> str:
     """
     Enqueue a job to get keyword data from SEMrush without waiting for completion.
     

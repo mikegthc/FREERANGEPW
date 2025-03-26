@@ -266,7 +266,8 @@ async def execute_arq_job_with_progress(
         if job is None:
             # Job already exists, retrieve it
             logger.info(f"Job {job_id} already exists, retrieving")
-            job = await redis.get_job_result(job_id, timeout=1)
+            from arq.jobs import Job
+            job = Job(job_id, redis, _queue_name=queue_name)
         
         # Wait for job completion with progress updates
         progress = 10

@@ -645,8 +645,9 @@ async def process_unified_content_analysis_for_graph(*args, **kwargs) -> Dict[st
     The function expects:
     - redis: Redis client instance
     - brief_id: ID of the brief to process
+    - force: (Optional) If True, force reprocessing even if already completed
     
-    These can be provided as positional arguments (redis, brief_id), 
+    These can be provided as positional arguments (redis, brief_id, force), 
     keyword arguments, or inside a context dictionary.
     
     Args:
@@ -663,6 +664,7 @@ async def process_unified_content_analysis_for_graph(*args, **kwargs) -> Dict[st
         # Initialize variables
         redis = None
         brief_id = None
+        force = False
         
         # Simple extraction from kwargs first (most explicit)
         if 'redis' in kwargs:
@@ -672,13 +674,22 @@ async def process_unified_content_analysis_for_graph(*args, **kwargs) -> Dict[st
         if 'brief_id' in kwargs:
             brief_id = kwargs['brief_id']
             logger.info(f"Found brief_id in kwargs: {brief_id}")
+            
+        if 'force' in kwargs:
+            force = kwargs['force']
+            logger.info(f"Found force in kwargs: {force}")
         
-        # Handle standard positional args pattern (redis, brief_id)
+        # Handle standard positional args pattern (redis, brief_id, force)
         if len(args) >= 2 and redis is None and brief_id is None:
             if isinstance(args[0], Redis) and isinstance(args[1], int):
                 redis = args[0]
                 brief_id = args[1]
                 logger.info(f"Using standard positional args pattern (redis, brief_id): {brief_id}")
+                
+                # Check for force parameter
+                if len(args) >= 3 and isinstance(args[2], bool):
+                    force = args[2]
+                    logger.info(f"Found force in positional args: {force}")
         
         # Check for context dict pattern
         for arg in args:
@@ -692,6 +703,11 @@ async def process_unified_content_analysis_for_graph(*args, **kwargs) -> Dict[st
                 if brief_id is None and 'brief_id' in arg:
                     brief_id = arg['brief_id']
                     logger.info(f"Found brief_id in context dict: {brief_id}")
+                    
+                # Try to find force
+                if 'force' in arg:
+                    force = arg['force']
+                    logger.info(f"Found force in context dict: {force}")
         
         # Check for int arg (assume it's brief_id)
         if brief_id is None:
@@ -712,13 +728,14 @@ async def process_unified_content_analysis_for_graph(*args, **kwargs) -> Dict[st
             redis = await get_redis_client_from_config()
         
         # Execute the content analysis task with progress tracking
+        logger.info(f"Calling analyze_content_for_brief with brief_id={brief_id}, force={force}")
         return await execute_task_with_progress(
             redis=redis,
             task_key=f"task:brief_{brief_id}:content_analysis",
             task_name="content_analysis",
             brief_id=brief_id,
             task_function=analyze_content_for_brief,
-            function_args=[brief_id, redis],
+            function_args=[brief_id, redis, force],  # Pass force parameter to the task function
             timeout=1800,  # 30 minutes timeout
             should_update_metadata=False
         )
@@ -730,13 +747,14 @@ async def process_unified_content_analysis_for_graph(*args, **kwargs) -> Dict[st
             "message": str(e)
         }
 
-async def analyze_content_for_brief(brief_id: int, redis: Optional[Redis] = None) -> Dict[str, Any]:
+async def analyze_content_for_brief(brief_id: int, redis: Optional[Redis] = None, force: bool = False) -> Dict[str, Any]:
     """
     Analyze content for both tracked pages and competitor pages.
     
     Args:
         brief_id: ID of the brief to analyze
         redis: Optional Redis client for status updates
+        force: If True, force reprocessing even if already completed
         
     Returns:
         Dict[str, Any]: Results of content analysis

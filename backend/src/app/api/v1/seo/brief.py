@@ -274,6 +274,7 @@ async def process_brief(
         job = await redis.enqueue_job(
             task_name,
             brief_id,
+            force=force,  # Pass force parameter
             _queue_name='arq:queue',
             _job_id=job_id
         )
@@ -288,6 +289,7 @@ async def process_brief(
             job = await redis.enqueue_job(
                 task_name,
                 brief_id,
+                force=force,  # Pass force parameter to fallback job too
                 _queue_name='arq:queue',
                 _job_id=fallback_job_id
             )

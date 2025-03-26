@@ -55,15 +55,19 @@ from src.app.core.worker.tasks.unified_page_analysis import ContentAnalyzer
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
 
-async def attach_missing_sections(ctx: Worker, brief_id: int):
+async def attach_missing_sections(ctx: Worker, brief_id: int, force: bool = False):
     """
-    Attach missing section templates to a brief.
+    Attach missing sections to a brief based on templates.
     
     Args:
-        ctx: ARQ worker context containing Redis connection
-        brief_id: The ID of the brief to attach sections to
+        ctx: ARQ worker context
+        brief_id: ID of the brief to add sections to
+        force: If True, will force reprocessing even if sections already exist
+        
+    Returns:
+        str: Result message
     """
-    logger.info(f"Starting section template attachment for brief [brief_id={brief_id}]")
+    logger.info(f"Attaching missing sections to brief {brief_id} with force={force}")
     
     # Get Redis connection from context
     redis = ctx.get('redis')

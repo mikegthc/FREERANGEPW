@@ -177,7 +177,7 @@ class FirecrawlService:
                 # Use "basic" proxy when using location, as shown in the example
                 request_data["proxy"] = "basic"
                 
-                logger.info(f"Using location: {location} with proxy: {request_data['proxy']}")
+                logger.info(f"Using location: {location!r} with proxy: {request_data['proxy']}")
             else:
                 if not use_location:
                     logger.info("Skipping location parameter due to previous error")

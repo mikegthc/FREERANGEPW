@@ -84,22 +84,11 @@ def format_record(record):
     """Format a record for logging."""
     # Development format (human readable)
     if not IS_PRODUCTION:
-        # Extract just the module name without the full path
-        module_parts = record["name"].split('.')
-        short_module = module_parts[-1] if module_parts else record["name"]
-        
         return (
-            "<green>{time:HH:mm:ss}</green> | "
+            "<green>{time:YYYY-MM-DD HH:mm:ss}</green> | "
             "<level>{level: <8}</level> | "
-            "<cyan>{short_module}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - "
+            "<cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - "
             "<level>{message}</level>\n"
-        ).format(
-            time=record["time"],
-            level=record["level"].name,
-            short_module=short_module,
-            function=record["function"],
-            line=record["line"],
-            message=record["message"]
         )
 
     # Production format (JSON)

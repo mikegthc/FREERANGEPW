@@ -221,12 +221,7 @@ if __name__ == "__main__":
     logger.add(
         sys.stdout,
         level=os.getenv("LOG_LEVEL", "INFO"),
-        format=lambda record: (
-            f"<green>{record['time'].strftime('%H:%M:%S')}</green> | "
-            f"<level>{record['level'].name: <8}</level> | "
-            f"<cyan>{record['name'].split('.')[-1]}</cyan>:<cyan>{record['function']}</cyan>:<cyan>{record['line']}</cyan> - "
-            f"<level>{record['message']}</level>\n"
-        )
+        format="<green>{time:YYYY-MM-DD HH:mm:ss.SSS}</green> | <level>{level: <8}</level> | <cyan>{name}</cyan>:<cyan>{function}</cyan>:<cyan>{line}</cyan> - <level>{message}</level>"
     )
     
     # Run the worker

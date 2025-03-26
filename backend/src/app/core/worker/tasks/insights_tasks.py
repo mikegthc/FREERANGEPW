@@ -965,7 +965,7 @@ async def _check_existing_placements_internal(brief_id: int, force: bool = False
         logger.info(f"Successfully deleted {deleted_count} existing placements")
         return True
 
-async def process_ai_insights_for_graph(ctx_or_redis, brief_id: int) -> Dict[str, Any]:
+async def process_ai_insights_for_graph(ctx_or_redis, brief_id: int, force: bool = False) -> Dict[str, Any]:
     """
     Process all AI insights for a brief using graph-based approach.
     Uses TaskGraph for better dependency management and concurrency control.
@@ -973,11 +973,12 @@ async def process_ai_insights_for_graph(ctx_or_redis, brief_id: int) -> Dict[str
     Args:
         ctx_or_redis: Either a worker context dictionary or a Redis client
         brief_id: ID of the brief
+        force: If True, force reprocessing even if already completed
         
     Returns:
         Dict[str, Any]: Results for all AI insights
     """
-    logger.info(f"Processing AI insights for brief {brief_id}")
+    logger.info(f"Processing AI insights for brief {brief_id} with force={force}")
     
     # Extract Redis client from context if needed
     redis = ctx_or_redis
@@ -994,19 +995,20 @@ async def process_ai_insights_for_graph(ctx_or_redis, brief_id: int) -> Dict[str
         task_name="ai_insights",
         brief_id=brief_id,
         task_function=_process_ai_insights_core,
-        function_args=[redis, brief_id],
+        function_args=[redis, brief_id, force],  # Pass force parameter to core function
         timeout=900,  # 15 minutes timeout
         progress_update_interval=5,
         should_update_metadata=True
     )
 
-async def _process_ai_insights_core(ctx_or_redis, brief_id: int) -> Dict[str, Any]:
+async def _process_ai_insights_core(ctx_or_redis, brief_id: int, force: bool = False) -> Dict[str, Any]:
     """
     Core implementation of AI insights processing wrapped by the progress tracker.
     
     Args:
         ctx_or_redis: Either a worker context dictionary or a Redis client
         brief_id: ID of the brief
+        force: If True, force reprocessing even if already completed
         
     Returns:
         Dict[str, Any]: Results for all AI insights
