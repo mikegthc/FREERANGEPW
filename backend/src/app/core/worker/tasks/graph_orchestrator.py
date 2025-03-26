@@ -344,6 +344,7 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         task_graph.add_task("competitor_scraping", process_competitors_for_graph, redis, brief_id)
         task_graph.add_task("content_analysis", process_unified_content_analysis_for_graph, redis, brief_id)
         task_graph.add_task("keyword_extraction", process_keyword_extraction_for_graph, redis, brief_id)
+        task_graph.add_task("semrush_data", enqueue_semrush_data, redis, brief_id, force)
         task_graph.add_task("keyword_placement", process_keyword_placement_for_graph, redis, brief_id, True)
         task_graph.add_task("ai_insights", process_ai_insights_for_graph, redis, brief_id)
         
@@ -352,7 +353,8 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int) -> str:
         task_graph.add_dependency("content_analysis", "competitor_scraping")
         task_graph.add_dependency("content_analysis", "tracked_pages")
         task_graph.add_dependency("keyword_extraction", "content_analysis")
-        task_graph.add_dependency("keyword_placement", "keyword_extraction")
+        task_graph.add_dependency("semrush_data", "keyword_extraction")
+        task_graph.add_dependency("keyword_placement", "semrush_data")
         task_graph.add_dependency("ai_insights", "keyword_extraction")
         task_graph.add_dependency("ai_insights", "content_analysis")
         
@@ -1050,4 +1052,47 @@ async def enqueue_page_performance(redis: Redis, brief_id: int) -> str:
             return "Job queued"
     except Exception as e:
         logger.error(f"Error enqueuing page performance job: {str(e)}")
+        return f"Error: {str(e)}"
+
+async def enqueue_semrush_data(redis: Redis, brief_id: int, force: bool) -> str:
+    """
+    Enqueue a job to get keyword data from SEMrush without waiting for completion.
+    
+    Args:
+        redis: Redis client
+        brief_id: ID of the brief
+        force: Whether to force the job to run even if it's already queued or running
+        
+    Returns:
+        str: Result message
+    """
+    logger.info(f"Enqueuing SEMrush data job for brief {brief_id} with force={force}")
+    
+    # Generate a deterministic job ID
+    job_id = get_deterministic_job_id("semrush_data", brief_id)
+    
+    # Check if job is already running using our safer method
+    job_status = await get_job_status_safely(job_id, redis, default_status="unknown")
+    if job_status in ["queued", "in_progress", "started"] and not force:
+        logger.info(f"SEMrush data job for brief {brief_id} already running with status: {job_status}")
+        return f"Job already in queue with status: {job_status}"
+    
+    # Enqueue job
+    try:
+        job = await redis.enqueue_job(
+            "get_keyword_data_from_semrush",
+            brief_id,
+            force=force,  # Pass the force parameter to the job
+            _queue_name=queue_name,
+            _job_id=job_id
+        )
+        
+        if job is None:
+            logger.info(f"SEMrush data job for brief {brief_id} already in queue or running")
+            return "Job already in queue"
+        else:
+            logger.info(f"Queued SEMrush data job for brief {brief_id}")
+            return "Job queued"
+    except Exception as e:
+        logger.error(f"Error enqueuing SEMrush data job: {str(e)}")
         return f"Error: {str(e)}"

@@ -1393,23 +1393,36 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int, forc
             job_status = await get_job_status_safely(semrush_data_job_id, redis)
             
             if job_status not in ["queued", "in_progress"]:
-                async def get_semrush_data():
-                    job = await redis.enqueue_job(
-                        "get_keyword_data_from_semrush",
-                        brief_id,
-                        force=force,
-                        _queue_name=queue_name,
-                        _job_id=semrush_data_job_id
-                    )
-                    if job:
-                        return await wait_for_job_with_timeout(
+                logger.info(f"Enqueuing SEMrush data job for brief {brief_id}")
+                job = await redis.enqueue_job(
+                    "get_keyword_data_from_semrush",
+                    brief_id,
+                    force=force,
+                    _queue_name=queue_name,
+                    _job_id=semrush_data_job_id
+                )
+                
+                if job:
+                    logger.info(f"Waiting for SEMrush data for brief {brief_id}")
+                    try:
+                        # Wait with increased timeout
+                        result = await wait_for_job_with_timeout(
                             job, 
-                            timeout=300,
+                            timeout=600,  # 10 minutes - increased for reliability
                             default_value={"status": "timeout"}
                         )
-                    return {"status": "already_queued"}
-                
-                final_tasks.append(get_semrush_data())
+                        if result and isinstance(result, dict) and result.get("status") == "success":
+                            logger.info(f"SEMrush data successfully fetched for brief {brief_id}")
+                        else:
+                            logger.warning(f"SEMrush data task completed with result: {result}")
+                    except Exception as e:
+                        logger.error(f"Error waiting for SEMrush data job: {str(e)}")
+                else:
+                    logger.info(f"SEMrush data job already queued for brief {brief_id}")
+            else:
+                logger.info(f"SEMrush data job already running with status: {job_status}")
+        else:
+            logger.info(f"Skipping SEMrush data for brief {brief_id} (already exists)")
         
         # Execute final tasks in parallel if any
         if final_tasks:
@@ -2441,6 +2454,8 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, force: bool 
                             )
                             
                         return {"status": "skipped", "message": f"Keywords already have SEMrush data for brief {brief_id}"}
+        else:
+            logger.info(f"Force=True provided, will update SEMrush data even if it already exists for brief {brief_id}")
         
         # Use optimized transaction pattern to reduce lock time
         async with optimized_transaction_pattern() as session:
@@ -2584,6 +2599,19 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, force: bool 
                                 except (ValueError, AttributeError):
                                     kd = 0
                                     
+                                # Also update the global Keyword table record
+                                try:
+                                    # Get the keyword record associated with this brief_keyword
+                                    keyword_id = brief_keyword.keyword_id
+                                    keyword = await session.get(Keyword, keyword_id)
+                                    if keyword:
+                                        keyword.volume = volume
+                                        keyword.kd = kd
+                                        session.add(keyword)
+                                        logger.debug(f"Updated Keyword record {keyword_id} with volume={volume}, kd={kd}")
+                                except Exception as keyword_err:
+                                    logger.error(f"Error updating Keyword record: {str(keyword_err)}")
+                                
                                 # Update the brief_keyword
                                 brief_keyword.volume = volume
                                 brief_keyword.kd = kd
