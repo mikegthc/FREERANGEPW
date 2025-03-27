@@ -812,7 +812,9 @@ async def store_keywords_in_database(keywords: List[str], brief_id: int, snapsho
                     db=keyword_session,
                     keywords=keywords,
                     brief_id=brief_id,
-                    language=language
+                    language=language,
+                    source=source,
+                    ai_suggested=True if source in ['tracked_page', 'competitor'] else False
                 )
                 
                 # If this is a competitor snapshot, create the competitor-keyword associations
@@ -890,7 +892,7 @@ async def store_keywords_in_database(keywords: List[str], brief_id: int, snapsho
                                     source=source,
                                     is_primary=False,
                                     suggested=False,
-                                    ai_suggested=True,
+                                    ai_suggested=source in ['tracked_page', 'competitor'],
                                     created_at=datetime.now(UTC),
                                     updated_at=datetime.now(UTC),
                                     is_deleted=False
@@ -2040,56 +2042,123 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
             batch_size = 100
             total_keywords = len(keywords)
             processed = 0
+            processed_keywords_with_debug = []  # Store data for debug log at the end
             
-            for i in range(0, total_keywords, batch_size):
-                batch = keywords[i:i + batch_size]
+            # Process keywords outside of transaction
+            scored_keywords = []
+            
+            for keyword in keywords:
+                # Calculate intent score
+                intent_score = 0
+                if primary_intent and keyword.intent:
+                    intent_score = 1 if any(intent in keyword.intent for intent in primary_intent) else 0
                 
-                # Process keywords outside of transaction
-                scored_keywords = []
-                for keyword in batch:
-                    # Calculate intent score
-                    intent_score = 0
-                    if primary_intent and keyword.intent:
-                        intent_score = 1 if any(intent in keyword.intent for intent in primary_intent) else 0
-                    
-                    # Calculate volume score (normalized)
-                    volume_score = 0
-                    if hasattr(keyword, 'volume') and keyword.volume:
-                        # Use log scale to normalize volume
-                        volume_score = np.log10(keyword.volume + 1) / 6
-                    
-                    # Calculate gap score
-                    gap_score = 0
-                    if keyword.competitor_usage and "competitor_usage" in keyword.competitor_usage and "domestic_usage" in keyword.competitor_usage:
-                        # Gap exists if any competitor uses keyword but tracked page doesn't
-                        gap = any(keyword.competitor_usage["competitor_usage"]) and keyword.competitor_usage["domestic_usage"] == 0
-                        gap_score = 1 if gap else 0
-                    
-                    # Calculate similarity score
-                    similarity_score = 0
-                    if hasattr(keyword, 'cosine_similarity') and keyword.cosine_similarity is not None:
-                        similarity_score = keyword.cosine_similarity
-                    
-                    # Calculate final score using weights from settings
-                    score = np.dot(
-                        [intent_score, volume_score, gap_score, similarity_score],
-                        settings.KEYWORD_SCORING_WEIGHTS if hasattr(settings, 'KEYWORD_SCORING_WEIGHTS') 
-                        else [0.4, 0.3, 0.2, 0.1]  # Default weights should have 4 values to match the 4 input features
-                    )
-                    
-                    scored_keywords.append((keyword.id, score))
-                    processed += 1
+                # Calculate volume score (normalized)
+                volume_score = 0
+                if hasattr(keyword, 'volume') and keyword.volume:
+                    # Use log scale to normalize volume
+                    volume_score = np.log10(keyword.volume + 1) / 6
                 
-                # Update scores in database
-                async with session.begin():
-                    for keyword_id, score in scored_keywords:
-                        keyword = await session.get(BriefKeyword, keyword_id)
-                        if keyword:
-                            keyword.score = score
+                # Calculate gap score
+                gap_score = 0
+                if keyword.competitor_usage and "competitor_usage" in keyword.competitor_usage and "domestic_usage" in keyword.competitor_usage:
+                    # Gap exists if any competitor uses keyword but tracked page doesn't
+                    gap = any(keyword.competitor_usage["competitor_usage"]) and keyword.competitor_usage["domestic_usage"] == 0
+                    gap_score = 1 if gap else 0
                 
-                # Log progress
-                if i + batch_size < total_keywords:
-                    logger.info(f"Processed {processed}/{total_keywords} keywords")
+                # Calculate similarity score
+                similarity_score = 0
+                if hasattr(keyword, 'cosine_similarity') and keyword.cosine_similarity is not None:
+                    similarity_score = keyword.cosine_similarity
+                
+                # Detailed logging for the first few keywords
+                if processed < 10:  # Log first 10 keywords
+                    keyword_text = None
+                    async with session.begin():
+                        kw = await session.get(Keyword, keyword.keyword_id)
+                        if kw:
+                            keyword_text = kw.keyword_text
+                    
+                    weights = settings.KEYWORD_SCORING_WEIGHTS if hasattr(settings, 'KEYWORD_SCORING_WEIGHTS') else [0.4, 0.3, 0.2, 0.1]
+                    intent_component = intent_score * weights[0]
+                    volume_component = volume_score * weights[1]
+                    gap_component = gap_score * weights[2]
+                    similarity_component = similarity_score * weights[3]
+                    
+                    logger.info(f"Scoring breakdown for keyword {keyword_text if keyword_text else keyword.id}:")
+                    logger.info(f"  Intent score: {intent_score} × {weights[0]} = {intent_component}")
+                    logger.info(f"  Volume score: {volume_score:.4f} × {weights[1]} = {volume_component:.4f}")
+                    logger.info(f"  Gap score: {gap_score} × {weights[2]} = {gap_component}")
+                    logger.info(f"  Similarity score: {similarity_score:.4f} × {weights[3]} = {similarity_component:.4f}")
+                    logger.info(f"  Total score: {intent_component + volume_component + gap_component + similarity_component:.4f}")
+                
+                # Calculate final score using weights from settings
+                weights_to_use = settings.KEYWORD_SCORING_WEIGHTS if hasattr(settings, 'KEYWORD_SCORING_WEIGHTS') else [0.4, 0.3, 0.2, 0.1]
+                
+                # Log the actual weights being used
+                if processed < 5:
+                    logger.info(f"Using weights: {weights_to_use}")
+                    logger.info(f"Input features: [{intent_score}, {volume_score}, {gap_score}, {similarity_score}]")
+                
+                score = np.dot(
+                    [intent_score, volume_score, gap_score, similarity_score],
+                    weights_to_use
+                )
+                
+                # Verify the score calculation with extra logging
+                if processed < 5:
+                    manual_score = (intent_score * weights_to_use[0] + 
+                                   volume_score * weights_to_use[1] + 
+                                   gap_score * weights_to_use[2] + 
+                                   similarity_score * weights_to_use[3])
+                    logger.info(f"np.dot result: {score}, manual calc: {manual_score}")
+                
+                # Collect data for debug log
+                if len(processed_keywords_with_debug) < 20:
+                    processed_keywords_with_debug.append({
+                        "keyword_id": keyword.keyword_id,
+                        "intent_score": intent_score,
+                        "volume_score": volume_score,
+                        "gap_score": gap_score,
+                        "similarity_score": similarity_score,
+                        "final_score": score
+                    })
+                
+                # Only update if score changed
+                old_score = keyword.score if keyword.score is not None else 0
+                if abs(score - old_score) > 0.001:  # Allow small floating point differences
+                    scored_keywords.append((keyword.id, score, old_score))
+                
+                processed += 1
+            
+            # Log debug information about scored keywords at the end
+            if processed_keywords_with_debug:
+                logger.info("=== Detailed Scoring Breakdown ===")
+                for kw_data in processed_keywords_with_debug:
+                    try:
+                        async with session.begin():
+                            keyword = await session.get(Keyword, kw_data["keyword_id"])
+                            keyword_text = keyword.keyword_text if keyword else f"ID: {kw_data['keyword_id']}"
+                            
+                            weights = settings.KEYWORD_SCORING_WEIGHTS if hasattr(settings, 'KEYWORD_SCORING_WEIGHTS') else [0.4, 0.3, 0.2, 0.1]
+                            logger.info(f"\nKeyword: {keyword_text}")
+                            logger.info(f"  Intent: {kw_data['intent_score']} × {weights[0]} = {kw_data['intent_score'] * weights[0]:.4f}")
+                            logger.info(f"  Volume: {kw_data['volume_score']:.4f} × {weights[1]} = {kw_data['volume_score'] * weights[1]:.4f}")
+                            logger.info(f"  Gap: {kw_data['gap_score']} × {weights[2]} = {kw_data['gap_score'] * weights[2]:.4f}")
+                            logger.info(f"  Similarity: {kw_data['similarity_score']:.4f} × {weights[3]} = {kw_data['similarity_score'] * weights[3]:.4f}")
+                            logger.info(f"  Final score: {kw_data['final_score']:.4f}")
+                    except Exception as e:
+                        logger.error(f"Error obtaining debug info: {str(e)}")
+
+            logger.info(f"Successfully scored {processed} keywords for brief {brief_id}")
+            
+            # Update scores in database
+            async with session.begin():
+                for keyword_id, score, old_score in scored_keywords:
+                    keyword = await session.get(BriefKeyword, keyword_id)
+                    if keyword:
+                        logger.info(f"Updating keyword ID {keyword_id}: {old_score} -> {score}")
+                        keyword.score = score
             
             # Mark top 100 keywords as suggested
             async with session.begin():
@@ -2120,7 +2189,6 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
                         }
                     }
             
-            logger.info(f"Successfully scored {processed} keywords for brief {brief_id}")
             return f"✅ Successfully scored {processed} keywords for brief {brief_id}"
             
     except Exception as e:
@@ -2915,7 +2983,9 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int, force: bool =
                         db=session,
                         keywords=keyword_texts,
                         brief_id=brief_id,
-                        language=brief.language.value.lower()
+                        language=brief.language.value.lower(),
+                        source="semrush",
+                        ai_suggested=True
                     )
                     keyword_ids.extend(batch_ids)
                 except Exception as e:
@@ -3287,66 +3357,34 @@ async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int, force:
                 raise Exception(f"SERP API error: {response.error}")
             
             # Step 3: Store keywords in database
-            keyword_ids = []
+            keywords_to_store = []
             for keyword_data in response.keywords:
                 keyword_text = keyword_data.strip().lower()
                 
                 # Skip if it's a branded keyword
                 if any(brand.lower() in keyword_text for brand in settings.BRAND_NAMES):
                     continue
-                
+                    
+                keywords_to_store.append(keyword_text)
+            
+            # Use batch insertion for better performance
+            if keywords_to_store:
                 try:
-                    # Insert keyword with on conflict do nothing
-                    async with session.begin():
-                        stmt = (
-                            pg_insert(Keyword)
-                            .values(
-                                keyword_text=keyword_text,
-                                language=brief.language.value.lower(),
-                                created_at=datetime.now(UTC),
-                                updated_at=datetime.now(UTC),
-                                is_deleted=False
-                            )
-                            .on_conflict_do_nothing(
-                                constraint='uq_keyword_text_language'
-                            )
-                            .returning(Keyword.id)
-                        )
-                        result = await session.execute(stmt)
-                        keyword_id = result.scalar_one_or_none()
-                        
-                        # If keyword already exists, get its ID
-                        if keyword_id is None:
-                            stmt = select(Keyword.id).where(
-                                Keyword.keyword_text == keyword_text,
-                                Keyword.language == brief.language.value.lower()
-                            )
-                            result = await session.execute(stmt)
-                            keyword_id = result.scalar_one()
-                        
-                        # Create brief-keyword association
-                        if keyword_id:
-                            stmt = (
-                                pg_insert(BriefKeyword)
-                                .values(
-                                    brief_id=brief_id,
-                                    keyword_id=keyword_id,
-                                    source="google_autocomplete",
-                                    is_primary=False,
-                                    suggested=False,
-                                    ai_suggested=True,
-                                    created_at=datetime.now(UTC),
-                                    updated_at=datetime.now(UTC),
-                                    is_deleted=False
-                                )
-                                .on_conflict_do_nothing(
-                                    constraint='uq_brief_keyword'
-                                )
-                            )
-                            await session.execute(stmt)
-                            keyword_ids.append(keyword_id)
+                    keyword_ids = await batch_insert_keywords(
+                        db=session,
+                        keywords=keywords_to_store,
+                        brief_id=brief_id,
+                        language=brief.language.value.lower(),
+                        source="google_autocomplete",
+                        ai_suggested=False
+                    )
+                    
+                    logger.info(f"Successfully stored {len(keyword_ids)} Google Autocomplete suggestions")
                 except Exception as e:
-                    logger.error(f"Error creating keyword '{keyword_text}': {str(e)}")
+                    logger.error(f"Error storing autocomplete suggestions: {str(e)}")
+                    keyword_ids = []
+            else:
+                keyword_ids = []
             
             # Step 4: Update brief metadata
             async with session.begin():
@@ -3525,7 +3563,9 @@ async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_i
                 db=session,
                 keywords=keywords_to_store,
                 brief_id=brief_id,
-                language=brief.language.value.lower()
+                language=brief.language.value.lower(),
+                source="ai_generated",
+                ai_suggested=True
             )
             
             # Update progress to 80%
