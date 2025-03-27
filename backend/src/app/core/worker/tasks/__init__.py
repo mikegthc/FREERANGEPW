@@ -15,7 +15,6 @@ from .keyword_extraction_tasks import (
     get_google_autocomplete_suggestions,
     get_keyword_intents,
     get_keyword_embeddings,
-    get_keyword_data_from_semrush,
     generate_keywords_from_seed
 )
 from .insights_tasks import (
@@ -41,6 +40,11 @@ from .performance_tasks import (
     fetch_page_performance,
     generate_performance_metrics_insights
 )
+# Import the optimized semrush data module
+from .optimize_semrush_data import (
+    process_semrush_data,
+    process_semrush_data_for_graph
+)
 
 __all__ = [
     # Competitor tasks
@@ -59,7 +63,7 @@ __all__ = [
     'get_google_autocomplete_suggestions',
     'get_keyword_intents',
     'get_keyword_embeddings',
-    'get_keyword_data_from_semrush',
+    'process_semrush_data',  # Updated to use the optimized implementation
     'generate_keywords_from_seed',
     
     # Insight tasks
@@ -87,5 +91,8 @@ __all__ = [
     
     # Performance tasks
     'fetch_page_performance',
-    'generate_performance_metrics_insights'
+    'generate_performance_metrics_insights',
+    
+    # Semrush data
+    'process_semrush_data_for_graph'
 ]

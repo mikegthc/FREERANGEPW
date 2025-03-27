@@ -1918,6 +1918,7 @@ async def process_brief_section(
     section_name: str,
     request: Request,
     background_tasks: BackgroundTasks,
+    force: bool = False,  # Add force parameter with default False
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -1928,12 +1929,14 @@ async def process_brief_section(
     - content_analysis: Process content analysis for tracked and competitor pages
     - keyword_extraction: Extract and analyze keywords
     - serp_search: Find competitor pages via SERP API
+    - semrush_data: Fetch SEMrush data for keywords
     
     Args:
         brief_id: ID of the Brief to process
         section_name: Name of the section to process
         request: FastAPI request object
         background_tasks: FastAPI background tasks
+        force: If True, will force reprocessing even if data already exists
         db: Database session
         current_user: Current authenticated user
 
@@ -1970,7 +1973,7 @@ async def process_brief_section(
         )
     
     # Validate section name
-    valid_sections = ["content_analysis", "keyword_extraction", "serp_search", "competitor_scraping"]
+    valid_sections = ["content_analysis", "keyword_extraction", "serp_search", "competitor_scraping", "semrush_data"]
     if section_name not in valid_sections:
         raise HTTPException(
             status_code=400, 
@@ -1994,19 +1997,32 @@ async def process_brief_section(
             "content_analysis": "process_content_analysis_for_graph",
             "keyword_extraction": "extract_keywords",
             "serp_search": "serp_api_search",
-            "competitor_scraping": "scrape_competitor"
+            "competitor_scraping": "scrape_competitor",
+            "semrush_data": "process_semrush_data"  # Added new section mapping
         }
         
         function_name = function_name_map.get(section_name)
         
-        # Enqueue the job
-        job = await redis.enqueue_job(
-            function_name,
-            brief_id,
-            _job_id=job_id,
-            _queue_name=settings.WORKER_QUEUE_NAME,
-            _ctx=ctx
-        )
+        # Enqueue the job with force parameter for semrush_data
+        if section_name == "semrush_data":
+            # Explicitly include force parameter for semrush_data
+            job = await redis.enqueue_job(
+                function_name,
+                brief_id,
+                force=force,  # Pass force parameter explicitly
+                _job_id=job_id,
+                _queue_name=settings.WORKER_QUEUE_NAME,
+                _ctx=ctx
+            )
+        else:
+            # Use standard approach for other sections
+            job = await redis.enqueue_job(
+                function_name,
+                brief_id,
+                _job_id=job_id,
+                _queue_name=settings.WORKER_QUEUE_NAME,
+                _ctx=ctx
+            )
         
         # Update brief status
         brief.status = "processing"

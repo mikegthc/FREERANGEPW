@@ -45,27 +45,38 @@ from src.app.core.worker.tasks import (
     generate_keywords_from_seed,
     get_keyword_intents,
     get_keyword_embeddings,
-    get_keyword_data_from_semrush,
-    
-    # Insights tasks
+)
+# Import the optimized semrush module directly
+from src.app.core.worker.tasks.optimize_semrush_data import process_semrush_data, process_semrush_data_for_graph
+
+# Insights tasks
+from src.app.core.worker.tasks import (
     process_ai_insights_for_graph,
     process_tracked_page_insights_core,
     process_competitor_insights_core,
     process_performance_insights_core,
     analyze_and_create_keyword_placements_core,
-    
-    # Page analysis tasks
+)
+
+# Page analysis tasks
+from src.app.core.worker.tasks import (
     analyze_snapshot,
     process_unified_content_analysis_for_graph,
-    
-    # Performance tasks
+)
+
+# Performance tasks
+from src.app.core.worker.tasks import (
     fetch_page_performance,
     generate_performance_metrics_insights,
-    
-    # SERP tasks
+)
+
+# SERP tasks
+from src.app.core.worker.tasks import (
     serp_api_search,
-    
-    # Tracked page tasks
+)
+
+# Tracked page tasks
+from src.app.core.worker.tasks import (
     tracked_page_scrape,
     generate_tracked_page_ai_insights,
 )
@@ -178,7 +189,8 @@ async def main():
             generate_keywords_from_seed,
             get_keyword_intents,
             get_keyword_embeddings,
-            get_keyword_data_from_semrush,
+            process_semrush_data,
+            process_semrush_data_for_graph,
             
             # Insights tasks
             process_ai_insights_for_graph,

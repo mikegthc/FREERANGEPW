@@ -337,6 +337,9 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int, force: bool = Fal
         from src.app.core.worker.tasks.insights_tasks import process_keyword_placement_for_graph
         from src.app.core.worker.tasks.insights_tasks import process_ai_insights_for_graph
         
+        # Import our optimized modules
+        from src.app.core.worker.tasks.optimize_semrush_data import process_semrush_data_for_graph
+        
         # Define background tasks (non-blocking)
         task_graph.add_task("attach_sections", enqueue_attach_sections, redis, brief_id, force)
         task_graph.add_task("page_performance", enqueue_page_performance, redis, brief_id, force)
@@ -347,7 +350,7 @@ async def process_brief_with_graph(ctx: Worker, brief_id: int, force: bool = Fal
         task_graph.add_task("competitor_scraping", process_competitors_for_graph, redis, brief_id, force)
         task_graph.add_task("content_analysis", process_unified_content_analysis_for_graph, redis, brief_id, force)
         task_graph.add_task("keyword_extraction", process_keyword_extraction_for_graph, redis, brief_id, force)
-        task_graph.add_task("semrush_data", enqueue_semrush_data, redis, brief_id, force)
+        task_graph.add_task("semrush_data", process_semrush_data_for_graph, redis, brief_id, force)
         task_graph.add_task("keyword_placement", process_keyword_placement_for_graph, redis, brief_id, force)
         task_graph.add_task("ai_insights", process_ai_insights_for_graph, redis, brief_id, force)
         
@@ -1088,133 +1091,3 @@ async def enqueue_page_performance(redis: Redis, brief_id: int, force: bool = Fa
     except Exception as e:
         logger.error(f"Error enqueuing page performance job: {str(e)}")
         return f"Error: {str(e)}"
-
-async def enqueue_semrush_data(redis: Redis, brief_id: int, force: bool = False) -> str:
-    """
-    Enqueue a job to get keyword data from SEMrush without waiting for completion.
-    
-    Args:
-        redis: Redis client
-        brief_id: ID of the brief
-        force: Whether to force the job to run even if it's already queued or running
-        
-    Returns:
-        str: Result message
-    """
-    logger.info(f"Enqueuing SEMrush data job for brief {brief_id} with force={force}")
-    
-    # Generate a deterministic job ID
-    job_id = get_deterministic_job_id("semrush_data", brief_id)
-    
-    # Check if job is already running using our safer method
-    job_status = await get_job_status_safely(job_id, redis, default_status="unknown")
-    if job_status in ["queued", "in_progress", "started"] and not force:
-        logger.info(f"SEMrush data job for brief {brief_id} already running with status: {job_status}")
-        return f"Job already in queue with status: {job_status}"
-    
-    # If force is true, check and delete existing job results first
-    if force:
-        # Check if job result exists
-        result_exists = await redis.exists(f"arq:result:{job_id}")
-        if result_exists:
-            logger.info(f"Force parameter used - removing existing job result for {job_id}")
-            await redis.delete(f"arq:result:{job_id}")
-        
-        # Check if job is in progress
-        job_exists = await redis.exists(f"arq:job:{job_id}")
-        if job_exists:
-            logger.info(f"Force parameter used - removing existing job for {job_id}")
-            await redis.delete(f"arq:job:{job_id}")
-    
-    # Update task status via Redis
-    task_key = f"task:brief_{brief_id}:semrush_data"
-    await update_task_status(
-        redis=redis,
-        task_key=task_key,
-        status="queued",
-        progress=0,
-        task_name="semrush_data",
-        metadata={"job_id": job_id}
-    )
-    
-    # Enqueue job with retry mechanism
-    max_attempts = 3
-    retry_delay = 2
-    
-    for attempt in range(max_attempts):
-        try:
-            # Enqueue job
-            job = await redis.enqueue_job(
-                "get_keyword_data_from_semrush",
-                brief_id,
-                force=force,  # Pass force parameter to the job
-                _queue_name=queue_name,
-                _job_id=job_id
-            )
-            
-            if job is None:
-                logger.info(f"SEMrush data job for brief {brief_id} already in queue or running")
-                return "Job already in queue"
-            else:
-                logger.info(f"Queued SEMrush data job for brief {brief_id}")
-                
-                # Wait for the job to start (optional, but helps ensure it's picked up)
-                for _ in range(5):  # Check for up to 5 seconds
-                    await asyncio.sleep(1)
-                    current_status = await get_job_status_safely(job_id, redis)
-                    if current_status in ["in_progress", "started"]:
-                        logger.info(f"SEMrush job for brief {brief_id} has started with status: {current_status}")
-                        break
-                
-                # Directly wait for job result with a reasonable timeout
-                try:
-                    result = await wait_for_job_with_timeout(
-                        job, 
-                        timeout=600,  # 10 minutes max wait - this is a potentially long-running task
-                        default_value={"status": "timeout", "message": "Timed out waiting for SEMrush data"}
-                    )
-                    
-                    if result and isinstance(result, dict) and result.get("status") == "success":
-                        logger.info(f"SEMrush data successfully fetched for brief {brief_id}: {result}")
-                        
-                        # Update task status to reflect completion
-                        await update_task_status(
-                            redis=redis,
-                            task_key=task_key,
-                            status="completed",
-                            progress=100,
-                            task_name="semrush_data",
-                            metadata=result
-                        )
-                        
-                        return f"Job completed successfully with result: {result}"
-                    else:
-                        logger.info(f"SEMrush data job completed with result: {result}")
-                        
-                        # Update task status even if not successful
-                        await update_task_status(
-                            redis=redis,
-                            task_key=task_key,
-                            status="completed" if result and result.get("status") != "error" else "failed",
-                            progress=100,
-                            task_name="semrush_data",
-                            metadata=result
-                        )
-                        
-                        return f"Job completed with result: {result}"
-                        
-                except asyncio.TimeoutError:
-                    logger.warning(f"Timeout waiting for SEMrush data job for brief {brief_id}")
-                    return "Job queued but timed out waiting for completion"
-                except Exception as wait_error:
-                    logger.error(f"Error waiting for SEMrush job result: {str(wait_error)}")
-                    return f"Job queued but error waiting for result: {str(wait_error)}"
-                
-        except Exception as e:
-            logger.error(f"Error enqueuing SEMrush data job (attempt {attempt+1}/{max_attempts}): {str(e)}")
-            if attempt < max_attempts - 1:
-                await asyncio.sleep(retry_delay * (attempt + 1))  # Exponential backoff
-            else:
-                return f"Error after {max_attempts} attempts: {str(e)}"
-    
-    return "Job queued but couldn't verify status"

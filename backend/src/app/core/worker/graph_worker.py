@@ -28,6 +28,9 @@ from src.app.core.worker.tasks.insights_tasks import process_keyword_placement_f
 from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
 from src.app.core.worker.tasks.page_analysis_tasks import extract_headings_from_snapshot, analyze_page_snapshot
 
+# Import optimized semrush data processing
+from src.app.core.worker.tasks.optimize_semrush_data import process_semrush_data
+
 # Define the functions that will be registered with the worker
 class GraphWorkerSettings:
     """Settings for the graph-based ARQ worker."""
@@ -53,7 +56,7 @@ class GraphWorkerSettings:
         get_keyword_intents,
         get_keyword_embeddings,
         score_keywords,
-        get_keyword_data_from_semrush,
+        process_semrush_data,
         process_keyword_placement_for_graph,
         fetch_page_performance,
         generate_performance_metrics_insights,

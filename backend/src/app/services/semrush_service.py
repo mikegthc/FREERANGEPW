@@ -182,7 +182,7 @@ class SemrushService:
                 params["phrase"] = ";".join(batch)
                 
                 # Log params with proper formatting
-                logger.info(f"Batch {i//batch_size + 1} params: {params!r}")
+                # logger.info(f"Batch {i//batch_size + 1} params: {params!r}")
                 
                 # Wrap the API call with circuit breaker
                 try:
@@ -204,7 +204,7 @@ class SemrushService:
                 csv_data = response.text
                 
                 # Log a sample of the response for debugging
-                logger.debug(f"CSV response first 100 chars: {csv_data[:100] if len(csv_data) > 0 else 'empty'}")
+                # logger.debug(f"CSV response first 100 chars: {csv_data[:100] if len(csv_data) > 0 else 'empty'}")
                 
                 # Improved error handling for CSV response
                 if not csv_data or csv_data.strip() == "":
