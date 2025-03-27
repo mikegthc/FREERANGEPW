@@ -679,11 +679,6 @@ const refreshTable = () => {
   loading.value = false
 }
 
-const calculateScore = async (scoreConstants: any) => {
-  await emit('scoreSlidersChange', scoreConstants)
-  refreshTable()
-}
-
 const scoreSlidersChange = (event: any) => {
   loading.value = true
 
@@ -693,7 +688,8 @@ const scoreSlidersChange = (event: any) => {
       volume: event.volume[0],
       gap: event.gap[0]
     }
-    calculateScore(scoreConstants)
+    emit('scoreSlidersChange', scoreConstants)
+    refreshTable()
   }, 100)
 }
 </script>

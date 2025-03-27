@@ -303,7 +303,7 @@ const scoreSlidersChange = (scoreConstants) => {
       (scoreConstants.kd * item.kd +
         scoreConstants.volume * item.volume +
         scoreConstants.gap * (item.gap ? 1 : 0)) /
-      100
+      10000
 
     return { ...item, score: score }
   })
