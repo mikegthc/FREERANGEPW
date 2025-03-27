@@ -44,6 +44,7 @@
                 :data="keywordSuggestions"
                 :competitors="competitors"
                 :mode="'advanced'"
+                :show_similarity="true"
                 @suggestion-status-change="suggetionChanged" />
             </div>
           </div>
@@ -75,6 +76,7 @@
             :isNumberOne="data.keyword_number_1"
             :mode="'basic'"
             :data="selectedSuggestions"
+            :show_similarity="true"
             :competitors="competitors" />
         </div>
       </div>

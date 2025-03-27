@@ -2429,6 +2429,18 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, force: bool 
         if not force:
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
+                    # Check BriefKeyword table specifically for volume and kd
+                    stmt = select(func.count(BriefKeyword.id)).where(
+                        BriefKeyword.brief_id == brief_id,
+                        or_(
+                            BriefKeyword.volume.isnot(None),
+                            BriefKeyword.kd.isnot(None)
+                        )
+                    )
+                    result = await session.execute(stmt)
+                    brief_keyword_count = result.scalar_one()
+
+                    # Check Keyword table as a fallback
                     stmt = select(func.count(Keyword.id)).join(BriefKeyword).where(
                         BriefKeyword.brief_id == brief_id,
                         or_(
@@ -2437,9 +2449,11 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, force: bool 
                         )
                     )
                     result = await session.execute(stmt)
-                    semrush_count = result.scalar_one()
+                    keyword_count = result.scalar_one()
                     
-                    if semrush_count > 0:
+                    logger.info(f"Brief {brief_id} has {brief_keyword_count} BriefKeywords and {keyword_count} Keywords with existing SEMrush data")
+                    
+                    if brief_keyword_count > 0 and keyword_count > 0:
                         logger.info(f"Keywords already have SEMrush data for brief {brief_id}, skipping (use force=True to override)")
                         
                         # Update task status to completed
@@ -2473,7 +2487,10 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, force: bool 
                 query = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == brief_id)
+                    .where(
+                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.is_deleted == False
+                    )
                 )
                 
                 # Filter by keyword_ids if provided
@@ -2569,57 +2586,111 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, force: bool 
                         logger.warning(f"No data returned from SEMrush for batch {batch_index+1}")
                         continue
                     
+                    # Log response data sample for debugging
+                    sample_data = response.data[:2] if response.data and len(response.data) > 0 else []
+                    logger.debug(f"SEMrush API response sample: {sample_data}")
+                    
                     # Update keywords with SEMrush data in a new transaction
+                    batch_updates = 0
                     async with session.begin():
                         for keyword_data in response.data:
                             keyword_text = keyword_data.get("keyword")
                             if not keyword_text:
+                                logger.warning(f"Missing keyword text in SEMrush response: {keyword_data}")
                                 continue
                                 
                             # Get all brief_keywords that match this keyword text
                             brief_keywords = batch["mapping"].get(keyword_text, [])
                             if not brief_keywords:
+                                logger.warning(f"No brief_keywords found for keyword text '{keyword_text}'")
                                 continue
                                 
-                            # Update each matching brief_keyword
-                            for brief_keyword in brief_keywords:
-                                # Parse numeric values with error handling
-                                volume = keyword_data.get("volume", "0")
+                            # Parse numeric values with error handling
+                            volume = keyword_data.get("volume", 0)
+                            if isinstance(volume, str):
                                 if volume == "0-10":
                                     volume = 5  # Use average for range
                                 else:
                                     try:
                                         volume = int(volume.replace(",", ""))
                                     except (ValueError, AttributeError):
+                                        logger.warning(f"Invalid volume format: {volume}")
                                         volume = 0
-                                
-                                kd = keyword_data.get("kd", "0")
+                            elif isinstance(volume, (int, float)):
+                                # Already a number, use as is
+                                volume = int(volume)
+                            else:
+                                logger.warning(f"Unexpected volume type: {type(volume).__name__}, value: {volume}")
+                                volume = 0
+                            
+                            kd = keyword_data.get("kd", 0)
+                            if isinstance(kd, str):
                                 try:
                                     kd = float(kd.replace("%", ""))
                                 except (ValueError, AttributeError):
+                                    logger.warning(f"Invalid KD format: {kd}")
                                     kd = 0
-                                    
-                                # Also update the global Keyword table record
-                                try:
-                                    # Get the keyword record associated with this brief_keyword
-                                    keyword_id = brief_keyword.keyword_id
-                                    keyword = await session.get(Keyword, keyword_id)
-                                    if keyword:
-                                        keyword.volume = volume
-                                        keyword.kd = kd
-                                        session.add(keyword)
-                                        logger.debug(f"Updated Keyword record {keyword_id} with volume={volume}, kd={kd}")
-                                except Exception as keyword_err:
-                                    logger.error(f"Error updating Keyword record: {str(keyword_err)}")
+                            elif isinstance(kd, (int, float)):
+                                # Already a number, use as is
+                                kd = float(kd)
+                            else:
+                                logger.warning(f"Unexpected KD type: {type(kd).__name__}, value: {kd}")
+                                kd = 0
+                            
+                            # Debug logging
+                            logger.debug(f"Parsed values for '{keyword_text}': volume={volume}, kd={kd}")
+                            
+                            # Update each matching brief_keyword
+                            for brief_keyword in brief_keywords:
+                                # Track original values for logging
+                                original_bk_volume = brief_keyword.volume
+                                original_bk_kd = brief_keyword.kd
                                 
                                 # Update the brief_keyword
                                 brief_keyword.volume = volume
                                 brief_keyword.kd = kd
-                                brief_keyword.cpc = keyword_data.get("cpc", 0)
-                                brief_keyword.competition = keyword_data.get("competition", 0)
+                                
+                                # Debug info about the update
+                                logger.debug(f"Updating BriefKeyword {brief_keyword.id}: volume {original_bk_volume} -> {volume}, kd {original_bk_kd} -> {kd}")
+                                
+                                try:
+                                    # Also update the global Keyword table record
+                                    keyword_id = brief_keyword.keyword_id
+                                    keyword = await session.get(Keyword, keyword_id)
+                                    if keyword:
+                                        original_k_volume = keyword.volume
+                                        original_k_kd = keyword.kd
+                                        
+                                        keyword.volume = volume
+                                        keyword.kd = kd
+                                        session.add(keyword)
+                                        
+                                        logger.debug(f"Updated Keyword record {keyword_id}: volume {original_k_volume} -> {volume}, kd {original_k_kd} -> {kd}")
+                                    else:
+                                        logger.warning(f"Keyword {keyword_id} not found when updating SEMrush data")
+                                except Exception as keyword_err:
+                                    logger.error(f"Error updating Keyword record: {str(keyword_err)}")
+                                
+                                # Add any additional fields if present in the response
+                                if "cpc" in keyword_data:
+                                    try:
+                                        brief_keyword.cpc = float(keyword_data.get("cpc", "0").replace("$", ""))
+                                    except (ValueError, AttributeError):
+                                        brief_keyword.cpc = 0
+                                        
+                                if "competition" in keyword_data:
+                                    try:
+                                        brief_keyword.competition = float(keyword_data.get("competition", "0"))
+                                    except (ValueError, AttributeError):
+                                        brief_keyword.competition = 0
+                                
                                 brief_keyword.updated_at = datetime.now(UTC)
                                 session.add(brief_keyword)
-                                successful += 1
+                                batch_updates += 1
+                    
+                    # Log explicit confirmation of the batch updates
+                    logger.info(f"Successfully updated {batch_updates} keywords in batch {batch_index+1}")
+                    successful += batch_updates
                     
                     # Update processed count and progress
                     processed += len(batch["keywords"])
@@ -2661,8 +2732,29 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, force: bool 
                     
                     # Continue with next batch instead of failing entire process
             
-            # Update brief metadata with completion status
+            # Verify updates were successful by querying the database
             async with session.begin():
+                # Check BriefKeyword table
+                stmt = select(func.count(BriefKeyword.id)).where(
+                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.volume.isnot(None),
+                    BriefKeyword.kd.isnot(None)
+                )
+                result = await session.execute(stmt)
+                final_brief_keyword_count = result.scalar_one()
+                
+                # Check Keyword table
+                stmt = select(func.count(Keyword.id)).join(BriefKeyword).where(
+                    BriefKeyword.brief_id == brief_id,
+                    Keyword.volume.isnot(None),
+                    Keyword.kd.isnot(None)
+                )
+                result = await session.execute(stmt)
+                final_keyword_count = result.scalar_one()
+                
+                logger.info(f"Final counts: {final_brief_keyword_count} BriefKeywords and {final_keyword_count} Keywords have SEMrush data")
+                
+                # Update brief metadata with completion status
                 brief = await session.get(Brief, brief_id)
                 if brief:
                     brief.brief_metadata = {
@@ -2671,7 +2763,9 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, force: bool 
                         "semrush_data_stats": {
                             "total_keywords": total_keywords,
                             "processed": processed,
-                            "successful": successful
+                            "successful": successful,
+                            "final_brief_keyword_count": final_brief_keyword_count,
+                            "final_keyword_count": final_keyword_count
                         }
                     }
             
@@ -2686,7 +2780,9 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, force: bool 
                     metadata={
                         "processed": processed,
                         "total": total_keywords,
-                        "successful": successful
+                        "successful": successful,
+                        "final_brief_keyword_count": final_brief_keyword_count,
+                        "final_keyword_count": final_keyword_count
                     }
                 )
             
@@ -2694,7 +2790,9 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, force: bool 
             return {
                 "status": "success",
                 "keywords_processed": processed,
-                "keywords_updated": successful
+                "keywords_updated": successful,
+                "brief_keywords_with_data": final_brief_keyword_count,
+                "keywords_with_data": final_keyword_count
             }
             
     except Retry:
