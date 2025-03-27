@@ -1988,9 +1988,23 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
         force: If True, will recalculate scores even if they already exist
         
     Returns:
-        str: Result message
+        Dict[str, Any]: Result with status and statistics
     """
     logger.info(f"Scoring keywords for brief {brief_id}, force={force}")
+    
+    # Initialize Redis for task status tracking
+    redis = ctx.get('redis')
+    task_key = f"task:brief_{brief_id}:keyword_scoring"
+    
+    # Initialize task status
+    if redis:
+        await update_task_status(
+            redis=redis,
+            task_key=task_key,
+            status="running",
+            progress=0,
+            task_name="keyword_scoring"
+        )
     
     try:
         async with optimized_transaction_pattern() as session:
@@ -2005,10 +2019,28 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
                     scored_count = result.scalar_one()
                     
                     if scored_count > 0:
-                        logger.info(f"Keywords already scored for brief {brief_id}, skipping (use force=True to override)")
-                        return f"Keywords already scored for brief {brief_id} (use force=True to recalculate)"
+                        msg = f"Keywords already scored for brief {brief_id}, skipping (use force=True to override)"
+                        logger.info(msg)
+                        
+                        # Update task status to completed
+                        if redis:
+                            await update_task_status(
+                                redis=redis,
+                                task_key=task_key,
+                                status="completed",
+                                progress=100,
+                                task_name="keyword_scoring",
+                                result="Keywords already scored"
+                            )
+                        
+                        return {"status": "skipped", "message": msg}
             
-            # Get brief data
+            # Get primary keyword intent and all keywords
+            brief = None
+            primary_intent = None
+            keywords = []
+            
+            # Step 1: Query data with a short transaction
             async with session.begin():
                 # Get brief
                 brief = await session.get(Brief, brief_id)
@@ -2023,144 +2055,151 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
                 result = await session.execute(stmt)
                 primary_keyword = result.scalar_one_or_none()
                 
-                if not primary_keyword:
-                    logger.warning(f"No primary keyword found for brief {brief_id}")
-                    primary_intent = None
-                else:
+                if primary_keyword:
                     primary_intent = primary_keyword.intent
-                    
-                # Get all keywords
-                stmt = select(BriefKeyword).where(BriefKeyword.brief_id == brief_id)
-                result = await session.execute(stmt)
-                keywords = result.scalars().all()
+                else:
+                    logger.warning(f"No primary keyword found for brief {brief_id}")
                 
-                if not keywords:
-                    logger.error(f"No keywords found for brief {brief_id}")
-                    raise ValueError(f"No keywords found for brief {brief_id}")
+                # Get all keywords with a join to get the text for logging
+                stmt = select(BriefKeyword, Keyword.keyword_text).join(
+                    Keyword, BriefKeyword.keyword_id == Keyword.id
+                ).where(BriefKeyword.brief_id == brief_id)
+                
+                result = await session.execute(stmt)
+                keywords_with_text = result.all()
+                
+                if not keywords_with_text:
+                    msg = f"No keywords found for brief {brief_id}"
+                    logger.error(msg)
+                    
+                    if redis:
+                        await update_task_status(
+                            redis=redis,
+                            task_key=task_key,
+                            status="failed",
+                            error=msg
+                        )
+                    
+                    return {"status": "error", "message": msg}
+                
+                keywords = [kw for kw, _ in keywords_with_text]
+                keyword_texts = {kw.keyword_id: text for kw, text in keywords_with_text}
             
-            # Process in batches to reduce transaction time
-            batch_size = 100
+            # Update progress to 25%
+            if redis:
+                await update_task_status(
+                    redis=redis,
+                    task_key=task_key,
+                    status="running",
+                    progress=25,
+                    task_name="keyword_scoring",
+                    metadata={"keyword_count": len(keywords)}
+                )
+            
+            # Step 2: Process keywords outside of transaction
+            weights = settings.KEYWORD_SCORING_WEIGHTS if hasattr(settings, 'KEYWORD_SCORING_WEIGHTS') else [0.4, 0.3, 0.2, 0.1]
+            logger.info(f"Using scoring weights: {weights}")
+            
+            scored_keywords = []
             total_keywords = len(keywords)
             processed = 0
-            processed_keywords_with_debug = []  # Store data for debug log at the end
-            
-            # Process keywords outside of transaction
-            scored_keywords = []
+            updated = 0
+            debug_samples = []
             
             for keyword in keywords:
-                # Calculate intent score
+                # Calculate intent score (0 or 1)
                 intent_score = 0
                 if primary_intent and keyword.intent:
                     intent_score = 1 if any(intent in keyword.intent for intent in primary_intent) else 0
                 
-                # Calculate volume score (normalized)
+                # Calculate volume score (normalized logarithmic scale)
                 volume_score = 0
                 if hasattr(keyword, 'volume') and keyword.volume:
-                    # Use log scale to normalize volume
-                    volume_score = np.log10(keyword.volume + 1) / 6
+                    volume_score = np.log10(keyword.volume + 1) / 6  # Normalized log scale
                 
-                # Calculate gap score
+                # Calculate gap score (0 or 1)
                 gap_score = 0
-                if keyword.competitor_usage and "competitor_usage" in keyword.competitor_usage and "domestic_usage" in keyword.competitor_usage:
+                if keyword.competitor_usage and isinstance(keyword.competitor_usage, dict):
+                    comp_usage = keyword.competitor_usage.get("competitor_usage", [])
+                    dom_usage = keyword.competitor_usage.get("domestic_usage", 0)
+                    
                     # Gap exists if any competitor uses keyword but tracked page doesn't
-                    gap = any(keyword.competitor_usage["competitor_usage"]) and keyword.competitor_usage["domestic_usage"] == 0
-                    gap_score = 1 if gap else 0
+                    gap_score = 1 if (comp_usage and any(comp_usage) and dom_usage == 0) else 0
                 
-                # Calculate similarity score
-                similarity_score = 0
-                if hasattr(keyword, 'cosine_similarity') and keyword.cosine_similarity is not None:
-                    similarity_score = keyword.cosine_similarity
+                # Calculate similarity score (0-1)
+                similarity_score = keyword.cosine_similarity if keyword.cosine_similarity is not None else 0
                 
-                # Detailed logging for the first few keywords
-                if processed < 10:  # Log first 10 keywords
-                    keyword_text = None
-                    async with session.begin():
-                        kw = await session.get(Keyword, keyword.keyword_id)
-                        if kw:
-                            keyword_text = kw.keyword_text
-                    
-                    weights = settings.KEYWORD_SCORING_WEIGHTS if hasattr(settings, 'KEYWORD_SCORING_WEIGHTS') else [0.4, 0.3, 0.2, 0.1]
-                    intent_component = intent_score * weights[0]
-                    volume_component = volume_score * weights[1]
-                    gap_component = gap_score * weights[2]
-                    similarity_component = similarity_score * weights[3]
-                    
-                    logger.info(f"Scoring breakdown for keyword {keyword_text if keyword_text else keyword.id}:")
-                    logger.info(f"  Intent score: {intent_score} × {weights[0]} = {intent_component}")
-                    logger.info(f"  Volume score: {volume_score:.4f} × {weights[1]} = {volume_component:.4f}")
-                    logger.info(f"  Gap score: {gap_score} × {weights[2]} = {gap_component}")
-                    logger.info(f"  Similarity score: {similarity_score:.4f} × {weights[3]} = {similarity_component:.4f}")
-                    logger.info(f"  Total score: {intent_component + volume_component + gap_component + similarity_component:.4f}")
+                # Calculate final score using dot product for efficiency
+                features = [intent_score, volume_score, gap_score, similarity_score]
+                score = sum(f * w for f, w in zip(features, weights))
                 
-                # Calculate final score using weights from settings
-                weights_to_use = settings.KEYWORD_SCORING_WEIGHTS if hasattr(settings, 'KEYWORD_SCORING_WEIGHTS') else [0.4, 0.3, 0.2, 0.1]
-                
-                # Log the actual weights being used
-                if processed < 5:
-                    logger.info(f"Using weights: {weights_to_use}")
-                    logger.info(f"Input features: [{intent_score}, {volume_score}, {gap_score}, {similarity_score}]")
-                
-                score = np.dot(
-                    [intent_score, volume_score, gap_score, similarity_score],
-                    weights_to_use
-                )
-                
-                # Verify the score calculation with extra logging
-                if processed < 5:
-                    manual_score = (intent_score * weights_to_use[0] + 
-                                   volume_score * weights_to_use[1] + 
-                                   gap_score * weights_to_use[2] + 
-                                   similarity_score * weights_to_use[3])
-                    logger.info(f"np.dot result: {score}, manual calc: {manual_score}")
-                
-                # Collect data for debug log
-                if len(processed_keywords_with_debug) < 20:
-                    processed_keywords_with_debug.append({
-                        "keyword_id": keyword.keyword_id,
-                        "intent_score": intent_score,
-                        "volume_score": volume_score,
-                        "gap_score": gap_score,
-                        "similarity_score": similarity_score,
-                        "final_score": score
-                    })
-                
-                # Only update if score changed
+                # Only update if score changed significantly
                 old_score = keyword.score if keyword.score is not None else 0
                 if abs(score - old_score) > 0.001:  # Allow small floating point differences
-                    scored_keywords.append((keyword.id, score, old_score))
+                    scored_keywords.append((keyword.id, score))
+                    updated += 1
+                
+                # Collect debug samples for the first few keywords
+                if len(debug_samples) < 10:
+                    keyword_text = keyword_texts.get(keyword.keyword_id, f"ID: {keyword.keyword_id}")
+                    debug_samples.append({
+                        "keyword": keyword_text,
+                        "intent_score": f"{intent_score} × {weights[0]} = {intent_score * weights[0]:.4f}",
+                        "volume_score": f"{volume_score:.4f} × {weights[1]} = {volume_score * weights[1]:.4f}",
+                        "gap_score": f"{gap_score} × {weights[2]} = {gap_score * weights[2]:.4f}",
+                        "similarity_score": f"{similarity_score:.4f} × {weights[3]} = {similarity_score * weights[3]:.4f}",
+                        "final_score": f"{score:.4f}"
+                    })
                 
                 processed += 1
             
-            # Log debug information about scored keywords at the end
-            if processed_keywords_with_debug:
-                logger.info("=== Detailed Scoring Breakdown ===")
-                for kw_data in processed_keywords_with_debug:
-                    try:
-                        async with session.begin():
-                            keyword = await session.get(Keyword, kw_data["keyword_id"])
-                            keyword_text = keyword.keyword_text if keyword else f"ID: {kw_data['keyword_id']}"
-                            
-                            weights = settings.KEYWORD_SCORING_WEIGHTS if hasattr(settings, 'KEYWORD_SCORING_WEIGHTS') else [0.4, 0.3, 0.2, 0.1]
-                            logger.info(f"\nKeyword: {keyword_text}")
-                            logger.info(f"  Intent: {kw_data['intent_score']} × {weights[0]} = {kw_data['intent_score'] * weights[0]:.4f}")
-                            logger.info(f"  Volume: {kw_data['volume_score']:.4f} × {weights[1]} = {kw_data['volume_score'] * weights[1]:.4f}")
-                            logger.info(f"  Gap: {kw_data['gap_score']} × {weights[2]} = {kw_data['gap_score'] * weights[2]:.4f}")
-                            logger.info(f"  Similarity: {kw_data['similarity_score']:.4f} × {weights[3]} = {kw_data['similarity_score'] * weights[3]:.4f}")
-                            logger.info(f"  Final score: {kw_data['final_score']:.4f}")
-                    except Exception as e:
-                        logger.error(f"Error obtaining debug info: {str(e)}")
-
-            logger.info(f"Successfully scored {processed} keywords for brief {brief_id}")
+            # Log debug samples
+            if debug_samples:
+                logger.info("===== Keyword Scoring Samples =====")
+                for sample in debug_samples:
+                    logger.info(f"\nKeyword: {sample['keyword']}")
+                    logger.info(f"  Intent: {sample['intent_score']}")
+                    logger.info(f"  Volume: {sample['volume_score']}")
+                    logger.info(f"  Gap: {sample['gap_score']}")
+                    logger.info(f"  Similarity: {sample['similarity_score']}")
+                    logger.info(f"  Final: {sample['final_score']}")
             
-            # Update scores in database
-            async with session.begin():
-                for keyword_id, score, old_score in scored_keywords:
-                    keyword = await session.get(BriefKeyword, keyword_id)
-                    if keyword:
-                        logger.info(f"Updating keyword ID {keyword_id}: {old_score} -> {score}")
-                        keyword.score = score
+            # Update progress to 50%
+            if redis:
+                await update_task_status(
+                    redis=redis,
+                    task_key=task_key,
+                    status="running",
+                    progress=50,
+                    task_name="keyword_scoring",
+                    metadata={"processed": processed, "updated": updated}
+                )
             
-            # Mark top 100 keywords as suggested
+            # Step 3: Update scores in database - use batch updates for efficiency
+            batch_size = 50
+            for i in range(0, len(scored_keywords), batch_size):
+                batch = scored_keywords[i:i + batch_size]
+                
+                async with session.begin():
+                    for keyword_id, score in batch:
+                        stmt = (
+                            update(BriefKeyword)
+                            .where(BriefKeyword.id == keyword_id)
+                            .values(score=score, updated_at=datetime.now(UTC))
+                        )
+                        await session.execute(stmt)
+            
+            # Update progress to 75%
+            if redis:
+                await update_task_status(
+                    redis=redis,
+                    task_key=task_key,
+                    status="running",
+                    progress=75,
+                    task_name="keyword_scoring"
+                )
+            
+            # Step 4: Mark top 100 keywords as suggested
             async with session.begin():
                 stmt = (
                     select(BriefKeyword)
@@ -2171,34 +2210,77 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
                 result = await session.execute(stmt)
                 top_keywords = result.scalars().all()
                 
-                for keyword in top_keywords:
-                    keyword.suggested = True
-                    keyword.ai_suggested = True
+                top_ids = [k.id for k in top_keywords]
+                
+                # Use batch update for suggested keywords
+                if top_ids:
+                    stmt = (
+                        update(BriefKeyword)
+                        .where(BriefKeyword.id.in_(top_ids))
+                        .values(suggested=True, ai_suggested=True, updated_at=datetime.now(UTC))
+                    )
+                    await session.execute(stmt)
             
-            # Update brief metadata
+            # Step 5: Update brief metadata
             async with session.begin():
                 brief = await session.get(Brief, brief_id)
                 if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
+                    metadata = brief.brief_metadata or {}
+                    metadata.update({
                         "keyword_scoring_completed_at": datetime.now(UTC).isoformat(),
                         "keyword_scoring_stats": {
                             "total_keywords": total_keywords,
                             "processed": processed,
+                            "updated": updated,
                             "suggested": len(top_keywords)
                         }
-                    }
+                    })
+                    brief.brief_metadata = metadata
             
-            return f"✅ Successfully scored {processed} keywords for brief {brief_id}"
+            # Update task status to completed
+            if redis:
+                await update_task_status(
+                    redis=redis,
+                    task_key=task_key,
+                    status="completed",
+                    progress=100,
+                    task_name="keyword_scoring",
+                    metadata={
+                        "total": total_keywords,
+                        "processed": processed,
+                        "updated": updated,
+                        "suggested": len(top_keywords)
+                    }
+                )
+            
+            logger.info(f"✅ Successfully scored {processed} keywords for brief {brief_id}, updated {updated}, suggested {len(top_keywords)}")
+            
+            return {
+                "status": "success",
+                "total_keywords": total_keywords,
+                "processed": processed,
+                "updated": updated,
+                "suggested": len(top_keywords)
+            }
             
     except Exception as e:
-        logger.error(f"Error scoring keywords for brief {brief_id}: {str(e)}")
+        error_msg = f"Error scoring keywords for brief {brief_id}: {str(e)}"
+        logger.error(error_msg)
         
-        # Check if it's a retryable error
-        if isinstance(e, (SQLAlchemyError, ConnectionError)) or "deadlock" in str(e).lower():
-            raise Retry(defer=RETRY_DELAY)
+        # Update task status to failed
+        if redis:
+            await update_task_status(
+                redis=redis,
+                task_key=task_key,
+                status="failed",
+                error=error_msg
+            )
+        
+        # Let ARQ handle retries for database errors using its built-in mechanism
+        if isinstance(e, SQLAlchemyError) or "deadlock" in str(e).lower():
+            raise
             
-        raise Exception(f"Failed to score keywords: {str(e)}")
+        return {"status": "error", "message": error_msg}
 
 async def get_keyword_embeddings(ctx: Worker, brief_id: int, force: bool = False, keyword_ids: list[int] = None):
     """

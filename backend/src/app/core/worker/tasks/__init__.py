@@ -15,7 +15,8 @@ from .keyword_extraction_tasks import (
     get_google_autocomplete_suggestions,
     get_keyword_intents,
     get_keyword_embeddings,
-    generate_keywords_from_seed
+    generate_keywords_from_seed,
+    get_keyword_data_from_semrush
 )
 from .insights_tasks import (
     process_ai_insights_for_graph,
@@ -63,6 +64,7 @@ __all__ = [
     'get_google_autocomplete_suggestions',
     'get_keyword_intents',
     'get_keyword_embeddings',
+    'get_keyword_data_from_semrush',
     'process_semrush_data',  # Updated to use the optimized implementation
     'generate_keywords_from_seed',
     

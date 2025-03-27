@@ -45,6 +45,7 @@ from src.app.core.worker.tasks import (
     generate_keywords_from_seed,
     get_keyword_intents,
     get_keyword_embeddings,
+    get_keyword_data_from_semrush,
 )
 # Import the optimized semrush module directly
 from src.app.core.worker.tasks.optimize_semrush_data import process_semrush_data, process_semrush_data_for_graph
@@ -189,6 +190,7 @@ async def main():
             generate_keywords_from_seed,
             get_keyword_intents,
             get_keyword_embeddings,
+            get_keyword_data_from_semrush,
             process_semrush_data,
             process_semrush_data_for_graph,
             
