@@ -2133,11 +2133,9 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
                 features = [intent_score, volume_score, gap_score, similarity_score]
                 score = sum(f * w for f, w in zip(features, weights))
                 
-                # Only update if score changed significantly
-                old_score = keyword.score if keyword.score is not None else 0
-                if abs(score - old_score) > 0.001:  # Allow small floating point differences
-                    scored_keywords.append((keyword.id, score))
-                    updated += 1
+                # Always update the score to ensure all keywords have a value
+                scored_keywords.append((keyword.id, score))
+                updated += 1
                 
                 # Collect debug samples for the first few keywords
                 if len(debug_samples) < 10:
