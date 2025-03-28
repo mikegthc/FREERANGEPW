@@ -33,8 +33,8 @@ const computedChartData = computed(() => ({
     {
       label: 'Score Distribution', // Dataset label
       data: [props.chartData.kd, props.chartData.volume, props.chartData.gap], // Use reactive input data
-      backgroundColor: ['#30c55e', '#ef4444', '#3b82f6'], // Colors for each segment
-      hoverBackgroundColor: ['#30c55e', '#ef4444', '#3b82f6'] // Colors on hover
+      backgroundColor: ['#ec4899', '#fb923c', '#0ea5e9'], // Colors for each segment
+      hoverBackgroundColor: ['#ec4899', '#fb923c', '#0ea5e9'] // Colors on hover
     }
   ]
 }))
@@ -44,7 +44,7 @@ const chartOptions = {
   responsive: true, // Make the chart responsive
   plugins: {
     legend: {
-      display: true, // Show the legend
+      display: false, // Show the legend
       position: 'top' // Position of the legend
     },
     tooltip: {

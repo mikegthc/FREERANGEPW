@@ -1,81 +1,91 @@
 <template>
   <div v-if="table">
-    <div class="flex">
+    <div class="flex gap-4">
+      <!-- Score Calculator -->
       <div
         class="w-72 flex-shrink-0 flex-grow-0"
         v-if="advancedMode">
-        <div class="flex gap-2 items-center py-2">
-          <div class="flex gap-6 w-full justify-between">
-            <div class="flex flex-col gap-3 w-full">
-              <div class="relative min-w-32 max-w-sm items-center">
-                <h4 class="font-semibold">Score Settings</h4>
-                <DocumentDataTableScoreSliders
-                  @scoreSlidersChange="scoreSlidersChange($event)" />
+        <div class="border rounded-lg bg-background/50 p-4">
+          <h4 class="font-semibold mb-2">Score Settings</h4>
+          <p class="text-xs color-text-muted">
+            Use the sliders to assign scores based on your preferences or
+            evaluation criteria. Adjust the values to reflect your rating, and
+            labels below will help guide your selection
+          </p>
+          <DocumentDataTableScoreSliders
+            @scoreSlidersChange="scoreSlidersChange($event)" />
+        </div>
+      </div>
+
+      <div class="flex-1">
+        <!-- Filters -->
+        <div v-if="advancedMode">
+          <div class="flex gap-2 items-center py-2">
+            <div class="flex gap-6 w-full justify-between">
+              <div class="flex gap-3 w-full">
+                <div class="flex gap-6">
+                  <div class="relative w-64 max-w-sm items-center">
+                    <Input
+                      class="max-w-sm pl-10"
+                      placeholder="Search..."
+                      :model-value="table.getColumn('keyword')?.getFilterValue() as string"
+                      @update:model-value="
+                        table.getColumn('keyword')?.setFilterValue($event)
+                      " />
+                    <span
+                      class="absolute start-0 inset-y-0 flex items-center justify-center px-2">
+                      <LucideSearch
+                        :stroke-width="1"
+                        class="size-6 text-muted-foreground" />
+                    </span>
+                  </div>
+                  <div class="relative min-w-32 max-w-sm items-center">
+                    <DocumentDataTableFilterScore
+                      @applyFilter="applyCustomFilter($event, 'score')" />
+                  </div>
+                  <div class="relative min-w-32 max-w-sm items-center">
+                    <DocumentDataTableFilterIntent
+                      @applyFilter="applyCustomFilter($event, 'intents')" />
+                  </div>
+                  <div class="relative min-w-32 max-w-sm items-center">
+                    <DocumentDataTableFilterKD
+                      @applyFilter="applyCustomFilter($event, 'kd')" />
+                  </div>
+                  <div class="relative min-w-32 max-w-sm items-center">
+                    <DocumentDataTableFilterVolume
+                      @applyFilter="applyCustomFilter($event, 'volume')" />
+                  </div>
+                  <div class="relative min-w-32 max-w-sm items-center">
+                    <DocumentDataTableFilterSuggested
+                      @applyFilter="applyCustomFilter($event, 'suggested')" />
+                  </div>
+                </div>
               </div>
-              <h4 class="font-semibold">Filters</h4>
-              <div class="flex flex-col gap-6">
-                <div class="relative w-64 max-w-sm items-center">
-                  <Input
-                    class="max-w-sm pl-10"
-                    placeholder="Search..."
-                    :model-value="table.getColumn('keyword')?.getFilterValue() as string"
-                    @update:model-value="
-                      table.getColumn('keyword')?.setFilterValue($event)
-                    " />
-                  <span
-                    class="absolute start-0 inset-y-0 flex items-center justify-center px-2">
-                    <LucideSearch
-                      :stroke-width="1"
-                      class="size-6 text-muted-foreground" />
-                  </span>
-                </div>
-                <div class="relative min-w-32 max-w-sm items-center">
-                  <DocumentDataTableFilterScore
-                    @applyFilter="applyCustomFilter($event, 'score')" />
-                </div>
-                <div class="relative min-w-32 max-w-sm items-center">
-                  <DocumentDataTableFilterIntent
-                    @applyFilter="applyCustomFilter($event, 'intents')" />
-                </div>
-                <div class="relative min-w-32 max-w-sm items-center">
-                  <DocumentDataTableFilterKD
-                    @applyFilter="applyCustomFilter($event, 'kd')" />
-                </div>
-                <div class="relative min-w-32 max-w-sm items-center">
-                  <DocumentDataTableFilterVolume
-                    @applyFilter="applyCustomFilter($event, 'volume')" />
-                </div>
-                <div class="relative min-w-32 max-w-sm items-center">
-                  <DocumentDataTableFilterSuggested
-                    @applyFilter="applyCustomFilter($event, 'suggested')" />
-                </div>
+              <div class="flex">
+                <DropdownMenu>
+                  <DropdownMenuTrigger>
+                    <Button variant="outline">
+                      Export
+                      <LucideChevronDown
+                        :stroke-width="1"
+                        class="ml-1"
+                        :size="18" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent>
+                    <DropdownMenuItem @click="exportKeywords('suggested')">
+                      Export suggested keywords (.csv)
+                    </DropdownMenuItem>
+                    <DropdownMenuItem @click="exportKeywords('all')">
+                      Export all keywords (.csv)
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
-            </div>
-            <div class="flex">
-              <DropdownMenu>
-                <DropdownMenuTrigger>
-                  <Button variant="outline">
-                    Export
-                    <LucideChevronDown
-                      :stroke-width="1"
-                      class="ml-1"
-                      :size="18" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent>
-                  <DropdownMenuItem @click="exportKeywords('suggested')">
-                    Export suggested keywords (.csv)
-                  </DropdownMenuItem>
-                  <DropdownMenuItem @click="exportKeywords('all')">
-                    Export all keywords (.csv)
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
             </div>
           </div>
         </div>
-      </div>
-      <div class="flex-1">
+
         <div
           class="flex gap-4 mt-4 mb-2 color-text-muted border-b pb-4"
           v-if="advancedMode">
@@ -88,6 +98,7 @@
             <span class="font-semibold">{{ totalSuggestedKeywords }}</span>
           </div>
         </div>
+
         <div class="relative">
           <Table
             class="color-bg shadow-sm"
@@ -101,6 +112,7 @@
                   v-for="header in headerGroup.headers"
                   :key="header.id"
                   :data-pinned="header.column.getIsPinned()"
+                  class="align-bottom"
                   :class="
                     cn(
                       {
@@ -530,7 +542,7 @@ competitors.forEach((item: Competitor, index: number) => {
         return h(
           'div',
           {
-            class: 'cursor-pointer w-8 flex items-center justify-center  w-full'
+            class: 'cursor-pointer w-4 flex items-center justify-center  '
           },
           childElement
         )
@@ -539,7 +551,7 @@ competitors.forEach((item: Competitor, index: number) => {
         const values: number[] = row.getValue('values')
         return h(
           'div',
-          { class: 'text-center flex items-center justify-center' },
+          { class: 'text-center w-4 flex items-center justify-center' },
           values[index]
         )
       }

@@ -10,7 +10,7 @@
       <FormItem>
         <FormLabel>
           Keyword Density
-          <span>{{ value?.[0] }}</span>
+          <span class="font-normal">{{ value?.[0] }}%</span>
         </FormLabel>
         <FormControl>
           <Slider
@@ -22,7 +22,7 @@
             :name="componentField.name"
             @update:model-value="(val) => updateSlider('kd', val[0])"
             trackClass="h-4"
-            rangeClass="bg-green-500" />
+            rangeClass="bg-pink-500" />
           <!-- Label Container -->
           <div class="relative w-full flex justify-between mt-2">
             <span
@@ -44,7 +44,7 @@
       <FormItem>
         <FormLabel>
           Volume
-          <span>{{ value?.[0] }}</span>
+          <span class="font-normal">{{ value?.[0] }}%</span>
         </FormLabel>
         <FormControl>
           <Slider
@@ -56,7 +56,7 @@
             :name="componentField.name"
             @update:model-value="(val) => updateSlider('volume', val[0])"
             trackClass="h-4"
-            rangeClass="bg-red-500" />
+            rangeClass="bg-orange-400" />
           <!-- Label Container -->
           <div class="relative w-full flex justify-between mt-2">
             <span
@@ -78,7 +78,7 @@
       <FormItem>
         <FormLabel>
           GAP
-          <span>{{ value?.[0] }}</span>
+          <span class="font-normal">{{ value?.[0] }}%</span>
         </FormLabel>
         <FormControl>
           <Slider
@@ -90,7 +90,7 @@
             :name="componentField.name"
             @update:model-value="(val) => updateSlider('gap', val[0])"
             trackClass="h-4"
-            rangeClass="bg-blue-500" />
+            rangeClass="bg-sky-500" />
           <!-- Label Container -->
           <div class="relative w-full flex justify-between mt-2">
             <span
