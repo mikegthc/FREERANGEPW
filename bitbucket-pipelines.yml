@@ -278,6 +278,7 @@ pipelines:
 
             - cp docker/.env backend
             - cp docker/.env frontend
+            - cp docker/.env backend/src
 
             - echo "Setting up environment variables..."
             - export BACKEND_REPOSITORY_URI=$AWS_ECR_BACKEND_REPOSITORY

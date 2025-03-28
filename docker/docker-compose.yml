@@ -66,9 +66,9 @@ services:
       redis:
         condition: service_healthy
       
-    volumes:
-      - ../backend/src/app:/src/app
-      - ./.env:/src/.env
+    #volumes:
+      #- ../backend/src/app:/src/app
+      #- ./.env:/src/.env
 
   worker:
     restart: always
