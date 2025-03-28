@@ -134,19 +134,15 @@
                         : '',
                       header.id === 'volume'
                         ? advancedMode
-                          ? 'w-32'
+                          ? 'w-28'
                           : 'w-24'
                         : '',
                       header.id === 'kd'
                         ? advancedMode
-                          ? 'w-24'
+                          ? 'w-20'
                           : 'w-16'
                         : '',
-                      header.id === 'values'
-                        ? advancedMode
-                          ? 'w-20'
-                          : 'w-10'
-                        : ''
+                      header.id === 'values' ? 'w-10' : ''
                     )
                   ">
                   <FlexRender
