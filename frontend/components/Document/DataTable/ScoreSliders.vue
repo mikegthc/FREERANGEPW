@@ -1,13 +1,15 @@
 <template>
   <form
-    class="space-y-4 py-6 px-4"
+    class="space-y-8 py-6 px-4"
     @submit="onSubmit">
+    <DocumentDataTableScoreSlidersChart :chartData="chartData" />
+
     <FormField
       v-slot="{ componentField, value }"
       name="kd">
       <FormItem>
         <FormLabel>
-          KD
+          Keyword Density
           <span>{{ value?.[0] }}</span>
         </FormLabel>
         <FormControl>
@@ -18,7 +20,19 @@
             :min="0"
             :step="1"
             :name="componentField.name"
-            @update:model-value="(val) => updateSlider('kd', val[0])" />
+            @update:model-value="(val) => updateSlider('kd', val[0])"
+            trackClass="h-4"
+            rangeClass="bg-green-500" />
+          <!-- Label Container -->
+          <div class="relative w-full flex justify-between mt-2">
+            <span
+              v-for="n in labelSteps"
+              :key="n"
+              class="absolute text-xs text-gray-700 transform -translate-x-1/2"
+              :style="{ left: `${(n / 100) * 100}%` }">
+              {{ n }}
+            </span>
+          </div>
         </FormControl>
         <FormMessage />
       </FormItem>
@@ -40,7 +54,19 @@
             :min="0"
             :step="1"
             :name="componentField.name"
-            @update:model-value="(val) => updateSlider('volume', val[0])" />
+            @update:model-value="(val) => updateSlider('volume', val[0])"
+            trackClass="h-4"
+            rangeClass="bg-red-500" />
+          <!-- Label Container -->
+          <div class="relative w-full flex justify-between mt-2">
+            <span
+              v-for="n in labelSteps"
+              :key="n"
+              class="absolute text-xs text-gray-700 transform -translate-x-1/2"
+              :style="{ left: `${(n / 100) * 100}%` }">
+              {{ n }}
+            </span>
+          </div>
         </FormControl>
         <FormMessage />
       </FormItem>
@@ -62,7 +88,19 @@
             :min="0"
             :step="1"
             :name="componentField.name"
-            @update:model-value="(val) => updateSlider('gap', val[0])" />
+            @update:model-value="(val) => updateSlider('gap', val[0])"
+            trackClass="h-4"
+            rangeClass="bg-blue-500" />
+          <!-- Label Container -->
+          <div class="relative w-full flex justify-between mt-2">
+            <span
+              v-for="n in labelSteps"
+              :key="n"
+              class="absolute text-xs text-gray-700 transform -translate-x-1/2"
+              :style="{ left: `${(n / 100) * 100}%` }">
+              {{ n }}
+            </span>
+          </div>
         </FormControl>
         <FormMessage />
       </FormItem>
@@ -94,6 +132,12 @@ const formSchema = toTypedSchema(
   })
 )
 
+const chartData = computed(() => ({
+  kd: form.values.kd[0],
+  volume: form.values.volume[0],
+  gap: form.values.gap[0]
+}))
+
 const form = useForm({
   validationSchema: formSchema,
   initialValues: {
@@ -101,6 +145,12 @@ const form = useForm({
     volume: [33],
     gap: [33]
   }
+})
+
+// Define label steps dynamically (e.g., every 10 units)
+const labelSteps = computed(() => {
+  const stepSize = 25
+  return Array.from({ length: 11 }, (_, i) => i * stepSize)
 })
 
 let inputHistory = ['kd', 'volume', 'gap']
