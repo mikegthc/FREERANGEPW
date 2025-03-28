@@ -15,7 +15,16 @@ import {
   ArcElement,
   CategoryScale
 } from 'chart.js'
-ChartJS.register(Title, Tooltip, Legend, ArcElement, CategoryScale)
+import ChartDataLabels from 'chartjs-plugin-datalabels'
+
+ChartJS.register(
+  Title,
+  Tooltip,
+  Legend,
+  ArcElement,
+  CategoryScale,
+  ChartDataLabels
+)
 
 // Define props to accept the input object
 const props = defineProps({
@@ -34,7 +43,15 @@ const computedChartData = computed(() => ({
       label: 'Score Distribution', // Dataset label
       data: [props.chartData.kd, props.chartData.volume, props.chartData.gap], // Use reactive input data
       backgroundColor: ['#ec4899', '#fb923c', '#0ea5e9'], // Colors for each segment
-      hoverBackgroundColor: ['#ec4899', '#fb923c', '#0ea5e9'] // Colors on hover
+      hoverBackgroundColor: ['#ec4899', '#fb923c', '#0ea5e9'], // Colors on hover,
+      datalabels: {
+        anchor: 'center',
+        color: '#fff',
+        font: {
+          size: 14,
+          weight: '600'
+        }
+      }
     }
   ]
 }))
