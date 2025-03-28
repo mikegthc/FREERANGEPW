@@ -137,6 +137,11 @@
                           ? 'w-28'
                           : 'w-24'
                         : '',
+                      header.id === 'cosine_similarity'
+                        ? advancedMode
+                          ? 'w-16'
+                          : 'w-16'
+                        : '',
                       header.id === 'kd'
                         ? advancedMode
                           ? 'w-20'

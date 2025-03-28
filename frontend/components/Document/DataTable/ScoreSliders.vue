@@ -150,7 +150,7 @@ const form = useForm({
 // Define label steps dynamically (e.g., every 10 units)
 const labelSteps = computed(() => {
   const stepSize = 25
-  return Array.from({ length: 11 }, (_, i) => i * stepSize)
+  return Array.from({ length: 5 }, (_, i) => i * stepSize)
 })
 
 let inputHistory = ['kd', 'volume', 'gap']
