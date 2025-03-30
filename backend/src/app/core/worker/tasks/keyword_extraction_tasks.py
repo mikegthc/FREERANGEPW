@@ -750,18 +750,33 @@ async def extract_keywords_from_content(content: str, focus_keyword: str, langua
             logger.warning(f"Skipping keyword that looks like an explanation: {kw}")
             continue
             
+        # Normalize the keyword for comparison
+        normalized_kw = kw.lower().strip()
+        
         is_branded = False
         for branded_kw in settings.BRAND_NAMES:
-            if branded_kw.lower() in kw.lower():
+            # Normalize brand name for comparison
+            normalized_brand = branded_kw.lower().strip()
+            
+            # Check for exact match or if brand is contained within the keyword
+            if normalized_brand == normalized_kw or normalized_brand in normalized_kw:
+                logger.debug(f"Filtered out branded keyword: '{kw}' (matched with '{branded_kw}')")
                 is_branded = True
                 break
+                
+            # Check for word boundaries to avoid partial word matches
+            if normalized_brand in normalized_kw.split():
+                logger.debug(f"Filtered out branded keyword: '{kw}' (matched with '{branded_kw}' as a word)")
+                is_branded = True
+                break
+        
         if not is_branded:
             filtered_keywords.append(kw)
     
     # Log how many keywords we filtered out
     branded_count = len(response.keywords) - len(filtered_keywords)
     if branded_count > 0:
-        logger.info(f"Filtered out {branded_count} branded keywords")
+        logger.info(f"Filtered out {branded_count} branded keywords out of {len(response.keywords)} total keywords")
     
     return filtered_keywords
 
