@@ -15,6 +15,21 @@ from ..schemas.keyword import (
 class KeywordCRUD(BaseCRUD[Keyword, KeywordCreate, KeywordUpdate]):
     """CRUD for keyword model."""
 
+    async def create(
+        self,
+        db: AsyncSession,
+        *,
+        obj_in: KeywordCreate
+    ) -> Keyword:
+
+        db_obj = self.model(**obj_in.model_dump(exclude_unset=True))
+        db_obj.is_deleted = False
+        db.add(db_obj)
+        await db.commit()
+        await db.refresh(db_obj)
+        return db_obj
+    
+
     async def get_by_text(
         self,
         db: AsyncSession,
@@ -229,5 +244,5 @@ async def get_intent_score(brief_keyword: BriefKeyword, primary_intents: str|lis
             return 1
     return 0
 
-keyword = KeywordCRUD(Keyword)
+keyword_crud = KeywordCRUD(Keyword)
 brief_keyword = BriefKeywordCRUD(BriefKeyword) 

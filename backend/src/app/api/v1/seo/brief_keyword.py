@@ -2,36 +2,27 @@ from typing import List, Optional, Dict, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-
+from loguru import logger
+import hashlib
 from src.app.core.db.database import get_db
-from src.app.api.dependencies import get_current_user
-from src.app.crud.keyword import brief_keyword
+from src.app.api.dependencies import get_current_user, get_arq_redis_pool
+from src.app.crud.keyword import brief_keyword, keyword_crud
 from src.app.models.user import User
 from src.app.models.seo import BriefKeyword
 from src.app.schemas.keyword import (
-    BriefKeywordCreate,
+    BatchKeywordCreate,
     BriefKeywordUpdate,
     BriefKeywordResponse,
     BriefKeywordListResponse,
+    KeywordCreate,
+    BriefKeywordCreate
 )
+from src.app.core.utils.task_helpers import execute_task_with_progress
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_status_safely
+from src.app.core.worker.tasks.keyword_extraction_tasks import populate_keyword_data
+from arq.connections import Redis
 
 router = APIRouter()
-
-
-@router.post("/", response_model=BriefKeywordResponse)
-async def create_brief_keyword(
-    *,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-    brief_keyword_in: BriefKeywordCreate,
-) -> Any:
-    """Create new brief keyword."""
-    brief_keyword_obj = await brief_keyword.create(
-        db=db,
-        obj_in=brief_keyword_in
-    )
-    return brief_keyword_obj
-
 
 @router.get("/", response_model=BriefKeywordListResponse)
 async def list_brief_keywords(

@@ -11,6 +11,7 @@ from datetime import datetime, UTC
 import json
 from loguru import logger
 import numpy as np
+import hashlib
 
 from arq.worker import Worker, Retry
 from sqlalchemy import select, or_, func, update
@@ -1836,7 +1837,7 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
         # Wrap in more informative exception
         raise Exception(f"Failed to extract keywords: {str(e)}")
 
-async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int, force: bool = False):
+async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int, force: bool = False, keyword_ids: list[int] = None):
     """
     Calculate keyword usage across competitors and identify content gaps.
     
@@ -2247,6 +2248,15 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False, sugges
                 )
             
             # Step 3: Update scores in database - use batch updates for efficiency
+            # First, reset suggested flags for non-manual suggestions
+            async with session.begin():
+                stmt = (
+                    update(BriefKeyword)
+                    .where(BriefKeyword.ai_suggested.is_(True))
+                    .values(suggested=False, ai_suggested=False)
+                )
+                await session.execute(stmt)
+            
             batch_size = 50
             for i in range(0, len(scored_keywords), batch_size):
                 batch = scored_keywords[i:i + batch_size]
@@ -2256,7 +2266,7 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False, sugges
                         stmt = (
                             update(BriefKeyword)
                             .where(BriefKeyword.id == keyword_id)
-                            .values(score=score, updated_at=datetime.now(UTC), suggested=False, ai_suggested=False)
+                            .values(score=score, updated_at=datetime.now(UTC))
                         )
                         await session.execute(stmt)
             
@@ -2446,12 +2456,20 @@ async def get_keyword_embeddings(ctx: Worker, brief_id: int, force: bool = False
                 
                 # Filter by keyword_ids if provided
                 if keyword_ids:
-                    query = query.where(BriefKeyword.keyword_id.in_(keyword_ids))
+                    broad_query = query
+                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
+                    result = await session.execute(query)
+                    keywords_to_process = result.all()
+                    if not keywords_to_process:
+                        logger.info(f"No keywords found for brief {brief_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id")
+                        query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
+                        result = await session.execute(query)
+                        keywords_to_process = result.all()
+                else:
+                    result = await session.execute(query)
+                    keywords_to_process = result.all()
                 
-                result = await session.execute(query)
-                keywords_to_process = result.all()
-                
-                logger.info(f"Found {len(keywords_to_process)} keywords to process for embeddings with focus keyword '{focus_keyword}'")
+                logger.info(f"Found {len(keywords_to_process)} keywords to process for embeddings")
             
             # Update progress to 10%
             if redis:
@@ -2716,10 +2734,18 @@ async def get_keyword_data_from_semrush(ctx: Worker, brief_id: int, force: bool 
                 
                 # Filter by keyword_ids if provided
                 if keyword_ids:
-                    query = query.where(BriefKeyword.keyword_id.in_(keyword_ids))
-                
-                result = await session.execute(query)
-                keywords_to_process = result.all()
+                    broad_query = query
+                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
+                    result = await session.execute(query)
+                    keywords_to_process = result.all()
+                    if not keywords_to_process:
+                        logger.info(f"No keywords found for brief {brief_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id")
+                        query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
+                        result = await session.execute(query)
+                        keywords_to_process = result.all()
+                else:
+                    result = await session.execute(query)
+                    keywords_to_process = result.all()
                 
                 logger.info(f"Found {len(keywords_to_process)} keywords to process for SEMrush data")
             
@@ -3290,10 +3316,18 @@ async def get_keyword_intents(ctx: Worker, brief_id: int, force: bool = False, k
                 
                 # Filter by keyword_ids if provided
                 if keyword_ids:
-                    query = query.where(BriefKeyword.keyword_id.in_(keyword_ids))
-                
-                result = await session.execute(query)
-                keywords_to_process = result.all()
+                    broad_query = query
+                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
+                    result = await session.execute(query)
+                    keywords_to_process = result.all()
+                    if not keywords_to_process:
+                        logger.info(f"No keywords found for brief {brief_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id")
+                        query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
+                        result = await session.execute(query)
+                        keywords_to_process = result.all()
+                else:
+                    result = await session.execute(query)
+                    keywords_to_process = result.all()
                 
                 logger.info(f"Found {len(keywords_to_process)} keywords to process for intent classification")
             
@@ -3817,3 +3851,182 @@ async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_i
             raise Retry(defer=RETRY_DELAY)
         
         return {"status": "error", "message": error_msg}
+
+async def populate_keyword_data(ctx: Worker, brief_id: int, keyword_ids: list[int]):
+    """
+    Populate keyword data for a brief with given keywords.
+    
+    Args:
+        ctx: ARQ worker context
+        brief_id: ID of the brief
+        keyword_ids: List of keyword IDs to process
+        
+    Returns:
+        Dict with status and message
+    """
+    logger.info(f"Getting keyword data for brief {brief_id} for keywords {keyword_ids}")
+    try:
+        redis = ctx.get('redis')
+        keyword_list_hash = hashlib.md5((str(brief_id) + str(keyword_ids)).encode()).hexdigest()
+        task_key = f"task:brief_{brief_id}:populate_keyword_data:{keyword_list_hash}"
+        if redis:
+            await update_task_status(
+                redis=redis,
+                task_key=task_key,
+                status="running",
+                progress=0,
+                task_name="populate_keyword_data"
+            )
+
+        async with optimized_transaction_pattern() as session:
+            brief = await session.get(Brief, brief_id)
+            if not brief:
+                raise ValueError(f"Brief {brief_id} not found")
+
+            data_jobs = []
+            semrush_data_job_id = get_deterministic_job_id("get_keyword_data_from_semrush", brief_id, f"manual_addition_{keyword_list_hash}")
+            job_status = await get_job_status_safely(semrush_data_job_id, redis)
+            
+            if job_status not in ["queued", "in_progress"]:
+                logger.info(f"Enqueuing SEMrush data job for brief {brief_id}")
+                job = await redis.enqueue_job(
+                    "get_keyword_data_from_semrush",
+                    brief_id,
+                    force=True,
+                    keyword_ids=keyword_ids,
+                    _queue_name=queue_name,
+                    _job_id=semrush_data_job_id
+                )
+                
+                if job:
+                    data_jobs.append(job)
+                else:
+                    logger.info(f"manual SEMrush data job already queued for brief {brief_id}")
+            else:
+                logger.info(f"manual SEMrush data job already running with status: {job_status}")
+
+            intent_job_id = get_deterministic_job_id("get_keyword_intents", brief_id, f"manual_addition_{keyword_list_hash}")
+            job_status = await get_job_status_safely(intent_job_id, redis)
+            
+            if job_status not in ["queued", "in_progress"]:
+                logger.info(f"Enqueuing intent job for brief {brief_id}")
+                job = await redis.enqueue_job(
+                    "get_keyword_intents",
+                    brief_id,
+                    force=True,
+                    keyword_ids=keyword_ids,
+                    _queue_name=queue_name,
+                    _job_id=intent_job_id
+                )
+                
+                if job:
+                    data_jobs.append(job)
+                else:
+                    logger.info(f"manual intent job already queued for brief {brief_id}")
+            else:
+                logger.info(f"manual intent job already running with status: {job_status}")
+            
+            
+            embedding_job_id = get_deterministic_job_id("get_keyword_embeddings", brief_id, f"manual_addition_{keyword_list_hash}")
+            job_status = await get_job_status_safely(embedding_job_id, redis)
+            
+            if job_status not in ["queued", "in_progress"]:
+                logger.info(f"Enqueuing embedding job for brief {brief_id}")
+                job = await redis.enqueue_job(
+                    "get_keyword_embeddings",
+                    brief_id,
+                    force=True,
+                    keyword_ids=keyword_ids,
+                    _queue_name=queue_name,
+                    _job_id=embedding_job_id
+                )
+                
+                if job:
+                    data_jobs.append(job)
+                else:
+                    logger.info(f"manual embedding job already queued for brief {brief_id}")
+            else:
+                logger.info(f"manual embedding job already running with status: {job_status}")
+            
+            competitor_usage_count_job_id = get_deterministic_job_id("calculate_competitor_usage_and_gap", brief_id, f"manual_addition_{keyword_list_hash}")
+            job_status = await get_job_status_safely(competitor_usage_count_job_id, redis)
+            
+            if job_status not in ["queued", "in_progress"]:
+                logger.info(f"Enqueuing competitor usage count job for brief {brief_id}")
+                job = await redis.enqueue_job(
+                    "calculate_competitor_usage_and_gap",
+                    brief_id,
+                    force=True,
+                    _queue_name=queue_name,
+                    _job_id=competitor_usage_count_job_id
+                )
+                
+                if job:
+                    data_jobs.append(job)
+                else:
+                    logger.info(f"manual competitor usage count job already queued for brief {brief_id}")
+            else:
+                logger.info(f"manual competitor usage count job already running with status: {job_status}")
+
+            if data_jobs:
+                try:
+                    batch_results = await get_batch_job_results(
+                        jobs=data_jobs,
+                        batch_size=5,
+                        timeout_per_batch=300,
+                        default_value={"status": "timeout", "message": "Job timed out"}
+                    )
+                    # Count completed jobs
+                    completed = sum(1 for result in batch_results 
+                                if not isinstance(result, Exception) 
+                                and not (isinstance(result, dict) and result.get("status") == "timeout"))
+                    failed = len(batch_results) - completed
+                    
+                    if failed > 0:
+                        logger.warning(f"Completed {completed} jobs with {failed} failures")
+                    else:
+                        logger.info(f"Successfully completed all {completed} extraction jobs")
+                except Exception as e:
+                    logger.error(f"Error waiting for manual data jobs: {str(e)}")
+            
+            try:
+                scoring_job_id = get_deterministic_job_id("score_keywords", brief_id, "manual_addition")
+                job_status = await get_job_status_safely(scoring_job_id, redis)
+                
+                if job_status not in ["queued", "in_progress"]:
+                    job = await redis.enqueue_job(
+                        "score_keywords",
+                        brief_id,
+                        force=True,
+                        _queue_name=queue_name,
+                        _job_id=scoring_job_id
+                    )
+                    if job:
+                        logger.info(f"Waiting for keyword scoring for brief {brief_id}")
+                        try:
+                            result = await wait_for_job_with_timeout(
+                                job, 
+                                timeout=180,
+                                default_value={"status": "timeout"}
+                            )
+                            if result and isinstance(result, dict) and result.get("status") == "success":
+                                logger.info(f"Keyword scoring completed for brief {brief_id}")
+                            else:
+                                logger.warning(f"Keyword scoring task completed with result: {result}")
+                        except Exception as e:
+                            logger.error(f"Error waiting for keyword scoring job: {str(e)}")
+                    else:
+                        logger.info(f"Keyword scoring job already queued for brief {brief_id}")
+                
+                else:
+                    logger.info(f"Keyword scoring job already running with status: {job_status}")
+            except Exception as e:
+                logger.error(f"Error waiting for keyword scoring job: {str(e)}")
+        logger.info(f"Successfully populated added keywords for brief {brief_id}")
+        return {"status": "success"}
+    
+    except Exception as e:
+        error_msg = f"Error populating added keywords: {str(e)}"
+        logger.error(error_msg)
+        return {"status": "error", "message": error_msg}
+    
