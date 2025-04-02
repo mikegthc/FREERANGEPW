@@ -30,20 +30,26 @@ ChartJS.register(
 const props = defineProps({
   chartData: {
     type: Object,
-    required: true,
-    default: () => ({ kd: 34, volume: 33, gap: 33 }) // Default values
+    required: true
+  },
+  sliderFields: {
+    type: Array,
+    required: true
   }
 })
 
+const labels = props.sliderFields.map((field) => field.label) // Extract labels from the sliderFields prop
+const colors = props.sliderFields.map((field) => field.chartColor) // Extract colors from the sliderFields prop
+
 // Compute the chart data reactively based on the input prop
 const computedChartData = computed(() => ({
-  labels: ['KD', 'Volume', 'Gap'], // Labels for the chart
+  labels: labels, // Labels for the chart
   datasets: [
     {
       label: 'Score Distribution', // Dataset label
-      data: [props.chartData.kd, props.chartData.volume, props.chartData.gap], // Use reactive input data
-      backgroundColor: ['#ec4899', '#fb923c', '#0ea5e9'], // Colors for each segment
-      hoverBackgroundColor: ['#ec4899', '#fb923c', '#0ea5e9'], // Colors on hover,
+      data: Object.values(props.chartData), // Use reactive input data
+      backgroundColor: colors, // Colors for each segment
+      hoverBackgroundColor: colors, // Colors on hover,
       datalabels: {
         anchor: 'center',
         color: '#fff',
