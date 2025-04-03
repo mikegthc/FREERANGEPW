@@ -2,9 +2,7 @@
   <form
     class="space-y-8 py-6 px-4"
     @submit="onSubmit">
-    <DocumentDataTableScoreSlidersChart
-      :chartData="chartData"
-      :sliderFields="sliderFields" />
+    <!--   -->
 
     <FormField
       v-slot="{ componentField, value }"
@@ -101,11 +99,11 @@ const schemaObject = Object.fromEntries(
 
 const formSchema = toTypedSchema(z.object(schemaObject))
 
-const chartData = computed(() => {
-  return Object.fromEntries(
-    sliderFields.map(({ key }) => [key, form.values[key][0]])
-  )
-})
+// const chartData = computed(() => {
+//   return Object.fromEntries(
+//     sliderFields.map(({ key }) => [key, form.values[key][0]])
+//   )
+// })
 
 const initialValues = Object.fromEntries(
   sliderFields.map(({ key }) => [key, [20]]) // Default to [0] for each key
@@ -122,57 +120,53 @@ const labelSteps = computed(() => {
   return Array.from({ length: 5 }, (_, i) => i * stepSize)
 })
 
-let inputHistory = sliderFields.map((a, e) => {
-  return a.key
-})
+// let inputHistory = sliderFields.map((a, e) => {
+//   return a.key
+// })
 
 // Dynamically adjust slider values
 const updateSlider = (field, value) => {
-  if (field != inputHistory[0]) {
-    inputHistory = [field, ...inputHistory.filter((item) => item !== field)]
-  }
+  // if (field != inputHistory[0]) {
+  //   inputHistory = [field, ...inputHistory.filter((item) => item !== field)]
+  // }
 
-  let change = form.values[field][0] - value
+  // let change = form.values[field][0] - value
 
-  let lastIndex = inputHistory.length - 1
+  // let lastIndex = inputHistory.length - 1
 
-  while (change !== 0) {
-    if (
-      form.values[inputHistory[lastIndex]][0] + change >= 0 &&
-      form.values[inputHistory[lastIndex]][0] + change <= 100
-    ) {
-      form.setFieldValue(inputHistory[lastIndex], [
-        form.values[inputHistory[lastIndex]][0] + change
-      ])
-      change = 0
-    } else if (
-      form.values[inputHistory[lastIndex]][0] === 0 ||
-      form.values[inputHistory[lastIndex]][0] === 100
-    ) {
-      lastIndex--
-    } else if (form.values[inputHistory[lastIndex]][0] + change > 100) {
-      change = form.values[inputHistory[lastIndex]][0] + change - 100
-      form.setFieldValue(inputHistory[lastIndex], [100])
-    } else if (form.values[inputHistory[lastIndex]][0] + change < 0) {
-      change = form.values[inputHistory[lastIndex]][0] + change
-      form.setFieldValue(inputHistory[lastIndex], [0])
-    }
-  }
+  // while (change !== 0) {
+  //   if (
+  //     form.values[inputHistory[lastIndex]][0] + change >= 0 &&
+  //     form.values[inputHistory[lastIndex]][0] + change <= 100
+  //   ) {
+  //     form.setFieldValue(inputHistory[lastIndex], [
+  //       form.values[inputHistory[lastIndex]][0] + change
+  //     ])
+  //     change = 0
+  //   } else if (
+  //     form.values[inputHistory[lastIndex]][0] === 0 ||
+  //     form.values[inputHistory[lastIndex]][0] === 100
+  //   ) {
+  //     lastIndex--
+  //   } else if (form.values[inputHistory[lastIndex]][0] + change > 100) {
+  //     change = form.values[inputHistory[lastIndex]][0] + change - 100
+  //     form.setFieldValue(inputHistory[lastIndex], [100])
+  //   } else if (form.values[inputHistory[lastIndex]][0] + change < 0) {
+  //     change = form.values[inputHistory[lastIndex]][0] + change
+  //     form.setFieldValue(inputHistory[lastIndex], [0])
+  //   }
+  // }
 
   form.setFieldValue(field, [value])
 }
 
 const onSubmit = form.handleSubmit((values) => {
-  console.log('save values', values)
+  emit('scoreSlidersChange', form.values)
 })
 
 const resetSliders = () => {
   form.setFieldValue('kd', [34])
   form.setFieldValue('volume', [33])
   form.setFieldValue('gap', [33])
-}
-
-const onSliderRelease = () => {
-  emit('scoreSlidersChange', form.values)
 }
 </script>

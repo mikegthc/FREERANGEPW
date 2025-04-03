@@ -299,7 +299,6 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
 }
 
 const scoreSlidersChange = (scoreConstants) => {
-  console.log(scoreConstants)
   keywordSuggestions.value = keywordSuggestions.value.map((item) => {
     let score =
       (scoreConstants.kd * item.kd +

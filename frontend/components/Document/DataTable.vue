@@ -773,11 +773,10 @@ const scoreSlidersChange = (event: any) => {
   loading.value = true
 
   setTimeout(() => {
-    const scoreConstants = {
-      kd: event.kd[0],
-      volume: event.volume[0],
-      gap: event.gap[0]
-    }
+    const scoreConstants = Object.fromEntries(
+      Object.keys(event).map((key) => [key, event[key][0]])
+    )
+
     emit('scoreSlidersChange', scoreConstants)
     refreshTable()
   }, 100)
