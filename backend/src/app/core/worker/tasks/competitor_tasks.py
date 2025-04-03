@@ -101,6 +101,8 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int, force: bo
                     select(BriefCompetitor)
                     .where(BriefCompetitor.competitor_page_id == competitor_page.id)
                     .options(joinedload(BriefCompetitor.brief))
+                    .order_by(BriefCompetitor.created_at.desc())
+                    .limit(1)
                 )
                 brief_competitor = brief_competitor_result.scalar_one_or_none()
                 
