@@ -1320,83 +1320,8 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int, forc
             progress=80,
             task_name="keyword_extraction"
         )
-        
-        # Step 8: Process final tasks in parallel
-        final_tasks = []
-        
-        # 8.1: Score keywords if needed
-        should_score = True
-        if not force:
-            async with optimized_transaction_pattern() as session:
-                async with session.begin():
-                    stmt = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id,
-                        BriefKeyword.score.isnot(None)
-                    )
-                    result = await session.execute(stmt)
-                    scored_count = result.scalar_one()
-                    should_score = scored_count == 0
-        
-        if should_score:
-            scoring_job_id = get_deterministic_job_id("score_keywords", brief_id)
-            job_status = await get_job_status_safely(scoring_job_id, redis)
-            
-            if job_status not in ["queued", "in_progress"]:
-                async def score_keywords():
-                    job = await redis.enqueue_job(
-                        "score_keywords",
-                        brief_id,
-                        force=force,
-                        _queue_name=queue_name,
-                        _job_id=scoring_job_id
-                    )
-                    if job:
-                        return await wait_for_job_with_timeout(
-                            job, 
-                            timeout=180,
-                            default_value={"status": "timeout"}
-                        )
-                    return {"status": "already_queued"}
-                
-                final_tasks.append(score_keywords())
-        
-        # 8.2: Calculate keyword embeddings if needed
-        should_embed = True
-        if not force:
-            async with optimized_transaction_pattern() as session:
-                async with session.begin():
-                    stmt = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id,
-                        BriefKeyword.cosine_similarity.isnot(None)
-                    )
-                    result = await session.execute(stmt)
-                    embedded_count = result.scalar_one()
-                    should_embed = embedded_count == 0
-        
-        if should_embed:
-            embeddings_job_id = get_deterministic_job_id("get_keyword_embeddings", brief_id)
-            job_status = await get_job_status_safely(embeddings_job_id, redis)
-            
-            if job_status not in ["queued", "in_progress"]:
-                async def calculate_embeddings():
-                    job = await redis.enqueue_job(
-                        "get_keyword_embeddings",
-                        brief_id,
-                        force=force,
-                        _queue_name=queue_name,
-                        _job_id=embeddings_job_id
-                    )
-                    if job:
-                        return await wait_for_job_with_timeout(
-                            job, 
-                            timeout=300,
-                            default_value={"status": "timeout"}
-                        )
-                    return {"status": "already_queued"}
-                
-                final_tasks.append(calculate_embeddings())
-        
-        # 8.3: Get SEMrush data for keywords if needed
+
+        # 8: Get SEMrush data for keywords if needed
         should_get_semrush = True
         if not force:
             async with optimized_transaction_pattern() as session:
@@ -1448,10 +1373,132 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int, forc
         else:
             logger.info(f"Skipping SEMrush data for brief {brief_id} (already exists)")
         
+        # Step 9: Process final tasks in parallel
+        final_tasks = []
+
+        # 9.1: Calculate keyword embeddings if needed
+        should_embed = True
+        if not force:
+            async with optimized_transaction_pattern() as session:
+                async with session.begin():
+                    stmt = select(func.count(BriefKeyword.id)).where(
+                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.cosine_similarity.isnot(None)
+                    )
+                    result = await session.execute(stmt)
+                    embedded_count = result.scalar_one()
+                    should_embed = embedded_count == 0
+        
+        if should_embed:
+            embeddings_job_id = get_deterministic_job_id("get_keyword_embeddings", brief_id)
+            job_status = await get_job_status_safely(embeddings_job_id, redis)
+            
+            if job_status not in ["queued", "in_progress"]:
+                async def calculate_embeddings():
+                    job = await redis.enqueue_job(
+                        "get_keyword_embeddings",
+                        brief_id,
+                        force=force,
+                        _queue_name=queue_name,
+                        _job_id=embeddings_job_id
+                    )
+                    if job:
+                        return await wait_for_job_with_timeout(
+                            job, 
+                            timeout=300,
+                            default_value={"status": "timeout"}
+                        )
+                    return {"status": "already_queued"}
+                
+                final_tasks.append(calculate_embeddings())
+        
+        # 9.2: get keyword intents if needed
+        should_get_intents = True
+        if not force:
+            async with optimized_transaction_pattern() as session:
+                async with session.begin():
+                    stmt = select(func.count(BriefKeyword.id)).where(
+                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.intent.isnot(None)
+                    )
+                    result = await session.execute(stmt)
+                    intent_count = result.scalar_one()
+                    should_get_intents = intent_count == 0
+        
+        if should_get_intents:
+            intents_job_id = get_deterministic_job_id("get_keyword_intents", brief_id)
+            job_status = await get_job_status_safely(intents_job_id, redis)
+            
+            if job_status not in ["queued", "in_progress"]:
+                async def get_intents():
+                    job = await redis.enqueue_job(
+                        "get_keyword_intents",
+                        brief_id,
+                        force=force,
+                        _queue_name=queue_name,
+                        _job_id=intents_job_id
+                    )
+                    if job:
+                        return await wait_for_job_with_timeout(
+                            job, 
+                            timeout=300,
+                            default_value={"status": "timeout"}
+                        )
+                    return {"status": "already_queued"}
+                
+                final_tasks.append(get_intents())
+
         # Execute final tasks in parallel if any
         if final_tasks:
             final_results = await asyncio.gather(*final_tasks, return_exceptions=True)
             logger.info(f"Completed {len(final_tasks)} final tasks")
+        
+        # 8.1: Score keywords if needed
+        should_score = True
+        if not force:
+            async with optimized_transaction_pattern() as session:
+                async with session.begin():
+                    stmt = select(func.count(BriefKeyword.id)).where(
+                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.score.isnot(None)
+                    )
+                    result = await session.execute(stmt)
+                    scored_count = result.scalar_one()
+                    should_score = scored_count == 0
+        
+        if should_score:
+            scoring_job_id = get_deterministic_job_id("score_keywords", brief_id)
+            job_status = await get_job_status_safely(scoring_job_id, redis)
+            
+            if job_status not in ["queued", "in_progress"]:
+                job = await redis.enqueue_job(
+                    "score_keywords",
+                    brief_id,
+                    force=force,
+                    _queue_name=queue_name,
+                    _job_id=scoring_job_id
+                )
+                if job:
+                    logger.info(f"Waiting for keyword scoring for brief {brief_id}")
+                    try:
+                        result = await wait_for_job_with_timeout(
+                            job, 
+                            timeout=180,
+                            default_value={"status": "timeout"}
+                        )
+                        if result and isinstance(result, dict) and result.get("status") == "success":
+                            logger.info(f"Keyword scoring completed for brief {brief_id}")
+                        else:
+                            logger.warning(f"Keyword scoring task completed with result: {result}")
+                    except Exception as e:
+                        logger.error(f"Error waiting for keyword scoring job: {str(e)}")
+                else:
+                    logger.info(f"Keyword scoring job already queued for brief {brief_id}")
+            
+            else:
+                logger.info(f"Keyword scoring job already running with status: {job_status}")
+        else:
+            logger.info(f"Skipping keyword scoring for brief {brief_id} (already exists)")
         
         # Update progress to 90%
         await update_task_status(
@@ -3264,7 +3311,7 @@ async def get_keyword_intents(ctx: Worker, brief_id: int, force: bool = False, k
                 return {"status": "success", "message": "No keywords need classification"}
             
             # Step 2: Process keywords in batches
-            batch_size = 100  # Process up to 100 keywords at once
+            batch_size = 50  # Process up to 100 keywords at once
             total_keywords = len(keywords_to_process)
             processed = 0
             updated = 0
@@ -3294,6 +3341,7 @@ async def get_keyword_intents(ctx: Worker, brief_id: int, force: bool = False, k
                     
                     # Process results
                     if len(response.intents) != len(keyword_texts):
+                        logger.debug(response)
                         logger.warning(f"Intent response length mismatch: got {len(response.intents)}, expected {len(keyword_texts)}")
                         # Try to process as many as we can
                     
