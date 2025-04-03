@@ -79,6 +79,7 @@ from src.app.services.semrush_service import (
     SemrushKeywordRequest,
     SemrushService,
 )
+from src.app.core.utils.circuit_breaker import CircuitBreaker
 
 from src.app.services.serp_service import SerpApiKeywordRequest
 
@@ -143,8 +144,7 @@ class KeywordAIService:
             self._ai_service = AIService(
                 api_key=self.api_key,
                 mock=self.mock,
-                extraction_circuit=extraction_circuit,
-                general_circuit=general_circuit
+                worker_ctx=worker_ctx
             )
             
             # Store in worker context for reuse
@@ -531,23 +531,30 @@ class KeywordAIService:
             
             if self.mock:
                 return self._get_mock_intents(request)
+            prompt = """You are an expert SEO manager tasked with improving Allianz's Website pages. You are given a list of keywords in {Language} language, and your task is to identify the search intent behind each keyword. For each entry, only output the intent numbers.
+            An entry can have more than one search intent. Separate an entry's keyword intents with comma if there is more than one.
+            Do not include any additional text. Do not include any enumeration or bullet for entries. Use the following numbers instead of full intention names:
+            Navigational: 0
+            Informational: 1
+            Commercial: 2
+            Transactional: 3
+            ========
+            Example input:
             
-            prompt = """You are an SEO expert tasked with determining the intent behind keywords.
-                Your goal is to classify each keyword's intent as:
-                1 = Informational
-                2 = Commercial
-                3 = Transactional
-                
-                Language: {Language}
-                
-                Please analyze these keywords and return ONLY the intent numbers, one per line:
-                {Keywords}
-                
-                Example output:
-                1
-                2
-                3
-                """.format(
+            etf kosten beispiele
+            etf sparplan rechner mit prognose
+            ========
+            Example output:
+            
+            2
+            2, 3
+            ========
+            
+            Input keywords:
+            
+            <keywords>
+            {Keywords}
+            </keywords>""".format(
                     Language=request.language,
                     Keywords="\n".join(request.keywords)
                 )
