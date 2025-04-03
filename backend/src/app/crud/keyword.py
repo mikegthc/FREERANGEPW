@@ -165,7 +165,8 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
                 "gap": await has_gap(brief_kw),
                 "suggested": brief_kw.suggested,
                 "ai_suggested": brief_kw.ai_suggested,
-                "score": brief_kw.score
+                "score": brief_kw.score,
+                "cosine_similarity": brief_kw.cosine_similarity
             }
             for brief_kw, kw_text in keywords
         ]
