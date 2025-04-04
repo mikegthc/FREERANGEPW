@@ -265,41 +265,121 @@ pipelines:
                   REMOTE_PATH=${REMOTE_PATH}
     deployment-aws:
       - step:
-          name: Build and Push to ECR
-          deployment: Develop
-          services:
-            - docker
+          name: Create Database
+          deployment: Test-AWS
           script:
-            # create .env file
-            - bash docker/scripts/generate-env.sh
-
-            # Check .env file
-            - cat docker/.env
-
-            - cp docker/.env backend
-            - cp docker/.env frontend
-            - cp docker/.env backend/src
-
-            - echo "Setting up environment variables..."
-            - export BACKEND_REPOSITORY_URI=$AWS_ECR_BACKEND_REPOSITORY
-            - export FRONTEND_REPOSITORY_URI=$AWS_ECR_FRONTEND_REPOSITORY
-            - export IMAGE_TAG=${BITBUCKET_BUILD_NUMBER:-latest} # Use the build number or 'latest' as fallback
-            - echo $IMAGE_TAG
-            - echo "Logging in to AWS ECR..."
+            # Configure AWS credentials
             - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
             - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
             - aws configure set default.region $AWS_REGION
-            - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $BACKEND_REPOSITORY_URI
-            - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $FRONTEND_REPOSITORY_URI
+
+            - export POSTGRES_DB="db-${BITBUCKET_BRANCH//\//-}-${BITBUCKET_BUILD_NUMBER}"
+
+            # Fetch Postgres variables
+            - |
+              SECRETS=$(aws secretsmanager get-secret-value --secret-id "${APP_ENV}/backend" --query 'SecretString' --output text)
+              POSTGRES_SERVER=$(echo $SECRETS | jq -r '.POSTGRE_SERVER')
+              POSTGRES_USER=$(echo $SECRETS | jq -r '.POSTGRE_USER')
+              POSTGRES_PASSWORD=$(echo $SECRETS | jq -r '.POSTGRE_PASSWORD')
+              
+            # Install PostgreSQL client
+            - apt-get update && apt-get install -y postgresql-client
             
-            - echo "Building Docker images with tag - $IMAGE_TAG"
-            - docker build -t $BACKEND_REPOSITORY_URI:$IMAGE_TAG ./backend
-            - docker build -t $FRONTEND_REPOSITORY_URI:$IMAGE_TAG ./frontend
+            # Create database
+            - PGPASSWORD=$POSTGRES_PASSWORD psql -h $POSTGRES_SERVER -U $POSTGRES_USER -d postgres -c "CREATE DATABASE ${POSTGRES_DB};"
+      - step:
+          name: Create Subdomains
+          deployment: Test-AWS
+          script:
+            # Generate unique names for branch
+            - export SERVICE_PREFIX=${BITBUCKET_BRANCH//\//-}
+            - export BACKEND_SERVICE="backend-${SERVICE_PREFIX}"
+            - export FRONTEND_SERVICE="frontend-${SERVICE_PREFIX}"
             
-            - echo "Pushing image to ECR..."
-            - docker push $BACKEND_REPOSITORY_URI:$IMAGE_TAG
-            - echo "Image successfully pushed $BACKEND_REPOSITORY_URI:$IMAGE_TAG"
-            - docker push $FRONTEND_REPOSITORY_URI:$IMAGE_TAG
-            - echo "Image successfully pushed $FRONTEND_REPOSITORY_URI:$IMAGE_TAG"
-      
-          
+            # Fetch Secrets
+            - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
+            - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
+            - aws configure set default.region $AWS_REGION
+            
+            # Create Route53 record pointing to shared ALB Backend
+            - |
+              aws route53 change-resource-record-sets \
+                --hosted-zone-id ${HOSTED_ZONE_ID} \
+                --change-batch '{
+                  "Changes": [{
+                    "Action": "UPSERT",
+                    "ResourceRecordSet": {
+                      "Name": "'${BACKEND_SERVICE}.${BASE_DOMAIN}'",
+                      "Type": "A",
+                      "AliasTarget": {
+                        "HostedZoneId": "'${ALB_BACK_HOSTED_ZONE_ID}'",
+                        "DNSName": "'${SHARED_ALB_BACK_DNS_NAME}'",
+                        "EvaluateTargetHealth": true
+                      }
+                    }
+                  }]
+                }'
+
+            # Create Route53 record pointing to shared ALB Frontend
+            - |
+              aws route53 change-resource-record-sets \
+                --hosted-zone-id ${HOSTED_ZONE_ID} \
+                --change-batch '{
+                  "Changes": [{
+                    "Action": "UPSERT",
+                    "ResourceRecordSet": {
+                      "Name": "'${FRONTEND_SERVICE}.${BASE_DOMAIN}'",
+                      "Type": "A",
+                      "AliasTarget": {
+                        "HostedZoneId": "'${ALB_FRONT_HOSTED_ZONE_ID}'",
+                        "DNSName": "'${SHARED_ALB_FRONT_DNS_NAME}'",
+                        "EvaluateTargetHealth": true
+                      }
+                    }
+                  }]
+                }'
+      - step:
+          name: Build and Push to ECR
+          deployment: Test-AWS
+          services:
+            - docker
+          script:
+            # Fetch Secrets
+            - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
+            - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
+            - aws configure set default.region $AWS_REGION
+            
+            # Generate unique names for services based on branch
+            - export SERVICE_PREFIX=${BITBUCKET_BRANCH//\//-}
+            - export BACKEND_SERVICE="backend-${SERVICE_PREFIX}"
+            - export FRONTEND_SERVICE="frontend-${SERVICE_PREFIX}"
+                        
+            # create .env file
+            - bash docker/scripts/generate-env-aws.sh
+            
+            # Additional env variables
+            - echo "POSTGRES_DB=db-${BITBUCKET_BRANCH//\//-}-${BITBUCKET_BUILD_NUMBER}" >> ./backend/.env
+            #- echo 'BACKEND_CORS_ORIGINS=[\"http://seobrief.local\",\"http://localhost:3000\"]' >> ./backend/.env      
+            
+            # Copy to src for worker
+            - cp ./backend/.env ./backend/src
+
+            # check env file
+            - cat ./backend/.env
+            - cat ./backend/src/.env
+            - cat ./frontend/.env            
+            
+            # Setting up environment variables
+            - echo "Setting up environment variables..."
+            - export IMAGE_TAG=${BITBUCKET_BUILD_NUMBER:-latest}
+            
+            - echo "Logging in to AWS ECR..."
+            - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature
+            
+            # Build and tag images
+            - docker build -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature/$BACKEND_SERVICE:$IMAGE_TAG ./backend
+            - docker build -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature/$FRONTEND_SERVICE:$IMAGE_TAG ./frontend
+            
+            # Push images
+            - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature/$BACKEND_SERVICE:$IMAGE_TAG
+            - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature/$FRONTEND_SERVICE:$IMAGE_TAG
