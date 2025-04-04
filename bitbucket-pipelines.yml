@@ -266,7 +266,6 @@ pipelines:
     deployment-aws:
       - step:
           name: Create Database
-          deployment: Test-AWS
           script:
             # Configure AWS credentials
             - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
@@ -289,7 +288,6 @@ pipelines:
             - PGPASSWORD=$POSTGRES_PASSWORD psql -h $POSTGRES_SERVER -U $POSTGRES_USER -d postgres -c "CREATE DATABASE ${POSTGRES_DB};"
       - step:
           name: Create Subdomains
-          deployment: Test-AWS
           script:
             # Generate unique names for branch
             - export SERVICE_PREFIX=${BITBUCKET_BRANCH//\//-}
@@ -340,7 +338,6 @@ pipelines:
                 }'
       - step:
           name: Build and Push to ECR
-          deployment: Test-AWS
           services:
             - docker
           script:
