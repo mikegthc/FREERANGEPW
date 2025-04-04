@@ -57,8 +57,9 @@
         </Button>
       </CardFooter>
     </form>
-    <div class="text-center mt-4 text-xs text-gray-500">
-      Frontend: {{ frontendVersion.version }} ({{ frontendVersion.build }}) | Backend: {{ backendVersion.version }} ({{ backendVersion.build }})
+    <div class="text-center mt-4 text-xs text-gray-500 cursor-default print:hidden">
+      <span :title="backendVersion.build">Backend: {{ backendVersion.version }}</span> | 
+      <span :title="frontendVersion.build">Frontend: {{ frontendVersion.version }}</span> 
     </div>
   </Card>
 </template>
@@ -69,17 +70,14 @@ import { useForm } from 'vee-validate'
 import { h, ref, onMounted } from 'vue'
 import * as z from 'zod'
 import { useToast } from './ui/toast'
-import packageJson from '../package.json'
-
-const frontendVersion = packageJson
-let backendVersion = ref({
-  version: '...',
-  build: '...'
-})
+import { useVersion } from '~/composables/useVersion'
 
 const { $auth } = useNuxtApp()
 
 const { toast } = useToast()
+
+const frontendVersion = useVersion('frontend')
+const backendVersion = useVersion('backend')
 
 const formSchema = toTypedSchema(
   z.object({
@@ -90,28 +88,6 @@ const formSchema = toTypedSchema(
 
 const form = useForm({
   validationSchema: formSchema
-})
-
-// Fetch backend version
-const fetchBackendVersion = async () => {
-  try {
-    const config = useRuntimeConfig()
-    const response = await fetch(`${config.public.backendUrl}/api/v1/version/`)
-    if (response.ok) {
-      const data = await response.json()
-      backendVersion.value = data
-    } else {
-      backendVersion.value = {version: 'unknown', build: 'unknown'}
-    }
-  } catch (error) {
-    console.error('Failed to fetch backend version:', error)
-    backendVersion.value = {version: 'unknown', build: 'unknown'}
-  }
-}
-
-// Fetch backend version on component mount
-onMounted(() => {
-  fetchBackendVersion()
 })
 
 const onSubmit = form.handleSubmit(async (values) => {
