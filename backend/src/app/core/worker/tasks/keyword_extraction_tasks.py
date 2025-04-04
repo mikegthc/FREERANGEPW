@@ -836,7 +836,7 @@ async def store_keywords_in_database(keywords: List[str], brief_id: int, snapsho
                     brief_id=brief_id,
                     language=language,
                     source=source,
-                    ai_suggested=True if source in ['tracked_page', 'competitor'] else False
+                    ai_suggested=False
                 )
                 
                 # If this is a competitor snapshot, create the competitor-keyword associations
@@ -914,7 +914,7 @@ async def store_keywords_in_database(keywords: List[str], brief_id: int, snapsho
                                     source=source,
                                     is_primary=False,
                                     suggested=False,
-                                    ai_suggested=source in ['tracked_page', 'competitor'],
+                                    ai_suggested=False,
                                     created_at=datetime.now(UTC),
                                     updated_at=datetime.now(UTC),
                                     is_deleted=False
@@ -3134,7 +3134,7 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int, force: bool =
                         brief_id=brief_id,
                         language=brief.language.value.lower(),
                         source="semrush",
-                        ai_suggested=True
+                        ai_suggested=False
                     )
                     keyword_ids.extend(batch_ids)
                 except Exception as e:
@@ -3715,7 +3715,7 @@ async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_i
                 brief_id=brief_id,
                 language=brief.language.value.lower(),
                 source="ai_generated",
-                ai_suggested=True
+                ai_suggested=False
             )
             
             # Update progress to 80%
@@ -3749,7 +3749,6 @@ async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_i
                         if keyword_text in intents_map:
                             brief_keyword.intent = intents_map[keyword_text]
                             brief_keyword.source = "ai_generated"
-                            brief_keyword.ai_suggested = True
                             brief_keyword.updated_at = datetime.now(UTC)
                             session.add(brief_keyword)
             
