@@ -17,6 +17,7 @@ from src.app.core.utils.redis_helpers import update_task_status, safe_hmset, saf
 from src.app.core.worker.utils import wait_for_job_with_timeout
 from src.app.models.seo import Brief
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
+from src.app.core.config import settings
 
 async def execute_task_with_progress(
     redis: Redis,
@@ -392,6 +393,9 @@ async def update_brief_metadata(
                 else:
                     logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
             
+            if "keyword_scoring_weights" in metadata and len(metadata["keyword_scoring_weights"]) != len(settings.KEYWORD_SCORING_WEIGHTS):
+                logger.error("Keyword scoring weights must have the same length as default weights")
+                return False
             updated_metadata = {**existing_metadata, **metadata}
             
             # Step 3: Update database with a new transaction

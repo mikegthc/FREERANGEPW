@@ -117,7 +117,7 @@ class Settings(BaseSettings):
     PROMPT_FILE: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "prompts.json")
 
     SEMRUSH_RELATED_KEYWORD_COUNT: int = 200
-    KEYWORD_SCORING_WEIGHTS: List[float] = [0.1, 0.1, 0.1, 0.7]  # Weights for [intent, volume, gap, similarity]
+    KEYWORD_SCORING_WEIGHTS: List[float] = [0.1, 0.1, 0.1, 0.7, 0.0]  # Weights for [intent, volume, gap, similarity, difficulty]
     SEMRUSH_DATA_BATCH_SIZE: int = 100
 
     DOMAIN_BLACKLIST: List[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de", "reddit"]

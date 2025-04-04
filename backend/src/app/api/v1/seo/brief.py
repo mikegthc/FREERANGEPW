@@ -33,6 +33,7 @@ from src.app.crud.brief import crud_brief_competitors
 from src.app.crud.keyword import brief_keyword as brief_keyword_crud
 from src.app.core.worker.tasks.graph_orchestrator import prepare_for_reprocessing
 from src.app.core.worker.utils import get_deterministic_job_id
+from src.app.core.utils.task_helpers import update_brief_metadata
 import uuid
 import time
 from src.app.core.exceptions.http_exceptions import NotFoundException
@@ -311,6 +312,31 @@ async def process_brief(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error processing brief: {str(e)}"
         )
+
+@router.get("/{brief_id}/metadata", response_model=Dict[str, Any])
+async def get_brief_metadata(brief_id: int, db: AsyncSession = Depends(get_db)):
+    """Get metadata for a brief."""
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    metadata = brief.brief_metadata or {}
+    metadata["default_keyword_scoring_weights"] = settings.KEYWORD_SCORING_WEIGHTS
+    return metadata
+
+@router.post("/{brief_id}/metadata", response_model=Dict[str, Any])
+async def update_brief_metadata_endpoint(brief_id: int, metadata: Dict[str, Any], db: AsyncSession = Depends(get_db)):
+    """Update metadata for a brief."""
+    success = await update_brief_metadata(brief_id, metadata)
+    if not success:
+        raise HTTPException(status_code=500, detail="Failed to update brief metadata")
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    return brief.brief_metadata or {}
 
 @router.get("/{brief_id}/overview", response_model=BriefOverview)
 async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):

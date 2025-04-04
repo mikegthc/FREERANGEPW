@@ -62,6 +62,9 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreateDB, BriefUpdate]):
         # Extract URL and exclude it from obj_data
         url = obj_in.url
         obj_data = obj_in.model_dump(exclude={'url'})
+
+        # set defult scoring weights 
+        obj_data["brief_metadata"]["keyword_scoring_weights"] = settings.KEYWORD_SCORING_WEIGHTS
         
         # Create brief without URL
         db_obj = self.model(**obj_data)
