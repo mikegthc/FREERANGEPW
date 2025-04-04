@@ -282,9 +282,6 @@ pipelines:
               POSTGRES_PASSWORD=$(echo $SECRETS | jq -r '.POSTGRE_PASSWORD')
               
             # Install PostgreSQL client
-            - apt-get update && apt-get install -y postgresql-client
-            
-            # Create database
             - PGPASSWORD=$POSTGRES_PASSWORD psql -h $POSTGRES_SERVER -U $POSTGRES_USER -d postgres -c "CREATE DATABASE ${POSTGRES_DB};"
       - step:
           name: Create Subdomains
