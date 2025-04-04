@@ -325,7 +325,7 @@ async def get_brief_metadata(brief_id: int, db: AsyncSession = Depends(get_db)):
     metadata["default_keyword_scoring_weights"] = settings.KEYWORD_SCORING_WEIGHTS
     return metadata
 
-@router.post("/{brief_id}/metadata", response_model=Dict[str, Any])
+@router.put("/{brief_id}/metadata", response_model=Dict[str, Any])
 async def update_brief_metadata_endpoint(brief_id: int, metadata: Dict[str, Any], db: AsyncSession = Depends(get_db)):
     """Update metadata for a brief."""
     success = await update_brief_metadata(brief_id, metadata)
