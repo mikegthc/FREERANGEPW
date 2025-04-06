@@ -266,6 +266,7 @@ pipelines:
     deployment-aws:
       - step:
           name: Create Database
+          image: amazon/aws-cli
           script:
             # Configure AWS credentials
             - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
@@ -280,8 +281,11 @@ pipelines:
               POSTGRES_SERVER=$(echo $SECRETS | jq -r '.POSTGRE_SERVER')
               POSTGRES_USER=$(echo $SECRETS | jq -r '.POSTGRE_USER')
               POSTGRES_PASSWORD=$(echo $SECRETS | jq -r '.POSTGRE_PASSWORD')
-              
+            
             # Install PostgreSQL client
+            - sudo apt-get update
+            - sudo apt-get install -y postgresql-client
+
             - PGPASSWORD=$POSTGRES_PASSWORD psql -h $POSTGRES_SERVER -U $POSTGRES_USER -d postgres -c "CREATE DATABASE ${POSTGRES_DB};"
       - step:
           name: Create Subdomains
@@ -290,6 +294,10 @@ pipelines:
             - export SERVICE_PREFIX=${BITBUCKET_BRANCH//\//-}
             - export BACKEND_SERVICE="backend-${SERVICE_PREFIX}"
             - export FRONTEND_SERVICE="frontend-${SERVICE_PREFIX}"
+
+            - echo SERVICE_PREFIX
+            - echo BACKEND_SERVICE
+            - echo FRONTEND_SERVICE
             
             # Fetch Secrets
             - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
