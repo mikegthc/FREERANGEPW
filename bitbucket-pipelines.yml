@@ -281,9 +281,9 @@ pipelines:
             # Fetch Postgres variables
             - |
               SECRETS=$(aws secretsmanager get-secret-value --secret-id "${APP_ENV}/backend" --query 'SecretString' --output text)
-              POSTGRES_SERVER=$(echo $SECRETS | jq -r '.POSTGRE_SERVER')
-              POSTGRES_USER=$(echo $SECRETS | jq -r '.POSTGRE_USER')
-              POSTGRES_PASSWORD=$(echo $SECRETS | jq -r '.POSTGRE_PASSWORD')
+              POSTGRES_SERVER=$(echo $SECRETS | jq -r '.POSTGRES_SERVER')
+              POSTGRES_USER=$(echo $SECRETS | jq -r '.POSTGRES_USER')
+              POSTGRES_PASSWORD=$(echo $SECRETS | jq -r '.POSTGRES_PASSWORD')
             
             # Create databse
             - PGPASSWORD=$POSTGRES_PASSWORD psql -h $POSTGRES_SERVER -U $POSTGRES_USER -d postgres -c "CREATE DATABASE ${POSTGRES_DB};"
