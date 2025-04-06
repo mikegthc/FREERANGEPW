@@ -265,16 +265,10 @@ pipelines:
                   REMOTE_PATH=${REMOTE_PATH}
     deployment-aws:
       - step:
-          name: Create Database
+          name: Fetch Environment Variables
           image: amazon/aws-cli
           script:
-            # Install PostgreSQL 17 repository
-            - yum install -y https://download.postgresql.org/pub/repos/yum/reporpms/EL-7-x86_64/pgdg-redhat-repo-latest.noarch.rpm
-
-            # Install PostgreSQL 17 client
-            - yum install -y postgresql17
-
-            # Install jq
+            # Install jq package
             - yum install -y jq
             
             # Configure AWS credentials
@@ -290,7 +284,19 @@ pipelines:
               POSTGRES_SERVER=$(echo $SECRETS | jq -r '.POSTGRES_SERVER')
               POSTGRES_USER=$(echo $SECRETS | jq -r '.POSTGRES_USER')
               POSTGRES_PASSWORD=$(echo $SECRETS | jq -r '.POSTGRES_PASSWORD')
-            
+
+            - echo "POSTGRES_SERVER=${POSTGRES_SERVER}" >> db-env
+            - echo "POSTGRES_USER=${POSTGRES_USER}" >> db-env
+            - echo "POSTGRES_PASSWORD=${POSTGRES_PASSWORD}" >> db-env
+            - echo "POSTGRES_DB=${POSTGRES_DB}" >> db-env
+          artifacts:
+            - db-env
+      - step:
+          name: Create Database
+          image: postgres:17
+          script:
+            - while IFS='' read -r line || [[ -n "$line" ]]; do export $line; done < db-env
+                        
             # Create databse
             - PGPASSWORD=$POSTGRES_PASSWORD psql -h $POSTGRES_SERVER -U $POSTGRES_USER -d postgres -c "CREATE DATABASE ${POSTGRES_DB};"
       - step:
