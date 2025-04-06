@@ -304,8 +304,8 @@ pipelines:
           script:
             # Generate unique names for branch
             - export SERVICE_PREFIX=${BITBUCKET_BRANCH//\//-}
-            - export BACKEND_SERVICE="backend-${SERVICE_PREFIX}"
-            - export FRONTEND_SERVICE="frontend-${SERVICE_PREFIX}"
+            - export BACKEND_SERVICE="backend-${SERVICE_PREFIX//_/-}"
+            - export FRONTEND_SERVICE="frontend-${SERVICE_PREFIX//_/-}"
 
             - echo SERVICE_PREFIX
             - echo BACKEND_SERVICE
