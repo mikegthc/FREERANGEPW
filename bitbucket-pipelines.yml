@@ -276,7 +276,7 @@ pipelines:
             - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
             - aws configure set default.region $AWS_REGION
 
-            - export POSTGRES_DB="db-${BITBUCKET_BRANCH//\//-}-${BITBUCKET_BUILD_NUMBER}"
+            - export POSTGRES_DB="db_${BITBUCKET_BRANCH//\//-}_${BITBUCKET_BUILD_NUMBER}"
 
             # Fetch Postgres variables
             - |
