@@ -276,7 +276,8 @@ pipelines:
             - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
             - aws configure set default.region $AWS_REGION
 
-            - export POSTGRES_DB="db_${BITBUCKET_BRANCH//\//-}_${BITBUCKET_BUILD_NUMBER}"
+            - export POSTGRES_DB="db_${BITBUCKET_BRANCH//\//_}_${BITBUCKET_BUILD_NUMBER}"
+            - export POSTGRES_DB="${POSTGRES_DB//-/_}"
 
             # Fetch Postgres variables
             - |
@@ -365,18 +366,27 @@ pipelines:
             
             # Generate unique names for services based on branch
             - export SERVICE_PREFIX=${BITBUCKET_BRANCH//\//-}
-            - export BACKEND_SERVICE="backend-${SERVICE_PREFIX}"
-            - export FRONTEND_SERVICE="frontend-${SERVICE_PREFIX}"
-                        
+            - export BACKEND_SERVICE="backend-${SERVICE_PREFIX//_/-}"
+            - export FRONTEND_SERVICE="frontend-${SERVICE_PREFIX//_/-}"
+
             # create .env file
             - bash docker/scripts/generate-env-aws.sh
             
             # Additional env variables
-            - echo "POSTGRES_DB=db-${BITBUCKET_BRANCH//\//-}-${BITBUCKET_BUILD_NUMBER}" >> ./backend/.env
-            #- echo 'BACKEND_CORS_ORIGINS=[\"http://seobrief.local\",\"http://localhost:3000\"]' >> ./backend/.env      
+            - export POSTGRES_DB="db_${BITBUCKET_BRANCH//\//_}_${BITBUCKET_BUILD_NUMBER}"
+            - export POSTGRES_DB="${POSTGRES_DB//-/_}"
+            - echo "POSTGRES_DB=${POSTGRES_DB}" >> ./backend/.env
+            - echo 'BACKEND_CORS_ORIGINS=["https://${FRONTEND_SERVICE}.${BASE_DOMAIN}"]' >> ./backend/.env
             
             # Copy to src for worker
             - cp ./backend/.env ./backend/src
+
+            # Create backend URL using ALB DNS and service name
+            - export BACKEND_URL="https://${BACKEND_SERVICE}.${BASE_DOMAIN}"
+            
+            # Add BACKEND_URL to frontend environment
+            - echo "BACKEND_URL=${BACKEND_URL}" >> ./frontend/.env
+            - echo "API_URL=${BACKEND_URL}" >> ./frontend/.env
 
             # check env file
             - cat ./backend/.env
