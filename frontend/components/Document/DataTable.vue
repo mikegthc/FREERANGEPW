@@ -767,12 +767,33 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
 }
 
 const refreshTable = (scoreConstants) => {
+  const total =
+    (scoreConstants.difficulty +
+      scoreConstants.volume +
+      scoreConstants.gap +
+      scoreConstants.similarity +
+      scoreConstants.intent) *
+    100
+  console.log(total, scoreConstants)
+  let i = 0
   tableData.value = tableData.value.map((item) => {
+    const volumeScore = getSearchVolumeScore(item.volume)
+    if (i === 0) {
+      i++
+      console.log(item)
+      console.log(scoreConstants.difficulty * item.kd)
+      console.log(scoreConstants.volume * volumeScore)
+      console.log(scoreConstants.gap * (item.gap ? 100 : 0))
+      console.log(scoreConstants.similarity * (item.cosine_similarity ?? 0))
+    }
     let score =
-      (scoreConstants.kd * item.kd +
-        scoreConstants.volume * item.volume +
-        scoreConstants.gap * (item.gap ? 1 : 0)) /
-      10000
+      total === 0
+        ? 0
+        : (scoreConstants.difficulty * item.kd +
+            scoreConstants.volume * volumeScore +
+            scoreConstants.gap * (item.gap ? 100 : 0) +
+            scoreConstants.similarity * (item.cosine_similarity ?? 0)) /
+          total
 
     return { ...item, score: score }
   })

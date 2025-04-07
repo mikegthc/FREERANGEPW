@@ -116,11 +116,11 @@ const formSchema = toTypedSchema(z.object(schemaObject))
 // })
 
 const initialValues = {
-  intent: [props.scoring.weights[0] * 100],
-  volume: [props.scoring.weights[1] * 100],
-  gap: [props.scoring.weights[2] * 100],
-  similarity: [props.scoring.weights[3] * 100],
-  difficulty: [props.scoring.weights[4] * 100]
+  intent: [Math.round(props.scoring.weights[0] * 100)],
+  volume: [Math.round(props.scoring.weights[1] * 100)],
+  gap: [Math.round(props.scoring.weights[2] * 100)],
+  similarity: [Math.round(props.scoring.weights[3] * 100)],
+  difficulty: [Math.round(props.scoring.weights[4] * 100)]
 }
 
 const form = useForm({
@@ -181,11 +181,15 @@ const onSubmit = form.handleSubmit((values) => {
 const resetSliders = () => {
   console.log(props)
   // intent, volume, gap, similarity, difficulty
-  form.setFieldValue('intent', [props.scoring.defaults[0] * 100])
-  form.setFieldValue('volume', [props.scoring.defaults[1] * 100])
-  form.setFieldValue('gap', [props.scoring.defaults[2] * 100])
-  form.setFieldValue('similarity', [props.scoring.defaults[3] * 100])
-  form.setFieldValue('difficulty', [props.scoring.defaults[4] * 100])
+  form.setFieldValue('intent', [Math.round(props.scoring.defaults[0] * 100)])
+  form.setFieldValue('volume', [Math.round(props.scoring.defaults[1] * 100)])
+  form.setFieldValue('gap', [Math.round(props.scoring.defaults[2] * 100)])
+  form.setFieldValue('similarity', [
+    Math.round(props.scoring.defaults[3] * 100)
+  ])
+  form.setFieldValue('difficulty', [
+    Math.round(props.scoring.defaults[4] * 100)
+  ])
 }
 
 const saveValues = () => {

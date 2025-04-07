@@ -247,7 +247,7 @@ const previewState = ref(false)
 watch(
   props,
   async (newProps, oldProps) => {
-    console.log(newProps)
+    console.log(newProps.data, oldProps.data)
     if (newProps.data && newProps.data?.display != undefined) {
       previewState.value =
         newProps.data.display ||
@@ -324,11 +324,15 @@ const scoreValuesSave = async (scoreConstants) => {
   }
 
   keywordSuggestions.value = keywordSuggestions.value.map((item) => {
+    const volumeScore = getSearchVolumeScore(item.volume)
+    const total = scoreConstants.kd + scoreConstants.volume + scoreConstants.gap
     let score =
-      (scoreConstants.kd * item.kd +
-        scoreConstants.volume * item.volume +
-        scoreConstants.gap * (item.gap ? 1 : 0)) /
-      10000
+      total === 0
+        ? 0
+        : (scoreConstants.kd * item.kd +
+            scoreConstants.volume * volumeScore +
+            scoreConstants.gap * (item.gap ? 1 : 0)) /
+          total
 
     return { ...item, score: score }
   })

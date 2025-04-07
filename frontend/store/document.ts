@@ -593,10 +593,19 @@ export const useDocumentStore = defineStore('documents', () => {
     document_id: string,
     scoreConstants: number[]
   ) => {
+    console.log(scoreConstants)
     const data: any = await $fetch(`/api/documents/${document_id}/metadata`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: { metadata: scoreConstants }
+      body: {
+        keyword_scoring_weights: [
+          scoreConstants.intent / 100,
+          scoreConstants.volume / 100,
+          scoreConstants.gap / 100,
+          scoreConstants.similarity / 100,
+          scoreConstants.difficulty / 100
+        ]
+      }
     })
 
     if (data && data.id) {
