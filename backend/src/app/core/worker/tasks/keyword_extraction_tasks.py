@@ -2167,7 +2167,7 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
             
             # Step 2: Process keywords outside of transaction
             weights = brief.brief_metadata.get("keyword_scoring_weights", settings.KEYWORD_SCORING_WEIGHTS)
-            weights = weights/sum(weights) # normalize weights just in case
+            weights = [w/sum(weights) for w in weights] # normalize weights just in case
             logger.info(f"Using scoring weights: {weights}")
             
             scored_keywords = []
@@ -2200,7 +2200,7 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
                 similarity_score = keyword.cosine_similarity if keyword.cosine_similarity is not None else 0
                 
                 # get keyword difficulty
-                difficulty_score = keyword.difficulty if keyword.difficulty is not None else 0
+                difficulty_score = keyword.kd if keyword.kd is not None else 0
                 
                 # Calculate final score using dot product for efficiency
                 features = [intent_score, volume_score, gap_score, similarity_score, difficulty_score]
