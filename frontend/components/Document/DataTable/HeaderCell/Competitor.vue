@@ -2,17 +2,20 @@
   <TooltipProvider v-if="competitor">
     <Tooltip>
       <TooltipTrigger as-child>
-        <div class="text-center">
-          #{{ competitor.position }}
-          <br />
-          <span class="text-xs font-normal">
+        <div
+          class="flex flex-col items-around justify-end gap-4 h-24 relative font-normal">
+          <div class="w-16 -rotate-90 relative bottom-2 text-nowrap text-xs">
             <a
               :href="competitor.url"
-              target="_blank"
-              class="underline">
-              {{ competitor.name.replace(/^(www\.)/, '').substring(0, 5) }}
+              target="_blank">
+              {{ competitor.name.replace(/^(www\.)/, '').substring(0, 7) }}...
             </a>
-          </span>
+          </div>
+          <Button
+            variant="ghost"
+            class="cursor-pointer text-xs color-text-muted px-1">
+            #{{ competitor.position }}
+          </Button>
         </div>
       </TooltipTrigger>
       <TooltipContent class="text-xs w-72">

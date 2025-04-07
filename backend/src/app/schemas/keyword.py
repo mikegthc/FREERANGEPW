@@ -98,7 +98,7 @@ class KeywordUpdate(KeywordBase):
     suggested: Optional[bool] = None
     ai_suggested: Optional[bool] = None
     competitor_usage: Optional[Dict[str, Any]] = None
-
+    cosine_similarity: Optional[float] = Field(None, ge=0.0, le=1.0)
     @field_validator("competitor_usage")
     def validate_competitor_usage(cls, v: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         """Validate competitor usage data structure."""

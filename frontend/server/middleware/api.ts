@@ -30,6 +30,7 @@ export default defineEventHandler(async (event) => {
     '/api/documents/(\\d+)/performance': '/api/v1/seo/briefs/$1/performance',
     '/api/documents/(\\d+)/keyword_analysis':
       '/api/v1/seo/briefs/$1/keyword_analysis',
+    '/api/documents/(\\d+)/metadata': '/api/v1/seo/briefs/$1/metadata',
     '/api/documents/(\\d+)/competitor_analysis':
       '/api/v1/seo/briefs/$1/competitor_analysis',
     '/api/documents/(\\d+)/seo_structure':
@@ -43,7 +44,9 @@ export default defineEventHandler(async (event) => {
       '/api/v1/seo/briefs/$1/keyword_placements',
     '/api/documents/keyword_placements/(\\d+)':
       '/api/v1/seo/briefs/keyword_placements/$1',
-    '/api/documents/(\\d+)/reprocess': '/api/v1/seo/briefs/$1/process',
+    '/api/documents/(\\d+)/process': '/api/v1/seo/briefs/$1/process',
+    '/api/documents/(\\d+)/reprocess':
+      '/api/v1/seo/briefs/$1/process?force=true',
     '/api/documents/(\\d+)/processing-status':
       '/api/v1/seo/briefs/$1/processing-status',
     '/api/documents/(\\d+)/recalculate_placements':
@@ -55,7 +58,12 @@ export default defineEventHandler(async (event) => {
     '/api/logout': '/api/v1/logout',
 
     // Keywords
-    '/api/keywords/(\\d+)': '/api/v1/seo/keywords/$1'
+    '/api/keywords/(\\d+)': '/api/v1/seo/keywords/$1',
+
+    // Monitoring Dashboard routes
+    '/api/monitoring/tasks/active': '/api/v1/monitoring/tasks/active',
+    '/api/monitoring/tasks/stuck': '/api/v1/monitoring/tasks/stuck',
+    '/api/monitoring/tasks/(\\d+)/reset': '/api/v1/monitoring/tasks/$1/reset'
   }
 
   // Find matching route

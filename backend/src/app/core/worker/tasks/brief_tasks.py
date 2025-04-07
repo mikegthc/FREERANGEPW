@@ -12,7 +12,6 @@ from loguru import logger
 from sqlalchemy import select
 from arq import Worker
 from src.app.core.worker.db import get_db_session
-from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages
 from src.app.models.seo import PerformanceMetrics
 from src.app.models.serp import BriefCompetitor
@@ -52,19 +51,23 @@ from src.app.services.firecrawl import FirecrawlService
 from src.app.services.ai_service import AIService, KeywordExtractionRequest, KeywordGenerationRequest, KeywordEmbeddingRequest, ContentAnalysisRequest, KeywordIntentRequest
 from src.app.services.serp_service import SerpService, SerpApiRequest, SerpApiKeywordRequest, SerpApiKeywordResponse
 from src.app.services.semrush_service import SemrushService, SemrushKeywordRequest, SemrushKeywordResponse, SemrushKeywordDataRequest
-from src.app.core.content_analyzer import ContentAnalyzer
+from src.app.core.worker.tasks.unified_page_analysis import ContentAnalyzer
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
 
-async def attach_missing_sections(ctx: Worker, brief_id: int):
+async def attach_missing_sections(ctx: Worker, brief_id: int, force: bool = False):
     """
-    Attach missing section templates to a brief.
+    Attach missing sections to a brief based on templates.
     
     Args:
-        ctx: ARQ worker context containing Redis connection
-        brief_id: The ID of the brief to attach sections to
+        ctx: ARQ worker context
+        brief_id: ID of the brief to add sections to
+        force: If True, will force reprocessing even if sections already exist
+        
+    Returns:
+        str: Result message
     """
-    logger.info(f"Starting section template attachment for brief [brief_id={brief_id}]")
+    logger.info(f"Attaching missing sections to brief {brief_id} with force={force}")
     
     # Get Redis connection from context
     redis = ctx.get('redis')
@@ -198,31 +201,4 @@ async def attach_missing_sections(ctx: Worker, brief_id: int):
         except Exception as e:
             logger.exception(f"Error creating missing sections for brief [brief_id={brief_id}]: {str(e)}")
             await db.rollback()
-            return f"Error: {str(e)}"
-
-
-async def process_all_ai_insights(ctx: Worker, brief_id: int, redis, task_chain: BriefTaskChain, queue_name: str, wait_timeout: int):
-    """
-    Process all AI insights for a brief.
-    
-    Args:
-        ctx: ARQ worker context
-        brief_id: The ID of the brief to process
-        redis: Redis connection
-        task_chain: BriefTaskChain instance
-        queue_name: Queue name to use for jobs
-        wait_timeout: Timeout for waiting on job results
-    """
-    # Import here to avoid circular imports
-    from src.app.core.worker.tasks.tracked_page_tasks import process_tracked_page_insights
-    from src.app.core.worker.tasks.competitor_tasks import process_competitor_insights
-    from src.app.core.worker.tasks.performance_tasks import process_performance_metrics_insights
-    
-    # Process tracked page insights
-    await process_tracked_page_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout)
-    
-    # Process competitor insights
-    await process_competitor_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout)
-    
-    # Process performance metrics insights
-    await process_performance_metrics_insights(ctx, brief_id, redis, task_chain, queue_name, wait_timeout) 
+            return f"Error: {str(e)}" 

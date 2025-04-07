@@ -1,11 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, status, Request, BackgroundTasks
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Annotated
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from urllib.parse import urlparse
 from src.app.core.db.database import get_db
 from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword, PerformanceMetrics, SectionTemplate, TrackedPage, PageSnapshot
 from src.app.models.tenant_user import TenantUser
+from src.app.models.tenant import Tenant
 from src.app.schemas.seo import (
     BriefCreateAPI, BriefCreateDB, BriefInDB, BriefUpdate,
     BriefOverview, BriefPerformance, BriefKeywordAnalysis,
@@ -14,16 +15,15 @@ from src.app.schemas.seo import (
     KeywordPlacementCreate, KeywordPlacementResponse,
     SectionHeadingUpdate
 )
-from src.app.api.dependencies import get_current_user, get_default_tenant, get_arq_redis_connection
+from src.app.api.dependencies import get_current_user, get_default_tenant, get_arq_redis_pool
 from src.app.models.user import User
 from src.app.crud.seo import crud_briefs
 from loguru import logger
 from datetime import datetime, UTC
-from src.app.models.tenant import Tenant
 from src.app.core.worker.progress import JobProgress
 from arq.connections import RedisSettings, create_pool, Redis
 from src.app.core.config import settings
-from src.app.core.redis_pool import get_arq_redis
+from src.app.core.redis_pool import get_arq_redis, get_redis_client_from_config
 import json
 from sqlalchemy.orm import selectinload
 from bs4 import BeautifulSoup
@@ -31,8 +31,12 @@ import random
 from src.app.crud.competitor_analysis import get_competitor_analysis, get_snapshot_analysis
 from src.app.crud.brief import crud_brief_competitors
 from src.app.crud.keyword import brief_keyword as brief_keyword_crud
-from src.app.core.worker.task_chain import BriefTaskChain
-from src.app.core.worker.tasks.orchestrator import prepare_for_reprocessing
+from src.app.core.worker.tasks.graph_orchestrator import prepare_for_reprocessing
+from src.app.core.worker.utils import get_deterministic_job_id
+from src.app.core.utils.task_helpers import update_brief_metadata
+import uuid
+import time
+from src.app.core.exceptions.http_exceptions import NotFoundException
 
 
 router = APIRouter(
@@ -170,6 +174,7 @@ async def process_brief(
     brief_id: int,
     request: Request,
     background_tasks: BackgroundTasks,
+    force: bool = False,  # Add force parameter with default False
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -181,13 +186,14 @@ async def process_brief(
     4. Keyword Analysis - Extract and analyze keywords
     5. SEO Recommendations - Generate optimization suggestions
     
-    This endpoint can be used for both initial processing and reprocessing.
-    When reprocessing, it will clear previous job results before starting.
+    This endpoint uses graph-based orchestration for improved reliability
+    and performance through parallel execution and optimized database transactions.
     
     Args:
         brief_id: ID of the Brief to process
         request: FastAPI request object
         background_tasks: FastAPI background tasks
+        force: If True, override existing job detection and start a new job regardless
         db: Database session
         current_user: Current authenticated user
 
@@ -225,16 +231,78 @@ async def process_brief(
         brief.status = "processing"
         brief.started_at = datetime.now(UTC)
         brief.completed_at = None  # Reset completed_at in case of reprocessing
+        
+        # Update brief metadata 
+        brief.brief_metadata = {
+            **(brief.brief_metadata or {}),
+            "processing_type": "graph-based",
+            "processing_started_at": datetime.now(UTC).isoformat()
+        }
+        
         await db.commit()
         await db.refresh(brief)
 
+        # Use the graph-based approach
+        task_name = "process_brief_with_graph"
+        
+        # Create a deterministic job ID
+        job_id = get_deterministic_job_id("brief_graph", brief_id)
+
+        # If force is True, we need to delete any existing job first
+        if force:
+            # Check if job exists
+            job_exists = await redis.exists(f"arq:job:{job_id}")
+            result_exists = await redis.exists(f"arq:result:{job_id}")
+            
+            if job_exists or result_exists:
+                logger.info(f"Force parameter used - removing existing job {job_id} for brief {brief_id}")
+                
+                # Try to cancel the job if it's still running
+                if job_exists:
+                    try:
+                        await redis.delete(f"arq:job:{job_id}")
+                    except Exception as e:
+                        logger.warning(f"Error deleting job {job_id}: {str(e)}")
+                
+                # Delete the result
+                if result_exists:
+                    try:
+                        await redis.delete(f"arq:result:{job_id}")
+                    except Exception as e:
+                        logger.warning(f"Error deleting job result {job_id}: {str(e)}")
+
         # Start the processing pipeline
-        job = await request.app.state.arq_redis.enqueue_job(
-            "process_brief",
+        job = await redis.enqueue_job(
+            task_name,
             brief_id,
+            force=force,  # Pass force parameter
             _queue_name='arq:queue',
-            _job_id=f"brief_process_{brief_id}_{int(brief.started_at.timestamp())}"
+            _job_id=job_id
         )
+        
+        if job is None and not force:
+            logger.info(f"Brief {brief_id} is already being processed with job ID {job_id}")
+        elif job is None and force:
+            # This shouldn't happen after deleting the existing job, but handle it just in case
+            logger.warning(f"Force parameter used but couldn't create new job for brief {brief_id}")
+            # Try once more with a unique job ID as a fallback
+            fallback_job_id = f"{job_id}_{uuid.uuid4().hex[:8]}"
+            job = await redis.enqueue_job(
+                task_name,
+                brief_id,
+                force=force,  # Pass force parameter to fallback job too
+                _queue_name='arq:queue',
+                _job_id=fallback_job_id
+            )
+            if job is not None:
+                logger.info(f"Successfully created fallback job {fallback_job_id} for brief {brief_id}")
+            else:
+                logger.error(f"Failed to create fallback job for brief {brief_id}")
+        else:
+            if force:
+                logger.info(f"Force reprocessing started for brief {brief_id} with job ID {job_id}")
+            else:
+                logger.info(f"Started graph-based processing for brief {brief_id} with job ID {job_id}")
 
         return brief
 
@@ -244,6 +312,31 @@ async def process_brief(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error processing brief: {str(e)}"
         )
+
+@router.get("/{brief_id}/metadata", response_model=Dict[str, Any])
+async def get_brief_metadata(brief_id: int, db: AsyncSession = Depends(get_db)):
+    """Get metadata for a brief."""
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    metadata = brief.brief_metadata or {}
+    metadata["default_keyword_scoring_weights"] = settings.KEYWORD_SCORING_WEIGHTS
+    return metadata
+
+@router.put("/{brief_id}/metadata", response_model=Dict[str, Any])
+async def update_brief_metadata_endpoint(brief_id: int, metadata: Dict[str, Any], db: AsyncSession = Depends(get_db)):
+    """Update metadata for a brief."""
+    success = await update_brief_metadata(brief_id, metadata)
+    if not success:
+        raise HTTPException(status_code=500, detail="Failed to update brief metadata")
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    return brief.brief_metadata or {}
 
 @router.get("/{brief_id}/overview", response_model=BriefOverview)
 async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
@@ -436,45 +529,178 @@ async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db
     
     # If we have a tracked page, try to get performance metrics
     if tracked_page:
-        # Get performance metrics for this tracked page
+        # Get ALL performance metrics for this tracked page
         performance_result = await db.execute(
             select(PerformanceMetrics)
             .where(PerformanceMetrics.tracked_page_id == tracked_page.id)
-            .order_by(PerformanceMetrics.id.desc())
-            .limit(1)
+            .order_by(PerformanceMetrics.date.desc())
         )
-        performance = performance_result.scalar_one_or_none()
+        performance_metrics = performance_result.scalars().all()
+        
+        # Get the most recent record for insights
+        latest_performance = performance_metrics[0] if performance_metrics else None
         
         # If we have performance data, update the response
-        if performance:
+        if performance_metrics:
             try:
-                metrics_data = json.loads(performance.metrics)
-                performance_data["metrics"] = metrics_data
-                performance_data["insights"] = performance.insights or "No insights available."
+                # Handle metrics parsing and normalization
+                all_metrics_data = []
+                unique_months = set()
                 
-                # Treat ai_insights as a simple string field
-                if performance.ai_insights:
-                    # Check if it's using the legacy format
-                    if performance.ai_insights.get('legacy_format'):
-                        performance_data["ai_insights"] = performance.ai_insights.get('summary', '')
-                    # Check if it has a summary field that's a string
-                    elif isinstance(performance.ai_insights.get('summary'), str):
-                        performance_data["ai_insights"] = performance.ai_insights['summary']
-                    # Check if it has a summary field that's a list
-                    elif isinstance(performance.ai_insights.get('summary'), list):
-                        performance_data["ai_insights"] = "\n\n".join(performance.ai_insights['summary'])
-                    # Fallback to string representation of the whole object
-                    else:
+                # Process each performance metric record
+                for performance in performance_metrics:
+                    raw_metrics = performance.metrics
+                    
+                    # Handle string vs dict/list format
+                    if isinstance(raw_metrics, str):
                         try:
-                            performance_data["ai_insights"] = str(performance.ai_insights)
-                        except:
-                            performance_data["ai_insights"] = None
-                else:
-                    performance_data["ai_insights"] = None
-            except (json.JSONDecodeError, TypeError):
-                logger.warning(f"Failed to parse performance metrics for brief {brief_id}")
+                            raw_metrics = json.loads(raw_metrics)
+                        except json.JSONDecodeError as e:
+                            logger.error(f"Failed to parse metrics JSON string for brief {brief_id}: {str(e)}")
+                            logger.debug(f"Raw metrics content: {raw_metrics[:100]}...")
+                            raw_metrics = {}
+                    
+                    # Now handle different formats of metrics data
+                    if isinstance(raw_metrics, dict):
+                        # If it's a single metric entry as a dict
+                        normalized = normalize_metric(raw_metrics)
+                        # Only add if we haven't seen this month before
+                        if normalized["month"] not in unique_months:
+                            all_metrics_data.append(normalized)
+                            unique_months.add(normalized["month"])
+                    elif isinstance(raw_metrics, list):
+                        # If it's a list of metrics
+                        for metric in raw_metrics:
+                            normalized = normalize_metric(metric)
+                            # Only add if we haven't seen this month before
+                            if normalized["month"] not in unique_months:
+                                all_metrics_data.append(normalized)
+                                unique_months.add(normalized["month"])
+                    else:
+                        # Fallback for unknown format
+                        logger.warning(f"Unknown metrics format for brief {brief_id}: {type(raw_metrics)}")
+                
+                performance_data["metrics"] = all_metrics_data
+                
+                # Get insights from the most recent performance record
+                if latest_performance:
+                    performance_data["insights"] = latest_performance.insights or "No insights available"
+                    
+                    # Process AI insights
+                    if latest_performance.ai_insights:
+                        # Handle various formats of ai_insights
+                        ai_insights = latest_performance.ai_insights
+                        
+                        if isinstance(ai_insights, str):
+                            performance_data["ai_insights"] = ai_insights
+                        elif isinstance(ai_insights, dict):
+                            # Try to get the summary if available
+                            if ai_insights.get('summary'):
+                                if isinstance(ai_insights['summary'], list):
+                                    performance_data["ai_insights"] = "\n\n".join(ai_insights['summary'])
+                                else:
+                                    performance_data["ai_insights"] = str(ai_insights['summary'])
+                            else:
+                                # Try to stringify the whole object
+                                try:
+                                    performance_data["ai_insights"] = str(ai_insights)
+                                except Exception as e:
+                                    logger.error(f"Error converting AI insights to string: {str(e)}")
+                                    performance_data["ai_insights"] = "AI insights available but could not be displayed"
+                        else:
+                            # Try to convert to string
+                            try:
+                                performance_data["ai_insights"] = str(ai_insights)
+                            except Exception as e:
+                                logger.error(f"Error converting AI insights to string: {str(e)}")
+                
+            except Exception as e:
+                logger.error(f"Error processing performance data for brief {brief_id}: {str(e)}")
+                logger.exception(e)  # Log the full stack trace
     
     return BriefPerformance(**performance_data)
+    
+def normalize_metric(metric):
+    """
+    Normalize a metric object to ensure it has all required fields in the correct format.
+    
+    Args:
+        metric: A metric object that might be in different formats
+        
+    Returns:
+        Dict: A normalized metric object with all required fields
+    """
+    normalized = {
+        "month": "Unknown",
+        "clicks": 0,
+        "impressions": 0,
+        "ctr": "0%",
+        "avg_positions": "0.0"
+    }
+    
+    # Handle month field
+    if 'month' in metric and metric['month']:
+        normalized['month'] = str(metric['month'])
+    elif 'date' in metric and metric['date']:
+        try:
+            # If it's a date string like YYYY-MM-DD, convert to Month YYYY
+            if isinstance(metric['date'], str) and len(metric['date']) >= 10:
+                from datetime import datetime
+                date_obj = datetime.strptime(metric['date'][:10], '%Y-%m-%d')
+                normalized['month'] = date_obj.strftime('%B %Y')
+            else:
+                normalized['month'] = str(metric['date'])
+        except Exception:
+            # Keep default if conversion fails
+            pass
+    
+    # Handle numeric fields
+    if 'clicks' in metric and metric['clicks'] is not None:
+        try:
+            normalized['clicks'] = int(metric['clicks'])
+        except (ValueError, TypeError):
+            # Keep default if conversion fails
+            pass
+    
+    if 'impressions' in metric and metric['impressions'] is not None:
+        try:
+            normalized['impressions'] = int(metric['impressions'])
+        except (ValueError, TypeError):
+            # Keep default if conversion fails
+            pass
+    
+    # Handle CTR (could be a string with % or a float)
+    if 'ctr' in metric and metric['ctr'] is not None:
+        if isinstance(metric['ctr'], str):
+            # If it's already a string, ensure it has %
+            if '%' not in metric['ctr']:
+                try:
+                    ctr_value = float(metric['ctr']) * 100
+                    normalized['ctr'] = f"{ctr_value:.2f}%"
+                except (ValueError, TypeError):
+                    normalized['ctr'] = metric['ctr']
+            else:
+                normalized['ctr'] = metric['ctr']
+        elif isinstance(metric['ctr'], (int, float)):
+            # Convert numeric value to percentage string
+            if metric['ctr'] <= 1:  # Assuming it's a ratio (0.0-1.0)
+                normalized['ctr'] = f"{metric['ctr'] * 100:.2f}%"
+            else:  # Assuming it's already a percentage (0-100)
+                normalized['ctr'] = f"{metric['ctr']:.2f}%"
+    
+    # Handle average positions
+    if 'avg_positions' in metric and metric['avg_positions'] is not None:
+        if isinstance(metric['avg_positions'], str):
+            normalized['avg_positions'] = metric['avg_positions']
+        elif isinstance(metric['avg_positions'], (int, float)):
+            normalized['avg_positions'] = f"{metric['avg_positions']:.1f}"
+    elif 'position' in metric and metric['position'] is not None:
+        if isinstance(metric['position'], str):
+            normalized['avg_positions'] = metric['position']
+        elif isinstance(metric['position'], (int, float)):
+            normalized['avg_positions'] = f"{metric['position']:.1f}"
+    
+    return normalized
 
 @router.get("/{brief_id}/keyword_analysis", response_model=BriefKeywordAnalysis)
 async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(get_db)):
@@ -486,7 +712,9 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         raise HTTPException(status_code=404, detail="Brief not found")
     if not brief.brief_metadata:
         raise HTTPException(status_code=404, detail="Brief metadata not found")
-    domestic_rank = brief.brief_metadata.get("tracked_page_rank", None)
+    domestic_rank = brief.brief_metadata.get("tracked_page_rank", 6)  # Default to 6 if not found
+    if domestic_rank is None:
+        domestic_rank = 6  # Default to 6 if None
     if domestic_rank == 1:
         return BriefKeywordAnalysis(
         section_text="Tracked Page is ranked #1, No Keyword Suggestion Generated",
@@ -619,7 +847,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         "domestic": False
         }
         for c in competitors]
-    competitors_dicts = sorted(competitors_dicts, key=lambda c: c["position"])[:min(5, domestic_rank-1)]
+    competitors_dicts = sorted(competitors_dicts, key=lambda c: c["position"] or float('inf'))[:min(5, max(1, domestic_rank-1))]
 
 
     domestic_is_in_competitors = False
@@ -1227,7 +1455,7 @@ async def recalculate_placements(
     force: bool = True,  # Default to True to force recalculation
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    arq_redis: Redis = Depends(get_arq_redis_connection)
+    arq_redis: Redis = Depends(get_arq_redis_pool)
 ):
     """
     Trigger recalculation of AI keyword placement suggestions.
@@ -1258,7 +1486,7 @@ async def recalculate_placements(
     
     # Enqueue ARQ task
     job = await arq_redis.enqueue_job(
-        "analyze_and_create_keyword_placements",
+        "process_keyword_placement_for_graph",
         brief_id,
         force,  # Pass the force parameter to the task
         _job_id=f"keyword_placements_{brief_id}_{datetime.now(UTC).timestamp()}"
@@ -1283,6 +1511,37 @@ async def get_brief_processing_status(
     Returns status information for each step in the processing pipeline
     with percentage completion and current operation details.
     """
+    # Get polling frequency from Redis to detect potential connection issues
+    redis = request.app.state.arq_redis
+    poll_key = f"brief_status_poll:{brief_id}"
+    rate_limit_cache_key = f"brief_status_cache:{brief_id}"
+    
+    try:
+        # Track polling frequency
+        tr = redis.pipeline()
+        tr.incr(poll_key)
+        tr.expire(poll_key, 10)  # Reset after 10 seconds
+        poll_results = await tr.execute()
+        poll_count = poll_results[0]
+        
+        # Rate limit - if more than 5 requests in 10 seconds, use cached data
+        if poll_count > 5:
+            logger.warning(f"Excessive polling detected for brief {brief_id}: {poll_count} requests in 10 seconds")
+            
+            # Try to retrieve cached response first
+            cached_data = await redis.get(rate_limit_cache_key)
+            if cached_data:
+                try:
+                    return json.loads(cached_data.decode('utf-8') if isinstance(cached_data, bytes) else cached_data)
+                except Exception as e:
+                    logger.error(f"Error parsing cached data: {str(e)}")
+                    # Fall through to normal processing if cache fails
+            
+    except Exception as e:
+        logger.error(f"Redis rate limiting error: {str(e)}")
+        # Don't block the main functionality if this monitoring fails
+        pass
+        
     try:
         # Verify brief exists and user has access
         stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
@@ -1302,46 +1561,216 @@ async def get_brief_processing_status(
                 detail="Not enough permissions to access this brief"
             )
         
-        # Get Redis connection from app state
+        # Get shared Redis connection from app state
         redis = request.app.state.arq_redis
         
-        # Create task chain instance to access Redis data
-        task_chain = BriefTaskChain(brief_id)
-        task_chain_data = await task_chain.get_task_chain(redis)
+        # Use the brief_id as a cache key to reduce Redis operations
+        cache_key = f"brief_status_cache:{brief_id}"
         
-        # Extract detailed status information
-        tasks = task_chain_data.get("tasks", {})
-        errors = task_chain_data.get("errors", [])
-        steps = task_chain_data.get("steps", {})
-        current_task = task_chain_data.get("current_task")
+        # Try to get cached data first (cache for 2 seconds to reduce Redis load)
+        tr = redis.pipeline()
+        tr.get(cache_key)
+        tr.ttl(cache_key)
+        cache_results = await tr.execute()
+        cached_data = cache_results[0]
+        ttl = cache_results[1]
         
-        # Calculate overall progress with support for both dictionary and boolean formats
-        completed_tasks = sum(1 for status in tasks.values() if status.get("completed", False))
-        total_tasks = len(tasks) if tasks else 0
-        overall_progress = (completed_tasks / total_tasks) * 100 if total_tasks > 0 else 0
+        # If cached data exists and TTL is greater than 0, use it
+        if cached_data and ttl > 0:
+            try:
+                return json.loads(cached_data.decode('utf-8') if isinstance(cached_data, bytes) else cached_data)
+            except:
+                # If cache parsing fails, continue with normal flow
+                pass
         
-        # Format task statuses for response
-        formatted_tasks = {}
-        for task_name, status in tasks.items():
-            formatted_tasks[task_name] = {
-                "completed": status.get("completed", False),
-                "started_at": status.get("started_at"),
-                "completed_at": status.get("completed_at"),
-                "status": "completed" if status.get("completed") else "in_progress"
-            }
+        # Look for graph-based processing status key first
+        graph_key = f"brief:{brief_id}:task_chain"
+        task_graph_key = f"task_graph:brief_{brief_id}"
         
-        # Prepare response data
+        # Check if graph keys exist
+        tr = redis.pipeline()
+        tr.exists(graph_key)
+        tr.exists(task_graph_key)
+        key_results = await tr.execute()
+        
+        graph_key_exists = key_results[0]
+        task_graph_exists = key_results[1]
+        
+        # Initialize response data with brief status
         response_data = {
             "brief_id": brief_id,
             "status": brief.status,
-            "current_task": current_task,
-            "progress": round(overall_progress, 2),
-            "tasks": formatted_tasks,
-            "steps": steps,
-            "errors": errors,
-            "started_at": task_chain_data.get("started_at"),
-            "updated_at": task_chain_data.get("updated_at")
+            "progress": 0,
+            "current_task": "",
+            "tasks": {},
+            "errors": [],
+            "started_at": None,
+            "updated_at": None
         }
+        
+        if graph_key_exists:
+            # Use the graph-based status format
+            try:
+                # Get all data from the graph key
+                graph_data = await redis.hgetall(graph_key)
+                
+                # Convert bytes to strings if needed
+                graph_data = {
+                    k.decode('utf-8') if isinstance(k, bytes) else k: 
+                    v.decode('utf-8') if isinstance(v, bytes) else v 
+                    for k, v in graph_data.items()
+                }
+                
+                # Extract task data
+                tasks_str = graph_data.get("tasks", "{}")
+                tasks = json.loads(tasks_str) if tasks_str else {}
+                
+                # Extract errors
+                errors_str = graph_data.get("errors", "[]")
+                errors = json.loads(errors_str) if errors_str else []
+                
+                # Format task data to match expected format
+                formatted_tasks = {}
+                for task_name, task_data in tasks.items():
+                    formatted_tasks[task_name] = {
+                        "completed": task_data.get("completed", False),
+                        "started_at": task_data.get("started_at"),
+                        "completed_at": task_data.get("completed_at"),
+                        "status": "completed" if task_data.get("completed") else "in_progress"
+                    }
+                
+                # Calculate progress based on completed tasks
+                completed_tasks = sum(1 for t in tasks.values() if t.get("completed", False))
+                total_tasks = len(tasks) if tasks else 1
+                overall_progress = (completed_tasks / total_tasks) * 100 if total_tasks > 0 else 0
+                
+                # Build the response
+                response_data.update({
+                    "current_task": graph_data.get("current_task", ""),
+                    "progress": round(float(graph_data.get("progress", overall_progress)), 2),
+                    "tasks": formatted_tasks,
+                    "errors": errors,
+                    "started_at": graph_data.get("started_at"),
+                    "updated_at": graph_data.get("updated_at")
+                })
+            except Exception as e:
+                logger.error(f"Error parsing graph data: {str(e)}")
+                # Fall back to brief metadata if available
+                if brief.brief_metadata and "processing_progress" in brief.brief_metadata:
+                    progress_data = brief.brief_metadata["processing_progress"]
+                    response_data.update({
+                        "progress": progress_data.get("progress", 0),
+                        "current_task": progress_data.get("current_task", ""),
+                        "status": progress_data.get("status", brief.status),
+                        "started_at": progress_data.get("started_at"),
+                        "updated_at": progress_data.get("updated_at")
+                    })
+        
+        elif task_graph_exists:
+            # If task graph exists but not the brief key, get data from task graph
+            try:
+                # Get task graph status
+                graph_status = await redis.hget(task_graph_key, "status")
+                graph_status = graph_status.decode('utf-8') if isinstance(graph_status, bytes) else graph_status
+                
+                # Get error if any
+                graph_error = await redis.hget(task_graph_key, "error")
+                error_str = graph_error.decode('utf-8') if isinstance(graph_error, bytes) and graph_error else ""
+                
+                # Get task count and start/end times
+                task_count = await redis.hget(task_graph_key, "task_count")
+                task_count = int(task_count.decode('utf-8')) if isinstance(task_count, bytes) else int(task_count or 0)
+                
+                start_time = await redis.hget(task_graph_key, "start_time")
+                start_time = start_time.decode('utf-8') if isinstance(start_time, bytes) else start_time
+                
+                end_time = await redis.hget(task_graph_key, "end_time")
+                end_time = end_time.decode('utf-8') if isinstance(end_time, bytes) else end_time
+                
+                # Find task keys for this graph
+                task_pattern = f"task:brief_{brief_id}:*"
+                task_keys = await redis.keys(task_pattern)
+                
+                # Get status of each task
+                formatted_tasks = {}
+                completed_count = 0
+                current_task = ""
+                
+                for task_key in task_keys:
+                    task_key_str = task_key.decode('utf-8') if isinstance(task_key, bytes) else task_key
+                    task_name = task_key_str.split(':')[-1]
+                    
+                    task_data = await redis.hgetall(task_key)
+                    task_data = {
+                        k.decode('utf-8') if isinstance(k, bytes) else k: 
+                        v.decode('utf-8') if isinstance(v, bytes) else v 
+                        for k, v in task_data.items()
+                    }
+                    
+                    task_status = task_data.get("status", "pending")
+                    
+                    if task_status == "running":
+                        current_task = task_name
+                    
+                    if task_status == "completed":
+                        completed_count += 1
+                    
+                    formatted_tasks[task_name] = {
+                        "completed": task_status == "completed",
+                        "started_at": task_data.get("start_time"),
+                        "completed_at": task_data.get("end_time"),
+                        "status": task_status
+                    }
+                
+                # Calculate progress
+                progress = (completed_count / max(task_count, 1)) * 100
+                
+                # Build errors list
+                errors = []
+                if error_str:
+                    errors.append({
+                        "task": "overall_processing",
+                        "error": error_str,
+                        "timestamp": end_time or start_time
+                    })
+                
+                # Update response
+                response_data.update({
+                    "current_task": current_task,
+                    "progress": round(progress, 2),
+                    "tasks": formatted_tasks,
+                    "errors": errors,
+                    "started_at": start_time,
+                    "updated_at": end_time or start_time,
+                    "status": graph_status
+                })
+            except Exception as e:
+                logger.error(f"Error parsing task graph data: {str(e)}")
+        
+        else:
+            # Fallback to brief metadata if available
+            if brief.brief_metadata and "processing_progress" in brief.brief_metadata:
+                progress_data = brief.brief_metadata["processing_progress"]
+                response_data.update({
+                    "progress": progress_data.get("progress", 0),
+                    "current_task": progress_data.get("current_task", ""),
+                    "status": progress_data.get("status", brief.status),
+                    "started_at": progress_data.get("started_at"),
+                    "updated_at": progress_data.get("updated_at")
+                })
+        
+        # Cache the response for future use
+        try:
+            # Regular cache for normal operation
+            await redis.setex(cache_key, 2, json.dumps(response_data))
+            
+            # Also store in the rate limit cache with longer duration
+            # This ensures we have a valid response even when rate limited
+            await redis.setex(rate_limit_cache_key, 10, json.dumps(response_data))
+        except Exception as e:
+            logger.error(f"Error caching response: {str(e)}")
+            # If caching fails, just continue
+            pass
         
         return response_data
         
@@ -1372,6 +1801,7 @@ async def attach_sections_to_brief(
     
     # Queue the background task to attach missing sections
     try:
+        # Get Redis from app state - don't close it as it's managed by the app
         redis = request.app.state.arq_redis
         if not redis:
             raise HTTPException(
@@ -1415,12 +1845,9 @@ async def refresh_brief_performance(
     current_user: User = Depends(get_current_user)
 ):
     """
-    Refresh performance data for a brief.
-    
-    This endpoint triggers a background task to fetch fresh performance data
-    from Google Search Console for a specific brief.
+    Refresh performance metrics for a brief.
     """
-    # Check if brief exists
+    # Validate that the brief exists
     brief = await db.get(Brief, brief_id)
     if not brief:
         raise HTTPException(
@@ -1428,123 +1855,214 @@ async def refresh_brief_performance(
             detail=f"Brief with ID {brief_id} not found"
         )
     
-    # Create Redis connection
-    redis_settings = RedisSettings(
-        host=settings.REDIS_HOST,
-        port=settings.REDIS_PORT,
-        password=settings.REDIS_PASSWORD,
-        database=settings.REDIS_DB
+    # Get tracked pages to validate that we have at least one
+    tracked_pages_result = await db.execute(
+        select(TrackedPage)
+        .where(TrackedPage.brief_id == brief_id)
+        .where(TrackedPage.is_deleted == False)  # noqa: E712
     )
-    redis = await create_pool(redis_settings)
+    tracked_pages = tracked_pages_result.scalars().all()
     
-    # Enqueue the task to refresh performance data
-    job = await redis.enqueue_job(
-        'fetch_page_performance',
-        brief_id,
-        True,  # Force refresh
-        _job_id=f"fetch_page_performance_{brief_id}"
-    )
+    if not tracked_pages:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Brief must have at least one tracked page to fetch performance data"
+        )
     
-    # Close Redis connection
-    await redis.close()
-    
-    return {
-        "message": "Performance data refresh has been scheduled",
-        "job_id": job.job_id
-    }
+    try:
+        arq_redis = await get_arq_redis_pool()
+        job_id = f"fetch_page_performance_{brief_id}"
+        
+        # Check if job is already running
+        job_status = None
+        try:
+            from src.app.core.worker.utils import get_job_status_safely
+            job_status = await get_job_status_safely(job_id, arq_redis, "unknown")
+            
+            if job_status in ["queued", "in_progress", "started"]:
+                return {
+                    "status": "job_already_running",
+                    "message": f"Performance metrics refresh already in progress for brief {brief_id}",
+                    "job_status": job_status
+                }
+        except Exception as e:
+            logger.warning(f"Error checking job status: {str(e)}")
+        
+        # Enqueue job
+        job = await arq_redis.enqueue_job(
+            "fetch_page_performance",
+            brief_id,
+            force_refresh=True,  # Force refresh even if we have recent data
+            _job_id=job_id
+        )
+        
+        # Update brief metadata to indicate refresh is in progress
+        brief.brief_metadata = {
+            **(brief.brief_metadata or {}),
+            "performance_metrics_refresh_requested_at": datetime.now(UTC).isoformat(),
+            "performance_metrics_refresh_status": "in_progress"
+        }
+        await db.commit()
+        
+        # Return success response with job details
+        return {
+            "status": "refresh_initiated",
+            "message": "Performance metrics refresh has been initiated",
+            "brief_id": brief_id,
+            "job_id": job_id
+        }
+        
+    except Exception as e:
+        # Provide detailed error information
+        logger.error(f"Error initiating performance metrics refresh for brief {brief_id}: {str(e)}")
+        
+        # Log stack trace for debugging
+        import traceback
+        logger.error(f"Exception traceback: {traceback.format_exc()}")
+        
+        # Update brief metadata to indicate refresh failed
+        try:
+            brief.brief_metadata = {
+                **(brief.brief_metadata or {}),
+                "performance_metrics_refresh_requested_at": datetime.now(UTC).isoformat(),
+                "performance_metrics_refresh_status": "error",
+                "performance_metrics_refresh_error": str(e)
+            }
+            await db.commit()
+        except Exception as db_error:
+            logger.error(f"Error updating brief metadata: {str(db_error)}")
+        
+        # Raise HTTP exception with the error detail
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error initiating performance metrics refresh: {str(e)}"
+        )
 
-@router.post("/{brief_id}/resume-processing", response_model=Dict[str, Any])
-async def resume_brief_processing(
+@router.post("/{brief_id}/process-section/{section_name}", response_model=dict)
+async def process_brief_section(
     brief_id: int,
+    section_name: str,
     request: Request,
-    start_from_step: Optional[str] = None,
+    background_tasks: BackgroundTasks,
+    force: bool = False,  # Add force parameter with default False
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    """Resume processing a brief from the point of failure or a specific step."""
-    try:
-        # Verify brief exists and user has access
-        stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-        result = await db.execute(stmt)
-        brief = result.scalar_one_or_none()
-        
-        if not brief:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Brief {brief_id} not found"
-            )
-            
-        # Check user permission
-        if not current_user.is_superuser and brief.tenant_id != current_user.default_tenant_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Not enough permissions to resume this brief"
-            )
-            
-        # Only allow resuming if brief is in failed or completed_with_warnings state
-        if brief.status not in ["failed", "completed_with_warnings"]:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Brief cannot be resumed from status: {brief.status}"
-            )
-            
-        # Reset brief status
-        brief.status = "processing"
-        brief.started_at = datetime.now(UTC) 
-        brief.completed_at = None
-        
-        # Reset error message if present
-        if brief.brief_metadata and "error_message" in brief.brief_metadata:
-            brief.brief_metadata.pop("error_message")
-            
-        # Add resume info
-        brief.brief_metadata["resumed_at"] = datetime.now(UTC).isoformat()
-        brief.brief_metadata["resumed_by"] = current_user.id
-        
-        # If starting from a specific step, update task chain
-        if start_from_step:
-            task_chain = BriefTaskChain(brief_id)
-            redis = request.app.state.arq_redis
-            
-            # Reset task statuses from the specified step onwards
-            task_chain_data = await task_chain.get_task_chain(redis)
-            tasks = task_chain_data.get("tasks", {})
-            
-            # Find the index of the start_from_step
-            task_list = list(tasks.keys())
-            try:
-                start_index = task_list.index(start_from_step)
-                # Reset all tasks from this point
-                for task in task_list[start_index:]:
-                    await task_chain.update_task_status(redis, task, False)
-            except ValueError:
-                # If step not found, just continue with normal resume
-                pass
-        
-        await db.commit()
-        
-        # Generate a unique job ID for the resume job
-        resume_job_id = f"brief_resume_{brief_id}_{int(datetime.now(UTC).timestamp())}"
-        
-        # Queue the resume job
-        job = await request.app.state.arq_redis.enqueue_job(
-            "process_brief",
-            brief_id,
-            _queue_name="arq:queue",
-            _job_id=resume_job_id
+    """
+    Process a specific section of a brief.
+    
+    This endpoint allows triggering a specific part of the content analysis pipeline:
+    - content_analysis: Process content analysis for tracked and competitor pages
+    - keyword_extraction: Extract and analyze keywords
+    - serp_search: Find competitor pages via SERP API
+    - semrush_data: Fetch SEMrush data for keywords
+    
+    Args:
+        brief_id: ID of the Brief to process
+        section_name: Name of the section to process
+        request: FastAPI request object
+        background_tasks: FastAPI background tasks
+        force: If True, will force reprocessing even if data already exists
+        db: Database session
+        current_user: Current authenticated user
+
+    Returns:
+        Status message indicating the section processing was started
+
+    Raises:
+        HTTPException: If brief not found, user doesn't have permission, or section name is invalid
+    """
+    # Verify brief exists and user has access
+    brief = await crud_briefs.get(db=db, id=brief_id)
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    
+    # Get the user's first tenant_id
+    stmt = select(TenantUser).where(
+        TenantUser.user_id == current_user.id,
+        TenantUser.is_deleted == False
+    ).limit(1)
+    result = await db.execute(stmt)
+    tenant_user = result.scalar_one_or_none()
+    
+    if not tenant_user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="User is not associated with any tenant"
         )
+    
+    # Check if user has access to this brief
+    if not current_user.is_superuser and brief.tenant_id != tenant_user.tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not enough permissions to process this brief"
+        )
+    
+    # Validate section name
+    valid_sections = ["content_analysis", "keyword_extraction", "serp_search", "competitor_scraping", "semrush_data"]
+    if section_name not in valid_sections:
+        raise HTTPException(
+            status_code=400, 
+            detail=f"Invalid section name. Valid sections are: {', '.join(valid_sections)}"
+        )
+    
+    # Create ARQ job context
+    ctx = {"tenant_id": tenant_user.tenant_id, "user_id": current_user.id}
+    
+    # Get ARQ Redis connection
+    redis = request.app.state.arq_redis
+    if not redis:
+        raise HTTPException(status_code=500, detail="Redis connection not available")
+    
+    try:
+        # Generate a deterministic job ID 
+        job_id = f"{section_name}_{brief_id}_{int(time.time())}"
         
-        return {
-            "status": "resumed",
-            "message": f"Brief processing resumed{' from ' + start_from_step if start_from_step else ''}",
-            "job_id": resume_job_id
+        # Different function names based on section - FIXED to match registered functions in worker.py
+        function_name_map = {
+            "content_analysis": "process_content_analysis_for_graph",
+            "keyword_extraction": "extract_keywords",
+            "serp_search": "serp_api_search",
+            "competitor_scraping": "scrape_competitor",
+            "semrush_data": "process_semrush_data"  # Added new section mapping
         }
         
-    except HTTPException:
-        raise
+        function_name = function_name_map.get(section_name)
+        
+        # Enqueue the job with force parameter for semrush_data
+        if section_name == "semrush_data":
+            # Explicitly include force parameter for semrush_data
+            job = await redis.enqueue_job(
+                function_name,
+                brief_id,
+                force=force,  # Pass force parameter explicitly
+                _job_id=job_id,
+                _queue_name=settings.WORKER_QUEUE_NAME,
+                _ctx=ctx
+            )
+        else:
+            # Use standard approach for other sections
+            job = await redis.enqueue_job(
+                function_name,
+                brief_id,
+                _job_id=job_id,
+                _queue_name=settings.WORKER_QUEUE_NAME,
+                _ctx=ctx
+            )
+        
+        # Update brief status
+        brief.status = "processing"
+        await db.commit()
+        
+        return {
+            "status": "success", 
+            "message": f"Started processing section: {section_name}", 
+            "job_id": job_id
+        }
+    
     except Exception as e:
-        logger.error(f"Error resuming brief processing: {str(e)}")
+        logger.error(f"Error enqueueing section processing job: {str(e)}")
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error resuming processing: {str(e)}"
+            status_code=500,
+            detail=f"Failed to start section processing: {str(e)}"
         )

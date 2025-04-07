@@ -108,11 +108,31 @@ const getDocumentIcon = () => {
 
 // Add a computed property to format the task text
 const taskProgressText = computed(() => {
-  if (!currentTask || !completedTasks || !totalTasks) return ''
-  const formattedTask = currentTask
-    .split('_')
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ')
-  return `[${completedTasks}/${totalTasks}] ${formattedTask} in progress...`
+  if (computedStatus.value !== 'processing') return ''
+  
+  // Default text if we have no task information
+  if (!completedTasks && !totalTasks) {
+    return 'Processing document...'
+  }
+
+  // Use fixed total of 7 core tasks
+  const fixedTotal = 7
+  const displayedCompleted = completedTasks || 0
+  
+  // Format the task count
+  const tasks = `[${displayedCompleted}/${fixedTotal}]`
+  
+  // If we have a current task, show it with the task count
+  if (currentTask) {
+    return `${tasks} ${currentTask} in progress...`
+  }
+  
+  // Only show "finalizing" when we're at 100% progress or at least 6/7 tasks complete
+  if (displayedCompleted >= 6) {
+    return `${tasks} Finalizing document...`
+  }
+  
+  // Fallback for when we have task counts but no current task name
+  return `${tasks} Processing document...`
 })
 </script>

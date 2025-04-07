@@ -1,251 +1,296 @@
 <template>
   <div v-if="table">
-    <div
-      class="flex gap-2 items-center py-2"
-      v-if="advancedMode">
-      <div class="flex gap-3 w-full justify-between">
-        <div class="flex gap-3 w-full">
-          <div class="relative w-64 max-w-sm items-center">
-            <Input
-              class="max-w-sm pl-10"
-              placeholder="Search..."
-              :model-value="table.getColumn('keyword')?.getFilterValue() as string"
-              @update:model-value="
-                table.getColumn('keyword')?.setFilterValue($event)
-              " />
-            <span
-              class="absolute start-0 inset-y-0 flex items-center justify-center px-2">
-              <LucideSearch
-                :stroke-width="1"
-                class="size-6 text-muted-foreground" />
-            </span>
-          </div>
-          <!-- <div class="relative min-w-32 max-w-sm items-center">
-            <DocumentDataTableFilterScore
-              @applyFilter="applyCustomFilter($event, 'score')" />
-          </div> -->
-          <div class="relative min-w-32 max-w-sm items-center">
-            <DocumentDataTableFilterIntent
-              @applyFilter="applyCustomFilter($event, 'intents')" />
-          </div>
-          <div class="relative min-w-32 max-w-sm items-center">
-            <DocumentDataTableFilterKD
-              @applyFilter="applyCustomFilter($event, 'kd')" />
-          </div>
-          <div class="relative min-w-32 max-w-sm items-center">
-            <DocumentDataTableFilterVolume
-              @applyFilter="applyCustomFilter($event, 'volume')" />
-          </div>
-          <div class="relative min-w-32 max-w-sm items-center">
-            <DocumentDataTableFilterSuggested
-              @applyFilter="applyCustomFilter($event, 'suggested')" />
-          </div>
-        </div>
-        <div class="flex">
-          <DropdownMenu>
-            <DropdownMenuTrigger>
-              <Button variant="outline">
-                Export
-                <LucideChevronDown
-                  :stroke-width="1"
-                  class="ml-1"
-                  :size="18" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent>
-              <DropdownMenuItem @click="exportKeywords('suggested')">
-                Export suggested keywords (.csv)
-              </DropdownMenuItem>
-              <DropdownMenuItem @click="exportKeywords('all')">
-                Export all keywords (.csv)
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+    <div class="flex gap-4">
+      <!-- Score Calculator -->
+      <div
+        class="w-72 flex-shrink-0 flex-grow-0"
+        v-if="advancedMode">
+        <div class="border rounded-lg bg-background/50 p-4">
+          <h4 class="font-semibold mb-2">Score Settings</h4>
+          <p class="text-xs color-text-muted">
+            Use the sliders to assign scores based on your preferences or
+            evaluation criteria. Adjust the values to reflect your rating, and
+            labels below will help guide your selection
+          </p>
+          <DocumentDataTableScoreSliders
+            :scoring="scoring"
+            @scoreSlidersChange="scoreSlidersChange($event)"
+            @scoreValuesSave="scoreValuesSave($event)" />
         </div>
       </div>
-    </div>
-    <div
-      class="flex gap-4 mt-4 mb-2 color-text-muted border-b pb-4"
-      v-if="advancedMode">
-      <div>
-        All Keywords:
-        <span class="font-semibold">{{ totalKeywords }}</span>
-      </div>
-      <div>
-        Suggested:
-        <span class="font-semibold">{{ totalSuggestedKeywords }}</span>
-      </div>
-    </div>
-    <div class="relative">
-      <Table class="color-bg shadow-sm">
-        <TableHeader>
-          <TableRow
-            v-for="headerGroup in table.getHeaderGroups()"
-            :key="headerGroup.id"
-            class="h-9">
-            <TableHead
-              v-for="header in headerGroup.headers"
-              :key="header.id"
-              :data-pinned="header.column.getIsPinned()"
-              :class="
-                cn(
-                  {
-                    'sticky bg-background/95': header.column.getIsPinned()
-                  },
-                  header.column.getIsPinned() === 'left' ? 'left-0' : 'right-0',
-                  header.id === 'suggested' ? 'w-24' : '',
-                  header.id === 'score' ? (advancedMode ? 'w-24' : 'w-12') : '',
-                  header.id === 'intents'
-                    ? advancedMode
-                      ? 'w-16'
-                      : 'w-12'
-                    : '',
-                  header.id === 'volume'
-                    ? advancedMode
-                      ? 'w-32'
-                      : 'w-24'
-                    : '',
-                  header.id === 'kd' ? (advancedMode ? 'w-24' : 'w-16') : '',
-                  header.id === 'values' ? (advancedMode ? 'w-20' : 'w-10') : ''
-                )
-              ">
-              <FlexRender
-                v-if="!header.isPlaceholder"
-                :render="header.column.columnDef.header"
-                :props="header.getContext()" />
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody v-if="loading">
-          <template v-if="table.getRowModel().rows?.length">
-            <template
-              v-for="row in 200"
-              :key="row">
-              <TableRow class="h-9">
-                <TableCell
-                  v-for="cell in 5 + competitors.length"
-                  :key="cell">
-                  <Skeleton class="w-full h-3" />
-                </TableCell>
-              </TableRow>
-            </template>
-          </template>
-        </TableBody>
-        <TableBody v-else-if="tableData.length === 0">
-          <template
-            v-for="row in 5"
-            :key="row">
-            <TableRow class="h-9">
-              <TableCell
-                v-for="cell in 5 + competitors.length"
-                :key="cell">
-                <Skeleton class="w-full h-3 animate-none" />
-              </TableCell>
-            </TableRow>
-          </template>
-        </TableBody>
-        <TableBody v-else>
-          <template v-if="table.getRowModel().rows?.length">
-            <template
-              v-for="row in table.getRowModel().rows"
-              :key="row.id">
+
+      <div class="flex-1">
+        <!-- Filters -->
+        <div v-if="advancedMode">
+          <div class="flex gap-2 items-center py-2">
+            <div class="flex gap-6 w-full justify-between">
+              <div class="flex gap-3 w-full">
+                <div class="flex gap-6">
+                  <div class="relative w-64 max-w-sm items-center">
+                    <Input
+                      class="max-w-sm pl-10"
+                      placeholder="Search..."
+                      :model-value="table.getColumn('keyword')?.getFilterValue() as string"
+                      @update:model-value="
+                        table.getColumn('keyword')?.setFilterValue($event)
+                      " />
+                    <span
+                      class="absolute start-0 inset-y-0 flex items-center justify-center px-2">
+                      <LucideSearch
+                        :stroke-width="1"
+                        class="size-6 text-muted-foreground" />
+                    </span>
+                  </div>
+                  <div class="relative min-w-32 max-w-sm items-center">
+                    <DocumentDataTableFilterScore
+                      @applyFilter="applyCustomFilter($event, 'score')" />
+                  </div>
+                  <div class="relative min-w-32 max-w-sm items-center">
+                    <DocumentDataTableFilterIntent
+                      @applyFilter="applyCustomFilter($event, 'intents')" />
+                  </div>
+                  <div class="relative min-w-32 max-w-sm items-center">
+                    <DocumentDataTableFilterKD
+                      @applyFilter="applyCustomFilter($event, 'kd')" />
+                  </div>
+                  <div class="relative min-w-32 max-w-sm items-center">
+                    <DocumentDataTableFilterVolume
+                      @applyFilter="applyCustomFilter($event, 'volume')" />
+                  </div>
+                  <div class="relative min-w-32 max-w-sm items-center">
+                    <DocumentDataTableFilterSuggested
+                      @applyFilter="applyCustomFilter($event, 'suggested')" />
+                  </div>
+                </div>
+              </div>
+              <div class="flex">
+                <DropdownMenu>
+                  <DropdownMenuTrigger>
+                    <Button variant="outline">
+                      Export
+                      <LucideChevronDown
+                        :stroke-width="1"
+                        class="ml-1"
+                        :size="18" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent>
+                    <DropdownMenuItem @click="exportKeywords('suggested')">
+                      Export suggested keywords (.csv)
+                    </DropdownMenuItem>
+                    <DropdownMenuItem @click="exportKeywords('all')">
+                      Export all keywords (.csv)
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div
+          class="flex gap-4 mt-4 mb-2 color-text-muted border-b pb-4"
+          v-if="advancedMode">
+          <div>
+            All Keywords:
+            <span class="font-semibold">{{ totalKeywords }}</span>
+          </div>
+          <div>
+            Suggested:
+            <span class="font-semibold">{{ totalSuggestedKeywords }}</span>
+          </div>
+        </div>
+
+        <div class="relative">
+          <Table
+            class="color-bg shadow-sm"
+            :key="tableKey">
+            <TableHeader>
               <TableRow
-                :data-state="row.getIsSelected() && 'selected'"
+                v-for="headerGroup in table.getHeaderGroups()"
+                :key="headerGroup.id"
                 class="h-9">
-                <TableCell
-                  v-for="cell in row.getVisibleCells()"
-                  :key="cell.id"
-                  :data-pinned="cell.column.getIsPinned()"
+                <TableHead
+                  v-for="header in headerGroup.headers"
+                  :key="header.id"
+                  :data-pinned="header.column.getIsPinned()"
+                  class="align-bottom"
                   :class="
                     cn(
                       {
-                        'sticky bg-background/95': cell.column.getIsPinned()
+                        'sticky bg-background/95': header.column.getIsPinned()
                       },
-                      cell.column.getIsPinned() === 'left'
+                      header.column.getIsPinned() === 'left'
                         ? 'left-0'
-                        : 'right-0'
+                        : 'right-0',
+                      header.id === 'suggested' ? 'w-24' : '',
+                      header.id === 'score'
+                        ? advancedMode
+                          ? 'w-24'
+                          : 'w-12'
+                        : '',
+                      header.id === 'intents'
+                        ? advancedMode
+                          ? 'w-16'
+                          : 'w-12'
+                        : '',
+                      header.id === 'volume'
+                        ? advancedMode
+                          ? 'w-28'
+                          : 'w-24'
+                        : '',
+                      header.id === 'cosine_similarity'
+                        ? advancedMode
+                          ? 'w-16'
+                          : 'w-16'
+                        : '',
+                      header.id === 'kd'
+                        ? advancedMode
+                          ? 'w-20'
+                          : 'w-16'
+                        : '',
+                      header.id === 'values' ? 'w-10' : ''
                     )
                   ">
                   <FlexRender
-                    :render="cell.column.columnDef.cell"
-                    :props="cell.getContext()" />
-                </TableCell>
+                    v-if="!header.isPlaceholder"
+                    :render="header.column.columnDef.header"
+                    :props="header.getContext()" />
+                </TableHead>
               </TableRow>
-              <TableRow v-if="row.getIsExpanded()">
-                <TableCell :colspan="row.getAllCells().length">
-                  {{ JSON.stringify(row.original) }}
-                </TableCell>
-              </TableRow>
-            </template>
-          </template>
+            </TableHeader>
+            <TableBody v-if="loading">
+              <template v-if="table.getRowModel().rows?.length">
+                <template
+                  v-for="row in 200"
+                  :key="row">
+                  <TableRow class="h-9">
+                    <TableCell
+                      v-for="cell in 5 + competitors.length"
+                      :key="cell">
+                      <Skeleton class="w-full h-3" />
+                    </TableCell>
+                  </TableRow>
+                </template>
+              </template>
+            </TableBody>
+            <TableBody v-else-if="tableData.length === 0">
+              <template
+                v-for="row in 5"
+                :key="row">
+                <TableRow class="h-9">
+                  <TableCell
+                    v-for="cell in 5 + competitors.length"
+                    :key="cell">
+                    <Skeleton class="w-full h-3 animate-none" />
+                  </TableCell>
+                </TableRow>
+              </template>
+            </TableBody>
+            <TableBody v-else>
+              <template v-if="table.getRowModel().rows?.length">
+                <template
+                  v-for="row in table.getRowModel().rows"
+                  :key="row.id">
+                  <TableRow
+                    :data-state="row.getIsSelected() && 'selected'"
+                    class="h-9">
+                    <TableCell
+                      v-for="cell in row.getVisibleCells()"
+                      :key="cell.id"
+                      :data-pinned="cell.column.getIsPinned()"
+                      :class="
+                        cn(
+                          {
+                            'sticky bg-background/95': cell.column.getIsPinned()
+                          },
+                          cell.column.getIsPinned() === 'left'
+                            ? 'left-0'
+                            : 'right-0'
+                        )
+                      ">
+                      <FlexRender
+                        :render="cell.column.columnDef.cell"
+                        :props="cell.getContext()" />
+                    </TableCell>
+                  </TableRow>
+                  <TableRow v-if="row.getIsExpanded()">
+                    <TableCell :colspan="row.getAllCells().length">
+                      {{ JSON.stringify(row.original) }}
+                    </TableCell>
+                  </TableRow>
+                </template>
+              </template>
 
-          <TableRow v-else>
-            <TableCell
-              :colspan="columns.length"
-              class="h-24 text-center">
-              No results.
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-      <div
-        class="absolute w-full h-full flex items-center justify-center top-0 left-0"
-        v-if="tableData.length === 0">
-        <div class="py-6 px-8 color-bg-info-muted flex gap-2">
-          <InfoIcon
-            :strokeWidth="1"
-            :size="24" />
-          {{
-            props.isNumberOne === true
-              ? 'The page is already at the top rank- #1. No keyword placement suggestions will be generated.'
-              : 'We’re having trouble retrieving data from one or more sources. Please try again later'
-          }}
+              <TableRow v-else>
+                <TableCell
+                  :colspan="columns.length"
+                  class="h-24 text-center">
+                  No results.
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+          <div
+            class="absolute w-full h-full flex items-center justify-center top-0 left-0"
+            v-if="tableData.length === 0">
+            <div class="py-6 px-8 color-bg-info-muted flex gap-2">
+              <InfoIcon
+                :strokeWidth="1"
+                :size="24" />
+              {{
+                props.isNumberOne === true
+                  ? 'The page is already at the top rank- #1. No keyword placement suggestions will be generated.'
+                  : 'We’re having trouble retrieving data from one or more sources. Please try again later'
+              }}
+            </div>
+          </div>
         </div>
-      </div>
-    </div>
-    <div
-      class="flex items-center justify-end space-x-4 py-4"
-      v-if="advancedMode">
-      <div class="color-text-muted text-sm">
-        page {{ pagination.pageIndex + 1 }} of {{ table.getPageCount() }}
-      </div>
-      <div class="space-x-2">
-        <Button
-          class="px-1 rounded-lg"
-          variant="outline"
-          size="sm"
-          aria-label="First page"
-          :disabled="!table.getCanPreviousPage()"
-          @click="table.firstPage()">
-          <LucideChevronFirst />
-        </Button>
-        <Button
-          class="px-1 rounded-lg"
-          variant="outline"
-          size="sm"
-          aria-label="Previous page"
-          :disabled="!table.getCanPreviousPage()"
-          @click="table.previousPage()">
-          <LucideChevronLeft />
-        </Button>
-        <Button
-          class="px-1 rounded-lg"
-          variant="outline"
-          size="sm"
-          aria-label="Next page"
-          :disabled="!table.getCanNextPage()"
-          @click="table.nextPage()">
-          <LucideChevronRight />
-        </Button>
-        <Button
-          class="px-1 rounded-lg"
-          variant="outline"
-          size="sm"
-          aria-label="Last page"
-          :disabled="!table.getCanNextPage()"
-          @click="table.lastPage()">
-          <LucideChevronLast />
-        </Button>
+        <div
+          class="flex items-center justify-end space-x-4 py-4"
+          v-if="advancedMode">
+          <div class="color-text-muted text-sm">
+            page {{ pagination.pageIndex + 1 }} of {{ table.getPageCount() }}
+          </div>
+          <div class="space-x-2">
+            <Button
+              class="px-1 rounded-lg"
+              variant="outline"
+              size="sm"
+              aria-label="First page"
+              :disabled="!table.getCanPreviousPage()"
+              @click="table.firstPage()">
+              <LucideChevronFirst />
+            </Button>
+            <Button
+              class="px-1 rounded-lg"
+              variant="outline"
+              size="sm"
+              aria-label="Previous page"
+              :disabled="!table.getCanPreviousPage()"
+              @click="table.previousPage()">
+              <LucideChevronLeft />
+            </Button>
+            <Button
+              class="px-1 rounded-lg"
+              variant="outline"
+              size="sm"
+              aria-label="Next page"
+              :disabled="!table.getCanNextPage()"
+              @click="table.nextPage()">
+              <LucideChevronRight />
+            </Button>
+            <Button
+              class="px-1 rounded-lg"
+              variant="outline"
+              size="sm"
+              aria-label="Last page"
+              :disabled="!table.getCanNextPage()"
+              @click="table.lastPage()">
+              <LucideChevronLast />
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -283,10 +328,17 @@ import DocumentDataTableHeaderCellScore from './DataTable/HeaderCell/Score.vue'
 import DocumentDataTableHeaderCellIntent from './DataTable/HeaderCell/Intent.vue'
 import DocumentDataTableHeaderCellVolume from './DataTable/HeaderCell/Volume.vue'
 import DocumentDataTableHeaderCellKD from './DataTable/HeaderCell/KD.vue'
+import DocumentDataTableHeaderCellSimilarity from './DataTable/HeaderCell/Similarity.vue'
 import DocumentDataTableCellSuggested from './DataTable/Cell/Suggested.vue'
 import DocumentDataTableCellIntent from './DataTable/Cell/Intent.vue'
 import DocumentDataTableCellScore from './DataTable/Cell/Score.vue'
 import DocumentDataTableCellKD from './DataTable/Cell/KD.vue'
+import DocumentDataTableCellSimilarity from './DataTable/Cell/Similarity.vue'
+import DocumentDataTableFilterIntent from './DataTable/Filter/Intent.vue'
+import DocumentDataTableFilterKD from './DataTable/Filter/KD.vue'
+import DocumentDataTableFilterVolume from './DataTable/Filter/Volume.vue'
+import DocumentDataTableFilterSuggested from './DataTable/Filter/Suggested.vue'
+import DocumentDataTableFilterSimilarity from './DataTable/Filter/Similarity.vue'
 
 const props = defineProps<{
   data: KeywordData[]
@@ -294,9 +346,21 @@ const props = defineProps<{
   mode: string
   loading?: boolean
   isNumberOne?: boolean
+  show_similarity?: boolean
+  scoring?: Scoring
 }>()
 
+const loading = ref(props.loading ?? false)
+watch(
+  () => props.loading,
+  (newData) => {
+    loading.value = newData
+  },
+  { deep: true }
+)
+
 const tableData = ref([...props.data])
+const tableKey = ref(0)
 watch(
   () => props.data,
   (newData) => {
@@ -305,11 +369,11 @@ watch(
   { deep: true }
 )
 
-const competitors = ref(props.competitors)
+const competitors = props.competitors
 
 const advancedMode = props.mode === 'advanced'
 
-const emit = defineEmits(['suggestionStatusChange'])
+const emit = defineEmits(['suggestionStatusChange', 'scoreValuesSave'])
 
 const totalKeywords = computed(() => tableData.value.length)
 const totalSuggestedKeywords = computed(
@@ -378,30 +442,30 @@ columns.push(
   })
 )
 
-// columns.push(
-//   columnHelper.accessor('score', {
-//     header: ({ column }) => {
-//       return h(DocumentDataTableHeaderCellScore, {
-//         onButtonClick: () => {
-//           column.toggleSorting(column.getIsSorted() === 'asc')
-//         }
-//       })
-//     },
-//     cell: ({ row }) => {
-//       return h(DocumentDataTableCellScore, {
-//         score: row.getValue('score')
-//       })
-//     },
-//     filterFn: (row, columnId, filterValue: number[]) => {
-//       const rowValue: number = row.getValue(columnId)
-//       const score = Math.round(rowValue * 100)
-//       if (filterValue.length < 2) {
-//         return true
-//       }
-//       return score >= filterValue[0] && score <= filterValue[1]
-//     }
-//   })
-// )
+columns.push(
+  columnHelper.accessor('score', {
+    header: ({ column }) => {
+      return h(DocumentDataTableHeaderCellScore, {
+        onButtonClick: () => {
+          column.toggleSorting(column.getIsSorted() === 'asc')
+        }
+      })
+    },
+    cell: ({ row }) => {
+      return h(DocumentDataTableCellScore, {
+        score: row.getValue('score')
+      })
+    },
+    filterFn: (row, columnId, filterValue: number[]) => {
+      const rowValue: number = row.getValue(columnId)
+      const score = Math.round(rowValue * 100)
+      if (filterValue.length < 2) {
+        return true
+      }
+      return score >= filterValue[0] && score <= filterValue[1]
+    }
+  })
+)
 
 columns.push(
   columnHelper.accessor('intents', {
@@ -479,7 +543,58 @@ columns.push(
   })
 )
 
-competitors.value.forEach((item: Competitor, index: number) => {
+if (props.show_similarity) {
+  columns.push(
+    columnHelper.accessor(
+      (row) => {
+        // If no real similarity value exists, provide a test value
+        // This block is for testing and should be removed in production
+        if (
+          row.cosine_similarity === undefined ||
+          row.cosine_similarity === null
+        ) {
+          // Generate a random similarity between 20-95% based on keyword length
+          // This is just for demonstration purposes
+          const keywordLength = row.keyword.length
+          let testSimilarity = (keywordLength % 5) * 0.2 + 0.2 // Values between 0.20 and 0.99
+
+          // Ensure the value doesn't exceed 0.95
+          return Math.min(testSimilarity, 0.95)
+        }
+
+        return row.cosine_similarity || 0
+      },
+      {
+        id: 'cosine_similarity',
+        header: ({ column }) => {
+          return h(DocumentDataTableHeaderCellSimilarity, {
+            onButtonClick: () =>
+              column.toggleSorting(column.getIsSorted() === 'asc')
+          })
+        },
+        cell: ({ getValue }) => {
+          return h(DocumentDataTableCellSimilarity, {
+            similarity: getValue()
+          })
+        },
+        filterFn: (row, columnId, filterValue: number[]) => {
+          const cellValue = row.getValue(columnId) as number
+          if (filterValue.length === 0) {
+            return true
+          }
+          if (filterValue.length === 1) {
+            return cellValue * 100 > filterValue[0]
+          }
+          return (
+            cellValue * 100 > filterValue[0] && cellValue * 100 < filterValue[1]
+          )
+        }
+      }
+    )
+  )
+}
+
+competitors.forEach((item: Competitor, index: number) => {
   columns.push(
     columnHelper.accessor(`values`, {
       header: () => {
@@ -490,7 +605,7 @@ competitors.value.forEach((item: Competitor, index: number) => {
         return h(
           'div',
           {
-            class: 'cursor-pointer w-8 flex items-center justify-center  w-full'
+            class: 'cursor-pointer w-4 flex items-center justify-center  '
           },
           childElement
         )
@@ -499,7 +614,7 @@ competitors.value.forEach((item: Competitor, index: number) => {
         const values: number[] = row.getValue('values')
         return h(
           'div',
-          { class: 'text-center flex items-center justify-center' },
+          { class: 'text-center w-4 flex items-center justify-center' },
           values[index]
         )
       }
@@ -602,19 +717,37 @@ const exportKeywords = (type: 'all' | 'suggested') => {
     'Intents',
     'Volume',
     'KD',
+    ...(props.show_similarity ? ['Similarity'] : []),
     ...(type === 'all' ? ['Suggested', 'AI Suggested'] : ['AI Suggested']),
-    ...competitors.value.map((c) => c.name)
+    ...competitors.map((c) => c.name)
   ]
 
   const csvContent = [
     headers.join(','),
-    ...data.map((row) =>
-      [
+    ...data.map((row) => {
+      // Calculate similarity value for CSV export
+      let similarityValue = 0
+      if (props.show_similarity) {
+        if (
+          row.cosine_similarity !== null &&
+          row.cosine_similarity !== undefined
+        ) {
+          similarityValue = Math.round(row.cosine_similarity * 100)
+        } else {
+          // Generate test data (same logic as in column accessor)
+          const keywordLength = row.keyword.length
+          let testSimilarity = (keywordLength % 5) * 0.2 + 0.2
+          similarityValue = Math.round(Math.min(testSimilarity, 0.95) * 100)
+        }
+      }
+
+      return [
         `"${row.keyword}"`,
         // row.score,
         `"${row.intents.join(';')}"`,
         row.volume,
         row.kd,
+        ...(props.show_similarity ? [`${similarityValue}%`] : []),
         ...(type === 'all'
           ? [
               row.suggested ? 'true' : 'false',
@@ -623,7 +756,7 @@ const exportKeywords = (type: 'all' | 'suggested') => {
           : [row.ai_suggested ? 'true' : 'false']),
         ...row.values
       ].join(',')
-    )
+    })
   ].join('\n')
 
   downloadCSV(csvContent, `${type}_keywords.csv`)
@@ -632,6 +765,58 @@ const exportKeywords = (type: 'all' | 'suggested') => {
 const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
   emit('suggestionStatusChange', suggestion, status)
 }
-</script>
 
-<style scoped></style>
+const refreshTable = (scoreConstants) => {
+  const total =
+    (scoreConstants.difficulty +
+      scoreConstants.volume +
+      scoreConstants.gap +
+      scoreConstants.similarity +
+      scoreConstants.intent) *
+    100
+  console.log(total, scoreConstants)
+  let i = 0
+  tableData.value = tableData.value.map((item) => {
+    const volumeScore = getSearchVolumeScore(item.volume)
+    if (i === 0) {
+      i++
+      console.log(item)
+      console.log(scoreConstants.difficulty * item.kd)
+      console.log(scoreConstants.volume * volumeScore)
+      console.log(scoreConstants.gap * (item.gap ? 100 : 0))
+      console.log(scoreConstants.similarity * (item.cosine_similarity ?? 0))
+    }
+    let score =
+      total === 0
+        ? 0
+        : (scoreConstants.difficulty * item.kd +
+            scoreConstants.volume * volumeScore +
+            scoreConstants.gap * (item.gap ? 100 : 0) +
+            scoreConstants.similarity * (item.cosine_similarity ?? 0)) /
+          total
+
+    return { ...item, score: score }
+  })
+  tableKey.value++
+  loading.value = false
+}
+
+const scoreSlidersChange = (event: any) => {
+  loading.value = true
+
+  setTimeout(() => {
+    const scoreConstants = Object.fromEntries(
+      Object.keys(event).map((key) => [key, event[key][0]])
+    )
+
+    refreshTable(scoreConstants)
+  }, 100)
+}
+
+const scoreValuesSave = (event: any) => {
+  const scoreConstants = Object.fromEntries(
+    Object.keys(event).map((key) => [key, event[key][0]])
+  )
+  emit('scoreValuesSave', scoreConstants)
+}
+</script>

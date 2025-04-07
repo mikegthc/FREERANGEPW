@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.db.database import get_db
-from src.app.api.dependencies import get_current_user, get_current_superuser
+from src.app.api.dependencies import get_current_user, get_current_active_superuser
 from src.app.core.exceptions.http_exceptions import NotFoundException
 from src.app.crud import crud_users
 from src.app.models.user import User
@@ -75,7 +75,7 @@ async def delete_user(
     request: Request,
     username: str,
     db: Annotated[AsyncSession, Depends(get_db)],
-    current_user: Annotated[User, Depends(get_current_superuser)],
+    current_user: Annotated[User, Depends(get_current_active_superuser)],
 ) -> Any:
     """Delete a user."""
     user = await crud_users.get_by_username(db=db, username=username)

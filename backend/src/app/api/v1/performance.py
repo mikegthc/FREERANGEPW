@@ -47,14 +47,16 @@ async def get_performance(
             detail=f"No tracked page found for brief {brief_id}"
         )
     
-    # Get performance metrics for this tracked page
+    # Get ALL performance metrics for this tracked page instead of just the latest
     performance_result = await session.execute(
         select(PerformanceMetrics)
         .where(PerformanceMetrics.tracked_page_id == tracked_page.id)
-        .order_by(PerformanceMetrics.id.desc())
-        .limit(1)
+        .order_by(PerformanceMetrics.date.desc())
     )
-    performance = performance_result.scalar_one_or_none()
+    performance_metrics = performance_result.scalars().all()
+    
+    # Get the most recent performance record for AI insights
+    latest_performance = performance_metrics[0] if performance_metrics else None
     
     # Get the performance section text
     section_result = await session.execute(
@@ -67,7 +69,7 @@ async def get_performance(
     section_text = section.content if section else ""
     
     # If no performance data found, return empty data
-    if not performance:
+    if not performance_metrics:
         return {
             "display": True,
             "section_text": section_text,
@@ -76,60 +78,157 @@ async def get_performance(
             "ai_insights": None
         }
     
-    # Parse metrics from JSON
-    try:
-        metrics_data = json.loads(performance.metrics)
-        
-        # Ensure each metric has a 'month' field
-        for metric in metrics_data:
-            # Skip if month is already properly formatted
-            if 'month' in metric and isinstance(metric['month'], str) and ' ' in metric['month']:
-                continue
-                
-            # If date exists but month doesn't, convert date to month
-            if 'date' in metric and not metric.get('month'):
-                try:
-                    from datetime import datetime
-                    # Handle both string dates and datetime objects
-                    if isinstance(metric['date'], str):
-                        date_obj = datetime.strptime(metric['date'], '%Y-%m-%d')
-                    else:
-                        date_obj = metric['date']
-                    month_name = date_obj.strftime('%B')  # Full month name
-                    year = date_obj.strftime('%Y')
-                    metric['month'] = f"{month_name} {year}"
-                except Exception as e:
-                    # If conversion fails, use the date as is or a default
-                    metric['month'] = str(metric.get('date', 'Unknown Date'))
-            elif not metric.get('month'):
-                # If no date or month, provide a default
-                metric['month'] = 'Unknown Date'
-    except (json.JSONDecodeError, TypeError):
-        metrics_data = []
+    # Parse and aggregate metrics from all performance records
+    all_metrics_data = []
+    unique_months = set()
     
-    # Treat ai_insights as a simple string field
+    for performance in performance_metrics:
+        try:
+            # First, try to handle the case where metrics might be a string
+            raw_metrics = performance.metrics
+            if isinstance(raw_metrics, str):
+                try:
+                    raw_metrics = json.loads(raw_metrics)
+                except json.JSONDecodeError as e:
+                    import logging
+                    logging.error(f"Failed to parse metrics JSON string: {str(e)}")
+                    raw_metrics = {}
+            
+            # Now handle different formats of metrics data
+            if isinstance(raw_metrics, dict):
+                # If it's a single metric entry as a dict
+                normalized = normalize_metric(raw_metrics)
+                # Only add if we haven't seen this month before
+                if normalized["month"] not in unique_months:
+                    all_metrics_data.append(normalized)
+                    unique_months.add(normalized["month"])
+            elif isinstance(raw_metrics, list):
+                # If it's a list of metrics
+                for metric in raw_metrics:
+                    normalized = normalize_metric(metric)
+                    # Only add if we haven't seen this month before
+                    if normalized["month"] not in unique_months:
+                        all_metrics_data.append(normalized)
+                        unique_months.add(normalized["month"])
+            else:
+                # Fallback for unknown format
+                import logging
+                logging.warning(f"Unknown metrics format: {type(raw_metrics)}")
+                
+        except Exception as e:
+            import logging
+            logging.error(f"Error parsing performance metrics for brief {brief_id}: {str(e)}")
+    
+    # Treat ai_insights as a simple string field - use the latest performance record
     ai_insights_str = None
-    if performance.ai_insights:
+    if latest_performance and latest_performance.ai_insights:
         # Check if it's using the legacy format
-        if performance.ai_insights.get('legacy_format'):
-            ai_insights_str = performance.ai_insights.get('summary', '')
+        if isinstance(latest_performance.ai_insights, dict) and latest_performance.ai_insights.get('legacy_format'):
+            ai_insights_str = latest_performance.ai_insights.get('summary', '')
         # Check if it has a summary field that's a string
-        elif isinstance(performance.ai_insights.get('summary'), str):
-            ai_insights_str = performance.ai_insights['summary']
+        elif isinstance(latest_performance.ai_insights, dict) and isinstance(latest_performance.ai_insights.get('summary'), str):
+            ai_insights_str = latest_performance.ai_insights['summary']
         # Check if it has a summary field that's a list
-        elif isinstance(performance.ai_insights.get('summary'), list):
-            ai_insights_str = "\n\n".join(performance.ai_insights['summary'])
+        elif isinstance(latest_performance.ai_insights, dict) and isinstance(latest_performance.ai_insights.get('summary'), list):
+            ai_insights_str = "\n\n".join(latest_performance.ai_insights['summary'])
+        # Check if it's already a string
+        elif isinstance(latest_performance.ai_insights, str):
+            ai_insights_str = latest_performance.ai_insights
         # Fallback to string representation of the whole object
         else:
             try:
-                ai_insights_str = str(performance.ai_insights)
-            except:
+                ai_insights_str = str(latest_performance.ai_insights)
+            except Exception as e:
+                import logging
+                logging.error(f"Error converting ai_insights to string: {str(e)}")
                 ai_insights_str = None
     
     return {
         "display": True,
         "section_text": section_text,
-        "metrics": metrics_data,
-        "insights": performance.insights or "No insights available.",
+        "metrics": all_metrics_data,
+        "insights": latest_performance.insights if latest_performance else "No insights available.",
         "ai_insights": ai_insights_str
     }
+
+def normalize_metric(metric):
+    """
+    Normalize a metric object to ensure it has all required fields in the correct format.
+    
+    Args:
+        metric: A metric object that might be in different formats
+        
+    Returns:
+        Dict: A normalized metric object with all required fields
+    """
+    normalized = {
+        "month": "Unknown",
+        "clicks": 0,
+        "impressions": 0,
+        "ctr": "0%",
+        "avg_positions": "0.0"
+    }
+    
+    # Handle month field
+    if 'month' in metric and metric['month']:
+        normalized['month'] = str(metric['month'])
+    elif 'date' in metric and metric['date']:
+        try:
+            # If it's a date string like YYYY-MM-DD, convert to Month YYYY
+            if isinstance(metric['date'], str) and len(metric['date']) >= 10:
+                from datetime import datetime
+                date_obj = datetime.strptime(metric['date'][:10], '%Y-%m-%d')
+                normalized['month'] = date_obj.strftime('%B %Y')
+            else:
+                normalized['month'] = str(metric['date'])
+        except Exception:
+            # Keep default if conversion fails
+            pass
+    
+    # Handle numeric fields
+    if 'clicks' in metric and metric['clicks'] is not None:
+        try:
+            normalized['clicks'] = int(metric['clicks'])
+        except (ValueError, TypeError):
+            # Keep default if conversion fails
+            pass
+    
+    if 'impressions' in metric and metric['impressions'] is not None:
+        try:
+            normalized['impressions'] = int(metric['impressions'])
+        except (ValueError, TypeError):
+            # Keep default if conversion fails
+            pass
+    
+    # Handle CTR (could be a string with % or a float)
+    if 'ctr' in metric and metric['ctr'] is not None:
+        if isinstance(metric['ctr'], str):
+            # If it's already a string, ensure it has %
+            if '%' not in metric['ctr']:
+                try:
+                    ctr_value = float(metric['ctr']) * 100
+                    normalized['ctr'] = f"{ctr_value:.2f}%"
+                except (ValueError, TypeError):
+                    normalized['ctr'] = metric['ctr']
+            else:
+                normalized['ctr'] = metric['ctr']
+        elif isinstance(metric['ctr'], (int, float)):
+            # Convert numeric value to percentage string
+            if metric['ctr'] <= 1:  # Assuming it's a ratio (0.0-1.0)
+                normalized['ctr'] = f"{metric['ctr'] * 100:.2f}%"
+            else:  # Assuming it's already a percentage (0-100)
+                normalized['ctr'] = f"{metric['ctr']:.2f}%"
+    
+    # Handle average positions
+    if 'avg_positions' in metric and metric['avg_positions'] is not None:
+        if isinstance(metric['avg_positions'], str):
+            normalized['avg_positions'] = metric['avg_positions']
+        elif isinstance(metric['avg_positions'], (int, float)):
+            normalized['avg_positions'] = f"{metric['avg_positions']:.1f}"
+    elif 'position' in metric and metric['position'] is not None:
+        if isinstance(metric['position'], str):
+            normalized['avg_positions'] = metric['position']
+        elif isinstance(metric['position'], (int, float)):
+            normalized['avg_positions'] = f"{metric['position']:.1f}"
+    
+    return normalized

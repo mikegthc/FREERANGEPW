@@ -1,8 +1,8 @@
 """Constants used across the worker modules."""
-from app.core.config import settings
+from src.app.core.config import settings
 
 # Constants for job management
-JOB_TIMEOUT = settings.WORKER_JOB_TIMEOUT
+JOB_TIMEOUT = 600  # 10 minute default job timeout
 HEALTH_CHECK_INTERVAL = settings.WORKER_HEALTH_CHECK_INTERVAL
 MAX_JOBS = settings.WORKER_MAX_JOBS
 POLL_DELAY = settings.WORKER_POLL_DELAY
@@ -13,11 +13,11 @@ ENABLE_HOT_RELOAD = settings.WORKER_RELOAD
 IS_PRODUCTION = settings.ENVIRONMENT.lower() == 'production'
 
 # Additional constants moved from functions.py
-MAX_RETRIES = settings.WORKER_MAX_RETRIES
-RETRY_DELAY = settings.WORKER_RETRY_DELAY
-HTTP_TIMEOUT = settings.WORKER_HTTP_TIMEOUT
+MAX_RETRIES = 5
+RETRY_DELAY = 10
+HTTP_TIMEOUT = 180
 DB_TRANSACTION_TIMEOUT = settings.WORKER_DB_TRANSACTION_TIMEOUT
-WAIT_TIMEOUT = JOB_TIMEOUT // 2  # Half the job timeout for waiting on results
+WAIT_TIMEOUT = 300
 queue_name = settings.WORKER_QUEUE_NAME
 
 # Keyword extraction constants

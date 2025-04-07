@@ -16,8 +16,20 @@
             <strong>{{ tooltipTitle() }}</strong>
             <br />
             {{ tooltipText() }}
-            <span v-if="props.currentTask && props.totalTasks">
-              [{{ props.completedTasks }}/{{ props.totalTasks }}] {{ formatTaskName(props.currentTask) }}
+            <span v-if="displayTaskProgress">
+              <span>
+                <!-- Always show fixed total of 7 core tasks -->
+                [{{ props.completedTasks || 0 }}/7]
+              </span>
+              <span v-if="props.currentTask">
+                {{ formatTaskName(props.currentTask) }}
+              </span>
+              <span v-else-if="(props.completedTasks || 0) >= 6">
+                Finalizing document...
+              </span>
+              <span v-else>
+                Processing document...
+              </span>
               <span v-if="props.processingProgress > 0">
                 ({{ Math.round(props.processingProgress) }}% complete)
               </span>
@@ -33,6 +45,8 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
+
 interface StatusColorMap {
   completed: string
   completed_with_warnings: string
@@ -69,8 +83,16 @@ const props = defineProps({
   }
 })
 
+// Computed property to check if we should display task progress information
+const displayTaskProgress = computed(() => {
+  return props.status.toLowerCase() === 'processing'
+})
+
 const formatTaskName = (task: string) => {
   if (!task) return '';
+  // No need to re-format if already formatted by parent component
+  if (task.includes(' ')) return task + ' in progress...';
+  
   // Convert snake_case to Title Case and add "in progress..."
   return task.split('_')
     .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
