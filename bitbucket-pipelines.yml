@@ -538,13 +538,6 @@ pipelines:
                   --priority ${BITBUCKET_BUILD_NUMBER} \
                   --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${FRONTEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
                   --actions "[{\"Type\":\"forward\",\"TargetGroupArn\":\"${FRONTEND_TARGET_GROUP_ARN}\"}]"
-
-                # Create HTTP redirect rule
-                aws elbv2 create-rule \
-                  --listener-arn ${FRONTEND_ALB_HTTP_LISTENER_ARN} \
-                  --priority ${BITBUCKET_BUILD_NUMBER} \
-                  --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${FRONTEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
-                  --actions "[{\"Type\":\"redirect\",\"RedirectConfig\":{\"Protocol\":\"HTTPS\",\"Port\":\"443\",\"Host\":\"#{host}\",\"Path\":\"/#{path}\",\"Query\":\"#{query}\",\"StatusCode\":\"HTTP_301\"}}]"
               fi
 
             # Backend ALB - HTTPS Listener Rule (443)
@@ -562,13 +555,6 @@ pipelines:
                   --priority ${BITBUCKET_BUILD_NUMBER} \
                   --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${BACKEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
                   --actions "[{\"Type\":\"forward\",\"TargetGroupArn\":\"${BACKEND_TARGET_GROUP_ARN}\"}]"
-
-                # Create HTTP redirect rule
-                aws elbv2 create-rule \
-                  --listener-arn ${BACKEND_ALB_HTTP_LISTENER_ARN} \
-                  --priority ${BITBUCKET_BUILD_NUMBER} \
-                  --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${BACKEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
-                  --actions "[{\"Type\":\"redirect\",\"RedirectConfig\":{\"Protocol\":\"HTTPS\",\"Port\":\"443\",\"Host\":\"#{host}\",\"Path\":\"/#{path}\",\"Query\":\"#{query}\",\"StatusCode\":\"HTTP_301\"}}]"
               fi
 
             # Update backend task definition
