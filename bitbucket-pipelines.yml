@@ -299,8 +299,6 @@ pipelines:
             - while IFS='' read -r line || [[ -n "$line" ]]; do export $line; done < db-env
                         
             # Create databse
-            - PGPASSWORD=$POSTGRES_PASSWORD psql -h $POSTGRES_SERVER -U $POSTGRES_USER -d postgres -c "CREATE DATABASE ${POSTGRES_DB};"
-
             - |
               # Check if database exists
               echo "Checking if database ${POSTGRES_DB} exists..."
