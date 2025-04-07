@@ -3,7 +3,6 @@
     class="space-y-8 py-6 px-4"
     @submit="onSubmit">
     <!--   -->
-
     <FormField
       v-slot="{ componentField, value }"
       v-for="(field, index) in sliderFields"
@@ -41,7 +40,7 @@
       </FormItem>
     </FormField>
 
-    <div class="flex justify-between">
+    <div class="flex justify-between mb-2">
       <Button
         variant="secondary"
         type="button"
@@ -50,15 +49,26 @@
       </Button>
       <Button type="submit">Calculate</Button>
     </div>
+    <Button
+      type="submit"
+      class="w-full bg-emerald-500"
+      @click="saveValues">
+      Save Scores
+    </Button>
+    <div></div>
   </form>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { toTypedSchema } from '@vee-validate/zod'
 import { useForm } from 'vee-validate'
 import * as z from 'zod'
 
-const emit = defineEmits(['scoreSlidersChange'])
+const emit = defineEmits(['scoreSlidersChange', 'scoreValuesSave'])
+
+const props = defineProps<{
+  scoring: any
+}>()
 
 const sliderFields = [
   {
@@ -68,13 +78,13 @@ const sliderFields = [
     chartColor: '#ec4899'
   },
   {
-    key: 'intention',
+    key: 'intent',
     label: 'Intention Alignment',
     rangeClass: 'bg-orange-400',
     chartColor: '#fb923c'
   },
   {
-    key: 'kd',
+    key: 'difficulty',
     label: 'Keyword Difficulty',
     rangeClass: 'bg-sky-500',
     chartColor: '#0ea5e9'
@@ -105,9 +115,13 @@ const formSchema = toTypedSchema(z.object(schemaObject))
 //   )
 // })
 
-const initialValues = Object.fromEntries(
-  sliderFields.map(({ key }) => [key, [20]]) // Default to [0] for each key
-)
+const initialValues = {
+  intent: [props.scoring.weights[0] * 100],
+  volume: [props.scoring.weights[1] * 100],
+  gap: [props.scoring.weights[2] * 100],
+  similarity: [props.scoring.weights[3] * 100],
+  difficulty: [props.scoring.weights[4] * 100]
+}
 
 const form = useForm({
   validationSchema: formSchema,
@@ -165,8 +179,16 @@ const onSubmit = form.handleSubmit((values) => {
 })
 
 const resetSliders = () => {
-  form.setFieldValue('kd', [34])
-  form.setFieldValue('volume', [33])
-  form.setFieldValue('gap', [33])
+  console.log(props)
+  // intent, volume, gap, similarity, difficulty
+  form.setFieldValue('intent', [props.scoring.defaults[0] * 100])
+  form.setFieldValue('volume', [props.scoring.defaults[1] * 100])
+  form.setFieldValue('gap', [props.scoring.defaults[2] * 100])
+  form.setFieldValue('similarity', [props.scoring.defaults[3] * 100])
+  form.setFieldValue('difficulty', [props.scoring.defaults[4] * 100])
+}
+
+const saveValues = () => {
+  emit('scoreValuesSave', form.values)
 }
 </script>

@@ -45,8 +45,9 @@
                 :competitors="competitors"
                 :mode="'advanced'"
                 :show_similarity="true"
+                :scoring="scoring"
                 @suggestion-status-change="suggetionChanged"
-                @score-sliders-change="scoreSlidersChange" />
+                @scoreValuesSave="scoreValuesSave" />
             </div>
           </div>
         </SheetContent>
@@ -218,6 +219,7 @@ import {
 import { useDocumentStore } from '~/store/document'
 import { useToast } from '~/components/ui/toast'
 import { Skeleton } from '~/components/ui/skeleton'
+import type { Scoring } from '~/types/metadata'
 
 const { toast } = useToast()
 const { recalculatePlacements, getDocumentKeywordAnalysis } = useDocumentStore()
@@ -232,6 +234,8 @@ const route = useRoute()
 const document_id = route.params.id as string
 
 const competitors = ref<Competitor[]>([])
+
+const scoring = ref('')
 
 const keywordSuggestions = ref<KeywordData[]>([])
 const keywordPlacementSuggestions = ref<KeywordPacementHeading[]>([])
@@ -267,6 +271,7 @@ watch(
       newProps.data.keyword_suggestions.competitors
     ) {
       competitors.value = newProps.data.keyword_suggestions.competitors
+      scoring.value = newProps.data.scoring
     }
   },
   { once: true }
@@ -298,7 +303,8 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
   })
 }
 
-const scoreSlidersChange = (scoreConstants) => {
+const scoreValuesSave = (scoreConstants) => {
+  // SEND PUT REQUEST
   keywordSuggestions.value = keywordSuggestions.value.map((item) => {
     let score =
       (scoreConstants.kd * item.kd +

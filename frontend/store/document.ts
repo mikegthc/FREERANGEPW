@@ -38,21 +38,24 @@ interface DeleteDocumentResponse {
 }
 
 interface TaskChainState {
-  tasks: Record<string, {
-    completed: boolean;
-    started_at?: string;
-    completed_at?: string;
-    status?: string;
-  }>;
+  tasks: Record<
+    string,
+    {
+      completed: boolean
+      started_at?: string
+      completed_at?: string
+      status?: string
+    }
+  >
   errors: Array<{
-    task: string;
-    error: string;
-    timestamp: string;
-  }>;
-  progress: number;
-  current_task: string | null;
-  started_at: string;
-  updated_at: string;
+    task: string
+    error: string
+    timestamp: string
+  }>
+  progress: number
+  current_task: string | null
+  started_at: string
+  updated_at: string
 }
 
 interface ProcessingStatus {
@@ -61,7 +64,15 @@ interface ProcessingStatus {
   current_task: string | null
   errors: Array<{ task: string; error: string; timestamp: string }>
   warnings?: Array<{ task: string; error: string; timestamp: string }>
-  tasks?: Record<string, { completed: boolean; started_at?: string; completed_at?: string; status?: string }>
+  tasks?: Record<
+    string,
+    {
+      completed: boolean
+      started_at?: string
+      completed_at?: string
+      status?: string
+    }
+  >
   started_at?: string | null
   completed_at?: string | null
 }
@@ -102,16 +113,21 @@ export const useDocumentStore = defineStore('documents', () => {
     console.log('[DEBUG] Starting polling for document updates')
     pollingInterval.value = setInterval(async () => {
       if (processingDocuments.value.size > 0) {
-        console.log('[DEBUG] Polling for updates on documents:', Array.from(processingDocuments.value))
-        
+        console.log(
+          '[DEBUG] Polling for updates on documents:',
+          Array.from(processingDocuments.value)
+        )
+
         // Check each processing document
         for (const docId of processingDocuments.value) {
           try {
             const status = await getProcessingStatus(docId)
-            
+
             if (status) {
               // Update document status in the store
-              const docIndex = documents.value.findIndex((d) => d.id.toString() === docId)
+              const docIndex = documents.value.findIndex(
+                (d) => d.id.toString() === docId
+              )
               if (docIndex !== -1) {
                 documents.value[docIndex] = {
                   ...documents.value[docIndex],
@@ -140,10 +156,15 @@ export const useDocumentStore = defineStore('documents', () => {
                       variant: 'destructive',
                       duration: 5000
                     })
-                  } else if (status.status === 'completed' || status.status === 'completed_with_warnings') {
+                  } else if (
+                    status.status === 'completed' ||
+                    status.status === 'completed_with_warnings'
+                  ) {
                     toast({
                       title: 'Processing Complete',
-                      description: `${documents.value[docIndex].title || 'Document'} processing has completed`,
+                      description: `${
+                        documents.value[docIndex].title || 'Document'
+                      } processing has completed`,
                       duration: 5000
                     })
                   }
@@ -151,10 +172,13 @@ export const useDocumentStore = defineStore('documents', () => {
               }
             }
           } catch (error) {
-            console.error(`[DEBUG] Error checking status for document ${docId}:`, error)
+            console.error(
+              `[DEBUG] Error checking status for document ${docId}:`,
+              error
+            )
           }
         }
-        
+
         // If no more processing documents, stop polling
         if (processingDocuments.value.size === 0) {
           stopPolling()
@@ -416,6 +440,31 @@ export const useDocumentStore = defineStore('documents', () => {
     }
   }
 
+  const getDocumentMetadata = async (document_id: string) => {
+    const data: any = await $fetch(`/api/documents/${document_id}/metadata`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+      retry: 0,
+      async onResponseError({ request, response, options }) {
+        // Log error
+        if (response._data && response._data.detail) {
+          toast({
+            description: response._data.detail,
+            variant: 'destructive'
+          })
+        }
+      }
+    }).catch((error) => {
+      console.log('Error fetching document overview', error)
+    })
+
+    if (data) {
+      return { data, error: false }
+    } else {
+      return { data, error: true }
+    }
+  }
+
   const getDocumentCompetitorAnalysis = async (document_id: string) => {
     const data: any = await $fetch(
       `/api/documents/${document_id}/competitor_analysis`,
@@ -542,10 +591,13 @@ export const useDocumentStore = defineStore('documents', () => {
 
   const recalculatePlacements = async (document_id: string) => {
     try {
-      const response = await $fetch(`/api/documents/${document_id}/recalculate_placements`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' }
-      })
+      const response = await $fetch(
+        `/api/documents/${document_id}/recalculate_placements`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' }
+        }
+      )
 
       if (response) {
         toast({
@@ -574,7 +626,9 @@ export const useDocumentStore = defineStore('documents', () => {
 
       if (response) {
         // Find the document in the store and update its status
-        const docIndex = documents.value.findIndex((d) => d.id.toString() === document_id)
+        const docIndex = documents.value.findIndex(
+          (d) => d.id.toString() === document_id
+        )
         if (docIndex !== -1) {
           documents.value[docIndex].status = 'processing'
           // Add to polling to track progress
@@ -607,16 +661,19 @@ export const useDocumentStore = defineStore('documents', () => {
 
       if (response) {
         // Find the document in the store and update its status
-        const docIndex = documents.value.findIndex((d) => d.id.toString() === document_id)
+        const docIndex = documents.value.findIndex(
+          (d) => d.id.toString() === document_id
+        )
         if (docIndex !== -1) {
           // Update document status to 'processing'
           documents.value[docIndex].status = 'processing'
-          
+
           // Reset any existing progress data in brief_metadata
           if (documents.value[docIndex].brief_metadata) {
             // Use type casting to avoid TypeScript errors
-            const briefMetadata = documents.value[docIndex].brief_metadata as any
-            
+            const briefMetadata = documents.value[docIndex]
+              .brief_metadata as any
+
             // Create a new object to trigger reactivity
             documents.value[docIndex].brief_metadata = {
               ...documents.value[docIndex].brief_metadata,
@@ -626,7 +683,7 @@ export const useDocumentStore = defineStore('documents', () => {
               task_chain: undefined // Clear any existing task chain
             } as any
           }
-          
+
           // Add to polling to track progress
           addToPolling(document_id)
         }
@@ -670,7 +727,9 @@ export const useDocumentStore = defineStore('documents', () => {
         started_at: response.started_at || null,
         completed_at: response.completed_at || null,
         // Log the received task data to help with debugging
-        ...(window.location.hostname === 'localhost' ? { debug_data: JSON.stringify(response).substring(0, 500) } : {})
+        ...(window.location.hostname === 'localhost'
+          ? { debug_data: JSON.stringify(response).substring(0, 500) }
+          : {})
       }
     } catch (error) {
       console.error('Error fetching processing status:', error)
@@ -700,6 +759,7 @@ export const useDocumentStore = defineStore('documents', () => {
     getDocumentOverview,
     getDocumentPerformance,
     getDocumentKeywordAnalysis,
+    getDocumentMetadata,
     getDocumentCompetitorAnalysis,
     getDocumentContentAnalysis,
     getDocumentSEOStructure,

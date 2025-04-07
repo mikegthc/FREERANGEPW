@@ -13,7 +13,9 @@
             labels below will help guide your selection
           </p>
           <DocumentDataTableScoreSliders
-            @scoreSlidersChange="scoreSlidersChange($event)" />
+            :scoring="scoring"
+            @scoreSlidersChange="scoreSlidersChange($event)"
+            @scoreValuesSave="scoreValuesSave($event)" />
         </div>
       </div>
 
@@ -345,6 +347,7 @@ const props = defineProps<{
   loading?: boolean
   isNumberOne?: boolean
   show_similarity?: boolean
+  scoring?: Scoring
 }>()
 
 const loading = ref(props.loading ?? false)
@@ -370,7 +373,7 @@ const competitors = props.competitors
 
 const advancedMode = props.mode === 'advanced'
 
-const emit = defineEmits(['suggestionStatusChange', 'scoreSlidersChange'])
+const emit = defineEmits(['suggestionStatusChange', 'scoreValuesSave'])
 
 const totalKeywords = computed(() => tableData.value.length)
 const totalSuggestedKeywords = computed(
@@ -763,8 +766,16 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
   emit('suggestionStatusChange', suggestion, status)
 }
 
-const refreshTable = () => {
-  tableData.value = [...props.data]
+const refreshTable = (scoreConstants) => {
+  tableData.value = tableData.value.map((item) => {
+    let score =
+      (scoreConstants.kd * item.kd +
+        scoreConstants.volume * item.volume +
+        scoreConstants.gap * (item.gap ? 1 : 0)) /
+      10000
+
+    return { ...item, score: score }
+  })
   tableKey.value++
   loading.value = false
 }
@@ -777,8 +788,14 @@ const scoreSlidersChange = (event: any) => {
       Object.keys(event).map((key) => [key, event[key][0]])
     )
 
-    emit('scoreSlidersChange', scoreConstants)
-    refreshTable()
+    refreshTable(scoreConstants)
   }, 100)
+}
+
+const scoreValuesSave = (event: any) => {
+  const scoreConstants = Object.fromEntries(
+    Object.keys(event).map((key) => [key, event[key][0]])
+  )
+  emit('scoreValuesSave', scoreConstants)
 }
 </script>
