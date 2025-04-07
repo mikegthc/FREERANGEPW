@@ -407,3 +407,219 @@ pipelines:
             # Push images
             - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature:$BACKEND_SERVICE-$IMAGE_TAG
             - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature:$FRONTEND_SERVICE-$IMAGE_TAG
+
+      - step:
+          name: Deploy to ECS
+          deployment: Test-AWS
+          script:
+            # Generate unique names for branch
+            - export SERVICE_PREFIX=${BITBUCKET_BRANCH//\//-}
+            - export BACKEND_SERVICE="backend-${SERVICE_PREFIX//_/-}"
+            - export FRONTEND_SERVICE="frontend-${SERVICE_PREFIX//_/-}"
+            - export IMAGE_TAG=${BITBUCKET_BUILD_NUMBER:-latest}
+
+            # Additional env variables
+            - export POSTGRES_DB="db_${BITBUCKET_BRANCH//\//_}_${BITBUCKET_BUILD_NUMBER}"
+            - export POSTGRES_DB="${POSTGRES_DB//-/_}"
+            
+            # Create target groups for Frontend ALB
+            - export FRONTEND_TARGET_GROUP_ARN=$(aws elbv2 create-target-group \
+                --name ${FRONTEND_SERVICE} \
+                --protocol HTTP \
+                --port 3000 \
+                --vpc-id ${VPC_ID} \
+                --target-type ip \
+                --health-check-path "/health" \
+                --query 'TargetGroups[0].TargetGroupArn' \
+                --output text)
+
+            # Create target groups for Backend ALB
+            - export BACKEND_TARGET_GROUP_ARN=$(aws elbv2 create-target-group \
+                --name ${BACKEND_SERVICE} \
+                --protocol HTTP \
+                --port 8000 \
+                --vpc-id ${VPC_ID} \
+                --target-type ip \
+                --health-check-path "/api/health" \
+                --query 'TargetGroups[0].TargetGroupArn' \
+                --output text)
+
+            # Frontend ALB - HTTPS Listener Rule (443)
+            - aws elbv2 create-rule \
+                --listener-arn ${FRONTEND_ALB_HTTPS_LISTENER_ARN} \
+                --priority ${BITBUCKET_BUILD_NUMBER} \
+                --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${FRONTEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
+                --actions "[{\"Type\":\"forward\",\"TargetGroupArn\":\"${FRONTEND_TARGET_GROUP_ARN}\"}]"
+
+            # Backend ALB - HTTPS Listener Rule (443)
+            - aws elbv2 create-rule \
+                --listener-arn ${BACKEND_ALB_HTTPS_LISTENER_ARN} \
+                --priority ${BITBUCKET_BUILD_NUMBER} \
+                --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${BACKEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
+                --actions "[{\"Type\":\"forward\",\"TargetGroupArn\":\"${BACKEND_TARGET_GROUP_ARN}\"}]"
+
+            # Update backend task definition
+            - |
+              aws ecs register-task-definition
+              --family $BACKEND_SERVICE
+              --requires-compatibilities FARGATE
+              --network-mode awsvpc
+              --cpu 256
+              --memory 512
+              --task-role ${ECS_TASK_ROLE}
+              --execution-role-arn ${ECS_EXECUTION_ROLE}
+              --container-definitions "[
+                {
+                  \"name\": \"$BACKEND_SERVICE\",
+                  \"image\": \"$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature:$BACKEND_SERVICE-$IMAGE_TAG\",
+                  \"essential\": true,
+                  \"portMappings\": [{\"containerPort\": 8000, \"protocol\": \"tcp\"}],
+                  \"command\": [\"sh\", \"-c\", \"while ! sh -c 'alembic upgrade head'; do echo 'Retrying Alembic upgrade...'; sleep 5; done && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload\"],
+                  \"linuxParameters\": {\"initProcessEnabled\": true},
+                  \"dependsOn\": [
+                    {
+                      \"containerName\": \"redis\",
+                      \"condition\": \"HEALTHY\"
+                    }
+                  ],
+                  \"logConfiguration\": {
+                    \"logDriver\": \"awslogs\",
+                    \"options\": {
+                      \"awslogs-group\": \"/ecs/$BACKEND_SERVICE\",
+                      \"awslogs-region\": \"$AWS_REGION\",
+                      \"awslogs-stream-prefix\": \"ecs\"
+                    }
+                  }
+                },
+                {
+                  \"name\": \"redis\",
+                  \"image\": \"redis:alpine\",
+                  \"essential\": true,
+                  \"portMappings\": [{\"containerPort\": 6379, \"protocol\": \"tcp\"}],
+                  \"logConfiguration\": {
+                    \"logDriver\": \"awslogs\",
+                    \"options\": {
+                      \"awslogs-group\": \"/ecs/redis\",
+                      \"awslogs-region\": \"$AWS_REGION\",
+                      \"awslogs-stream-prefix\": \"ecs\"
+                    }
+                  },
+                  \"mountPoints\": [
+                    {
+                      \"sourceVolume\": \"redis-data\",
+                      \"containerPath\": \"/data\"
+                    }
+                  ],
+                  \"linuxParameters\": {\"initProcessEnabled\": true},
+                  \"healthCheck\": {
+                    \"command\": [\"redis-cli\", \"ping\"],
+                    \"interval\": 10,
+                    \"timeout\": 5,
+                    \"retries\": 3
+                  }
+                },
+                {
+                  \"name\": \"worker\",
+                  \"image\": \"$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature:$BACKEND_SERVICE-$IMAGE_TAG\",
+                  \"essential\": true,
+                  \"linuxParameters\": {\"initProcessEnabled\": true},
+                  \"command\": [\"arq app.core.worker.settings.WorkerSettings\"],
+                  \"environment\": [
+                    {\"name\": \"POSTGRES_DB\", \"value\": \"${POSTGRES_DB}\"},
+                    {\"name\": \"POSTGRES_USER\", \"value\": \"${POSTGRES_USER}\"},
+                    {\"name\": \"POSTGRES_PASSWORD\", \"value\": \"${POSTGRES_PASSWORD}\"}
+                  ],
+                  \"dependsOn\": [
+                    {
+                      \"containerName\": \"redis\",
+                      \"condition\": \"HEALTHY\"
+                    }
+                  ],
+                  \"logConfiguration\": {
+                    \"logDriver\": \"awslogs\",
+                    \"options\": {
+                      \"awslogs-group\": \"/ecs/worker\",
+                      \"awslogs-region\": \"$AWS_REGION\",
+                      \"awslogs-stream-prefix\": \"ecs\"
+                    }
+                  }
+                }
+              ]"
+              --volumes "[
+                {
+                  \"name\": \"redis-data\",
+                  \"host\": {
+                    \"sourcePath\": \"/ecs/redis-data\"
+                  }
+                }
+              ]"
+              --tags "[
+                {
+                  \"key\": \"project\",
+                  \"value\": \"az-ai-marketing-suite\"
+                }
+              ]"
+
+            # Create or update backend service
+            - |
+              aws ecs create-service 
+              --cluster ${ECS_CLUSTER}
+              --service-name $BACKEND_SERVICE
+              --task-definition $BACKEND_SERVICE
+              --desired-count 1
+              --launch-type FARGATE
+              --network-configuration "awsvpcConfiguration={subnets=[${SUBNET_IDS}],securityGroups=[${SECURITY_GROUP_IDS}]}"
+              --load-balancers "[{\"targetGroupArn\":\"${BACKEND_TARGET_GROUP_ARN}\",\"containerName\":\"${BACKEND_SERVICE}\",\"containerPort\":8000}]" \
+              || aws ecs update-service \
+                --cluster ${ECS_CLUSTER} \
+                --service ${BACKEND_SERVICE} \
+                --task-definition ${BACKEND_SERVICE}
+
+            # Update frontend task definition and service similarly...
+            - |
+              aws ecs register-task-definition 
+              --family $FRONTEND_SERVICE
+              --requires-compatibilities FARGATE
+              --network-mode awsvpc
+              --cpu 256
+              --memory 512
+              --task-role ${ECS_TASK_ROLE}
+              --execution-role-arn ${ECS_EXECUTION_ROLE}
+              --container-definitions "[
+                {
+                  \"name\": \"$FRONTEND_SERVICE\",
+                  \"image\": \"$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature:$FRONTEND_SERVICE-$IMAGE_TAG\",
+                  \"essential\": true,
+                  \"portMappings\": [{\"containerPort\": 3000, \"protocol\": \"tcp\"}],
+                  \"logConfiguration\": {
+                    \"logDriver\": \"awslogs\",
+                    \"options\": {
+                      \"awslogs-group\": \"/ecs/$FRONTEND_SERVICE\",
+                      \"awslogs-region\": \"$AWS_REGION\",
+                      \"awslogs-stream-prefix\": \"ecs\"
+                    }
+                  },
+                  \"linuxParameters\": {\"initProcessEnabled\": true}
+                }
+              ]"
+              --tags "[
+                {
+                  \"key\": \"project\",
+                  \"value\": \"az-ai-marketing-suite\"
+                }
+              ]"
+
+            # Create or update frontend service
+            - |
+              aws ecs create-service 
+              --cluster ${ECS_CLUSTER}
+              --service-name $FRONTEND_SERVICE
+              --task-definition $FRONTEND_SERVICE
+              --desired-count 1
+              --launch-type FARGATE
+              --network-configuration "awsvpcConfiguration={subnets=[${SUBNET_IDS}],securityGroups=[${SECURITY_GROUP_IDS}]}"
+              --load-balancers "[{\"targetGroupArn\":\"${TARGET_GROUP_ARN}\",\"containerName\":\"$FRONTEND_SERVICE\",\"containerPort\":3000}]"
+              || aws ecs update-service 
+                 --cluster ${ECS_CLUSTER}
+                 --service $FRONTEND_SERVICE
+                 --task-definition $FRONTEND_SERVICE
