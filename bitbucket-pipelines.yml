@@ -401,9 +401,9 @@ pipelines:
             - aws ecr get-login-password --region $AWS_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature
             
             # Build and tag images
-            - docker build -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature/$BACKEND_SERVICE:$IMAGE_TAG ./backend
-            - docker build -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature/$FRONTEND_SERVICE:$IMAGE_TAG ./frontend
-            
+            - docker build -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature:$BACKEND_SERVICE-$IMAGE_TAG ./backend
+            - docker build -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature:$FRONTEND_SERVICE-$IMAGE_TAG ./frontend
+
             # Push images
-            - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature/$BACKEND_SERVICE:$IMAGE_TAG
-            - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature/$FRONTEND_SERVICE:$IMAGE_TAG
+            - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature:$BACKEND_SERVICE-$IMAGE_TAG
+            - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature:$FRONTEND_SERVICE-$IMAGE_TAG
