@@ -557,105 +557,98 @@ pipelines:
 
             # Update backend task definition
             - |
-              aws ecs register-task-definition
-              --family $BACKEND_SERVICE
-              --requires-compatibilities FARGATE
-              --network-mode awsvpc
-              --cpu 256
-              --memory 512
-              --task-role ${ECS_TASK_ROLE}
-              --execution-role-arn ${ECS_EXECUTION_ROLE}
-              --container-definitions "[
-                {
-                  \"name\": \"$BACKEND_SERVICE\",
-                  \"image\": \"$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature:$BACKEND_SERVICE-$IMAGE_TAG\",
-                  \"essential\": true,
-                  \"portMappings\": [{\"containerPort\": 8000, \"protocol\": \"tcp\"}],
-                  \"command\": [\"sh\", \"-c\", \"while ! sh -c 'alembic upgrade head'; do echo 'Retrying Alembic upgrade...'; sleep 5; done && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload\"],
-                  \"linuxParameters\": {\"initProcessEnabled\": true},
-                  \"dependsOn\": [
-                    {
-                      \"containerName\": \"redis\",
-                      \"condition\": \"HEALTHY\"
-                    }
-                  ],
-                  \"logConfiguration\": {
-                    \"logDriver\": \"awslogs\",
-                    \"options\": {
-                      \"awslogs-group\": \"/ecs/$BACKEND_SERVICE\",
-                      \"awslogs-region\": \"$AWS_REGION\",
-                      \"awslogs-stream-prefix\": \"ecs\"
-                    }
-                  }
-                },
-                {
-                  \"name\": \"redis\",
-                  \"image\": \"redis:alpine\",
-                  \"essential\": true,
-                  \"portMappings\": [{\"containerPort\": 6379, \"protocol\": \"tcp\"}],
-                  \"logConfiguration\": {
-                    \"logDriver\": \"awslogs\",
-                    \"options\": {
-                      \"awslogs-group\": \"/ecs/redis\",
-                      \"awslogs-region\": \"$AWS_REGION\",
-                      \"awslogs-stream-prefix\": \"ecs\"
+              aws ecs register-task-definition \
+                --family ${BACKEND_SERVICE} \
+                --requires-compatibilities FARGATE \
+                --network-mode awsvpc \
+                --cpu 256 \
+                --memory 512 \
+                --task-role-arn ${ECS_TASK_ROLE} \
+                --execution-role-arn ${ECS_EXECUTION_ROLE} \
+                --container-definitions '[
+                  {
+                    "name": "'${BACKEND_SERVICE}'",
+                    "image": "'${AWS_ACCOUNT_ID}'.dkr.ecr.'${AWS_REGION}'.amazonaws.com/az-ai-marketing-suite/feature:'${BACKEND_SERVICE}'-'${IMAGE_TAG}'",
+                    "essential": true,
+                    "portMappings": [{"containerPort": 8000, "protocol": "tcp"}],
+                    "command": ["sh", "-c", "while ! sh -c '\''alembic upgrade head'\''; do echo '\''Retrying Alembic upgrade...'\''; sleep 5; done && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"],
+                    "linuxParameters": {"initProcessEnabled": true},
+                    "dependsOn": [
+                      {
+                        "containerName": "redis",
+                        "condition": "HEALTHY"
+                      }
+                    ],
+                    "logConfiguration": {
+                      "logDriver": "awslogs",
+                      "options": {
+                        "awslogs-group": "/ecs/'${BACKEND_SERVICE}'",
+                        "awslogs-region": "'${AWS_REGION}'",
+                        "awslogs-stream-prefix": "ecs"
+                      }
                     }
                   },
-                  \"mountPoints\": [
-                    {
-                      \"sourceVolume\": \"redis-data\",
-                      \"containerPath\": \"/data\"
+                  {
+                    "name": "redis",
+                    "image": "redis:alpine",
+                    "essential": true,
+                    "portMappings": [{"containerPort": 6379, "protocol": "tcp"}],
+                    "logConfiguration": {
+                      "logDriver": "awslogs",
+                      "options": {
+                        "awslogs-group": "/ecs/redis",
+                        "awslogs-region": "'${AWS_REGION}'",
+                        "awslogs-stream-prefix": "ecs"
+                      }
+                    },
+                    "mountPoints": [
+                      {
+                        "sourceVolume": "redis-data",
+                        "containerPath": "/data"
+                      }
+                    ],
+                    "linuxParameters": {"initProcessEnabled": true},
+                    "healthCheck": {
+                      "command": ["CMD-SHELL", "redis-cli ping"],
+                      "interval": 10,
+                      "timeout": 5,
+                      "retries": 3
                     }
-                  ],
-                  \"linuxParameters\": {\"initProcessEnabled\": true},
-                  \"healthCheck\": {
-                    \"command\": [\"redis-cli\", \"ping\"],
-                    \"interval\": 10,
-                    \"timeout\": 5,
-                    \"retries\": 3
-                  }
-                },
-                {
-                  \"name\": \"worker\",
-                  \"image\": \"$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature:$BACKEND_SERVICE-$IMAGE_TAG\",
-                  \"essential\": true,
-                  \"linuxParameters\": {\"initProcessEnabled\": true},
-                  \"command\": [\"arq app.core.worker.settings.WorkerSettings\"],
-                  \"environment\": [
-                    {\"name\": \"POSTGRES_DB\", \"value\": \"${POSTGRES_DB}\"},
-                    {\"name\": \"POSTGRES_USER\", \"value\": \"${POSTGRES_USER}\"},
-                    {\"name\": \"POSTGRES_PASSWORD\", \"value\": \"${POSTGRES_PASSWORD}\"}
-                  ],
-                  \"dependsOn\": [
-                    {
-                      \"containerName\": \"redis\",
-                      \"condition\": \"HEALTHY\"
-                    }
-                  ],
-                  \"logConfiguration\": {
-                    \"logDriver\": \"awslogs\",
-                    \"options\": {
-                      \"awslogs-group\": \"/ecs/worker\",
-                      \"awslogs-region\": \"$AWS_REGION\",
-                      \"awslogs-stream-prefix\": \"ecs\"
+                  },
+                  {
+                    "name": "worker",
+                    "image": "'${AWS_ACCOUNT_ID}'.dkr.ecr.'${AWS_REGION}'.amazonaws.com/az-ai-marketing-suite/feature:'${BACKEND_SERVICE}'-'${IMAGE_TAG}'",
+                    "essential": true,
+                    "linuxParameters": {"initProcessEnabled": true},
+                    "command": ["arq", "app.core.worker.settings.WorkerSettings"],
+                    "dependsOn": [
+                      {
+                        "containerName": "redis",
+                        "condition": "HEALTHY"
+                      }
+                    ],
+                    "logConfiguration": {
+                      "logDriver": "awslogs",
+                      "options": {
+                        "awslogs-group": "/ecs/worker",
+                        "awslogs-region": "'${AWS_REGION}'",
+                        "awslogs-stream-prefix": "ecs"
+                      }
                     }
                   }
-                }
-              ]"
-              --volumes "[
-                {
-                  \"name\": \"redis-data\",
-                  \"host\": {
-                    \"sourcePath\": \"/ecs/redis-data\"
+                ]' \
+                --volumes '[
+                  {
+                    "name": "redis-data",
+                    "host": {}
                   }
-                }
-              ]"
-              --tags "[
-                {
-                  \"key\": \"project\",
-                  \"value\": \"az-ai-marketing-suite\"
-                }
-              ]"
+                ]' \
+                --tags '[
+                  {
+                    "key": "project",
+                    "value": "az-ai-marketing-suite"
+                  }
+                ]'
 
             # Create or update backend service
             - |
@@ -685,37 +678,44 @@ pipelines:
 
             # Update frontend task definition and service similarly...
             - |
-              aws ecs register-task-definition 
-              --family $FRONTEND_SERVICE
-              --requires-compatibilities FARGATE
-              --network-mode awsvpc
-              --cpu 256
-              --memory 512
-              --task-role ${ECS_TASK_ROLE}
-              --execution-role-arn ${ECS_EXECUTION_ROLE}
-              --container-definitions "[
-                {
-                  \"name\": \"$FRONTEND_SERVICE\",
-                  \"image\": \"$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com/az-ai-marketing-suite/feature:$FRONTEND_SERVICE-$IMAGE_TAG\",
-                  \"essential\": true,
-                  \"portMappings\": [{\"containerPort\": 3000, \"protocol\": \"tcp\"}],
-                  \"logConfiguration\": {
-                    \"logDriver\": \"awslogs\",
-                    \"options\": {
-                      \"awslogs-group\": \"/ecs/$FRONTEND_SERVICE\",
-                      \"awslogs-region\": \"$AWS_REGION\",
-                      \"awslogs-stream-prefix\": \"ecs\"
-                    }
-                  },
-                  \"linuxParameters\": {\"initProcessEnabled\": true}
-                }
-              ]"
-              --tags "[
-                {
-                  \"key\": \"project\",
-                  \"value\": \"az-ai-marketing-suite\"
-                }
-              ]"
+              aws ecs register-task-definition \
+                --family ${FRONTEND_SERVICE} \
+                --requires-compatibilities FARGATE \
+                --network-mode awsvpc \
+                --cpu 256 \
+                --memory 512 \
+                --task-role-arn ${ECS_TASK_ROLE} \
+                --execution-role-arn ${ECS_EXECUTION_ROLE} \
+                --container-definitions '[
+                  {
+                    "name": "'${FRONTEND_SERVICE}'",
+                    "image": "'${AWS_ACCOUNT_ID}'.dkr.ecr.'${AWS_REGION}'.amazonaws.com/az-ai-marketing-suite/feature:'${FRONTEND_SERVICE}'-'${IMAGE_TAG}'",
+                    "essential": true,
+                    "portMappings": [{"containerPort": 3000, "protocol": "tcp"}],
+                    "logConfiguration": {
+                      "logDriver": "awslogs",
+                      "options": {
+                        "awslogs-group": "/ecs/'${FRONTEND_SERVICE}'",
+                        "awslogs-region": "'${AWS_REGION}'",
+                        "awslogs-stream-prefix": "ecs"
+                      }
+                    },
+                    "healthCheck": {
+                      "command": ["CMD-SHELL", "curl -f http://localhost:3000/health || exit 1"],
+                      "interval": 30,
+                      "timeout": 5,
+                      "retries": 3,
+                      "startPeriod": 60
+                    },
+                    "linuxParameters": {"initProcessEnabled": true}
+                  }
+                ]' \
+                --tags '[
+                  {
+                    "key": "project",
+                    "value": "az-ai-marketing-suite"
+                  }
+                ]'
 
             # Create or update frontend service
             - |
