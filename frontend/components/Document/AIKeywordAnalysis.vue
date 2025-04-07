@@ -219,10 +219,10 @@ import {
 import { useDocumentStore } from '~/store/document'
 import { useToast } from '~/components/ui/toast'
 import { Skeleton } from '~/components/ui/skeleton'
-import type { Scoring } from '~/types/metadata'
 
 const { toast } = useToast()
-const { recalculatePlacements, getDocumentKeywordAnalysis } = useDocumentStore()
+const { recalculatePlacements, getDocumentKeywordAnalysis, updateScoring } =
+  useDocumentStore()
 
 const props = defineProps<{
   data: DocumentKeywordAnalysis | null
@@ -303,8 +303,26 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
   })
 }
 
-const scoreValuesSave = (scoreConstants) => {
-  // SEND PUT REQUEST
+const scoreValuesSave = async (scoreConstants) => {
+  try {
+    // Then try to save to the backend
+    await updateScoring(document_id, scoreConstants)
+
+    // Show success toast
+    toast({
+      title: 'Scoring updated'
+    })
+  } catch (error) {
+    console.error('Error toggling preview:', error)
+
+    // Show error toast
+    toast({
+      title: 'Error',
+      description: 'Failed to update section display. Please try again.',
+      variant: 'destructive'
+    })
+  }
+
   keywordSuggestions.value = keywordSuggestions.value.map((item) => {
     let score =
       (scoreConstants.kd * item.kd +

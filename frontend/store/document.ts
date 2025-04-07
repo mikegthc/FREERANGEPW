@@ -589,6 +589,22 @@ export const useDocumentStore = defineStore('documents', () => {
     return false
   }
 
+  const updateScoring = async (
+    document_id: string,
+    scoreConstants: number[]
+  ) => {
+    const data: any = await $fetch(`/api/documents/${document_id}/metadata`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: { metadata: scoreConstants }
+    })
+
+    if (data && data.id) {
+      return true
+    }
+    return false
+  }
+
   const recalculatePlacements = async (document_id: string) => {
     try {
       const response = await $fetch(
@@ -763,6 +779,7 @@ export const useDocumentStore = defineStore('documents', () => {
     getDocumentCompetitorAnalysis,
     getDocumentContentAnalysis,
     getDocumentSEOStructure,
+    updateScoring,
     processingDocuments,
     getProcessingStatus
   }
