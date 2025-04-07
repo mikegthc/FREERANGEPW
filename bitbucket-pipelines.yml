@@ -423,7 +423,8 @@ pipelines:
             - export POSTGRES_DB="${POSTGRES_DB//-/_}"
             
             # Create target groups for Frontend ALB
-            - export FRONTEND_TARGET_GROUP_ARN=$(aws elbv2 create-target-group \
+            - |
+              export FRONTEND_TARGET_GROUP_ARN=$(aws elbv2 create-target-group \
                 --name ${FRONTEND_SERVICE} \
                 --protocol HTTP \
                 --port 3000 \
@@ -434,7 +435,8 @@ pipelines:
                 --output text)
 
             # Create target groups for Backend ALB
-            - export BACKEND_TARGET_GROUP_ARN=$(aws elbv2 create-target-group \
+            - |
+              export BACKEND_TARGET_GROUP_ARN=$(aws elbv2 create-target-group \
                 --name ${BACKEND_SERVICE} \
                 --protocol HTTP \
                 --port 8000 \
@@ -445,14 +447,16 @@ pipelines:
                 --output text)
 
             # Frontend ALB - HTTPS Listener Rule (443)
-            - aws elbv2 create-rule \
+            - |
+              aws elbv2 create-rule \
                 --listener-arn ${FRONTEND_ALB_HTTPS_LISTENER_ARN} \
                 --priority ${BITBUCKET_BUILD_NUMBER} \
                 --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${FRONTEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
                 --actions "[{\"Type\":\"forward\",\"TargetGroupArn\":\"${FRONTEND_TARGET_GROUP_ARN}\"}]"
 
             # Backend ALB - HTTPS Listener Rule (443)
-            - aws elbv2 create-rule \
+            - |
+              aws elbv2 create-rule \
                 --listener-arn ${BACKEND_ALB_HTTPS_LISTENER_ARN} \
                 --priority ${BITBUCKET_BUILD_NUMBER} \
                 --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${BACKEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
