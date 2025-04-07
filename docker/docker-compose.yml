@@ -76,7 +76,7 @@ services:
     build:
       context: ../backend
       dockerfile: Dockerfile
-    command: arq app.core.worker.settings.WorkerSettings
+    command: python -m src.scripts.run_graph_worker
     env_file:
       - ./.env
     depends_on:
