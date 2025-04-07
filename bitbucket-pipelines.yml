@@ -300,6 +300,29 @@ pipelines:
                         
             # Create databse
             - PGPASSWORD=$POSTGRES_PASSWORD psql -h $POSTGRES_SERVER -U $POSTGRES_USER -d postgres -c "CREATE DATABASE ${POSTGRES_DB};"
+
+            - |
+              # Check if database exists
+              echo "Checking if database ${POSTGRES_DB} exists..."
+              DB_EXISTS=$(PGPASSWORD=$POSTGRES_PASSWORD psql -h $POSTGRES_SERVER -U $POSTGRES_USER -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname='${POSTGRES_DB}'")
+
+              # Create database if it doesn't exist
+              if [ -z "$DB_EXISTS" ]; then
+                echo "Creating database ${POSTGRES_DB}..."
+                if ! PGPASSWORD=$POSTGRES_PASSWORD psql -h $POSTGRES_SERVER -U $POSTGRES_USER -d postgres -c "CREATE DATABASE ${POSTGRES_DB};" >/dev/null 2>&1; then
+                  echo "Error: Failed to create database ${POSTGRES_DB}"
+                  exit 1
+                fi
+                echo "Database ${POSTGRES_DB} created successfully"
+              else
+                echo "Database ${POSTGRES_DB} already exists, skipping creation"
+              fi
+
+              # Verify database exists and is accessible
+              if ! PGPASSWORD=$POSTGRES_PASSWORD psql -h $POSTGRES_SERVER -U $POSTGRES_USER -d ${POSTGRES_DB} -c "\q" >/dev/null 2>&1; then
+                echo "Error: Could not connect to newly created database ${POSTGRES_DB}"
+                exit 1
+              fi
       - step:
           name: Create Subdomains
           script:
@@ -319,41 +342,63 @@ pipelines:
             
             # Create Route53 record pointing to shared ALB Backend
             - |
-              aws route53 change-resource-record-sets \
+              # Check if record already exists
+              BACKEND_RECORD_EXISTS=$(aws route53 list-resource-record-sets \
                 --hosted-zone-id ${HOSTED_ZONE_ID} \
-                --change-batch '{
-                  "Changes": [{
-                    "Action": "UPSERT",
-                    "ResourceRecordSet": {
-                      "Name": "'${BACKEND_SERVICE}.${BASE_DOMAIN}'",
-                      "Type": "A",
-                      "AliasTarget": {
-                        "HostedZoneId": "'${ALB_BACK_HOSTED_ZONE_ID}'",
-                        "DNSName": "'${SHARED_ALB_BACK_DNS_NAME}'",
-                        "EvaluateTargetHealth": true
+                --query "ResourceRecordSets[?Name=='${BACKEND_SERVICE}.${BASE_DOMAIN}.' && Type=='A']" \
+                --output text || echo "false")
+
+              if [ -z "$BACKEND_RECORD_EXISTS" ]; then
+                echo "Creating Route53 record for backend"
+                aws route53 change-resource-record-sets \
+                  --hosted-zone-id ${HOSTED_ZONE_ID} \
+                  --change-batch '{
+                    "Changes": [{
+                      "Action": "UPSERT",
+                      "ResourceRecordSet": {
+                        "Name": "'${BACKEND_SERVICE}.${BASE_DOMAIN}'",
+                        "Type": "A",
+                        "AliasTarget": {
+                          "HostedZoneId": "'${ALB_BACK_HOSTED_ZONE_ID}'",
+                          "DNSName": "'${SHARED_ALB_BACK_DNS_NAME}'",
+                          "EvaluateTargetHealth": true
+                        }
                       }
-                    }
-                  }]
-                }'
+                    }]
+                  }'
+              else
+                echo "Route53 record for backend already exists"
+              fi
 
             # Create Route53 record pointing to shared ALB Frontend
             - |
-              aws route53 change-resource-record-sets \
+              echo "Checking if DNS record already exists for ${FRONTEND_SERVICE}.${BASE_DOMAIN}"
+              FRONTEND_RECORD_EXISTS=$(aws route53 list-resource-record-sets \
                 --hosted-zone-id ${HOSTED_ZONE_ID} \
-                --change-batch '{
-                  "Changes": [{
-                    "Action": "UPSERT",
-                    "ResourceRecordSet": {
-                      "Name": "'${FRONTEND_SERVICE}.${BASE_DOMAIN}'",
-                      "Type": "A",
-                      "AliasTarget": {
-                        "HostedZoneId": "'${ALB_FRONT_HOSTED_ZONE_ID}'",
-                        "DNSName": "'${SHARED_ALB_FRONT_DNS_NAME}'",
-                        "EvaluateTargetHealth": true
+                --query "ResourceRecordSets[?Name=='${FRONTEND_SERVICE}.${BASE_DOMAIN}.' && Type=='A']" \
+                --output text || echo "false")
+
+              if [ -z "$FRONTEND_RECORD_EXISTS" ]; then
+                echo "Creating Route53 record for frontend"
+                aws route53 change-resource-record-sets \
+                  --hosted-zone-id ${HOSTED_ZONE_ID} \
+                  --change-batch '{
+                    "Changes": [{
+                      "Action": "UPSERT",
+                      "ResourceRecordSet": {
+                        "Name": "'${FRONTEND_SERVICE}.${BASE_DOMAIN}'",
+                        "Type": "A",
+                        "AliasTarget": {
+                          "HostedZoneId": "'${ALB_FRONT_HOSTED_ZONE_ID}'",
+                          "DNSName": "'${SHARED_ALB_FRONT_DNS_NAME}'",
+                          "EvaluateTargetHealth": true
+                        }
                       }
-                    }
-                  }]
-                }'
+                    }]
+                  }'
+              else
+                echo "Route53 record for frontend already exists"
+              fi
       - step:
           name: Build and Push to ECR
           services:
@@ -410,8 +455,14 @@ pipelines:
 
       - step:
           name: Deploy to ECS
+          image: amazon/aws-cli
           deployment: Test-AWS
           script:
+            # Configure AWS credentials
+            - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
+            - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
+            - aws configure set default.region $AWS_REGION
+
             # Generate unique names for branch
             - export SERVICE_PREFIX=${BITBUCKET_BRANCH//\//-}
             - export BACKEND_SERVICE="backend-${SERVICE_PREFIX//_/-}"
@@ -421,46 +472,104 @@ pipelines:
             # Additional env variables
             - export POSTGRES_DB="db_${BITBUCKET_BRANCH//\//_}_${BITBUCKET_BUILD_NUMBER}"
             - export POSTGRES_DB="${POSTGRES_DB//-/_}"
-            
+
+            # Check if target group exists for Frontend
             # Create target groups for Frontend ALB
             - |
-              export FRONTEND_TARGET_GROUP_ARN=$(aws elbv2 create-target-group \
-                --name ${FRONTEND_SERVICE} \
-                --protocol HTTP \
-                --port 3000 \
-                --vpc-id ${VPC_ID} \
-                --target-type ip \
-                --health-check-path "/health" \
-                --query 'TargetGroups[0].TargetGroupArn' \
-                --output text)
+              FRONTEND_TG_EXISTS=$(aws elbv2 describe-target-groups \
+              --names ${FRONTEND_SERVICE} 2>/dev/null || echo "false")
+            
+              if [ "$FRONTEND_TG_EXISTS" = "false" ]; then
+                echo "Creating new frontend target group"
+                export FRONTEND_TARGET_GROUP_ARN=$(aws elbv2 create-target-group \
+                  --name ${FRONTEND_SERVICE} \
+                  --protocol HTTP \
+                  --port 3000 \
+                  --vpc-id ${VPC_ID} \
+                  --target-type ip \
+                  --health-check-path "/health" \
+                  --query 'TargetGroups[0].TargetGroupArn' \
+                  --output text)
+              else
+                echo "Using existing frontend target group"
+                export FRONTEND_TARGET_GROUP_ARN=$(aws elbv2 describe-target-groups \
+                  --names ${FRONTEND_SERVICE} \
+                  --query 'TargetGroups[0].TargetGroupArn' \
+                  --output text)
+              fi
 
             # Create target groups for Backend ALB
             - |
-              export BACKEND_TARGET_GROUP_ARN=$(aws elbv2 create-target-group \
-                --name ${BACKEND_SERVICE} \
-                --protocol HTTP \
-                --port 8000 \
-                --vpc-id ${VPC_ID} \
-                --target-type ip \
-                --health-check-path "/api/health" \
-                --query 'TargetGroups[0].TargetGroupArn' \
-                --output text)
+              BACKEND_TG_EXISTS=$(aws elbv2 describe-target-groups \
+              --names ${BACKEND_SERVICE} 2>/dev/null || echo "false")
+
+            - |
+              if [ "$BACKEND_TG_EXISTS" = "false" ]; then
+                echo "Creating new backend target group"
+                export BACKEND_TARGET_GROUP_ARN=$(aws elbv2 create-target-group \
+                  --name ${BACKEND_SERVICE} \
+                  --protocol HTTP \
+                  --port 8000 \
+                  --vpc-id ${VPC_ID} \
+                  --target-type ip \
+                  --health-check-path "/api/health" \
+                  --query 'TargetGroups[0].TargetGroupArn' \
+                  --output text)
+              else
+                echo "Using existing backend target group"
+                export BACKEND_TARGET_GROUP_ARN=$(aws elbv2 describe-target-groups \
+                  --names ${BACKEND_SERVICE} \
+                  --query 'TargetGroups[0].TargetGroupArn' \
+                  --output text)
+              fi
 
             # Frontend ALB - HTTPS Listener Rule (443)
             - |
-              aws elbv2 create-rule \
-                --listener-arn ${FRONTEND_ALB_HTTPS_LISTENER_ARN} \
-                --priority ${BITBUCKET_BUILD_NUMBER} \
-                --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${FRONTEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
-                --actions "[{\"Type\":\"forward\",\"TargetGroupArn\":\"${FRONTEND_TARGET_GROUP_ARN}\"}]"
+              FRONTEND_RULE_EXISTS=$(aws elbv2 describe-rules \
+              --listener-arn ${FRONTEND_ALB_HTTPS_LISTENER_ARN} \
+              --query "Rules[?Actions[0].TargetGroupArn=='${FRONTEND_TARGET_GROUP_ARN}']" \
+              --output text)
+
+              if [ -z "$FRONTEND_RULE_EXISTS" ]; then
+                echo "Creating new frontend listener rules"
+                # Create HTTPS rule
+                aws elbv2 create-rule \
+                  --listener-arn ${FRONTEND_ALB_HTTPS_LISTENER_ARN} \
+                  --priority ${BITBUCKET_BUILD_NUMBER} \
+                  --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${FRONTEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
+                  --actions "[{\"Type\":\"forward\",\"TargetGroupArn\":\"${FRONTEND_TARGET_GROUP_ARN}\"}]"
+
+                # Create HTTP redirect rule
+                aws elbv2 create-rule \
+                  --listener-arn ${FRONTEND_ALB_HTTP_LISTENER_ARN} \
+                  --priority ${BITBUCKET_BUILD_NUMBER} \
+                  --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${FRONTEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
+                  --actions "[{\"Type\":\"redirect\",\"RedirectConfig\":{\"Protocol\":\"HTTPS\",\"Port\":\"443\",\"Host\":\"#{host}\",\"Path\":\"/#{path}\",\"Query\":\"#{query}\",\"StatusCode\":\"HTTP_301\"}}]"
+              fi
 
             # Backend ALB - HTTPS Listener Rule (443)
             - |
-              aws elbv2 create-rule \
-                --listener-arn ${BACKEND_ALB_HTTPS_LISTENER_ARN} \
-                --priority ${BITBUCKET_BUILD_NUMBER} \
-                --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${BACKEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
-                --actions "[{\"Type\":\"forward\",\"TargetGroupArn\":\"${BACKEND_TARGET_GROUP_ARN}\"}]"
+              BACKEND_RULE_EXISTS=$(aws elbv2 describe-rules \
+              --listener-arn ${BACKEND_ALB_HTTPS_LISTENER_ARN} \
+              --query "Rules[?Actions[0].TargetGroupArn=='${BACKEND_TARGET_GROUP_ARN}']" \
+              --output text)
+
+              if [ -z "$BACKEND_RULE_EXISTS" ]; then
+                echo "Creating new backend listener rules"
+                # Create HTTPS rule
+                aws elbv2 create-rule \
+                  --listener-arn ${BACKEND_ALB_HTTPS_LISTENER_ARN} \
+                  --priority ${BITBUCKET_BUILD_NUMBER} \
+                  --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${BACKEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
+                  --actions "[{\"Type\":\"forward\",\"TargetGroupArn\":\"${BACKEND_TARGET_GROUP_ARN}\"}]"
+
+                # Create HTTP redirect rule
+                aws elbv2 create-rule \
+                  --listener-arn ${BACKEND_ALB_HTTP_LISTENER_ARN} \
+                  --priority ${BITBUCKET_BUILD_NUMBER} \
+                  --conditions "[{\"Field\":\"host-header\",\"Values\":[\"${BACKEND_SERVICE}.${BASE_DOMAIN}\"]}]" \
+                  --actions "[{\"Type\":\"redirect\",\"RedirectConfig\":{\"Protocol\":\"HTTPS\",\"Port\":\"443\",\"Host\":\"#{host}\",\"Path\":\"/#{path}\",\"Query\":\"#{query}\",\"StatusCode\":\"HTTP_301\"}}]"
+              fi
 
             # Update backend task definition
             - |
@@ -566,18 +675,29 @@ pipelines:
 
             # Create or update backend service
             - |
-              aws ecs create-service 
-              --cluster ${ECS_CLUSTER}
-              --service-name $BACKEND_SERVICE
-              --task-definition $BACKEND_SERVICE
-              --desired-count 1
-              --launch-type FARGATE
-              --network-configuration "awsvpcConfiguration={subnets=[${SUBNET_IDS}],securityGroups=[${SECURITY_GROUP_IDS}]}"
-              --load-balancers "[{\"targetGroupArn\":\"${BACKEND_TARGET_GROUP_ARN}\",\"containerName\":\"${BACKEND_SERVICE}\",\"containerPort\":8000}]" \
-              || aws ecs update-service \
+              SERVICE_EXISTS=$(aws ecs list-services \
                 --cluster ${ECS_CLUSTER} \
-                --service ${BACKEND_SERVICE} \
-                --task-definition ${BACKEND_SERVICE}
+                --query "contains(serviceArns[*], '${BACKEND_SERVICE}')" \
+                --output text || echo "false")
+            
+              if [ "$SERVICE_EXISTS" = "false" ]; then
+                echo "Creating new backend service: ${BACKEND_SERVICE}"
+                aws ecs create-service \
+                  --cluster ${ECS_CLUSTER} \
+                  --service-name ${BACKEND_SERVICE} \
+                  --task-definition ${BACKEND_SERVICE} \
+                  --desired-count 1 \
+                  --launch-type FARGATE \
+                  --network-configuration "awsvpcConfiguration={subnets=[${SUBNET_IDS}],securityGroups=[${SECURITY_GROUP_IDS}]}" \
+                  --load-balancers "[{\"targetGroupArn\":\"${BACKEND_TARGET_GROUP_ARN}\",\"containerName\":\"${BACKEND_SERVICE}\",\"containerPort\":8000}]"
+              else
+                echo "Updating existing backend service: ${BACKEND_SERVICE}"
+                aws ecs update-service \
+                  --cluster ${ECS_CLUSTER} \
+                  --service ${BACKEND_SERVICE} \
+                  --task-definition ${BACKEND_SERVICE} \
+                  --force-new-deployment
+              fi
 
             # Update frontend task definition and service similarly...
             - |
@@ -615,15 +735,26 @@ pipelines:
 
             # Create or update frontend service
             - |
-              aws ecs create-service 
-              --cluster ${ECS_CLUSTER}
-              --service-name $FRONTEND_SERVICE
-              --task-definition $FRONTEND_SERVICE
-              --desired-count 1
-              --launch-type FARGATE
-              --network-configuration "awsvpcConfiguration={subnets=[${SUBNET_IDS}],securityGroups=[${SECURITY_GROUP_IDS}]}"
-              --load-balancers "[{\"targetGroupArn\":\"${TARGET_GROUP_ARN}\",\"containerName\":\"$FRONTEND_SERVICE\",\"containerPort\":3000}]"
-              || aws ecs update-service 
-                 --cluster ${ECS_CLUSTER}
-                 --service $FRONTEND_SERVICE
-                 --task-definition $FRONTEND_SERVICE
+              SERVICE_EXISTS=$(aws ecs list-services \
+                --cluster ${ECS_CLUSTER} \
+                --query "contains(serviceArns[*], '${FRONTEND_SERVICE}')" \
+                --output text || echo "false")
+
+              if [ "$SERVICE_EXISTS" = "false" ]; then
+                echo "Creating new frontend service: ${FRONTEND_SERVICE}"
+                aws ecs create-service \
+                  --cluster ${ECS_CLUSTER} \
+                  --service-name ${FRONTEND_SERVICE} \
+                  --task-definition ${FRONTEND_SERVICE} \
+                  --desired-count 1 \
+                  --launch-type FARGATE \
+                  --network-configuration "awsvpcConfiguration={subnets=[${SUBNET_IDS}],securityGroups=[${SECURITY_GROUP_IDS}]}" \
+                  --load-balancers "[{\"targetGroupArn\":\"${FRONTEND_TARGET_GROUP_ARN}\",\"containerName\":\"${FRONTEND_SERVICE}\",\"containerPort\":3000}]"
+              else
+                echo "Updating existing frontend service: ${FRONTEND_SERVICE}"
+                aws ecs update-service \
+                  --cluster ${ECS_CLUSTER} \
+                  --service ${FRONTEND_SERVICE} \
+                  --task-definition ${FRONTEND_SERVICE} \
+                  --force-new-deployment
+              fi
