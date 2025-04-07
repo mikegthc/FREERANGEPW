@@ -457,7 +457,7 @@ pipelines:
           deployment: Test-AWS
           script:
             - yum install -y jq
-            
+
             # Configure AWS credentials
             - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID
             - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY
@@ -598,7 +598,7 @@ pipelines:
                     "logConfiguration": {
                       "logDriver": "awslogs",
                       "options": {
-                        "awslogs-group": "/ecs/redis",
+                        "awslogs-group": "/ecs/'${BACKEND_SERVICE}-redis'",
                         "awslogs-region": "'${AWS_REGION}'",
                         "awslogs-stream-prefix": "ecs"
                       }
@@ -623,6 +623,40 @@ pipelines:
                     "essential": true,
                     "linuxParameters": {"initProcessEnabled": true},
                     "command": ["arq", "app.core.worker.settings.WorkerSettings"],
+                    "environment": [
+                        {
+                            "name": "REDIS_CACHE_PORT",
+                            "value": "6379"
+                        },
+                        {
+                            "name": "REDIS_QUEUE_PORT",
+                            "value": "6379"
+                        },
+                        {
+                            "name": "REDIS_CACHE_HOST",
+                            "value": "localhost"
+                        },
+                        {
+                            "name": "REDIS_MAX_CONNECTIONS",
+                            "value": "100"
+                        },
+                        {
+                            "name": "REDIS_QUEUE_HOST",
+                            "value": "localhost"
+                        },
+                        {
+                            "name": "REDIS_RATE_LIMIT_PORT",
+                            "value": "6379"
+                        },
+                        {
+                            "name": "REDIS_RATE_LIMIT_HOST",
+                            "value": "localhost"
+                        },
+                        {
+                            "name": "WORKER_MAX_JOBS",
+                            "value": "10"
+                        }
+                    ],
                     "dependsOn": [
                       {
                         "containerName": "redis",
@@ -632,7 +666,7 @@ pipelines:
                     "logConfiguration": {
                       "logDriver": "awslogs",
                       "options": {
-                        "awslogs-group": "/ecs/worker",
+                        "awslogs-group": "/ecs/'${BACKEND_SERVICE}'-worker",
                         "awslogs-region": "'${AWS_REGION}'",
                         "awslogs-stream-prefix": "ecs"
                       }
@@ -782,7 +816,7 @@ pipelines:
 
               if [ "$SERVICE_EXISTS" = "true" ]; then
                 echo "Service ${FRONTEND_SERVICE} exists in cluster ${ECS_CLUSTER}"
-                echo "Updating backend service: ${FRONTEND_SERVICE}"
+                echo "Updating frontend service: ${FRONTEND_SERVICE}"
                 aws ecs update-service \
                   --cluster ${ECS_CLUSTER} \
                   --service ${FRONTEND_SERVICE} \
@@ -790,7 +824,7 @@ pipelines:
                   --force-new-deployment
               else
                 echo "Service ${FRONTEND_SERVICE} does not exist in cluster ${ECS_CLUSTER}"
-                echo "Creating backend service: ${FRONTEND_SERVICE}"
+                echo "Creating frontend service: ${FRONTEND_SERVICE}"
                 aws ecs create-service \
                   --cluster ${ECS_CLUSTER} \
                   --service-name ${FRONTEND_SERVICE} \
@@ -798,5 +832,5 @@ pipelines:
                   --desired-count 1 \
                   --launch-type FARGATE \
                   --network-configuration "awsvpcConfiguration={subnets=[${SUBNET_IDS}],securityGroups=[${SECURITY_GROUP_IDS}]}" \
-                  --load-balancers "[{\"targetGroupArn\":\"${FRONTEND_TARGET_GROUP_ARN}\",\"containerName\":\"${FRONTEND_SERVICE}\",\"containerPort\":8000}]"
+                  --load-balancers "[{\"targetGroupArn\":\"${FRONTEND_TARGET_GROUP_ARN}\",\"containerName\":\"${FRONTEND_SERVICE}\",\"containerPort\":3000}]"
               fi
