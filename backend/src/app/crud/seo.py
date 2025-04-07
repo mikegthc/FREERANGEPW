@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import selectinload
 
 from ..core.db.crud_base import BaseCRUD
+from ..core.config import settings
 from ..models.tenant import Tenant
 from ..models.seo import (
     Brief, TrackedPage,
@@ -62,8 +63,10 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreateDB, BriefUpdate]):
         # Extract URL and exclude it from obj_data
         url = obj_in.url
         obj_data = obj_in.model_dump(exclude={'url'})
-
-        # set defult scoring weights 
+        
+        # set defult scoring weights
+        if "brief_metadata" not in obj_data:
+            obj_data["brief_metadata"] = {}
         obj_data["brief_metadata"]["keyword_scoring_weights"] = settings.KEYWORD_SCORING_WEIGHTS
         
         # Create brief without URL
