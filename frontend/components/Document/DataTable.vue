@@ -760,13 +760,12 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
 }
 
 const refreshTable = (scoreConstants) => {
-  let i = 0
   tableData.value = tableData.value.map((item) => {
-    const score = getCalculatedScore(item, scoreConstants, i === 0)
-    i++
+    const score = getCalculatedScore(item, scoreConstants)
     return { ...item, score: score }
   })
   tableKey.value++
+  sorting.value = [{ id: 'score', desc: true }] // Sort by "score" in descending order
   loading.value = false
 }
 
