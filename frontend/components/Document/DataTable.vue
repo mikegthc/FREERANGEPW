@@ -531,11 +531,7 @@ columns.push(
         class: '',
         kd: rowValue
       })
-      return h(
-        'div',
-        { class: 'flex gap-2 text-xs cursor-pointer w-8' },
-        childElement
-      )
+      return h('div', { class: 'flex gap-2 cursor-pointer w-8' }, childElement)
     }
   })
 )
