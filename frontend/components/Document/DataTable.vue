@@ -405,11 +405,8 @@ if (advancedMode) {
           return true
         }
         const suggested = row.original.suggested ?? false
-        const ai_suggested = row.original.ai_suggested ?? false
-        if (filterValue.includes('A') && suggested && ai_suggested) {
-          return true
-        }
-        if (filterValue.includes('M') && suggested && !ai_suggested) {
+
+        if (filterValue.includes('B') && suggested) {
           return true
         }
         if (filterValue.includes('U') && !suggested) {
