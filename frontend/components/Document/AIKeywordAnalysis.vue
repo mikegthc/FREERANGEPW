@@ -324,16 +324,7 @@ const scoreValuesSave = async (scoreConstants) => {
   }
 
   keywordSuggestions.value = keywordSuggestions.value.map((item) => {
-    const volumeScore = getSearchVolumeScore(item.volume)
-    const total = scoreConstants.kd + scoreConstants.volume + scoreConstants.gap
-    let score =
-      total === 0
-        ? 0
-        : (scoreConstants.kd * item.kd +
-            scoreConstants.volume * volumeScore +
-            scoreConstants.gap * (item.gap ? 1 : 0)) /
-          total
-
+    const score = getCalculatedScore(item, scoreConstants)
     return { ...item, score: score }
   })
 }

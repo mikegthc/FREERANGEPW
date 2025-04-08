@@ -357,7 +357,8 @@ async def execute_arq_job_with_progress(
 
 async def update_brief_metadata(
     brief_id: int,
-    metadata: Dict[str, Any]
+    metadata: Dict[str, Any],
+    redis: Optional[Redis] = None
 ) -> bool:
     """
     Update brief metadata with optimized transaction pattern.
@@ -393,9 +394,11 @@ async def update_brief_metadata(
                 else:
                     logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
             
-            if "keyword_scoring_weights" in metadata and len(metadata["keyword_scoring_weights"]) != len(settings.KEYWORD_SCORING_WEIGHTS):
-                logger.error("Keyword scoring weights must have the same length as default weights")
-                return False
+            if "keyword_scoring_weights" in metadata:
+                if len(metadata["keyword_scoring_weights"]) != len(settings.KEYWORD_SCORING_WEIGHTS):
+                    logger.error("Keyword scoring weights must have the same length as default weights")
+                    return False
+                metadata["keyword_scoring_weights"] = [w/sum(metadata["keyword_scoring_weights"]) for w in metadata["keyword_scoring_weights"]]
             updated_metadata = {**existing_metadata, **metadata}
             
             # Step 3: Update database with a new transaction
