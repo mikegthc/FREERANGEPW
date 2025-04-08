@@ -484,7 +484,7 @@ pipelines:
                 export FRONTEND_TARGET_GROUP_ARN=$(aws elbv2 create-target-group \
                   --name ${FRONTEND_SERVICE} \
                   --protocol HTTP \
-                  --port 3000 \
+                  --port 80 \
                   --vpc-id ${VPC_ID} \
                   --target-type ip \
                   --health-check-path "/" \
@@ -509,7 +509,7 @@ pipelines:
                 export BACKEND_TARGET_GROUP_ARN=$(aws elbv2 create-target-group \
                   --name ${BACKEND_SERVICE} \
                   --protocol HTTP \
-                  --port 8000 \
+                  --port 80 \
                   --vpc-id ${VPC_ID} \
                   --target-type ip \
                   --health-check-path "/api/v1/health" \
