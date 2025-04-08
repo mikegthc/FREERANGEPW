@@ -32,8 +32,9 @@ from src.app.crud.competitor_analysis import get_competitor_analysis, get_snapsh
 from src.app.crud.brief import crud_brief_competitors
 from src.app.crud.keyword import brief_keyword as brief_keyword_crud
 from src.app.core.worker.tasks.graph_orchestrator import prepare_for_reprocessing
-from src.app.core.worker.utils import get_deterministic_job_id
-from src.app.core.utils.task_helpers import update_brief_metadata
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_status_safely
+from src.app.core.utils.task_helpers import update_brief_metadata, execute_arq_job_with_progress, execute_task_with_progress
+from src.app.core.worker.tasks.keyword_extraction_tasks import score_keywords
 import uuid
 import time
 from src.app.core.exceptions.http_exceptions import NotFoundException
@@ -326,11 +327,31 @@ async def get_brief_metadata(brief_id: int, db: AsyncSession = Depends(get_db)):
     return metadata
 
 @router.put("/{brief_id}/metadata", response_model=Dict[str, Any])
-async def update_brief_metadata_endpoint(brief_id: int, metadata: Dict[str, Any], db: AsyncSession = Depends(get_db)):
+async def update_brief_metadata_endpoint(
+    brief_id: int, metadata: Dict[str, Any], 
+    db: AsyncSession = Depends(get_db), 
+    redis: Optional[Redis] = Depends(get_arq_redis_pool)
+):
     """Update metadata for a brief."""
-    success = await update_brief_metadata(brief_id, metadata)
+    success = await update_brief_metadata(brief_id, metadata, redis)
     if not success:
         raise HTTPException(status_code=500, detail="Failed to update brief metadata")
+    if "keyword_scoring_weights" in metadata:
+        scoring_job_id = get_deterministic_job_id("score_keywords", brief_id)
+        job_status = await get_job_status_safely(scoring_job_id, redis)
+        if job_status not in ["queued", "in_progress"]:
+            await execute_task_with_progress(
+                redis=redis,
+                task_key=scoring_job_id,
+                task_name="score_keywords",
+                brief_id=brief_id,
+                task_function=score_keywords,
+                function_args=[{"redis": redis}, brief_id, True],
+                timeout=600,
+                progress_update_interval=5,
+                should_update_metadata=True,
+                completion_metadata={"keyword_scoring_weights": metadata["keyword_scoring_weights"]}
+            )
     stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
     result = await db.execute(stmt)
     brief = result.scalar_one_or_none()
