@@ -21,7 +21,43 @@ function getSearchVolumeScore(volume: number, maxVolume = 1000000) {
 }
 
 function getKDScore(kd: number) {
-  return 1 - kd / 100
+  return (1 - kd / 100) * 100
 }
 
-export { truncate, getInitials, getSearchVolumeScore, getKDScore }
+function getCalculatedScore(item, scoreConstants, debug = false) {
+  const total =
+    (scoreConstants.difficulty +
+      scoreConstants.volume +
+      scoreConstants.gap +
+      scoreConstants.similarity +
+      scoreConstants.intent) *
+    100
+  const volumeScore = getSearchVolumeScore(item.volume)
+  const kdScore = getKDScore(item.kd)
+
+  if (debug) {
+    console.log(scoreConstants)
+    console.log(item, kdScore, volumeScore)
+    console.log(
+      scoreConstants.difficulty * kdScore,
+      scoreConstants.volume * volumeScore,
+      scoreConstants.gap * (item.gap ? 100 : 0),
+      scoreConstants.intent * item.intent_score * 100,
+      scoreConstants.similarity * (item.cosine_similarity ?? 0)
+    )
+  }
+
+  const score =
+    total === 0
+      ? 0
+      : (scoreConstants.difficulty * kdScore +
+          scoreConstants.volume * volumeScore +
+          scoreConstants.gap * (item.gap ? 100 : 0) +
+          scoreConstants.intent * item.intent_score * 100 +
+          scoreConstants.similarity * (item.cosine_similarity ?? 0) * 100) /
+        total
+
+  return score
+}
+
+export { truncate, getInitials, getCalculatedScore }
