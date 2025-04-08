@@ -19,7 +19,8 @@
     <div class="flex-1 flex justify-center">
       <div
         id="header_center"
-        class="w-full max-w-[300px]"></div>
+        class="w-full max-w-[300px] flex justify-center items-center">
+      </div>
     </div>
     <div class="flex gap-2 items-center min-w-[300px] justify-end">
       <ThemeToggle />

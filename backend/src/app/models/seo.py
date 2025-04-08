@@ -21,6 +21,7 @@ class Brief(UserTrackedBase):
     __tablename__ = "brief"
     __allow_unmapped__ = True  # Allow non-mapped attributes
 
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=True)
@@ -354,6 +355,7 @@ class BriefKeyword(Base):
     ai_suggested: Mapped[bool] = mapped_column(default=False)
     competitor_usage: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
+    source: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # e.g., "semrush", "tracked_page", "competitor"
 
     # Relationships
     brief = relationship("Brief", back_populates="keywords")

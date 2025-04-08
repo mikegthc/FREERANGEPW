@@ -36,24 +36,28 @@ from src.app.services.firecrawl import FirecrawlService
 from src.app.services.ai_service import AIService, KeywordExtractionRequest, KeywordGenerationRequest, KeywordEmbeddingRequest, ContentAnalysisRequest, KeywordIntentRequest
 from src.app.services.serp_service import SerpService, SerpApiRequest, SerpApiKeywordRequest, SerpApiKeywordResponse
 from src.app.services.semrush_service import SemrushService, SemrushKeywordRequest, SemrushKeywordResponse, SemrushKeywordDataRequest
-from src.app.core.content_analyzer import ContentAnalyzer
+from src.app.core.worker.tasks.unified_page_analysis import ContentAnalyzer
 from src.app.core.worker.db import get_db_session
-from src.app.core.worker.task_chain import BriefTaskChain
 from src.app.core.worker.progress import JobProgress
-from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages, wait_for_job_with_timeout
 from src.app.core.worker.exceptions import NetworkError, DatabaseError, ValidationError
+from src.app.core.worker.constants import RETRY_DELAY, queue_name, WAIT_TIMEOUT
+from redis.asyncio import Redis
+from src.app.core.utils.db_optimization import optimized_transaction_pattern
 
-from src.app.core.worker.constants import RETRY_DELAY
-
-async def serp_api_search(ctx, brief_id):
+async def serp_api_search(ctx, brief_id, force: bool = False):
     """
-    Perform a SERP API search for a brief.
+    Search for SERP results for a brief.
     
     Args:
         ctx: ARQ worker context
-        brief_id: The ID of the brief to search for
+        brief_id: ID of the brief to search for
+        force: If True, force reprocessing even if already done
+        
+    Returns:
+        str: Result message
     """
-    logger.info(f"Starting SERP search [brief_id={brief_id}]")
+    logger.info(f"Searching SERP API for brief {brief_id} with force={force}")
     
     try:
         async with get_db_session() as session:
@@ -259,5 +263,101 @@ async def serp_api_search(ctx, brief_id):
             raise
         logger.error(f"Error in SERP search for Brief ID {brief_id}: {str(e)}")
         raise
+
+async def process_serp_search_for_graph(redis: Redis, brief_id: int, force: bool = False) -> Dict[str, Any]:
+    """
+    Process SERP search for a brief using graph-based approach.
+    
+    Args:
+        redis: Redis client
+        brief_id: ID of the brief
+        force: If True, will force reprocessing even if already done
+        
+    Returns:
+        Dict[str, Any]: SERP search results
+    """
+    logger.info(f"Processing SERP search for brief {brief_id} with force={force}")
+    
+    # Generate a deterministic job ID
+    job_id = get_deterministic_job_id("serp_search", brief_id)
+    
+    # Enqueue job with circuit breaker protection
+    try:
+        # If force is true, check and delete existing job first
+        if force:
+            # Check if job result exists
+            result_exists = await redis.exists(f"arq:result:{job_id}")
+            if result_exists:
+                logger.info(f"Force parameter used - removing existing job result for {job_id}")
+                await redis.delete(f"arq:result:{job_id}")
+            
+            # Check if job is in progress
+            job_exists = await redis.exists(f"arq:job:{job_id}")
+            if job_exists:
+                logger.info(f"Force parameter used - removing existing job for {job_id}")
+                await redis.delete(f"arq:job:{job_id}")
+        
+        job = await redis.enqueue_job(
+            "serp_api_search",
+            brief_id,
+            force=force,  # Pass force parameter to the job
+            _queue_name=queue_name,
+            _job_id=job_id
+        )
+        
+        if job is None:
+            logger.info(f"SERP search job for brief {brief_id} already in queue or running")
+            return {"status": "job_already_in_queue", "brief_id": brief_id}
+        
+        # Wait for job with timeout
+        result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT, 
+                                                {"status": "timeout", "brief_id": brief_id})
+        
+        # Update brief metadata with SERP search status
+        try:
+            async with optimized_transaction_pattern() as session:
+                # Step 1: Query brief with short transaction
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if not brief:
+                        logger.error(f"Brief {brief_id} not found when updating SERP status")
+                        return result
+                
+                # Step 2: Prepare metadata (without holding locks)
+                existing_metadata = {}
+                if brief.brief_metadata:
+                    if isinstance(brief.brief_metadata, dict):
+                        existing_metadata = brief.brief_metadata
+                    elif isinstance(brief.brief_metadata, str):
+                        # Try to parse it as JSON if it's a string
+                        try:
+                            existing_metadata = json.loads(brief.brief_metadata)
+                        except json.JSONDecodeError:
+                            logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                    else:
+                        logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                
+                metadata = {
+                    **existing_metadata,
+                    "serp_search_completed_at": datetime.now(UTC).isoformat(),
+                    "serp_search_results": result if isinstance(result, dict) else {"status": "error", "message": str(result)}
+                }
+                
+                if isinstance(result, dict) and "competitor_count" in result:
+                    metadata["serp_search_competitor_count"] = result["competitor_count"]
+                
+                # Step 3: Update with new transaction
+                async with session.begin():
+                    brief = await session.get(Brief, brief_id)
+                    if brief:
+                        brief.brief_metadata = metadata
+        except Exception as e:
+            logger.error(f"Error updating brief metadata for SERP search: {str(e)}")
+        
+        return result
+        
+    except Exception as e:
+        logger.error(f"Error in SERP search for brief {brief_id}: {str(e)}")
+        return {"status": "error", "message": str(e), "brief_id": brief_id}
 
 

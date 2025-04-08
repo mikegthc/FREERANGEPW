@@ -171,7 +171,7 @@ const emit = defineEmits(['documentCreated'])
 const authToken = useCookie('auth_token')
 
 const documentStore = useDocumentStore()
-const { createDocument } = documentStore
+const { createDocument, processDocument } = documentStore
 
 const url = `${runtimeConfig.public.API_URL}/documents`
 
@@ -205,10 +205,14 @@ const onSubmit = form.handleSubmit(async (values) => {
       console.log(
         `[DEBUG] Document created with ID: ${data_id}, emitting event`
       )
+      
+      // Process the document automatically after creation
+      await processDocument(data_id.toString())
+      
       emit('documentCreated', data_id.toString())
       toast({
         title: 'Page Added Successfully',
-        description: 'The document has been created and added to the list.'
+        description: 'The document has been created and processing has started.'
       })
     } else {
       throw new Error('Failed to create document')

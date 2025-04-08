@@ -44,7 +44,10 @@
                 :data="keywordSuggestions"
                 :competitors="competitors"
                 :mode="'advanced'"
-                @suggestion-status-change="suggetionChanged" />
+                :show_similarity="true"
+                :scoring="scoring"
+                @suggestion-status-change="suggetionChanged"
+                @scoreValuesSave="scoreValuesSave" />
             </div>
           </div>
         </SheetContent>
@@ -75,6 +78,7 @@
             :isNumberOne="data.keyword_number_1"
             :mode="'basic'"
             :data="selectedSuggestions"
+            :show_similarity="true"
             :competitors="competitors" />
         </div>
       </div>
@@ -186,7 +190,7 @@
                 {{
                   data.keyword_number_1 === true
                     ? 'The page is already at the top rank- #1. No keyword placement suggestions will be generated.'
-                    : 'We\'re having trouble retrieving data from one or more sources. Please try again later'
+                    : "We're having trouble retrieving data from one or more sources. Please try again later"
                 }}
               </div>
             </div>
@@ -217,7 +221,8 @@ import { useToast } from '~/components/ui/toast'
 import { Skeleton } from '~/components/ui/skeleton'
 
 const { toast } = useToast()
-const { recalculatePlacements, getDocumentKeywordAnalysis } = useDocumentStore()
+const { recalculatePlacements, getDocumentKeywordAnalysis, updateScoring } =
+  useDocumentStore()
 
 const props = defineProps<{
   data: DocumentKeywordAnalysis | null
@@ -230,6 +235,8 @@ const document_id = route.params.id as string
 
 const competitors = ref<Competitor[]>([])
 
+const scoring = ref('')
+
 const keywordSuggestions = ref<KeywordData[]>([])
 const keywordPlacementSuggestions = ref<KeywordPacementHeading[]>([])
 
@@ -240,7 +247,7 @@ const previewState = ref(false)
 watch(
   props,
   async (newProps, oldProps) => {
-    console.log(newProps)
+    console.log(newProps.data, oldProps.data)
     if (newProps.data && newProps.data?.display != undefined) {
       previewState.value =
         newProps.data.display ||
@@ -264,6 +271,7 @@ watch(
       newProps.data.keyword_suggestions.competitors
     ) {
       competitors.value = newProps.data.keyword_suggestions.competitors
+      scoring.value = newProps.data.scoring
     }
   },
   { once: true }
@@ -292,6 +300,32 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
       item.suggested = status
     }
     return item
+  })
+}
+
+const scoreValuesSave = async (scoreConstants) => {
+  try {
+    // Then try to save to the backend
+    await updateScoring(document_id, scoreConstants)
+
+    // Show success toast
+    toast({
+      title: 'Scoring updated'
+    })
+  } catch (error) {
+    console.error('Error toggling preview:', error)
+
+    // Show error toast
+    toast({
+      title: 'Error',
+      description: 'Failed to update section display. Please try again.',
+      variant: 'destructive'
+    })
+  }
+
+  keywordSuggestions.value = keywordSuggestions.value.map((item) => {
+    const score = getCalculatedScore(item, scoreConstants)
+    return { ...item, score: score }
   })
 }
 

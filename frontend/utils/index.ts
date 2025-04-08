@@ -15,4 +15,37 @@ const getInitials = (name: string) => {
     .slice(0, 2)
 }
 
-export { truncate, getInitials }
+function getSearchVolumeScore(volume: number, maxVolume = 1000000) {
+  if (volume <= 0) return 0 // Avoid log of zero or negative
+  return (Math.log10(volume + 1) / Math.log10(maxVolume)) * 100
+}
+
+function getKDScore(kd: number) {
+  return (1 - kd / 100) * 100
+}
+
+function getCalculatedScore(item, scoreConstants) {
+  const total =
+    (scoreConstants.difficulty +
+      scoreConstants.volume +
+      scoreConstants.gap +
+      scoreConstants.similarity +
+      scoreConstants.intent) *
+    100
+  const volumeScore = getSearchVolumeScore(item.volume)
+  const kdScore = getKDScore(item.kd)
+
+  const score =
+    total === 0
+      ? 0
+      : (scoreConstants.difficulty * kdScore +
+          scoreConstants.volume * volumeScore +
+          scoreConstants.gap * (item.gap ? 100 : 0) +
+          scoreConstants.intent * item.intent_score * 100 +
+          scoreConstants.similarity * (item.cosine_similarity ?? 0) * 100) /
+        total
+
+  return score
+}
+
+export { truncate, getInitials, getCalculatedScore }

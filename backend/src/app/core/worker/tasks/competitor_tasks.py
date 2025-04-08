@@ -10,12 +10,13 @@ moved from functions.py and older competitor tasks files.
 
 from typing import Optional, List, Dict, Any
 import asyncio
+import httpx
 from loguru import logger
 from sqlalchemy import select
+from sqlalchemy.orm import joinedload
 from arq import Worker, Retry
 from src.app.core.worker.db import get_db_session
-from src.app.core.worker.task_chain import BriefTaskChain
-from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages, check_snapshot_age
+from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages, check_snapshot_age, wait_for_job_with_timeout
 from src.app.models.seo import PerformanceMetrics
 from src.app.models.serp import BriefCompetitor
 from src.app.models.tracked_page import TrackedPage
@@ -36,23 +37,31 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from typing import Dict, Any, Optional
 from src.app.services.ai_service import AIService, CompetitorInsightRequest
 from src.app.services.firecrawl import FirecrawlService
-from src.app.core.content_analyzer import ContentAnalyzer
+from src.app.core.worker.tasks.unified_page_analysis import ContentAnalyzer
 from src.app.models.serp import (
     CompetitorPage,
     CompetitorSnapshot,
     BriefCompetitor
 )
-from src.app.core.worker.constants import RETRY_DELAY, queue_name
+from src.app.core.worker.constants import RETRY_DELAY, queue_name, WAIT_TIMEOUT
+from src.app.core.utils.db_optimization import optimized_transaction_pattern
+from redis.asyncio import Redis
+from src.app.core.utils.redis_helpers import update_task_status, safe_hmset, safe_hgetall
+from src.app.core.utils.task_helpers import execute_batch_tasks_with_progress
 
-async def competitor_page_scrape(ctx: Worker, competitor_page_id: int):
+async def competitor_page_scrape(ctx: Worker, competitor_page_id: int, force: bool = False):
     """
-    Scrape a competitor page and create a snapshot.
+    Scrape a competitor page and store the result.
     
     Args:
         ctx: ARQ worker context
-        competitor_page_id: The ID of the competitor page to scrape
+        competitor_page_id: ID of the competitor page to scrape
+        force: If True, force reprocessing even if already done
+        
+    Returns:
+        str: Result message in format 'success|snapshot_id' or error message
     """
-    logger.info(f"🔍 Starting competitor page scrape [competitor_page_id={competitor_page_id}]")
+    logger.info(f"Scraping competitor page {competitor_page_id} with force={force}")
     
     try:
         async with get_db_session() as session:
@@ -84,8 +93,31 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int):
                 firecrawl_service = FirecrawlService()
                 now = datetime.now(UTC)
                 
+                # Get brief country and language if available
+                country = None
+                language = None
+                # We need to get the brief through the BriefCompetitor relationship
+                brief_competitor_result = await session.execute(
+                    select(BriefCompetitor)
+                    .where(BriefCompetitor.competitor_page_id == competitor_page.id)
+                    .options(joinedload(BriefCompetitor.brief))
+                    .order_by(BriefCompetitor.created_at.desc())
+                    .limit(1)
+                )
+                brief_competitor = brief_competitor_result.scalar_one_or_none()
+                
+                if brief_competitor and brief_competitor.brief:
+                    # Use the country and language objects directly
+                    country = brief_competitor.brief.country
+                    language = brief_competitor.brief.language
+                    logger.info(f"Using brief country: {country.name if hasattr(country, 'name') else country} and language: {language.name if hasattr(language, 'name') else language} for competitor page scraping")
+                
                 try:
-                    response = await firecrawl_service.scrape_url(competitor_page.url)
+                    response = await firecrawl_service.scrape_url(
+                        competitor_page.url,
+                        origin_country=country,
+                        language=language
+                    )
                     if not response or not response.get('success'):
                         error_msg = response.get('error', 'Unknown scraping error') if response else 'Empty response'
                         logger.error(f"❌ Failed to scrape page {competitor_page.url}: {error_msg}")
@@ -158,31 +190,18 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int):
                     # Queue analysis tasks with unique job IDs
                     redis = ctx['redis']
                     
-                    # Queue heading extraction task
-                    heading_job_id = get_deterministic_job_id("extract_headings", snapshot.id)
-                    heading_job = await redis.enqueue_job(
-                        'extract_headings_from_snapshot',
-                        snapshot.id,
-                        _queue_name=queue_name,
-                        _job_id=heading_job_id
-                    )
-                    if heading_job:
-                        logger.info(f"Queued heading extraction [snapshot_id={snapshot.id}, job_id={heading_job_id}]")
-                    else:
-                        logger.info(f"Heading extraction already queued for snapshot {snapshot.id}")
-                    
-                    # Queue content analysis task
-                    analysis_job_id = get_deterministic_job_id("analyze_content", snapshot.id)
+                    # Queue unified analysis task - handles both content analysis and heading extraction
+                    analysis_job_id = get_deterministic_job_id("analyze_snapshot", snapshot.id)
                     analysis_job = await redis.enqueue_job(
-                        'analyze_competitor_content',
+                        'analyze_snapshot',
                         snapshot.id,
                         _queue_name=queue_name,
                         _job_id=analysis_job_id
                     )
                     if analysis_job:
-                        logger.info(f"Queued content analysis [snapshot_id={snapshot.id}, job_id={analysis_job_id}]")
+                        logger.info(f"Queued unified snapshot analysis [snapshot_id={snapshot.id}, job_id={analysis_job_id}]")
                     else:
-                        logger.info(f"Content analysis already queued for snapshot {snapshot.id}")
+                        logger.info(f"Unified snapshot analysis already queued for snapshot {snapshot.id}")
                     
                     return f"Successfully created snapshot for competitor page {competitor_page_id}|{snapshot.id}"
                     
@@ -472,6 +491,21 @@ async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int)
                     content_length = len(snapshot.markdown_content) if snapshot.markdown_content else 0
                     logger.debug(f"Markdown content length: {content_length} chars")
                 
+                # Check if content is empty
+                content = snapshot.markdown_content if hasattr(snapshot, 'markdown_content') and snapshot.markdown_content else None
+                if not content or len(content.strip()) == 0:
+                    error_msg = f"Empty content for competitor page {competitor_page.id}, unable to generate insights"
+                    logger.warning(error_msg)
+                    
+                    # Update brief competitor with error status
+                    brief_competitor.ai_insights = {
+                        "error": error_msg,
+                        "status": "failed",
+                        "timestamp": str(datetime.now(UTC).timestamp())
+                    }
+                    
+                    return f"Warning: {error_msg}"
+                
                 # Generate AI insights
                 from src.app.core.config import settings
                 ai_service = AIService(mock=settings.MOCK_API)
@@ -482,8 +516,6 @@ async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int)
                     logger.error(f"Brief {brief_competitor.brief_id} not found")
                     return f"Error: Brief {brief_competitor.brief_id} not found"
                 
-                # Create request
-                content = snapshot.markdown_content if hasattr(snapshot, 'markdown_content') else ""
                 # Use the brief's language instead of the competitor's language
                 language = str(brief.language.value) if hasattr(brief, 'language') and brief.language else "en"
                 
@@ -525,67 +557,197 @@ async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int)
         logger.error(f"Error in generate_competitor_insights: {str(e)}")
         return f"Error in generate_competitor_insights: {str(e)}"
 
-async def process_competitor_insights(ctx: Worker, brief_id: int, redis, task_chain: BriefTaskChain, queue_name: str, wait_timeout: int):
+async def process_competitors_for_graph(redis: Redis, brief_id: int, force: bool = False) -> Dict[str, Any]:
     """
-    Process AI insights for competitors.
+    Process competitors for a brief using graph-based approach.
+    
+    Args:
+        redis: Redis client
+        brief_id: ID of the brief
+        force: If True, will force reprocessing even if already done
+        
+    Returns:
+        Dict[str, Any]: Results for each competitor
+    """
+    logger.info(f"Processing competitors for brief {brief_id} with force={force}")
+    
+    # Get competitors using optimized DB pattern
+    competitors = []
+    
+    try:
+        async with optimized_transaction_pattern() as session:
+            # Step 1: Query data with a short transaction
+            async with session.begin():
+                stmt = (
+                    select(CompetitorPage)
+                    .join(BriefCompetitor)
+                    .where(BriefCompetitor.brief_id == brief_id)
+                )
+                result = await session.execute(stmt)
+                competitors = result.scalars().all()
+    except Exception as e:
+        logger.error(f"Error querying competitors for brief {brief_id}: {str(e)}")
+        return {"status": "error", "message": f"Database error: {str(e)}"}
+    
+    # Use our new batch processing helper
+    async def process_single_competitor(competitor):
+        """Process a single competitor."""
+        async with semaphore:
+            try:
+                # Check if competitor has already been processed
+                competitor_key = f"competitor:{competitor.id}"
+                competitor_data = await safe_hgetall(redis, competitor_key)
+                
+                if not force and competitor_data and competitor_data.get("processed") == "true":
+                    logger.info(f"Competitor {competitor.id} already processed, skipping")
+                    return {"status": "skipped", "message": "Already processed", "competitor_id": competitor.id}
+                
+                # Generate a deterministic job ID
+                job_id = get_deterministic_job_id(f"competitor_{competitor.id}", brief_id)
+                
+                # If force is true, check and delete existing job first
+                if force:
+                    # Delete the competitor status key
+                    if competitor_data:
+                        logger.info(f"Force parameter used - removing competitor status for {competitor.id}")
+                        await redis.delete(competitor_key)
+                    
+                    # Check if job result exists
+                    result_exists = await redis.exists(f"arq:result:{job_id}")
+                    if result_exists:
+                        logger.info(f"Force parameter used - removing existing job result for {job_id}")
+                        await redis.delete(f"arq:result:{job_id}")
+                    
+                    # Check if job is in progress
+                    job_exists = await redis.exists(f"arq:job:{job_id}")
+                    if job_exists:
+                        logger.info(f"Force parameter used - removing existing job for {job_id}")
+                        await redis.delete(f"arq:job:{job_id}")
+                
+                # Enqueue competitor scraping job
+                logger.info(f"Enqueueing competitor scraping job for competitor {competitor.id} with job_id {job_id}")
+                
+                job = await redis.enqueue_job(
+                    "competitor_page_scrape",  # Use competitor_page_scrape instead of scrape_competitor
+                    competitor.id,  # Pass only competitor_id as that's what competitor_page_scrape expects
+                    force=force,  # Pass force parameter to the job
+                    _job_id=job_id,
+                    _queue_name=queue_name
+                )
+                
+                if job is None:
+                    logger.info(f"Job {job_id} already exists, retrieving")
+                    # Wait for job with timeout and proper error handling
+                    job_result = await redis.get_job_result(job_id, timeout=1)
+                    
+                    if job_result is not None:
+                        # Job has completed previously
+                        logger.info(f"Job {job_id} already completed with result: {job_result}")
+                        
+                        # Extract snapshot_id if available
+                        snapshot_id = None
+                        if isinstance(job_result, str) and "|" in job_result:
+                            result_parts = job_result.split("|")
+                            if len(result_parts) > 1:
+                                try:
+                                    snapshot_id = int(result_parts[1])
+                                except ValueError:
+                                    pass
+                        
+                        # Update competitor status
+                        await safe_hmset(redis, competitor_key, {
+                            "processed": "true",
+                            "processed_at": str(datetime.now(UTC).timestamp()),
+                            "result": str(job_result),
+                            "snapshot_id": str(snapshot_id) if snapshot_id else ""
+                        })
+                        
+                        return {
+                            "status": "completed",
+                            "competitor_id": competitor.id,
+                            "snapshot_id": snapshot_id,
+                            "message": job_result,
+                            "already_processed": True
+                        }
+                else:
+                    # Wait for job with timeout and proper error handling
+                    try:
+                        result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT)
+                        
+                        # Check if result contains error indicators
+                        if isinstance(result, str) and "error" in result.lower():
+                            logger.warning(f"Job completed with error for competitor {competitor.id}: {result}")
+                            return {"status": "error", "message": result, "competitor_id": competitor.id}
+                        elif isinstance(result, str) and "failed to scrape" in result.lower():
+                            logger.warning(f"Scraping failed for competitor {competitor.id}: {result}")
+                            return {"status": "scrape_failed", "message": result, "competitor_id": competitor.id}
+                        else:
+                            logger.info(f"Successfully processed competitor {competitor.id}")
+                            
+                            # Extract snapshot_id if available in the result
+                            snapshot_id = None
+                            if isinstance(result, str) and "|" in result:
+                                result_parts = result.split("|")
+                                if len(result_parts) > 1:
+                                    try:
+                                        snapshot_id = int(result_parts[1])
+                                    except ValueError:
+                                        pass
+                            
+                            # Update competitor status
+                            await safe_hmset(redis, competitor_key, {
+                                "processed": "true",
+                                "processed_at": str(datetime.now(UTC).timestamp()),
+                                "result": str(result),
+                                "snapshot_id": str(snapshot_id) if snapshot_id else ""
+                            })
+                            
+                            return {
+                                "status": "completed", 
+                                "competitor_id": competitor.id,
+                                "snapshot_id": snapshot_id,
+                                "message": result
+                            }
+                    except asyncio.TimeoutError:
+                        logger.warning(f"Timeout waiting for competitor job {job_id}")
+                        return {"status": "timeout", "competitor_id": competitor.id}
+                    except Exception as e:
+                        logger.error(f"Error waiting for competitor job {job_id}: {str(e)}")
+                        return {"status": "error", "message": str(e), "competitor_id": competitor.id}
+            except Exception as e:
+                logger.error(f"Failed to queue competitor {competitor.id}: {str(e)}")
+                return {"status": "error", "message": str(e), "competitor_id": competitor.id}
+    
+    # Process competitors with a concurrency limit
+    max_concurrent = min(5, len(competitors))  # Maximum 5 concurrent scrapes
+    semaphore = asyncio.Semaphore(max_concurrent)
+    
+    # Use our new batch processing helper
+    return await execute_batch_tasks_with_progress(
+        redis=redis,
+        brief_id=brief_id,
+        task_name="competitor_scraping",
+        items=competitors,
+        process_item_func=process_single_competitor,
+        concurrency_limit=max_concurrent,
+        item_name="competitor"
+    )
+
+async def scrape_competitor(ctx: Worker, brief_id: int, competitor_id: int):
+    """
+    Scrape a competitor page and store the results.
+    This is a wrapper around competitor_page_scrape that uses the new naming convention.
     
     Args:
         ctx: ARQ worker context
-        brief_id: The ID of the brief to process
-        redis: Redis connection
-        task_chain: BriefTaskChain instance
-        queue_name: Queue name to use for jobs
-        wait_timeout: Timeout for waiting on job results
+        brief_id: ID of the brief
+        competitor_id: ID of the competitor to scrape
+        
+    Returns:
+        str: Result message
     """
-    # Set current task
-    await task_chain.set_current_task(redis, 'competitor_ai_insights')
+    logger.info(f"Scraping competitor {competitor_id} for brief {brief_id}")
     
-    try:
-        # Get competitors for the brief
-        async with get_db_session() as session:
-            async with session.begin():
-                # Query to get competitors for this brief
-                competitors_query = select(BriefCompetitor).where(BriefCompetitor.brief_id == brief_id)
-                competitors_result = await session.execute(competitors_query)
-                competitors = competitors_result.scalars().all()
-                
-                if competitors:
-                    # Process each competitor
-                    for competitor in competitors:
-                        try:
-                            # Generate a deterministic job ID
-                            competitor_job_id = get_deterministic_job_id("competitor_insights", competitor.id)
-                            
-                            # Enqueue job for competitor insights
-                            competitor_job = await redis.enqueue_job(
-                                'generate_competitor_ai_insights',
-                                competitor.id,
-                                _queue_name=queue_name,
-                                _job_id=competitor_job_id
-                            )
-                            
-                            if competitor_job is not None:
-                                try:
-                                    # Wait for the job to complete
-                                    competitor_result = await competitor_job.result(timeout=wait_timeout)
-                                    logger.info(f"Competitor AI insights completed: {competitor_result}")
-                                except asyncio.TimeoutError:
-                                    logger.warning(f"Timeout waiting for competitor insights for competitor {competitor.id}")
-                                except Exception as result_error:
-                                    logger.error(f"Error getting result for competitor insights job: {str(result_error)}")
-                        except Exception as e:
-                            error_msg = f"Competitor AI insights failed for competitor {competitor.id}: {str(e)}"
-                            logger.error(error_msg)
-                            await task_chain.add_error(redis, 'competitor_ai_insights', error_msg)
-                    
-                    await task_chain.mark_task_complete(redis, 'competitor_ai_insights')
-                else:
-                    logger.info(f"No competitors found for brief {brief_id}")
-                    await task_chain.mark_task_complete(redis, 'competitor_ai_insights')
-    except Exception as e:
-        error_msg = f"Competitor AI insights failed: {str(e)}"
-        logger.error(error_msg)
-        await task_chain.add_error(redis, 'competitor_ai_insights', error_msg)
-        # Continue with other tasks
-        await task_chain.mark_task_complete(redis, 'competitor_ai_insights')
+    # Just delegate to the existing function
+    return await competitor_page_scrape(ctx, competitor_id)
 

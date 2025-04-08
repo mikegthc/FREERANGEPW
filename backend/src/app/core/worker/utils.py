@@ -9,6 +9,9 @@ from urllib.parse import urlparse
 from datetime import datetime, UTC, timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 import asyncio
+from src.app.core.worker.constants import WAIT_TIMEOUT
+from src.app.core.utils.redis_helpers import update_task_status, safe_hgetall, check_key_type, get_arq_job_status
+import contextlib
 
 def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: str = "") -> str:
     """
@@ -45,7 +48,7 @@ def get_job_timeouts(job_type: str) -> Tuple[float, float]:
     timeouts = {
         # AI-intensive tasks need longer timeouts
         'extract_keywords': (1200.0, 180.0),  # 20 min job, 3 min http
-        'analyze_and_create_keyword_placements': (1200.0, 180.0),  # 20 min job, 3 min http
+        'process_keyword_placement_for_graph': (1200.0, 180.0),  # 20 min job, 3 min http
         'analyze_competitor_content': (900.0, 120.0),  # 15 min job, 2 min http
         'process_brief': (3600.0, 60.0),  # 1 hour job, 1 min http
         
@@ -206,7 +209,7 @@ async def batch_process_with_semaphore(
     
     return all_results
 
-async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id: int, language: str):
+async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id: int, language: str, source: str = "extraction", ai_suggested: bool = False):
     """
     Insert multiple keywords with a single operation.
     
@@ -215,6 +218,8 @@ async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id:
         keywords: List of keyword strings
         brief_id: Brief ID to associate keywords with
         language: Language code for keywords
+        source: Source of the keywords (e.g., "extraction", "user", "competitor")
+        ai_suggested: Whether the keywords were suggested by AI
         
     Returns:
         List of created keyword IDs
@@ -222,7 +227,7 @@ async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id:
     if not keywords:
         return []
     
-    # Remove duplicate keywords to avoid the "ON CONFLICT DO UPDATE command cannot affect row a second time" error
+    # Remove duplicate keywords
     unique_keywords = list(dict.fromkeys(keywords))
     logger.info(f"Processing {len(unique_keywords)} unique keywords out of {len(keywords)} total")
     
@@ -230,31 +235,45 @@ async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id:
     from sqlalchemy.dialects.postgresql import insert as pg_insert
     from src.app.models.seo import Keyword, BriefKeyword
     
-    # Prepare values for bulk insert
-    now = datetime.now(UTC)
-    keyword_values = [
-        {"keyword_text": kw, "language": language, "created_at": now, "updated_at": now, "is_deleted": False}
-        for kw in unique_keywords
-    ]
+    # Check if session is already in a transaction
+    transaction_in_progress = db.in_transaction()
     
-    # Use a transaction
-    async with db.begin():
-        # Bulk insert keywords with on conflict do nothing
-        keyword_stmt = pg_insert(Keyword).values(keyword_values)
-        keyword_stmt = keyword_stmt.on_conflict_do_nothing(
-            constraint='uq_keyword_text_language'
-        )
-        await db.execute(keyword_stmt)
+    try:
+        # Step 1: Create or find keywords
+        now = datetime.now(UTC)
         
-        # Get IDs of all keywords (both new and existing)
-        query = select(Keyword.id, Keyword.keyword_text).where(
-            Keyword.keyword_text.in_(unique_keywords),
-            Keyword.language == language
-        )
-        result = await db.execute(query)
-        keyword_map = {row[1]: row[0] for row in result}
+        # Prepare values for bulk insert
+        keyword_values = [
+            {"keyword_text": kw, "language": language, "created_at": now, "updated_at": now, "is_deleted": False}
+            for kw in unique_keywords
+        ]
         
-        # Now create brief-keyword associations in bulk
+        # Simplified transaction handling - always use the current transaction or start a new one
+        async with db.begin() if not transaction_in_progress else contextlib.nullcontext():
+            # Bulk insert keywords with on conflict do nothing
+            keyword_stmt = pg_insert(Keyword).values(keyword_values)
+            keyword_stmt = keyword_stmt.on_conflict_do_nothing(
+                constraint='uq_keyword_text_language'
+            )
+            await db.execute(keyword_stmt)
+            
+            # Get IDs of all keywords (both new and existing)
+            query = select(Keyword.id, Keyword.keyword_text).where(
+                Keyword.keyword_text.in_(unique_keywords),
+                Keyword.language == language
+            )
+            result = await db.execute(query)
+            keyword_map = {row[1]: row[0] for row in result}
+        
+        # If no keywords were found/created, return empty list
+        if not keyword_map:
+            logger.warning("No keywords found or created")
+            return []
+        
+        # Step 2: Create brief-keyword associations
+        keyword_ids = list(keyword_map.values())
+        
+        # Create brief-keyword associations in bulk
         brief_keyword_values = [
             {
                 "brief_id": brief_id,
@@ -264,24 +283,303 @@ async def batch_insert_keywords(db: AsyncSession, keywords: List[str], brief_id:
                 "is_deleted": False,
                 "is_primary": False,
                 "suggested": False,
-                "ai_suggested": True
+                "ai_suggested": ai_suggested,  # Use the parameter value instead of hardcoding True
+                "source": source,  # Use the parameter value
             }
             for kw in unique_keywords if kw in keyword_map
         ]
         
-        # Only proceed if we have values
+        # Second transaction for brief-keyword associations
         if brief_keyword_values:
-            # Process in smaller batches to avoid PostgreSQL limitations
-            # PostgreSQL has a limit on the number of parameters in a single query
-            batch_size = 50  # Adjust based on your needs
-            for i in range(0, len(brief_keyword_values), batch_size):
-                batch = brief_keyword_values[i:i + batch_size]
-                brief_keyword_stmt = pg_insert(BriefKeyword).values(batch)
-                brief_keyword_stmt = brief_keyword_stmt.on_conflict_do_update(
-                    constraint="uq_brief_keyword",
-                    set_={"updated_at": now}
-                )
-                await db.execute(brief_keyword_stmt)
+            async with db.begin() if not transaction_in_progress else contextlib.nullcontext():
+                # Process in smaller batches to avoid PostgreSQL limitations
+                batch_size = 50
+                for i in range(0, len(brief_keyword_values), batch_size):
+                    batch = brief_keyword_values[i:i + batch_size]
+                    brief_keyword_stmt = pg_insert(BriefKeyword).values(batch)
+                    brief_keyword_stmt = brief_keyword_stmt.on_conflict_do_update(
+                        constraint="uq_brief_keyword",
+                        set_={"updated_at": now, "ai_suggested": ai_suggested, "source": source}
+                    )
+                    await db.execute(brief_keyword_stmt)
         
         # Return the keyword IDs
-        return [keyword_map[kw] for kw in unique_keywords if kw in keyword_map]
+        return keyword_ids
+    except Exception as e:
+        logger.error(f"Error in keyword insertion: {str(e)}")
+        if not transaction_in_progress:
+            # Only raise if we started the transaction
+            raise
+        # If we're using an existing transaction, let the caller handle errors
+        return []
+
+async def wait_for_job_with_timeout(job, timeout=WAIT_TIMEOUT, default_value=None):
+    """
+    Wait for a job result with a timeout.
+    
+    Args:
+        job: The ARQ job to wait for
+        timeout: Maximum seconds to wait (defaults to WAIT_TIMEOUT)
+        default_value: Value to return if timeout occurs
+        
+    Returns:
+        The job result if successful, or default_value if timeout occurs
+    """
+    try:
+        return await asyncio.wait_for(job.result(), timeout=timeout)
+    except asyncio.TimeoutError:
+        logger.warning(f"Timeout waiting for job {job.job_id} after {timeout}s")
+        return default_value
+    except Exception as e:
+        logger.error(f"Error getting job result for {job.job_id}: {str(e)}")
+        return default_value
+
+async def get_task_status_safely(redis, task_key, default=None):
+    """
+    Safely get task status from Redis using our helper functions with type checking.
+    
+    Args:
+        redis: Redis client
+        task_key: Key for the task status hash
+        default: Default value to return if key doesn't exist or has wrong type
+        
+    Returns:
+        Task status dictionary or default value
+    """
+    try:
+        # Use check_key_type to verify the key type and get the value
+        is_hash, hash_data = await check_key_type(
+            redis=redis,
+            key=task_key,
+            expected_type="hash",
+            delete_if_wrong_type=False,
+            return_default_if_wrong_type=True,
+            default_value=default if default is not None else {}
+        )
+        
+        # Return the hash data if valid, otherwise return the default
+        return hash_data if is_hash else (default if default is not None else {})
+    except Exception as e:
+        logger.error(f"Error getting task status for {task_key}: {str(e)}")
+        return default if default is not None else {}
+
+async def get_batch_job_results(jobs, batch_size=10, timeout_per_batch=300, default_value=None):
+    """
+    Get results from multiple jobs with batching, timeouts, and error handling.
+    
+    Args:
+        jobs: List of ARQ job objects
+        batch_size: Number of jobs to process in each batch
+        timeout_per_batch: Timeout in seconds for each batch
+        default_value: Default value to return for failed or timed out jobs
+        
+    Returns:
+        List of job results or default values for failed jobs
+    """
+    if not jobs:
+        return []
+    
+    all_results = []
+    for i in range(0, len(jobs), batch_size):
+        batch = jobs[i:i + batch_size]
+        
+        try:
+            # Calculate appropriate timeout based on remaining batches
+            remaining_batches = (len(jobs) - i) / batch_size
+            batch_timeout = min(timeout_per_batch, timeout_per_batch / max(remaining_batches, 1))
+            
+            # Prepare individual job result tasks with timeouts
+            batch_tasks = [
+                wait_for_job_with_timeout(job, timeout=batch_timeout, default_value=default_value) 
+                for job in batch
+            ]
+            
+            # Wait for all jobs in this batch
+            batch_results = await asyncio.gather(*batch_tasks, return_exceptions=True)
+            
+            # Process results, replacing exceptions with default values
+            processed_results = []
+            for result in batch_results:
+                if isinstance(result, Exception):
+                    logger.error(f"Error in batch job result: {str(result)}")
+                    processed_results.append(default_value)
+                else:
+                    processed_results.append(result)
+            
+            all_results.extend(processed_results)
+            
+            # Add small delay between batches to avoid overwhelming the system
+            if i + batch_size < len(jobs):
+                await asyncio.sleep(0.5)
+                
+        except Exception as e:
+            logger.error(f"Error processing batch of jobs: {str(e)}")
+            # For batch failures, add default values for all jobs in the batch
+            all_results.extend([default_value] * len(batch))
+    
+    return all_results
+
+async def get_job_status_safely(job_id: str, redis, default_status: str = "unknown") -> str:
+    """
+    Get ARQ job status safely handling different key types in Redis.
+    
+    Args:
+        job_id: The job ID (with or without 'arq:job:' prefix)
+        redis: Redis client
+        default_status: Default status to return if job status cannot be determined
+        
+    Returns:
+        str: Job status ('pending', 'queued', 'in_progress', 'complete', 'failed', etc.)
+    """
+    # Remove prefix if included
+    if job_id.startswith("arq:job:"):
+        job_id = job_id[8:]
+    
+    # Get job status using our helper that handles different key types
+    job_info = await get_arq_job_status(redis, job_id, {"status": default_status})
+    
+    # Get the status from the info
+    status = job_info.get("status", default_status)
+    
+    # Special handling for binary data
+    if status in ["serialized", "binary"]:
+        # For serialized/binary data, check if the job is still in the queue
+        try:
+            # Check if job is in the queue
+            is_queued = await redis.zscore("arq:queue", job_id)
+            if is_queued is not None:
+                return "queued"
+            
+            # Check if job has a result
+            result_exists = await redis.exists(f"arq:result:{job_id}")
+            if result_exists:
+                return "complete"
+            
+            # Otherwise, we assume it's in progress
+            return "in_progress"
+        except Exception:
+            # If any error, return the original serialized/binary status
+            return status
+    
+    # Return the status
+    return status
+
+async def diagnose_redis_key(redis, key, logger_instance=None):
+    """
+    Diagnose issues with a Redis key and log detailed information.
+    
+    Args:
+        redis: Redis client
+        key: The Redis key to diagnose
+        logger_instance: Optional logger instance (defaults to the module logger)
+    
+    Returns:
+        dict: Diagnostic information about the key
+    """
+    log = logger_instance or logger
+    diagnostics = {
+        "key": key,
+        "exists": False,
+        "type": None,
+        "ttl": None,
+        "size": None,
+        "sample_data": None,
+        "issues": []
+    }
+    
+    try:
+        # Check if key exists
+        exists = await redis.exists(key)
+        diagnostics["exists"] = bool(exists)
+        
+        if not exists:
+            diagnostics["issues"].append("Key does not exist")
+            log.warning(f"Redis key '{key}' does not exist")
+            return diagnostics
+            
+        # Get key type
+        key_type = await redis.type(key)
+        diagnostics["type"] = key_type.decode('utf-8') if isinstance(key_type, bytes) else key_type
+        
+        # Get TTL
+        ttl = await redis.ttl(key)
+        diagnostics["ttl"] = ttl
+        if ttl == -1:
+            diagnostics["issues"].append("Key has no expiration")
+            log.warning(f"Redis key '{key}' has no expiration")
+        elif ttl < 60:
+            diagnostics["issues"].append(f"Key expires soon (in {ttl}s)")
+            log.warning(f"Redis key '{key}' expires soon (in {ttl}s)")
+            
+        # Get size and sample data based on type
+        if diagnostics["type"] == "hash":
+            # For hash, get all fields and values
+            data = await redis.hgetall(key)
+            diagnostics["size"] = len(data) if data else 0
+            # Convert bytes to strings for better readability
+            sample_data = {}
+            for k, v in data.items():
+                k_str = k.decode('utf-8') if isinstance(k, bytes) else str(k)
+                try:
+                    # Try to decode as UTF-8, otherwise use str() representation
+                    v_str = v.decode('utf-8') if isinstance(v, bytes) else str(v)
+                except UnicodeDecodeError:
+                    v_str = f"[Binary data ({len(v)} bytes)]"
+                sample_data[k_str] = v_str
+            diagnostics["sample_data"] = sample_data
+            
+        elif diagnostics["type"] == "string":
+            # For string, get length and value
+            size = await redis.strlen(key)
+            diagnostics["size"] = size
+            if size <= 1000:  # Only get sample if not too large
+                value = await redis.get(key)
+                
+                # Check if it's binary data (like pickled objects)
+                if isinstance(value, bytes) and (value.startswith(b'\x80\x04') or value.startswith(b'\x80\x03')):
+                    # This is likely pickle data
+                    diagnostics["sample_data"] = f"[Binary/Pickle data ({len(value)} bytes)]"
+                else:
+                    try:
+                        # Try to decode as UTF-8
+                        diagnostics["sample_data"] = value.decode('utf-8') if isinstance(value, bytes) else str(value)
+                    except UnicodeDecodeError:
+                        # If decoding fails, include information about the binary data
+                        diagnostics["sample_data"] = f"[Binary data ({len(value)} bytes): {str(value)[:50]}...]"
+            
+        elif diagnostics["type"] == "list":
+            # For list, get length and first few elements
+            size = await redis.llen(key)
+            diagnostics["size"] = size
+            if size > 0:
+                elements = await redis.lrange(key, 0, min(5, size-1))
+                try:
+                    diagnostics["sample_data"] = [e.decode('utf-8') if isinstance(e, bytes) else str(e) for e in elements]
+                except UnicodeDecodeError:
+                    # If decoding fails, include information about binary elements
+                    diagnostics["sample_data"] = [f"[Binary data ({len(e)} bytes)]" if isinstance(e, bytes) else str(e) for e in elements]
+                
+        elif diagnostics["type"] == "set":
+            # For set, get size and some members
+            size = await redis.scard(key)
+            diagnostics["size"] = size
+            if size > 0:
+                members = await redis.smembers(key)
+                try:
+                    diagnostics["sample_data"] = [m.decode('utf-8') if isinstance(m, bytes) else str(m) for m in list(members)[:5]]
+                except UnicodeDecodeError:
+                    # If decoding fails, include information about binary members
+                    diagnostics["sample_data"] = [f"[Binary data ({len(m)} bytes)]" if isinstance(m, bytes) else str(m) for m in list(members)[:5]]
+            
+        # Log comprehensive diagnostic information
+        log.info(f"Redis key '{key}' diagnostics: type={diagnostics['type']}, ttl={diagnostics['ttl']}s, size={diagnostics['size']}")
+        if diagnostics["issues"]:
+            log.warning(f"Redis key '{key}' issues: {', '.join(diagnostics['issues'])}")
+            
+        return diagnostics
+            
+    except Exception as e:
+        error_msg = f"Error diagnosing Redis key '{key}': {str(e)}"
+        log.error(error_msg)
+        diagnostics["issues"].append(error_msg)
+        return diagnostics
