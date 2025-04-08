@@ -25,16 +25,6 @@
             @update:model-value="(val) => updateSlider(field.key, val[0])"
             trackClass="h-4"
             :rangeClass="field.rangeClass" />
-          <!-- Label Container -->
-          <div class="relative w-full flex justify-between mt-2">
-            <span
-              v-for="n in labelSteps"
-              :key="n"
-              class="absolute text-xs text-gray-700 transform -translate-x-1/2"
-              :style="{ left: `${(n / 100) * 100}%` }">
-              {{ n }}
-            </span>
-          </div>
         </FormControl>
         <FormMessage />
       </FormItem>
