@@ -733,14 +733,15 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         raise HTTPException(status_code=404, detail="Brief not found")
     if not brief.brief_metadata:
         raise HTTPException(status_code=404, detail="Brief metadata not found")
-    domestic_rank = brief.brief_metadata.get("tracked_page_rank", 6)  # Default to 6 if not found
+    domestic_analysis = await get_snapshot_analysis(brief_id, db)
+    domestic_rank = domestic_analysis.get("number", 6)
     if domestic_rank is None:
-        domestic_rank = 6  # Default to 6 if None
+        domestic_rank = brief.brief_metadata.get("tracked_page_rank", 6)  # Default to 6 if not found
     if domestic_rank == 1:
         return BriefKeywordAnalysis(
-        section_text="Tracked Page is ranked #1, No Keyword Suggestion Generated",
-        display=False,
-        keyword_number_1=True,
+            section_text="Tracked Page is ranked #1, No Keyword Suggestion Generated",
+            display=False,
+            keyword_number_1=True,
         keyword_suggestions={
             "competitors": [],
             "data": []
