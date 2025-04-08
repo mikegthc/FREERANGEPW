@@ -12,12 +12,6 @@
               :strokeWidth="1"
               :fill="iconFill"
               :class="iconClass" />
-
-            <span
-              :class="labelClass"
-              v-if="isAISuggested || isSuggested">
-              {{ labelText }}
-            </span>
           </button>
         </TooltipTrigger>
         <TooltipContent
