@@ -82,10 +82,8 @@ const labelText = computed(() => (isAISuggested.value ? 'AI' : 'M'))
 
 const tooltipText = computed(() =>
   isSuggested.value
-    ? isAISuggested.value
-      ? 'Suggested by AI'
-      : 'Suggested by Manually'
-    : 'Add keywords to suggestions'
+    ? 'Remove keyword from the brief'
+    : 'Add keyword to the brief'
 )
 
 const emit = defineEmits(['suggestionStatusChange'])
