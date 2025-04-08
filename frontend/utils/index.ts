@@ -15,9 +15,13 @@ const getInitials = (name: string) => {
     .slice(0, 2)
 }
 
-function getSearchVolumeScore(volume: number, maxVolume = 100000) {
+function getSearchVolumeScore(volume: number, maxVolume = 1000000) {
   if (volume <= 0) return 0 // Avoid log of zero or negative
-  return (Math.log10(volume) / Math.log10(maxVolume)) * 100
+  return (Math.log10(volume + 1) / Math.log10(maxVolume)) * 100
 }
 
-export { truncate, getInitials, getSearchVolumeScore }
+function getKDScore(kd: number) {
+  return 1 - kd / 100
+}
+
+export { truncate, getInitials, getSearchVolumeScore, getKDScore }

@@ -73,7 +73,7 @@ const props = defineProps<{
 const sliderFields = [
   {
     key: 'similarity',
-    label: 'Sentetic Similarity',
+    label: 'Semantic Similarity',
     rangeClass: 'bg-pink-500',
     chartColor: '#ec4899'
   },
