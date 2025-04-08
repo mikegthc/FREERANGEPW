@@ -2041,7 +2041,7 @@ async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int, force: 
             raise Retry(defer=RETRY_DELAY)
         raise
 
-async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
+async def score_keywords(ctx: Worker, brief_id: int, force: bool = False, suggestion_count: int = 50):
     """
     Score keywords based on various factors including intent, volume, and gap analysis.
     
@@ -2256,7 +2256,7 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
                         stmt = (
                             update(BriefKeyword)
                             .where(BriefKeyword.id == keyword_id)
-                            .values(score=score, updated_at=datetime.now(UTC))
+                            .values(score=score, updated_at=datetime.now(UTC), suggested=False, ai_suggested=False)
                         )
                         await session.execute(stmt)
             
@@ -2276,7 +2276,7 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
                     select(BriefKeyword)
                     .where(BriefKeyword.brief_id == brief_id)
                     .order_by(BriefKeyword.score.desc())
-                    .limit(100)
+                    .limit(suggestion_count)
                 )
                 result = await session.execute(stmt)
                 top_keywords = result.scalars().all()
