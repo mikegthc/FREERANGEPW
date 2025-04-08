@@ -731,7 +731,7 @@ pipelines:
             - |
               echo "Checking if service ${BACKEND_SERVICE} exists in cluster ${ECS_CLUSTER}..."
 
-              # List services with pagination handling
+              # List services
               SERVICE_EXISTS="false"
               NEXT_TOKEN=""
 
