@@ -584,7 +584,7 @@ pipelines:
                     "logConfiguration": {
                       "logDriver": "awslogs",
                       "options": {
-                        "awslogs-group": "/ecs/'${BACKEND_SERVICE}'",
+                        "awslogs-group": "/ecs/backend",
                         "awslogs-region": "'${AWS_REGION}'",
                         "awslogs-stream-prefix": "ecs"
                       }
@@ -598,7 +598,7 @@ pipelines:
                     "logConfiguration": {
                       "logDriver": "awslogs",
                       "options": {
-                        "awslogs-group": "/ecs/'${BACKEND_SERVICE}-redis'",
+                        "awslogs-group": "/ecs/redis'",
                         "awslogs-region": "'${AWS_REGION}'",
                         "awslogs-stream-prefix": "ecs"
                       }
@@ -666,7 +666,7 @@ pipelines:
                     "logConfiguration": {
                       "logDriver": "awslogs",
                       "options": {
-                        "awslogs-group": "/ecs/'${BACKEND_SERVICE}'-worker",
+                        "awslogs-group": "/ecs/worker",
                         "awslogs-region": "'${AWS_REGION}'",
                         "awslogs-stream-prefix": "ecs"
                       }
@@ -705,13 +705,13 @@ pipelines:
                     "logConfiguration": {
                       "logDriver": "awslogs",
                       "options": {
-                        "awslogs-group": "/ecs/'${FRONTEND_SERVICE}'",
+                        "awslogs-group": "/ecs/az-ai-marketing-suite-frontend-task",
                         "awslogs-region": "'${AWS_REGION}'",
                         "awslogs-stream-prefix": "ecs"
                       }
                     },
                     "healthCheck": {
-                      "command": ["CMD-SHELL", "curl -f http://localhost:3000/health || exit 1"],
+                      "command": ["CMD-SHELL", "curl -f http://localhost:3000 || exit 1"],
                       "interval": 30,
                       "timeout": 5,
                       "retries": 3,
