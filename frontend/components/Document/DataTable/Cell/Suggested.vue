@@ -99,9 +99,9 @@ const changeSuggestedState = async () => {
     })
 
     if (isSuggested.value) {
-      toastMessage = 'Keyword added to suggestions'
+      toastMessage = 'Keyword added to the brief'
     } else {
-      toastMessage = 'Keyword removed from suggestions'
+      toastMessage = 'Keyword removed from the brief'
     }
     toast({
       title: toastMessage
