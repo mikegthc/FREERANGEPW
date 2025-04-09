@@ -756,6 +756,13 @@ const exportKeywords = (type: 'all' | 'suggested') => {
 }
 
 const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
+  const index = tableData.value.findIndex(
+    (row) => row.keyword === suggestion.keyword
+  )
+  if (index !== -1) {
+    tableData.value[index] = { ...tableData.value[index], suggested: status }
+  }
+
   emit('suggestionStatusChange', suggestion, status)
 }
 
