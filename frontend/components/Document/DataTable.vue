@@ -756,6 +756,13 @@ const exportKeywords = (type: 'all' | 'suggested') => {
 }
 
 const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
+  tableData.value = tableData.value.map((item) => {
+    if (item.keyword != suggestion.keyword) {
+      return item
+    }
+    return { ...item, suggested: status }
+  })
+
   emit('suggestionStatusChange', suggestion, status)
 }
 
