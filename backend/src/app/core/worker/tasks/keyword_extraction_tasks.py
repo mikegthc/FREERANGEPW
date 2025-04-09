@@ -1031,7 +1031,7 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int, forc
                 async with session.begin():
                     # Check if keyword exists
                     stmt = select(Keyword).where(
-                        Keyword.keyword_text == brief.focus_keyword,
+                        Keyword.keyword_text == brief.focus_keyword.lower(),
                         Keyword.language == brief.language.value.lower(),
                     )
                     result = await session.execute(stmt)
@@ -1040,7 +1040,7 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int, forc
                     # Create keyword if needed
                     if not db_keyword:
                         db_keyword = Keyword(
-                            keyword_text=brief.focus_keyword,
+                            keyword_text=brief.focus_keyword.lower(),
                             language=brief.language.value.lower(),
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC),
