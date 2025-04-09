@@ -1,10 +1,10 @@
 """Firecrawl service for handling web scraping."""
+from urllib.parse import urlparse
 from loguru import logger
 from datetime import datetime, UTC
 from typing import Optional, Dict, Any, List
 import httpx
 import asyncio
-
 from src.app.core.config import settings
 
 
@@ -127,6 +127,12 @@ class FirecrawlService:
                 "proxy": "basic",  # Default proxy type
             }
             
+            parsed_url = urlparse(url)
+            tld = parsed_url.netloc.split('.')[-1] # top-level domain
+            if "de" in tld:
+                request_data["headers"] = {"user-agent": "eCD-Tests"}
+            else:
+                request_data["headers"] = {"user-agent": "com_seo"}
             # Add location configuration if country is specified and use_location is True
             if origin_country is not None and use_location:
                 # Extract country code - handle enums and string values
