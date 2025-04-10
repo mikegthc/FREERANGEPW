@@ -3119,13 +3119,21 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int, force: bool =
                 logger.warning("No related keywords found from SEMrush")
                 return {"status": "warning", "message": "No related keywords found"}
             
+            filtered_keywords = []
+            for keyword_data in response.data:
+                keyword_text = keyword_data.get("keyword")
+                if any(brand.lower() in keyword_text.lower() for brand in settings.BRAND_NAMES):
+                    continue
+                filtered_keywords.append(keyword_data)
+            
+            logger.info(f"Filtered {len(response.data) - len(filtered_keywords)} branded keywords from semrush related keywords")
             # Use batch insertion for better performance
             keyword_ids = []
             
             # Process in batches to avoid DB transaction timeouts
             batch_size = 50
-            for i in range(0, len(response.data), batch_size):
-                batch = response.data[i:i + batch_size]
+            for i in range(0, len(filtered_keywords), batch_size):
+                batch = filtered_keywords[i:i + batch_size]
                 
                 try:
                     # Extract just the keyword texts from the response data
