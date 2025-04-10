@@ -10,11 +10,13 @@ from src.app.api.v1.logout import router as logout_router
 from src.app.api.v1.users import router as users_router
 from src.app.api.v1.seo import router as seo_router
 from src.app.api.v1.performance import router as performance_router
+from src.app.api.v1.oauth import router as oauth_router
 
 # Auth routes
 router.include_router(login_router, prefix="/login", tags=["auth"])
 router.include_router(logout_router, prefix="/logout", tags=["auth"])
 router.include_router(users_router, prefix="/users", tags=["users"])
+router.include_router(oauth_router, prefix="/auth", tags=["auth"])
 
 # SEO routes
 router.include_router(seo_router, prefix="/seo", tags=["seo"])

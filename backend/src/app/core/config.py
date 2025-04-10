@@ -100,6 +100,16 @@ class Settings(BaseSettings):
         if v == "":
             return None
         return v
+        
+    # OAuth Settings
+    OAUTH_SERVER_METADATA_URL: str = ""
+    OAUTH_CLIENT_ID: str = ""
+    OAUTH_CLIENT_SECRET: str = ""
+    OAUTH_SCOPE: str = "openid"
+    OAUTH_REDIRECT_URI: str = "http://localhost:3000/api/auth/callback"
+    OAUTH_AUTH_URL: str = ""
+    OAUTH_TOKEN_URL: str = ""
+    OAUTH_SUCCESS_URL: str = "http://localhost:3000"
 
     # External APIs
     SERPAPI_KEY: str = ""

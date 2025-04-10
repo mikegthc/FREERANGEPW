@@ -4,11 +4,23 @@
       <CardHeader class="text-center">
         <CardTitle class="text-2xl"><h1>Login</h1></CardTitle>
         <CardDescription>
-          Enter your email below to login to your account
+          AZ AI Marketing Suite
         </CardDescription>
       </CardHeader>
       <CardContent class="text-sm">
-        <FormField
+        <Button 
+          type="button" 
+          class="w-full" 
+          @click="loginWithAllianz">
+          Sign in with Allianz
+        </Button>
+
+        <div class="relative my-4">
+          <a href="#" @click="showEmailLogin = !showEmailLogin" class="block w-full text-xs underline">Alternative Login</a>
+        </div>
+
+
+        <FormField v-if="showEmailLogin"
           v-slot="{ componentField }"
           name="email">
           <FormItem class="mb-4">
@@ -24,7 +36,7 @@
             <FormMessage />
           </FormItem>
         </FormField>
-        <FormField
+        <FormField v-if="showEmailLogin"
           v-slot="{ componentField }"
           name="password">
           <FormItem>
@@ -32,11 +44,10 @@
               <FormLabel>Password</FormLabel>
               <NuxtLink
                 href="#"
-                class="underline text-sm leading-none">
+                class="underline text-xs leading-none">
                 Forgot your password?
               </NuxtLink>
             </div>
-
             <FormControl>
               <Input
                 type="password"
@@ -44,17 +55,16 @@
                 aria-description="Password of your user to login"
                 :aria-describedby="undefined" />
             </FormControl>
-
             <FormMessage />
           </FormItem>
         </FormField>
       </CardContent>
-      <CardFooter>
+      <CardFooter class="flex flex-col gap-4" v-if="showEmailLogin">
         <Button
           type="submit"
           class="w-full">
           Login
-        </Button>
+        </Button>        
       </CardFooter>
     </form>
   </Card>
@@ -63,12 +73,14 @@
 <script setup lang="ts">
 import { toTypedSchema } from '@vee-validate/zod'
 import { useForm } from 'vee-validate'
-import { h } from 'vue'
+import { h, ref } from 'vue'
 import * as z from 'zod'
 import { useToast } from './ui/toast'
 const { $auth } = useNuxtApp()
 
 const { toast } = useToast()
+
+const showEmailLogin = ref(false)
 
 const formSchema = toTypedSchema(
   z.object({
@@ -80,6 +92,7 @@ const formSchema = toTypedSchema(
 const form = useForm({
   validationSchema: formSchema
 })
+
 const onSubmit = form.handleSubmit(async (values) => {
   try {
     await $auth.login(values.email, values.password)
@@ -91,6 +104,10 @@ const onSubmit = form.handleSubmit(async (values) => {
     })
   }
 })
+
+const loginWithAllianz = () => {
+  window.location.href = '/api/auth/allianz'
+}
 </script>
 
 <style scoped></style>

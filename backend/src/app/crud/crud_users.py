@@ -1,13 +1,14 @@
-from typing import Any, Literal, Optional
+from typing import Any, Dict, Literal, Optional
 from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..core.auth.password import verify_password
+from ..core.auth.password import verify_password, get_password_hash
 from ..core.db.crud_base import BaseCRUD
 from ..models.user import User
 from ..schemas.user import UserCreateInternal, UserUpdate
+import secrets
 
 
 class UserCRUD(BaseCRUD[User, UserCreateInternal, UserUpdate]):
@@ -26,6 +27,15 @@ class UserCRUD(BaseCRUD[User, UserCreateInternal, UserUpdate]):
         """Get user by username."""
         query = select(self.model).where(
             self.model.username == username,
+            self.model.is_deleted.is_(False)
+        )
+        result = await db.execute(query)
+        return result.scalar_one_or_none()
+
+    async def get_by_oauth_sub(self, db: AsyncSession, *, oauth_sub: str) -> Optional[User]:
+        """Get user by OAuth subscriber identifier."""
+        query = select(self.model).where(
+            self.model.oauth_sub == oauth_sub,
             self.model.is_deleted.is_(False)
         )
         result = await db.execute(query)
@@ -62,6 +72,49 @@ class UserCRUD(BaseCRUD[User, UserCreateInternal, UserUpdate]):
         await db.flush()  # Get the ID without committing
         
         # Set the created_by_id and updated_by_id to the user's own ID
+        db_obj.created_by_id = db_obj.id
+        db_obj.updated_by_id = db_obj.id
+        
+        await db.commit()
+        await db.refresh(db_obj)
+        return db_obj
+
+    # ToDo: in case Allianz returns usernames it should be set here as well    
+    async def create_oauth_user(self, db: AsyncSession, *, obj_in: Dict[str, Any]) -> User:
+        """Create a new user from OAuth authentication.
+        
+        Args:
+            db: Database session
+            obj_in: User data from OAuth provider
+            
+        Returns:
+            User: Created user object
+        """       
+        # Prepare user data
+        now = datetime.now()
+        random_password = secrets.token_urlsafe(16)
+        user_data = {
+            "email": "unknown@example.com",
+            "username": obj_in["oauth_sub"], # set oauth sub as username
+            "name": "A Z", # name is used for initials
+            "first_name": "Allianz",
+            "last_name": "User",
+            "hashed_password": get_password_hash(random_password), # set a random password for oauth users
+            "is_active": True,
+            "is_superuser": False,
+            "role": obj_in["role"],
+            "created_at": now,
+            "updated_at": now,
+            "is_deleted": False,
+            "oauth_sub": obj_in["oauth_sub"]
+        }
+        
+        # Create user
+        db_obj = self.model(**user_data)
+        db.add(db_obj)
+        await db.flush()
+        
+        # Set the created_by and updated_by to the user's own ID
         db_obj.created_by_id = db_obj.id
         db_obj.updated_by_id = db_obj.id
         
