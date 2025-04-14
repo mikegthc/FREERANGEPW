@@ -63,7 +63,7 @@
                   </div>
                 </div>
               </div>
-              <div class="flex">
+              <div class="flex gap-3 items-center">
                 <DropdownMenu>
                   <DropdownMenuTrigger>
                     <Button variant="outline">
