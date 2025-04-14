@@ -41,28 +41,31 @@ export interface KeywordPlacement {
 }
 
 export interface ProcessingStatus {
-  brief_id?: number;
-  status: string;
-  message?: string;
-  progress: number;
-  current_task: string | null;
-  started_at: string | null;
-  completed_at: string | null;
-  tasks: Record<string, { 
-    completed: boolean; 
-    has_errors?: boolean;
-    started_at?: string;
-    completed_at?: string;
-    status?: string;
-  }>;
-  errors: Array<{ task: string; error: string; timestamp: string }>;
-  warnings?: Array<{ task: string; message: string; timestamp: string }>;
-  is_job_active?: boolean;
+  brief_id?: number
+  status: string
+  message?: string
+  progress: number
+  current_task: string | null
+  started_at: string | null
+  completed_at: string | null
+  tasks: Record<
+    string,
+    {
+      completed: boolean
+      has_errors?: boolean
+      started_at?: string
+      completed_at?: string
+      status?: string
+    }
+  >
+  errors: Array<{ task: string; error: string; timestamp: string }>
+  warnings?: Array<{ task: string; message: string; timestamp: string }>
+  is_job_active?: boolean
 }
 
 export const useApi = () => {
   const config = useRuntimeConfig()
-  
+
   // Default fetch options
   const defaultOptions: NitroFetchOptions<any> = {
     // Preserve Authorization header
@@ -102,27 +105,39 @@ export const useApi = () => {
     },
 
     async reprocessDocument(id: string) {
-      return await $fetch<{ message: string }>(`/api/documents/${id}/reprocess`, {
-        ...defaultOptions,
-        method: 'POST' as const
-      })
+      return await $fetch<{ message: string }>(
+        `/api/documents/${id}/reprocess`,
+        {
+          ...defaultOptions,
+          method: 'POST' as const
+        }
+      )
     },
 
     async getProcessingStatus(id: string) {
-      return $fetch<ProcessingStatus>(`/api/documents/${id}/processing-status`, {
-        ...defaultOptions,
-        method: 'GET',
-        credentials: 'include'
-      })
+      return $fetch<ProcessingStatus>(
+        `/api/documents/${id}/processing-status`,
+        {
+          ...defaultOptions,
+          method: 'GET',
+          credentials: 'include'
+        }
+      )
     },
 
     // Document sections
     async getDocumentOverview(id: string) {
-      return await $fetch<DocumentOverview>(`/api/documents/${id}/overview`, defaultOptions)
+      return await $fetch<DocumentOverview>(
+        `/api/documents/${id}/overview`,
+        defaultOptions
+      )
     },
 
     async getDocumentPerformance(id: string) {
-      return await $fetch<DocumentPerformance>(`/api/documents/${id}/performance`, defaultOptions)
+      return await $fetch<DocumentPerformance>(
+        `/api/documents/${id}/performance`,
+        defaultOptions
+      )
     },
 
     async updateSectionText(id: string, section: string, text: string) {
@@ -157,6 +172,15 @@ export const useApi = () => {
       })
     },
 
+    // Scoring
+    async updateScoring(id: string, scoreValues: number[]) {
+      return await $fetch(`/api/documents/${id}/metadata`, {
+        ...defaultOptions,
+        method: 'PUT' as const,
+        body: { scoreValues }
+      })
+    },
+
     // Auth
     async login(email: string, password: string) {
       return await $fetch<{ access_token: string }>('/api/login', {
@@ -175,4 +199,4 @@ export const useApi = () => {
   }
 
   return api
-} 
+}

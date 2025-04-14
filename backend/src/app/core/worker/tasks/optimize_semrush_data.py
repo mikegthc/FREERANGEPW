@@ -191,7 +191,7 @@ async def get_keywords_to_process(brief_id: int, force: bool, keyword_ids: Optio
             # Filter keywords based on force parameter
             for brief_keyword, keyword in result:
                 # Skip if we already have data and not forcing
-                if not force and brief_keyword.semrush_data:
+                if not force and brief_keyword.volume:
                     continue
                 
                 # Skip if keyword text is empty

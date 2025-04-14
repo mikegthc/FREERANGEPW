@@ -32,7 +32,9 @@ from src.app.crud.competitor_analysis import get_competitor_analysis, get_snapsh
 from src.app.crud.brief import crud_brief_competitors
 from src.app.crud.keyword import brief_keyword as brief_keyword_crud
 from src.app.core.worker.tasks.graph_orchestrator import prepare_for_reprocessing
-from src.app.core.worker.utils import get_deterministic_job_id
+from src.app.core.worker.utils import get_deterministic_job_id, get_job_status_safely
+from src.app.core.utils.task_helpers import update_brief_metadata, execute_arq_job_with_progress, execute_task_with_progress
+from src.app.core.worker.tasks.keyword_extraction_tasks import score_keywords
 import uuid
 import time
 from src.app.core.exceptions.http_exceptions import NotFoundException
@@ -215,7 +217,7 @@ async def process_brief(
             )
         
         # Check if user has access to this brief
-        if not current_user.is_superuser and brief.tenant_id != current_user.default_tenant_id:
+        if not current_user.is_superuser and brief.tenant_id != current_user.tenants[0].id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not enough permissions to process this brief"
@@ -311,6 +313,51 @@ async def process_brief(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error processing brief: {str(e)}"
         )
+
+@router.get("/{brief_id}/metadata", response_model=Dict[str, Any])
+async def get_brief_metadata(brief_id: int, db: AsyncSession = Depends(get_db)):
+    """Get metadata for a brief."""
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    metadata = brief.brief_metadata or {}
+    metadata["default_keyword_scoring_weights"] = settings.KEYWORD_SCORING_WEIGHTS
+    return metadata
+
+@router.put("/{brief_id}/metadata", response_model=Dict[str, Any])
+async def update_brief_metadata_endpoint(
+    brief_id: int, metadata: Dict[str, Any], 
+    db: AsyncSession = Depends(get_db), 
+    redis: Optional[Redis] = Depends(get_arq_redis_pool)
+):
+    """Update metadata for a brief."""
+    success = await update_brief_metadata(brief_id, metadata, redis)
+    if not success:
+        raise HTTPException(status_code=500, detail="Failed to update brief metadata")
+    if "keyword_scoring_weights" in metadata:
+        scoring_job_id = get_deterministic_job_id("score_keywords", brief_id)
+        job_status = await get_job_status_safely(scoring_job_id, redis)
+        if job_status not in ["queued", "in_progress"]:
+            await execute_task_with_progress(
+                redis=redis,
+                task_key=scoring_job_id,
+                task_name="score_keywords",
+                brief_id=brief_id,
+                task_function=score_keywords,
+                function_args=[{"redis": redis}, brief_id, True],
+                timeout=600,
+                progress_update_interval=5,
+                should_update_metadata=True,
+                completion_metadata={"keyword_scoring_weights": metadata["keyword_scoring_weights"]}
+            )
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result = await db.execute(stmt)
+    brief = result.scalar_one_or_none()
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    return brief.brief_metadata or {}
 
 @router.get("/{brief_id}/overview", response_model=BriefOverview)
 async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
@@ -686,14 +733,15 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         raise HTTPException(status_code=404, detail="Brief not found")
     if not brief.brief_metadata:
         raise HTTPException(status_code=404, detail="Brief metadata not found")
-    domestic_rank = brief.brief_metadata.get("tracked_page_rank", 6)  # Default to 6 if not found
+    domestic_analysis = await get_snapshot_analysis(brief_id, db)
+    domestic_rank = domestic_analysis.get("number", 6)
     if domestic_rank is None:
-        domestic_rank = 6  # Default to 6 if None
+        domestic_rank = brief.brief_metadata.get("tracked_page_rank", 6)  # Default to 6 if not found
     if domestic_rank == 1:
         return BriefKeywordAnalysis(
-        section_text="Tracked Page is ranked #1, No Keyword Suggestion Generated",
-        display=False,
-        keyword_number_1=True,
+            section_text="Tracked Page is ranked #1, No Keyword Suggestion Generated",
+            display=False,
+            keyword_number_1=True,
         keyword_suggestions={
             "competitors": [],
             "data": []
@@ -1529,7 +1577,7 @@ async def get_brief_processing_status(
             )
         
         # Check if user has access to this brief
-        if not current_user.is_superuser and brief.tenant_id != current_user.default_tenant_id:
+        if not current_user.is_superuser and brief.tenant_id != current_user.tenants[0].id:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not enough permissions to access this brief"

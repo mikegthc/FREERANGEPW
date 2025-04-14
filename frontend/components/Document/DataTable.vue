@@ -13,7 +13,9 @@
             labels below will help guide your selection
           </p>
           <DocumentDataTableScoreSliders
-            @scoreSlidersChange="scoreSlidersChange($event)" />
+            :scoring="scoring"
+            @scoreSlidersChange="scoreSlidersChange($event)"
+            @scoreValuesSave="scoreValuesSave($event)" />
         </div>
       </div>
 
@@ -345,6 +347,7 @@ const props = defineProps<{
   loading?: boolean
   isNumberOne?: boolean
   show_similarity?: boolean
+  scoring?: Scoring
 }>()
 
 const loading = ref(props.loading ?? false)
@@ -370,7 +373,7 @@ const competitors = props.competitors
 
 const advancedMode = props.mode === 'advanced'
 
-const emit = defineEmits(['suggestionStatusChange', 'scoreSlidersChange'])
+const emit = defineEmits(['suggestionStatusChange', 'scoreValuesSave'])
 
 const totalKeywords = computed(() => tableData.value.length)
 const totalSuggestedKeywords = computed(
@@ -402,11 +405,8 @@ if (advancedMode) {
           return true
         }
         const suggested = row.original.suggested ?? false
-        const ai_suggested = row.original.ai_suggested ?? false
-        if (filterValue.includes('A') && suggested && ai_suggested) {
-          return true
-        }
-        if (filterValue.includes('M') && suggested && !ai_suggested) {
+
+        if (filterValue.includes('B') && suggested) {
           return true
         }
         if (filterValue.includes('U') && !suggested) {
@@ -531,11 +531,7 @@ columns.push(
         class: '',
         kd: rowValue
       })
-      return h(
-        'div',
-        { class: 'flex gap-2 text-xs cursor-pointer w-8' },
-        childElement
-      )
+      return h('div', { class: 'flex gap-2 cursor-pointer w-8' }, childElement)
     }
   })
 )
@@ -760,12 +756,23 @@ const exportKeywords = (type: 'all' | 'suggested') => {
 }
 
 const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
+  tableData.value = tableData.value.map((item) => {
+    if (item.keyword != suggestion.keyword) {
+      return item
+    }
+    return { ...item, suggested: status }
+  })
+
   emit('suggestionStatusChange', suggestion, status)
 }
 
-const refreshTable = () => {
-  tableData.value = [...props.data]
+const refreshTable = (scoreConstants) => {
+  tableData.value = tableData.value.map((item) => {
+    const score = getCalculatedScore(item, scoreConstants)
+    return { ...item, score: score }
+  })
   tableKey.value++
+  sorting.value = [{ id: 'score', desc: true }] // Sort by "score" in descending order
   loading.value = false
 }
 
@@ -773,13 +780,18 @@ const scoreSlidersChange = (event: any) => {
   loading.value = true
 
   setTimeout(() => {
-    const scoreConstants = {
-      kd: event.kd[0],
-      volume: event.volume[0],
-      gap: event.gap[0]
-    }
-    emit('scoreSlidersChange', scoreConstants)
-    refreshTable()
+    const scoreConstants = Object.fromEntries(
+      Object.keys(event).map((key) => [key, event[key][0]])
+    )
+
+    refreshTable(scoreConstants)
   }, 100)
+}
+
+const scoreValuesSave = (event: any) => {
+  const scoreConstants = Object.fromEntries(
+    Object.keys(event).map((key) => [key, event[key][0]])
+  )
+  emit('scoreValuesSave', scoreConstants)
 }
 </script>

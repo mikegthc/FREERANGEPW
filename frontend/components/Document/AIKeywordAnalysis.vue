@@ -41,12 +41,13 @@
           <div class="mb-8 p-3 overflow-auto h-[calc(100vh-56px)]">
             <div class="px-2 col-span-2 text-sm">
               <DocumentDataTable
-                :data="keywordSuggestions"
+                :data="keywordSuggestionsTemp"
                 :competitors="competitors"
                 :mode="'advanced'"
                 :show_similarity="true"
+                :scoring="scoring"
                 @suggestion-status-change="suggetionChanged"
-                @score-sliders-change="scoreSlidersChange" />
+                @scoreValuesSave="scoreValuesSave" />
             </div>
           </div>
         </SheetContent>
@@ -220,7 +221,8 @@ import { useToast } from '~/components/ui/toast'
 import { Skeleton } from '~/components/ui/skeleton'
 
 const { toast } = useToast()
-const { recalculatePlacements, getDocumentKeywordAnalysis } = useDocumentStore()
+const { recalculatePlacements, getDocumentKeywordAnalysis, updateScoring } =
+  useDocumentStore()
 
 const props = defineProps<{
   data: DocumentKeywordAnalysis | null
@@ -233,7 +235,10 @@ const document_id = route.params.id as string
 
 const competitors = ref<Competitor[]>([])
 
+const scoring = ref('')
+
 const keywordSuggestions = ref<KeywordData[]>([])
+const keywordSuggestionsTemp = ref<KeywordData[]>([])
 const keywordPlacementSuggestions = ref<KeywordPacementHeading[]>([])
 
 const showAlert = ref(false)
@@ -243,7 +248,7 @@ const previewState = ref(false)
 watch(
   props,
   async (newProps, oldProps) => {
-    console.log(newProps)
+    console.log(newProps.data, oldProps.data)
     if (newProps.data && newProps.data?.display != undefined) {
       previewState.value =
         newProps.data.display ||
@@ -267,6 +272,7 @@ watch(
       newProps.data.keyword_suggestions.competitors
     ) {
       competitors.value = newProps.data.keyword_suggestions.competitors
+      scoring.value = newProps.data.scoring
     }
   },
   { once: true }
@@ -298,15 +304,28 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
   })
 }
 
-const scoreSlidersChange = (scoreConstants) => {
-  console.log(scoreConstants)
-  keywordSuggestions.value = keywordSuggestions.value.map((item) => {
-    let score =
-      (scoreConstants.kd * item.kd +
-        scoreConstants.volume * item.volume +
-        scoreConstants.gap * (item.gap ? 1 : 0)) /
-      10000
+const scoreValuesSave = async (scoreConstants) => {
+  try {
+    // Then try to save to the backend
+    await updateScoring(document_id, scoreConstants)
 
+    // Show success toast
+    toast({
+      title: 'Scoring updated'
+    })
+  } catch (error) {
+    console.error('Error toggling preview:', error)
+
+    // Show error toast
+    toast({
+      title: 'Error',
+      description: 'Failed to update section display. Please try again.',
+      variant: 'destructive'
+    })
+  }
+
+  keywordSuggestions.value = keywordSuggestions.value.map((item) => {
+    const score = getCalculatedScore(item, scoreConstants)
     return { ...item, score: score }
   })
 }
@@ -397,6 +416,10 @@ const sheetOpen = (openState: boolean) => {
     setTimeout(() => {
       loadingTable.value = false
     }, 2000) // 3000 milliseconds = 3 seconds
+  } else {
+    keywordSuggestionsTemp.value = JSON.parse(
+      JSON.stringify(keywordSuggestions.value)
+    )
   }
 }
 </script>

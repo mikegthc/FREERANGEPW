@@ -134,7 +134,7 @@ class Settings(BaseSettings):
     PROMPT_FILE: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "prompts.json")
 
     SEMRUSH_RELATED_KEYWORD_COUNT: int = 200
-    KEYWORD_SCORING_WEIGHTS: List[float] = [0.1, 0.1, 0.1, 0.7]  # Weights for [intent, volume, gap, similarity]
+    KEYWORD_SCORING_WEIGHTS: List[float] = [0.1, 0.1, 0.1, 0.7, 0.0]  # Weights for [intent, volume, gap, similarity, difficulty]
     SEMRUSH_DATA_BATCH_SIZE: int = 100
 
     DOMAIN_BLACKLIST: List[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de", "reddit"]
@@ -143,7 +143,7 @@ class Settings(BaseSettings):
                     "Zurich Versicherung", "ADAC", "Adler", "ADMIRAL", "Barmenia", "Bavaria Direkt", 
                     "Bayerische Beamten Versicherung", "Continental", "DA Direkt", "DBV", "DEBEKA", 
                     "Gothaer", "Helvetia", "Itzehoer", "Lippische", "Mecklenburgische", "Nürsberger", 
-                    "Iduna", "Sparkasse", "Universia", "kfz24", "kfz 24","check24", "tk"]
+                    "Iduna", "Sparkasse", "Universia", "kfz24", "kfz 24","check24", "tk", "verivox"]
 
     # Add OpenAI-specific settings
     OPENAI_TIMEOUT: float = 180.0  # 3 minutes timeout for OpenAI requests

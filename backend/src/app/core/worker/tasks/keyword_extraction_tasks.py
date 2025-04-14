@@ -79,6 +79,7 @@ from src.app.services.semrush_service import (
     SemrushKeywordRequest,
     SemrushService,
 )
+from src.app.core.utils.circuit_breaker import CircuitBreaker
 
 from src.app.services.serp_service import SerpApiKeywordRequest
 
@@ -143,8 +144,7 @@ class KeywordAIService:
             self._ai_service = AIService(
                 api_key=self.api_key,
                 mock=self.mock,
-                extraction_circuit=extraction_circuit,
-                general_circuit=general_circuit
+                worker_ctx=worker_ctx
             )
             
             # Store in worker context for reuse
@@ -531,23 +531,30 @@ class KeywordAIService:
             
             if self.mock:
                 return self._get_mock_intents(request)
+            prompt = """You are an expert SEO manager tasked with improving Allianz's Website pages. You are given a list of keywords in {Language} language, and your task is to identify the search intent behind each keyword. For each entry, only output the intent numbers.
+            An entry can have more than one search intent. Separate an entry's keyword intents with comma if there is more than one.
+            Do not include any additional text. Do not include any enumeration or bullet for entries. Use the following numbers instead of full intention names:
+            Navigational: 0
+            Informational: 1
+            Commercial: 2
+            Transactional: 3
+            ========
+            Example input:
             
-            prompt = """You are an SEO expert tasked with determining the intent behind keywords.
-                Your goal is to classify each keyword's intent as:
-                1 = Informational
-                2 = Commercial
-                3 = Transactional
-                
-                Language: {Language}
-                
-                Please analyze these keywords and return ONLY the intent numbers, one per line:
-                {Keywords}
-                
-                Example output:
-                1
-                2
-                3
-                """.format(
+            etf kosten beispiele
+            etf sparplan rechner mit prognose
+            ========
+            Example output:
+            
+            2
+            2, 3
+            ========
+            
+            Input keywords:
+            
+            <keywords>
+            {Keywords}
+            </keywords>""".format(
                     Language=request.language,
                     Keywords="\n".join(request.keywords)
                 )
@@ -829,7 +836,7 @@ async def store_keywords_in_database(keywords: List[str], brief_id: int, snapsho
                     brief_id=brief_id,
                     language=language,
                     source=source,
-                    ai_suggested=True if source in ['tracked_page', 'competitor'] else False
+                    ai_suggested=False
                 )
                 
                 # If this is a competitor snapshot, create the competitor-keyword associations
@@ -907,7 +914,7 @@ async def store_keywords_in_database(keywords: List[str], brief_id: int, snapsho
                                     source=source,
                                     is_primary=False,
                                     suggested=False,
-                                    ai_suggested=source in ['tracked_page', 'competitor'],
+                                    ai_suggested=False,
                                     created_at=datetime.now(UTC),
                                     updated_at=datetime.now(UTC),
                                     is_deleted=False
@@ -1024,7 +1031,7 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int, forc
                 async with session.begin():
                     # Check if keyword exists
                     stmt = select(Keyword).where(
-                        Keyword.keyword_text == brief.focus_keyword,
+                        Keyword.keyword_text == brief.focus_keyword.lower(),
                         Keyword.language == brief.language.value.lower(),
                     )
                     result = await session.execute(stmt)
@@ -1033,7 +1040,7 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int, forc
                     # Create keyword if needed
                     if not db_keyword:
                         db_keyword = Keyword(
-                            keyword_text=brief.focus_keyword,
+                            keyword_text=brief.focus_keyword.lower(),
                             language=brief.language.value.lower(),
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC),
@@ -1313,83 +1320,8 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int, forc
             progress=80,
             task_name="keyword_extraction"
         )
-        
-        # Step 8: Process final tasks in parallel
-        final_tasks = []
-        
-        # 8.1: Score keywords if needed
-        should_score = True
-        if not force:
-            async with optimized_transaction_pattern() as session:
-                async with session.begin():
-                    stmt = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id,
-                        BriefKeyword.score.isnot(None)
-                    )
-                    result = await session.execute(stmt)
-                    scored_count = result.scalar_one()
-                    should_score = scored_count == 0
-        
-        if should_score:
-            scoring_job_id = get_deterministic_job_id("score_keywords", brief_id)
-            job_status = await get_job_status_safely(scoring_job_id, redis)
-            
-            if job_status not in ["queued", "in_progress"]:
-                async def score_keywords():
-                    job = await redis.enqueue_job(
-                        "score_keywords",
-                        brief_id,
-                        force=force,
-                        _queue_name=queue_name,
-                        _job_id=scoring_job_id
-                    )
-                    if job:
-                        return await wait_for_job_with_timeout(
-                            job, 
-                            timeout=180,
-                            default_value={"status": "timeout"}
-                        )
-                    return {"status": "already_queued"}
-                
-                final_tasks.append(score_keywords())
-        
-        # 8.2: Calculate keyword embeddings if needed
-        should_embed = True
-        if not force:
-            async with optimized_transaction_pattern() as session:
-                async with session.begin():
-                    stmt = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id,
-                        BriefKeyword.cosine_similarity.isnot(None)
-                    )
-                    result = await session.execute(stmt)
-                    embedded_count = result.scalar_one()
-                    should_embed = embedded_count == 0
-        
-        if should_embed:
-            embeddings_job_id = get_deterministic_job_id("get_keyword_embeddings", brief_id)
-            job_status = await get_job_status_safely(embeddings_job_id, redis)
-            
-            if job_status not in ["queued", "in_progress"]:
-                async def calculate_embeddings():
-                    job = await redis.enqueue_job(
-                        "get_keyword_embeddings",
-                        brief_id,
-                        force=force,
-                        _queue_name=queue_name,
-                        _job_id=embeddings_job_id
-                    )
-                    if job:
-                        return await wait_for_job_with_timeout(
-                            job, 
-                            timeout=300,
-                            default_value={"status": "timeout"}
-                        )
-                    return {"status": "already_queued"}
-                
-                final_tasks.append(calculate_embeddings())
-        
-        # 8.3: Get SEMrush data for keywords if needed
+
+        # 8: Get SEMrush data for keywords if needed
         should_get_semrush = True
         if not force:
             async with optimized_transaction_pattern() as session:
@@ -1441,10 +1373,132 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int, forc
         else:
             logger.info(f"Skipping SEMrush data for brief {brief_id} (already exists)")
         
+        # Step 9: Process final tasks in parallel
+        final_tasks = []
+
+        # 9.1: Calculate keyword embeddings if needed
+        should_embed = True
+        if not force:
+            async with optimized_transaction_pattern() as session:
+                async with session.begin():
+                    stmt = select(func.count(BriefKeyword.id)).where(
+                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.cosine_similarity.isnot(None)
+                    )
+                    result = await session.execute(stmt)
+                    embedded_count = result.scalar_one()
+                    should_embed = embedded_count == 0
+        
+        if should_embed:
+            embeddings_job_id = get_deterministic_job_id("get_keyword_embeddings", brief_id)
+            job_status = await get_job_status_safely(embeddings_job_id, redis)
+            
+            if job_status not in ["queued", "in_progress"]:
+                async def calculate_embeddings():
+                    job = await redis.enqueue_job(
+                        "get_keyword_embeddings",
+                        brief_id,
+                        force=force,
+                        _queue_name=queue_name,
+                        _job_id=embeddings_job_id
+                    )
+                    if job:
+                        return await wait_for_job_with_timeout(
+                            job, 
+                            timeout=300,
+                            default_value={"status": "timeout"}
+                        )
+                    return {"status": "already_queued"}
+                
+                final_tasks.append(calculate_embeddings())
+        
+        # 9.2: get keyword intents if needed
+        should_get_intents = True
+        if not force:
+            async with optimized_transaction_pattern() as session:
+                async with session.begin():
+                    stmt = select(func.count(BriefKeyword.id)).where(
+                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.intent.isnot(None)
+                    )
+                    result = await session.execute(stmt)
+                    intent_count = result.scalar_one()
+                    should_get_intents = intent_count == 0
+        
+        if should_get_intents:
+            intents_job_id = get_deterministic_job_id("get_keyword_intents", brief_id)
+            job_status = await get_job_status_safely(intents_job_id, redis)
+            
+            if job_status not in ["queued", "in_progress"]:
+                async def get_intents():
+                    job = await redis.enqueue_job(
+                        "get_keyword_intents",
+                        brief_id,
+                        force=force,
+                        _queue_name=queue_name,
+                        _job_id=intents_job_id
+                    )
+                    if job:
+                        return await wait_for_job_with_timeout(
+                            job, 
+                            timeout=300,
+                            default_value={"status": "timeout"}
+                        )
+                    return {"status": "already_queued"}
+                
+                final_tasks.append(get_intents())
+
         # Execute final tasks in parallel if any
         if final_tasks:
             final_results = await asyncio.gather(*final_tasks, return_exceptions=True)
             logger.info(f"Completed {len(final_tasks)} final tasks")
+        
+        # 8.1: Score keywords if needed
+        should_score = True
+        if not force:
+            async with optimized_transaction_pattern() as session:
+                async with session.begin():
+                    stmt = select(func.count(BriefKeyword.id)).where(
+                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.score.isnot(None)
+                    )
+                    result = await session.execute(stmt)
+                    scored_count = result.scalar_one()
+                    should_score = scored_count == 0
+        
+        if should_score:
+            scoring_job_id = get_deterministic_job_id("score_keywords", brief_id)
+            job_status = await get_job_status_safely(scoring_job_id, redis)
+            
+            if job_status not in ["queued", "in_progress"]:
+                job = await redis.enqueue_job(
+                    "score_keywords",
+                    brief_id,
+                    force=force,
+                    _queue_name=queue_name,
+                    _job_id=scoring_job_id
+                )
+                if job:
+                    logger.info(f"Waiting for keyword scoring for brief {brief_id}")
+                    try:
+                        result = await wait_for_job_with_timeout(
+                            job, 
+                            timeout=180,
+                            default_value={"status": "timeout"}
+                        )
+                        if result and isinstance(result, dict) and result.get("status") == "success":
+                            logger.info(f"Keyword scoring completed for brief {brief_id}")
+                        else:
+                            logger.warning(f"Keyword scoring task completed with result: {result}")
+                    except Exception as e:
+                        logger.error(f"Error waiting for keyword scoring job: {str(e)}")
+                else:
+                    logger.info(f"Keyword scoring job already queued for brief {brief_id}")
+            
+            else:
+                logger.info(f"Keyword scoring job already running with status: {job_status}")
+        else:
+            logger.info(f"Skipping keyword scoring for brief {brief_id} (already exists)")
         
         # Update progress to 90%
         await update_task_status(
@@ -1987,7 +2041,7 @@ async def calculate_competitor_usage_and_gap(ctx: Worker, brief_id: int, force: 
             raise Retry(defer=RETRY_DELAY)
         raise
 
-async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
+async def score_keywords(ctx: Worker, brief_id: int, force: bool = False, suggestion_count: int = 50):
     """
     Score keywords based on various factors including intent, volume, and gap analysis.
     
@@ -2112,7 +2166,8 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
                 )
             
             # Step 2: Process keywords outside of transaction
-            weights = settings.KEYWORD_SCORING_WEIGHTS if hasattr(settings, 'KEYWORD_SCORING_WEIGHTS') else [0.4, 0.3, 0.2, 0.1]
+            weights = brief.brief_metadata.get("keyword_scoring_weights", settings.KEYWORD_SCORING_WEIGHTS)
+            weights = [w/sum(weights) for w in weights] # normalize weights just in case
             logger.info(f"Using scoring weights: {weights}")
             
             scored_keywords = []
@@ -2144,8 +2199,11 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
                 # Calculate similarity score (0-1)
                 similarity_score = keyword.cosine_similarity if keyword.cosine_similarity is not None else 0
                 
+                # get keyword difficulty
+                difficulty_score = 1 - (keyword.kd / 100) if keyword.kd is not None else 0
+                
                 # Calculate final score using dot product for efficiency
-                features = [intent_score, volume_score, gap_score, similarity_score]
+                features = [intent_score, volume_score, gap_score, similarity_score, difficulty_score]
                 score = sum(f * w for f, w in zip(features, weights))
                 
                 # Always update the score to ensure all keywords have a value
@@ -2198,7 +2256,7 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
                         stmt = (
                             update(BriefKeyword)
                             .where(BriefKeyword.id == keyword_id)
-                            .values(score=score, updated_at=datetime.now(UTC))
+                            .values(score=score, updated_at=datetime.now(UTC), suggested=False, ai_suggested=False)
                         )
                         await session.execute(stmt)
             
@@ -2218,7 +2276,7 @@ async def score_keywords(ctx: Worker, brief_id: int, force: bool = False):
                     select(BriefKeyword)
                     .where(BriefKeyword.brief_id == brief_id)
                     .order_by(BriefKeyword.score.desc())
-                    .limit(100)
+                    .limit(suggestion_count)
                 )
                 result = await session.execute(stmt)
                 top_keywords = result.scalars().all()
@@ -3061,13 +3119,21 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int, force: bool =
                 logger.warning("No related keywords found from SEMrush")
                 return {"status": "warning", "message": "No related keywords found"}
             
+            filtered_keywords = []
+            for keyword_data in response.data:
+                keyword_text = keyword_data.get("keyword")
+                if any(brand.lower() in keyword_text.lower() for brand in settings.BRAND_NAMES):
+                    continue
+                filtered_keywords.append(keyword_data)
+            
+            logger.info(f"Filtered {len(response.data) - len(filtered_keywords)} branded keywords from semrush related keywords")
             # Use batch insertion for better performance
             keyword_ids = []
             
             # Process in batches to avoid DB transaction timeouts
             batch_size = 50
-            for i in range(0, len(response.data), batch_size):
-                batch = response.data[i:i + batch_size]
+            for i in range(0, len(filtered_keywords), batch_size):
+                batch = filtered_keywords[i:i + batch_size]
                 
                 try:
                     # Extract just the keyword texts from the response data
@@ -3080,7 +3146,7 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int, force: bool =
                         brief_id=brief_id,
                         language=brief.language.value.lower(),
                         source="semrush",
-                        ai_suggested=True
+                        ai_suggested=False
                     )
                     keyword_ids.extend(batch_ids)
                 except Exception as e:
@@ -3257,7 +3323,7 @@ async def get_keyword_intents(ctx: Worker, brief_id: int, force: bool = False, k
                 return {"status": "success", "message": "No keywords need classification"}
             
             # Step 2: Process keywords in batches
-            batch_size = 100  # Process up to 100 keywords at once
+            batch_size = 50  # Process up to 100 keywords at once
             total_keywords = len(keywords_to_process)
             processed = 0
             updated = 0
@@ -3287,6 +3353,7 @@ async def get_keyword_intents(ctx: Worker, brief_id: int, force: bool = False, k
                     
                     # Process results
                     if len(response.intents) != len(keyword_texts):
+                        logger.debug(response)
                         logger.warning(f"Intent response length mismatch: got {len(response.intents)}, expected {len(keyword_texts)}")
                         # Try to process as many as we can
                     
@@ -3660,7 +3727,7 @@ async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_i
                 brief_id=brief_id,
                 language=brief.language.value.lower(),
                 source="ai_generated",
-                ai_suggested=True
+                ai_suggested=False
             )
             
             # Update progress to 80%
@@ -3694,7 +3761,6 @@ async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_i
                         if keyword_text in intents_map:
                             brief_keyword.intent = intents_map[keyword_text]
                             brief_keyword.source = "ai_generated"
-                            brief_keyword.ai_suggested = True
                             brief_keyword.updated_at = datetime.now(UTC)
                             session.add(brief_keyword)
             
