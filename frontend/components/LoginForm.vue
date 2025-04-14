@@ -14,12 +14,9 @@
           @click="loginWithAllianz">
           Sign in with Allianz
         </Button>
-
         <div class="relative my-4">
           <a href="#" @click="showEmailLogin = !showEmailLogin" class="block w-full text-xs underline">Alternative Login</a>
         </div>
-
-
         <FormField v-if="showEmailLogin"
           v-slot="{ componentField }"
           name="email">
@@ -67,7 +64,7 @@
         </Button>        
       </CardFooter>
     </form>
-    <div class="text-center mt-4 text-[0.55rem] font-light text-gray-400 hover:text-gray-500 cursor-default print:hidden">
+    <div class="text-center text-[0.55rem] font-light text-gray-400 hover:text-gray-500 cursor-default print:hidden">
       <span :title="backendVersion.build">Version {{ backendVersion.version }}</span>
     </div>
   </Card>
@@ -82,8 +79,9 @@ import { useToast } from './ui/toast'
 import { useVersion } from '~/composables/useVersion'
 
 const { $auth } = useNuxtApp()
-
 const { toast } = useToast()
+const showEmailLogin = ref(false)
+const backendVersion = useVersion()
 
 const formSchema = toTypedSchema(
   z.object({
