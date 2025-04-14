@@ -4,11 +4,20 @@
       <CardHeader class="text-center">
         <CardTitle class="text-2xl"><h1>Login</h1></CardTitle>
         <CardDescription>
-          Enter your email below to login to your account
+          AZ AI Marketing Suite
         </CardDescription>
       </CardHeader>
       <CardContent class="text-sm">
-        <FormField
+        <Button 
+          type="button" 
+          class="w-full" 
+          @click="loginWithAllianz">
+          Sign in with Allianz
+        </Button>
+        <div class="relative my-4">
+          <a href="#" @click="showEmailLogin = !showEmailLogin" class="block w-full text-xs underline">Alternative Login</a>
+        </div>
+        <FormField v-if="showEmailLogin"
           v-slot="{ componentField }"
           name="email">
           <FormItem class="mb-4">
@@ -24,7 +33,7 @@
             <FormMessage />
           </FormItem>
         </FormField>
-        <FormField
+        <FormField v-if="showEmailLogin"
           v-slot="{ componentField }"
           name="password">
           <FormItem>
@@ -32,11 +41,10 @@
               <FormLabel>Password</FormLabel>
               <NuxtLink
                 href="#"
-                class="underline text-sm leading-none">
+                class="underline text-xs leading-none">
                 Forgot your password?
               </NuxtLink>
             </div>
-
             <FormControl>
               <Input
                 type="password"
@@ -44,20 +52,19 @@
                 aria-description="Password of your user to login"
                 :aria-describedby="undefined" />
             </FormControl>
-
             <FormMessage />
           </FormItem>
         </FormField>
       </CardContent>
-      <CardFooter>
+      <CardFooter class="flex flex-col gap-4" v-if="showEmailLogin">
         <Button
           type="submit"
           class="w-full">
           Login
-        </Button>
+        </Button>        
       </CardFooter>
     </form>
-    <div class="text-center mt-4 text-[0.55rem] font-light text-gray-400 hover:text-gray-500 cursor-default print:hidden">
+    <div class="text-center text-[0.55rem] font-light text-gray-400 hover:text-gray-500 cursor-default print:hidden">
       <span :title="backendVersion.build">Version {{ backendVersion.version }}</span>
     </div>
   </Card>
@@ -72,9 +79,8 @@ import { useToast } from './ui/toast'
 import { useVersion } from '~/composables/useVersion'
 
 const { $auth } = useNuxtApp()
-
 const { toast } = useToast()
-
+const showEmailLogin = ref(false)
 const backendVersion = useVersion()
 
 const formSchema = toTypedSchema(
@@ -99,6 +105,10 @@ const onSubmit = form.handleSubmit(async (values) => {
     })
   }
 })
+
+const loginWithAllianz = () => {
+  window.location.href = '/api/auth/allianz'
+}
 </script>
 
 <style scoped></style>
