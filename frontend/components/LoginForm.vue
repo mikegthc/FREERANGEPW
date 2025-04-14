@@ -58,8 +58,7 @@
       </CardFooter>
     </form>
     <div class="text-center mt-4 text-[0.55rem] font-light text-gray-400 hover:text-gray-500 cursor-default print:hidden">
-      <span :title="backendVersion.build">Backend: {{ backendVersion.version }}</span> | 
-      <span :title="frontendVersion.build">Frontend: {{ frontendVersion.version }}</span> 
+      <span :title="backendVersion.build">Version {{ backendVersion.version }}</span>
     </div>
   </Card>
 </template>
@@ -76,8 +75,7 @@ const { $auth } = useNuxtApp()
 
 const { toast } = useToast()
 
-const frontendVersion = useVersion('frontend')
-const backendVersion = useVersion('backend')
+const backendVersion = useVersion()
 
 const formSchema = toTypedSchema(
   z.object({
