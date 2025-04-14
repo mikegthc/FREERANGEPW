@@ -41,7 +41,7 @@
           <div class="mb-8 p-3 overflow-auto h-[calc(100vh-56px)]">
             <div class="px-2 col-span-2 text-sm">
               <DocumentDataTable
-                :data="keywordSuggestions"
+                :data="keywordSuggestionsTemp"
                 :competitors="competitors"
                 :mode="'advanced'"
                 :show_similarity="true"
@@ -238,6 +238,7 @@ const competitors = ref<Competitor[]>([])
 const scoring = ref('')
 
 const keywordSuggestions = ref<KeywordData[]>([])
+const keywordSuggestionsTemp = ref<KeywordData[]>([])
 const keywordPlacementSuggestions = ref<KeywordPacementHeading[]>([])
 
 const showAlert = ref(false)
@@ -415,6 +416,10 @@ const sheetOpen = (openState: boolean) => {
     setTimeout(() => {
       loadingTable.value = false
     }, 2000) // 3000 milliseconds = 3 seconds
+  } else {
+    keywordSuggestionsTemp.value = JSON.parse(
+      JSON.stringify(keywordSuggestions.value)
+    )
   }
 }
 </script>

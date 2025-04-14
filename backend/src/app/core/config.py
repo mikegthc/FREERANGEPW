@@ -136,7 +136,7 @@ class Settings(BaseSettings):
                     "Zurich Versicherung", "ADAC", "Adler", "ADMIRAL", "Barmenia", "Bavaria Direkt", 
                     "Bayerische Beamten Versicherung", "Continental", "DA Direkt", "DBV", "DEBEKA", 
                     "Gothaer", "Helvetia", "Itzehoer", "Lippische", "Mecklenburgische", "Nürsberger", 
-                    "Iduna", "Sparkasse", "Universia", "kfz24", "kfz 24","check24", "tk"]
+                    "Iduna", "Sparkasse", "Universia", "kfz24", "kfz 24","check24", "tk", "verivox"]
 
     # Add OpenAI-specific settings
     OPENAI_TIMEOUT: float = 180.0  # 3 minutes timeout for OpenAI requests
