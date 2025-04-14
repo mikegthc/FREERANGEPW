@@ -121,7 +121,7 @@ class UserCRUD(BaseCRUD[User, UserCreateInternal, UserUpdate]):
         now = datetime.now()
         random_password = secrets.token_urlsafe(16)
         user_data = {
-            "email": "unknown@example.com",
+            "email": obj_in["oauth_sub"] + "@example.com", # generate email from oauth sub
             "username": obj_in["oauth_sub"], # set oauth sub as username
             "name": "A Z", # name is used for initials
             "first_name": "Allianz",

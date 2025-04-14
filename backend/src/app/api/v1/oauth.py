@@ -92,11 +92,10 @@ async def auth_callback(
             )
 
         # Get or create user in database
-        existing_user = await crud_users.get_by_oauth_sub(db, oauth_sub=sub)
-        logger.info(f"Found user in database: {existing_user.id if existing_user else 'None'}")
+        user_exists = await crud_users.get_by_oauth_sub(db, oauth_sub=sub)
+        logger.info(f"Found user in database: {user_exists.id if user_exists else 'None'}")
 
-
-        if not existing_user:
+        if not user_exists:
             # Create a new user with data from OAuth
             new_user = await crud_users.create_oauth_user(db, obj_in={
                 "oauth_sub": sub,
