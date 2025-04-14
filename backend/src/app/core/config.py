@@ -128,11 +128,18 @@ class Settings(BaseSettings):
     OAUTH_SUCCESS_URL: str = "http://localhost:3000"
 
     # OpenAI Credentials
+    OPENAI_API_TYPE: str = "openai" # openai or azure
     OPENAI_API_URL: str = "https://api.openai.com/v1"
     OPENAI_MODEL: str = "gpt-4o"  # Default model to use
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     OPENAI_API_KEY: str = ""  # OpenAI API key for GPT-4 access
     
+    # Azure OpenAI Credentials
+    AZURE_OPENAI_ENDPOINT: str = ""
+    AZURE_OPENAI_API_VERSION: str = ""
+    AZURE_OPENAI_AD_TOKEN: str = ""
+    AZURE_OPENAI_API_KEY: str = ""
+
     # External APIs
     SERPAPI_KEY: str = ""
     FIRECRAWL_API_KEY: str = ""
