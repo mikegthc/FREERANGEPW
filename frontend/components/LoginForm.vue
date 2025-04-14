@@ -67,20 +67,23 @@
         </Button>        
       </CardFooter>
     </form>
+    <div class="text-center mt-4 text-[0.55rem] font-light text-gray-400 hover:text-gray-500 cursor-default print:hidden">
+      <span :title="backendVersion.build">Version {{ backendVersion.version }}</span>
+    </div>
   </Card>
 </template>
 
 <script setup lang="ts">
 import { toTypedSchema } from '@vee-validate/zod'
 import { useForm } from 'vee-validate'
-import { h, ref } from 'vue'
+import { h, ref, onMounted } from 'vue'
 import * as z from 'zod'
 import { useToast } from './ui/toast'
+import { useVersion } from '~/composables/useVersion'
+
 const { $auth } = useNuxtApp()
 
 const { toast } = useToast()
-
-const showEmailLogin = ref(false)
 
 const formSchema = toTypedSchema(
   z.object({

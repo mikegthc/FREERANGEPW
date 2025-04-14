@@ -26,6 +26,7 @@ logs
 # JetBrains IDE and VSCode
 .idea/
 .vscode
+.vscode/*
 
 # Unit test reports
 TEST*.xml

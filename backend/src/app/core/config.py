@@ -1,18 +1,35 @@
 """Application configuration."""
 import os
 from typing import Any, Dict, List, Optional, Union
+import datetime
 
 from pydantic import AnyHttpUrl, PostgresDsn, field_validator
 from pydantic_settings import BaseSettings
 import secrets
 
+# Read backend version from version.txt file and last modified timestamp
+try:
+    version_file_path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))),
+        "version.txt"
+    )
+    with open(version_file_path, "r") as f:
+        VERSION = f.read().strip()
+    
+    # Get the file's modification time as the build date
+    file_timestamp = os.path.getmtime(version_file_path)
+    BUILD = datetime.datetime.fromtimestamp(file_timestamp).strftime('%Y-%m-%d')
+except Exception:
+    VERSION = "unknown"  # Default backend version if file reading fails
+    BUILD = "unknown"  # Default build date if file reading fails
 
 class Settings(BaseSettings):
     """Application settings."""
 
     # Application Info
     PROJECT_NAME: str = "AI Marketing Suite"
-    VERSION: str = "0.1.0"
+    VERSION: str = VERSION
+    BUILD: str = BUILD
     DESCRIPTION: str = "AI-powered marketing suite for content optimization and SEO analysis"
     API_V1_STR: str = "/api/v1"
     ENVIRONMENT: str = "local"  # Updated to match .env default value
