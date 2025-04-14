@@ -21,10 +21,11 @@ class Brief(UserTrackedBase):
     __tablename__ = "brief"
     __allow_unmapped__ = True  # Allow non-mapped attributes
 
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(String(20), default="draft")  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
+    status: Mapped[str] = mapped_column(String(30), default="draft")  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
     priority: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # 1 (highest) to 5 (lowest)
     due_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     focus_keyword: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
@@ -354,6 +355,7 @@ class BriefKeyword(Base):
     ai_suggested: Mapped[bool] = mapped_column(default=False)
     competitor_usage: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=True)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
+    source: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)  # e.g., "semrush", "tracked_page", "competitor"
 
     # Relationships
     brief = relationship("Brief", back_populates="keywords")
@@ -399,8 +401,8 @@ class PerformanceMetrics(Base):
     date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     impressions: Mapped[int] = mapped_column(Integer, nullable=False)
     clicks: Mapped[int] = mapped_column(Integer, nullable=False)
-    ctr: Mapped[float] = mapped_column(Integer, nullable=False)
-    position: Mapped[float] = mapped_column(Integer, nullable=False)
+    ctr: Mapped[float] = mapped_column(Float, nullable=False)
+    position: Mapped[float] = mapped_column(Float, nullable=False)
     metrics: Mapped[Dict[str, Any]] = mapped_column(JSONB)  # Store analytics data in JSON format
     insights: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     source: Mapped[str] = mapped_column(String(50))  # e.g., "google_analytics", "gsc", "custom"

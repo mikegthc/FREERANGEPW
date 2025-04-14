@@ -11,7 +11,7 @@
         <div
           v-else
           class="color-text-muted">
-          Suggestion Type
+          Type
         </div>
         <LucideX
           :size="12"
@@ -61,9 +61,8 @@ const emit = defineEmits(['applyFilter'])
 const isComboOpen = ref(false)
 
 const data = [
-  { label: 'AI Suggestions', value: 'A' },
-  { label: 'Manual Suggestions', value: 'M' },
-  { label: 'Unsuggested', value: 'U' }
+  { label: 'Keywords on brief', value: 'B' },
+  { label: 'Unselected keywords', value: 'U' }
 ]
 
 const selectedText = computed(() => {
@@ -71,10 +70,10 @@ const selectedText = computed(() => {
   if (appliedOptions.value.length === 0) {
     return ''
   } else if (appliedOptions.value.length > 1) {
-    return `Suggestions: ${appliedOptions.value.length} selected`
+    return `Type: ${appliedOptions.value.length} selected`
   } else {
     return (
-      'Suggestions: ' +
+      'Type: ' +
       data.find((item) => item.value === appliedOptions.value[0])?.label
     )
   }

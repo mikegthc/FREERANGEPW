@@ -5,7 +5,13 @@
     :style="{ gridColumn: columnNumber, gridRow: 1 }">
     <div class="flex items-start text-xs mb-2">
       <span
-        class="w-8 h-8 color-bg-elevated mr-2 text-xs flex items-center justify-center">
+        :class="{
+          'bg-green-100 text-green-700': item.number === 1,
+          'bg-yellow-100 text-yellow-700': item.number === 2,
+          'bg-orange-100 text-orange-700': item.number === 3,
+          'color-bg-elevated': item.number && item.number > 3
+        }"
+        class="w-8 h-8 mr-2 text-sm font-bold flex items-center justify-center rounded-full">
         #{{ item.number }}
       </span>
       <div class="flex flex-col">
@@ -63,7 +69,13 @@
         :stroke-width="1" />
     </Button>
     <span
-      class="w-8 h-8 color-bg-elevated text-xs flex items-center justify-center">
+      :class="{
+        'bg-green-100 text-green-700': item.number === 1,
+        'bg-yellow-100 text-yellow-700': item.number === 2,
+        'bg-orange-100 text-orange-700': item.number === 3,
+        'color-bg-elevated': item.number && item.number > 3
+      }"
+      class="w-8 h-8 text-sm font-bold flex items-center justify-center rounded-full">
       #{{ item.number }}
     </span>
     <span class="cursor-pointer text-top-bottom">{{ item.name }}</span>
@@ -83,8 +95,10 @@
         :value="`keyfindings${item.number}`"
         class="border-b-0">
         <AccordionTrigger class="font-semibold border-0">
-          Key Findings
-          <Badge variant="secondary" v-if="item.ai_insights" class="ml-2 text-[10px]">AI</Badge>
+          <div class="flex items-center gap-2">
+            <LucideLightbulb :size="16" :stroke-width="1.5" />
+            <span>Key Findings</span>
+          </div>
         </AccordionTrigger>
         <AccordionContent class="border-0">
           <DocumentCompetitorAnalysisGridIItemCollapse
@@ -130,7 +144,10 @@
         :value="`headlines${item.number}`"
         class="border-b-0">
         <AccordionTrigger class="font-semibold border-0">
-          Headlines
+          <div class="flex items-center gap-2">
+            <LucideHeading1 :size="16" :stroke-width="1.5" />
+            <span>Headlines</span>
+          </div>
         </AccordionTrigger>
         <AccordionContent class="border-t-0">
           <DocumentCompetitorAnalysisGridIItemCollapse
@@ -176,70 +193,45 @@
   </div> -->
 
   <div
-    class="w-full border color-border rounded-md color-bg"
+    class="w-full border color-border px-4 py-3 rounded-md color-bg"
     v-if="!minimizeState"
     :style="{ gridColumn: columnNumber, gridRow: 5 }">
-    <Accordion
-      type="single"
-      class="border-0"
-      :modelValue="accordionOpenStates.images ? `images${item.number}` : ''"
-      @update:modelValue="accordionModelUpdated($event, 'images')"
-      collapsible>
-      <AccordionItem
-        :value="`images${item.number}`"
-        class="border-b-0">
-        <AccordionTrigger class="font-semibold border-0">
-          Images
-        </AccordionTrigger>
-        <AccordionContent class="border-t-0">
-          <DocumentCompetitorAnalysisGridIItemCollapse
-            :modelValue="collapseOpenStates.images"
-            @update:modelValue="collapseModelUpdated($event, 'images')">
-            <div class="text-xs p-2">
-              {{ item.image_count || 0 }} image{{ item.image_count !== 1 ? 's' : '' }}
-            </div>
-          </DocumentCompetitorAnalysisGridIItemCollapse>
-        </AccordionContent>
-      </AccordionItem>
-    </Accordion>
+    <div class="font-semibold flex items-center">
+      <div class="flex items-center gap-2">
+        <LucideImage :size="16" :stroke-width="1.5" />
+        <span>Images</span>
+      </div>
+      <span class="color-bg-elevated ml-auto py-1 px-2 rounded-md min-w-[48px] text-center">
+        {{ item.image_count || 0 }}
+      </span>
+    </div>
   </div>
 
   <div
-    class="w-full border color-border rounded-md color-bg"
+    class="w-full border color-border px-4 py-3 rounded-md color-bg"
     v-if="!minimizeState"
     :style="{ gridColumn: columnNumber, gridRow: 6 }">
-    <Accordion
-      type="single"
-      class="border-0"
-      :modelValue="accordionOpenStates.tables ? `tables${item.number}` : ''"
-      @update:modelValue="accordionModelUpdated($event, 'tables')"
-      collapsible>
-      <AccordionItem
-        :value="`tables${item.number}`"
-        class="border-b-0">
-        <AccordionTrigger class="font-semibold border-0">
-          Tables
-        </AccordionTrigger>
-        <AccordionContent class="border-t-0">
-          <DocumentCompetitorAnalysisGridIItemCollapse
-            :modelValue="collapseOpenStates.tables"
-            @update:modelValue="collapseModelUpdated($event, 'tables')">
-            <div class="text-xs p-2">
-              {{ item.table_count || 0 }} table{{ item.table_count !== 1 ? 's' : '' }}
-            </div>
-          </DocumentCompetitorAnalysisGridIItemCollapse>
-        </AccordionContent>
-      </AccordionItem>
-    </Accordion>
+    <div class="font-semibold flex items-center">
+      <div class="flex items-center gap-2">
+        <LucideTable2 :size="16" :stroke-width="1.5" />
+        <span>Tables</span>
+      </div>
+      <span class="color-bg-elevated ml-auto py-1 px-2 rounded-md min-w-[48px] text-center">
+        {{ item.table_count || 0 }}
+      </span>
+    </div>
   </div>
 
   <div
     class="w-full border color-border px-4 py-3 rounded-md color-bg"
     v-if="!minimizeState"
     :style="{ gridColumn: columnNumber, gridRow: 7 }">
-    <div class="font-semibold">
-      Internal links
-      <span class="color-bg-elevated inline-block ml-2 py-1 px-2 rounded-md">
+    <div class="font-semibold flex items-center">
+      <div class="flex items-center gap-2">
+        <LucideLink :size="16" :stroke-width="1.5" />
+        <span>Internal links</span>
+      </div>
+      <span class="color-bg-elevated ml-auto py-1 px-2 rounded-md min-w-[48px] text-center">
         {{ item.internal_links }}
       </span>
     </div>
@@ -249,9 +241,12 @@
     class="w-full border color-border px-4 py-3 rounded-md color-bg"
     v-if="!minimizeState"
     :style="{ gridColumn: columnNumber, gridRow: 8 }">
-    <div class="font-semibold">
-      External links
-      <span class="color-bg-elevated inline-block ml-2 py-1 px-2 rounded-md">
+    <div class="font-semibold flex items-center">
+      <div class="flex items-center gap-2">
+        <LucideExternalLink :size="16" :stroke-width="1.5" />
+        <span>External links</span>
+      </div>
+      <span class="color-bg-elevated ml-auto py-1 px-2 rounded-md min-w-[48px] text-center">
         {{ item.external_links }}
       </span>
     </div>
@@ -259,7 +254,16 @@
 </template>
 
 <script lang="ts" setup>
-import { LucideMaximize2, LucideMinimize2 } from 'lucide-vue-next'
+import { 
+  LucideMaximize2, 
+  LucideMinimize2, 
+  LucideImage, 
+  LucideTable2, 
+  LucideLink, 
+  LucideExternalLink,
+  LucideHeading1,
+  LucideLightbulb
+} from 'lucide-vue-next'
 import { marked } from 'marked'
 
 const props = defineProps<{

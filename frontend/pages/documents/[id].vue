@@ -26,6 +26,7 @@
         :document-id="documentID"
         :loading="keywordLoading"
         :mode="mode"
+        :scoring="scoringData"
         v-if="!keywordError" />
       <DocumentAICompetitorAnalysis
         :data="competitorData"
@@ -94,14 +95,14 @@
         @click="exportToPDF">
         Export
       </Button>
-      <!-- <Button
-        variant="outline" 
+      <Button
+        variant="outline"
         size="sm"
         class="ml-2"
         @click="reprocessDocument">
         <LucideRotateCw class="mr-2 h-4 w-4" />
         Reprocess
-      </Button> -->
+      </Button>
     </div>
   </Teleport>
 </template>
@@ -113,6 +114,7 @@ import type { DocumentItem } from '~/store/document'
 import { LucideRotateCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { SEOStructure } from '~/components/Document'
+import type { DocumentMetadata } from '~/types/metadata'
 
 const mode = defineModel({ default: 'edit' })
 
@@ -128,6 +130,7 @@ const {
   getDocumentOverview,
   getDocumentPerformance,
   getDocumentKeywordAnalysis,
+  getDocumentMetadata,
   getDocumentCompetitorAnalysis,
   getDocumentSEOStructure,
   reprocessDocument: storeReprocessDocument
@@ -135,6 +138,12 @@ const {
 
 const documentData = ref<DocumentItem | null>(null)
 provide('documentData', documentData)
+
+let documentMetadata = null
+let scoringData = {
+  defaults: null,
+  weights: null
+}
 
 const overviewData = ref<null | DocumentOverview>(null)
 const performanceData = ref(null)
@@ -169,6 +178,15 @@ onMounted(async () => {
       return
     }
 
+    const documentMetadataResponse = await getDocumentMetadata(documentID)
+    documentMetadata = documentMetadataResponse.data
+    scoringData = {
+      defaults: documentMetadata.default_keyword_scoring_weights,
+      weights:
+        documentMetadata.keyword_scoring_weights ??
+        documentMetadata.default_keyword_scoring_weights
+    }
+
     const overviewResponse = await getDocumentOverview(documentID)
     overviewData.value = overviewResponse.data
     overviewError.value = overviewResponse.error
@@ -182,7 +200,8 @@ onMounted(async () => {
     performanceLoading.value = false
 
     const keywordResponse = await getDocumentKeywordAnalysis(documentID)
-    keywordData.value = keywordResponse.data
+
+    keywordData.value = { ...keywordResponse.data, scoring: scoringData }
     keywordError.value = keywordResponse.error
     sectionContentLoaded()
     keywordLoading.value = false

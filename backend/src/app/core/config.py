@@ -13,7 +13,24 @@ class Settings(BaseSettings):
     # Application Info
     PROJECT_NAME: str = "AI Marketing Suite"
     VERSION: str = "0.1.0"
+    DESCRIPTION: str = "AI-powered marketing suite for content optimization and SEO analysis"
     API_V1_STR: str = "/api/v1"
+    ENVIRONMENT: str = "local"  # Updated to match .env default value
+
+    # Worker settings
+    WORKER_JOB_TIMEOUT: int = 600  # 10 minutes default
+    WORKER_HEALTH_CHECK_INTERVAL: int = 30
+    WORKER_MAX_JOBS: int = 10
+    WORKER_POLL_DELAY: float = 3.0
+    WORKER_CLEANUP_INTERVAL: int = 60
+    WORKER_JOB_RESULT_TTL: int = 600  # 10 minutes default
+    WORKER_RELOAD: bool = False
+    WORKER_MAX_RETRIES: int = 5  # Increased from 3 to 5
+    WORKER_RETRY_DELAY: int = 10  # seconds
+    WORKER_HTTP_TIMEOUT: float = 180.0  # Increased from 30.0 to 180.0 seconds
+    WORKER_DB_TRANSACTION_TIMEOUT: float = 10.0  # seconds
+    WORKER_MAX_KEYWORDS: int = 50  # Maximum number of keywords to extract
+    WORKER_QUEUE_NAME: str = "arq:queue"
 
     # License Info
     LICENSE_NAME: str = "MIT"
@@ -91,6 +108,7 @@ class Settings(BaseSettings):
     OPENAI_API_KEY: str = ""  # OpenAI API key for GPT-4 access
     OPENAI_MODEL: str = "gpt-4o"  # Default model to use
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
+    OPENAI_API_URL: str = "https://api.openai.com/v1"
     GSC_CREDENTIALS: str = ""  # Google Search Console API credentials (base64 encoded)
     MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
     SEMRUSH_API_URL: str = "https://api.semrush.com/"
@@ -99,7 +117,7 @@ class Settings(BaseSettings):
     PROMPT_FILE: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "prompts.json")
 
     SEMRUSH_RELATED_KEYWORD_COUNT: int = 200
-    KEYWORD_SCORING_WEIGHTS: List[float] = [0.5, 0.3, 0.2]
+    KEYWORD_SCORING_WEIGHTS: List[float] = [0.1, 0.1, 0.1, 0.7, 0.0]  # Weights for [intent, volume, gap, similarity, difficulty]
     SEMRUSH_DATA_BATCH_SIZE: int = 100
 
     DOMAIN_BLACKLIST: List[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de", "reddit"]
@@ -108,7 +126,12 @@ class Settings(BaseSettings):
                     "Zurich Versicherung", "ADAC", "Adler", "ADMIRAL", "Barmenia", "Bavaria Direkt", 
                     "Bayerische Beamten Versicherung", "Continental", "DA Direkt", "DBV", "DEBEKA", 
                     "Gothaer", "Helvetia", "Itzehoer", "Lippische", "Mecklenburgische", "Nürsberger", 
-                    "Iduna", "Sparkasse", "Universia", "kfz24", "kfz 24","check24", "tk"]
+                    "Iduna", "Sparkasse", "Universia", "kfz24", "kfz 24","check24", "tk", "verivox"]
+
+    # Add OpenAI-specific settings
+    OPENAI_TIMEOUT: float = 180.0  # 3 minutes timeout for OpenAI requests
+    CIRCUIT_BREAKER_TIMEOUT: float = 60.0  # 1 minute timeout for circuit breaker
+
     model_config = {
         "case_sensitive": True,
         "env_file": os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), ".env"),

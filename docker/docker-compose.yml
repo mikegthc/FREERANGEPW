@@ -76,7 +76,7 @@ services:
     build:
       context: ../backend
       dockerfile: Dockerfile
-    command: arq app.core.worker.settings.WorkerSettings
+    command: python -m src.scripts.run_graph_worker
     env_file:
       - ./.env
     depends_on:
@@ -107,18 +107,22 @@ services:
       LETSENCRYPT_HOST: ${FRONTEND_HOST}
 
   #-------- uncomment to run with pgadmin --------
-  #pgadmin:
-  #   container_name: pgadmin4
-  #   image: dpage/pgadmin4:latest
-  #   restart: always
-  #   ports:
-  #     - "5050:80"
-  #   volumes:
-  #     - ./pgadmin-data:/var/lib/pgadmin
-  #   env_file:
-  #     - ./.env
-  #   depends_on:
-  #     - db
+  pgadmin:
+    container_name: pgadmin4
+    image: dpage/pgadmin4:latest
+    restart: always
+    ports:
+      - "5050:80"
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin
+    env_file:
+      - ./.env
+    environment:
+      VIRTUAL_HOST: ${PGADMIN_HOST}
+      VIRTUAL_PORT: 80
+      LETSENCRYPT_HOST: ${PGADMIN_HOST}
+    depends_on:
+      - db
 
   #-------- uncomment to run with nginx --------
   #nginx:
@@ -231,6 +235,7 @@ volumes:
   redis-data:
   portainer-data:
   nginx-proxy:
+  pgadmin-data:
 
 networks:
   default:

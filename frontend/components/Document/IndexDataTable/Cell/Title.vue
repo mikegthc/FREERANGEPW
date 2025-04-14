@@ -7,11 +7,11 @@
         class="h-5 w-5 color-icon-muted flex-shrink-0 animate-spin"
         :stroke-width="1"
         :size="20" />
-      <div class="font-medium max-w-[500px] truncate block">
+      <div class="font-medium max-w-[500px] truncate">
         {{ doc.title }}
-        <br />
-        <span class="font-normal text-xs">
-          Documents are loading. Please wait. This may take a few minutes.
+        <br v-if="taskProgressText" />
+        <span v-if="taskProgressText" class="font-normal text-xs text-gray-500">
+          {{ taskProgressText }}
         </span>
       </div>
     </div>
@@ -50,7 +50,12 @@ interface StatusColorMap {
   [key: string]: string
 }
 
-const { doc } = defineProps(['doc'])
+const { doc, currentTask, completedTasks, totalTasks } = defineProps<{
+  doc: any
+  currentTask?: string
+  completedTasks?: number
+  totalTasks?: number
+}>()
 
 const now = ref(new Date())
 const createdDate = new Date(doc.created_at)
@@ -63,10 +68,13 @@ const diffInMinutes = computed(() => {
   return (now.value.getTime() - createdDate.getTime()) / (1000 * 60)
 })
 
-// Compute difference in minutes
+// Compute status - modified to directly use doc.status without time override
 const computedStatus = computed(() => {
-  if (diffInMinutes.value < minutesToComplete) {
-    return 'processing'
+  // Only use the time-based default if there's no status or for newly created documents
+  if (!doc.status || doc.status === 'not_started') {
+    if (diffInMinutes.value < minutesToComplete) {
+      return 'processing'
+    }
   }
   return doc.status
 })
@@ -97,4 +105,34 @@ const getDocumentIcon = () => {
   }
   return iconMap[doc.page_type as keyof typeof iconMap] || LucideFileText
 }
+
+// Add a computed property to format the task text
+const taskProgressText = computed(() => {
+  if (computedStatus.value !== 'processing') return ''
+  
+  // Default text if we have no task information
+  if (!completedTasks && !totalTasks) {
+    return 'Processing document...'
+  }
+
+  // Use fixed total of 7 core tasks
+  const fixedTotal = 7
+  const displayedCompleted = completedTasks || 0
+  
+  // Format the task count
+  const tasks = `[${displayedCompleted}/${fixedTotal}]`
+  
+  // If we have a current task, show it with the task count
+  if (currentTask) {
+    return `${tasks} ${currentTask} in progress...`
+  }
+  
+  // Only show "finalizing" when we're at 100% progress or at least 6/7 tasks complete
+  if (displayedCompleted >= 6) {
+    return `${tasks} Finalizing document...`
+  }
+  
+  // Fallback for when we have task counts but no current task name
+  return `${tasks} Processing document...`
+})
 </script>

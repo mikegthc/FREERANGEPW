@@ -26,7 +26,7 @@ export interface DocumentCreateParams {
   page_type: string
   country: string
   language: string
-  tenant_id: number
+  tenant_id?: number
 }
 
 interface DocumentCreateResponse {
@@ -38,7 +38,15 @@ interface DeleteDocumentResponse {
 }
 
 interface TaskChainState {
-  tasks: Record<string, boolean>
+  tasks: Record<
+    string,
+    {
+      completed: boolean
+      started_at?: string
+      completed_at?: string
+      status?: string
+    }
+  >
   errors: Array<{
     task: string
     error: string
@@ -56,6 +64,17 @@ interface ProcessingStatus {
   current_task: string | null
   errors: Array<{ task: string; error: string; timestamp: string }>
   warnings?: Array<{ task: string; error: string; timestamp: string }>
+  tasks?: Record<
+    string,
+    {
+      completed: boolean
+      started_at?: string
+      completed_at?: string
+      status?: string
+    }
+  >
+  started_at?: string | null
+  completed_at?: string | null
 }
 
 interface BriefMetadata {
@@ -91,73 +110,83 @@ export const useDocumentStore = defineStore('documents', () => {
   const startPolling = () => {
     if (pollingInterval.value) return
 
+    console.log('[DEBUG] Starting polling for document updates')
     pollingInterval.value = setInterval(async () => {
       if (processingDocuments.value.size > 0) {
-        const processingIds = Array.from(processingDocuments.value)
+        console.log(
+          '[DEBUG] Polling for updates on documents:',
+          Array.from(processingDocuments.value)
+        )
 
-        for (const docId of processingIds) {
-          const status = await getProcessingStatus(docId)
+        // Check each processing document
+        for (const docId of processingDocuments.value) {
+          try {
+            const status = await getProcessingStatus(docId)
 
-          if (status) {
-            // Update document status in the store
-            const docIndex = documents.value.findIndex((d) => d.id === docId)
-            if (docIndex !== -1) {
-              documents.value[docIndex] = {
-                ...documents.value[docIndex],
-                status: status.status,
-                brief_metadata: {
-                  ...documents.value[docIndex].brief_metadata,
-                  processing_progress: status.progress,
-                  current_task: status.current_task
-                } as BriefMetadata
-              }
-
-              // We no longer show toast messages for each step change
-              // as we have a dedicated UI component for displaying progress
-
-              // Remove from polling if complete or failed
-              if (
-                status.status === 'completed' ||
-                status.status === 'completed_with_warnings' ||
-                status.status === 'failed'
-              ) {
-                removeFromPolling(docId)
-
-                // Only show a toast for errors now
-                if (status.status === 'failed' && status.errors.length > 0) {
-                  const latestError = status.errors[status.errors.length - 1]
-                  toast({
-                    title: 'Processing Error',
-                    description: `${latestError.error}`,
-                    variant: 'destructive',
-                    duration: 5000
-                  })
+            if (status) {
+              // Update document status in the store
+              const docIndex = documents.value.findIndex(
+                (d) => d.id.toString() === docId
+              )
+              if (docIndex !== -1) {
+                documents.value[docIndex] = {
+                  ...documents.value[docIndex],
+                  status: status.status,
+                  brief_metadata: {
+                    ...documents.value[docIndex].brief_metadata,
+                    processing_progress: status.progress,
+                    current_task: status.current_task
+                  } as BriefMetadata
                 }
 
-                // Show a toast for warnings
+                // Remove from polling if complete or failed
                 if (
-                  status.status === 'completed_with_warnings' &&
-                  status.warnings &&
-                  status.warnings.length > 0
+                  status.status === 'completed' ||
+                  status.status === 'completed_with_warnings' ||
+                  status.status === 'failed'
                 ) {
-                  toast({
-                    title: 'Processing Completed with Warnings',
-                    description: `The brief was processed successfully but with some non-critical issues.`,
-                    duration: 5000
-                  })
+                  removeFromPolling(docId)
+
+                  // Show appropriate toast based on status
+                  if (status.status === 'failed' && status.errors.length > 0) {
+                    const latestError = status.errors[status.errors.length - 1]
+                    toast({
+                      title: 'Processing Error',
+                      description: `${latestError.error}`,
+                      variant: 'destructive',
+                      duration: 5000
+                    })
+                  } else if (
+                    status.status === 'completed' ||
+                    status.status === 'completed_with_warnings'
+                  ) {
+                    toast({
+                      title: 'Processing Complete',
+                      description: `${
+                        documents.value[docIndex].title || 'Document'
+                      } processing has completed`,
+                      duration: 5000
+                    })
+                  }
                 }
               }
             }
+          } catch (error) {
+            console.error(
+              `[DEBUG] Error checking status for document ${docId}:`,
+              error
+            )
           }
         }
 
+        // If no more processing documents, stop polling
         if (processingDocuments.value.size === 0) {
           stopPolling()
         }
       } else {
         stopPolling()
       }
-    }, 3000)
+    }, 5000) // Poll every 5 seconds
   }
 
   // Stop polling
@@ -171,8 +200,9 @@ export const useDocumentStore = defineStore('documents', () => {
 
   // Add document to polling
   const addToPolling = (documentId: string) => {
+    console.log(`[DEBUG] Adding document ${documentId} to polling queue`)
     processingDocuments.value.add(documentId)
-    startPolling()
+    startPolling() // Make sure polling is active
   }
 
   // Remove document from polling
@@ -410,6 +440,31 @@ export const useDocumentStore = defineStore('documents', () => {
     }
   }
 
+  const getDocumentMetadata = async (document_id: string) => {
+    const data: any = await $fetch(`/api/documents/${document_id}/metadata`, {
+      method: 'GET',
+      headers: { 'Content-Type': 'application/json' },
+      retry: 0,
+      async onResponseError({ request, response, options }) {
+        // Log error
+        if (response._data && response._data.detail) {
+          toast({
+            description: response._data.detail,
+            variant: 'destructive'
+          })
+        }
+      }
+    }).catch((error) => {
+      console.log('Error fetching document overview', error)
+    })
+
+    if (data) {
+      return { data, error: false }
+    } else {
+      return { data, error: true }
+    }
+  }
+
   const getDocumentCompetitorAnalysis = async (document_id: string) => {
     const data: any = await $fetch(
       `/api/documents/${document_id}/competitor_analysis`,
@@ -534,35 +589,94 @@ export const useDocumentStore = defineStore('documents', () => {
     return false
   }
 
+  const updateScoring = async (
+    document_id: string,
+    scoreConstants: number[]
+  ) => {
+    console.log(scoreConstants)
+    const data: any = await $fetch(`/api/documents/${document_id}/metadata`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: {
+        keyword_scoring_weights: [
+          scoreConstants.intent / 100,
+          scoreConstants.volume / 100,
+          scoreConstants.gap / 100,
+          scoreConstants.similarity / 100,
+          scoreConstants.difficulty / 100
+        ]
+      }
+    })
+
+    if (data && data.id) {
+      return true
+    }
+    return false
+  }
+
   const recalculatePlacements = async (document_id: string) => {
     try {
-      const data: any = await $fetch(
+      const response = await $fetch(
         `/api/documents/${document_id}/recalculate_placements`,
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: { force: true }
+          headers: { 'Content-Type': 'application/json' }
         }
       )
 
-      toast({
-        title: 'Success',
-        description: 'Keyword placement analysis triggered successfully',
-        variant: 'default'
-      })
-
-      return data
-    } catch (error: any) {
-      console.error('[DEBUG] Error recalculating placements:', error)
-
+      if (response) {
+        toast({
+          title: 'Success',
+          description: 'Keyword placement recalculation has been started',
+          duration: 3000
+        })
+        return true
+      }
+      return false
+    } catch (error) {
+      console.error('Error recalculating placements:', error)
       toast({
         title: 'Error',
-        description:
-          error?.data?.message || 'Failed to recalculate keyword placements',
-        variant: 'destructive'
+        description: 'Failed to recalculate keyword placements',
+        variant: 'destructive',
+        duration: 3000
       })
+      return false
+    }
+  }
 
-      return null
+  const processDocument = async (document_id: string) => {
+    try {
+      const response = await api.processDocument(document_id)
+
+      if (response) {
+        // Find the document in the store and update its status
+        const docIndex = documents.value.findIndex(
+          (d) => d.id.toString() === document_id
+        )
+        if (docIndex !== -1) {
+          documents.value[docIndex].status = 'processing'
+          // Add to polling to track progress
+          addToPolling(document_id)
+        }
+
+        toast({
+          title: 'Success',
+          description: 'Document processing has started',
+          duration: 3000
+        })
+        return true
+      }
+      return false
+    } catch (error) {
+      console.error('Error processing document:', error)
+      toast({
+        title: 'Error',
+        description: 'Failed to start document processing',
+        variant: 'destructive',
+        duration: 3000
+      })
+      return false
     }
   }
 
@@ -571,32 +685,49 @@ export const useDocumentStore = defineStore('documents', () => {
       const response = await api.reprocessDocument(document_id)
 
       if (response) {
-        addToPolling(document_id) // Start polling for this document
-        await fetchDocuments() // Refresh the list to get updated status
+        // Find the document in the store and update its status
+        const docIndex = documents.value.findIndex(
+          (d) => d.id.toString() === document_id
+        )
+        if (docIndex !== -1) {
+          // Update document status to 'processing'
+          documents.value[docIndex].status = 'processing'
+
+          // Reset any existing progress data in brief_metadata
+          if (documents.value[docIndex].brief_metadata) {
+            // Use type casting to avoid TypeScript errors
+            const briefMetadata = documents.value[docIndex]
+              .brief_metadata as any
+
+            // Create a new object to trigger reactivity
+            documents.value[docIndex].brief_metadata = {
+              ...documents.value[docIndex].brief_metadata,
+              // Use any type for these additional properties
+              processing_progress: 0,
+              current_task: 'initializing',
+              task_chain: undefined // Clear any existing task chain
+            } as any
+          }
+
+          // Add to polling to track progress
+          addToPolling(document_id)
+        }
+
         toast({
           title: 'Success',
-          description: 'Document reprocessing started'
+          description: 'Document reprocessing has started',
+          duration: 3000
         })
         return true
       }
       return false
-    } catch (error: any) {
-      console.error('[DEBUG] Error reprocessing document:', error)
-
-      // Handle authentication errors
-      if (error.statusCode === 401) {
-        toast({
-          title: 'Authentication Error',
-          description: 'Please log in again to continue.',
-          variant: 'destructive'
-        })
-        return false
-      }
-
+    } catch (error) {
+      console.error('Error reprocessing document:', error)
       toast({
         title: 'Error',
-        description: 'Failed to reprocess document',
-        variant: 'destructive'
+        description: 'Failed to start document reprocessing',
+        variant: 'destructive',
+        duration: 3000
       })
       return false
     }
@@ -607,49 +738,23 @@ export const useDocumentStore = defineStore('documents', () => {
     documentId: string
   ): Promise<ProcessingStatus | null> => {
     try {
-      const response = await $fetch<{
-        status: string
-        brief_metadata?: {
-          task_chain?: TaskChainState
-        }
-        details?: {
-          progress: number
-          errors: any[]
-        }
-        step?: string
-      }>(`/api/documents/${documentId}/processing-status`, {
-        method: 'GET',
-        headers: { 'Content-Type': 'application/json' }
-      })
+      const response = await api.getProcessingStatus(documentId)
 
       if (!response) return null
 
-      // Handle new response format (from our updated API)
-      if (response.details && response.step) {
-        return {
-          status: response.status,
-          progress: response.details.progress || 0,
-          current_task: response.step,
-          errors: response.details.errors || []
-        }
-      }
-
-      // Handle old response format
-      const taskChain = response.brief_metadata?.task_chain
-      if (!taskChain) {
-        return {
-          status: response.status,
-          progress: 0,
-          current_task: null,
-          errors: []
-        }
-      }
-
+      // Process the response data to return a standardized format
       return {
-        status: response.status,
-        progress: taskChain.progress,
-        current_task: taskChain.current_task,
-        errors: taskChain.errors
+        status: response.status || 'unknown',
+        progress: response.progress || 0,
+        current_task: response.current_task || null,
+        errors: response.errors || [],
+        tasks: response.tasks || {},
+        started_at: response.started_at || null,
+        completed_at: response.completed_at || null,
+        // Log the received task data to help with debugging
+        ...(window.location.hostname === 'localhost'
+          ? { debug_data: JSON.stringify(response).substring(0, 500) }
+          : {})
       }
     } catch (error) {
       console.error('Error fetching processing status:', error)
@@ -663,25 +768,28 @@ export const useDocumentStore = defineStore('documents', () => {
   })
 
   return {
-    fetchDocuments,
+    documents,
+    isLoading,
     documentsFetched,
+    isCreatingDocument,
+    fetchDocuments,
     getDocument,
-    getDocumentOverview,
-    getDocumentPerformance,
-    getDocumentKeywordAnalysis,
-    getDocumentCompetitorAnalysis,
-    getDocumentContentAnalysis,
-    getDocumentSEOStructure,
     createDocument,
     deleteDocument,
+    processDocument,
     reprocessDocument,
     updateSectionText,
     updateSectionDisplay,
     recalculatePlacements,
-    documents,
-    isCreatingDocument,
-    isLoading,
-    processingDocuments, // Export for component use if needed
+    getDocumentOverview,
+    getDocumentPerformance,
+    getDocumentKeywordAnalysis,
+    getDocumentMetadata,
+    getDocumentCompetitorAnalysis,
+    getDocumentContentAnalysis,
+    getDocumentSEOStructure,
+    updateScoring,
+    processingDocuments,
     getProcessingStatus
   }
 })

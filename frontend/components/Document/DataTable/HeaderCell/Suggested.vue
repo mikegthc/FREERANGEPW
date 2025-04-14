@@ -7,14 +7,14 @@
             variant="ghost"
             class="cursor-pointer text-xs color-text-muted px-1"
             @click="emit('buttonClick')">
-            Suggested
+            Selected
           </Button>
         </TooltipTrigger>
         <TooltipContent class="w-72 py-2 px-3">
           <p>
-            <strong>Suggested</strong>
+            <strong>Selected</strong>
             <br />
-            Keywords recommended for inclusion in your content strategy. Using
+            Keywords selected for inclusion in your content strategy. Using
             these keywords in your content can help improve visibility and
             performance in search engine results.
           </p>

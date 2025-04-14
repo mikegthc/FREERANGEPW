@@ -1,16 +1,12 @@
 <template>
-  <div class="h-screen grid grid-cols-2 gap-0">
+  <div class="h-screen grid grid-cols-1 md:grid-cols-2 gap-0">
     <div
-      class="color-bg-primary p-7 left-hero flex flex-col justify-between items-start">
+      class="color-bg-primary p-7 left-hero flex-col justify-between items-start hidden md:flex">
       <img
         class="h-8"
         src="~/assets/images/allianz.svg"
         alt="Allianz Logo White" />
-      <div class="color-text-onColor text-xl">
-        "Successful SEO begins with valuable content for the user."
-        <br />
-        — Neil Patel
-      </div>
+      <div class="color-text-onColor text-xl"></div>
     </div>
     <div class="flex flex-col justify-center items-center">
       <slot />
@@ -25,6 +21,7 @@ import Toaster from '@/components/ui/toast/Toaster.vue'
 
 <style lang="scss" scoped>
 .left-hero {
+  background-repeat: no-repeat;
   background-image: url('~/assets/images/mark-fsp.svg');
 }
 </style>

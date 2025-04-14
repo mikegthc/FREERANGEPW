@@ -39,7 +39,7 @@
               <div
                 class="absolute w-full h-full flex items-center justify-center top-0 left-0 pb-12"
                 v-if="!(props.data?.metrics && props.data.metrics.length > 0)">
-                <div class="py-6 px-8 bg-orange-100 flex gap-2">
+                <div class="py-6 px-8 color-bg-info-muted flex gap-2">
                   <InfoIcon
                     :strokeWidth="1"
                     :size="24" />
@@ -123,7 +123,7 @@
 </template>
 
 <script lang="ts" setup>
-import { InfoIcon, LucidePieChart } from 'lucide-vue-next'
+import { Info as InfoIcon, LucidePieChart } from 'lucide-vue-next'
 import { VueShowdown } from 'vue-showdown'
 import { ref, computed, watch } from 'vue'
 import {

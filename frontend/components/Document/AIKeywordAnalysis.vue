@@ -41,10 +41,13 @@
           <div class="mb-8 p-3 overflow-auto h-[calc(100vh-56px)]">
             <div class="px-2 col-span-2 text-sm">
               <DocumentDataTable
-                :data="keywordSuggestions"
+                :data="keywordSuggestionsTemp"
                 :competitors="competitors"
                 :mode="'advanced'"
-                @suggestion-status-change="suggetionChanged" />
+                :show_similarity="true"
+                :scoring="scoring"
+                @suggestion-status-change="suggetionChanged"
+                @scoreValuesSave="scoreValuesSave" />
             </div>
           </div>
         </SheetContent>
@@ -75,6 +78,7 @@
             :isNumberOne="data.keyword_number_1"
             :mode="'basic'"
             :data="selectedSuggestions"
+            :show_similarity="true"
             :competitors="competitors" />
         </div>
       </div>
@@ -90,6 +94,7 @@
           <Button
             variant="outline"
             @click="recalculate"
+            v-if="data.keyword_number_1 != true"
             :disabled="keywordPlacementSuggestionsLoading">
             {{ keywordPlacementSuggestionsLoading ? 'Updating' : 'Update' }}
             <LucideLoader2
@@ -178,14 +183,14 @@
             </div>
             <div
               class="absolute w-full h-full flex items-center justify-center top-0 left-0 pb-12">
-              <div class="py-6 px-8 bg-orange-100 flex gap-2">
+              <div class="py-6 px-8 color-bg-info-muted flex gap-2">
                 <InfoIcon
                   :strokeWidth="1"
                   :size="24" />
                 {{
                   data.keyword_number_1 === true
                     ? 'The page is already at the top rank- #1. No keyword placement suggestions will be generated.'
-                    : 'We’re having trouble retrieving data from one or more sources. Please try again later'
+                    : "We're having trouble retrieving data from one or more sources. Please try again later"
                 }}
               </div>
             </div>
@@ -216,7 +221,8 @@ import { useToast } from '~/components/ui/toast'
 import { Skeleton } from '~/components/ui/skeleton'
 
 const { toast } = useToast()
-const { recalculatePlacements, getDocumentKeywordAnalysis } = useDocumentStore()
+const { recalculatePlacements, getDocumentKeywordAnalysis, updateScoring } =
+  useDocumentStore()
 
 const props = defineProps<{
   data: DocumentKeywordAnalysis | null
@@ -229,7 +235,10 @@ const document_id = route.params.id as string
 
 const competitors = ref<Competitor[]>([])
 
+const scoring = ref('')
+
 const keywordSuggestions = ref<KeywordData[]>([])
+const keywordSuggestionsTemp = ref<KeywordData[]>([])
 const keywordPlacementSuggestions = ref<KeywordPacementHeading[]>([])
 
 const showAlert = ref(false)
@@ -239,7 +248,7 @@ const previewState = ref(false)
 watch(
   props,
   async (newProps, oldProps) => {
-    console.log(newProps)
+    console.log(newProps.data, oldProps.data)
     if (newProps.data && newProps.data?.display != undefined) {
       previewState.value =
         newProps.data.display ||
@@ -263,6 +272,7 @@ watch(
       newProps.data.keyword_suggestions.competitors
     ) {
       competitors.value = newProps.data.keyword_suggestions.competitors
+      scoring.value = newProps.data.scoring
     }
   },
   { once: true }
@@ -291,6 +301,32 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
       item.suggested = status
     }
     return item
+  })
+}
+
+const scoreValuesSave = async (scoreConstants) => {
+  try {
+    // Then try to save to the backend
+    await updateScoring(document_id, scoreConstants)
+
+    // Show success toast
+    toast({
+      title: 'Scoring updated'
+    })
+  } catch (error) {
+    console.error('Error toggling preview:', error)
+
+    // Show error toast
+    toast({
+      title: 'Error',
+      description: 'Failed to update section display. Please try again.',
+      variant: 'destructive'
+    })
+  }
+
+  keywordSuggestions.value = keywordSuggestions.value.map((item) => {
+    const score = getCalculatedScore(item, scoreConstants)
+    return { ...item, score: score }
   })
 }
 
@@ -380,6 +416,10 @@ const sheetOpen = (openState: boolean) => {
     setTimeout(() => {
       loadingTable.value = false
     }, 2000) // 3000 milliseconds = 3 seconds
+  } else {
+    keywordSuggestionsTemp.value = JSON.parse(
+      JSON.stringify(keywordSuggestions.value)
+    )
   }
 }
 </script>

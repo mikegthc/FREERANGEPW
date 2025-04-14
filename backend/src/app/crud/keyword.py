@@ -101,6 +101,23 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         result = await db.execute(query)
         return result.scalars().all()
 
+    async def get_brief_primary_keyword(
+        self,
+        db: AsyncSession,
+        *,
+        brief_id: int
+    ) -> Optional[BriefKeyword]:
+        """Get primary keyword for a brief."""
+        query = select(self.model).options(
+            selectinload(self.model.keyword)
+        ).where(
+            self.model.brief_id == brief_id,
+            self.model.is_deleted.is_(False),
+            self.model.is_primary.is_(True)
+        )
+        result = await db.execute(query)
+        return result.scalar_one_or_none()
+    
     async def get_by_brief_and_keyword(
         self,
         db: AsyncSession,
@@ -149,11 +166,12 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
             .where(
                 self.model.brief_id == brief_id,
             )
-            .order_by(self.model.score.desc())
+            .order_by(BriefKeyword.score.desc().nulls_last())
             .offset(skip).limit(limit)
         )
         result = await db.execute(query)
         keywords = result.all()
+        primary_keyword = await self.get_brief_primary_keyword(db, brief_id=brief_id)
         data = [
             {
                 "keyword": kw_text,
@@ -165,7 +183,9 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
                 "gap": await has_gap(brief_kw),
                 "suggested": brief_kw.suggested,
                 "ai_suggested": brief_kw.ai_suggested,
-                "score": brief_kw.score
+                "score": brief_kw.score,
+                "cosine_similarity": brief_kw.cosine_similarity,
+                "intent_score": await get_intent_score(brief_kw, primary_keyword.intent)
             }
             for brief_kw, kw_text in keywords
         ]
@@ -197,6 +217,17 @@ async def has_gap(brief_keyword: BriefKeyword) -> bool:
     if not brief_keyword.competitor_usage["domestic_usage"] and any(brief_keyword.competitor_usage["competitor_usage"]):
         return True
     return False
+
+async def get_intent_score(brief_keyword: BriefKeyword, primary_intents: str|list) -> int:
+    if not brief_keyword.intent:
+        return 0
+    if not primary_intents:
+        return 0
+
+    for intent in brief_keyword.intent:
+        if intent in primary_intents:
+            return 1
+    return 0
 
 keyword = KeywordCRUD(Keyword)
 brief_keyword = BriefKeywordCRUD(BriefKeyword) 

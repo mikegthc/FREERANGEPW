@@ -7,7 +7,7 @@
           Enter your email below to login to your account
         </CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent class="text-sm">
         <FormField
           v-slot="{ componentField }"
           name="email">
@@ -28,11 +28,11 @@
           v-slot="{ componentField }"
           name="password">
           <FormItem>
-            <div class="flex justify-between">
+            <div class="flex justify-between items-center">
               <FormLabel>Password</FormLabel>
               <NuxtLink
                 href="#"
-                class="underline">
+                class="underline text-sm leading-none">
                 Forgot your password?
               </NuxtLink>
             </div>

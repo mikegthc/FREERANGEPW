@@ -265,7 +265,7 @@ interface TaskChainState {
   errors: Array<{ task: string; error: string; timestamp: string }>
   started_at?: string
   updated_at?: string
-  tasks?: Record<string, boolean>
+  tasks?: Record<string, { completed: boolean }>
   task_details?: {
     main_task: string
     description: string
@@ -287,6 +287,13 @@ interface BriefMetadata {
   current_task?: string
   errors?: Array<{ task: string; error: string; timestamp: string }>
   task_chain?: TaskChainState
+  // Legacy fields
+  competitors?: string[]
+  content_goals?: string[]
+  target_region?: string
+  market_segment?: string
+  target_audience?: string
+  created_by_name?: string
 }
 
 interface ApiDocument {
@@ -328,22 +335,48 @@ const api = useApi()
 const pollingInterval = ref<number | null>(null)
 const processingDocumentIds = ref<Set<string>>(new Set())
 
-// Add a reactive reference to track document statuses
+// Add a reactive reference to track document statuses and progress
 const documentStatuses = ref<Record<string, string>>({})
+const documentProgress = ref<Record<string, number>>({})
+const highestCompletedTasksCount = ref<Record<string, number>>({})
+const documentTasks = ref<
+  Record<
+    string,
+    {
+      currentTask: string
+      completedTasks: number
+      totalTasks: number
+    }
+  >
+>({})
 
 // Helper function to update document status
-const updateDocumentStatus = (docId: string, newStatus: string) => {
+const updateDocumentStatus = (
+  docId: string,
+  newStatus: string,
+  progress: number = 0,
+  taskInfo?: { currentTask: string; completedTasks: number; totalTasks: number }
+) => {
   const docIndex = documentStore.documents.findIndex((doc) => doc.id == docId)
   if (docIndex !== -1) {
     console.log(
       `[DEBUG] Updating document ${docId} status from ${documentStore.documents[docIndex].status} to ${newStatus}`
     )
     // Create a new array reference to trigger reactivity
-    documentStore.documents = documentStore.documents.map((doc, index) =>
-      index === docIndex ? { ...doc, status: newStatus } : doc
-    )
-    // Also update our reactive reference
+    if (newStatus === 'processing') {
+      documentStore.documents[docIndex].status = newStatus
+    } else {
+      documentStore.documents = documentStore.documents.map((doc, index) =>
+        index === docIndex ? { ...doc, status: newStatus } : doc
+      )
+    }
+
+    // Also update our reactive references
     documentStatuses.value[docId] = newStatus
+    documentProgress.value[docId] = progress
+    if (taskInfo) {
+      documentTasks.value[docId] = taskInfo
+    }
     console.log(
       `[DEBUG] Document status after update: ${documentStore.documents[docIndex].status}`
     )
@@ -357,9 +390,9 @@ const updateDocumentStatus = (docId: string, newStatus: string) => {
 
 // Start polling for document updates
 const startPolling = () => {
-  // Poll every 2 seconds (reduced from 3 seconds)
+  // Poll every 10 seconds to prevent excessive polling
   if (!pollingInterval.value) {
-    pollingInterval.value = window.setInterval(pollDocumentUpdates, 4000)
+    pollingInterval.value = window.setInterval(pollDocumentUpdates, 10000)
     console.log('[DEBUG] Started polling for document updates')
   }
 }
@@ -376,21 +409,6 @@ const pollDocumentUpdates = async () => {
     Array.from(processingDocumentIds.value)
   )
 
-  // Check the current status of all documents in the processing queue
-  for (const docId of Array.from(processingDocumentIds.value)) {
-    const docIndex = documentStore.documents.findIndex((doc) => doc.id == docId)
-    if (docIndex !== -1) {
-      console.log(
-        `[DEBUG] Document ${docId} current status before API call:`,
-        documentStore.documents[docIndex].status
-      )
-      console.log(
-        `[DEBUG] Document ${docId} current status in reactive ref:`,
-        documentStatuses.value[docId]
-      )
-    }
-  }
-
   // Track completed documents to show a single toast at the end
   const completedDocs: string[] = []
   const failedDocs: string[] = []
@@ -399,33 +417,48 @@ const pollDocumentUpdates = async () => {
   const statusChecks = Array.from(processingDocumentIds.value).map(
     async (docId) => {
       try {
-        // Use the API to get the processing status for this specific document
         const status = await api.getProcessingStatus(docId)
-
-        console.log(`[DEBUG] Status for document ${docId}:`, status)
 
         if (!status) {
           console.log(`[DEBUG] No status returned for document ${docId}`)
           return
         }
 
-        if (status.details.started_at) {
-          // Add Timeout for 5 minutes so no documents cannot be completed before 5 mins
-          const startedat: Date = new Date(status.details.started_at)
-          const now: Date = new Date()
-          if (!isNaN(startedat.getTime()) && !isNaN(now.getTime())) {
-            const diffInMs: number = now.getTime() - startedat.getTime()
-            const diffInMinutes: number = diffInMs / (1000 * 60)
-            if (diffInMinutes < 5) {
-              console.log(`[DEBUG] Time past ${diffInMinutes}`)
-              return
-            }
-          }
+        // Add detailed logging about the response 
+        console.log(`[DEBUG] Status response for document ${docId}:`, {
+          status: status.status,
+          progress: status.progress,
+          current_task: status.current_task,
+          task_count: status.tasks ? Object.keys(status.tasks).length : 0,
+          core_tasks: status.tasks ? Object.keys(status.tasks).filter((t: string) => 
+            !['attach_sections', 'page_performance'].includes(t)
+          ) : []
+        });
+
+        // If there are tasks present, log details about task status
+        if (status.tasks && Object.keys(status.tasks).length > 0) {
+          const taskDetails = Object.entries(status.tasks).map(([name, info]: [string, any]) => {
+            return {
+              name,
+              completed: info.completed || info.status === 'completed',
+              status: info.status,
+              is_core: info.is_core_task !== false && !['attach_sections', 'page_performance'].includes(name)
+            };
+          });
+          console.log(`[DEBUG] Detailed task status for ${docId}:`, taskDetails);
+        }
+
+        // Verify that the response is for the correct document
+        if (status.brief_id && status.brief_id.toString() !== docId) {
+          console.log(
+            `[DEBUG] Response brief_id ${status.brief_id} doesn't match requested document ${docId}`
+          )
+          return
         }
 
         // Find the document in the store
         const docIndex = documentStore.documents.findIndex(
-          (doc) => doc.id == docId
+          (doc) => doc.id.toString() === docId
         )
         if (docIndex === -1) {
           console.log(`[DEBUG] Document ${docId} not found in store`)
@@ -433,32 +466,125 @@ const pollDocumentUpdates = async () => {
         }
 
         const doc = documentStore.documents[docIndex]
-        console.log(
-          `[DEBUG] Current status for document ${docId}:`,
-          documentStatuses.value[docId]
-        )
 
-        // Update document status based on the processing status response
+        // Get comprehensive task information
+        let currentTask = status.current_task || ''
+        let completedTasks = 0
+        let totalTasks = 1
+
+        // Process task information from the response
+        if (status.tasks) {
+          // Count completed tasks properly
+          completedTasks = 0
+          // Filter to only count core tasks (excluding background tasks)
+          const coreTaskNames = Object.keys(status.tasks).filter(name => 
+            !['attach_sections', 'page_performance'].includes(name)
+          )
+          
+          for (const taskName of coreTaskNames) {
+            const taskInfo = status.tasks[taskName]
+            if (taskInfo.completed || taskInfo.status === 'completed') {
+              completedTasks++
+            }
+          }
+          
+          // Check if we've seen a higher completed count for this document before
+          // This prevents the count from going backward
+          if (!highestCompletedTasksCount.value[docId] || completedTasks > highestCompletedTasksCount.value[docId]) {
+            highestCompletedTasksCount.value[docId] = completedTasks
+          } else {
+            // Use the highest count we've seen so far to prevent going backward
+            completedTasks = highestCompletedTasksCount.value[docId]
+          }
+
+          // If no current task is specified but we have tasks, find an in-progress task
+          if (!currentTask) {
+            for (const [taskName, taskInfo] of Object.entries(status.tasks)) {
+              // Skip background tasks
+              if (['attach_sections', 'page_performance'].includes(taskName)) {
+                continue
+              }
+              
+              if (taskInfo.status === 'running' || 
+                  (!taskInfo.completed && taskInfo.started_at && !taskInfo.completed_at)) {
+                currentTask = taskName
+                break
+              }
+            }
+            
+            // If we still don't have a current task but some tasks aren't complete,
+            // find the first non-completed task
+            if (!currentTask && completedTasks < 7) {
+              for (const [taskName, taskInfo] of Object.entries(status.tasks)) {
+                if (!['attach_sections', 'page_performance'].includes(taskName) && 
+                    !taskInfo.completed && taskInfo.status !== 'completed') {
+                  currentTask = taskName
+                  break
+                }
+              }
+            }
+          }
+          
+          // Format task name for display (convert snake_case to Title Case)
+          if (currentTask) {
+            currentTask = currentTask
+              .split('_')
+              .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+              .join(' ')
+          }
+        }
+
+        // Update task info calculation to consistently track core tasks
+        const taskInfo = {
+          currentTask,
+          completedTasks,
+          totalTasks: 7  // Always use 7 as total core tasks, matching backend core_tasks list
+        }
+        documentTasks.value[docId] = taskInfo
+
+        // Special case: If progress is high (>90%) but task count is low, adjust task count
+        if (status.progress >= 90 && completedTasks < 6) {
+          documentTasks.value[docId].completedTasks = 6
+          highestCompletedTasksCount.value[docId] = 6
+          console.log(`[DEBUG] Adjusted task count to 6/7 because progress is high (${status.progress}%)`)
+        }
+
+        // Log consistent task counts
+        console.log(`[DEBUG] Document ${docId} progress: ${status.progress}%, task: ${currentTask}, completed: ${completedTasks}/${taskInfo.totalTasks}`)
+
+        // Pass updated task info in all status updates
         if (
           status.status === 'completed' ||
           status.status === 'completed_with_warnings'
         ) {
-          console.log(
-            `[DEBUG] Document ${docId} completed, updating status to ${status.status}`
+          // When status is completed, always show full task completion
+          const completedTaskInfo = {
+            currentTask: '',
+            completedTasks: 7, // All tasks completed
+            totalTasks: 7
+          }
+          
+          // Update highest seen count
+          highestCompletedTasksCount.value[docId] = 7
+          
+          updateDocumentStatus(
+            docId,
+            status.status,
+            status.progress || 100,
+            completedTaskInfo
           )
-          // Document is completed - use the helper function
-          updateDocumentStatus(docId, status.status)
           processingDocumentIds.value.delete(docId)
           completedDocs.push(doc.title)
         } else if (status.status === 'failed') {
-          console.log(`[DEBUG] Document ${docId} failed, updating status`)
-          // Document failed - use the helper function
-          updateDocumentStatus(docId, 'failed')
+          updateDocumentStatus(docId, 'failed', 0, taskInfo)
           processingDocumentIds.value.delete(docId)
           failedDocs.push(doc.title)
-        } else {
-          console.log(
-            `[DEBUG] Document ${docId} still processing, status: ${status.status}`
+        } else if (status.status === 'processing') {
+          updateDocumentStatus(
+            docId,
+            'processing',
+            status.progress || 0,
+            taskInfo
           )
         }
       } catch (error) {
@@ -473,40 +599,6 @@ const pollDocumentUpdates = async () => {
   // Wait for all status checks to complete
   await Promise.all(statusChecks)
 
-  // Force table to refresh
-  table.value.getRowModel()
-  console.log('[DEBUG] Table refreshed after status updates')
-
-  // Check if the document status is properly reflected in the table
-  for (const docId of Array.from(processingDocumentIds.value)) {
-    console.log(
-      `[DEBUG] Document ${docId} status in reactive ref after refresh:`,
-      documentStatuses.value[docId]
-    )
-    const docIndex = documentStore.documents.findIndex((doc) => doc.id == docId)
-    if (docIndex !== -1) {
-      console.log(
-        `[DEBUG] Document ${docId} status in store after refresh:`,
-        documentStore.documents[docIndex].status
-      )
-    }
-  }
-
-  // Also check completed documents
-  for (const title of completedDocs) {
-    const doc = documentStore.documents.find((doc) => doc.title === title)
-    if (doc) {
-      console.log(
-        `[DEBUG] Completed document ${doc.id} status in reactive ref:`,
-        documentStatuses.value[doc.id]
-      )
-      console.log(
-        `[DEBUG] Completed document ${doc.id} status in store after refresh:`,
-        doc.status
-      )
-    }
-  }
-
   // Show consolidated toasts if needed
   if (completedDocs.length === 1) {
     toast({
@@ -514,14 +606,6 @@ const pollDocumentUpdates = async () => {
       description: `${completedDocs[0]} processing has completed successfully`,
       variant: 'default'
     })
-
-    // Check document status after toast
-    const doc = documentStore.documents.find(
-      (doc) => doc.title === completedDocs[0]
-    )
-    if (doc) {
-      console.log(`[DEBUG] Document ${doc.id} status after toast:`, doc.status)
-    }
   } else if (completedDocs.length > 1) {
     toast({
       title: 'Processing Complete',
@@ -572,10 +656,53 @@ onMounted(async () => {
   // Initialize document statuses
   documentStore.documents.forEach((doc) => {
     documentStatuses.value[doc.id] = doc.status
+    
+    // Initialize progress based on brief_metadata if available
+    let progress = 0
+    if (doc.brief_metadata) {
+      // Use type casting to access potentially missing properties
+      const metadata = doc.brief_metadata as any
+      if (metadata.processing_progress) {
+        progress = metadata.processing_progress
+      }
+    }
+    documentProgress.value[doc.id] = progress
+    
+    // Initialize task information
+    let currentTask = ''
+    let completedTasks = 0
+    const totalTasks = 7  // Always use 7 as the fixed core task count
+    
+    // If brief_metadata has task_chain data, use it to initialize tasks
+    if (doc.brief_metadata) {
+      // Use type casting to access potentially missing properties
+      const metadata = doc.brief_metadata as any
+      if (metadata.task_chain) {
+        const taskChain = metadata.task_chain
+        currentTask = taskChain.current_task || ''
+        
+        // Count completed tasks
+        if (taskChain.tasks) {
+          completedTasks = Object.values(taskChain.tasks).filter(
+            (task: any) => task.completed
+          ).length
+        }
+      }
+    }
+    
+    // Initialize highest completed task count
+    highestCompletedTasksCount.value[doc.id] = completedTasks
+    
+    // Store task information for display
+    documentTasks.value[doc.id] = {
+      currentTask,
+      completedTasks,
+      totalTasks
+    }
 
     // Only add to processing queue if it's actually still processing
     if (doc.status === 'processing') {
-      processingDocumentIds.value.add(doc.id)
+      processingDocumentIds.value.add(doc.id.toString())
     }
   })
 
@@ -614,22 +741,38 @@ const columns: ColumnDef<ApiDocument>[] = [
     header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
+      const taskInfo = documentTasks.value[doc.id] || { currentTask: '', completedTasks: 0, totalTasks: 0 }
 
       return h(DocumentIndexDataTableCellStatus, {
-        status: row.getValue('status'),
-        created_at: doc.created_at
+        status: row.getValue('status') || 'not_started',
+        created_at: doc.created_at,
+        processingProgress: documentProgress.value[doc.id] || 0,
+        currentTask: taskInfo.currentTask,
+        completedTasks: taskInfo.completedTasks,
+        totalTasks: taskInfo.totalTasks
       })
     }
   },
   {
     accessorKey: 'title',
     header: () =>
-      h('div', { class: 'text-left color-text-muted pl-4' }, 'Name'),
+      h('div', { class: 'text-left ps-4 color-text-muted' }, 'Title'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
+      if (!doc) return null
+
+      // Get task info, with default values for new documents
+      const taskInfo = documentTasks.value[doc.id] || {
+        currentTask: doc.status === 'processing' ? 'initializing' : '',
+        completedTasks: 0,
+        totalTasks: 1
+      }
 
       return h(DocumentIndexDataTableCellTitle, {
-        doc: doc
+        doc,
+        currentTask: taskInfo.currentTask,
+        completedTasks: taskInfo.completedTasks,
+        totalTasks: taskInfo.totalTasks
       })
     }
   },
@@ -676,20 +819,20 @@ const columns: ColumnDef<ApiDocument>[] = [
       )
     }
   },
-  {
-    accessorKey: 'page_type',
-    header: () => h('div', { class: 'text-left color-text-muted' }, 'Type'),
-    cell: ({ row }: { row: TableRow }) => {
-      const pageType = row.getValue('page_type')
-      return h(
-        'div',
-        {
-          class: 'text-left text-sm color-text-muted capitalize'
-        },
-        pageType || ''
-      )
-    }
-  },
+  // {
+  //   accessorKey: 'page_type',
+  //   header: () => h('div', { class: 'text-left color-text-muted' }, 'Type'),
+  //   cell: ({ row }: { row: TableRow }) => {
+  //     const pageType = row.getValue('page_type')
+  //     return h(
+  //       'div',
+  //       {
+  //         class: 'text-left text-sm color-text-muted capitalize'
+  //       },
+  //       pageType || ''
+  //     )
+  //   }
+  // },
   {
     accessorKey: 'country',
     header: () =>
@@ -793,6 +936,16 @@ const columns: ColumnDef<ApiDocument>[] = [
                   )
                 ]),
                 h(DropdownMenuContent, { align: 'end' }, () => [
+                  h(
+                    DropdownMenuItem,
+                    {
+                      onClick: () => reprocessDocument(doc.id)
+                    },
+                    () => [
+                      h(LucideRotateCw, { class: 'mr-2 h-4 w-4' }),
+                      'Reprocess Brief'
+                    ]
+                  ),
                   h(
                     DropdownMenuItem,
                     {
@@ -923,28 +1076,23 @@ const dialogDescription = computed(() => {
 const reprocessDocument = async (document_id: string) => {
   try {
     console.log(`[DEBUG] Starting reprocessing for document ${document_id}`)
-    const response = await api.reprocessDocument(document_id)
-    console.log(`[DEBUG] Reprocess API response:`, response)
+    const success = await documentStore.reprocessDocument(document_id)
+    console.log(`[DEBUG] Reprocess success:`, success)
 
-    if (response) {
-      // Add document to the set of processing documents
+    if (success) {
+      // Add only this document to the processing queue
+      processingDocumentIds.value.clear() // Clear any existing processing documents
       processingDocumentIds.value.add(document_id)
       console.log(
         `[DEBUG] Added document ${document_id} to processing queue:`,
         Array.from(processingDocumentIds.value)
       )
 
+      // Update only this document's status
+      updateDocumentStatus(document_id, 'processing', 0)
+
       // Start polling if not already polling
       startPolling()
-
-      // Update the document status in the store to show it's processing
-      updateDocumentStatus(document_id, 'processing')
-      // Force table to refresh
-      table.value.getRowModel()
-      console.log(`[DEBUG] Forced table refresh after status update`)
-
-      // Trigger the fetch but don't await it
-      documentStore.fetchDocuments()
 
       toast({
         title: 'Processing Started',
@@ -965,11 +1113,62 @@ const reprocessDocument = async (document_id: string) => {
   }
 }
 
-const documentCreated = (document_id: string) => {
+const documentCreated = async (document_id: string) => {
+  console.log(`[DEBUG] Document created with ID: ${document_id}`)
+
+  // Initialize task information for the new document
+  documentTasks.value[document_id] = {
+    currentTask: 'initializing',
+    completedTasks: 0,
+    totalTasks: 1
+  }
   documentStatuses.value[document_id] = 'processing'
-  setTimeout(() => {
-    reprocessDocument(document_id)
-  }, 2000) // 3000 milliseconds = 3 seconds
+  documentProgress.value[document_id] = 0
+
+  // Add to processing queue
+  processingDocumentIds.value.add(document_id)
+
+  // Start polling immediately
+  startPolling()
+
+  // Automatically trigger processing for the new document
+  try {
+    console.log(
+      `[DEBUG] Automatically triggering processing for new document ${document_id}`
+    )
+    const success = await documentStore.processDocument(document_id)
+    if (success) {
+      console.log(
+        `[DEBUG] Processing successfully triggered for document ${document_id}`
+      )
+
+      toast({
+        title: 'Processing Started',
+        description: 'Document processing has been initiated'
+      })
+    } else {
+      console.error(
+        `[DEBUG] Failed to trigger processing for document ${document_id}`
+      )
+      toast({
+        title: 'Warning',
+        description:
+          'Document created but processing could not be started automatically',
+        variant: 'destructive'
+      })
+    }
+  } catch (error) {
+    console.error(
+      `[DEBUG] Error triggering processing for document ${document_id}:`,
+      error
+    )
+    toast({
+      title: 'Error',
+      description:
+        'Document created but an error occurred when starting processing',
+      variant: 'destructive'
+    })
+  }
 }
 
 const tableRowClicked = (row: Row<ApiDocument>) => {
