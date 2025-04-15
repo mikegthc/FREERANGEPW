@@ -1,0 +1,123 @@
+{
+    "family": "${BACKEND_SERVICE}",
+    "requiresCompatibilities": ["FARGATE"],
+    "networkMode": "awsvpc",
+    "cpu": "256",
+    "memory": "512",
+    "taskRoleArn": "${ECS_TASK_ROLE}",
+    "executionRoleArn": "${ECS_EXECUTION_ROLE}",
+    "containerDefinitions": [
+        {
+            "name": "${BACKEND_SERVICE}",
+            "image": "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/az-ai-marketing-suite/feature:${BACKEND_SERVICE}-${IMAGE_TAG}",
+            "essential": true,
+            "portMappings": [
+                {
+                    "containerPort": 8000,
+                    "protocol": "tcp"
+                }
+            ],
+            "command": [
+                "sh",
+                "-c",
+                "while ! sh -c 'alembic upgrade head'; do echo 'Retrying Alembic upgrade...'; sleep 5; done && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+            ],
+            "linuxParameters": {
+                "initProcessEnabled": true
+            },
+            "dependsOn": [
+                {
+                    "containerName": "redis",
+                    "condition": "HEALTHY"
+                }
+            ],
+            "logConfiguration": {
+                "logDriver": "awslogs",
+                "options": {
+                    "awslogs-group": "/ecs/backend",
+                    "awslogs-region": "${AWS_REGION}",
+                    "awslogs-stream-prefix": "ecs"
+                }
+            }
+        },
+        {
+            "name": "redis",
+            "image": "redis:alpine",
+            "essential": true,
+            "portMappings": [
+                {
+                    "containerPort": 6379,
+                    "protocol": "tcp"
+                }
+            ],
+            "logConfiguration": {
+                "logDriver": "awslogs",
+                "options": {
+                    "awslogs-group": "/ecs/redis",
+                    "awslogs-region": "${AWS_REGION}",
+                    "awslogs-stream-prefix": "ecs"
+                }
+            },
+            "mountPoints": [
+                {
+                    "sourceVolume": "redis-data",
+                    "containerPath": "/data"
+                }
+            ],
+            "linuxParameters": {
+                "initProcessEnabled": true
+            },
+            "healthCheck": {
+                "command": ["CMD-SHELL", "redis-cli ping"],
+                "interval": 10,
+                "timeout": 5,
+                "retries": 3
+            }
+        },
+        {
+            "name": "worker",
+            "image": "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/az-ai-marketing-suite/feature:${BACKEND_SERVICE}-${IMAGE_TAG}",
+            "essential": true,
+            "linuxParameters": {
+                "initProcessEnabled": true
+            },
+            "command": ["arq", "app.core.worker.settings.WorkerSettings"],
+            "environment": [
+                {"name": "REDIS_CACHE_PORT", "value": "6379"},
+                {"name": "REDIS_QUEUE_PORT", "value": "6379"},
+                {"name": "REDIS_CACHE_HOST", "value": "localhost"},
+                {"name": "REDIS_MAX_CONNECTIONS", "value": "100"},
+                {"name": "REDIS_QUEUE_HOST", "value": "localhost"},
+                {"name": "REDIS_RATE_LIMIT_PORT", "value": "6379"},
+                {"name": "REDIS_RATE_LIMIT_HOST", "value": "localhost"},
+                {"name": "WORKER_MAX_JOBS", "value": "10"}
+            ],
+            "dependsOn": [
+                {
+                    "containerName": "redis",
+                    "condition": "HEALTHY"
+                }
+            ],
+            "logConfiguration": {
+                "logDriver": "awslogs",
+                "options": {
+                    "awslogs-group": "/ecs/worker",
+                    "awslogs-region": "${AWS_REGION}",
+                    "awslogs-stream-prefix": "ecs"
+                }
+            }
+        }
+    ],
+    "volumes": [
+        {
+            "name": "redis-data",
+            "host": {}
+        }
+    ],
+    "tags": [
+        {
+            "key": "project",
+            "value": "az-ai-marketing-suite"
+        }
+    ]
+}
