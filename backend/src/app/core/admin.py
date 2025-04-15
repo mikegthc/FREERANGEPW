@@ -1,4 +1,5 @@
 from typing import Optional
+from datetime import datetime, UTC
 import logging
 
 from fastapi import FastAPI, Request
@@ -14,6 +15,7 @@ from src.app.models.tenant_user import TenantUser
 from src.app.models.tracked_page import TrackedPage
 from src.app.models.seo import Brief, BriefSection, SectionTemplate, Placement
 from src.app.core.db.database import engine, async_session
+from src.app.core.auth.password import get_password_hash
 from src.app.crud.crud_users import crud_users
 from src.app.core.config import settings
 
@@ -204,11 +206,21 @@ class UserAdmin(ModelView, model=User):
         User.is_active: "Active",
         User.is_superuser: "Admin",
         User.role: "Role",
+        User.hashed_password: "Password",
         'tenant_users': "Tenants",
         'assigned_briefs_count': "Briefs",
     }
+    form_edit_rules = [
+        "email",
+        "username",
+        "name",
+        "first_name",
+        "last_name",
+        "is_active",
+        "is_superuser",
+        "role",
+    ]
     form_excluded_columns = [
-        'hashed_password',
         'is_deleted',
         'deleted_at',
         'created_at',
@@ -231,12 +243,23 @@ class UserAdmin(ModelView, model=User):
         },
         'last_name': {
             'placeholder': 'Last Name'
+        },
+        'hashed_password': {
+            'type': 'password'
         }
     }
     can_create = True
     can_edit = True
     can_delete = True
     can_view_details = True
+
+    async def on_model_change(self, data, model, is_created, request) -> None:
+        if is_created:
+            now = datetime.now(UTC)
+            # Hash the password before saving into DB !
+            data["hashed_password"]=get_password_hash(data["hashed_password"])
+            data["created_at"]=now
+            data["updated_at"]=now
     
     def list_query(self, request: Request):
         """Override list_query to eagerly load relationships."""
@@ -246,7 +269,6 @@ class UserAdmin(ModelView, model=User):
             selectinload(User.assigned_briefs),
             selectinload(User.tenant_users).selectinload(TenantUser.user)
         )
-
 
 class TenantAdmin(ModelView, model=Tenant):
     """Admin interface for Tenant model.
