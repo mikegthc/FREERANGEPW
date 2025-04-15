@@ -270,30 +270,9 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = F
                     logger.error(f"Failed to create snapshot: {str(snapshot_error)}")
                     return f"Failed to create snapshot: {str(snapshot_error)}"
                 
-                # Queue analysis tasks in parallel
-                try:
-                    redis = ctx['redis']
-                    
-                    # Queue unified analysis task - handles both content analysis and heading extraction
-                    analysis_job_id = get_deterministic_job_id("analyze_snapshot", snapshot.id)
-                    analysis_job = await redis.enqueue_job(
-                        'analyze_snapshot',
-                        snapshot.id,
-                        _queue_name=queue_name,
-                        _job_id=analysis_job_id
-                    )
-                    if analysis_job:
-                        logger.info(f"Queued unified snapshot analysis for snapshot {snapshot.id}")
-                    else:
-                        logger.info(f"Unified snapshot analysis already queued for snapshot {snapshot.id}")
-                    
-                except Exception as queue_error:
-                    logger.error(f"Failed to queue analysis tasks: {str(queue_error)}")
-                    # Continue processing even if queueing fails
-                
                 try:
                     await session.commit()
-                    return f"Successfully created and queued analysis for snapshot {snapshot.id}"
+                    return f"Successfully created snapshot {snapshot.id}"
                 except Exception as commit_error:
                     logger.error(f"Failed to commit changes: {str(commit_error)}")
                     await session.rollback()

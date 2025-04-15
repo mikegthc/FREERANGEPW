@@ -27,6 +27,7 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     is_superuser: Mapped[bool] = mapped_column(Boolean, default=False)
     role: Mapped[UserRole] = mapped_column(SQLEnum(UserRole), default=UserRole.VIEWER)
+    oauth_sub: Mapped[str | None] = mapped_column(String(255), nullable=True) # OAuth subject identified "sub"
     
     # Soft deletion
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, index=True)

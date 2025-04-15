@@ -187,22 +187,6 @@ async def competitor_page_scrape(ctx: Worker, competitor_page_id: int, force: bo
                         }
                     }
                     
-                    # Queue analysis tasks with unique job IDs
-                    redis = ctx['redis']
-                    
-                    # Queue unified analysis task - handles both content analysis and heading extraction
-                    analysis_job_id = get_deterministic_job_id("analyze_snapshot", snapshot.id)
-                    analysis_job = await redis.enqueue_job(
-                        'analyze_snapshot',
-                        snapshot.id,
-                        _queue_name=queue_name,
-                        _job_id=analysis_job_id
-                    )
-                    if analysis_job:
-                        logger.info(f"Queued unified snapshot analysis [snapshot_id={snapshot.id}, job_id={analysis_job_id}]")
-                    else:
-                        logger.info(f"Unified snapshot analysis already queued for snapshot {snapshot.id}")
-                    
                     return f"Successfully created snapshot for competitor page {competitor_page_id}|{snapshot.id}"
                     
                 except (httpx.ReadTimeout, httpx.ConnectTimeout) as e:

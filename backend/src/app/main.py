@@ -1,6 +1,7 @@
 """Main application module."""
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.sessions import SessionMiddleware
 from arq import create_pool
 from arq.connections import RedisSettings
 import os
@@ -69,6 +70,9 @@ if settings.BACKEND_CORS_ORIGINS:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+# Add session middleware for OAuth state management
+app.add_middleware(SessionMiddleware, secret_key=settings.SECRET_KEY)
 
 # Set up admin interface
 admin = setup_admin(app)
