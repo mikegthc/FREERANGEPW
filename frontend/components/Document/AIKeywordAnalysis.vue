@@ -245,6 +245,8 @@ const showAlert = ref(false)
 
 const previewState = ref(false)
 
+const tableDataChanged = ref(false)
+
 watch(
   props,
   async (newProps, oldProps) => {
@@ -295,6 +297,7 @@ const selectedSuggestions = computed<KeywordData[]>(() => {
 })
 
 const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
+  tableDataChanged.value = true
   showAlert.value = true
   keywordSuggestions.value = keywordSuggestions.value.map((item) => {
     if (suggestion.keyword == item.keyword) {
@@ -305,6 +308,7 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
 }
 
 const scoreValuesSave = async (scoreConstants) => {
+  tableDataChanged.value = true
   try {
     // Then try to save to the backend
     await updateScoring(document_id, scoreConstants)
@@ -410,13 +414,16 @@ const recalculate = async () => {
 const loadingTable = ref(false)
 const sheetOpen = (openState: boolean) => {
   if (openState === false) {
-    loadingTable.value = true
+    if (tableDataChanged.value === true) {
+      loadingTable.value = true
 
-    // Fake loading state
-    setTimeout(() => {
-      loadingTable.value = false
-    }, 2000) // 3000 milliseconds = 3 seconds
+      // Fake loading state
+      setTimeout(() => {
+        loadingTable.value = false
+      }, 2000) // 3000 milliseconds = 3 seconds
+    }
   } else {
+    tableDataChanged.value = false
     keywordSuggestionsTemp.value = JSON.parse(
       JSON.stringify(keywordSuggestions.value)
     )
