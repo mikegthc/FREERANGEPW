@@ -1483,32 +1483,43 @@ async def update_snapshot_with_analysis(
                 if hasattr(snapshot, 'status'):
                     snapshot.status = "analyzed"
                 
-                # Create heading records
+                # check for existing headings in db and compare with new headings
+                if is_competitor:
+                    stmt = select(CompetitorHeading).where(CompetitorHeading.competitor_snapshot_id == snapshot_id)
+                    results = await session.execute(stmt)
+                    existing_headings = results.scalars().all()
+                else:
+                    stmt = select(SnapshotHeading).where(SnapshotHeading.snapshot_id == snapshot_id)
+                    results = await session.execute(stmt)
+                    existing_headings = results.scalars().all()
                 headings = []
-                for heading_data in headings_data:
-                    if is_competitor:
-                        heading = CompetitorHeading(
-                            competitor_snapshot_id=snapshot_id,
-                            level=heading_data['level'],
-                            text=heading_data['text'],
-                            position=heading_data['position'],
-                            created_at=now,
-                            updated_at=now,
-                            is_deleted=False
-                        )
-                    else:
-                        heading = SnapshotHeading(
-                            snapshot_id=snapshot_id,
-                            level=heading_data['level'],
-                            text=heading_data['text'],
-                            position=heading_data['position'],
-                            created_at=now,
-                            updated_at=now,
-                            is_deleted=False
-                        )
-                    session.add(heading)
-                    headings.append(heading)
-                
+                if not existing_headings:
+                    # Create heading records
+                    for heading_data in headings_data:
+                        if is_competitor:
+                            heading = CompetitorHeading(
+                                competitor_snapshot_id=snapshot_id,
+                                level=heading_data['level'],
+                                text=heading_data['text'],
+                                position=heading_data['position'],
+                                created_at=now,
+                                updated_at=now,
+                                is_deleted=False
+                            )
+                        else:
+                            heading = SnapshotHeading(
+                                snapshot_id=snapshot_id,
+                                level=heading_data['level'],
+                                text=heading_data['text'],
+                                position=heading_data['position'],
+                                created_at=now,
+                                updated_at=now,
+                                is_deleted=False
+                            )
+                        session.add(heading)
+                        headings.append(heading)
+                else:
+                    logger.info(f"{('Competitor' if is_competitor else 'Tracked Page')} Snapshot {snapshot_id} already has headings, skipping heading creation")
                 # Update snapshot metadata with headings info
                 snapshot.page_metadata = {
                     **(snapshot.page_metadata or {}),
