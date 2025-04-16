@@ -22,6 +22,38 @@ create_route53_record() {
     fi
 }
 
+wait_for_change_completion() {
+    local max_attempts=30
+    local attempt=1
+    local change_id=$1
+    
+    if [ -z "$change_id" ]; then
+        echo "No change ID provided, skipping wait"
+        return 0
+    fi
+    
+    echo "Waiting for Route53 change to complete..."
+    
+    while [ $attempt -le $max_attempts ]; do
+        change_status=$(aws route53 get-change --id "$change_id" --query 'ChangeInfo.Status' --output text)
+        
+        if [ "$change_status" = "INSYNC" ]; then
+            echo "Route53 change completed successfully"
+            return 0
+        elif [ "$change_status" = "PENDING" ]; then
+            echo "Change still pending... (attempt $attempt of $max_attempts)"
+            sleep 10
+            ((attempt++))
+        else
+            echo "Unexpected status: $change_status"
+            return 1
+        fi
+    done
+    
+    echo "Timeout waiting for Route53 change to complete"
+    return 1
+}
+
 create_alias_record() {
     local service_name=$1
     local alb_hosted_zone_id=$2
@@ -29,11 +61,12 @@ create_alias_record() {
     
     echo "Creating new alias record for ${service_name}.${BASE_DOMAIN}"
     
-    aws route53 change-resource-record-sets \
+    change_id=$(aws route53 change-resource-record-sets \
         --hosted-zone-id ${HOSTED_ZONE_ID} \
-        --change-batch "$(generate_change_batch "UPSERT" "$service_name" "$alb_hosted_zone_id" "$alb_dns_name")"
+        --change-batch "$(generate_change_batch "UPSERT" "$service_name" "$alb_hosted_zone_id" "$alb_dns_name")" \
+        --query 'ChangeInfo.Id' --output text)
         
-    wait_for_change_completion
+    wait_for_change_completion "$change_id"
 }
 
 update_alias_record() {
@@ -43,12 +76,14 @@ update_alias_record() {
     
     echo "Updating existing alias record for ${service_name}.${BASE_DOMAIN}"
     
-    aws route53 change-resource-record-sets \
+    change_id=$(aws route53 change-resource-record-sets \
         --hosted-zone-id ${HOSTED_ZONE_ID} \
-        --change-batch "$(generate_change_batch "UPSERT" "$service_name" "$alb_hosted_zone_id" "$alb_dns_name")"
-        
-    wait_for_change_completion
+        --change-batch "$(generate_change_batch "UPSERT" "$service_name" "$alb_hosted_zone_id" "$alb_dns_name")" \
+        --query 'ChangeInfo.Id' --output text)
+
+    wait_for_change_completion "$change_id"
 }
+
 
 generate_change_batch() {
     local action=$1
@@ -72,38 +107,6 @@ generate_change_batch() {
     }]
 }
 EOF
-}
-
-wait_for_change_completion() {
-    local max_attempts=30
-    local attempt=1
-    local change_id=$1
-    
-    if [ -z "$change_id" ]; then
-        echo "No change ID provided, skipping wait"
-        return 0
-    }
-    
-    echo "Waiting for Route53 change to complete..."
-    
-    while [ $attempt -le $max_attempts ]; do
-        status=$(aws route53 get-change --id "$change_id" --query 'ChangeInfo.Status' --output text)
-        
-        if [ "$status" = "INSYNC" ]; then
-            echo "Route53 change completed successfully"
-            return 0
-        elif [ "$status" = "PENDING" ]; then
-            echo "Change still pending... (attempt $attempt of $max_attempts)"
-            sleep 10
-            ((attempt++))
-        else
-            echo "Unexpected status: $status"
-            return 1
-        fi
-    done
-    
-    echo "Timeout waiting for Route53 change to complete"
-    return 1
 }
 
 validate_dns_record() {
