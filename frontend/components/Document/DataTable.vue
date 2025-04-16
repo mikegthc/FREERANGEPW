@@ -89,9 +89,9 @@
         </div>
 
         <div
-          class="flex gap-4 mt-4 mb-2 color-text-muted border-b pb-4"
+          class="flex items-center gap-4 mt-4 mb-2 color-text-muted border-b pb-4"
           v-if="advancedMode">
-          <div>
+          <div class="ml-auto">
             All Keywords:
             <span class="font-semibold">{{ totalKeywords }}</span>
           </div>
@@ -123,7 +123,8 @@
                       header.column.getIsPinned() === 'left'
                         ? 'left-0'
                         : 'right-0',
-                      header.id === 'suggested' ? 'w-24' : '',
+                      header.id === 'select' ? 'w-8' : '',
+                      header.id === 'suggested' ? 'w-auto' : '',
                       header.id === 'score'
                         ? advancedMode
                           ? 'w-24'
@@ -388,8 +389,8 @@ let columns: any[] = []
 if (advancedMode) {
   columns.push(
     columnHelper.accessor('select', {
-      header: ({ table }) =>
-        h(Checkbox, {
+      header: ({ table }) => {
+        const childElement = h(Checkbox, {
           modelValue:
             table.getIsAllPageRowsSelected() ||
             (table.getIsSomePageRowsSelected() && 'indeterminate'),
@@ -397,7 +398,14 @@ if (advancedMode) {
             table.toggleAllPageRowsSelected(!!value),
 
           ariaLabel: 'Select all'
-        }),
+        })
+
+        return h(
+          'div',
+          { class: 'flex h-9 items-center cursor-pointer w-8' },
+          childElement
+        )
+      },
       cell: ({ row }) =>
         h(Checkbox, {
           modelValue: row.getIsSelected(),
@@ -413,13 +421,15 @@ if (advancedMode) {
       header: ({ column }) => {
         return h(DocumentDataTableHeaderCellSuggested, {
           onButtonClick: () =>
-            column.toggleSorting(column.getIsSorted() === 'asc')
+            column.toggleSorting(column.getIsSorted() === 'asc'),
+          onProcessSelectedKeywords: processSelectedKeywords,
+          rowsSelected: table.getSelectedRowModel().rows.length > 0
         })
       },
       cell: ({ row, cell }) => {
         return h(DocumentDataTableCellSuggested, {
           suggestion: row.original,
-          onSuggestionStatusChange: suggetionChanged
+          onSuggestionStatusChange: suggestionChanged
         })
       },
       filterFn: (row, columnId, filterValue: string[]) => {
@@ -438,28 +448,29 @@ if (advancedMode) {
       }
     })
   )
-}
-
-columns.push(
-  columnHelper.accessor('keyword', {
-    header: ({ column }) => {
-      return h(
-        'div',
-        { class: 'text-left relative' },
-        h(
-          Button,
-          {
-            variant: 'ghost',
-            onClick: () => column.toggleSorting(column.getIsSorted() === 'asc'),
-            class: 'cursor-pointer text-xs color-text-muted px-1'
-          },
-          () => ['Keyword']
+} else {
+  columns.push(
+    columnHelper.accessor('keyword', {
+      header: ({ column }) => {
+        return h(
+          'div',
+          { class: 'text-left relative' },
+          h(
+            Button,
+            {
+              variant: 'ghost',
+              onClick: () =>
+                column.toggleSorting(column.getIsSorted() === 'asc'),
+              class: 'cursor-pointer text-xs color-text-muted px-1'
+            },
+            () => ['Keyword']
+          )
         )
-      )
-    },
-    cell: ({ row }) => h('div', { class: '' }, row.getValue('keyword'))
-  })
-)
+      },
+      cell: ({ row }) => h('div', { class: '' }, row.getValue('keyword'))
+    })
+  )
+}
 
 columns.push(
   columnHelper.accessor('score', {
@@ -777,7 +788,7 @@ const exportKeywords = (type: 'all' | 'suggested') => {
   downloadCSV(csvContent, `${type}_keywords.csv`)
 }
 
-const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
+const suggestionChanged = (suggestion: KeywordData, status: boolean) => {
   tableData.value = tableData.value.map((item) => {
     if (item.keyword != suggestion.keyword) {
       return item
@@ -815,5 +826,13 @@ const scoreValuesSave = (event: any) => {
     Object.keys(event).map((key) => [key, event[key][0]])
   )
   emit('scoreValuesSave', scoreConstants)
+}
+
+const processSelectedKeywords = (status: boolean) => {
+  const selectedData = table.getSelectedRowModel().rows
+  selectedData.forEach((element) => {
+    suggestionChanged(element.original, status)
+  })
+  table.resetRowSelection()
 }
 </script>

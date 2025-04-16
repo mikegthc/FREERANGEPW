@@ -1,5 +1,5 @@
 <template>
-  <div class="flex gap-1 text-center">
+  <div class="flex gap-2 text-center">
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger as-child>
@@ -26,6 +26,7 @@
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
+    {{ suggestion.keyword }}
   </div>
 </template>
 
@@ -37,51 +38,43 @@ const { toast } = useToast()
 
 const { suggestion } = defineProps(['suggestion'])
 
-const isAISuggested = ref<boolean>(false)
-const isSuggested = ref<boolean>(false)
-
-onMounted(() => {
-  isAISuggested.value = suggestion.ai_suggested
-  isSuggested.value = suggestion.suggested
-})
-
 const iconComponent = computed(() => {
-  if (isSuggested.value) {
+  if (suggestion.suggested) {
     return LucideCheckCircle2
   }
   return LucideListPlus
 })
 
-const iconSize = computed(() => (isSuggested.value ? 25 : 20))
+const iconSize = computed(() => (suggestion.suggested ? 25 : 20))
 
 const iconFill = computed(() => {
-  if (isAISuggested.value && isSuggested.value) {
+  if (suggestion.ai_suggested && suggestion.suggested) {
     return '#9333EA'
   }
-  if (isSuggested.value) {
+  if (suggestion.suggested) {
     return '#2563EB'
   }
   return undefined
 })
 
 const iconClass = computed(() => {
-  if (isSuggested.value) {
+  if (suggestion.suggested) {
     return 'text-white cursor-pointer w-6 h-6'
   }
   return 'color-icon-disabled cursor-pointer w-6 h-6'
 })
 
 const labelClass = computed(() => {
-  if (isAISuggested.value) {
+  if (suggestion.ai_suggested) {
     return 'text-xs color-text-magic color-bg-magic-muted p-1 rounded'
   }
   return 'text-xs color-text-info color-bg-interactive-muted p-1 rounded'
 })
 
-const labelText = computed(() => (isAISuggested.value ? 'AI' : 'M'))
+const labelText = computed(() => (suggestion.ai_suggested ? 'AI' : 'M'))
 
 const tooltipText = computed(() =>
-  isSuggested.value
+  suggestion.suggested
     ? 'Remove keyword from the brief'
     : 'Add keyword to the brief'
 )
@@ -90,15 +83,15 @@ const emit = defineEmits(['suggestionStatusChange'])
 
 const changeSuggestedState = async () => {
   let toastMessage = ''
-  isSuggested.value = !isSuggested.value
   try {
+    //suggestion.suggested = !suggestion.suggested
     const data: any = await $fetch(`/api/keywords/${suggestion.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: { suggested: isSuggested.value }
+      body: { suggested: suggestion.suggested }
     })
 
-    if (isSuggested.value) {
+    if (!suggestion.suggested) {
       toastMessage = 'Keyword added to the brief'
     } else {
       toastMessage = 'Keyword removed from the brief'
@@ -106,9 +99,9 @@ const changeSuggestedState = async () => {
     toast({
       title: toastMessage
     })
-    emit('suggestionStatusChange', suggestion, isSuggested.value)
+    emit('suggestionStatusChange', suggestion, !suggestion.suggested)
   } catch (error) {
-    isSuggested.value = !isSuggested.value
+    //suggestion.suggested = !suggestion.suggested
     toastMessage = 'Server error'
     toast({
       variant: 'destructive',
