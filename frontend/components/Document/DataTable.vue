@@ -321,6 +321,7 @@ import {
   type VisibilityState
 } from '@tanstack/vue-table'
 import { Button } from '~/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { cn, valueUpdater } from '~/lib/utils'
 import DocumentDataTableHeaderCellSuggested from './DataTable/HeaderCell/Suggested.vue'
 import DataTableHeaderCellCompetitor from './DataTable/HeaderCell/Competitor.vue'
@@ -385,6 +386,27 @@ const columnHelper = createColumnHelper<KeywordData>()
 let columns: any[] = []
 
 if (advancedMode) {
+  columns.push(
+    columnHelper.accessor('select', {
+      header: ({ table }) =>
+        h(Checkbox, {
+          modelValue:
+            table.getIsAllPageRowsSelected() ||
+            (table.getIsSomePageRowsSelected() && 'indeterminate'),
+          'onUpdate:modelValue': (value) =>
+            table.toggleAllPageRowsSelected(!!value),
+
+          ariaLabel: 'Select all'
+        }),
+      cell: ({ row }) =>
+        h(Checkbox, {
+          modelValue: row.getIsSelected(),
+          'onUpdate:modelValue': (value) => row.toggleSelected(!!value),
+          ariaLabel: 'Select row'
+        })
+    })
+  )
+
   columns.push(
     columnHelper.accessor('suggested', {
       enablePinning: true,
