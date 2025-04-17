@@ -287,16 +287,16 @@ pipelines:
               login_to_ecr
               build_and_tag_images
               push_images
-      #- step:
-      #    name: Deploy to ECS
-      #    image: amazon/aws-cli
-      #    deployment: Test-AWS
-      #    script:
-      #      - yum install -y jq
-      #      - bash docker/scripts/infra-setup.sh
-      #      - |
-      #        source docker/scripts/ecs-operations.sh
-      #        create_target_groups
-      #        create_listener_rules
-      #        update_task_definitions
-      #        update_services
+      - step:
+          name: Deploy to ECS
+          image: amazon/aws-cli
+          deployment: Test-AWS
+          script:
+            - yum install -y jq
+            - bash docker/scripts/infra-setup.sh
+            - |
+              source docker/scripts/ecs-operations.sh
+              create_target_groups
+              create_listener_rules
+              update_task_definitions
+              update_services

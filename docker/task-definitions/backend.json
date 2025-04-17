@@ -17,6 +17,176 @@
                     "protocol": "tcp"
                 }
             ],
+            "secrets": [
+                {
+                    "name": "APP_NAME",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:APP_NAME::"
+                },
+                {
+                    "name": "APP_DESCRIPTION",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:APP_DESCRIPTION::"
+                },
+                {
+                    "name": "APP_VERSION",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:APP_VERSION::"
+                },
+                {
+                    "name": "LICENSE",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:LICENSE::"
+                },
+                {
+                    "name": "CONTACT_NAME",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:CONTACT_NAME::"
+                },
+                {
+                    "name": "POSTGRES_USER",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:POSTGRES_USER::"
+                },
+                {
+                    "name": "POSTGRES_PASSWORD",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:POSTGRES_PASSWORD::"
+                },
+                {
+                    "name": "POSTGRES_PORT",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:POSTGRES_PORT::"
+                },
+                {
+                    "name": "POSTGRES_SERVER",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:POSTGRES_SERVER::"
+                },
+                {
+                    "name": "ADMIN_NAME",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:ADMIN_NAME::"
+                },
+                {
+                    "name": "ADMIN_EMAIL",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:ADMIN_EMAIL::"
+                },
+                {
+                    "name": "ADMIN_USERNAME",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:ADMIN_USERNAME::"
+                },
+                {
+                    "name": "ADMIN_PASSWORD",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:ADMIN_PASSWORD::"
+                },
+                {
+                    "name": "SECRET_KEY",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:SECRET_KEY::"
+                },
+                {
+                    "name": "ALGORITHM",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:ALGORITHM::"
+                },
+                {
+                    "name": "ACCESS_TOKEN_EXPIRE_MINUTES",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:ACCESS_TOKEN_EXPIRE_MINUTES::"
+                },
+                {
+                    "name": "REFRESH_TOKEN_EXPIRE_DAYS",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:REFRESH_TOKEN_EXPIRE_DAYS::"
+                },
+                {
+                    "name": "REDIS_CACHE_HOST",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:REDIS_CACHE_HOST::"
+                },
+                {
+                    "name": "REDIS_CACHE_PORT",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:REDIS_CACHE_PORT::"
+                },
+                {
+                    "name": "REDIS_QUEUE_HOST",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:REDIS_QUEUE_HOST::"
+                },
+                {
+                    "name": "REDIS_QUEUE_PORT",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:REDIS_QUEUE_PORT::"
+                },
+                {
+                    "name": "REDIS_RATE_LIMIT_HOST",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:REDIS_RATE_LIMIT_HOST::"
+                },
+                {
+                    "name": "REDIS_RATE_LIMIT_PORT",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:REDIS_RATE_LIMIT_PORT::"
+                },
+                {
+                    "name": "DEFAULT_RATE_LIMIT_LIMIT",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:DEFAULT_RATE_LIMIT_LIMIT::"
+                },
+                {
+                    "name": "DEFAULT_RATE_LIMIT_PERIOD",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:DEFAULT_RATE_LIMIT_PERIOD::"
+                },
+                {
+                    "name": "CLIENT_CACHE_MAX_AGE",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:CLIENT_CACHE_MAX_AGE::"
+                },
+                {
+                    "name": "API_V1_STR",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:API_V1_STR::"
+                },
+                {
+                    "name": "PROJECT_NAME",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:PROJECT_NAME::"
+                },
+                {
+                    "name": "OPENAI_API_KEY",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:OPENAI_API_KEY::"
+                },
+                {
+                    "name": "SERPAPI_API_KEY",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:SERPAPI_API_KEY::"
+                },
+                {
+                    "name": "SERPAPI_KEY",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:SERPAPI_KEY::"
+                },
+                {
+                    "name": "SEMRUSH_API_KEY",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:SEMRUSH_API_KEY::"
+                },
+                {
+                    "name": "FIRECRAWL_API_KEY",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:FIRECRAWL_API_KEY::"
+                },
+                {
+                    "name": "GSC_CREDENTIALS",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:GSC_CREDENTIALS::"
+                },
+                {
+                    "name": "EMAILS_FROM_EMAIL",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:EMAILS_FROM_EMAIL::"
+                },
+                {
+                    "name": "EMAILS_FROM_EMAIL",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:EMAILS_FROM_EMAIL::"
+                },
+                {
+                    "name": "EMAILS_FROM_EMAIL",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:EMAILS_FROM_EMAIL::"
+                },
+                {
+                    "name": "EMAILS_FROM_NAME",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:EMAILS_FROM_NAME::"
+                },
+                {
+                    "name": "MOCK_API",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:MOCK_API::"
+                },
+                {
+                    "name": "WORKER_MAX_JOBS",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:WORKER_MAX_JOBS::"
+                },
+                {
+                    "name": "REDIS_MAX_CONNECTIONS",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:REDIS_MAX_CONNECTIONS::"
+                },
+                {
+                    "name": "ENVIRONMENT",
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:ENVIRONMENT::"
+                }
+            ],
             "command": [
                 "sh",
                 "-c",
@@ -42,7 +212,7 @@
         },
         {
             "name": "redis",
-            "image": "redis:alpine",
+            "image": "redis:alpine", 
             "essential": true,
             "portMappings": [
                 {

@@ -92,9 +92,24 @@ update_backend_task_definition() {
     echo "Updating backend task definition..."
     # Create a temporary file for the processed JSON
     TEMP_FILE=$(mktemp)
+
+    export BACKEND_SERVICE=$BACKEND_SERVICE
+    export AWS_REGION=$AWS_REGION
+    export AWS_ACCOUNT_ID=$AWS_ACCOUNT_ID
+    export ECS_TASK_ROLE=$ECS_TASK_ROLE
+    export ECS_EXECUTION_ROLE=$ECS_EXECUTION_ROLE
+    export BACKEND_SERVICE=$BACKEND_SERVICE
+    export FRONTEND_SERVICE=$FRONTEND_SERVICE
+    export IMAGE_TAG=$IMAGE_TAG    
+
+    # Ensure environment variables are set
+    if [ -z "$BACKEND_SERVICE" ]; then
+        echo "Error: BACKEND_SERVICE environment variable is not set"
+        exit 1
+    fi
     
     # Read the JSON template and replace variables
-    envsubst < docker/task-definitions/backend.json > "$TEMP_FILE"
+    envsubst < ./docker/task-definitions/backend.json > "$TEMP_FILE"
     
     # Register the task definition using the processed JSON
     aws ecs register-task-definition \
@@ -110,7 +125,8 @@ update_frontend_task_definition() {
     TEMP_FILE=$(mktemp)
     
     # Read the JSON template and replace variables
-    envsubst < docker/task-definitions/frontend.json > "$TEMP_FILE"
+    envsubst < ./docker/task-definitions/frontend.json > "$TEMP_FILE"
+    #envsubst < ../task-definitions/frontend.json > "$TEMP_FILE"
     
     # Register the task definition using the processed JSON
     aws ecs register-task-definition \
@@ -156,37 +172,71 @@ check_service_exists() {
 }
 
 update_services() {
+    export BACKEND_SERVICE=$BACKEND_SERVICE
+    export FRONTEND_SERVICE=$FRONTEND_SERVICE
+    export ECS_CLUSTER_NAME=$ECS_CLUSTER_NAME
+    
     # Update or create backend service
-    if [ "$(check_service_exists ${BACKEND_SERVICE} ${ECS_CLUSTER})" = "true" ]; then
+    if [ "$(check_service_exists ${BACKEND_SERVICE} ${ECS_CLUSTER_NAME})" = "true" ]; then
         echo "Updating existing backend service..."
         update_existing_service ${BACKEND_SERVICE}
     else
         echo "Creating new backend service..."
-        create_new_service ${BACKEND_SERVICE} ${BACKEND_TARGET_GROUP_ARN}
+        create_new_service ${BACKEND_SERVICE} ${BACKEND_TARGET_GROUP_ARN} ${ECS_CLUSTER_NAME}
     fi
 
     # Update or create frontend service
-    if [ "$(check_service_exists ${FRONTEND_SERVICE} ${ECS_CLUSTER})" = "true" ]; then
+    if [ "$(check_service_exists ${FRONTEND_SERVICE} ${ECS_CLUSTER_NAME})" = "true" ]; then
         echo "Updating existing frontend service..."
         update_existing_service ${FRONTEND_SERVICE}
     else
         echo "Creating new frontend service..."
-        create_new_service ${FRONTEND_SERVICE} ${FRONTEND_TARGET_GROUP_ARN}
+        create_new_service ${FRONTEND_SERVICE} ${FRONTEND_TARGET_GROUP_ARN} ${ECS_CLUSTER_NAME}
     fi
 }
 
 create_new_service() {
     local service_name=$1
     local target_group_arn=$2
+    local cluster_name=$3
+
+    export BACKEND_SERVICE=$BACKEND_SERVICE
     
+    local container_port
+    if [ "$service_name" = "$BACKEND_SERVICE" ]; then
+        container_port=8000
+    else
+        container_port=3000
+    fi
+
+    echo "Debug information:"
+    echo "SUBNET_IDS: $SUBNET_IDS"
+    echo "SECURITY_GROUP_IDS: $SECURITY_GROUP_IDS"
+    echo "BACKEND_SERVICE: $BACKEND_SERVICE"
+    echo "Service name: $service_name"
+    echo "Target group ARN: $target_group_arn"
+    echo "Cluster name: $cluster_name"
+    echo "Container port: $container_port"
+    echo "Debug information end."
+    
+    # Format the subnets and security groups as proper JSON arrays
+    local subnet_list=$(echo "$SUBNET_IDS" | sed 's/,/","/g')
+    local sg_list=$(echo "$SECURITY_GROUP_IDS" | sed 's/,/","/g')
+    
+    local network_config="{\"awsvpcConfiguration\":{\"subnets\":[\"${subnet_list}\"],\"securityGroups\":[\"${sg_list}\"],\"assignPublicIp\":\"ENABLED\"}}"
+    local load_balancer_config="[{\"targetGroupArn\":\"${target_group_arn}\",\"containerName\":\"${service_name}\",\"containerPort\":${container_port}}]"
+
+    echo "Network config: $network_config"
+    echo "Load balancer config: $load_balancer_config"
+
     aws ecs create-service \
-        --cluster ${ECS_CLUSTER} \
-        --service-name ${service_name} \
-        --task-definition ${service_name} \
+        --cluster "$cluster_name" \
+        --service-name "$service_name" \
+        --task-definition "$service_name" \
         --desired-count 1 \
         --launch-type FARGATE \
-        --network-configuration "awsvpcConfiguration={subnets=[${SUBNET_IDS}],securityGroups=[${SECURITY_GROUP_IDS}],assignPublicIp=ENABLED}" \
-        --load-balancers "targetGroupArn=${target_group_arn},containerName=${service_name},containerPort=$([ ${service_name} == ${BACKEND_SERVICE} ] && echo 8000 || echo 3000)"
+        --network-configuration "$network_config" \
+        --load-balancers "$load_balancer_config"
 }
 
 update_existing_service() {

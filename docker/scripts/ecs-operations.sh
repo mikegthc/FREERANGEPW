@@ -1,6 +1,7 @@
 #!/bin/bash
 
 create_target_groups() {
+    source infra-env
     source ./docker/scripts/ecs-helpers.sh
     #source ecs-helpers.sh
     create_frontend_target_group
@@ -8,6 +9,7 @@ create_target_groups() {
 }
 
 create_listener_rules() {
+    source infra-env
     source ./docker/scripts/ecs-helpers.sh
     #source ecs-helpers.sh
     create_frontend_listener_rule
@@ -15,6 +17,7 @@ create_listener_rules() {
 }
 
 update_task_definitions() {
+    source infra-env
     source ./docker/scripts/ecs-helpers.sh
     #source ecs-helpers.sh
     update_backend_task_definition
