@@ -341,6 +341,11 @@ import DocumentDataTableFilterKD from './DataTable/Filter/KD.vue'
 import DocumentDataTableFilterVolume from './DataTable/Filter/Volume.vue'
 import DocumentDataTableFilterSuggested from './DataTable/Filter/Suggested.vue'
 import DocumentDataTableFilterSimilarity from './DataTable/Filter/Similarity.vue'
+import { useToast } from '@/components/ui/toast'
+
+const { toast } = useToast()
+const route = useRoute()
+const document_id = route.params.id as string
 
 const props = defineProps<{
   data: KeywordData[]
@@ -422,7 +427,7 @@ if (advancedMode) {
         return h(DocumentDataTableHeaderCellSuggested, {
           onButtonClick: () =>
             column.toggleSorting(column.getIsSorted() === 'asc'),
-          onProcessSelectedKeywords: processSelectedKeywords,
+          onBulkChangeStatus: bulkChangeStatus,
           rowsSelected: table.getSelectedRowModel().rows.length > 0
         })
       },
@@ -448,29 +453,30 @@ if (advancedMode) {
       }
     })
   )
-} else {
-  columns.push(
-    columnHelper.accessor('keyword', {
-      header: ({ column }) => {
-        return h(
-          'div',
-          { class: 'text-left relative' },
-          h(
-            Button,
-            {
-              variant: 'ghost',
-              onClick: () =>
-                column.toggleSorting(column.getIsSorted() === 'asc'),
-              class: 'cursor-pointer text-xs color-text-muted px-1'
-            },
-            () => ['Keyword']
-          )
-        )
-      },
-      cell: ({ row }) => h('div', { class: '' }, row.getValue('keyword'))
-    })
-  )
 }
+
+columns.push(
+  columnHelper.accessor('keyword', {
+    header: ({ column }) => {
+      return h(
+        'div',
+        { class: 'text-left relative' },
+        h(
+          Button,
+          {
+            variant: 'ghost',
+            onClick: () => column.toggleSorting(column.getIsSorted() === 'asc'),
+            class: 'cursor-pointer text-xs color-text-muted px-1'
+          },
+          () => ['Keyword']
+        )
+      )
+    },
+    cell: ({ row }) => h('div', { class: '' }, row.getValue('keyword')),
+    enableHiding: true,
+    isVisible: false
+  })
+)
 
 columns.push(
   columnHelper.accessor('score', {
@@ -650,7 +656,9 @@ competitors.forEach((item: Competitor, index: number) => {
 
 const sorting = ref<SortingState>([])
 const columnFilters = ref<ColumnFiltersState>([])
-const columnVisibility = ref<VisibilityState>({})
+const columnVisibility = ref<VisibilityState>({
+  keyword: advancedMode ? false : true
+})
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})
 const pagination = ref({
@@ -828,11 +836,37 @@ const scoreValuesSave = (event: any) => {
   emit('scoreValuesSave', scoreConstants)
 }
 
-const processSelectedKeywords = (status: boolean) => {
+const bulkChangeStatus = async (status: boolean) => {
   const selectedData = table.getSelectedRowModel().rows
-  selectedData.forEach((element) => {
-    suggestionChanged(element.original, status)
+  const selectedIDS = selectedData.map((e) => {
+    return e.original.id
   })
-  table.resetRowSelection()
+
+  try {
+    const data: any = await $fetch(`/api/documents/${document_id}/bulkEdit`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: {
+        keyword_ids: selectedIDS,
+        brief_keyword_data: {
+          suggested: status
+        }
+      }
+    })
+
+    selectedData.forEach((element) => {
+      suggestionChanged(element.original, status)
+    })
+    table.resetRowSelection()
+    toast({
+      title: 'Suggestion status changed'
+    })
+  } catch (error) {
+    //suggestion.suggested = !suggestion.suggested
+    toast({
+      variant: 'destructive',
+      title: 'Server error'
+    })
+  }
 }
 </script>

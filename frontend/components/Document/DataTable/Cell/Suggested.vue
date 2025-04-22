@@ -1,5 +1,5 @@
 <template>
-  <div class="flex gap-2 text-center">
+  <div class="flex gap-4 text-center">
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger as-child>
@@ -9,8 +9,7 @@
             <component
               :is="iconComponent"
               :size="iconSize"
-              :strokeWidth="1"
-              :fill="iconFill"
+              :strokeWidth="2"
               :class="iconClass" />
           </button>
         </TooltipTrigger>
@@ -47,19 +46,9 @@ const iconComponent = computed(() => {
 
 const iconSize = computed(() => (suggestion.suggested ? 25 : 20))
 
-const iconFill = computed(() => {
-  if (suggestion.ai_suggested && suggestion.suggested) {
-    return '#9333EA'
-  }
-  if (suggestion.suggested) {
-    return '#2563EB'
-  }
-  return undefined
-})
-
 const iconClass = computed(() => {
   if (suggestion.suggested) {
-    return 'text-white cursor-pointer w-6 h-6'
+    return 'color-icon-interactive cursor-pointer w-6 h-6'
   }
   return 'color-icon-disabled cursor-pointer w-6 h-6'
 })

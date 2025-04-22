@@ -30,13 +30,13 @@
       <Button
         :variant="'link'"
         class="p-0 h-9 text-blue-500 hover:no-underline"
-        @click="processSelectedKeywords(true)">
+        @click="bulkChangeStatus(true)">
         Add Keyword(s)
       </Button>
       <Button
         :variant="'link'"
         class="p-0 h-9 text-blue-500 hover:no-underline"
-        @click="processSelectedKeywords(false)">
+        @click="bulkChangeStatus(false)">
         Remove Keyword(s)
       </Button>
     </div>
@@ -46,9 +46,9 @@
 <script lang="ts" setup>
 const { rowsSelected } = defineProps(['rowsSelected'])
 
-const emit = defineEmits(['buttonClick', 'processSelectedKeywords'])
+const emit = defineEmits(['buttonClick', 'bulkChangeStatus'])
 
-const processSelectedKeywords = (status: boolean) => {
-  emit('processSelectedKeywords', status)
+const bulkChangeStatus = (status: boolean) => {
+  emit('bulkChangeStatus', status)
 }
 </script>
