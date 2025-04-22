@@ -2,6 +2,9 @@
 
 create_frontend_target_group() {
     echo "Checking if frontend target group exists..."
+
+    export VPC_ID=$VPC_ID
+
     FRONTEND_TG_EXISTS=$(aws elbv2 describe-target-groups \
         --names ${FRONTEND_SERVICE} 2>/dev/null || echo "false")
     
@@ -27,6 +30,9 @@ create_frontend_target_group() {
 
 create_backend_target_group() {
     echo "Checking if backend target group exists..."
+
+    export VPC_ID=$VPC_ID
+    
     BACKEND_TG_EXISTS=$(aws elbv2 describe-target-groups \
         --names ${BACKEND_SERVICE} 2>/dev/null || echo "false")
 
