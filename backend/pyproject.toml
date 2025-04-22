@@ -107,3 +107,7 @@ convention = "numpy"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+
+
+[tool.setuptools]
+package-data = {"src" = ["version.txt"]}

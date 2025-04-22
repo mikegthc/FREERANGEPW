@@ -31,7 +31,7 @@ async def login(
 ) -> Token:
     """Login endpoint that accepts JSON data."""
     # Check if environment is production and disable direct login
-    if settings.ENVIRONMENT.lower() == "production":
+    if settings.ENVIRONMENT.lower() == 'production':
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Direct login is disabled in production. Please use OAuth login.",
@@ -104,7 +104,7 @@ async def login_access_token(
 ) -> Token:
     """OAuth2 compatible token login, get an access token for future requests."""
     # Check if environment is production and disable direct login
-    if settings.ENVIRONMENT.lower() == "production":
+    if settings.ENVIRONMENT.lower() == 'production':
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Direct login is disabled in production. Please use SSO login.",
