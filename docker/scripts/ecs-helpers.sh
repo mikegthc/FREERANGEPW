@@ -180,24 +180,24 @@ check_service_exists() {
 update_services() {
     export BACKEND_SERVICE=$BACKEND_SERVICE
     export FRONTEND_SERVICE=$FRONTEND_SERVICE
-    export ECS_CLUSTER_NAME=$ECS_CLUSTER_NAME
+    export ECS_CLUSTER=$ECS_CLUSTER
     
     # Update or create backend service
-    if [ "$(check_service_exists ${BACKEND_SERVICE} ${ECS_CLUSTER_NAME})" = "true" ]; then
+    if [ "$(check_service_exists ${BACKEND_SERVICE} ${ECS_CLUSTER})" = "true" ]; then
         echo "Updating existing backend service..."
         update_existing_service ${BACKEND_SERVICE}
     else
         echo "Creating new backend service..."
-        create_new_service ${BACKEND_SERVICE} ${BACKEND_TARGET_GROUP_ARN} ${ECS_CLUSTER_NAME}
+        create_new_service ${BACKEND_SERVICE} ${BACKEND_TARGET_GROUP_ARN} ${ECS_CLUSTER}
     fi
 
     # Update or create frontend service
-    if [ "$(check_service_exists ${FRONTEND_SERVICE} ${ECS_CLUSTER_NAME})" = "true" ]; then
+    if [ "$(check_service_exists ${FRONTEND_SERVICE} ${ECS_CLUSTER})" = "true" ]; then
         echo "Updating existing frontend service..."
         update_existing_service ${FRONTEND_SERVICE}
     else
         echo "Creating new frontend service..."
-        create_new_service ${FRONTEND_SERVICE} ${FRONTEND_TARGET_GROUP_ARN} ${ECS_CLUSTER_NAME}
+        create_new_service ${FRONTEND_SERVICE} ${FRONTEND_TARGET_GROUP_ARN} ${ECS_CLUSTER}
     fi
 }
 
