@@ -59,6 +59,7 @@ export default defineEventHandler(async (event) => {
 
     // Keywords
     '/api/keywords/(\\d+)': '/api/v1/seo/keywords/$1',
+    '/api/documents/(\\d+)/addKeyword': '/api/v1/seo/briefs/$1/addKeywords',
 
     // Monitoring Dashboard routes
     '/api/monitoring/tasks/active': '/api/v1/monitoring/tasks/active',
@@ -109,7 +110,7 @@ export default defineEventHandler(async (event) => {
         host: new URL(backendUrl).host,
         ...(authToken && { Authorization: `Bearer ${authToken}` })
       }
-
+      console.log(event)
       // Proxy the request to the backend
       return await proxyRequest(event, backendUrl + newPath, { headers })
     } catch (err) {
