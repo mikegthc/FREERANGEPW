@@ -30,6 +30,13 @@ async def login(
     login_data: LoginRequest = Body(...),
 ) -> Token:
     """Login endpoint that accepts JSON data."""
+    # Check if environment is production and disable direct login
+    if settings.ENVIRONMENT.lower() == "production":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Direct login is disabled in production. Please use OAuth login.",
+        )
+        
     try:
         user = await crud_users.authenticate(
             db, email=login_data.email, password=login_data.password
@@ -96,6 +103,13 @@ async def login_access_token(
     form_data: OAuth2PasswordRequestForm = Depends(),
 ) -> Token:
     """OAuth2 compatible token login, get an access token for future requests."""
+    # Check if environment is production and disable direct login
+    if settings.ENVIRONMENT.lower() == "production":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Direct login is disabled in production. Please use SSO login.",
+        )
+        
     try:
         user = await crud_users.authenticate(
             db, email=form_data.username, password=form_data.password

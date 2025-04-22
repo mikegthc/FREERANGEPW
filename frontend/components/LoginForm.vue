@@ -14,55 +14,53 @@
           @click="loginWithAllianz">
           Sign in with Allianz
         </Button>
-        <div class="relative my-4">
-          <a href="#" @click="showEmailLogin = !showEmailLogin" class="block w-full text-xs underline">Alternative Login</a>
-        </div>
-        <FormField v-if="showEmailLogin"
-          v-slot="{ componentField }"
-          name="email">
-          <FormItem class="mb-4">
-            <FormLabel>Email</FormLabel>
-            <FormControl>
-              <Input
-                type="email"
-                placeholder="me@allianz.de"
-                v-bind="componentField"
-                aria-description="Email address of your user to login"
-                :aria-describedby="undefined" />
-            </FormControl>
-            <FormMessage />
-          </FormItem>
-        </FormField>
-        <FormField v-if="showEmailLogin"
-          v-slot="{ componentField }"
-          name="password">
-          <FormItem>
-            <div class="flex justify-between items-center">
-              <FormLabel>Password</FormLabel>
-              <NuxtLink
-                href="#"
-                class="underline text-xs leading-none">
-                Forgot your password?
-              </NuxtLink>
-            </div>
-            <FormControl>
-              <Input
-                type="password"
-                v-bind="componentField"
-                aria-description="Password of your user to login"
-                :aria-describedby="undefined" />
-            </FormControl>
-            <FormMessage />
-          </FormItem>
-        </FormField>
+        <template v-if="alternativeLogin">
+          <div class="relative my-4">
+            <a href="#" @click="showAlternativeLogin = !showAlternativeLogin" class="block w-full text-xs underline">Alternative Login</a>
+          </div>
+          <template v-if="showAlternativeLogin">
+            <FormField v-slot="{ componentField }" name="email">
+              <FormItem class="mb-4">
+                <FormLabel>Email</FormLabel>
+                <FormControl>
+                  <Input
+                    type="email"
+                    placeholder="me@allianz.de"
+                    v-bind="componentField"
+                    aria-description="Email address of your user to login"
+                    :aria-describedby="undefined" />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            </FormField>
+            <FormField v-slot="{ componentField }" name="password">
+              <FormItem>
+                <div class="flex justify-between items-center">
+                  <FormLabel>Password</FormLabel>
+                  <NuxtLink
+                    href="#"
+                    class="underline text-xs leading-none">
+                    Forgot your password?
+                  </NuxtLink>
+                </div>
+                <FormControl>
+                  <Input
+                    type="password"
+                    v-bind="componentField"
+                    aria-description="Password of your user to login"
+                    :aria-describedby="undefined" />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            </FormField>
+            <Button
+              type="submit"
+              class="w-full mt-4">
+              Login
+            </Button>        
+          </template>
+        </template> 
       </CardContent>
-      <CardFooter class="flex flex-col gap-4" v-if="showEmailLogin">
-        <Button
-          type="submit"
-          class="w-full">
-          Login
-        </Button>        
-      </CardFooter>
     </form>
     <div class="text-center text-[0.55rem] font-light text-gray-400 hover:text-gray-500 cursor-default print:hidden">
       <span :title="backendVersion.build">Version {{ backendVersion.version }}</span>
@@ -77,11 +75,15 @@ import { h, ref, onMounted } from 'vue'
 import * as z from 'zod'
 import { useToast } from './ui/toast'
 import { useVersion } from '~/composables/useVersion'
+import { useRuntimeConfig } from '#imports'
 
 const { $auth } = useNuxtApp()
 const { toast } = useToast()
-const showEmailLogin = ref(false)
+const showAlternativeLogin = ref(false)
 const backendVersion = useVersion()
+
+const runtimeConfig = useRuntimeConfig()
+const alternativeLogin = runtimeConfig.public.alternativeLogin
 
 const formSchema = toTypedSchema(
   z.object({
@@ -109,6 +111,7 @@ const onSubmit = form.handleSubmit(async (values) => {
 const loginWithAllianz = () => {
   window.location.href = '/api/auth/allianz'
 }
+
 </script>
 
 <style scoped></style>
