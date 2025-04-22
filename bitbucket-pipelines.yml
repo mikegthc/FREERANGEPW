@@ -293,6 +293,7 @@ pipelines:
           deployment: Test-AWS
           script:
             - yum install -y jq
+            - yum install -y gettext
             - bash docker/scripts/infra-setup.sh
             - |
               source docker/scripts/ecs-operations.sh
