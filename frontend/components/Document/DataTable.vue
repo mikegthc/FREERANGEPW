@@ -781,14 +781,12 @@ const refreshTable = () => {
 const newKeywordsAdded = (keywords) => {
   keywords.forEach((keyword) => {
     const index = tableData.value.findIndex((item) => item.id === keyword.id)
-    console.log(index)
     if (index !== -1) {
       // Replace the existing item reactively
       tableData.value = tableData.value.map((item) =>
         item.id === keyword.id ? keyword : item
       )
     } else {
-      console.log('add begining', keyword)
       // Add new item to the beginning
       tableData.value = [keyword, ...tableData.value]
     }
