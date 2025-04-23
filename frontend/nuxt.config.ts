@@ -1,3 +1,5 @@
+import nuxt from "reka-ui/nuxt";
+
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
   modules: [
@@ -42,7 +44,8 @@ export default defineNuxtConfig({
   runtimeConfig: {
     apiUrl: process.env.API_URL, // keeping for backward compatibility
     public: {
-      backendUrl: process.env.BACKEND_URL || 'http://localhost:8000'
+      backendUrl: process.env.BACKEND_URL || 'http://localhost:8000',
+      alternativeLogin: process.env.NUXT_PUBLIC_ALTERNATIVE_LOGIN || 'true'
     }
   },
   devtools: { enabled: true },

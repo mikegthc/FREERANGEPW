@@ -5,21 +5,20 @@ import datetime
 
 from pydantic import AnyHttpUrl, PostgresDsn, field_validator
 from pydantic_settings import BaseSettings
+from loguru import logger
+
+import importlib.resources
 import secrets
 
 # Read backend version from version.txt file and last modified timestamp
 try:
-    version_file_path = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))),
-        "version.txt"
-    )
-    with open(version_file_path, "r") as f:
+    version_file_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "version.txt")
+    logger.info(f"Reading version from {version_file_path}")
+    with open(version_file_path, 'r') as f:
         VERSION = f.read().strip()
-    
-    # Get the file's modification time as the build date
-    file_timestamp = os.path.getmtime(version_file_path)
-    BUILD = datetime.datetime.fromtimestamp(file_timestamp).strftime('%Y-%m-%d')
-except Exception:
+        BUILD = datetime.datetime.fromtimestamp(os.path.getmtime(version_file_path)).strftime('%Y-%m-%d')
+except Exception as e:
+    logger.error(f"Could not read version from {version_file_path}: {str(e)}")
     VERSION = "unknown"  # Default backend version if file reading fails
     BUILD = "unknown"  # Default build date if file reading fails
 
