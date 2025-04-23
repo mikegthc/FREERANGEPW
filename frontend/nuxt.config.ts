@@ -45,7 +45,7 @@ export default defineNuxtConfig({
     apiUrl: process.env.API_URL, // keeping for backward compatibility
     public: {
       backendUrl: process.env.BACKEND_URL || 'http://localhost:8000',
-      alternativeLogin: process.env.NUXT_PUBLIC_ALTERNATIVE_LOGIN === 'true'
+      alternativeLogin: process.env.NUXT_PUBLIC_ALTERNATIVE_LOGIN || 'true'
     }
   },
   devtools: { enabled: true },
