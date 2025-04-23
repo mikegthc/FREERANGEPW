@@ -45,8 +45,8 @@ from src.app.models.tenant_user import TenantUser
 from src.app.models.user import User
 from src.app.schemas.keyword import (BatchKeywordCreate,
                                     KeywordCreate,
-                                    BriefKeywordCreate)
-
+                                    BriefKeywordCreate,
+                                    BriefKeywordUpdate)
 from src.app.schemas.seo import (BriefCompetitorAnalysis, BriefContentAnalysis,
                                  BriefCreateAPI, BriefCreateDB, BriefInDB,
                                  BriefKeywordAnalysis, BriefOverview,
@@ -2112,10 +2112,11 @@ async def create_brief_keyword(
     current_user: User = Depends(get_current_user),
     redis: Optional[Redis] = Depends(get_arq_redis_pool),
     keywords_in: BatchKeywordCreate,
-) -> List[int]:
+) -> List:
     """Create new brief keyword."""
     logger.debug(keywords_in)
     brief_keyword_ids = []
+    skipped_brief_keyword_ids = []
     brief = await db.get(Brief, brief_id)
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
@@ -2145,7 +2146,15 @@ async def create_brief_keyword(
             if brief_keyword_obj:
                 logger.debug(f"Brief keyword found, id: {brief_keyword_obj.id}")
                 logger.debug(f"Brief keyword {keyword} already exists, skipping...")
-                brief_keyword_ids.append(brief_keyword_obj.id)
+                await brief_keyword_crud.update(
+                    db=db,
+                    db_obj=brief_keyword_obj,
+                    obj_in= BriefKeywordUpdate(
+                        suggested=True,
+                        is_deleted=False
+                    )
+                )
+                skipped_brief_keyword_ids.append(brief_keyword_obj.id)
                 continue
             else:
                 brief_keyword_obj = await brief_keyword_crud.create(
@@ -2183,4 +2192,7 @@ async def create_brief_keyword(
     except Exception as e:
         logger.error(str(e))
         raise HTTPException(status_code=500, detail=str(e))
-    return brief_keyword_ids
+
+    keywords = await brief_keyword_crud.get_by_brief_and_id_for_frontend(db, brief_id=brief_id, brief_keyword_ids=brief_keyword_ids+skipped_brief_keyword_ids)
+    
+    return keywords
