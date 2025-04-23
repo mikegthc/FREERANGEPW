@@ -313,6 +313,16 @@ const scoreValuesSave = async (scoreConstants) => {
   try {
     // Then try to save to the backend
     await updateScoring(document_id, scoreConstants)
+    scoring.value = {
+      ...scoring.value,
+      weights: [
+        (scoreConstants.intent / 100).toFixed(2),
+        (scoreConstants.volume / 100).toFixed(2),
+        (scoreConstants.gap / 100).toFixed(2),
+        (scoreConstants.similarity / 100).toFixed(2),
+        (scoreConstants.difficulty / 100).toFixed(2)
+      ]
+    }
 
     // Show success toast
     toast({
