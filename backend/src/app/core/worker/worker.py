@@ -17,7 +17,8 @@ from src.app.core.worker.tasks.keyword_extraction_tasks import (
     get_keyword_embeddings,
     get_keyword_intents,
     get_related_keywords_semrush,
-    extract_keywords_from_snapshot
+    extract_keywords_from_snapshot,
+    populate_keyword_data
 )
 from src.app.core.worker.tasks.brief_tasks import attach_missing_sections
 from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
@@ -89,7 +90,7 @@ async def startup(ctx):
         'attach_missing_sections': attach_missing_sections,
         'fetch_page_performance': fetch_page_performance,
         'process_content_analysis_for_graph': process_unified_content_analysis_for_graph,  # Using unified content analysis
-        
+        'populate_keyword_data': populate_keyword_data,
         # AI Insights functions
         'generate_tracked_page_ai_insights': generate_tracked_page_ai_insights,
         'generate_competitor_ai_insights': generate_competitor_ai_insights,

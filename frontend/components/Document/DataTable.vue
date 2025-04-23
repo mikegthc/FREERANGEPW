@@ -63,7 +63,7 @@
                   </div>
                 </div>
               </div>
-              <div class="flex">
+              <div class="flex gap-3 items-center">
                 <DropdownMenu>
                   <DropdownMenuTrigger>
                     <Button variant="outline">
@@ -83,15 +83,17 @@
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
+                <DocumentAddKeywordDialog
+                  @newKeywordsAdded="newKeywordsAdded" />
               </div>
             </div>
           </div>
         </div>
 
         <div
-          class="flex gap-4 mt-4 mb-2 color-text-muted border-b pb-4"
+          class="flex items-center gap-4 mt-4 mb-2 color-text-muted border-b pb-4"
           v-if="advancedMode">
-          <div>
+          <div class="ml-auto">
             All Keywords:
             <span class="font-semibold">{{ totalKeywords }}</span>
           </div>
@@ -123,7 +125,8 @@
                       header.column.getIsPinned() === 'left'
                         ? 'left-0'
                         : 'right-0',
-                      header.id === 'suggested' ? 'w-24' : '',
+                      header.id === 'select' ? 'w-8' : '',
+                      header.id === 'suggested' ? 'w-auto' : '',
                       header.id === 'score'
                         ? advancedMode
                           ? 'w-24'
@@ -160,18 +163,16 @@
               </TableRow>
             </TableHeader>
             <TableBody v-if="loading">
-              <template v-if="table.getRowModel().rows?.length">
-                <template
-                  v-for="row in 200"
-                  :key="row">
-                  <TableRow class="h-9">
-                    <TableCell
-                      v-for="cell in 5 + competitors.length"
-                      :key="cell">
-                      <Skeleton class="w-full h-3" />
-                    </TableCell>
-                  </TableRow>
-                </template>
+              <template
+                v-for="row in advancedMode ? 50 : 200"
+                :key="row">
+                <TableRow class="h-9">
+                  <TableCell
+                    v-for="cell in 5 + competitors.length"
+                    :key="cell">
+                    <Skeleton class="w-full h-3" />
+                  </TableCell>
+                </TableRow>
               </template>
             </TableBody>
             <TableBody v-else-if="tableData.length === 0">
@@ -233,7 +234,7 @@
           </Table>
           <div
             class="absolute w-full h-full flex items-center justify-center top-0 left-0"
-            v-if="tableData.length === 0">
+            v-if="!loading && tableData.length === 0">
             <div class="py-6 px-8 color-bg-info-muted flex gap-2">
               <InfoIcon
                 :strokeWidth="1"
@@ -321,6 +322,7 @@ import {
   type VisibilityState
 } from '@tanstack/vue-table'
 import { Button } from '~/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { cn, valueUpdater } from '~/lib/utils'
 import DocumentDataTableHeaderCellSuggested from './DataTable/HeaderCell/Suggested.vue'
 import DataTableHeaderCellCompetitor from './DataTable/HeaderCell/Competitor.vue'
@@ -339,6 +341,11 @@ import DocumentDataTableFilterKD from './DataTable/Filter/KD.vue'
 import DocumentDataTableFilterVolume from './DataTable/Filter/Volume.vue'
 import DocumentDataTableFilterSuggested from './DataTable/Filter/Suggested.vue'
 import DocumentDataTableFilterSimilarity from './DataTable/Filter/Similarity.vue'
+import { useToast } from '@/components/ui/toast'
+
+const { toast } = useToast()
+const route = useRoute()
+const document_id = route.params.id as string
 
 const props = defineProps<{
   data: KeywordData[]
@@ -373,7 +380,11 @@ const competitors = props.competitors
 
 const advancedMode = props.mode === 'advanced'
 
-const emit = defineEmits(['suggestionStatusChange', 'scoreValuesSave'])
+const emit = defineEmits([
+  'suggestionStatusChange',
+  'scoreValuesSave',
+  'newKeywordsAdded'
+])
 
 const totalKeywords = computed(() => tableData.value.length)
 const totalSuggestedKeywords = computed(
@@ -386,18 +397,48 @@ let columns: any[] = []
 
 if (advancedMode) {
   columns.push(
+    columnHelper.accessor('select', {
+      header: ({ table }) => {
+        const childElement = h(Checkbox, {
+          modelValue:
+            table.getIsAllPageRowsSelected() ||
+            (table.getIsSomePageRowsSelected() && 'indeterminate'),
+          'onUpdate:modelValue': (value) =>
+            table.toggleAllPageRowsSelected(!!value),
+
+          ariaLabel: 'Select all'
+        })
+
+        return h(
+          'div',
+          { class: 'flex h-9 items-center cursor-pointer w-8' },
+          childElement
+        )
+      },
+      cell: ({ row }) =>
+        h(Checkbox, {
+          modelValue: row.getIsSelected(),
+          'onUpdate:modelValue': (value) => row.toggleSelected(!!value),
+          ariaLabel: 'Select row'
+        })
+    })
+  )
+
+  columns.push(
     columnHelper.accessor('suggested', {
       enablePinning: true,
       header: ({ column }) => {
         return h(DocumentDataTableHeaderCellSuggested, {
           onButtonClick: () =>
-            column.toggleSorting(column.getIsSorted() === 'asc')
+            column.toggleSorting(column.getIsSorted() === 'asc'),
+          onBulkChangeStatus: bulkChangeStatus,
+          rowsSelected: table.getSelectedRowModel().rows.length > 0
         })
       },
       cell: ({ row, cell }) => {
         return h(DocumentDataTableCellSuggested, {
           suggestion: row.original,
-          onSuggestionStatusChange: suggetionChanged
+          onSuggestionStatusChange: suggestionChanged
         })
       },
       filterFn: (row, columnId, filterValue: string[]) => {
@@ -435,7 +476,9 @@ columns.push(
         )
       )
     },
-    cell: ({ row }) => h('div', { class: '' }, row.getValue('keyword'))
+    cell: ({ row }) => h('div', { class: '' }, row.getValue('keyword')),
+    enableHiding: true,
+    isVisible: false
   })
 )
 
@@ -617,7 +660,9 @@ competitors.forEach((item: Competitor, index: number) => {
 
 const sorting = ref<SortingState>([])
 const columnFilters = ref<ColumnFiltersState>([])
-const columnVisibility = ref<VisibilityState>({})
+const columnVisibility = ref<VisibilityState>({
+  keyword: advancedMode ? false : true
+})
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})
 const pagination = ref({
@@ -755,7 +800,7 @@ const exportKeywords = (type: 'all' | 'suggested') => {
   downloadCSV(csvContent, `${type}_keywords.csv`)
 }
 
-const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
+const suggestionChanged = (suggestion: KeywordData, status: boolean) => {
   tableData.value = tableData.value.map((item) => {
     if (item.keyword != suggestion.keyword) {
       return item
@@ -766,14 +811,27 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
   emit('suggestionStatusChange', suggestion, status)
 }
 
-const refreshTable = (scoreConstants) => {
-  tableData.value = tableData.value.map((item) => {
-    const score = getCalculatedScore(item, scoreConstants)
-    return { ...item, score: score }
-  })
+const refreshTable = () => {
   tableKey.value++
   sorting.value = [{ id: 'score', desc: true }] // Sort by "score" in descending order
   loading.value = false
+}
+
+const newKeywordsAdded = (keywords) => {
+  keywords.forEach((keyword) => {
+    const index = tableData.value.findIndex((item) => item.id === keyword.id)
+    if (index !== -1) {
+      // Replace the existing item reactively
+      tableData.value = tableData.value.map((item) =>
+        item.id === keyword.id ? keyword : item
+      )
+    } else {
+      // Add new item to the beginning
+      tableData.value = [keyword, ...tableData.value]
+    }
+  })
+  emit('newKeywordsAdded', keywords)
+  refreshTable()
 }
 
 const scoreSlidersChange = (event: any) => {
@@ -784,7 +842,11 @@ const scoreSlidersChange = (event: any) => {
       Object.keys(event).map((key) => [key, event[key][0]])
     )
 
-    refreshTable(scoreConstants)
+    tableData.value = tableData.value.map((item) => {
+      const score = getCalculatedScore(item, scoreConstants)
+      return { ...item, score: score }
+    })
+    refreshTable()
   }, 100)
 }
 
@@ -793,5 +855,39 @@ const scoreValuesSave = (event: any) => {
     Object.keys(event).map((key) => [key, event[key][0]])
   )
   emit('scoreValuesSave', scoreConstants)
+}
+
+const bulkChangeStatus = async (status: boolean) => {
+  const selectedData = table.getSelectedRowModel().rows
+  const selectedIDS = selectedData.map((e) => {
+    return e.original.id
+  })
+
+  try {
+    const data: any = await $fetch(`/api/documents/${document_id}/bulkEdit`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: {
+        keyword_ids: selectedIDS,
+        brief_keyword_data: {
+          suggested: status
+        }
+      }
+    })
+
+    selectedData.forEach((element) => {
+      suggestionChanged(element.original, status)
+    })
+    table.resetRowSelection()
+    toast({
+      title: 'Suggestion status changed'
+    })
+  } catch (error) {
+    //suggestion.suggested = !suggestion.suggested
+    toast({
+      variant: 'destructive',
+      title: 'Server error'
+    })
+  }
 }
 </script>
