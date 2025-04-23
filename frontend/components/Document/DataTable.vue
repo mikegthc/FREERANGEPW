@@ -160,18 +160,16 @@
               </TableRow>
             </TableHeader>
             <TableBody v-if="loading">
-              <template v-if="table.getRowModel().rows?.length">
-                <template
-                  v-for="row in 200"
-                  :key="row">
-                  <TableRow class="h-9">
-                    <TableCell
-                      v-for="cell in 5 + competitors.length"
-                      :key="cell">
-                      <Skeleton class="w-full h-3" />
-                    </TableCell>
-                  </TableRow>
-                </template>
+              <template
+                v-for="row in 200"
+                :key="row">
+                <TableRow class="h-9">
+                  <TableCell
+                    v-for="cell in 5 + competitors.length"
+                    :key="cell">
+                    <Skeleton class="w-full h-3" />
+                  </TableCell>
+                </TableRow>
               </template>
             </TableBody>
             <TableBody v-else-if="tableData.length === 0">
@@ -233,7 +231,7 @@
           </Table>
           <div
             class="absolute w-full h-full flex items-center justify-center top-0 left-0"
-            v-if="tableData.length === 0">
+            v-if="!loading && tableData.length === 0">
             <div class="py-6 px-8 color-bg-info-muted flex gap-2">
               <InfoIcon
                 :strokeWidth="1"
