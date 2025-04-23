@@ -12,6 +12,7 @@ from src.app.models.seo import BriefKeyword
 from src.app.schemas.keyword import (
     BatchKeywordCreate,
     BriefKeywordUpdate,
+    BatchBriefKeywordUpdate,
     BriefKeywordResponse,
     BriefKeywordListResponse,
     KeywordCreate,
@@ -87,6 +88,29 @@ async def update_brief_keyword(
     brief_keyword_dict["values"] = brief_keyword_dict["competitor_usage"]["competitor_usage"] + [brief_keyword_dict["competitor_usage"]["domestic_usage"]]
     return brief_keyword_dict
 
+@router.put("/{brief_id}/batch")
+async def batch_update_brief_keywords(
+    *,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    brief_id: int,
+    batch_keyword_in: BatchBriefKeywordUpdate,
+) -> Any:
+    """Update brief keywords."""
+    try:
+        for keyword_id in batch_keyword_in.keyword_ids:
+            brief_keyword_obj = await brief_keyword.get(db=db, id=keyword_id)
+            if not brief_keyword_obj:
+                raise HTTPException(status_code=404, detail="Brief keyword not found")
+        
+            await brief_keyword.update(
+                db=db,
+                db_obj=brief_keyword_obj,
+                obj_in=batch_keyword_in.brief_keyword_data
+            )
+        return {"status": "success"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 @router.delete("/{brief_keyword_id}")
 async def delete_brief_keyword(

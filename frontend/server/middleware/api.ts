@@ -68,6 +68,7 @@ export default defineEventHandler(async (event) => {
     // Keywords
     '/api/keywords/(\\d+)': '/api/v1/seo/keywords/$1',
     '/api/documents/(\\d+)/addKeyword': '/api/v1/seo/briefs/$1/addKeywords',
+    '/api/documents/(\\d+)/bulkEdit': '/api/v1/seo/keywords/$1/batch',
 
     // Monitoring Dashboard routes
     '/api/monitoring/tasks/active': '/api/v1/monitoring/tasks/active',

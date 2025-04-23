@@ -158,6 +158,9 @@ class BriefKeywordUpdate(BaseModel):
         
         return v
 
+class BatchBriefKeywordUpdate(BaseModel):
+    keyword_ids: List[int]
+    brief_keyword_data: BriefKeywordUpdate
 
 # Response Schemas
 class KeywordResponse(KeywordBase):

@@ -91,9 +91,9 @@
         </div>
 
         <div
-          class="flex gap-4 mt-4 mb-2 color-text-muted border-b pb-4"
+          class="flex items-center gap-4 mt-4 mb-2 color-text-muted border-b pb-4"
           v-if="advancedMode">
-          <div>
+          <div class="ml-auto">
             All Keywords:
             <span class="font-semibold">{{ totalKeywords }}</span>
           </div>
@@ -125,7 +125,8 @@
                       header.column.getIsPinned() === 'left'
                         ? 'left-0'
                         : 'right-0',
-                      header.id === 'suggested' ? 'w-24' : '',
+                      header.id === 'select' ? 'w-8' : '',
+                      header.id === 'suggested' ? 'w-auto' : '',
                       header.id === 'score'
                         ? advancedMode
                           ? 'w-24'
@@ -323,6 +324,7 @@ import {
   type VisibilityState
 } from '@tanstack/vue-table'
 import { Button } from '~/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { cn, valueUpdater } from '~/lib/utils'
 import DocumentDataTableHeaderCellSuggested from './DataTable/HeaderCell/Suggested.vue'
 import DataTableHeaderCellCompetitor from './DataTable/HeaderCell/Competitor.vue'
@@ -341,6 +343,11 @@ import DocumentDataTableFilterKD from './DataTable/Filter/KD.vue'
 import DocumentDataTableFilterVolume from './DataTable/Filter/Volume.vue'
 import DocumentDataTableFilterSuggested from './DataTable/Filter/Suggested.vue'
 import DocumentDataTableFilterSimilarity from './DataTable/Filter/Similarity.vue'
+import { useToast } from '@/components/ui/toast'
+
+const { toast } = useToast()
+const route = useRoute()
+const document_id = route.params.id as string
 
 const props = defineProps<{
   data: KeywordData[]
@@ -392,18 +399,48 @@ let columns: any[] = []
 
 if (advancedMode) {
   columns.push(
+    columnHelper.accessor('select', {
+      header: ({ table }) => {
+        const childElement = h(Checkbox, {
+          modelValue:
+            table.getIsAllPageRowsSelected() ||
+            (table.getIsSomePageRowsSelected() && 'indeterminate'),
+          'onUpdate:modelValue': (value) =>
+            table.toggleAllPageRowsSelected(!!value),
+
+          ariaLabel: 'Select all'
+        })
+
+        return h(
+          'div',
+          { class: 'flex h-9 items-center cursor-pointer w-8' },
+          childElement
+        )
+      },
+      cell: ({ row }) =>
+        h(Checkbox, {
+          modelValue: row.getIsSelected(),
+          'onUpdate:modelValue': (value) => row.toggleSelected(!!value),
+          ariaLabel: 'Select row'
+        })
+    })
+  )
+
+  columns.push(
     columnHelper.accessor('suggested', {
       enablePinning: true,
       header: ({ column }) => {
         return h(DocumentDataTableHeaderCellSuggested, {
           onButtonClick: () =>
-            column.toggleSorting(column.getIsSorted() === 'asc')
+            column.toggleSorting(column.getIsSorted() === 'asc'),
+          onBulkChangeStatus: bulkChangeStatus,
+          rowsSelected: table.getSelectedRowModel().rows.length > 0
         })
       },
       cell: ({ row, cell }) => {
         return h(DocumentDataTableCellSuggested, {
           suggestion: row.original,
-          onSuggestionStatusChange: suggetionChanged
+          onSuggestionStatusChange: suggestionChanged
         })
       },
       filterFn: (row, columnId, filterValue: string[]) => {
@@ -441,7 +478,9 @@ columns.push(
         )
       )
     },
-    cell: ({ row }) => h('div', { class: '' }, row.getValue('keyword'))
+    cell: ({ row }) => h('div', { class: '' }, row.getValue('keyword')),
+    enableHiding: true,
+    isVisible: false
   })
 )
 
@@ -623,7 +662,9 @@ competitors.forEach((item: Competitor, index: number) => {
 
 const sorting = ref<SortingState>([])
 const columnFilters = ref<ColumnFiltersState>([])
-const columnVisibility = ref<VisibilityState>({})
+const columnVisibility = ref<VisibilityState>({
+  keyword: advancedMode ? false : true
+})
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})
 const pagination = ref({
@@ -761,7 +802,7 @@ const exportKeywords = (type: 'all' | 'suggested') => {
   downloadCSV(csvContent, `${type}_keywords.csv`)
 }
 
-const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
+const suggestionChanged = (suggestion: KeywordData, status: boolean) => {
   tableData.value = tableData.value.map((item) => {
     if (item.keyword != suggestion.keyword) {
       return item
@@ -816,5 +857,39 @@ const scoreValuesSave = (event: any) => {
     Object.keys(event).map((key) => [key, event[key][0]])
   )
   emit('scoreValuesSave', scoreConstants)
+}
+
+const bulkChangeStatus = async (status: boolean) => {
+  const selectedData = table.getSelectedRowModel().rows
+  const selectedIDS = selectedData.map((e) => {
+    return e.original.id
+  })
+
+  try {
+    const data: any = await $fetch(`/api/documents/${document_id}/bulkEdit`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: {
+        keyword_ids: selectedIDS,
+        brief_keyword_data: {
+          suggested: status
+        }
+      }
+    })
+
+    selectedData.forEach((element) => {
+      suggestionChanged(element.original, status)
+    })
+    table.resetRowSelection()
+    toast({
+      title: 'Suggestion status changed'
+    })
+  } catch (error) {
+    //suggestion.suggested = !suggestion.suggested
+    toast({
+      variant: 'destructive',
+      title: 'Server error'
+    })
+  }
 }
 </script>
