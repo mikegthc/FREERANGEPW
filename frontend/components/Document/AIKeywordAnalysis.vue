@@ -429,9 +429,10 @@ const sheetOpen = (openState: boolean) => {
       }, 2000) // 3000 milliseconds = 3 seconds
     }
   } else {
+    advancedLoading.value = true
     setTimeout(() => {
       tableDataChanged.value = false
-      advancedLoading.value = true
+
       keywordSuggestionsTemp.value = JSON.parse(
         JSON.stringify(keywordSuggestions.value)
       )

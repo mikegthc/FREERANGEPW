@@ -161,7 +161,7 @@
             </TableHeader>
             <TableBody v-if="loading">
               <template
-                v-for="row in 200"
+                v-for="row in advancedMode ? 50 : 200"
                 :key="row">
                 <TableRow class="h-9">
                   <TableCell
