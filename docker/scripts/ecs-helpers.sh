@@ -116,6 +116,7 @@ update_backend_task_definition() {
     
     # Read the JSON template and replace variables
     envsubst < ./docker/task-definitions/backend.json > "$TEMP_FILE"
+    #envsubst < ../task-definitions/backend.json > "$TEMP_FILE"
     
     # Register the task definition using the processed JSON
     aws ecs register-task-definition \
@@ -145,8 +146,6 @@ update_frontend_task_definition() {
 check_service_exists() {
     local service_name=$1
     local cluster_name=$2
-    
-    echo "Checking if service ${service_name} exists in cluster ${cluster_name}..."
     
     SERVICE_EXISTS="false"
     NEXT_TOKEN=""
