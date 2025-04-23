@@ -12,11 +12,13 @@ import secrets
 
 # Read backend version from version.txt file and last modified timestamp
 try:
-    with importlib.resources.open_text("src", "version.txt") as f:
+    version_file_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "version.txt")
+    logger.info(f"Reading version from {version_file_path}")
+    with open(version_file_path, 'r') as f:
         VERSION = f.read().strip()
-        BUILD = datetime.datetime.fromtimestamp(os.path.getmtime(f.name)).strftime('%Y-%m-%d')
+        BUILD = datetime.datetime.fromtimestamp(os.path.getmtime(version_file_path)).strftime('%Y-%m-%d')
 except Exception as e:
-    logger.error(f"Could not read version from version.txt: {str(e)}")
+    logger.error(f"Could not read version from {version_file_path}: {str(e)}")
     VERSION = "unknown"  # Default backend version if file reading fails
     BUILD = "unknown"  # Default build date if file reading fails
 

@@ -68,6 +68,7 @@ services:
       
     volumes:
       - ../backend/src/app:/src/app
+      - ../backend/src/version.txt:/src/version.txt
       - ./.env:/src/.env
 
   worker:
