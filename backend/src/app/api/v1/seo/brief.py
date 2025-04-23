@@ -1,45 +1,60 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Request, BackgroundTasks
-from typing import List, Optional, Dict, Any, Annotated
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from urllib.parse import urlparse
-from src.app.core.db.database import get_db
-from src.app.models.seo import Brief, BriefSection, Placement, SnapshotHeading, BriefKeyword, PerformanceMetrics, SectionTemplate, TrackedPage, PageSnapshot
-from src.app.models.tenant_user import TenantUser
-from src.app.models.tenant import Tenant
-from src.app.schemas.seo import (
-    BriefCreateAPI, BriefCreateDB, BriefInDB, BriefUpdate,
-    BriefOverview, BriefPerformance, BriefKeywordAnalysis,
-    BriefCompetitorAnalysis, BriefSEOStructure, BriefContentAnalysis,
-    SectionTextUpdate, SectionDisplayUpdate,
-    KeywordPlacementCreate, KeywordPlacementResponse,
-    SectionHeadingUpdate
-)
-from src.app.api.dependencies import get_current_user, get_default_tenant, get_arq_redis_pool
-from src.app.models.user import User
-from src.app.crud.seo import crud_briefs
-from loguru import logger
-from datetime import datetime, UTC
-from src.app.core.worker.progress import JobProgress
-from arq.connections import RedisSettings, create_pool, Redis
-from src.app.core.config import settings
-from src.app.core.redis_pool import get_arq_redis, get_redis_client_from_config
 import json
-from sqlalchemy.orm import selectinload
-from bs4 import BeautifulSoup
+import hashlib
 import random
-from src.app.crud.competitor_analysis import get_competitor_analysis, get_snapshot_analysis
-from src.app.crud.brief import crud_brief_competitors
-from src.app.crud.keyword import brief_keyword as brief_keyword_crud
-from src.app.core.worker.tasks.graph_orchestrator import prepare_for_reprocessing
-from src.app.core.worker.utils import get_deterministic_job_id, get_job_status_safely
-from src.app.core.utils.task_helpers import update_brief_metadata, execute_arq_job_with_progress, execute_task_with_progress
-from src.app.core.worker.tasks.keyword_extraction_tasks import score_keywords
-import uuid
 import time
+import uuid
+from datetime import UTC, datetime
+from typing import Annotated, Any, Dict, List, Optional
+from urllib.parse import urlparse
+
+from arq.connections import Redis, RedisSettings, create_pool
+from bs4 import BeautifulSoup
+from fastapi import (APIRouter, BackgroundTasks, Depends, HTTPException,
+                     Request, status)
+from loguru import logger
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+from src.app.api.dependencies import (get_arq_redis_pool, get_current_user,
+                                      get_default_tenant)
+from src.app.core.config import settings
+from src.app.core.db.database import get_db
 from src.app.core.exceptions.http_exceptions import NotFoundException
-
-
+from src.app.core.redis_pool import get_arq_redis, get_redis_client_from_config
+from src.app.core.utils.task_helpers import (execute_arq_job_with_progress,
+                                             execute_task_with_progress,
+                                             update_brief_metadata)
+from src.app.core.worker.progress import JobProgress
+from src.app.core.worker.tasks.graph_orchestrator import \
+    prepare_for_reprocessing
+from src.app.core.worker.tasks.keyword_extraction_tasks import (
+    populate_keyword_data, score_keywords)
+from src.app.core.worker.utils import (get_deterministic_job_id,
+                                       get_job_status_safely)
+from src.app.crud.brief import crud_brief_competitors
+from src.app.crud.competitor_analysis import (get_competitor_analysis,
+                                              get_snapshot_analysis)
+from src.app.crud.keyword import brief_keyword as brief_keyword_crud
+from src.app.crud.keyword import keyword_crud
+from src.app.crud.seo import crud_briefs
+from src.app.models.seo import (Brief, BriefKeyword, BriefSection,
+                                PageSnapshot, PerformanceMetrics, Placement,
+                                SectionTemplate, SnapshotHeading, TrackedPage)
+from src.app.models.tenant import Tenant
+from src.app.models.tenant_user import TenantUser
+from src.app.models.user import User
+from src.app.schemas.keyword import (BatchKeywordCreate,
+                                    KeywordCreate,
+                                    BriefKeywordCreate,
+                                    BriefKeywordUpdate)
+from src.app.schemas.seo import (BriefCompetitorAnalysis, BriefContentAnalysis,
+                                 BriefCreateAPI, BriefCreateDB, BriefInDB,
+                                 BriefKeywordAnalysis, BriefOverview,
+                                 BriefPerformance, BriefSEOStructure,
+                                 BriefUpdate, KeywordPlacementCreate,
+                                 KeywordPlacementResponse,
+                                 SectionDisplayUpdate, SectionHeadingUpdate,
+                                 SectionTextUpdate)
 router = APIRouter(
     tags=["Briefs"]
 )
@@ -2088,3 +2103,96 @@ async def process_brief_section(
             status_code=500,
             detail=f"Failed to start section processing: {str(e)}"
         )
+
+@router.put("/{brief_id}/addKeywords")
+async def create_brief_keyword(
+    *,
+    brief_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    redis: Optional[Redis] = Depends(get_arq_redis_pool),
+    keywords_in: BatchKeywordCreate,
+) -> List:
+    """Create new brief keyword."""
+    logger.debug(keywords_in)
+    brief_keyword_ids = []
+    skipped_brief_keyword_ids = []
+    brief = await db.get(Brief, brief_id)
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    language = brief.language.value
+    for keyword in keywords_in.keywords:
+        try:
+            keyword_obj = await keyword_crud.get_by_text(
+                db=db,
+                keyword_text=keyword,
+                language=language
+            )
+            if not keyword_obj:
+                logger.debug(f"Keyword {keyword} not found, creating...")
+                keyword_obj = await keyword_crud.create(
+                    db=db,
+                    obj_in=KeywordCreate(
+                        keyword_text=keyword,
+                        language=language
+                    )
+                )
+            logger.debug(f"keyword id: {keyword_obj.id}")
+            brief_keyword_obj = await brief_keyword_crud.get_by_brief_and_keyword(
+                db=db,
+                brief_id=brief_id,
+                keyword_id=keyword_obj.id
+            )
+            if brief_keyword_obj:
+                logger.debug(f"Brief keyword found, id: {brief_keyword_obj.id}")
+                logger.debug(f"Brief keyword {keyword} already exists, skipping...")
+                await brief_keyword_crud.update(
+                    db=db,
+                    db_obj=brief_keyword_obj,
+                    obj_in= BriefKeywordUpdate(
+                        suggested=True,
+                        is_deleted=False
+                    )
+                )
+                skipped_brief_keyword_ids.append(brief_keyword_obj.id)
+                continue
+            else:
+                brief_keyword_obj = await brief_keyword_crud.create(
+                    db=db,
+                    obj_in=BriefKeywordCreate(
+                        brief_id=brief_id,
+                        keyword_id=keyword_obj.id,
+                        language=language,
+                        suggested=True
+                    )
+                )
+                logger.debug(f"Created brief keyword {keyword}")
+                brief_keyword_ids.append(brief_keyword_obj.id)
+        except Exception as e:
+            logger.error(e)
+            raise HTTPException(status_code=500, detail=str(e))
+    try:
+        keyword_list_hash = hashlib.md5((str(brief_id) + str(brief_keyword_ids)).encode()).hexdigest()
+        populate_data_job_id = get_deterministic_job_id("populate_keyword_data", brief_id, f"manual_addition_{keyword_list_hash}")
+        job_status = await get_job_status_safely(populate_data_job_id, redis)
+        if job_status not in ["queued", "in_progress"]:
+            result = await execute_task_with_progress(
+                    redis=redis,
+                    task_key=populate_data_job_id,
+                    task_name="populate_keyword_data",
+                    brief_id=brief_id,
+                    task_function=populate_keyword_data,
+                    function_args=[{"redis": redis}, brief_id, brief_keyword_ids],
+                    timeout=600,
+                    progress_update_interval=5,
+                    should_update_metadata=True,
+                )
+        if result['status'] == 'error':
+            raise HTTPException(status_code=500, detail=result['message'])
+    except Exception as e:
+        logger.error(str(e))
+        raise HTTPException(status_code=500, detail=str(e))
+
+    keywords = await brief_keyword_crud.get_by_brief_and_id_for_frontend(db, brief_id=brief_id, brief_keyword_ids=brief_keyword_ids+skipped_brief_keyword_ids)
+    
+    return keywords

@@ -60,13 +60,15 @@ export default defineEventHandler(async (event) => {
     '/api/login': '/api/v1/login/',
     '/api/login/refresh-token': '/api/v1/login/refresh-token',
     '/api/logout': '/api/v1/logout',
-    
+
     // OAuth routes
     '/api/auth/allianz': '/api/v1/auth/allianz',
     '/api/auth/callback': '/api/v1/auth/callback',
 
     // Keywords
     '/api/keywords/(\\d+)': '/api/v1/seo/keywords/$1',
+    '/api/documents/(\\d+)/addKeyword': '/api/v1/seo/briefs/$1/addKeywords',
+    '/api/documents/(\\d+)/bulkEdit': '/api/v1/seo/keywords/$1/batch',
 
     // Monitoring Dashboard routes
     '/api/monitoring/tasks/active': '/api/v1/monitoring/tasks/active',
@@ -83,19 +85,24 @@ export default defineEventHandler(async (event) => {
 
   if (matchingRoute) {
     const [pattern, target] = matchingRoute
-    
+
     // Extract path without query parameters
     const pathWithoutQuery = event.path.split('?')[0]
-    
+
     // Replace just the path part
-    const newPathWithoutQuery = pathWithoutQuery.replace(new RegExp(`^${pattern}$`), target)
-    
+    const newPathWithoutQuery = pathWithoutQuery.replace(
+      new RegExp(`^${pattern}$`),
+      target
+    )
+
     // Get query string if it exists
-    const queryString = event.path.includes('?') ? event.path.substring(event.path.indexOf('?')) : ''
-    
+    const queryString = event.path.includes('?')
+      ? event.path.substring(event.path.indexOf('?'))
+      : ''
+
     // Combine new path with original query string
     const newPath = newPathWithoutQuery + queryString
-    
+
     console.log(`[DEBUG] API Middleware - Mapping ${event.path} to ${newPath}`)
 
     try {
@@ -114,7 +121,11 @@ export default defineEventHandler(async (event) => {
 
       // Check for auth token on protected routes
       // Skip auth check for OAuth routes
-      const publicRoutes = ['/api/login', '/api/auth/allianz', '/api/auth/callback']
+      const publicRoutes = [
+        '/api/login',
+        '/api/auth/allianz',
+        '/api/auth/callback'
+      ]
       if (!authToken && !publicRoutes.includes(pathWithoutQuery)) {
         console.log('[DEBUG] API Middleware - Not authenticated')
         throw createError({
@@ -138,45 +149,48 @@ export default defineEventHandler(async (event) => {
       }
 
       // For OAuth routes, we need to handle redirects specially
-      if (pathWithoutQuery === '/api/auth/allianz' || pathWithoutQuery === '/api/auth/callback') {
+      if (
+        pathWithoutQuery === '/api/auth/allianz' ||
+        pathWithoutQuery === '/api/auth/callback'
+      ) {
         console.log(`OAuth route detected: ${event.path}`)
-        
+
         // Get all cookies from the request
         const cookies = parseCookies(event)
-        
+
         // Add cookies to headers if they exist
         if (cookies) {
           const cookieHeader = Object.entries(cookies)
             .map(([key, value]) => `${key}=${value}`)
             .join('; ')
-          
+
           if (cookieHeader) {
             headers.cookie = cookieHeader
           }
         }
-        
+
         try {
           // For callback, ensure all query parameters are forwarded
           let targetUrl = backendUrl + newPath
           if (pathWithoutQuery === '/api/auth/callback') {
             const url = new URL(targetUrl)
             const query = getQuery(event)
-            
+
             // Add all query parameters to the URL
             Object.entries(query).forEach(([key, value]) => {
               if (typeof value === 'string') {
                 url.searchParams.append(key, value)
               } else if (Array.isArray(value)) {
-                value.forEach(v => url.searchParams.append(key, v))
+                value.forEach((v) => url.searchParams.append(key, v))
               }
             })
-            
+
             targetUrl = url.toString()
           }
-          
+
           // Proxy the request to the backend
           console.log(`Proxying request to: ${targetUrl}`)
-          const response = await proxyRequest(event, targetUrl, { 
+          const response = await proxyRequest(event, targetUrl, {
             headers,
             // Don't follow redirects automatically
             fetchOptions: {
