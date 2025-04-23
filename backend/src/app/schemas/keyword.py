@@ -39,7 +39,9 @@ class KeywordBase(BaseModel):
         
         return v
 
-
+class BatchKeywordCreate(BaseModel):
+    keywords: List[str] = Field(..., min_length=1, max_length=500)
+    
 class BriefKeywordBase(BaseModel):
     """Base schema for brief keywords."""
     brief_id: int

@@ -18,7 +18,7 @@
     "@tanstack/vue-table": "^8.20.5",
     "@types/quill": "^2.0.14",
     "@vee-validate/zod": "^4.14.4",
-    "@vueuse/core": "^12.3.0",
+    "@vueuse/core": "^12.7.0",
     "chart.js": "^4.4.6",
     "chartjs-plugin-datalabels": "^2.2.0",
     "lucide-vue-next": "^0.469.0",

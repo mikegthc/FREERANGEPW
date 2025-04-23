@@ -47,7 +47,8 @@
                 :show_similarity="true"
                 :scoring="scoring"
                 @suggestion-status-change="suggetionChanged"
-                @scoreValuesSave="scoreValuesSave" />
+                @scoreValuesSave="scoreValuesSave"
+                @newKeywordsAdded="newKeywordsAdded" />
             </div>
           </div>
         </SheetContent>
@@ -250,7 +251,6 @@ const tableDataChanged = ref(false)
 watch(
   props,
   async (newProps, oldProps) => {
-    console.log(newProps.data, oldProps.data)
     if (newProps.data && newProps.data?.display != undefined) {
       previewState.value =
         newProps.data.display ||
@@ -428,5 +428,20 @@ const sheetOpen = (openState: boolean) => {
       JSON.stringify(keywordSuggestions.value)
     )
   }
+}
+
+const newKeywordsAdded = (keywords) => {
+  keywords.forEach((keyword) => {
+    const index = keywordSuggestions.value.findIndex(
+      (item) => item.id === keyword.id
+    )
+    if (index !== -1) {
+      // Replace the existing item reactively
+      keywordSuggestions.value.splice(index, 1, keyword)
+    } else {
+      // Add new item to the beginning
+      keywordSuggestions.value.unshift(keyword)
+    }
+  })
 }
 </script>

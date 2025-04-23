@@ -63,7 +63,7 @@
                   </div>
                 </div>
               </div>
-              <div class="flex">
+              <div class="flex gap-3 items-center">
                 <DropdownMenu>
                   <DropdownMenuTrigger>
                     <Button variant="outline">
@@ -83,6 +83,8 @@
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
+                <DocumentAddKeywordDialog
+                  @newKeywordsAdded="newKeywordsAdded" />
               </div>
             </div>
           </div>
@@ -373,7 +375,11 @@ const competitors = props.competitors
 
 const advancedMode = props.mode === 'advanced'
 
-const emit = defineEmits(['suggestionStatusChange', 'scoreValuesSave'])
+const emit = defineEmits([
+  'suggestionStatusChange',
+  'scoreValuesSave',
+  'newKeywordsAdded'
+])
 
 const totalKeywords = computed(() => tableData.value.length)
 const totalSuggestedKeywords = computed(
@@ -766,14 +772,27 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
   emit('suggestionStatusChange', suggestion, status)
 }
 
-const refreshTable = (scoreConstants) => {
-  tableData.value = tableData.value.map((item) => {
-    const score = getCalculatedScore(item, scoreConstants)
-    return { ...item, score: score }
-  })
+const refreshTable = () => {
   tableKey.value++
   sorting.value = [{ id: 'score', desc: true }] // Sort by "score" in descending order
   loading.value = false
+}
+
+const newKeywordsAdded = (keywords) => {
+  keywords.forEach((keyword) => {
+    const index = tableData.value.findIndex((item) => item.id === keyword.id)
+    if (index !== -1) {
+      // Replace the existing item reactively
+      tableData.value = tableData.value.map((item) =>
+        item.id === keyword.id ? keyword : item
+      )
+    } else {
+      // Add new item to the beginning
+      tableData.value = [keyword, ...tableData.value]
+    }
+  })
+  emit('newKeywordsAdded', keywords)
+  refreshTable()
 }
 
 const scoreSlidersChange = (event: any) => {
@@ -784,7 +803,11 @@ const scoreSlidersChange = (event: any) => {
       Object.keys(event).map((key) => [key, event[key][0]])
     )
 
-    refreshTable(scoreConstants)
+    tableData.value = tableData.value.map((item) => {
+      const score = getCalculatedScore(item, scoreConstants)
+      return { ...item, score: score }
+    })
+    refreshTable()
   }, 100)
 }
 

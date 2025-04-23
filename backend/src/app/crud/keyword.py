@@ -15,6 +15,21 @@ from ..schemas.keyword import (
 class KeywordCRUD(BaseCRUD[Keyword, KeywordCreate, KeywordUpdate]):
     """CRUD for keyword model."""
 
+    async def create(
+        self,
+        db: AsyncSession,
+        *,
+        obj_in: KeywordCreate
+    ) -> Keyword:
+
+        db_obj = self.model(**obj_in.model_dump(exclude_unset=True))
+        db_obj.is_deleted = False
+        db.add(db_obj)
+        await db.commit()
+        await db.refresh(db_obj)
+        return db_obj
+    
+
     async def get_by_text(
         self,
         db: AsyncSession,
@@ -190,7 +205,45 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
             for brief_kw, kw_text in keywords
         ]
         return data
-
+    
+    async def get_by_brief_and_id_for_frontend(
+        self,
+        db: AsyncSession,
+        *,
+        brief_id: int,
+        brief_keyword_ids: List[int]
+    ) -> List[BriefKeyword]:
+        query = (
+            select(self.model, Keyword.keyword_text)
+            .join(Keyword, self.model.keyword_id == Keyword.id)
+            .where(
+                self.model.brief_id == brief_id,
+                self.model.id.in_(brief_keyword_ids),
+                self.model.is_deleted.is_(False)
+            )
+        )
+        result = await db.execute(query)
+        keywords = result.all()
+        primary_keyword = await self.get_brief_primary_keyword(db, brief_id=brief_id)
+        data = [
+            {
+                "keyword": kw_text,
+                "volume": brief_kw.volume,
+                "id": brief_kw.id,
+                "kd": brief_kw.kd,
+                "intents": await numerical_intent_to_letters(brief_kw.intent),
+                "values": await usage_to_single_vector(brief_kw),
+                "gap": await has_gap(brief_kw),
+                "suggested": brief_kw.suggested,
+                "ai_suggested": brief_kw.ai_suggested,
+                "score": brief_kw.score,
+                "cosine_similarity": brief_kw.cosine_similarity,
+                "intent_score": await get_intent_score(brief_kw, primary_keyword.intent)
+            }
+            for brief_kw, kw_text in keywords
+        ]
+        return data
+    
 async def numerical_intent_to_letters(intent: str|list):
     numerical_to_letter_mapping = {
         "0": "I",
@@ -229,5 +282,5 @@ async def get_intent_score(brief_keyword: BriefKeyword, primary_intents: str|lis
             return 1
     return 0
 
-keyword = KeywordCRUD(Keyword)
+keyword_crud = KeywordCRUD(Keyword)
 brief_keyword = BriefKeywordCRUD(BriefKeyword) 
