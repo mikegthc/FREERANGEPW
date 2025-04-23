@@ -17,7 +17,7 @@ from src.app.schemas.user import UserCreateInternal, UserUpdate
 from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
 from src.app.models.enums import TenantRole, UserRole
-from sqlalchemy import text
+from sqlalchemy import text, select
 from src.app.models.user import User
 
 logging.basicConfig(level=logging.INFO)
@@ -189,9 +189,20 @@ async def initialize_tenants_and_admins() -> None:
     """Create tenants and their admin users."""
     try:
         async with async_session() as db:
+            result = await db.execute(
+                select(User).where(User.is_superuser == True)
+            )
+            superuser = result.scalars().first()
+            
+            if superuser:
+                logger.info("Superuser already exists. Skipping initialization.")
+                return
+            
+            logger.info("No superuser found. Initializing tenants and admins...")
+            
             # First clean up the database
             await cleanup_database(db)
-            
+
             # Create the superuser (German admin)
             superuser = await create_admin_user(
                 db, 

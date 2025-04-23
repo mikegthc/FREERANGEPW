@@ -182,7 +182,7 @@
             "command": [
                 "sh",
                 "-c",
-                "while ! sh -c 'alembic upgrade head'; do echo 'Retrying Alembic upgrade...'; sleep 5; done && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+                "while ! sh -c 'alembic upgrade head'; do echo 'Retrying Alembic upgrade...'; sleep 5; done && python -m src.scripts.create_first_superuser && python -m src.scripts.init_section_templates && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
             ],
             "linuxParameters": {
                 "initProcessEnabled": true
