@@ -46,6 +46,7 @@
                 :mode="'advanced'"
                 :show_similarity="true"
                 :scoring="scoring"
+                :loading="advancedLoading"
                 @suggestion-status-change="suggetionChanged"
                 @scoreValuesSave="scoreValuesSave"
                 @newKeywordsAdded="newKeywordsAdded" />
@@ -312,6 +313,16 @@ const scoreValuesSave = async (scoreConstants) => {
   try {
     // Then try to save to the backend
     await updateScoring(document_id, scoreConstants)
+    scoring.value = {
+      ...scoring.value,
+      weights: [
+        (scoreConstants.intent / 100).toFixed(2),
+        (scoreConstants.volume / 100).toFixed(2),
+        (scoreConstants.gap / 100).toFixed(2),
+        (scoreConstants.similarity / 100).toFixed(2),
+        (scoreConstants.difficulty / 100).toFixed(2)
+      ]
+    }
 
     // Show success toast
     toast({
@@ -412,10 +423,15 @@ const recalculate = async () => {
 }
 
 const loadingTable = ref(false)
+const advancedLoading = ref(true)
 const sheetOpen = (openState: boolean) => {
   if (openState === false) {
     if (tableDataChanged.value === true) {
-      loadingTable.value = true
+      setTimeout(() => {
+        loadingTable.value = true
+        keywordSuggestionsTemp.value = []
+        advancedLoading.value = false
+      }, 0)
 
       // Fake loading state
       setTimeout(() => {
@@ -423,10 +439,15 @@ const sheetOpen = (openState: boolean) => {
       }, 2000) // 3000 milliseconds = 3 seconds
     }
   } else {
-    tableDataChanged.value = false
-    keywordSuggestionsTemp.value = JSON.parse(
-      JSON.stringify(keywordSuggestions.value)
-    )
+    advancedLoading.value = true
+    setTimeout(() => {
+      tableDataChanged.value = false
+
+      keywordSuggestionsTemp.value = JSON.parse(
+        JSON.stringify(keywordSuggestions.value)
+      )
+      advancedLoading.value = false
+    }, 0)
   }
 }
 
