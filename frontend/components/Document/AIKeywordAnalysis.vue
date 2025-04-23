@@ -47,7 +47,8 @@
                 :show_similarity="true"
                 :scoring="scoring"
                 @suggestion-status-change="suggetionChanged"
-                @scoreValuesSave="scoreValuesSave" />
+                @scoreValuesSave="scoreValuesSave"
+                @newKeywordsAdded="newKeywordsAdded" />
             </div>
           </div>
         </SheetContent>
@@ -248,7 +249,6 @@ const previewState = ref(false)
 watch(
   props,
   async (newProps, oldProps) => {
-    console.log(newProps.data, oldProps.data)
     if (newProps.data && newProps.data?.display != undefined) {
       previewState.value =
         newProps.data.display ||
@@ -421,5 +421,26 @@ const sheetOpen = (openState: boolean) => {
       JSON.stringify(keywordSuggestions.value)
     )
   }
+}
+
+const newKeywordsAdded = (keywords) => {
+  keywords.forEach((element) => {
+    keywordSuggestions.value = [
+      {
+        suggested: true,
+        document_id: 9,
+        id: element,
+        ai_suggested: false,
+        kd: 10,
+        intents: [],
+        score: 0.8,
+        values: [0, 0, 0, 0, 0, 0],
+        cosine_similarity: 0.1,
+        volume: 12000,
+        keyword: 'test123321'
+      },
+      ...keywordSuggestions.value
+    ]
+  })
 }
 </script>

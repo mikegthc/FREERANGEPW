@@ -52,6 +52,8 @@
 import { useToast } from '@/components/ui/toast'
 import { LucideLoader2 } from 'lucide-vue-next'
 
+const emit = defineEmits(['newKeywordsAdded'])
+
 const { toast } = useToast()
 
 const route = useRoute()
@@ -68,6 +70,7 @@ const keywords = defineModel('keywords', { type: String, default: '' })
 const keywordSubmit = async () => {
   const keywordsBody = keywords.value.split('\n')
   loading.value = true
+
   try {
     const data: any = await $fetch(`/api/documents/${document_id}/addKeyword`, {
       method: 'PUT',
@@ -77,17 +80,13 @@ const keywordSubmit = async () => {
     toast({
       title: 'Keyword added succesfully. Please wait for page reload.'
     })
+    emit('newKeywordsAdded', keywordsBody)
     isOpen.value = false
-    setTimeout(() => {
-      window.location.reload()
-    }, 3000)
   } catch (error) {
-    isSuggested.value = !isSuggested.value
     isOpen.value = false
-    toastMessage = 'Server error'
     toast({
       variant: 'destructive',
-      title: toastMessage
+      title: 'Server error'
     })
   }
 }

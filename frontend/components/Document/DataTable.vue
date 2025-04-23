@@ -83,7 +83,8 @@
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <DocumentAddKeywordDialog />
+                <DocumentAddKeywordDialog
+                  @newKeywordsAdded="newKeywordsAdded" />
               </div>
             </div>
           </div>
@@ -374,7 +375,11 @@ const competitors = props.competitors
 
 const advancedMode = props.mode === 'advanced'
 
-const emit = defineEmits(['suggestionStatusChange', 'scoreValuesSave'])
+const emit = defineEmits([
+  'suggestionStatusChange',
+  'scoreValuesSave',
+  'newKeywordsAdded'
+])
 
 const totalKeywords = computed(() => tableData.value.length)
 const totalSuggestedKeywords = computed(
@@ -767,14 +772,33 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
   emit('suggestionStatusChange', suggestion, status)
 }
 
-const refreshTable = (scoreConstants) => {
-  tableData.value = tableData.value.map((item) => {
-    const score = getCalculatedScore(item, scoreConstants)
-    return { ...item, score: score }
-  })
+const refreshTable = () => {
   tableKey.value++
   sorting.value = [{ id: 'score', desc: true }] // Sort by "score" in descending order
   loading.value = false
+}
+
+const newKeywordsAdded = (keywords) => {
+  keywords.forEach((element) => {
+    tableData.value = [
+      {
+        suggested: true,
+        document_id: 9,
+        id: element,
+        ai_suggested: false,
+        kd: 10,
+        intents: [],
+        score: 0.8,
+        values: [0, 0, 0, 0, 0, 0],
+        cosine_similarity: 0.1,
+        volume: 12000,
+        keyword: 'test123321'
+      },
+      ...tableData.value
+    ]
+  })
+  emit('newKeywordsAdded', keywords)
+  refreshTable()
 }
 
 const scoreSlidersChange = (event: any) => {
@@ -785,7 +809,11 @@ const scoreSlidersChange = (event: any) => {
       Object.keys(event).map((key) => [key, event[key][0]])
     )
 
-    refreshTable(scoreConstants)
+    tableData.value = tableData.value.map((item) => {
+      const score = getCalculatedScore(item, scoreConstants)
+      return { ...item, score: score }
+    })
+    refreshTable()
   }, 100)
 }
 
