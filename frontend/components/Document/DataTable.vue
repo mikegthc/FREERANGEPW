@@ -779,23 +779,19 @@ const refreshTable = () => {
 }
 
 const newKeywordsAdded = (keywords) => {
-  keywords.forEach((element) => {
-    tableData.value = [
-      {
-        suggested: true,
-        document_id: 9,
-        id: element,
-        ai_suggested: false,
-        kd: 10,
-        intents: [],
-        score: 0.8,
-        values: [0, 0, 0, 0, 0, 0],
-        cosine_similarity: 0.1,
-        volume: 12000,
-        keyword: 'test123321'
-      },
-      ...tableData.value
-    ]
+  keywords.forEach((keyword) => {
+    const index = tableData.value.findIndex((item) => item.id === keyword.id)
+    console.log(index)
+    if (index !== -1) {
+      // Replace the existing item reactively
+      tableData.value = tableData.value.map((item) =>
+        item.id === keyword.id ? keyword : item
+      )
+    } else {
+      console.log('add begining', keyword)
+      // Add new item to the beginning
+      tableData.value = [keyword, ...tableData.value]
+    }
   })
   emit('newKeywordsAdded', keywords)
   refreshTable()

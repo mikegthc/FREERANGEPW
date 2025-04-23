@@ -80,7 +80,8 @@ const keywordSubmit = async () => {
     toast({
       title: 'Keyword added succesfully. Please wait for page reload.'
     })
-    emit('newKeywordsAdded', keywordsBody)
+    emit('newKeywordsAdded', data)
+
     isOpen.value = false
   } catch (error) {
     isOpen.value = false
@@ -88,6 +89,8 @@ const keywordSubmit = async () => {
       variant: 'destructive',
       title: 'Server error'
     })
+  } finally {
+    loading.value = false
   }
 }
 </script>

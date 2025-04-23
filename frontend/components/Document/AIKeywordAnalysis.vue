@@ -424,23 +424,17 @@ const sheetOpen = (openState: boolean) => {
 }
 
 const newKeywordsAdded = (keywords) => {
-  keywords.forEach((element) => {
-    keywordSuggestions.value = [
-      {
-        suggested: true,
-        document_id: 9,
-        id: element,
-        ai_suggested: false,
-        kd: 10,
-        intents: [],
-        score: 0.8,
-        values: [0, 0, 0, 0, 0, 0],
-        cosine_similarity: 0.1,
-        volume: 12000,
-        keyword: 'test123321'
-      },
-      ...keywordSuggestions.value
-    ]
+  keywords.forEach((keyword) => {
+    const index = keywordSuggestions.value.findIndex(
+      (item) => item.id === keyword.id
+    )
+    if (index !== -1) {
+      // Replace the existing item reactively
+      keywordSuggestions.value.splice(index, 1, keyword)
+    } else {
+      // Add new item to the beginning
+      keywordSuggestions.value.unshift(keyword)
+    }
   })
 }
 </script>
