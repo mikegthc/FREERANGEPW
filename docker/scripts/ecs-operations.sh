@@ -23,3 +23,11 @@ update_task_definitions() {
     update_backend_task_definition
     update_frontend_task_definition
 }
+
+update_services() {
+    source infra-env
+    source ./docker/scripts/ecs-helpers.sh
+    #source ecs-helpers.sh
+    update_backend_service
+    update_frontend_service
+}

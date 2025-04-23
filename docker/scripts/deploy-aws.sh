@@ -14,12 +14,9 @@ docker pull "$AWS_ECR_BACKEND_REPOSITORY:$IMAGE_TAG"
 
 cd docker
 ls -al
-cat .env
 
 echo "FRONTEND_IMAGE=$AWS_ECR_FRONTEND_REPOSITORY:$IMAGE_TAG" >> ".env"
 echo "BACKEND_IMAGE=$AWS_ECR_BACKEND_REPOSITORY:$IMAGE_TAG" >> ".env"
-
-cat .env
 
 docker compose down
 docker system prune -f     # Cleaning up without removing necessary images
