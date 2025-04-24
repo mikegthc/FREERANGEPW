@@ -1,0 +1,60 @@
+{
+    "family": "${FRONTEND_SERVICE}",
+    "requiresCompatibilities": ["FARGATE"],
+    "networkMode": "awsvpc",
+    "cpu": "256",
+    "memory": "512",
+    "taskRoleArn": "${ECS_TASK_ROLE}",
+    "executionRoleArn": "${ECS_EXECUTION_ROLE}",
+    "containerDefinitions": [
+        {
+            "name": "${FRONTEND_SERVICE}",
+            "image": "${AWS_ACCOUNT_ID}.dkr.ecr.${AWS_REGION}.amazonaws.com/az-ai-marketing-suite/feature:${FRONTEND_SERVICE}-${IMAGE_TAG}",
+            "essential": true,
+            "portMappings": [
+                {
+                    "containerPort": 3000,
+                    "protocol": "tcp"
+                }
+            ],
+            "environment": [
+                {
+                    "name": "API_URL",
+                    "value": "https://${BACKEND_SERVICE}.${BASE_DOMAIN}"
+                },
+                {
+                    "name": "BACKEND_URL",
+                    "value": "https://${BACKEND_SERVICE}.${BASE_DOMAIN}"
+                },
+                {
+                    "name": "NUXT_PUBLIC_ALTERNATIVE_LOGIN",
+                    "value": "false"
+                }
+            ],
+            "logConfiguration": {
+                "logDriver": "awslogs",
+                "options": {
+                    "awslogs-group": "/ecs/az-ai-marketing-suite-frontend-task",
+                    "awslogs-region": "${AWS_REGION}",
+                    "awslogs-stream-prefix": "ecs"
+                }
+            },
+            "healthCheck": {
+                "command": ["CMD-SHELL", "curl -f https://${FRONTEND_SERVICE}.${BASE_DOMAIN} || exit 1"],
+                "interval": 30,
+                "timeout": 5,
+                "retries": 3,
+                "startPeriod": 60
+            },
+            "linuxParameters": {
+                "initProcessEnabled": true
+            }
+        }
+    ],
+    "tags": [
+        {
+            "key": "project",
+            "value": "az-ai-marketing-suite"
+        }
+    ]
+}
