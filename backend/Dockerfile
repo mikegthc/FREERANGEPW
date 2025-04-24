@@ -22,8 +22,6 @@ RUN pip install --no-cache-dir --upgrade -r /src/requirements.txt
 
 COPY . .
 
-#COPY ./src /src
-
 # Set environment variables
 ENV PYTHONUNBUFFERED=1
 
