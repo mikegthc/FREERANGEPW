@@ -3,29 +3,38 @@
     <form @submit="onSubmit">
       <CardHeader class="text-center">
         <CardTitle class="text-2xl"><h1>Login</h1></CardTitle>
-        <CardDescription>
+        <CardDescription v-if="environment != 'development'">
           AZ AI Marketing Suite
         </CardDescription>
       </CardHeader>
       <CardContent class="text-sm">
-        <Button 
-          type="button" 
-          class="w-full" 
-          @click="loginWithAllianz">
+        <Button
+          type="button"
+          class="w-full"
+          @click="loginWithAllianz"
+          v-if="environment != 'development'">
           Sign in with Allianz
         </Button>
-        <template v-if="alternativeLogin">
+        <template v-if="alternativeLogin || environment === 'development'">
           <div class="relative my-4">
-            <a href="#" @click="showAlternativeLogin = !showAlternativeLogin" class="block w-full text-xs underline">Alternative Login</a>
+            <a
+              href="#"
+              @click="showAlternativeLogin = !showAlternativeLogin"
+              v-if="environment != 'development'"
+              class="block w-full text-xs underline">
+              Alternative Login
+            </a>
           </div>
-          <template v-if="showAlternativeLogin">
-            <FormField v-slot="{ componentField }" name="email">
+          <template
+            v-if="showAlternativeLogin || environment === 'development'">
+            <FormField
+              v-slot="{ componentField }"
+              name="email">
               <FormItem class="mb-4">
                 <FormLabel>Email</FormLabel>
                 <FormControl>
                   <Input
                     type="email"
-                    placeholder="me@allianz.de"
                     v-bind="componentField"
                     aria-description="Email address of your user to login"
                     :aria-describedby="undefined" />
@@ -33,7 +42,9 @@
                 <FormMessage />
               </FormItem>
             </FormField>
-            <FormField v-slot="{ componentField }" name="password">
+            <FormField
+              v-slot="{ componentField }"
+              name="password">
               <FormItem>
                 <div class="flex justify-between items-center">
                   <FormLabel>Password</FormLabel>
@@ -57,13 +68,16 @@
               type="submit"
               class="w-full mt-4">
               Login
-            </Button>        
+            </Button>
           </template>
-        </template> 
+        </template>
       </CardContent>
     </form>
-    <div class="text-center text-[0.55rem] font-light text-gray-400 hover:text-gray-500 cursor-default print:hidden">
-      <span :title="backendVersion.build">Version {{ backendVersion.version }}</span>
+    <div
+      class="text-center text-[0.55rem] font-light text-gray-400 hover:text-gray-500 cursor-default print:hidden">
+      <span :title="backendVersion.build">
+        Version {{ backendVersion.version }}
+      </span>
     </div>
   </Card>
 </template>
@@ -84,6 +98,7 @@ const backendVersion = useVersion()
 
 const runtimeConfig = useRuntimeConfig()
 const alternativeLogin = runtimeConfig.public.alternativeLogin
+const environment = runtimeConfig.public.environment
 
 const formSchema = toTypedSchema(
   z.object({
@@ -111,7 +126,6 @@ const onSubmit = form.handleSubmit(async (values) => {
 const loginWithAllianz = () => {
   window.location.href = '/api/auth/allianz'
 }
-
 </script>
 
 <style scoped></style>
