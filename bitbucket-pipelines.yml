@@ -23,7 +23,7 @@ pipelines:
 
             - git fetch --tags
             - VERSION=$(git describe --tags --abbrev=0)
-            - echo "$VERSION" > backend/src/version.txt
+            - echo "${VERSION:1}" > backend/src/version.txt
 
             - pipe: atlassian/ssh-run:0.8.0
               variables:
@@ -84,7 +84,7 @@ pipelines:
 
             - git fetch --tags
             - VERSION=$(git describe --tags --abbrev=0)
-            - echo "$VERSION" > backend/src/version.txt
+            - echo "${VERSION:1}" > backend/src/version.txt
 
             - pipe: atlassian/ssh-run:0.8.0
               variables:
@@ -145,7 +145,7 @@ pipelines:
 
             - git fetch --tags
             - VERSION=$(git describe --tags --abbrev=0)
-            - echo "$VERSION" > backend/src/version.txt
+            - echo "${VERSION:1}" > backend/src/version.txt
 
             - pipe: atlassian/ssh-run:0.8.0
               variables:
