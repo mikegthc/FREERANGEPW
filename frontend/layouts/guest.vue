@@ -4,8 +4,8 @@
       class="color-bg-primary p-7 left-hero flex-col justify-between items-start hidden md:flex">
       <img
         class="h-8"
-        src="~/assets/images/allianz.svg"
-        alt="Allianz Logo White" />
+        :src="logoImageUrl"
+        :alt="altText" />
       <div class="color-text-onColor text-xl"></div>
     </div>
     <div class="flex flex-col justify-center items-center">
@@ -17,6 +17,18 @@
 
 <script setup lang="ts">
 import Toaster from '@/components/ui/toast/Toaster.vue'
+const runtimeConfig = useRuntimeConfig()
+const environment = runtimeConfig.public.environment
+console.log(runtimeConfig)
+const logoImageUrl = computed(() => {
+  return environment === 'development'
+    ? '/assets/images/digital-loop-white.webp'
+    : '/assets/images/allianz.svg'
+})
+
+const altText = computed(() => {
+  return environment === 'development' ? 'Digital Loop Logo' : 'Allianz Logo'
+})
 </script>
 
 <style lang="scss" scoped>
