@@ -28,7 +28,7 @@ from src.app.models.seo import (
 )
 # Import CompetitorSnapshot and related models from the correct module
 from src.app.models.serp import (
-    CompetitorSnapshot, CompetitorPage, BriefCompetitor, CompetitorSnapshotKeyword
+    CompetitorHeading, CompetitorSnapshot, CompetitorPage, BriefCompetitor, CompetitorSnapshotKeyword
 )
 from src.app.core.config import settings
 from src.app.core.utils.db_optimization import (
@@ -1645,10 +1645,20 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                     snapshot = await session.get(CompetitorSnapshot, snapshot_id)
                     if not snapshot:
                         raise ValueError(f"CompetitorSnapshot with id {snapshot_id} not found")
+                    stmt = select(CompetitorHeading).where(CompetitorHeading.competitor_snapshot_id == snapshot_id)
+                    result = await session.execute(stmt)
+                    headers = result.scalars().all()
+                    content = "\n".join([header.text for header in headers])
+                    metadata = snapshot.page_metadata.get("metadata", {})
+                    if metadata:
+                        title = metadata.get("title") or metadata.get("ogTitle") or metadata.get("og:title")
+                        description = metadata.get("description") or metadata.get("ogDescription") or metadata.get("og:description")
+                        content = f"{title}\n{description}\n{content}"
                 else:
                     snapshot = await session.get(PageSnapshot, snapshot_id)
                     if not snapshot:
                         raise ValueError(f"PageSnapshot with id {snapshot_id} not found")
+                    content = snapshot.markdown_content
                 
                 # Check if keywords have already been extracted
                 if (snapshot.page_metadata and snapshot.page_metadata.get("keyword_extraction_timestamp")) and not force:
@@ -1698,9 +1708,9 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                     
                 return f"Keywords already extracted for snapshot {snapshot_id}"
             
-            # Check for markdown content
-            if not snapshot.markdown_content:
-                log.warning(f"No markdown content found for snapshot {snapshot_id}")
+            # Check for content
+            if not content:
+                log.warning(f"No content found for snapshot {snapshot_id}")
                 
                 # Update Redis status to failed
                 if redis:
@@ -1710,10 +1720,10 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                         status="failed",
                         progress=0,
                         task_name="keyword_extraction",
-                        error="No markdown content found"
+                        error="No content found"
                     )
                     
-                return "No markdown content found"
+                return "No content found"
             
             # Update progress
             if redis:
@@ -1729,7 +1739,7 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
             # Extract keywords with AI
             try:
                 keywords = await extract_keywords_from_content(
-                    content=snapshot.markdown_content,
+                    content=content,
                     focus_keyword=brief.focus_keyword,
                     language=brief.language.value,
                     worker_ctx=ctx
