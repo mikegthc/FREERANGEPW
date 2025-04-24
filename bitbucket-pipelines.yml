@@ -21,6 +21,10 @@ pipelines:
             - cp docker/.env backend
             - cp docker/.env frontend
 
+            - git fetch --tags
+            - VERSION=$(git describe --tags --abbrev=0)
+            - echo "$VERSION" > backend/src/version.txt
+
             - pipe: atlassian/ssh-run:0.8.0
               variables:
                 SSH_USER: $USER # Replace with your SSH user
@@ -78,6 +82,10 @@ pipelines:
             - cp docker/.env backend
             - cp docker/.env frontend
 
+            - git fetch --tags
+            - VERSION=$(git describe --tags --abbrev=0)
+            - echo "$VERSION" > backend/src/version.txt
+
             - pipe: atlassian/ssh-run:0.8.0
               variables:
                 SSH_USER: $USER # Replace with your SSH user
@@ -134,6 +142,10 @@ pipelines:
 
             - cp docker/.env backend
             - cp docker/.env frontend
+
+            - git fetch --tags
+            - VERSION=$(git describe --tags --abbrev=0)
+            - echo "$VERSION" > backend/src/version.txt
 
             - pipe: atlassian/ssh-run:0.8.0
               variables:
