@@ -2,12 +2,13 @@
 from loguru import logger
 from typing import Optional, Dict, Any, List
 import json
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, AsyncAzureOpenAI
 from pydantic import BaseModel, Field
 from arq.worker import Retry
 
 from src.app.core.config import settings
 from src.app.core.utils.circuit_breaker import CircuitBreaker
+
 
 # Constants
 HTTP_TIMEOUT = 60.0  # 60 seconds for LLM calls
@@ -135,10 +136,18 @@ class AIService:
     def client(self) -> AsyncOpenAI:
         """Lazy initialization of OpenAI client."""
         if self._client is None and not self.mock:
-            self._client = AsyncOpenAI(
-                api_key=self.api_key,
-                timeout=HTTP_TIMEOUT
-            )
+            if settings.OPENAI_API_TYPE == 'azure':
+                self._client = AsyncAzureOpenAI(
+                    api_key=settings.AZURE_OPENAI_API_KEY,
+                    azure_endpoint=settings.AZURE_OPENAI_ENDPOINT,
+                    api_version=settings.AZURE_OPENAI_API_VERSION,
+                    timeout=HTTP_TIMEOUT
+                )
+            else:
+                self._client = AsyncOpenAI(
+                    api_key=self.api_key,
+                    timeout=HTTP_TIMEOUT
+                )
         return self._client
 
     async def __aenter__(self):
