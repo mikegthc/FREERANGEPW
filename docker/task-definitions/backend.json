@@ -19,10 +19,6 @@
             ],
             "secrets": [
                 {
-                    "name": "BACKEND_CORS_ORIGINS",
-                    "value": "[\"https://${BACKEND_SERVICE}.${BASE_DOMAIN}\",\"https://${FRONTEND_SERVICE}.${BASE_DOMAIN}\"]"
-                },
-                {
                     "name": "APP_NAME",
                     "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:APP_NAME::"
                 },
@@ -103,10 +99,6 @@
                     "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:OAUTH_AUTH_URL::"
                 },
                 {
-                    "name": "OAUTH_REDIRECT_URI",
-                    "value": "https://${FRONTEND_SERVICE}.${BASE_DOMAIN}/api/auth/callback"
-                },
-                {
                     "name": "OAUTH_TOKEN_URL",
                     "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:OAUTH_TOKEN_URL::"
                 },
@@ -123,12 +115,8 @@
                     "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:OAUTH_SCOPE::"
                 },
                 {
-                    "name": "OAUTH_SUCCESS_URL",
-                    "value": "https://${FRONTEND_SERVICE}.${BASE_DOMAIN}"
-                },
-                {
                     "name": "ENVIRONMENT",
-                    "value": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:ENVIRONMENT::"
+                    "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:ENVIRONMENT::"
                 },
                 {
                     "name": "REDIS_CACHE_HOST",
@@ -226,6 +214,20 @@
                     "name": "WORKERS",
                     "valueFrom": "arn:aws:secretsmanager:${AWS_REGION}:${AWS_ACCOUNT_ID}:secret:${SECRET_NAME}:WORKERS::"
                 }
+            ],
+            "environment": [
+                {
+                    "name": "BACKEND_CORS_ORIGINS",
+                    "value": "[\"https://${BACKEND_SERVICE}.${BASE_DOMAIN}\",\"https://${FRONTEND_SERVICE}.${BASE_DOMAIN}\"]"
+                },
+                {
+                    "name": "OAUTH_REDIRECT_URI",
+                    "value": "https://${FRONTEND_SERVICE}.${BASE_DOMAIN}/api/auth/callback"
+                },                
+                {
+                    "name": "OAUTH_SUCCESS_URL",
+                    "value": "https://${FRONTEND_SERVICE}.${BASE_DOMAIN}"
+                }                
             ],
             "command": [
                 "sh",
