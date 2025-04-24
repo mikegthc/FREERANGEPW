@@ -24,7 +24,7 @@ from openai.types.chat import ChatCompletionMessage
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.constants import queue_name, RETRY_DELAY, MAX_RETRIES, WAIT_TIMEOUT
 from src.app.models.seo import (
-    PageSnapshot, Brief, Keyword, BriefKeyword,
+    PageSnapshot, Brief, Keyword, BriefKeyword, SnapshotHeading,
     TrackedPage
 )
 # Import CompetitorSnapshot and related models from the correct module
@@ -1659,7 +1659,15 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                     snapshot = await session.get(PageSnapshot, snapshot_id)
                     if not snapshot:
                         raise ValueError(f"PageSnapshot with id {snapshot_id} not found")
-                    content = snapshot.markdown_content
+                    stmt = select(SnapshotHeading).where(SnapshotHeading.snapshot_id == snapshot_id)
+                    result = await session.execute(stmt)
+                    headers = result.scalars().all()
+                    content = "Headers:\n" +"\n".join([header.text for header in headers])
+                    metadata = snapshot.page_metadata.get("metadata", {})
+                    if metadata:
+                        title = metadata.get("title") or metadata.get("ogTitle") or metadata.get("og:title")
+                        description = metadata.get("description") or metadata.get("ogDescription") or metadata.get("og:description")
+                        content = f"{title}\n{description}\n{content}"
                 
                 # Check if keywords have already been extracted
                 if (snapshot.page_metadata and snapshot.page_metadata.get("keyword_extraction_timestamp")) and not force:
