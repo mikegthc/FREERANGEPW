@@ -31,13 +31,13 @@
         :variant="'link'"
         class="p-0 h-9 text-blue-500 hover:no-underline"
         @click="bulkChangeStatus(true)">
-        Add Keyword(s)
+        Add to brief
       </Button>
       <Button
         :variant="'link'"
         class="p-0 h-9 text-blue-500 hover:no-underline"
         @click="bulkChangeStatus(false)">
-        Remove Keyword(s)
+        Remove from brief
       </Button>
     </div>
   </div>
