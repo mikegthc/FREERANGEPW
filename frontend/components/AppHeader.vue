@@ -5,22 +5,21 @@
       <NuxtLink to="/">
         <img
           class="h-7"
-          src="~/assets/images/allianz_logo_blue.svg"
+          :src="logoImageUrl"
           v-if="!isDocumentsRoute"
-          alt="Allianz" />
+          :alt="altText" />
         <img
           class="h-7"
-          src="~/assets/images/allianz_logo_mark.svg"
+          :src="alternativeLogoImageUrl"
           v-else
-          alt="Allianz" />
+          :alt="altText" />
       </NuxtLink>
       <div id="header_left"></div>
     </div>
     <div class="flex-1 flex justify-center">
       <div
         id="header_center"
-        class="w-full max-w-[300px] flex justify-center items-center">
-      </div>
+        class="w-full max-w-[300px] flex justify-center items-center"></div>
     </div>
     <div class="flex gap-2 items-center min-w-[300px] justify-end">
       <ThemeToggle />
@@ -35,5 +34,24 @@ import ThemeToggle from '~/components/ThemeToggle.vue'
 const route = useRoute()
 const isDocumentsRoute = computed(() => {
   return route.path.startsWith('/documents')
+})
+
+const runtimeConfig = useRuntimeConfig()
+const environment = runtimeConfig.public.environment
+
+const logoImageUrl = computed(() => {
+  return environment === 'development'
+    ? '/assets/images/digital-loop.webp'
+    : '/assets/images/allianz_logo_blue.svg'
+})
+
+const alternativeLogoImageUrl = computed(() => {
+  return environment === 'development'
+    ? '/assets/images/digital-loop-alternative.webp'
+    : '/assets/images/allianz_logo_mark.svg'
+})
+
+const altText = computed(() => {
+  return environment === 'development' ? 'Digital Loop Logo' : 'Allianz Logo'
 })
 </script>
