@@ -78,7 +78,7 @@ const keywordSubmit = async () => {
       body: { keywords: keywordsBody }
     })
     toast({
-      title: 'Keyword added succesfully. Please wait for page reload.'
+      title: 'Keyword added succesfully.'
     })
     emit('newKeywordsAdded', data)
 

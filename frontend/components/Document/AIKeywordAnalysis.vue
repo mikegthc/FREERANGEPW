@@ -451,7 +451,8 @@ const sheetOpen = (openState: boolean) => {
   }
 }
 
-const newKeywordsAdded = (keywords) => {
+const newKeywordsAdded = (keywords: KeywordData[]) => {
+  tableDataChanged.value = true
   keywords.forEach((keyword) => {
     const index = keywordSuggestions.value.findIndex(
       (item) => item.id === keyword.id
