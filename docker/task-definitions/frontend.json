@@ -25,6 +25,10 @@
                 {
                     "name": "BACKEND_URL",
                     "value": "https://${BACKEND_SERVICE}.${BASE_DOMAIN}"
+                },
+                {
+                    "name": "NUXT_PUBLIC_ALTERNATIVE_LOGIN",
+                    "value": "false"
                 }
             ],
             "logConfiguration": {

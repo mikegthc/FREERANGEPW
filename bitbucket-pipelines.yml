@@ -43,6 +43,7 @@ pipelines:
                   --exclude=docker/nginx-proxy/
                   --exclude=docker/postgres-data/
                   --exclude=docker/redis-data/
+                  --exclude=docker/portainer_data/
                   --exclude=.git/
                   --exclude=.bitbucket/
                   --exclude=docs/
@@ -182,77 +183,6 @@ pipelines:
                 COMMAND: 'docker exec -it backend python -m src.scripts.init_section_templates'                  
     '{feature/*}': # Matches any branch starting with "feature/"
       - step:
-          name: Build & Deploy Feature Branch
-          deployment: Feature
-          script:
-            # create .env file
-            - bash docker/scripts/generate-env.sh
-
-            - cp docker/.env backend
-            - cp docker/.env frontend
-
-            - pipe: atlassian/ssh-run:0.8.0
-              variables:
-                SSH_USER: $USER # Replace with your SSH user
-                MODE: 'command'
-                SERVER: $HOST
-                COMMAND: 'sudo find $REMOTE_PATH -type d -name "__pycache__" -exec rm -rf {} +'
-
-            # rsync repository content to remote path in dev server
-            - pipe: atlassian/rsync-deploy:0.8.1
-              variables:
-                USER: $USER
-                SERVER: $HOST
-                REMOTE_PATH: $REMOTE_PATH
-                LOCAL_PATH: .
-                EXTRA_ARGS: >
-                  --exclude=.env.example
-                  --exclude=.gitignore
-                  --exclude=bitbucket-pipelines.yml
-                  --exclude=docker/nginx/
-                  --exclude=docker/nginx-proxy/
-                  --exclude=docker/postgres-data/
-                  --exclude=docker/redis-data/
-                  --exclude=.git/
-                  --exclude=.bitbucket/
-                  --exclude=docs/
-                  --exclude='*/__pycache__/*'
-                  --ignore-errors
-                  
-            # run deploy script
-            - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
-              variables:
-                SSH_USER: $USER
-                MODE: 'script'
-                SERVER: $HOST
-                COMMAND: 'docker/scripts/deploy.sh'
-                ENV_VARS: >-
-                  REMOTE_PATH=${REMOTE_PATH}
-                  WORKERS=${WORKERS}
-
-            - pipe: atlassian/ssh-run:0.8.0
-              variables:
-                SSH_USER: $USER
-                MODE: 'command'
-                SERVER: $HOST
-                COMMAND: 'docker exec -it backend python -m src.scripts.init_section_templates'
-  custom:
-    create-superuser:
-      - step:
-          name: Custom deploy
-          deployment: Develop
-          script:
-            # run deploy script
-            - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
-              variables:
-                SSH_USER: $USER
-                MODE: 'script'
-                SERVER: $HOST
-                COMMAND: 'docker/scripts/init-admin.sh'
-                ENV_VARS: >-
-                  REMOTE_PATH=${REMOTE_PATH}
-    deployment-aws:
-      - step:
           name: Fetch Environment Variables
           image: amazon/aws-cli
           script:
@@ -290,7 +220,7 @@ pipelines:
       - step:
           name: Deploy to ECS
           image: amazon/aws-cli
-          deployment: Test-AWS
+          deployment: AWS-ECS
           script:
             - yum install -y jq
             - yum install -y gettext
@@ -301,3 +231,18 @@ pipelines:
               create_listener_rules
               update_task_definitions
               update_services
+  custom:
+    create-superuser:
+      - step:
+          name: Custom deploy
+          deployment: Develop
+          script:
+            # run deploy script
+            - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
+              variables:
+                SSH_USER: $USER
+                MODE: 'script'
+                SERVER: $HOST
+                COMMAND: 'docker/scripts/init-admin.sh'
+                ENV_VARS: >-
+                  REMOTE_PATH=${REMOTE_PATH}
