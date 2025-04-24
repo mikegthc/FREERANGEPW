@@ -658,7 +658,7 @@ competitors.forEach((item: Competitor, index: number) => {
   )
 })
 
-const sorting = ref<SortingState>([])
+const sorting = ref<SortingState>([{ id: 'score', desc: true }])
 const columnFilters = ref<ColumnFiltersState>([])
 const columnVisibility = ref<VisibilityState>({
   keyword: advancedMode ? false : true
@@ -817,7 +817,7 @@ const refreshTable = () => {
   loading.value = false
 }
 
-const newKeywordsAdded = (keywords) => {
+const newKeywordsAdded = (keywords: KeywordData[]) => {
   keywords.forEach((keyword) => {
     const index = tableData.value.findIndex((item) => item.id === keyword.id)
     if (index !== -1) {
