@@ -28,7 +28,7 @@
                 },
                 {
                     "name": "NUXT_PUBLIC_ALTERNATIVE_LOGIN",
-                    "value": "false"
+                    "value": "true"
                 }
             ],
             "logConfiguration": {
