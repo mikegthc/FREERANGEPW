@@ -342,6 +342,7 @@ import DocumentDataTableFilterVolume from './DataTable/Filter/Volume.vue'
 import DocumentDataTableFilterSuggested from './DataTable/Filter/Suggested.vue'
 import DocumentDataTableFilterSimilarity from './DataTable/Filter/Similarity.vue'
 import { useToast } from '@/components/ui/toast'
+import type { Scoring } from '~/types/metadata'
 
 const { toast } = useToast()
 const route = useRoute()
