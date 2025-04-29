@@ -76,7 +76,7 @@
                   </DropdownMenuTrigger>
                   <DropdownMenuContent>
                     <DropdownMenuItem @click="exportKeywords('suggested')">
-                      Export suggested keywords (.csv)
+                      Export keywords on the brief (.csv)
                     </DropdownMenuItem>
                     <DropdownMenuItem @click="exportKeywords('all')">
                       Export all keywords (.csv)
@@ -93,12 +93,12 @@
         <div
           class="flex items-center gap-4 mt-4 mb-2 color-text-muted border-b pb-4"
           v-if="advancedMode">
-          <div class="ml-auto">
+          <div>
             All Keywords:
             <span class="font-semibold">{{ totalKeywords }}</span>
           </div>
           <div>
-            Suggested:
+            Keywords on the brief:
             <span class="font-semibold">{{ totalSuggestedKeywords }}</span>
           </div>
         </div>
@@ -342,6 +342,7 @@ import DocumentDataTableFilterVolume from './DataTable/Filter/Volume.vue'
 import DocumentDataTableFilterSuggested from './DataTable/Filter/Suggested.vue'
 import DocumentDataTableFilterSimilarity from './DataTable/Filter/Similarity.vue'
 import { useToast } from '@/components/ui/toast'
+import type { Scoring } from '~/types/metadata'
 
 const { toast } = useToast()
 const route = useRoute()
@@ -690,6 +691,7 @@ const applyCustomFilter = (value: [], columnId: string) => {
 const table = useVueTable({
   data: tableData,
   columns,
+  autoResetPageIndex: false,
   getCoreRowModel: getCoreRowModel(),
   getPaginationRowModel: getPaginationRowModel(),
   getSortedRowModel: getSortedRowModel(),
