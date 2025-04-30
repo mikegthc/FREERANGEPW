@@ -1029,25 +1029,18 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int, forc
             db_keyword = None
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
-                    # Check if keyword exists
-                    stmt = select(Keyword).where(
-                        Keyword.keyword_text == brief.focus_keyword.lower(),
-                        Keyword.language == brief.language.value.lower(),
+
+                    stmt = pg_insert(Keyword).values(
+                        keyword_text=brief.focus_keyword.lower(),
+                        language=brief.language.value.lower(),
+                        created_at=datetime.now(UTC),
+                        updated_at=datetime.now(UTC),
+                        is_deleted=False
+                    ).on_conflict_do_nothing(
+                        constraint='uq_keyword_text_language'
                     )
-                    result = await session.execute(stmt)
-                    db_keyword = result.scalar_one_or_none()
-                    
-                    # Create keyword if needed
-                    if not db_keyword:
-                        db_keyword = Keyword(
-                            keyword_text=brief.focus_keyword.lower(),
-                            language=brief.language.value.lower(),
-                            created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC),
-                            is_deleted=False
-                        )
-                        session.add(db_keyword)
-                        # Let context manager handle commit/rollback
+                    await session.execute(stmt)
+                    await session.commit()
             
             # Create brief-keyword association in a separate transaction
             if db_keyword:
