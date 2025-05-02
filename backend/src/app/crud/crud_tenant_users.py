@@ -1,6 +1,6 @@
 """CRUD operations for tenant_users table."""
 from typing import Optional, Union
-
+from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,7 +33,7 @@ class TenantUserCRUD(BaseCRUD[TenantUser, TenantUserCreate, TenantUserBase]):
         query = select(self.model).where(
             self.model.user_id == user_id,
             self.model.tenant_id == tenant_id,
-            self.model.is_deleted.is_(False)
+            # self.model.is_deleted.is_(False) # do NOT filter out deleted entries
         )
         result = await db.execute(query)
         return result.scalar_one_or_none()
@@ -87,7 +87,7 @@ class TenantUserCRUD(BaseCRUD[TenantUser, TenantUserCreate, TenantUserBase]):
         """
         query = select(self.model).where(
             self.model.user_id == user_id,
-            self.model.is_deleted.is_(False)
+            # self.model.is_deleted.is_(False) # do NOT filter out deleted entries
         ).offset(skip).limit(limit)
         result = await db.execute(query)
         return result.scalars().all()
@@ -113,7 +113,38 @@ class TenantUserCRUD(BaseCRUD[TenantUser, TenantUserCreate, TenantUserBase]):
             obj_in = TenantUserCreate(**obj_in)
         
         return await self.create(db, obj_in=obj_in)
+    
+    async def update_tenant_user(
+        self,
+        db: AsyncSession,
+        *,
+        user_id: int,
+        tenant_id: int,
+        role: str,
+        is_deleted: bool
+    ) -> Optional[TenantUser]:
+        """
+        Update the role of a tenant_user association by user_id and tenant_id.
 
+        Args:
+            db: Database session
+            user_id: ID of the user
+            tenant_id: ID of the tenant
+            role: New role value
+
+        Returns:
+            Updated TenantUser instance, or None if not found
+        """
+        db_obj = await self.get_tenant_user(db, user_id=user_id, tenant_id=tenant_id)
+        if not db_obj:
+            return None
+
+        db_obj.role = role
+        db_obj.updated_at = datetime.now()
+        db_obj.is_deleted = is_deleted
+        await db.commit()
+        await db.refresh(db_obj)
+        return db_obj
 
 # Create a singleton instance
 crud_tenant_users = TenantUserCRUD(TenantUser)

@@ -1,13 +1,12 @@
-from typing import Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
-from sqlalchemy.ext.asyncio import AsyncSession
 from authlib.integrations.starlette_client import OAuth, OAuthError
-from datetime import timedelta
-from src.app.core.config import settings
-from src.app.core.db.database import get_db
+from datetime import timedelta, datetime
+from ...core.config import settings
 from ...core.security import create_access_token, create_refresh_token
 from ...schemas.user import UserBase
+from sqlalchemy.ext.asyncio import AsyncSession
+from ...core.db.database import get_db
 from loguru import logger
 import secrets
 from ...crud import crud_users
@@ -61,7 +60,7 @@ async def login_allianz(request: Request):
 
 @router.get("/callback")
 async def auth_callback(
-    request: Request, 
+    request: Request,
     response: RedirectResponse,
     db: AsyncSession = Depends(get_db)
 ):
@@ -80,49 +79,54 @@ async def auth_callback(
         token = await allianz.authorize_access_token(request)
         logger.info(f"Received OAuth token: {token}")
         
-        # Get user info from token
-        user_info = await allianz.parse_id_token(token, nonce="") # none is required here - why ever
-        sub = user_info.get("sub") # subscriber identifier
+        # Get user info using the token
+        token_response = await allianz.parse_id_token(token, nonce="") # none is required here - why ever
+        sub = token_response.get("sub") # subscriber identifier
         logger.info(f"Subscriber identifier (sub): {sub}")
         
         if not sub:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Subject identifier (sub) not provided by OAuth provider"
+                detail="Authentication Error: Subject identifier (sub) not provided by OAuth provider"
             )
+
+        # Get userinfo from OAuth provider
+        userinfo_response = await allianz.get(settings.OAUTH_USER_INFO_URL, token=token)
+        userinfo = userinfo_response.json()
+        logger.info(f"User info from OAuth provider: {userinfo}")
 
         # Get or create user in database
         user_exists = await crud_users.get_by_oauth_sub(db, oauth_sub=sub)
-        logger.info(f"Found user in database: {user_exists.id if user_exists else 'None'}")
+        logger.info(f"User in database: {user_exists.id if user_exists else 'None'}")
 
         if not user_exists:
             # Create a new user with data from OAuth
             new_user = await crud_users.create_oauth_user(db, obj_in={
+                "name": userinfo.get("name"), # ToDo: check if this is available
+                "email": userinfo.get("email"),
+                "first_name": userinfo.get("given_name"),  # ToDo: check if this is available
+                "last_name": userinfo.get("family_name"),  # ToDo: check if this is available
                 "oauth_sub": sub,
-                "role": UserRole.VIEWER
+                "role": UserRole.VIEWER # default, not used anyway(?)
             })
-            logger.info(f"Created new oauth user: {new_user}")
+            logger.info(f"Created user in database: {new_user.id}, {new_user.email}, {new_user.name}, {new_user.first_name}, {new_user.last_name}")
 
-        user = await crud_users.get_by_oauth_sub(db, oauth_sub=sub)
-        logger.info(f"Successfully authenticated user: {user.id}")
+        user = await crud_users.get_by_oauth_sub(db, oauth_sub=sub) # get final user data
+        logger.info(f"Successfully authenticated user {user.id} with email {user.email}")
 
-        # ToDo: Support multiple tenants depending on provided scopes (additional scope column in tenants table required)
-        tenant = await crud_tenants.get_by_domain(db, domain="allianz.de")
+        # Mock viewer permissions
+        if settings.MOCK_OAUTH_PERMISSIONS and settings.MOCK_OAUTH_PERMISSIONS != "":
+            logger.info(f"Mocking OAuth permissions for user {user.id}: {settings.MOCK_OAUTH_PERMISSIONS}")
+            await sync_user_permissions(db, user, settings.MOCK_OAUTH_PERMISSIONS.replace(" ", "").split(","))
+        else:
+            # Sync all permissions (domain, role) from userinfo
+            await sync_user_permissions(db, user, userinfo.get(settings.OAUTH_PERMISSION_FIELD, []))
 
-        existing_tenant_user = await crud_tenant_users.get_tenant_user(db, user_id=user.id, tenant_id=tenant.id)
-        if not existing_tenant_user:
-            # Assign user to German tenant by default         
-            await crud_tenant_users.create_tenant_user(db, obj_in={
-                "user_id": user.id,
-                "tenant_id": tenant.id,
-                "role": UserRole.VIEWER # ToDo: support multiple tenants depending on provided scopes
-            })
-            logger.info(f"Assigned new oauth user {user.id} with to tenant: {tenant.id}")
-        
         # Generate tokens      
         access_token = create_access_token(user.id, expires_delta=timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
         refresh_token = create_refresh_token(user.id, expires_delta=timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS))
 
+        # Redirect to frontend after successful authentication and set required cookies
         response = RedirectResponse(url=settings.OAUTH_SUCCESS_URL or "/")
 
         # Set refresh token in HTTP-only cookie
@@ -157,9 +161,6 @@ async def auth_callback(
             role=user.role,
         )
         
-
-        logger.info("Userinfo as JSON: " + user_response.model_dump_json())
-
         # Set user cookie
         response.set_cookie(
             key="app_user",
@@ -171,6 +172,7 @@ async def auth_callback(
         )
         
         # Redirect to frontend after successful authentication
+        logger.info("Redirecting to main page for authenticated user: " + user_response.model_dump_json())
         return response
 
     except OAuthError as error:
@@ -179,3 +181,74 @@ async def auth_callback(
     except Exception as e:
         logger.error(f"Authentication failed on line {e.__traceback__.tb_lineno}: {str(e)}")
         return RedirectResponse(url=f"/login?error=Authentication failed: {str(e)}")
+
+
+# Sync user permissions from OAuth provider with database (format: "domain:role" e.g. "allianz.de:viewer", default role: viewer)
+async def sync_user_permissions(
+    db: AsyncSession,
+    user: UserBase,
+    permissions: list[str]
+):
+    tenant_ids = []
+
+    try:
+        # Add or update user roles for domains
+        for permission in permissions:
+            # Remove the prefix and separator "_" from the permission
+            permission = permission.replace(settings.OAUTH_PERMISSION_PREFIX + "_", "")
+
+            if "_" not in permission:
+                logger.warning(f"Permission does not contain domain information: {permission}")
+                continue
+
+            # Split the permission into role and domain by first underscore
+            role, domain = permission.lower().split("_", 1)
+            if domain:
+                # Reconstruct the domain name
+                domain = domain.replace("_", ".")
+                logger.info(f"Found permission with role '{role}' and domain '{domain}' for user {user.id}")
+                
+                tenant = await crud_tenants.get_by_domain(db, domain=domain)
+                tenant_ids.append(tenant.id) 
+
+                if not tenant:
+                    logger.warning(f"Tenant with domain '{domain}' not found")
+                    continue
+
+
+            existing_tenant_user = await crud_tenant_users.get_tenant_user(db, user_id=user.id, tenant_id=tenant.id)
+            logger.info(f"Checking for existing tenant-user association for user {user.id} and tenant {tenant.id}")
+            if not existing_tenant_user:    
+                # Assign new role for tenant to user         
+                await crud_tenant_users.create_tenant_user(db, obj_in={
+                    "user_id": user.id,
+                    "tenant_id": tenant.id,
+                    "role": role, 
+                    "is_deleted": False,
+                })
+                logger.info(f"Added permission for user {user.id} with role '{role}' for domain '{domain}'")
+            else:
+                # Update role for existing tenant-user association
+                await crud_tenant_users.update_tenant_user(db, user_id=user.id, tenant_id=tenant.id, role=role, is_deleted=False)
+                logger.info(f"Updated permission for user {user.id} and tenant {tenant.id} with role '{role}' for domain '{domain}'")
+
+        # Update superuser role and set users.is_superuser and users.role
+        if settings.OAUTH_PERMISSION_PREFIX + "_" + settings.OAUTH_PERMISSION_SUPERUSER in permissions:
+            await crud_users.update(db, db_obj=user, obj_in={"is_superuser": True, "role": UserRole.ADMIN})
+            logger.info(f"Updated user {user.id} with is_superuser=True and role ADMIN")
+        else:
+            await crud_users.update(db, db_obj=user, obj_in={"is_superuser": False, "role": UserRole.VIEWER})
+            logger.info(f"Updated user {user.id} with is_superuser=False and role VIEWER")
+
+        # Disable role for tenants not in permissions
+        tenant_users = await crud_tenant_users.get_tenants_by_user(db, user_id=user.id)
+        logger.info(f"Found {len(tenant_users)} tenant-user associations for user {user.id}")
+        for tenant_user in tenant_users:
+            logger.info(f"Checking tenant-user association for user {user.id} and tenant {tenant_user.tenant_id}")
+            if tenant_user.tenant_id not in tenant_ids:
+                # Disable user for this tenant
+                await crud_tenant_users.update_tenant_user(db, user_id=user.id, tenant_id=tenant_user.tenant_id, role=tenant_user.role, is_deleted=True)
+                logger.info(f"Removed permission for user {user.id} and tenant {tenant_user.tenant_id} for role '{tenant_user.role}'")
+    except Exception as e:
+        logger.error(f"Error occurred during sync_user_permissions on line {e.__traceback__.tb_lineno}: {str(e)}")
+        raise

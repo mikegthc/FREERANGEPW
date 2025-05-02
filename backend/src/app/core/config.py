@@ -119,13 +119,24 @@ class Settings(BaseSettings):
         
     # OAuth Settings
     OAUTH_SERVER_METADATA_URL: str = ""
+    OAUTH_AUTH_URL: str = ""
+    OAUTH_REDIRECT_URI: str = "http://localhost:3000/api/auth/callback"
+    OAUTH_TOKEN_URL: str = ""
+    OAUTH_USER_INFO_URL: str = ""
     OAUTH_CLIENT_ID: str = ""
     OAUTH_CLIENT_SECRET: str = ""
-    OAUTH_SCOPE: str = "openid"
-    OAUTH_REDIRECT_URI: str = "http://localhost:3000/api/auth/callback"
-    OAUTH_AUTH_URL: str = ""
-    OAUTH_TOKEN_URL: str = ""
+    OAUTH_SCOPE: str = "openid az_role"
     OAUTH_SUCCESS_URL: str = "http://localhost:3000"
+
+    OAUTH_PERMISSION_FIELD: str = "as_entitlements"
+    OAUTH_PERMISSION_PREFIX: str = "AICL_SEO_BRIEFING"
+    OAUTH_PERMISSION_SUPERUSER: str = "SUPERADMIN"
+
+    # Mocked OAuth permissions (comma separated list with OAUTH_PERMISSION_PREFIX + ROLE + "_" + DOMAIN)
+    MOCK_OAUTH_PERMISSIONS: str = ""
+
+    # Mocked data
+    MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
 
     # External APIs
     SERPAPI_KEY: str = ""
@@ -136,7 +147,6 @@ class Settings(BaseSettings):
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     OPENAI_API_URL: str = "https://api.openai.com/v1"
     GSC_CREDENTIALS: str = ""  # Google Search Console API credentials (base64 encoded)
-    MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
     SEMRUSH_API_URL: str = "https://api.semrush.com/"
 
     # Files
