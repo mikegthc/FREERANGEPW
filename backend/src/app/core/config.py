@@ -127,16 +127,14 @@ class Settings(BaseSettings):
     OAUTH_CLIENT_SECRET: str = ""
     OAUTH_SCOPE: str = "openid az_role"
     OAUTH_SUCCESS_URL: str = "http://localhost:3000"
-
+    
+    # OAuth Permissions
     OAUTH_PERMISSION_FIELD: str = "as_entitlements"
     OAUTH_PERMISSION_PREFIX: str = "AICL_SEO_BRIEFING"
     OAUTH_PERMISSION_SUPERUSER: str = "SUPERADMIN"
 
     # Mocked OAuth permissions (comma separated list with OAUTH_PERMISSION_PREFIX + ROLE + "_" + DOMAIN)
     MOCK_OAUTH_PERMISSIONS: str = ""
-
-    # Mocked data
-    MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
 
     # OpenAI or Azure OpenAI API
     OPENAI_API_TYPE: str = "openai" # "openai" (default) or "azure"
@@ -166,6 +164,9 @@ class Settings(BaseSettings):
     SEMRUSH_RELATED_KEYWORD_COUNT: int = 200
     KEYWORD_SCORING_WEIGHTS: List[float] = [0.1, 0.1, 0.1, 0.7, 0.0]  # Weights for [intent, volume, gap, similarity, difficulty]
     SEMRUSH_DATA_BATCH_SIZE: int = 100
+
+    # Mocked data
+    MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
 
     DOMAIN_BLACKLIST: List[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de", "reddit"]
 
