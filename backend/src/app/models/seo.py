@@ -322,7 +322,7 @@ class Keyword(Base):
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    keyword_text: Mapped[str] = mapped_column(String(255), nullable=False, unique=True)
+    keyword_text: Mapped[str] = mapped_column(String(255), nullable=False)
     language: Mapped[str] = mapped_column(String(5))  # Using LanguageEnum values
     volume: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     kd: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # Keyword Difficulty

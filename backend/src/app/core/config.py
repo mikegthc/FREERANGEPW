@@ -127,14 +127,25 @@ class Settings(BaseSettings):
     OAUTH_TOKEN_URL: str = ""
     OAUTH_SUCCESS_URL: str = "http://localhost:3000"
 
+    # OpenAI or Azure OpenAI API
+    OPENAI_API_TYPE: str = "openai" # "openai" (default) or "azure"
+
+    # OpenAI Credentials (see https://platform.openai.com)
+    OPENAI_API_URL: str = "https://api.openai.com/v1"
+    OPENAI_API_KEY: str = ""  # OpenAI API key for GPT-4 access
+    OPENAI_MODEL: str = "gpt-4o"  # Default model for OpenAI "gpt-4o" or Azure "gpt-4.1"
+    OPENAI_MODEL_FOR_PLACEMENT: str = "o3"
+    OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
+    
+    # Azure OpenAI Credentials (see https://portal.azure.com)
+    AZURE_OPENAI_ENDPOINT: str = "" # Azure OpenAI endpoint (required)
+    AZURE_OPENAI_API_KEY: str = "" # Azure OpenAI API key for GPT-4 access
+    AZURE_OPENAI_API_VERSION: str = "" # Azure OpenAI API version (required)
+    
     # External APIs
     SERPAPI_KEY: str = ""
     FIRECRAWL_API_KEY: str = ""
     SEMRUSH_API_KEY: str = ""
-    OPENAI_API_KEY: str = ""  # OpenAI API key for GPT-4 access
-    OPENAI_MODEL: str = "gpt-4o"  # Default model to use
-    OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
-    OPENAI_API_URL: str = "https://api.openai.com/v1"
     GSC_CREDENTIALS: str = ""  # Google Search Console API credentials (base64 encoded)
     MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
     SEMRUSH_API_URL: str = "https://api.semrush.com/"

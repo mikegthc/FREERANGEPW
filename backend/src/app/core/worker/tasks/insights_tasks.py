@@ -97,7 +97,6 @@ class KeywordPlacementAnalyzer:
         # Construct the OpenAI prompt
         prompt = self._build_analysis_prompt(keywords, headings)
         logger.debug(f"Analyzing {len(keywords)} keywords for {len(headings)} headings")
-         
         try:
             # Verify we have a valid client before making the call
             if self.ai_service.client is None:
@@ -112,8 +111,8 @@ class KeywordPlacementAnalyzer:
                 logger.info("Using OpenAI API with 10k token limit")
                 response = await self.ai_service.create_response(
                     system_prompt=prompt,
-                    model=settings.OPENAI_MODEL,
-                    temperature=0.8,
+                    model=settings.OPENAI_MODEL_FOR_PLACEMENT,
+                    temperature=0.1,
                     max_output_tokens=10000,  # Set to 10k tokens for large outputs
                     use_extraction_circuit=True,
                 )
@@ -127,7 +126,7 @@ class KeywordPlacementAnalyzer:
                 response = await self.ai_service.create_chat_completion(
                     messages=[{"role": "user", "content": prompt}],
                     model=settings.OPENAI_MODEL,
-                    temperature=0.8,
+                    temperature=0.1,
                     use_extraction_circuit=True,
                     max_tokens=4096,  # Use the maximum allowed for chat completion
                 )
@@ -177,16 +176,14 @@ For each headline, distribute keywords based on:
 - the Consumer journey stage it addresses
 - Content hierarchy importance (H1/H2/H3)
 
-STEP 1: MAPPING ALGORITHM
-Apply these rules in sequence:
+Consider the following rules:
 1. Prioritize higher-value keywords for higher level headlines.
 2. Assign informational keywords to question-based headlines.
 3. Match coverage keywords to benefit-focused headlines.
 4. Ensure even distribution of high-value terms across major sections.
 5. Limit any single headline with level lower than h2 (h3, h4, ...) to max 3 keyword suggestions.
-6. Do not place keywords to the headlines that are not related to the main subject of the page, e.g. opening hours, cookie- and GDPR-related headers. You still need to include the "headline_id;" for these, but nothing after.
 
-STEP 2: OUTPUT FORMAT
+Output format:
 headline_id; keyword_id1, keyword_id2, keyword_id3, ...
 
 IMPORTANT:
@@ -194,7 +191,7 @@ IMPORTANT:
 - Make sure the suggestions are lists of keyword IDs, not a list of keyword texts.
 - Do not apply any markdown nor html formatting or tags. Just plain text according to the given format.
 - re-using same keywords for different headlines is allowed if they are distributed logically. Aim for less repetitions and more specific focus.
-- make sure every headline has at least 1 suggestion, if none (e.g. for ignore headings), still include the "headline_id;" but nothing after
+- make sure every headline has at least 1 suggestion
 - Do not leave out any given headlines. The input and output counts should match.
 - No code tags, e.g.```, or ```python or ```json tags. Just plain text.
 
