@@ -134,6 +134,7 @@ class Settings(BaseSettings):
     OPENAI_API_URL: str = "https://api.openai.com/v1"
     OPENAI_API_KEY: str = ""  # OpenAI API key for GPT-4 access
     OPENAI_MODEL: str = "gpt-4o"  # Default model for OpenAI "gpt-4o" or Azure "gpt-4.1"
+    OPENAI_MODEL_FOR_PLACEMENT: str = "o3"
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
     
     # Azure OpenAI Credentials (see https://portal.azure.com)

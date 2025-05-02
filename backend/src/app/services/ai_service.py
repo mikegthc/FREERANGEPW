@@ -258,16 +258,24 @@ class AIService:
             logger.info(f"Using OpenAI API with model {model} and max_tokens={max_output_tokens}")
             
             circuit = self.extraction_circuit if use_extraction_circuit else self.circuit_breaker
-            
-            response = await circuit.execute(
-                self.client.chat.completions.create,
-                model=model,
-                messages=[
-                    {"role": "system", "content": system_prompt}
-                ],
-                temperature=temperature,
-                max_tokens=max_output_tokens,
-            )
+            if "o3" in model or "o1" in model:
+                response = await circuit.execute(
+                    self.client.chat.completions.create,
+                    model=model,
+                    messages=[
+                        {"role": "system", "content": system_prompt}
+                    ]
+                )
+            else:
+                response = await circuit.execute(
+                    self.client.chat.completions.create,
+                    model=model,
+                    messages=[
+                        {"role": "system", "content": system_prompt}
+                    ],
+                    temperature=temperature,
+                    max_tokens=max_output_tokens,
+                )
             return response
         except Exception as e:
             error_str = str(e).lower()
