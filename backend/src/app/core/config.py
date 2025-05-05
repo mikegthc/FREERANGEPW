@@ -129,7 +129,7 @@ class Settings(BaseSettings):
     OAUTH_SUCCESS_URL: str = "http://localhost:3000"
     
     # OAuth Permissions
-    OAUTH_PERMISSION_FIELD: str = "as_entitlements"
+    OAUTH_PERMISSION_FIELD: str = "az_entitlements"
     OAUTH_PERMISSION_PREFIX: str = "AICL_SEO_BRIEFING"
     OAUTH_PERMISSION_SUPERUSER: str = "SUPERADMIN"
 
