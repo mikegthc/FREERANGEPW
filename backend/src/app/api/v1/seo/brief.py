@@ -741,7 +741,9 @@ def normalize_metric(metric):
 @router.get("/{brief_id}/keyword_analysis", response_model=BriefKeywordAnalysis)
 async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(get_db)):
     """Get keyword analysis data of a brief."""
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False).options(
+        selectinload(Brief.tracked_pages)
+    )
     result = await db.execute(stmt)
     brief = result.scalar_one_or_none()
     if not brief:
@@ -749,9 +751,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     if not brief.brief_metadata:
         raise HTTPException(status_code=404, detail="Brief metadata not found")
     domestic_analysis = await get_snapshot_analysis(brief_id, db)
-    domestic_rank = domestic_analysis.get("number", 6)
-    if domestic_rank is None:
-        domestic_rank = brief.brief_metadata.get("tracked_page_rank", 6)  # Default to 6 if not found
+    domestic_rank = domestic_analysis.get("number") or brief.brief_metadata.get("tracked_page_rank")
     if domestic_rank == 1:
         return BriefKeywordAnalysis(
             section_text="Tracked Page is ranked #1, No Keyword Suggestion Generated",
@@ -764,7 +764,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         keyword_placement_suggestions=[]
     )
 
-    domestic_url = brief.brief_metadata["tracked_page_url"] if "tracked_page_url" in brief.brief_metadata else None
+    domestic_url = brief.brief_metadata.get("tracked_page_url") or brief.tracked_pages[0].main_url
     
     try:
         domestic_name = urlparse(domestic_url).netloc
@@ -889,10 +889,11 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
 
 
     domestic_is_in_competitors = False
-    for competitor in competitors_dicts:
-        if domestic_name.lower() == competitor["name"].lower():
+    for i, competitor in enumerate(competitors_dicts):
+        if domestic_name.lower() == competitor["name"].lower() or competitor["url"] == domestic_url:
             competitor["domestic"] = True
             domestic_is_in_competitors = True
+            competitors_dicts = competitors_dicts[:i+1]
             break
     if not domestic_is_in_competitors: 
         competitors_dicts.append({
@@ -915,7 +916,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
 @router.get("/{brief_id}/competitor_analysis", response_model=BriefCompetitorAnalysis)
 async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depends(get_db)):
     """Get competitor analysis data of a brief."""
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False).options(selectinload(Brief.tracked_pages))
     result = await db.execute(stmt)
     brief = result.scalar_one_or_none()
     if not brief:
@@ -925,6 +926,8 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
     competitor_analysis = await get_competitor_analysis(brief_id, db)
     domestic_analysis = await get_snapshot_analysis(brief_id, db)
     domestic_rank = domestic_analysis.get("number", 6)
+    domestic_url = domestic_analysis.get("url") or brief.tracked_pages[0].main_url
+    
     if domestic_rank == 1:
         return BriefCompetitorAnalysis(
             section_text=competitor_analysis.section_text,
@@ -940,13 +943,15 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
     for competitor in competitor_analysis.competitors[:domestic_rank-1]:
         # Use model_dump() to convert Pydantic model to dict
         if hasattr(competitor, 'model_dump'):
-            competitors_dict.append(competitor.model_dump())
+            competitor_dict = competitor.model_dump()
         # Fallback for older Pydantic versions or if it's already a dict
         elif hasattr(competitor, 'dict'):
-            competitors_dict.append(competitor.dict())
+            competitor_dict = competitor.dict()
         else:
-            # If it's already a dict or has a __dict__ attribute
-            competitors_dict.append(dict(competitor))
+            competitor_dict = dict(competitor)
+        if competitor_dict.get("url") == domestic_url:
+            break
+        competitors_dict.append(competitor_dict)
     
     # Convert from CompetitorAnalysisResponse to BriefCompetitorAnalysis
     return BriefCompetitorAnalysis(
