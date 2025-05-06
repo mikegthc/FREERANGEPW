@@ -37,6 +37,7 @@ from src.app.crud.competitor_analysis import (get_competitor_analysis,
 from src.app.crud.keyword import brief_keyword as brief_keyword_crud
 from src.app.crud.keyword import keyword_crud
 from src.app.crud.seo import crud_briefs
+from src.app.crud.competitor_analysis import get_competitors_by_document
 from src.app.models.seo import (Brief, BriefKeyword, BriefSection,
                                 PageSnapshot, PerformanceMetrics, Placement,
                                 SectionTemplate, SnapshotHeading, TrackedPage)
@@ -456,11 +457,19 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
             if "{{language}}" in content:
                 content = content.replace("{{language}}", brief.language.value if brief.language else "")
             if "{{current_rank}}" in content:
+                logger.debug("Setting rank in overview")
                 # Check if we have tracked_page_rank in brief_metadata
                 tracked_page_rank = None
-                if brief.brief_metadata and "tracked_page_rank" in brief.brief_metadata:
-                    tracked_page_rank = brief.brief_metadata["tracked_page_rank"]
+                if brief.brief_metadata:
+                    tracked_page_rank = brief.brief_metadata.get("tracked_page_rank")
                 
+                # if page rank is not found, go through saved competitors as an alternative
+                if not tracked_page_rank:
+                    competitors = await get_competitors_by_document(brief_id, db)
+                    for i, c in enumerate(competitors):
+                        if c["url"] == page_url:
+                            tracked_page_rank = i + 1
+                            break
                 # Use tracked_page_rank if available, otherwise use ranking or default to "N/A"
                 rank_value = tracked_page_rank if tracked_page_rank is not None else (ranking or "N/A")
                 content = content.replace("{{current_rank}}", str(rank_value))
@@ -497,11 +506,18 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
         if "{{language}}" in content:
             content = content.replace("{{language}}", brief.language.value if brief.language else "")
         if "{{current_rank}}" in content:
+            logger.debug("Setting rank in overview")
             # Check if we have tracked_page_rank in brief_metadata
             tracked_page_rank = None
-            if brief.brief_metadata and "tracked_page_rank" in brief.brief_metadata:
-                tracked_page_rank = brief.brief_metadata["tracked_page_rank"]
-            
+            if brief.brief_metadata:
+                tracked_page_rank = brief.brief_metadata.get("tracked_page_rank")
+            # if page rank is not found, go through saved competitors as an alternative
+            if not tracked_page_rank:
+                competitors = await get_competitors_by_document(brief_id, db)
+                for i, c in enumerate(competitors):
+                    if c["url"] == page_url:
+                        tracked_page_rank = i + 1
+                        break
             # Use tracked_page_rank if available, otherwise use ranking or default to "N/A"
             rank_value = tracked_page_rank if tracked_page_rank is not None else (ranking or "N/A")
             content = content.replace("{{current_rank}}", str(rank_value))
@@ -953,6 +969,9 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
             break
         competitors_dict.append(competitor_dict)
     
+    if len(competitors_dict) < 5 and domestic_rank > 5:
+        domestic_analysis["ranking"] = len(competitors_dict)+1
+        domestic_analysis["number"] = len(competitors_dict)+1 
     # Convert from CompetitorAnalysisResponse to BriefCompetitorAnalysis
     return BriefCompetitorAnalysis(
         section_text=competitor_analysis.section_text,
