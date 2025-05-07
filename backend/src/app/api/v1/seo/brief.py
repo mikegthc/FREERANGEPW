@@ -232,7 +232,7 @@ async def process_brief(
             )
         
         # Check if user has access to this brief
-        if not current_user.is_superuser and brief.tenant_id != current_user.tenants[0].id:
+        if not current_user.is_superuser and brief.tenant_id not in [t.id for t in current_user.tenants]:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not enough permissions to process this brief"
@@ -1593,7 +1593,7 @@ async def get_brief_processing_status(
             )
         
         # Check if user has access to this brief
-        if not current_user.is_superuser and brief.tenant_id != current_user.tenants[0].id:
+        if not current_user.is_superuser and brief.tenant_id not in [t.id for t in current_user.tenants]:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not enough permissions to access this brief"
