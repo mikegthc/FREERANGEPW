@@ -65,20 +65,28 @@ async def get_briefs(
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_db),
-    default_tenant: Tenant = Depends(get_default_tenant)
+    default_tenant: Tenant = Depends(get_default_tenant),
+    current_user: User = Depends(get_current_user)
 ):
     """Get all briefs for a tenant."""
-    # Use default tenant if no tenant_id is provided
-    tenant_id = tenant_id or default_tenant.id
-    
-    # Build query with joins
-    stmt = (
-        select(Brief, User.name.label("created_by_name"))
-        .outerjoin(User, Brief.created_by_id == User.id)
-        .where(Brief.tenant_id == tenant_id, Brief.is_deleted == False)
-        .offset(skip)
-        .limit(limit)
-    )
+    if current_user.is_superuser:
+        stmt = (
+            select(Brief,  User.name.label("created_by_name"))
+            .outerjoin(User, Brief.created_by_id == User.id)
+            .where(Brief.is_deleted == False).offset(skip).limit(limit)
+        )
+    else:
+        # Use default tenant if no tenant_id is provided
+        tenant_id = tenant_id or default_tenant.id
+        
+        # Build query with joins
+        stmt = (
+            select(Brief, User.name.label("created_by_name"))
+            .outerjoin(User, Brief.created_by_id == User.id)
+            .where(Brief.tenant_id == tenant_id, Brief.is_deleted == False)
+            .offset(skip)
+            .limit(limit)
+        )
     
     result = await db.execute(stmt)
     briefs = []
@@ -114,7 +122,7 @@ async def create_brief(
         result = await db.execute(stmt)
         tenant_user = result.scalar_one_or_none()
         
-        if not tenant_user:
+        if not current_user.is_superuser and not tenant_user:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="User is not associated with any tenant"
@@ -127,13 +135,14 @@ async def create_brief(
         brief_db = BriefCreateDB(
             **brief_data,
             created_by_id=current_user.id,
-            tenant_id=tenant_user.tenant_id  # Use the first tenant's ID
+            tenant_id=tenant_user.tenant_id   # Use the first tenant's ID
         )
         
         # Create the brief
         db_brief = await crud_briefs.create(db, obj_in=brief_db)
         return db_brief
     except Exception as e:
+        logger.error(f"Error creating brief at line {e.__traceback__.tb_lineno}: {e}")
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
