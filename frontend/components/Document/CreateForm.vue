@@ -146,7 +146,38 @@
               </FormItem>
             </FormField>
           </div>
-        </div>
+          <!-- Tenant Selection (only for superusers or users assigned to multiple tenants) -->
+          <FormField
+            v-if="tenants.length > 1"
+            v-slot="{ componentField }"
+            name="tenant_id">
+            <FormItem>
+                <FormLabel>Team</FormLabel>
+                <FormControl>
+                  <Select
+                      v-bind="componentField"
+                      aria-description="Team of the brief"
+                      :aria-describedby="undefined">
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select the team" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectGroup>
+                          <SelectItem 
+                            v-for="tenant in tenants" 
+                            :key="tenant.id" 
+                            :value="tenant.id.toString()">
+                            {{ tenant.name }}
+                            ({{ tenant.domain }})
+                          </SelectItem>
+                        </SelectGroup>
+                      </SelectContent>
+                    </Select>
+                </FormControl>
+                <FormMessage />
+            </FormItem>
+          </FormField>
+        </div>        
         <DialogFooter>
           <Button type="submit">
             Continue
@@ -176,8 +207,34 @@ const { createDocument, processDocument } = documentStore
 const url = `${runtimeConfig.public.API_URL}/documents`
 
 const isOpen = ref<boolean>(false)
+const tenants = ref<any[]>([])
 
 const { toast } = useToast()
+
+// Fetch tenants from API
+async function fetchTenants() {
+  try {
+    const response = await fetch('/api/seo/tenant-users', {
+      headers: {
+        'Authorization': `Bearer ${authToken.value}`
+      }
+    })
+    
+    if (!response.ok) {
+      throw new Error('Failed to fetch tenants')
+    }
+    
+    const data = await response.json()
+    tenants.value = data
+  } catch (error) {
+    console.error('Error fetching tenants:', error)
+    toast({
+      title: 'Error',
+      description: 'Failed to load tenant data',
+      variant: 'destructive'
+    })
+  }
+}
 
 const formSchema = toTypedSchema(
   z.object({
@@ -186,7 +243,8 @@ const formSchema = toTypedSchema(
     title: z.string().optional(),
     page_type: z.enum(['product', 'advisory', 'blog']),
     country: z.enum(['DE', 'AU', 'CZ', 'IE', 'CH']),
-    language: z.enum(['DE', 'EN', 'CS'])
+    language: z.enum(['DE', 'EN', 'CS']),
+    tenant_id: z.string().min(1, 'Tenant is required')
   })
 )
 
@@ -235,6 +293,12 @@ const toggleDialog = () => {
     })
     return navigateTo('/login')
   }
+  
+  if (isOpen.value === false) {
+    // Fetch tenants when opening the dialog
+    fetchTenants()
+  }
+  
   isOpen.value = !isOpen.value
 }
 </script>

@@ -7,7 +7,7 @@ from src.app.core.db.database import get_db
 from src.app.models.tenant import Tenant
 from src.app.schemas.tenant import TenantCreate, TenantOut, TenantUpdate
 
-router = APIRouter(tags=["Tenants"])
+router = APIRouter(tags=["tenants"])
 
 @router.get("", response_model=List[TenantOut])
 async def get_tenants(db: AsyncSession = Depends(get_db)):

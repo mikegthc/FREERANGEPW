@@ -56,7 +56,7 @@ from src.app.schemas.seo import (BriefCompetitorAnalysis, BriefContentAnalysis,
                                  SectionDisplayUpdate, SectionHeadingUpdate,
                                  SectionTextUpdate)
 router = APIRouter(
-    tags=["Briefs"]
+    tags=["briefs"]
 )
 
 @router.get("", response_model=List[BriefInDB])

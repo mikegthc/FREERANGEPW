@@ -3,12 +3,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from src.app.core.db.database import get_db
 from src.app.models.tenant_user import TenantUser
+from src.app.models.tenant import Tenant
 from src.app.models.user import User
 from src.app.api.dependencies import get_current_user
 from src.app.schemas.tenant_user import TenantUserCreate, TenantUserOut
+from src.app.schemas.tenant import TenantOut
 from datetime import datetime, UTC
+from typing import List
 
-router = APIRouter(tags=["Tenant Users"])
+router = APIRouter(tags=["tenant-users"])
 
 @router.post("", response_model=TenantUserOut, status_code=status.HTTP_201_CREATED)
 async def create_tenant_user(
@@ -51,3 +54,35 @@ async def create_tenant_user(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=str(e)
         ) 
+
+@router.get("", response_model=List[TenantOut], status_code=status.HTTP_200_OK)
+async def get_tenants(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Get all tenants assigned to the current user or all for superusers"""
+    try:
+        if (current_user.is_superuser):
+            stmt = select(Tenant).where(
+                Tenant.is_deleted == False
+            ).order_by(Tenant.name)
+        else:
+            stmt = select(Tenant).join(
+                TenantUser, 
+                Tenant.id == TenantUser.tenant_id
+            ).where(
+                TenantUser.user_id == current_user.id,
+                TenantUser.is_deleted == False,
+                Tenant.is_deleted == False
+            ).order_by(Tenant.name)
+        
+        result = await db.execute(stmt)
+        tenants = result.scalars().all()
+        
+        return tenants
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e)
+        )
+
