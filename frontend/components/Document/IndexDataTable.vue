@@ -1,12 +1,35 @@
 <template>
   <div>
     <div class="flex items-center justify-between py-4">
-      <Input
-        class="max-w-sm"
-        placeholder="Search..."
-        aria-label="Search documents"
-        :model-value="globalFilter"
-        @update:model-value="onGlobalFilterChange" />
+      <div class="flex gap-4">
+        <Input
+          class="max-w-sm"
+          placeholder="Search..."
+          aria-label="Search documents"
+          :model-value="globalFilter"
+          @update:model-value="onGlobalFilterChange" />
+        <Select
+          aria-description="Team of the brief"
+          :aria-describedby="undefined"
+          @update:model-value="onTenantFilterChange">
+          <SelectTrigger>
+            <SelectValue placeholder="Select the team" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem :value="'0'">Any</SelectItem>
+              <SelectItem
+                v-for="tenant in documentStore.tenants"
+                :key="tenant.id.toString()"
+                :value="tenant.id.toString()">
+                {{ tenant.name }}
+                ({{ tenant.domain }})
+              </SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+
       <CreateForm @document-created="documentCreated" />
     </div>
 
@@ -424,28 +447,35 @@ const pollDocumentUpdates = async () => {
           return
         }
 
-        // Add detailed logging about the response 
+        // Add detailed logging about the response
         console.log(`[DEBUG] Status response for document ${docId}:`, {
           status: status.status,
           progress: status.progress,
           current_task: status.current_task,
           task_count: status.tasks ? Object.keys(status.tasks).length : 0,
-          core_tasks: status.tasks ? Object.keys(status.tasks).filter((t: string) => 
-            !['attach_sections', 'page_performance'].includes(t)
-          ) : []
-        });
+          core_tasks: status.tasks
+            ? Object.keys(status.tasks).filter(
+                (t: string) =>
+                  !['attach_sections', 'page_performance'].includes(t)
+              )
+            : []
+        })
 
         // If there are tasks present, log details about task status
         if (status.tasks && Object.keys(status.tasks).length > 0) {
-          const taskDetails = Object.entries(status.tasks).map(([name, info]: [string, any]) => {
-            return {
-              name,
-              completed: info.completed || info.status === 'completed',
-              status: info.status,
-              is_core: info.is_core_task !== false && !['attach_sections', 'page_performance'].includes(name)
-            };
-          });
-          console.log(`[DEBUG] Detailed task status for ${docId}:`, taskDetails);
+          const taskDetails = Object.entries(status.tasks).map(
+            ([name, info]: [string, any]) => {
+              return {
+                name,
+                completed: info.completed || info.status === 'completed',
+                status: info.status,
+                is_core:
+                  info.is_core_task !== false &&
+                  !['attach_sections', 'page_performance'].includes(name)
+              }
+            }
+          )
+          console.log(`[DEBUG] Detailed task status for ${docId}:`, taskDetails)
         }
 
         // Verify that the response is for the correct document
@@ -477,20 +507,23 @@ const pollDocumentUpdates = async () => {
           // Count completed tasks properly
           completedTasks = 0
           // Filter to only count core tasks (excluding background tasks)
-          const coreTaskNames = Object.keys(status.tasks).filter(name => 
-            !['attach_sections', 'page_performance'].includes(name)
+          const coreTaskNames = Object.keys(status.tasks).filter(
+            (name) => !['attach_sections', 'page_performance'].includes(name)
           )
-          
+
           for (const taskName of coreTaskNames) {
             const taskInfo = status.tasks[taskName]
             if (taskInfo.completed || taskInfo.status === 'completed') {
               completedTasks++
             }
           }
-          
+
           // Check if we've seen a higher completed count for this document before
           // This prevents the count from going backward
-          if (!highestCompletedTasksCount.value[docId] || completedTasks > highestCompletedTasksCount.value[docId]) {
+          if (
+            !highestCompletedTasksCount.value[docId] ||
+            completedTasks > highestCompletedTasksCount.value[docId]
+          ) {
             highestCompletedTasksCount.value[docId] = completedTasks
           } else {
             // Use the highest count we've seen so far to prevent going backward
@@ -504,32 +537,39 @@ const pollDocumentUpdates = async () => {
               if (['attach_sections', 'page_performance'].includes(taskName)) {
                 continue
               }
-              
-              if (taskInfo.status === 'running' || 
-                  (!taskInfo.completed && taskInfo.started_at && !taskInfo.completed_at)) {
+
+              if (
+                taskInfo.status === 'running' ||
+                (!taskInfo.completed &&
+                  taskInfo.started_at &&
+                  !taskInfo.completed_at)
+              ) {
                 currentTask = taskName
                 break
               }
             }
-            
+
             // If we still don't have a current task but some tasks aren't complete,
             // find the first non-completed task
             if (!currentTask && completedTasks < 7) {
               for (const [taskName, taskInfo] of Object.entries(status.tasks)) {
-                if (!['attach_sections', 'page_performance'].includes(taskName) && 
-                    !taskInfo.completed && taskInfo.status !== 'completed') {
+                if (
+                  !['attach_sections', 'page_performance'].includes(taskName) &&
+                  !taskInfo.completed &&
+                  taskInfo.status !== 'completed'
+                ) {
                   currentTask = taskName
                   break
                 }
               }
             }
           }
-          
+
           // Format task name for display (convert snake_case to Title Case)
           if (currentTask) {
             currentTask = currentTask
               .split('_')
-              .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+              .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
               .join(' ')
           }
         }
@@ -538,7 +578,7 @@ const pollDocumentUpdates = async () => {
         const taskInfo = {
           currentTask,
           completedTasks,
-          totalTasks: 7  // Always use 7 as total core tasks, matching backend core_tasks list
+          totalTasks: 7 // Always use 7 as total core tasks, matching backend core_tasks list
         }
         documentTasks.value[docId] = taskInfo
 
@@ -546,11 +586,15 @@ const pollDocumentUpdates = async () => {
         if (status.progress >= 90 && completedTasks < 6) {
           documentTasks.value[docId].completedTasks = 6
           highestCompletedTasksCount.value[docId] = 6
-          console.log(`[DEBUG] Adjusted task count to 6/7 because progress is high (${status.progress}%)`)
+          console.log(
+            `[DEBUG] Adjusted task count to 6/7 because progress is high (${status.progress}%)`
+          )
         }
 
         // Log consistent task counts
-        console.log(`[DEBUG] Document ${docId} progress: ${status.progress}%, task: ${currentTask}, completed: ${completedTasks}/${taskInfo.totalTasks}`)
+        console.log(
+          `[DEBUG] Document ${docId} progress: ${status.progress}%, task: ${currentTask}, completed: ${completedTasks}/${taskInfo.totalTasks}`
+        )
 
         // Pass updated task info in all status updates
         if (
@@ -563,10 +607,10 @@ const pollDocumentUpdates = async () => {
             completedTasks: 7, // All tasks completed
             totalTasks: 7
           }
-          
+
           // Update highest seen count
           highestCompletedTasksCount.value[docId] = 7
-          
+
           updateDocumentStatus(
             docId,
             status.status,
@@ -652,11 +696,12 @@ onUnmounted(() => {
 // Initialize document statuses on mount
 onMounted(async () => {
   await documentStore.fetchDocuments()
+  await documentStore.fetchTenants()
 
   // Initialize document statuses
   documentStore.documents.forEach((doc) => {
     documentStatuses.value[doc.id] = doc.status
-    
+
     // Initialize progress based on brief_metadata if available
     let progress = 0
     if (doc.brief_metadata) {
@@ -667,12 +712,12 @@ onMounted(async () => {
       }
     }
     documentProgress.value[doc.id] = progress
-    
+
     // Initialize task information
     let currentTask = ''
     let completedTasks = 0
-    const totalTasks = 7  // Always use 7 as the fixed core task count
-    
+    const totalTasks = 7 // Always use 7 as the fixed core task count
+
     // If brief_metadata has task_chain data, use it to initialize tasks
     if (doc.brief_metadata) {
       // Use type casting to access potentially missing properties
@@ -680,7 +725,7 @@ onMounted(async () => {
       if (metadata.task_chain) {
         const taskChain = metadata.task_chain
         currentTask = taskChain.current_task || ''
-        
+
         // Count completed tasks
         if (taskChain.tasks) {
           completedTasks = Object.values(taskChain.tasks).filter(
@@ -689,10 +734,10 @@ onMounted(async () => {
         }
       }
     }
-    
+
     // Initialize highest completed task count
     highestCompletedTasksCount.value[doc.id] = completedTasks
-    
+
     // Store task information for display
     documentTasks.value[doc.id] = {
       currentTask,
@@ -741,7 +786,11 @@ const columns: ColumnDef<ApiDocument>[] = [
     header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
     cell: ({ row }: { row: TableRow }) => {
       const doc = row.original
-      const taskInfo = documentTasks.value[doc.id] || { currentTask: '', completedTasks: 0, totalTasks: 0 }
+      const taskInfo = documentTasks.value[doc.id] || {
+        currentTask: '',
+        completedTasks: 0,
+        totalTasks: 0
+      }
 
       return h(DocumentIndexDataTableCellStatus, {
         status: row.getValue('status') || 'not_started',
@@ -789,6 +838,12 @@ const columns: ColumnDef<ApiDocument>[] = [
         ])
       ])
     }
+  },
+  {
+    accessorKey: 'tenant_id',
+    header: () =>
+      h('div', { class: 'text-center color-text-muted' }, 'Tenant ID'),
+    cell: ({ row }) => h('div', { class: '' }, row.getValue('tenant_id'))
   },
   {
     accessorKey: 'tracked_page_url',
@@ -964,6 +1019,23 @@ const columns: ColumnDef<ApiDocument>[] = [
   }
 ]
 
+const applyCustomFilter = (value: [], columnId: string) => {
+  const filters = [...table.value.getState().columnFilters]
+  const existingFilterIndex = filters.findIndex(
+    (filter) => filter.id === columnId
+  )
+
+  if (existingFilterIndex > -1) {
+    // Update existing filter
+    filters[existingFilterIndex].value = value
+  } else {
+    // Add new filter
+    filters.push({ id: columnId, value })
+  }
+  // Update table state with new filters
+  columnFilters.value = filters
+}
+
 const tableOptions: TableOptions<ApiDocument> = {
   get data() {
     return documentStore.documents
@@ -1039,6 +1111,10 @@ const onGlobalFilterChange = (value: string | number) => {
       table.value.resetGlobalFilter()
     }
   }
+}
+
+const onTenantFilterChange = (value: string | number) => {
+  applyCustomFilter(value === '0' ? [] : [value], 'tenant_id')
 }
 
 const confirmDelete = async () => {

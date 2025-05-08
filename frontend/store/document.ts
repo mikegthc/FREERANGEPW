@@ -92,6 +92,13 @@ interface BriefMetadata {
   task_chain?: TaskChainState
 }
 
+interface Tenant {
+  id: number
+  description: string
+  domain: string
+  name: string
+}
+
 export const useDocumentStore = defineStore('documents', () => {
   const { toast } = useToast()
 
@@ -105,6 +112,8 @@ export const useDocumentStore = defineStore('documents', () => {
   const config = useRuntimeConfig()
   const auth_token = useCookie('auth_token')
   const api = useApi()
+
+  const tenants = ref<Tenant[]>([])
 
   // Start polling for document updates
   const startPolling = () => {
@@ -762,6 +771,31 @@ export const useDocumentStore = defineStore('documents', () => {
     }
   }
 
+  // Fetch tenants from API
+  async function fetchTenants() {
+    try {
+      const response = await fetch('/api/seo/tenant-users', {
+        headers: {
+          Authorization: `Bearer ${auth_token}`
+        }
+      })
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch tenants')
+      }
+
+      const data = await response.json()
+      tenants.value = data
+    } catch (error) {
+      console.error('Error fetching tenants:', error)
+      toast({
+        title: 'Error',
+        description: 'Failed to load tenant data',
+        variant: 'destructive'
+      })
+    }
+  }
+
   // Cleanup on component unmount
   onUnmounted(() => {
     stopPolling()
@@ -769,6 +803,7 @@ export const useDocumentStore = defineStore('documents', () => {
 
   return {
     documents,
+    tenants,
     isLoading,
     documentsFetched,
     isCreatingDocument,
@@ -790,6 +825,7 @@ export const useDocumentStore = defineStore('documents', () => {
     getDocumentSEOStructure,
     updateScoring,
     processingDocuments,
-    getProcessingStatus
+    getProcessingStatus,
+    fetchTenants
   }
 })
