@@ -842,12 +842,6 @@ const columns: ColumnDef<ApiDocument>[] = [
     }
   },
   {
-    accessorKey: 'tenant_id',
-    header: () =>
-      h('div', { class: 'text-center color-text-muted' }, 'Tenant ID'),
-    cell: ({ row }) => h('div', { class: '' }, row.getValue('tenant_id'))
-  },
-  {
     accessorKey: 'tracked_page_url',
     header: () =>
       h('div', { class: 'text-left color-text-muted' }, 'Tracked URL'),
@@ -890,6 +884,12 @@ const columns: ColumnDef<ApiDocument>[] = [
   //     )
   //   }
   // },
+  {
+    accessorKey: 'tenant_id',
+    header: () => h('div', { class: 'color-text-muted' }, 'Tenant'),
+    cell: ({ row }) =>
+      h('div', { class: '' }, getTenantName(row.getValue('tenant_id')))
+  },
   {
     accessorKey: 'country',
     header: () =>
@@ -1254,6 +1254,11 @@ const tableRowClicked = (row: Row<ApiDocument>) => {
     navigateTo(`/documents/${row.original.id.toString()}`)
   } else {
   }
+}
+
+const getTenantName = (id: number) => {
+  const tenant = documentStore.tenants.find((e) => e.id === id)
+  return tenant ? tenant.name : '-'
 }
 
 const tableRowClass = (row: Row<ApiDocument>) => {
