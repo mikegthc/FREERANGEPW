@@ -3,22 +3,22 @@
     <div class="flex items-center justify-between py-4">
       <div class="flex gap-4">
         <Input
-          class="max-w-sm"
+          class="min-w-64 max-w-md"
           placeholder="Search..."
           aria-label="Search documents"
           :model-value="globalFilter"
           @update:model-value="onGlobalFilterChange" />
-        <Select
+        <Select 
           aria-description="Team of the brief"
           :aria-describedby="undefined"
           @update:model-value="onTenantFilterChange"
           v-if="userCookie.is_superuser === true">
-          <SelectTrigger>
+          <SelectTrigger class="min-w-64">
             <SelectValue placeholder="Select the team" />
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              <SelectItem :value="'0'">Any</SelectItem>
+              <SelectItem :value="'0'">Any team</SelectItem>
               <SelectItem
                 v-for="tenant in documentStore.tenants"
                 :key="tenant.id.toString()"
@@ -1020,7 +1020,7 @@ const columns: ColumnDef<ApiDocument>[] = [
 if (userCookie.value.is_superuser === true) {
   columns.splice(5, 0, {
     accessorKey: 'tenant_id',
-    header: () => h('div', { class: 'color-text-muted' }, 'Tenant'),
+    header: () => h('div', { class: 'color-text-muted' }, 'Team'),
     cell: ({ row }) =>
       h('div', { class: '' }, getTenantName(row.getValue('tenant_id')))
   })

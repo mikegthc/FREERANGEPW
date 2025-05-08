@@ -148,10 +148,7 @@
           </div>
           <!-- Tenant Selection (only for superusers or users assigned to multiple tenants) -->
           <FormField
-            v-if="
-              documentStore.tenants.length > 1 &&
-              userCookie.is_superuser === ture
-            "
+            v-if="documentStore.tenants.length > 1 || userCookie.is_superuser === true"
             v-slot="{ componentField }"
             name="tenant_id">
             <FormItem>
