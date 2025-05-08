@@ -758,7 +758,9 @@ onMounted(async () => {
 })
 
 const sorting = ref<SortingState>([])
-const columnVisibility = ref<VisibilityState>({})
+const columnVisibility = ref<VisibilityState>({
+  tenant_id: false
+})
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})
 
