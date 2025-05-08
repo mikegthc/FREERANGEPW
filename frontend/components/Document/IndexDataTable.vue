@@ -11,7 +11,8 @@
         <Select
           aria-description="Team of the brief"
           :aria-describedby="undefined"
-          @update:model-value="onTenantFilterChange">
+          @update:model-value="onTenantFilterChange"
+          v-if="userCookie.is_superuser === true">
           <SelectTrigger>
             <SelectValue placeholder="Select the team" />
           </SelectTrigger>
@@ -349,6 +350,8 @@ const pagination = ref<PaginationState>({
   pageIndex: 0,
   pageSize: 15
 })
+
+const userCookie = useCookie<User>('app_user')
 
 const documentStore = useDocumentStore()
 const { toast } = useToast()
@@ -758,9 +761,7 @@ onMounted(async () => {
 })
 
 const sorting = ref<SortingState>([])
-const columnVisibility = ref<VisibilityState>({
-  tenant_id: false
-})
+const columnVisibility = ref<VisibilityState>()
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})
 
@@ -884,12 +885,6 @@ const columns: ColumnDef<ApiDocument>[] = [
   //     )
   //   }
   // },
-  {
-    accessorKey: 'tenant_id',
-    header: () => h('div', { class: 'color-text-muted' }, 'Tenant'),
-    cell: ({ row }) =>
-      h('div', { class: '' }, getTenantName(row.getValue('tenant_id')))
-  },
   {
     accessorKey: 'country',
     header: () =>
@@ -1020,6 +1015,16 @@ const columns: ColumnDef<ApiDocument>[] = [
     }
   }
 ]
+
+// Add tenant id column to 5th column
+if (userCookie.value.is_superuser === true) {
+  columns.splice(5, 0, {
+    accessorKey: 'tenant_id',
+    header: () => h('div', { class: 'color-text-muted' }, 'Tenant'),
+    cell: ({ row }) =>
+      h('div', { class: '' }, getTenantName(row.getValue('tenant_id')))
+  })
+}
 
 const applyCustomFilter = (value: [], columnId: string) => {
   const filters = [...table.value.getState().columnFilters]

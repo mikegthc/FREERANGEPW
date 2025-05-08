@@ -148,7 +148,10 @@
           </div>
           <!-- Tenant Selection (only for superusers or users assigned to multiple tenants) -->
           <FormField
-            v-if="documentStore.tenants.length > 1"
+            v-if="
+              documentStore.tenants.length > 1 &&
+              userCookie.is_superuser === ture
+            "
             v-slot="{ componentField }"
             name="tenant_id">
             <FormItem>
@@ -203,6 +206,8 @@ const authToken = useCookie('auth_token')
 
 const documentStore = useDocumentStore()
 const { createDocument, processDocument } = documentStore
+
+const userCookie = useCookie<User>('app_user')
 
 const url = `${runtimeConfig.public.API_URL}/documents`
 
