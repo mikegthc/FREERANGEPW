@@ -167,8 +167,7 @@
                         v-for="tenant in documentStore.tenants"
                         :key="tenant.id"
                         :value="tenant.id.toString()">
-                        {{ tenant.name }}
-                        ({{ tenant.domain }})
+                        {{ tenant.name }} ({{ tenant.domain }}) {{ tenant.selected ? ' - default' : '' }}
                       </SelectItem>
                     </SelectGroup>
                   </SelectContent>
@@ -212,6 +211,11 @@ const isOpen = ref<boolean>(false)
 
 const { toast } = useToast()
 
+const getDefaultTenantId = () => {
+  const selectedTenant = documentStore.tenants.find(tenant => tenant.selected == true)
+  return selectedTenant ? selectedTenant.id.toString() : ''
+}
+
 const formSchema = toTypedSchema(
   z.object({
     url: z.string().min(2).url('This is not a valid url.').max(320),
@@ -225,8 +229,19 @@ const formSchema = toTypedSchema(
 )
 
 const form = useForm({
-  validationSchema: formSchema
+  validationSchema: formSchema,
+  initialValues: {
+    tenant_id: getDefaultTenantId() // Set default tenant_id
+  }
 })
+
+watch(() => documentStore.tenants, () => {
+  // Set the default tenant_id when tenants are loaded
+  const defaultId = getDefaultTenantId()
+  if (defaultId) {
+    form.setFieldValue('tenant_id', defaultId)
+  }
+}, { deep: true })
 
 const onSubmit = form.handleSubmit(async (values) => {
   isOpen.value = false

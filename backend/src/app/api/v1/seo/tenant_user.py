@@ -60,25 +60,37 @@ async def get_tenants(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Get all tenants assigned to the current user or all for superusers"""
+    """Get all tenants associated to the current user or all for superusers"""
     try:
-        if (current_user.is_superuser):
+        # Get all tenants assigned to the current user
+        stmt = select(Tenant).join(
+            TenantUser, 
+            Tenant.id == TenantUser.tenant_id
+        ).where(
+            TenantUser.user_id == current_user.id,
+            TenantUser.is_deleted == False,
+            Tenant.is_deleted == False
+        ).order_by(Tenant.name)
+
+        result = await db.execute(stmt)
+        tenants = result.scalars().all()
+
+        # If current user is superuser, include all tenants and mark associated tenants
+        if not current_user.is_superuser and tenants:
+            tenants[0].selected = True # Mark first tenant as selected
+        else:
             stmt = select(Tenant).where(
                 Tenant.is_deleted == False
             ).order_by(Tenant.name)
-        else:
-            stmt = select(Tenant).join(
-                TenantUser, 
-                Tenant.id == TenantUser.tenant_id
-            ).where(
-                TenantUser.user_id == current_user.id,
-                TenantUser.is_deleted == False,
-                Tenant.is_deleted == False
-            ).order_by(Tenant.name)
-        
-        result = await db.execute(stmt)
-        tenants = result.scalars().all()
-        
+            result = await db.execute(stmt)
+            all_tenants = result.scalars().all()
+            
+            for tenant in all_tenants:
+                if tenant not in tenants:
+                    tenant.selected = True # Mark first associated tenant as selected for superusers
+                    break
+            tenants = all_tenants
+    
         return tenants
     except Exception as e:
         raise HTTPException(
