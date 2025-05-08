@@ -218,7 +218,7 @@ const formSchema = toTypedSchema(
     page_type: z.enum(['product', 'advisory', 'blog']),
     country: z.enum(['DE', 'AU', 'CZ', 'IE', 'CH']),
     language: z.enum(['DE', 'EN', 'CS']),
-    tenant_id: z.string().min(1, 'Tenant is required')
+    tenant_id: z.string().optional()
   })
 )
 

@@ -112,20 +112,38 @@ async def create_brief(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Create a new brief."""
+    """Create a new brief for a tenant."""
     try:
-        # Get the first tenant from user's tenant_users
-        stmt = select(TenantUser).where(
-            TenantUser.user_id == current_user.id,
-            TenantUser.is_deleted == False
-        ).limit(1)
-        result = await db.execute(stmt)
-        tenant_user = result.scalar_one_or_none()
-        
-        if not current_user.is_superuser and not tenant_user:
+        tenant_id = None
+
+        if brief.tenant_id and current_user.is_superuser:
+            # Superuser is allowed to create a brief for any tenant
+            tenant_id = brief.tenant_id
+        elif brief.tenant_id:
+            # Verify if user is associated with the provided tenant
+            stmt = select(TenantUser).where(
+                TenantUser.user_id == current_user.id,
+                TenantUser.tenant_id == brief.tenant_id,
+                TenantUser.is_deleted == False             
+            ).limit(1) # to be sure: limit to 1
+            result = await db.execute(stmt)
+            tenant_user = result.scalar_one_or_none()            
+            tenant_id = tenant_user.tenant_id
+        else:
+            # Get the single associated tenant from user
+            stmt = select(TenantUser).where(
+                TenantUser.user_id == current_user.id,
+                TenantUser.is_deleted == False
+            ).limit(1) # to be sure: limit to 1
+            result = await db.execute(stmt)
+            tenant_user = result.scalar_one_or_none()
+            tenant_id = tenant_user.tenant_id
+
+        # Raise an error if user is not associated with any tenant
+        if not tenant_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="User is not associated with any tenant"
+                detail=f"Tenant with id {tenant_id} not found or not associated with user!"
             )
         
         # Get the data without tenant_id
@@ -135,11 +153,12 @@ async def create_brief(
         brief_db = BriefCreateDB(
             **brief_data,
             created_by_id=current_user.id,
-            tenant_id=tenant_user.tenant_id   # Use the first tenant's ID
+            tenant_id=tenant_id
         )
         
         # Create the brief
         db_brief = await crud_briefs.create(db, obj_in=brief_db)
+        logger.info(f"Created brief for tenant {tenant_id} with data: {db_brief}")
         return db_brief
     except Exception as e:
         logger.error(f"Error creating brief at line {e.__traceback__.tb_lineno}: {e}")
