@@ -235,14 +235,6 @@ const form = useForm({
   }
 })
 
-watch(() => documentStore.tenants, () => {
-  // Set the default tenant_id when tenants are loaded
-  const defaultId = getDefaultTenantId()
-  if (defaultId) {
-    form.setFieldValue('tenant_id', defaultId)
-  }
-}, { deep: true })
-
 const onSubmit = form.handleSubmit(async (values) => {
   isOpen.value = false
   try {
@@ -284,6 +276,7 @@ const toggleDialog = () => {
     })
     return navigateTo('/login')
   }
+  form.setFieldValue('tenant_id', getDefaultTenantId())
 
   isOpen.value = !isOpen.value
 }
