@@ -23,12 +23,12 @@ from openai.types.chat import ChatCompletionMessage
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.constants import queue_name, RETRY_DELAY, MAX_RETRIES, WAIT_TIMEOUT
 from src.app.models.seo import (
-    PageSnapshot, Brief, Keyword, BriefKeyword,
+    PageSnapshot, Brief, Keyword, BriefKeyword, SnapshotHeading,
     TrackedPage
 )
 # Import CompetitorSnapshot and related models from the correct module
 from src.app.models.serp import (
-    CompetitorSnapshot, CompetitorPage, BriefCompetitor, CompetitorSnapshotKeyword
+    CompetitorHeading, CompetitorSnapshot, CompetitorPage, BriefCompetitor, CompetitorSnapshotKeyword
 )
 from src.app.core.config import settings
 from src.app.core.utils.db_optimization import (
@@ -1029,25 +1029,18 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int, forc
             db_keyword = None
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
-                    # Check if keyword exists
-                    stmt = select(Keyword).where(
-                        Keyword.keyword_text == brief.focus_keyword.lower(),
-                        Keyword.language == brief.language.value.lower(),
+
+                    stmt = pg_insert(Keyword).values(
+                        keyword_text=brief.focus_keyword.lower(),
+                        language=brief.language.value.lower(),
+                        created_at=datetime.now(UTC),
+                        updated_at=datetime.now(UTC),
+                        is_deleted=False
+                    ).on_conflict_do_nothing(
+                        constraint='uq_keyword_text_language'
                     )
-                    result = await session.execute(stmt)
-                    db_keyword = result.scalar_one_or_none()
-                    
-                    # Create keyword if needed
-                    if not db_keyword:
-                        db_keyword = Keyword(
-                            keyword_text=brief.focus_keyword.lower(),
-                            language=brief.language.value.lower(),
-                            created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC),
-                            is_deleted=False
-                        )
-                        session.add(db_keyword)
-                        # Let context manager handle commit/rollback
+                    await session.execute(stmt)
+                    await session.commit()
             
             # Create brief-keyword association in a separate transaction
             if db_keyword:
@@ -1645,10 +1638,28 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                     snapshot = await session.get(CompetitorSnapshot, snapshot_id)
                     if not snapshot:
                         raise ValueError(f"CompetitorSnapshot with id {snapshot_id} not found")
+                    stmt = select(CompetitorHeading).where(CompetitorHeading.competitor_snapshot_id == snapshot_id)
+                    result = await session.execute(stmt)
+                    headers = result.scalars().all()
+                    content = "\n".join([header.text for header in headers])
+                    metadata = snapshot.page_metadata.get("metadata", {})
+                    if metadata:
+                        title = metadata.get("title") or metadata.get("ogTitle") or metadata.get("og:title")
+                        description = metadata.get("description") or metadata.get("ogDescription") or metadata.get("og:description")
+                        content = f"{title}\n{description}\n{content}"
                 else:
                     snapshot = await session.get(PageSnapshot, snapshot_id)
                     if not snapshot:
                         raise ValueError(f"PageSnapshot with id {snapshot_id} not found")
+                    stmt = select(SnapshotHeading).where(SnapshotHeading.snapshot_id == snapshot_id)
+                    result = await session.execute(stmt)
+                    headers = result.scalars().all()
+                    content = "Headers:\n" +"\n".join([header.text for header in headers])
+                    metadata = snapshot.page_metadata.get("metadata", {})
+                    if metadata:
+                        title = metadata.get("title") or metadata.get("ogTitle") or metadata.get("og:title")
+                        description = metadata.get("description") or metadata.get("ogDescription") or metadata.get("og:description")
+                        content = f"{title}\n{description}\n{content}"
                 
                 # Check if keywords have already been extracted
                 if (snapshot.page_metadata and snapshot.page_metadata.get("keyword_extraction_timestamp")) and not force:
@@ -1698,9 +1709,9 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                     
                 return f"Keywords already extracted for snapshot {snapshot_id}"
             
-            # Check for markdown content
-            if not snapshot.markdown_content:
-                log.warning(f"No markdown content found for snapshot {snapshot_id}")
+            # Check for content
+            if not content:
+                log.warning(f"No content found for snapshot {snapshot_id}")
                 
                 # Update Redis status to failed
                 if redis:
@@ -1710,10 +1721,10 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
                         status="failed",
                         progress=0,
                         task_name="keyword_extraction",
-                        error="No markdown content found"
+                        error="No content found"
                     )
                     
-                return "No markdown content found"
+                return "No content found"
             
             # Update progress
             if redis:
@@ -1729,7 +1740,7 @@ async def extract_keywords_from_snapshot(ctx: Worker, snapshot_id: int, brief_id
             # Extract keywords with AI
             try:
                 keywords = await extract_keywords_from_content(
-                    content=snapshot.markdown_content,
+                    content=content,
                     focus_keyword=brief.focus_keyword,
                     language=brief.language.value,
                     worker_ctx=ctx

@@ -802,28 +802,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         ).order_by(SnapshotHeading.position, Placement.position)
         result = await db.execute(stmt)
         all_placements = result.scalars().all()
-        
-        for placement in all_placements:
-            heading = await placement.awaitable_attrs.heading
-            brief_keyword = await placement.awaitable_attrs.brief_keyword
-            keyword = await brief_keyword.awaitable_attrs.keyword
-            
-            if heading.id not in grouped_placements:
-                grouped_placements[heading.id] = {
-                    "heading_id": heading.id,
-                    "text": heading.text,
-                    "type": f"h{heading.level}",
-                    "suggestions": []
-                }
-            
-            grouped_placements[heading.id]["suggestions"].append({
-                "suggestion": keyword.keyword_text,
-                "number": keyword.volume or 0,
-                "keyword_id": brief_keyword.id,
-                "manual": placement.manual,
-                "placement_id": placement.id
-            })
-        
+
         if all_placements:
             stmt = select(PageSnapshot).join(
                 SnapshotHeading, PageSnapshot.id == SnapshotHeading.snapshot_id
@@ -849,6 +828,28 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
                         "type": f"h{heading.level}",
                         "suggestions": []
                     }
+        
+        for placement in all_placements:
+            heading = await placement.awaitable_attrs.heading
+            brief_keyword = await placement.awaitable_attrs.brief_keyword
+            keyword = await brief_keyword.awaitable_attrs.keyword
+            
+            if heading.id not in grouped_placements:
+                grouped_placements[heading.id] = {
+                    "heading_id": heading.id,
+                    "text": heading.text,
+                    "type": f"h{heading.level}",
+                    "suggestions": []
+                }
+            
+            grouped_placements[heading.id]["suggestions"].append({
+                "suggestion": keyword.keyword_text,
+                "number": keyword.volume or 0,
+                "keyword_id": brief_keyword.id,
+                "manual": placement.manual,
+                "placement_id": placement.id
+            })
+        
         keyword_placement_suggestions = list(grouped_placements.values())
     brief_keywords = await brief_keyword_crud.get_by_brief_for_frontend(
         db,
