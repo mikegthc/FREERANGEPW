@@ -107,12 +107,12 @@ class Settings(BaseSettings):
     REDIS_QUEUE_HOST: str = "localhost"
     REDIS_QUEUE_PORT: int = 6379
     REDIS_DB: int = 0
-    REDIS_PASSWORD: Optional[str] = None
+    REDIS_QUEUE_PASSWORD: Optional[str] = None
 
-    @field_validator("REDIS_PASSWORD", mode="before")
+    @field_validator("REDIS_QUEUE_PASSWORD", mode="before")
     @classmethod
-    def validate_redis_password(cls, v: Optional[str]) -> Optional[str]:
-        """Validate Redis password, empty string becomes None."""
+    def validate_redis_queue_password(cls, v: Optional[str]) -> Optional[str]:
+        """Validate Redis queue password, empty string becomes None."""
         if v == "":
             return None
         return v
