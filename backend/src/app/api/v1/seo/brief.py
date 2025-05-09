@@ -493,10 +493,12 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
                 
                 # if page rank is not found, go through saved competitors as an alternative
                 if not tracked_page_rank:
+                    logger.warning(f"Page Rank missing in brief metadata for brief {brief_id}.")
                     competitors = await get_competitors_by_document(brief_id, db)
                     for i, c in enumerate(competitors):
                         if c["url"] == page_url:
                             tracked_page_rank = i + 1
+                            logger.warning(f"Found tracked page rank via fallback method of counting competitors for brief {brief_id}")
                             break
                 # Use tracked_page_rank if available, otherwise use ranking or default to "N/A"
                 rank_value = tracked_page_rank if tracked_page_rank is not None else (ranking or "N/A")
@@ -541,10 +543,12 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
                 tracked_page_rank = brief.brief_metadata.get("tracked_page_rank")
             # if page rank is not found, go through saved competitors as an alternative
             if not tracked_page_rank:
+                logger.warning(f"Page Rank missing in brief metadata for brief {brief_id}.")
                 competitors = await get_competitors_by_document(brief_id, db)
                 for i, c in enumerate(competitors):
                     if c["url"] == page_url:
                         tracked_page_rank = i + 1
+                        logger.warning(f"Found tracked page rank via fallback method of counting competitors for brief {brief_id}")
                         break
             # Use tracked_page_rank if available, otherwise use ranking or default to "N/A"
             rank_value = tracked_page_rank if tracked_page_rank is not None else (ranking or "N/A")
