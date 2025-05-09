@@ -211,7 +211,7 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
                         # Create BriefCompetitor relationship directly
                         await brief.add_competitor(
                             competitor_page=competitor,
-                            is_primary=(i <= 5),  # Top 5 results are primary competitors
+                            is_primary=(i <= min(tracked_page_position, 5)),  # Top 5 results higher than main url are primary competitors
                             source="serp"
                         )
 
