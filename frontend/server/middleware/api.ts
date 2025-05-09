@@ -65,6 +65,9 @@ export default defineEventHandler(async (event) => {
     '/api/auth/allianz': '/api/v1/auth/allianz',
     '/api/auth/callback': '/api/v1/auth/callback',
 
+    // Tenant User routes
+    '/api/seo/tenant-users': '/api/v1/seo/tenant-users',
+
     // Keywords
     '/api/keywords/(\\d+)': '/api/v1/seo/keywords/$1',
     '/api/documents/(\\d+)/addKeyword': '/api/v1/seo/briefs/$1/addKeywords',

@@ -137,6 +137,8 @@ async def get_default_tenant(
     """
     Get the default tenant for the current user.
     """
+    if current_user.is_superuser:
+        return None
     # Get tenant_user relationship
     stmt = select(TenantUser).where(
         TenantUser.user_id == current_user.id,
