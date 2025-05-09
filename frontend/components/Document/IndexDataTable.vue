@@ -13,7 +13,7 @@
           :aria-describedby="undefined"
           @update:model-value="onTenantFilterChange"
           v-if="userCookie.is_superuser === true">
-          <SelectTrigger class="min-w-64">
+          <SelectTrigger class="min-w-64 bg-white">
             <SelectValue placeholder="Select the team" />
           </SelectTrigger>
           <SelectContent>
