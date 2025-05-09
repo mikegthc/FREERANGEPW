@@ -8,7 +8,7 @@
           aria-label="Search documents"
           :model-value="globalFilter"
           @update:model-value="onGlobalFilterChange" />
-        <Select 
+        <Select
           aria-description="Team of the brief"
           :aria-describedby="undefined"
           @update:model-value="onTenantFilterChange"
@@ -1022,7 +1022,15 @@ if (userCookie.value.is_superuser === true) {
     accessorKey: 'tenant_id',
     header: () => h('div', { class: 'color-text-muted' }, 'Team'),
     cell: ({ row }) =>
-      h('div', { class: '' }, getTenantName(row.getValue('tenant_id')))
+      h('div', { class: '' }, getTenantName(row.getValue('tenant_id'))),
+    filterFn: (row, columnId, filterValue: string[]) => {
+      if (filterValue.length === 0) {
+        return true
+      }
+      const tenant_id = row.original.tenant_id.toString()
+
+      return filterValue.includes(tenant_id)
+    }
   })
 }
 
