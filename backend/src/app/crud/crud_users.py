@@ -63,7 +63,7 @@ class UserCRUD(BaseCRUD[User, UserCreateInternal, UserUpdate]):
         """Get user by OAuth subscriber identifier."""
         query = select(self.model).where(
             self.model.oauth_sub == oauth_sub,
-            self.model.is_deleted.is_(False)
+            # self.model.is_deleted.is_(False) # must not be restricted due to unique constraints on email!
         )
         result = await db.execute(query)
         return result.scalar_one_or_none()
@@ -121,11 +121,11 @@ class UserCRUD(BaseCRUD[User, UserCreateInternal, UserUpdate]):
         now = datetime.now()
         random_password = secrets.token_urlsafe(16)
         user_data = {
-            "email": obj_in["oauth_sub"] + "@example.com", # generate email from oauth sub
+            "email": obj_in["oauth_sub"] + "@unknown.com", # generate email from oauth sub
             "username": obj_in["oauth_sub"], # set oauth sub as username
-            "name": "A Z", # name is used for initials
-            "first_name": "Allianz",
-            "last_name": "User",
+            "name": obj_in["name"] or 'Unknown User',
+            "first_name": obj_in["first_name"] or 'Unknown',
+            "last_name": obj_in["last_name"] or 'Unknown',
             "hashed_password": get_password_hash(random_password), # set a random password for oauth users
             "is_active": True,
             "is_superuser": False,
