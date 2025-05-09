@@ -97,6 +97,7 @@ interface Tenant {
   description: string
   domain: string
   name: string
+  selected: boolean
 }
 
 export const useDocumentStore = defineStore('documents', () => {

@@ -12,6 +12,7 @@
           aria-description="Team of the brief"
           :aria-describedby="undefined"
           @update:model-value="onTenantFilterChange"
+          :modelValue="tenantID"
           v-if="userCookie.is_superuser === true">
           <SelectTrigger class="min-w-64 bg-white">
             <SelectValue placeholder="Select the team" />
@@ -696,10 +697,15 @@ onUnmounted(() => {
   stopPolling()
 })
 
+const tenantID = ref('')
+
 // Initialize document statuses on mount
 onMounted(async () => {
   await documentStore.fetchDocuments()
   await documentStore.fetchTenants()
+
+  tenantID.value =
+    documentStore.tenants.find((e) => e.selected === true)?.id.toString() ?? ''
 
   // Initialize document statuses
   documentStore.documents.forEach((doc) => {
