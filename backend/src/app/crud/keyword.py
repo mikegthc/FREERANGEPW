@@ -185,7 +185,7 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
                 "ai_suggested": brief_kw.ai_suggested,
                 "score": brief_kw.score,
                 "cosine_similarity": brief_kw.cosine_similarity,
-                "intent_score": await get_intent_score(brief_kw, primary_keyword.intent)
+                "intent_score": await get_intent_score(brief_kw, getattr(primary_keyword, "intent", None))
             }
             for brief_kw, kw_text in keywords
         ]
