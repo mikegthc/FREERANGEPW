@@ -20,11 +20,8 @@ class TenantOut(TenantBase):
     created_at: datetime
     updated_at: Optional[datetime] = None
     is_deleted: bool = False
+    selected: bool = False
 
     model_config = {
-
-
         "from_attributes": True
-
-
     }

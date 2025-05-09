@@ -107,25 +107,34 @@ class Settings(BaseSettings):
     REDIS_QUEUE_HOST: str = "localhost"
     REDIS_QUEUE_PORT: int = 6379
     REDIS_DB: int = 0
-    REDIS_PASSWORD: Optional[str] = None
+    REDIS_QUEUE_PASSWORD: Optional[str] = None
 
-    @field_validator("REDIS_PASSWORD", mode="before")
+    @field_validator("REDIS_QUEUE_PASSWORD", mode="before")
     @classmethod
-    def validate_redis_password(cls, v: Optional[str]) -> Optional[str]:
-        """Validate Redis password, empty string becomes None."""
+    def validate_redis_queue_password(cls, v: Optional[str]) -> Optional[str]:
+        """Validate Redis queue password, empty string becomes None."""
         if v == "":
             return None
         return v
         
     # OAuth Settings
     OAUTH_SERVER_METADATA_URL: str = ""
+    OAUTH_AUTH_URL: str = ""
+    OAUTH_REDIRECT_URI: str = "http://localhost:3000/api/auth/callback"
+    OAUTH_TOKEN_URL: str = ""
+    OAUTH_USER_INFO_URL: str = ""
     OAUTH_CLIENT_ID: str = ""
     OAUTH_CLIENT_SECRET: str = ""
-    OAUTH_SCOPE: str = "openid"
-    OAUTH_REDIRECT_URI: str = "http://localhost:3000/api/auth/callback"
-    OAUTH_AUTH_URL: str = ""
-    OAUTH_TOKEN_URL: str = ""
+    OAUTH_SCOPE: str = "openid az_role"
     OAUTH_SUCCESS_URL: str = "http://localhost:3000"
+    
+    # OAuth Permissions
+    OAUTH_PERMISSION_FIELD: str = "az_entitlements"
+    OAUTH_PERMISSION_PREFIX: str = "AICL_SEO_BRIEFING"
+    OAUTH_PERMISSION_SUPERUSER: str = "SUPERADMIN"
+
+    # Mocked OAuth permissions (comma separated list with OAUTH_PERMISSION_PREFIX + ROLE + "_" + DOMAIN)
+    MOCK_OAUTH_PERMISSIONS: str = ""
 
     # OpenAI or Azure OpenAI API
     OPENAI_API_TYPE: str = "openai" # "openai" (default) or "azure"
@@ -147,7 +156,6 @@ class Settings(BaseSettings):
     FIRECRAWL_API_KEY: str = ""
     SEMRUSH_API_KEY: str = ""
     GSC_CREDENTIALS: str = ""  # Google Search Console API credentials (base64 encoded)
-    MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
     SEMRUSH_API_URL: str = "https://api.semrush.com/"
 
     # Files
@@ -156,6 +164,9 @@ class Settings(BaseSettings):
     SEMRUSH_RELATED_KEYWORD_COUNT: int = 200
     KEYWORD_SCORING_WEIGHTS: List[float] = [0.1, 0.1, 0.1, 0.7, 0.0]  # Weights for [intent, volume, gap, similarity, difficulty]
     SEMRUSH_DATA_BATCH_SIZE: int = 100
+
+    # Mocked data
+    MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
 
     DOMAIN_BLACKLIST: List[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de", "reddit"]
 
