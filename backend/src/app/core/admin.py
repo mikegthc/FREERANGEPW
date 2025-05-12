@@ -259,6 +259,7 @@ class UserAdmin(ModelView, model=User):
             data["hashed_password"]=get_password_hash(data["hashed_password"])
             data["created_at"]=now
             data["updated_at"]=now
+        return None
     
     def list_query(self, request: Request):
         """Override list_query to eagerly load relationships."""
