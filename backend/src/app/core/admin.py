@@ -1,6 +1,7 @@
 from typing import Optional
 from datetime import datetime, UTC
-import logging
+from loguru import logger
+
 
 from fastapi import FastAPI, Request
 from sqladmin import Admin, ModelView
@@ -18,10 +19,7 @@ from src.app.core.db.database import engine, async_session
 from src.app.core.auth.password import get_password_hash
 from src.app.crud.crud_users import crud_users
 from src.app.core.config import settings
-
-
-logger = logging.getLogger(__name__)
-
+from markupsafe import Markup
 
 class AdminAuth(AuthenticationBackend):
     """Admin authentication backend that uses JWT tokens.
@@ -169,11 +167,11 @@ class UserAdmin(ModelView, model=User):
         if not hasattr(model, 'tenant_users') or not model.tenant_users:
             return "-"
         try:
-            return "\n".join([
-                f"• {tu.tenant.name} ({tu.tenant.domain})"
+            return [
+                f"{tu.tenant.name}"
                 for tu in model.tenant_users
                 if hasattr(tu, 'tenant') and tu.tenant
-            ]) or "-"
+            ] or "-"
         except Exception:
             return "Error loading tenants"
     
@@ -219,15 +217,16 @@ class UserAdmin(ModelView, model=User):
         "is_active",
         "is_superuser",
         "role",
+        "tenant_users"
     ]
     form_excluded_columns = [
         'is_deleted',
         'deleted_at',
         'created_at',
         'updated_at',
-        'tenant_users',
         'assigned_briefs',
     ]
+
     form_widget_args = {
         'email': {
             'placeholder': 'user@example.com'
@@ -316,11 +315,11 @@ class TenantAdmin(ModelView, model=Tenant):
         if not hasattr(model, 'tenant_users') or not model.tenant_users:
             return "-"
         try:
-            return "\n".join([
-                f"• {tu.user.email}"
+            return [
+                f"{tu.user.email}"
                 for tu in model.tenant_users
                 if hasattr(tu, 'user') and tu.user
-            ]) or "-"
+            ] or "-"
         except Exception:
             return "Error loading users"
     
@@ -414,21 +413,21 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
     column_formatters = {
         'tenant': lambda m, a: f"{m.tenant.name} ({m.tenant.domain})" if m.tenant else "-",
         'brief': lambda m, a: f"{m.brief.title} ({m.brief.status})" if m.brief else "-",
-        'snapshots': lambda m, a: "\n".join([
-            f"• {snapshot.scraped_at.strftime('%Y-%m-%d %H:%M:%S')}"
+        'snapshots': lambda m, a: [
+            f"{snapshot.scraped_at.strftime('%Y-%m-%d %H:%M:%S')}"
             for snapshot in (m.snapshots or [])
-        ]) if m.snapshots else "-",
-        'performance_metrics': lambda m, a: "\n".join([
-            f"• {metric.date.strftime('%Y-%m-%d')}"
+        ] if m.snapshots else "-",
+        'performance_metrics': lambda m, a: [
+            f"{metric.date.strftime('%Y-%m-%d')}"
             for metric in (m.performance_metrics or [])
-        ]) if m.performance_metrics else "-",
-        'placements': lambda m, a: "\n".join([
-            f"• {placement.keyword.keyword_text} (Position: {placement.position})"
+        ] if m.performance_metrics else "-",
+        'placements': lambda m, a: [
+            f"{placement.keyword.keyword_text} (Position: {placement.position})"
             for placement in (m.placements or [])
-        ]) if m.placements else "-",
+        ] if m.placements else "-",
         TrackedPage.language: lambda m, a: m.language.value.upper() if m.language else "-",
         TrackedPage.page_type: lambda m, a: m.page_type.value.title() if m.page_type else "-",
-        TrackedPage.status: lambda m, a: f'<span class="badge bg-{m.status.value.lower()}">{m.status.value.title()}</span>' if m.status else "-",
+        TrackedPage.status: lambda m, a: Markup(f'<span class="badge bg-{m.status.value.lower()}">{m.status.value.title()}</span>') if m.status else "-",
     }
     
     column_labels = {
@@ -516,20 +515,20 @@ class BriefAdmin(ModelView, model=Brief):
     }
     
     column_formatters = {
-        'tracked_pages': lambda m, a: "\n".join([
-            f"• {page.main_url} ({page.status})"
+        'tracked_pages': lambda m, a: [
+            f"{page.main_url} {page.status.value}"
             for page in (m.tracked_pages or [])
-        ]) if m.tracked_pages else "-",
+        ] if m.tracked_pages else "-",
         'assigned_to': lambda m, a: f"{m.assigned_to.email} ({m.assigned_to.role.value})" if m.assigned_to else "-",
-        'sections': lambda m, a: "\n".join([
-            f"• {section.name} ({'✅' if section.display else '❌'})"
+        'sections': lambda m, a: [
+            f"{section.name} {'✅' if section.display else '❌'}"
             for section in (m.sections or [])
-        ]) if m.sections else "-",
-        'keywords': lambda m, a: "\n".join([
-            f"• {keyword.keyword.keyword_text}"
+        ] if m.sections else "-",
+        'keywords': lambda m, a: [
+            f"{keyword.keyword.keyword_text}"
             for keyword in (m.keywords or [])
-        ]) if m.keywords else "-",
-        Brief.status: lambda m, a: f'<span class="badge bg-{m.status.lower()}">{m.status.title()}</span>' if m.status else "-",
+        ] if m.keywords else "-",
+        Brief.status: lambda m, a: Markup(f'<span class="badge bg-{m.status.lower()}">{m.status.title()}</span>') if m.status else "-",
         Brief.priority: lambda m, a: f'{"⭐" * (6 - m.priority)}' if m.priority else "❓",
         Brief.created_at: lambda m, a: m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-",
         Brief.updated_at: lambda m, a: m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-",
