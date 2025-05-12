@@ -20,7 +20,7 @@ class Brief(UserTrackedBase):
 
     __tablename__ = "brief"
     __allow_unmapped__ = True  # Allow non-mapped attributes
-
+    
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -143,12 +143,23 @@ class Brief(UserTrackedBase):
                     {"rank": rank, "date": datetime.now(UTC).isoformat()}
                 ]
             }
+    def __str__(self):
+        return f"{self.title} ({self.id})"
+        
+    def __repr__(self):
+        return self.__str__()
 
 
 class BriefSection(Base):
     """Section within a SEO Brief."""
 
     __tablename__ = "brief_sections"
+    
+    def __str__(self):
+        return f"{self.name} ({self.id})"
+        
+    def __repr__(self):
+        return self.__str__()
 
     id: Mapped[int] = mapped_column(primary_key=True)
     brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
@@ -449,3 +460,9 @@ class SectionTemplate(Base):
 
     # Relationships
     sections = relationship("BriefSection", back_populates="template")
+
+    def __str__(self):
+        return f"{self.section_type} ({self.id})"
+        
+    def __repr__(self):
+        return self.__str__()

@@ -34,3 +34,10 @@ class TrackedPage(Base):
     snapshots = relationship("app.models.seo.PageSnapshot", back_populates="tracked_page", cascade="all, delete-orphan")
     performance_metrics = relationship("app.models.seo.PerformanceMetrics", back_populates="tracked_page")
     placements = relationship("app.models.seo.Placement", back_populates="tracked_page")
+
+
+    def __str__(self):
+        return f"{self.main_url} ({self.id})"
+        
+    def __repr__(self):
+        return self.__str__()

@@ -26,3 +26,9 @@ class TenantUser(Base):
     __table_args__ = (
         UniqueConstraint('user_id', 'tenant_id', name='uix_user_tenant'),
     )
+
+    def __str__(self):
+        return f"Tenant {self.tenant_id} del:{self.is_deleted}({self.id})"
+        
+    def __repr__(self):
+        return self.__str__()

@@ -2,6 +2,8 @@ from sqlalchemy import Column, Integer, String, Text, Boolean
 from sqlalchemy.orm import relationship
 
 from ..core.db.base_model import Base
+from sqlalchemy.ext.associationproxy import association_proxy
+
 
 # Remove existing 'tenants' table if already registered to avoid redefinition errors
 if "tenants" in Base.metadata.tables:
@@ -20,5 +22,13 @@ class Tenant(Base):
 
     # Relationships
     tenant_users = relationship("TenantUser", back_populates="tenant", cascade="all, delete-orphan")
+    users = association_proxy("tenant_users", "user")
+
     briefs = relationship("Brief", back_populates="tenant", cascade="all, delete-orphan")
     tracked_pages = relationship("TrackedPage", back_populates="tenant", cascade="all, delete-orphan")
+
+    def __str__(self):
+        return f"{self.name} ({self.id})"
+        
+    def __repr__(self):
+        return self.__str__()
