@@ -76,7 +76,10 @@ export default defineEventHandler(async (event) => {
     // Monitoring Dashboard routes
     '/api/monitoring/tasks/active': '/api/v1/monitoring/tasks/active',
     '/api/monitoring/tasks/stuck': '/api/v1/monitoring/tasks/stuck',
-    '/api/monitoring/tasks/(\\d+)/reset': '/api/v1/monitoring/tasks/$1/reset'
+    '/api/monitoring/tasks/(\\d+)/reset': '/api/v1/monitoring/tasks/$1/reset',
+    
+    // Version endpoint
+    '/api/version': '/api/v1/version/'
   }
 
   // Find matching route
@@ -127,7 +130,8 @@ export default defineEventHandler(async (event) => {
       const publicRoutes = [
         '/api/login',
         '/api/auth/allianz',
-        '/api/auth/callback'
+        '/api/auth/callback',
+        '/api/version'
       ]
       if (!authToken && !publicRoutes.includes(pathWithoutQuery)) {
         console.log('[DEBUG] API Middleware - Not authenticated')

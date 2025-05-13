@@ -11,8 +11,7 @@ export function useVersion() {
   // Fetch backend version
   const fetchBackendVersion = async () => {
     try {
-      const config = useRuntimeConfig()
-      const response = await fetch(`${config.public.backendUrl}/api/v1/version/`)
+      const response = await fetch('/api/version')
       if (response.ok) {
         const data = await response.json()
         version.value = data
