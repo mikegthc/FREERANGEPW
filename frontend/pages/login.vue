@@ -1,6 +1,7 @@
 <template>
   <div>
     <LoginForm />
+    <LibraryTipTapEditor />
   </div>
 </template>
 
