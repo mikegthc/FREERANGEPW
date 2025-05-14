@@ -95,14 +95,6 @@
         @click="exportToPDF">
         Export
       </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        class="ml-2"
-        @click="reprocessDocument">
-        <LucideRotateCw class="mr-2 h-4 w-4" />
-        Reprocess
-      </Button>
     </div>
   </Teleport>
 </template>
