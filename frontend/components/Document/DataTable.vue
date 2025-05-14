@@ -83,8 +83,6 @@
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <DocumentAddKeywordDialog
-                  @newKeywordsAdded="newKeywordsAdded" />
               </div>
             </div>
           </div>
@@ -397,34 +395,6 @@ const columnHelper = createColumnHelper<KeywordData>()
 let columns: any[] = []
 
 if (advancedMode) {
-  columns.push(
-    columnHelper.accessor('select', {
-      header: ({ table }) => {
-        const childElement = h(Checkbox, {
-          modelValue:
-            table.getIsAllPageRowsSelected() ||
-            (table.getIsSomePageRowsSelected() && 'indeterminate'),
-          'onUpdate:modelValue': (value) =>
-            table.toggleAllPageRowsSelected(!!value),
-
-          ariaLabel: 'Select all'
-        })
-
-        return h(
-          'div',
-          { class: 'flex h-9 items-center cursor-pointer w-8' },
-          childElement
-        )
-      },
-      cell: ({ row }) =>
-        h(Checkbox, {
-          modelValue: row.getIsSelected(),
-          'onUpdate:modelValue': (value) => row.toggleSelected(!!value),
-          ariaLabel: 'Select row'
-        })
-    })
-  )
-
   columns.push(
     columnHelper.accessor('suggested', {
       enablePinning: true,
