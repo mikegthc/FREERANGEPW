@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
   console.log(`[DEBUG] API: metadata.put.ts called with id=${id}`)
 
   try {
-    const data = await $fetch(`${config.API_URL}/documents/${id}/metadata`, {
+    const data = await $fetch(`${config.backendUrl}/documents/${id}/metadata`, {
       method: 'PUT',
       body,
       headers: {

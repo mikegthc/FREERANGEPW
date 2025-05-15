@@ -79,7 +79,7 @@ export default defineEventHandler(async (event) => {
     '/api/monitoring/tasks/(\\d+)/reset': '/api/v1/monitoring/tasks/$1/reset',
     
     // Version endpoint
-    '/api/version': '/api/v1/version/'
+    '/api/version': '/api/v1/version'
   }
 
   // Find matching route
@@ -113,7 +113,7 @@ export default defineEventHandler(async (event) => {
 
     try {
       // Get the backend URL from config
-      const backendUrl = config.public.backendUrl as string
+      const backendUrl = config.backendUrl as string
       if (!backendUrl) {
         throw createError({
           statusCode: 500,

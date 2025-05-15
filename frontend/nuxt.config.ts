@@ -42,12 +42,10 @@ export default defineNuxtConfig({
   },
 
   runtimeConfig: {
-    apiUrl: process.env.API_URL, // keeping for backward compatibility
-
+    backendUrl: process.env.BACKEND_URL || 'http://localhost:8000',
     public: {
-      backendUrl: process.env.BACKEND_URL || 'http://localhost:8000',
-      alternativeLogin: process.env.NUXT_PUBLIC_ALTERNATIVE_LOGIN || 'true',
-      environment: process.env.APP_ENV || 'production'
+      environment: process.env.APP_ENV || 'production',
+      alternativeLogin: process.env.NUXT_PUBLIC_ALTERNATIVE_LOGIN || 'true'
     }
   },
   devtools: { enabled: true },

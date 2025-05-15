@@ -6,7 +6,7 @@ from ...core.security import TokenType, blacklist_token
 
 router = APIRouter(tags=["auth"])
 
-@router.post("/", status_code=200)
+@router.post("", status_code=200)
 async def logout(
     response: Response,
     authorization: Optional[str] = Header(None),
