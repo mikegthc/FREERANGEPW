@@ -7,51 +7,40 @@ Contains functions:
 Moved from page_performance.py and performance_metrics_insights (or ai_insights_tasks.py).
 """
 
-from typing import Optional, List, Dict, Any
-import asyncio
-from loguru import logger
-from sqlalchemy import select
-from arq import Worker
-from src.app.core.worker.db import get_db_session
-from src.app.core.worker.utils import get_deterministic_job_id, get_tracked_pages
-from src.app.models.seo import PerformanceMetrics
-from src.app.models.serp import BriefCompetitor
-from src.app.models.tracked_page import TrackedPage
 import json
-from datetime import datetime, timedelta, UTC, date
-from typing import Dict, List, Optional, Any
-from fastapi import HTTPException
-from sqlalchemy import select, func
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
 from arq.worker import Worker
-from src.app.core.worker.utils import get_deterministic_job_id
-from src.app.models.seo import Brief, PerformanceMetrics
-from src.app.services.google_service import GoogleService
-from src.app.utils import get_secret, extract_domain
+from loguru import logger
+from sqlalchemy import func, select
+
 from src.app.core.config import settings
-from sqlalchemy.dialects.postgresql import insert as pg_insert
-from typing import Dict, Any, Optional
+from src.app.core.worker.db import get_db_session
+from src.app.core.worker.utils import get_tracked_pages
+from src.app.models.seo import Brief, PerformanceMetrics
+from src.app.models.tracked_page import TrackedPage
 from src.app.services.ai_service import AIService, PerformanceMetricsInsightRequest
+from src.app.services.google_service import GoogleService
 
 # Initialize Google Service
 google_service = GoogleService()
 
-async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> List[Dict[str, Any]]:
+async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dict[str, Any]]:
     """
     Fetch metrics from Google Search Console for a specific brief.
-    
+
     Args:
         brief: Brief model instance
         tracked_page: TrackedPage model instance
-        
+
     Returns:
         List of metrics by month
     """
     try:
         # Get Google API service
         gsc_result = await google_service.get_search_console_service()
-        
+
         if not gsc_result:
             logger.warning("Failed to initialize GSC API, using mock data")
             return _get_mock_metrics()
@@ -59,24 +48,24 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> List[Dic
         # Get time range
         end_date = datetime.now()
         start_date = end_date - timedelta(days=365)
-        
+
         # Format site URL (sc-domain: for domain properties)
         site_url = None
         if hasattr(tracked_page, 'domain'):
             site_url = tracked_page.domain
-            
+
         if not site_url:
             # Extract domain from main_url if not set explicitly
             from urllib.parse import urlparse
             parsed_url = urlparse(tracked_page.main_url)
             site_url = parsed_url.netloc
-        
+
         # or http:// or https:// for URL-prefix properties
         if not site_url.startswith(('http://', 'https://', 'sc-domain:')):
             site_url = f"sc-domain:{site_url}"
-            
+
         logger.info(f"Querying GSC for site: {site_url}, keyword: {brief.focus_keyword}")
-        
+
         # Prepare request
         request = {
             'startDate': start_date.strftime('%Y-%m-%d'),
@@ -100,20 +89,20 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> List[Dic
             ],
             'rowLimit': 10000  # Get as much data as possible
         }
-        
+
         try:
             # Log the query details for debugging
             logger.debug(f"GSC API request details: site_url={site_url}, start_date={start_date}, end_date={end_date}")
             logger.debug(f"GSC API query filters: page={tracked_page.main_url}, query={brief.focus_keyword}")
-            
+
             # Define the function to be protected by circuit breaker
-            async def execute_gsc_query():
+            async def execute_gsc_query() -> dict[str, Any]:
                 # The .execute() method is not async, need to wrap it properly
                 import asyncio
                 return await asyncio.to_thread(
                     gsc_result.searchanalytics().query(siteUrl=site_url, body=request).execute
                 )
-                
+
             # Make the API call with circuit breaker protection if available
             if google_service.circuit_breaker:
                 # Use circuit breaker to protect against timeouts and failures
@@ -123,19 +112,19 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> List[Dic
                 # Fall back to direct call without circuit breaker
                 logger.warning("Circuit breaker not available for GSC API call")
                 response = await execute_gsc_query()
-            
+
             if 'rows' not in response:
                 # Log missing rows error
                 logger.warning(f"GSC API response missing 'rows' field for site {site_url}")
                 logger.debug(f"GSC API response structure: {json.dumps(response, indent=2)[:500]}...")
                 return []
-            
+
             metrics = []
             for row in response['rows']:
                 # Parse date to get month name
                 row_date = datetime.strptime(row['keys'][0], '%Y-%m-%d')
                 month_year = row_date.strftime('%B %Y')
-                
+
                 metrics.append({
                     'date': row['keys'][0],
                     'month': month_year,
@@ -144,10 +133,10 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> List[Dic
                     'ctr': row['ctr'],
                     'avg_positions': row['position']
                 })
-            
+
             # Sort metrics by date
             metrics.sort(key=lambda x: x['date'])
-            
+
             # Aggregate metrics by month
             aggregated_metrics = {}
             for metric in metrics:
@@ -165,18 +154,18 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> List[Dic
                 aggregated_metrics[month_year]['ctr'] += metric['ctr']
                 aggregated_metrics[month_year]['avg_positions'] += metric['avg_positions'] * metric['impressions']
                 aggregated_metrics[month_year]['count'] += 1
-            
+
             # Format final metrics
             final_metrics = []
             for month_year in sorted(aggregated_metrics.keys(), key=lambda x: datetime.strptime(x, '%B %Y')):
                 data = aggregated_metrics[month_year]
                 ctr = "-"
                 avg_positions = "-"
-                
+
                 if data['impressions'] > 0:
                     ctr = f"{((data['clicks'] / data['impressions']) * 100):.2f}%"
                     avg_positions = f"{(data['avg_positions'] / data['impressions']):.1f}"
-                
+
                 final_metrics.append({
                     'month': month_year,
                     'clicks': data['clicks'],
@@ -184,17 +173,17 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> List[Dic
                     'ctr': ctr,
                     'avg_positions': avg_positions
                 })
-            
+
             if not final_metrics:
                 logger.warning(f"No metrics found for {tracked_page.main_url} with keyword {brief.focus_keyword}")
                 return []
-                
+
             return final_metrics
-            
+
         except Exception as gsc_api_error:
             # Improved GSC API error handling and logging
             from googleapiclient.errors import HttpError
-            
+
             error_details = {
                 "error_type": type(gsc_api_error).__name__,
                 "error_message": str(gsc_api_error),
@@ -202,14 +191,14 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> List[Dic
                 "url": tracked_page.main_url,
                 "keyword": brief.focus_keyword
             }
-            
+
             if isinstance(gsc_api_error, HttpError):
                 # Extract HTTP error details
                 error_details.update({
                     "status_code": gsc_api_error.resp.status,
                     "reason": gsc_api_error.resp.reason,
                 })
-                
+
                 # Log response content if available
                 try:
                     content = gsc_api_error.content.decode('utf-8')
@@ -222,12 +211,12 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> List[Dic
                         error_details["api_error_details"] = error_json["error"].get("details", [])
                 except (UnicodeDecodeError, json.JSONDecodeError, AttributeError) as decode_error:
                     error_details["response_decode_error"] = str(decode_error)
-            
+
             logger.error(f"GSC API error details: {json.dumps(error_details, indent=2)}")
             logger.warning(f"Error querying GSC API: {str(gsc_api_error)}")
             logger.info("Using mock data for testing")
             return []
-            
+
     except Exception as e:
         # General error logging
         logger.error(f"Error in fetch_gsc_metrics: {type(e).__name__}: {str(e)}")
@@ -235,22 +224,22 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> List[Dic
         logger.error(f"Traceback: {traceback.format_exc()}")
         return []
 
-def _get_mock_metrics() -> List[Dict[str, Any]]:
+def _get_mock_metrics() -> list[dict[str, Any]]:
     """Generate mock metrics for testing."""
     current_date = datetime.now(UTC)  # Use timezone-aware datetime for consistency
     metrics = []
-    
+
     # Generate 12 months of mock data
     for i in range(12):
         month_date = current_date - timedelta(days=30 * i)
         month_year = month_date.strftime('%B %Y')
-        
+
         # Generate some random-ish but realistic data
         clicks = 50 + (i * 5)  # More clicks in recent months
         impressions = 1000 + (i * 100)  # More impressions in recent months
         ctr = f"{((clicks / impressions) * 100):.2f}%"
         avg_positions = f"{(3.5 - (i * 0.1)):.1f}"  # Better positions in recent months
-        
+
         metrics.append({
             'month': month_year,
             'clicks': clicks,
@@ -258,36 +247,36 @@ def _get_mock_metrics() -> List[Dict[str, Any]]:
             'ctr': ctr,
             'avg_positions': avg_positions
         })
-    
+
     # Sort by date (oldest first)
     metrics.reverse()
-    
+
     logger.info(f"Generated {len(metrics)} months of mock metrics data")
     return metrics
 
 async def fetch_page_performance(
-    ctx: Worker, 
-    brief_id: int, 
+    ctx: Worker,
+    brief_id: int,
     force_refresh: bool = False
 ) -> str:
     """
     Fetch performance metrics for a brief and its tracked pages.
-    
+
     Args:
         ctx: Worker context (with Redis client)
         brief_id: ID of the brief to fetch metrics for
         force_refresh: Whether to force refresh metrics even if recently updated
-        
+
     Returns:
         Status message string
     """
     try:
         logger.info(f"Fetching performance metrics for brief {brief_id}")
         from src.app.services.google_service import GoogleService
-        
+
         # Initialize Google service with worker context for circuit breaker
         google_service = GoogleService(worker_ctx=ctx)
-            
+
         async with get_db_session() as session:
             # Get brief
             brief = await session.get(Brief, brief_id)
@@ -295,25 +284,25 @@ async def fetch_page_performance(
                 error_msg = f"Brief {brief_id} not found"
                 logger.error(error_msg)
                 return error_msg
-                
+
             # Get tracked pages
             tracked_pages = await get_tracked_pages(brief_id)
             if not tracked_pages:
                 warning_msg = f"No tracked pages found for brief {brief_id}"
                 logger.warning(warning_msg)
                 return warning_msg
-                
+
             # Process each tracked page
             performance_data = []
-            
+
             for tracked_page in tracked_pages:
                 # Skip deleted pages
                 if tracked_page.is_deleted:
                     continue
-                    
+
                 # Check if we need to refresh data
                 refresh_needed = True
-                
+
                 if not force_refresh:
                     # Check if we have recent performance data
                     stmt = (
@@ -324,7 +313,7 @@ async def fetch_page_performance(
                     )
                     result = await session.execute(stmt)
                     latest_metrics = result.scalar_one_or_none()
-                    
+
                     # Make sure we compare dates with the same timezone awareness
                     if latest_metrics:
                         # Check if latest_metrics.date is naive (no timezone)
@@ -333,24 +322,24 @@ async def fetch_page_performance(
                             metrics_date_utc = latest_metrics.date.replace(tzinfo=UTC)
                         else:
                             metrics_date_utc = latest_metrics.date
-                            
+
                         if metrics_date_utc > datetime.now(UTC) - timedelta(days=7):
                             logger.info(f"Using existing performance data for {tracked_page.main_url} (less than 7 days old)")
                             refresh_needed = False
                             performance_data.append(latest_metrics)
-                
+
                 if refresh_needed:
                     # Get GSC metrics with circuit breaker protection
                     try:
                         gsc_metrics = await fetch_gsc_metrics(brief, tracked_page)
-                        
+
                         if gsc_metrics:
                             # Create performance metrics entry
                             for metric in gsc_metrics:
                                 # Skip metrics with no impressions
                                 if metric['impressions'] <= 0:
                                     continue
-                                    
+
                                 # Parse month year to date
                                 month_year = metric['month']
                                 try:
@@ -361,23 +350,23 @@ async def fetch_page_performance(
                                 except ValueError:
                                     logger.error(f"Invalid date format: {month_year}")
                                     continue
-                                
+
                                 # Convert ctr and position from strings to numbers
                                 ctr_value = 0.0
                                 position_value = 0.0
-                                
+
                                 if metric['ctr'] != "-":
                                     try:
                                         ctr_value = float(metric['ctr'].rstrip('%')) / 100
                                     except ValueError:
                                         logger.error(f"Invalid CTR value: {metric['ctr']}")
-                                
+
                                 if metric['avg_positions'] != "-":
                                     try:
                                         position_value = float(metric['avg_positions'])
                                     except ValueError:
                                         logger.error(f"Invalid position value: {metric['avg_positions']}")
-                                
+
                                 # Ensure metrics are properly structured for consistent JSON serialization
                                 standardized_metric = {
                                     "month": month_year,
@@ -386,10 +375,10 @@ async def fetch_page_performance(
                                     "ctr": metric['ctr'],
                                     "avg_positions": metric['avg_positions']
                                 }
-                                
+
                                 # Log the metric for debugging
                                 logger.debug(f"Processed metric: {json.dumps(standardized_metric)}")
-                                
+
                                 # Create or update metrics record
                                 stmt = (
                                     select(PerformanceMetrics)
@@ -400,7 +389,7 @@ async def fetch_page_performance(
                                 )
                                 result = await session.execute(stmt)
                                 existing_metric = result.scalar_one_or_none()
-                                
+
                                 if existing_metric:
                                     existing_metric.impressions = metric['impressions']
                                     existing_metric.clicks = metric['clicks']
@@ -425,29 +414,29 @@ async def fetch_page_performance(
                                     performance_data.append(new_metric)
                         else:
                             logger.warning(f"No GSC metrics found for {tracked_page.main_url}")
-                            
+
                     except Exception as e:
                         # Handle circuit breaker errors or other exceptions
                         if "Circuit" in str(e):
                             logger.error(f"Circuit breaker prevented GSC API call: {str(e)}")
                         else:
                             logger.error(f"Error fetching GSC metrics: {str(e)}")
-                            
+
                         # Log stack trace for debugging
                         import traceback
                         logger.error(f"Stack trace: {traceback.format_exc()}")
-                        
+
                         # Use mock data for testing
                         mock_metrics = _get_mock_metrics()
                         logger.info(f"Using {len(mock_metrics)} mock metrics records")
-                        
+
                         # Create mock performance entry
                         for i, metric in enumerate(mock_metrics):
                             # Create a date series of the last few months
                             metric_date = datetime.now(UTC) - timedelta(days=30 * (len(mock_metrics) - i))
                             # Convert to naive datetime for PostgreSQL
                             metric_date = metric_date.replace(tzinfo=None)
-                            
+
                             # Standardize the metrics
                             standardized_metric = {
                                 "month": metric['month'],
@@ -456,7 +445,7 @@ async def fetch_page_performance(
                                 "ctr": metric['ctr'],
                                 "avg_positions": metric['avg_positions']
                             }
-                            
+
                             new_metric = PerformanceMetrics(
                                 tracked_page_id=tracked_page.id,
                                 date=metric_date,
@@ -469,16 +458,17 @@ async def fetch_page_performance(
                             )
                             session.add(new_metric)
                             performance_data.append(new_metric)
-            
+
             # Commit all changes
             await session.commit()
-            
+
             # Check if we have any performance data
             if not performance_data:
                 logger.warning(f"No performance data found for brief {brief_id}")
                 return f"No performance data found for brief {brief_id}"
-                
+
             # Update brief metadata with performance timestamp
+            session.expire(brief)
             brief = await session.get(Brief, brief_id)
             if brief:
                 brief.brief_metadata = {
@@ -487,19 +477,19 @@ async def fetch_page_performance(
                     "performance_metrics_count": len(performance_data)
                 }
                 await session.commit()
-                
+
             return f"Successfully fetched performance metrics for brief {brief_id} ({len(performance_data)} metrics)"
-            
+
     except Exception as e:
         logger.error(f"Error fetching performance metrics for brief {brief_id}: {str(e)}")
         import traceback
         logger.error(f"Traceback: {traceback.format_exc()}")
         return f"Error: {str(e)}"
 
-async def generate_performance_metrics_insights(ctx, metrics_id):
+async def generate_performance_metrics_insights(ctx: Worker, metrics_id: int) -> str:
     # Original generate_performance_metrics_insights from performance_metrics_insights.py (Line 17)
     logger.info(f"Starting AI insights generation for performance metrics [metrics_id={metrics_id}]")
-    
+
     try:
         async with get_db_session() as db:
             # Wrap the entire database operation in a transaction
@@ -509,29 +499,29 @@ async def generate_performance_metrics_insights(ctx, metrics_id):
                 if not performance_metrics:
                     logger.error(f"Performance metrics {metrics_id} not found")
                     return f"Error: Performance metrics {metrics_id} not found"
-                
+
                 # Get tracked page
                 tracked_page = await db.get(TrackedPage, performance_metrics.tracked_page_id)
                 if not tracked_page:
                     logger.error(f"Tracked page {performance_metrics.tracked_page_id} not found")
                     return f"Error: Tracked page {performance_metrics.tracked_page_id} not found"
-                
+
                 # Generate AI insights
                 ai_service = AIService(mock=settings.MOCK_API)
-                
+
                 # Debug logging
                 logger.debug(f"Performance metrics: id={performance_metrics.id}, date={performance_metrics.date}, impressions={performance_metrics.impressions}")
-                
+
                 # Parse metrics JSON if it's a string
                 additional_metrics = performance_metrics.metrics
                 if isinstance(additional_metrics, str):
                     try:
                         additional_metrics = json.loads(additional_metrics)
-                        logger.debug(f"Successfully parsed metrics JSON string")
+                        logger.debug("Successfully parsed metrics JSON string")
                     except json.JSONDecodeError:
                         logger.warning(f"Failed to parse metrics JSON string: {additional_metrics[:100]}...")
                         additional_metrics = {}
-                
+
                 # Convert list to dictionary if needed
                 if isinstance(additional_metrics, list):
                     # Convert the list to a dictionary with index keys
@@ -540,12 +530,12 @@ async def generate_performance_metrics_insights(ctx, metrics_id):
                 else:
                     additional_metrics_dict = additional_metrics if isinstance(additional_metrics, dict) else {}
                     logger.debug(f"Using metrics dictionary with {len(additional_metrics_dict)} items")
-                
+
                 # Prepare request parameters
                 language = str(tracked_page.language.value) if hasattr(tracked_page, 'language') and tracked_page.language else "en"
-                
+
                 logger.debug(f"Creating request with: url={tracked_page.main_url}, time_period={performance_metrics.date.strftime('%Y-%m-%d')}, language={language}")
-                
+
                 # Create request
                 request = PerformanceMetricsInsightRequest(
                     url=tracked_page.main_url,
@@ -557,26 +547,26 @@ async def generate_performance_metrics_insights(ctx, metrics_id):
                     additional_metrics=additional_metrics_dict,
                     language=language
                 )
-                
+
                 try:
                     # Call AI service
                     response = await ai_service.generate_performance_metrics_insights(request)
-                    
+
                     if response.error:
                         logger.error(f"AI service error: {response.error}")
                         return f"Error: AI service failed: {response.error}"
-                    
+
                     # Update performance metrics with AI insights
                     performance_metrics.ai_insights = response.insights
                     # No need for explicit commit here as it will be done by the transaction context manager
-                    
+
                     logger.info(f"Successfully generated AI insights for performance metrics {metrics_id}")
                     return f"Successfully generated AI insights for performance metrics {metrics_id}"
-                    
+
                 except Exception as ai_error:
                     logger.error(f"Error generating AI insights: {str(ai_error)}")
                     return f"Error generating AI insights: {str(ai_error)}"
-                
+
     except Exception as e:
         logger.error(f"Error in generate_performance_metrics_insights: {str(e)}")
-        return f"Error in generate_performance_metrics_insights: {str(e)}" 
+        return f"Error in generate_performance_metrics_insights: {str(e)}"
