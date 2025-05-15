@@ -17,11 +17,7 @@
                     "protocol": "tcp"
                 }
             ],
-            "environment": [
-                {
-                    "name": "API_URL",
-                    "value": "https://${BACKEND_SERVICE}.${BASE_DOMAIN}"
-                },
+            "environment": [              
                 {
                     "name": "BACKEND_URL",
                     "value": "https://${BACKEND_SERVICE}.${BASE_DOMAIN}"

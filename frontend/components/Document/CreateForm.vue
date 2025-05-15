@@ -205,7 +205,7 @@ const { createDocument, processDocument } = documentStore
 
 const userCookie = useCookie<User>('app_user')
 
-const url = `${runtimeConfig.public.API_URL}/documents`
+const url = `${runtimeConfig.backendUrl}/documents`
 
 const isOpen = ref<boolean>(false)
 

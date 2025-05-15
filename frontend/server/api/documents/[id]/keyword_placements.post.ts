@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
 
   // let token = getCookie(event, 'token') || 0
 
-  const apiUrl = runtimeConfig.API_URL + `/seo/briefs/${id}/keyword_placements`
+  const apiUrl = runtimeConfig.backendUrl + `/documents/${id}/keyword_placements`
 
   try {
     const response = await fetch(apiUrl, {

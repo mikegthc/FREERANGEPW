@@ -3,7 +3,7 @@ export default defineEventHandler(async (event) => {
 
   let token = getCookie(event, 'auth_token') || 0
 
-  const apiUrl = runtimeConfig.API_URL + `/documents`
+  const apiUrl = runtimeConfig.backendUrl + `/documents`
   try {
     const response = await fetch(apiUrl, {
       method: 'GET',
