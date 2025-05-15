@@ -1,5 +1,6 @@
 """API v1 router."""
 from fastapi import APIRouter
+from src.app.api.v1.metrics import router as metrics_router
 
 # Create the main v1 router
 router = APIRouter()
@@ -19,5 +20,12 @@ router.include_router(login_router, prefix="/login", tags=["auth"])
 router.include_router(logout_router, prefix="/logout", tags=["auth"])
 router.include_router(users_router, prefix="/users", tags=["users"])
 router.include_router(oauth_router, prefix="/auth", tags=["auth"])
-router.include_router(seo_router, prefix="/seo")
+
+# Metrics route
+router.include_router(metrics_router, prefix="/metrics", tags=["metrics"])
+
+# SEO routes
+router.include_router(seo_router, prefix="/seo", tags=["seo"])
+
+# Performance routes
 router.include_router(performance_router, prefix="/performance", tags=["performance"])
