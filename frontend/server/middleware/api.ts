@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
       '/api/v1/seo/briefs/$1/recalculate_placements',
 
     // Auth routes
-    '/api/login': '/api/v1/login/',
+    '/api/login': '/api/v1/login',
     '/api/login/refresh-token': '/api/v1/login/refresh-token',
     '/api/logout': '/api/v1/logout',
 
