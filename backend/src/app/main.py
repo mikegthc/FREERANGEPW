@@ -23,7 +23,9 @@ async def lifespan(app: FastAPI):
     redis_settings = RedisSettings(
         host=settings.REDIS_QUEUE_HOST,
         port=settings.REDIS_QUEUE_PORT,
+        username=settings.REDIS_QUEUE_USERNAME if hasattr(settings, 'REDIS_QUEUE_USERNAME') and settings.REDIS_QUEUE_USERNAME else None,
         password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') and settings.REDIS_QUEUE_PASSWORD else None,
+        ssl=settings.REDIS_QUEUE_SSL_ENABLED,
         database=settings.REDIS_DB,
         max_connections=500,  # Increased max connections to match our connection pool size
         conn_timeout=5,

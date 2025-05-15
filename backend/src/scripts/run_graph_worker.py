@@ -152,7 +152,9 @@ def get_redis_settings():
     return RedisSettings(
         host=settings.REDIS_QUEUE_HOST,
         port=settings.REDIS_QUEUE_PORT,
+        username=settings.REDIS_QUEUE_USERNAME if hasattr(settings, 'REDIS_QUEUE_USERNAME') and settings.REDIS_QUEUE_USERNAME else None,
         password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') and settings.REDIS_QUEUE_PASSWORD else None,
+        ssl=settings.REDIS_QUEUE_SSL_ENABLED,
         database=settings.REDIS_DB,
         conn_timeout=5,
         conn_retries=10,
