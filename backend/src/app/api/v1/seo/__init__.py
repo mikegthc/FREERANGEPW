@@ -15,5 +15,5 @@ router.include_router(tenant_user_router, prefix="/tenant-users", tags=["tenant-
 router.include_router(brief_router, prefix="/briefs", tags=["briefs"])
 router.include_router(tracked_page_router, prefix="/tracked-pages", tags=["tracked-pages"])
 # router.include_router(keyword_router, prefix="/keywords", tags=["keywords"])
-router.include_router(brief_keyword_router, prefix="/keywords", tags=["brief-keywords"])
+router.include_router(brief_keyword_router, prefix="/keywords", tags=["keywords"])
 router.include_router(competitor_analysis_router, prefix="/briefs", tags=["competitors"])

@@ -7,7 +7,7 @@ from src.app.api.dependencies import get_current_user
 from src.app.crud.competitor_analysis import get_competitor_analysis
 
 router = APIRouter(
-    tags=["Competitor Analysis"]
+    tags=["competitors"]
 )
 
 

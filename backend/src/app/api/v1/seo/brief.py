@@ -37,6 +37,7 @@ from src.app.crud.competitor_analysis import (get_competitor_analysis,
 from src.app.crud.keyword import brief_keyword as brief_keyword_crud
 from src.app.crud.keyword import keyword_crud
 from src.app.crud.seo import crud_briefs
+from src.app.crud.competitor_analysis import get_competitors_by_document
 from src.app.models.seo import (Brief, BriefKeyword, BriefSection,
                                 PageSnapshot, PerformanceMetrics, Placement,
                                 SectionTemplate, SnapshotHeading, TrackedPage)
@@ -56,7 +57,7 @@ from src.app.schemas.seo import (BriefCompetitorAnalysis, BriefContentAnalysis,
                                  SectionDisplayUpdate, SectionHeadingUpdate,
                                  SectionTextUpdate)
 router = APIRouter(
-    tags=["Briefs"]
+    tags=["briefs"]
 )
 
 @router.get("", response_model=List[BriefInDB])
@@ -65,20 +66,28 @@ async def get_briefs(
     skip: int = 0,
     limit: int = 100,
     db: AsyncSession = Depends(get_db),
-    default_tenant: Tenant = Depends(get_default_tenant)
+    default_tenant: Tenant = Depends(get_default_tenant),
+    current_user: User = Depends(get_current_user)
 ):
     """Get all briefs for a tenant."""
-    # Use default tenant if no tenant_id is provided
-    tenant_id = tenant_id or default_tenant.id
-    
-    # Build query with joins
-    stmt = (
-        select(Brief, User.name.label("created_by_name"))
-        .outerjoin(User, Brief.created_by_id == User.id)
-        .where(Brief.tenant_id == tenant_id, Brief.is_deleted == False)
-        .offset(skip)
-        .limit(limit)
-    )
+    if current_user.is_superuser:
+        stmt = (
+            select(Brief,  User.name.label("created_by_name"))
+            .outerjoin(User, Brief.created_by_id == User.id)
+            .where(Brief.is_deleted == False).offset(skip).limit(limit)
+        )
+    else:
+        # Use default tenant if no tenant_id is provided
+        tenant_id = tenant_id or default_tenant.id
+        
+        # Build query with joins
+        stmt = (
+            select(Brief, User.name.label("created_by_name"))
+            .outerjoin(User, Brief.created_by_id == User.id)
+            .where(Brief.tenant_id == tenant_id, Brief.is_deleted == False)
+            .offset(skip)
+            .limit(limit)
+        )
     
     result = await db.execute(stmt)
     briefs = []
@@ -104,20 +113,38 @@ async def create_brief(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Create a new brief."""
+    """Create a new brief for a tenant."""
     try:
-        # Get the first tenant from user's tenant_users
-        stmt = select(TenantUser).where(
-            TenantUser.user_id == current_user.id,
-            TenantUser.is_deleted == False
-        ).limit(1)
-        result = await db.execute(stmt)
-        tenant_user = result.scalar_one_or_none()
-        
-        if not tenant_user:
+        tenant_id = None
+
+        if brief.tenant_id and current_user.is_superuser:
+            # Superuser is allowed to create a brief for any tenant
+            tenant_id = brief.tenant_id
+        elif brief.tenant_id:
+            # Verify if user is associated with the provided tenant
+            stmt = select(TenantUser).where(
+                TenantUser.user_id == current_user.id,
+                TenantUser.tenant_id == brief.tenant_id,
+                TenantUser.is_deleted == False             
+            ).limit(1) # to be sure: limit to 1
+            result = await db.execute(stmt)
+            tenant_user = result.scalar_one_or_none()            
+            tenant_id = tenant_user.tenant_id
+        else:
+            # Get the single associated tenant from user
+            stmt = select(TenantUser).where(
+                TenantUser.user_id == current_user.id,
+                TenantUser.is_deleted == False
+            ).limit(1) # to be sure: limit to 1
+            result = await db.execute(stmt)
+            tenant_user = result.scalar_one_or_none()
+            tenant_id = tenant_user.tenant_id
+
+        # Raise an error if user is not associated with any tenant
+        if not tenant_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="User is not associated with any tenant"
+                detail=f"Tenant with id {tenant_id} not found or not associated with user!"
             )
         
         # Get the data without tenant_id
@@ -127,13 +154,15 @@ async def create_brief(
         brief_db = BriefCreateDB(
             **brief_data,
             created_by_id=current_user.id,
-            tenant_id=tenant_user.tenant_id  # Use the first tenant's ID
+            tenant_id=tenant_id
         )
         
         # Create the brief
         db_brief = await crud_briefs.create(db, obj_in=brief_db)
+        logger.info(f"Created brief for tenant {tenant_id} with data: {db_brief}")
         return db_brief
     except Exception as e:
+        logger.error(f"Error creating brief at line {e.__traceback__.tb_lineno}: {e}")
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -232,7 +261,7 @@ async def process_brief(
             )
         
         # Check if user has access to this brief
-        if not current_user.is_superuser and brief.tenant_id != current_user.tenants[0].id:
+        if not current_user.is_superuser and brief.tenant_id not in [t.id for t in current_user.tenants]:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not enough permissions to process this brief"
@@ -456,11 +485,21 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
             if "{{language}}" in content:
                 content = content.replace("{{language}}", brief.language.value if brief.language else "")
             if "{{current_rank}}" in content:
+                logger.debug("Setting rank in overview")
                 # Check if we have tracked_page_rank in brief_metadata
                 tracked_page_rank = None
-                if brief.brief_metadata and "tracked_page_rank" in brief.brief_metadata:
-                    tracked_page_rank = brief.brief_metadata["tracked_page_rank"]
+                if brief.brief_metadata:
+                    tracked_page_rank = brief.brief_metadata.get("tracked_page_rank")
                 
+                # if page rank is not found, go through saved competitors as an alternative
+                if not tracked_page_rank:
+                    logger.warning(f"Page Rank missing in brief metadata for brief {brief_id}.")
+                    competitors = await get_competitors_by_document(brief_id, db)
+                    for i, c in enumerate(competitors):
+                        if c["url"] == page_url:
+                            tracked_page_rank = i + 1
+                            logger.warning(f"Found tracked page rank via fallback method of counting competitors for brief {brief_id}")
+                            break
                 # Use tracked_page_rank if available, otherwise use ranking or default to "N/A"
                 rank_value = tracked_page_rank if tracked_page_rank is not None else (ranking or "N/A")
                 content = content.replace("{{current_rank}}", str(rank_value))
@@ -497,11 +536,20 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
         if "{{language}}" in content:
             content = content.replace("{{language}}", brief.language.value if brief.language else "")
         if "{{current_rank}}" in content:
+            logger.debug("Setting rank in overview")
             # Check if we have tracked_page_rank in brief_metadata
             tracked_page_rank = None
-            if brief.brief_metadata and "tracked_page_rank" in brief.brief_metadata:
-                tracked_page_rank = brief.brief_metadata["tracked_page_rank"]
-            
+            if brief.brief_metadata:
+                tracked_page_rank = brief.brief_metadata.get("tracked_page_rank")
+            # if page rank is not found, go through saved competitors as an alternative
+            if not tracked_page_rank:
+                logger.warning(f"Page Rank missing in brief metadata for brief {brief_id}.")
+                competitors = await get_competitors_by_document(brief_id, db)
+                for i, c in enumerate(competitors):
+                    if c["url"] == page_url:
+                        tracked_page_rank = i + 1
+                        logger.warning(f"Found tracked page rank via fallback method of counting competitors for brief {brief_id}")
+                        break
             # Use tracked_page_rank if available, otherwise use ranking or default to "N/A"
             rank_value = tracked_page_rank if tracked_page_rank is not None else (ranking or "N/A")
             content = content.replace("{{current_rank}}", str(rank_value))
@@ -741,7 +789,9 @@ def normalize_metric(metric):
 @router.get("/{brief_id}/keyword_analysis", response_model=BriefKeywordAnalysis)
 async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(get_db)):
     """Get keyword analysis data of a brief."""
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False).options(
+        selectinload(Brief.tracked_pages)
+    )
     result = await db.execute(stmt)
     brief = result.scalar_one_or_none()
     if not brief:
@@ -749,9 +799,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     if not brief.brief_metadata:
         raise HTTPException(status_code=404, detail="Brief metadata not found")
     domestic_analysis = await get_snapshot_analysis(brief_id, db)
-    domestic_rank = domestic_analysis.get("number", 6)
-    if domestic_rank is None:
-        domestic_rank = brief.brief_metadata.get("tracked_page_rank", 6)  # Default to 6 if not found
+    domestic_rank = domestic_analysis.get("number") or brief.brief_metadata.get("tracked_page_rank")
     if domestic_rank == 1:
         return BriefKeywordAnalysis(
             section_text="Tracked Page is ranked #1, No Keyword Suggestion Generated",
@@ -764,7 +812,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         keyword_placement_suggestions=[]
     )
 
-    domestic_url = brief.brief_metadata["tracked_page_url"] if "tracked_page_url" in brief.brief_metadata else None
+    domestic_url = brief.brief_metadata.get("tracked_page_url") or brief.tracked_pages[0].main_url
     
     try:
         domestic_name = urlparse(domestic_url).netloc
@@ -817,28 +865,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
         ).order_by(SnapshotHeading.position, Placement.position)
         result = await db.execute(stmt)
         all_placements = result.scalars().all()
-        
-        for placement in all_placements:
-            heading = await placement.awaitable_attrs.heading
-            brief_keyword = await placement.awaitable_attrs.brief_keyword
-            keyword = await brief_keyword.awaitable_attrs.keyword
-            
-            if heading.id not in grouped_placements:
-                grouped_placements[heading.id] = {
-                    "heading_id": heading.id,
-                    "text": heading.text,
-                    "type": f"h{heading.level}",
-                    "suggestions": []
-                }
-            
-            grouped_placements[heading.id]["suggestions"].append({
-                "suggestion": keyword.keyword_text,
-                "number": keyword.volume or 0,
-                "keyword_id": brief_keyword.id,
-                "manual": placement.manual,
-                "placement_id": placement.id
-            })
-        
+
         if all_placements:
             stmt = select(PageSnapshot).join(
                 SnapshotHeading, PageSnapshot.id == SnapshotHeading.snapshot_id
@@ -864,6 +891,28 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
                         "type": f"h{heading.level}",
                         "suggestions": []
                     }
+        
+        for placement in all_placements:
+            heading = await placement.awaitable_attrs.heading
+            brief_keyword = await placement.awaitable_attrs.brief_keyword
+            keyword = await brief_keyword.awaitable_attrs.keyword
+            
+            if heading.id not in grouped_placements:
+                grouped_placements[heading.id] = {
+                    "heading_id": heading.id,
+                    "text": heading.text,
+                    "type": f"h{heading.level}",
+                    "suggestions": []
+                }
+            
+            grouped_placements[heading.id]["suggestions"].append({
+                "suggestion": keyword.keyword_text,
+                "number": keyword.volume or 0,
+                "keyword_id": brief_keyword.id,
+                "manual": placement.manual,
+                "placement_id": placement.id
+            })
+        
         keyword_placement_suggestions = list(grouped_placements.values())
     brief_keywords = await brief_keyword_crud.get_by_brief_for_frontend(
         db,
@@ -888,10 +937,11 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
 
 
     domestic_is_in_competitors = False
-    for competitor in competitors_dicts:
-        if domestic_name.lower() == competitor["name"].lower():
+    for i, competitor in enumerate(competitors_dicts):
+        if domestic_name.lower() == competitor["name"].lower() or competitor["url"] == domestic_url:
             competitor["domestic"] = True
             domestic_is_in_competitors = True
+            competitors_dicts = competitors_dicts[:i+1]
             break
     if not domestic_is_in_competitors: 
         competitors_dicts.append({
@@ -914,7 +964,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
 @router.get("/{brief_id}/competitor_analysis", response_model=BriefCompetitorAnalysis)
 async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depends(get_db)):
     """Get competitor analysis data of a brief."""
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False).options(selectinload(Brief.tracked_pages))
     result = await db.execute(stmt)
     brief = result.scalar_one_or_none()
     if not brief:
@@ -924,6 +974,8 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
     competitor_analysis = await get_competitor_analysis(brief_id, db)
     domestic_analysis = await get_snapshot_analysis(brief_id, db)
     domestic_rank = domestic_analysis.get("number", 6)
+    domestic_url = domestic_analysis.get("url") or brief.tracked_pages[0].main_url
+    
     if domestic_rank == 1:
         return BriefCompetitorAnalysis(
             section_text=competitor_analysis.section_text,
@@ -939,14 +991,19 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
     for competitor in competitor_analysis.competitors[:domestic_rank-1]:
         # Use model_dump() to convert Pydantic model to dict
         if hasattr(competitor, 'model_dump'):
-            competitors_dict.append(competitor.model_dump())
+            competitor_dict = competitor.model_dump()
         # Fallback for older Pydantic versions or if it's already a dict
         elif hasattr(competitor, 'dict'):
-            competitors_dict.append(competitor.dict())
+            competitor_dict = competitor.dict()
         else:
-            # If it's already a dict or has a __dict__ attribute
-            competitors_dict.append(dict(competitor))
+            competitor_dict = dict(competitor)
+        if competitor_dict.get("url") == domestic_url:
+            break
+        competitors_dict.append(competitor_dict)
     
+    if len(competitors_dict) < 5 and domestic_rank > 5:
+        domestic_analysis["ranking"] = len(competitors_dict)+1
+        domestic_analysis["number"] = len(competitors_dict)+1 
     # Convert from CompetitorAnalysisResponse to BriefCompetitorAnalysis
     return BriefCompetitorAnalysis(
         section_text=competitor_analysis.section_text,
@@ -1592,7 +1649,7 @@ async def get_brief_processing_status(
             )
         
         # Check if user has access to this brief
-        if not current_user.is_superuser and brief.tenant_id != current_user.tenants[0].id:
+        if not current_user.is_superuser and brief.tenant_id not in [t.id for t in current_user.tenants]:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Not enough permissions to access this brief"

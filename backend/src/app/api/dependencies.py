@@ -101,7 +101,7 @@ async def get_arq_redis_pool() -> AsyncGenerator[Redis, None]:
     redis_settings = RedisSettings(
         host=settings.REDIS_QUEUE_HOST,
         port=settings.REDIS_QUEUE_PORT,
-        password=settings.REDIS_PASSWORD if hasattr(settings, 'REDIS_PASSWORD') and settings.REDIS_PASSWORD else None,
+        password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') and settings.REDIS_QUEUE_PASSWORD else None,
         database=settings.REDIS_DB
     )
     
@@ -137,6 +137,8 @@ async def get_default_tenant(
     """
     Get the default tenant for the current user.
     """
+    if current_user.is_superuser:
+        return None
     # Get tenant_user relationship
     stmt = select(TenantUser).where(
         TenantUser.user_id == current_user.id,

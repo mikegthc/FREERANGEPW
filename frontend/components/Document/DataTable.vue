@@ -76,15 +76,13 @@
                   </DropdownMenuTrigger>
                   <DropdownMenuContent>
                     <DropdownMenuItem @click="exportKeywords('suggested')">
-                      Export suggested keywords (.csv)
+                      Export keywords on the brief (.csv)
                     </DropdownMenuItem>
                     <DropdownMenuItem @click="exportKeywords('all')">
                       Export all keywords (.csv)
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <DocumentAddKeywordDialog
-                  @newKeywordsAdded="newKeywordsAdded" />
               </div>
             </div>
           </div>
@@ -93,12 +91,12 @@
         <div
           class="flex items-center gap-4 mt-4 mb-2 color-text-muted border-b pb-4"
           v-if="advancedMode">
-          <div class="ml-auto">
+          <div>
             All Keywords:
             <span class="font-semibold">{{ totalKeywords }}</span>
           </div>
           <div>
-            Suggested:
+            Keywords on the brief:
             <span class="font-semibold">{{ totalSuggestedKeywords }}</span>
           </div>
         </div>
@@ -342,6 +340,7 @@ import DocumentDataTableFilterVolume from './DataTable/Filter/Volume.vue'
 import DocumentDataTableFilterSuggested from './DataTable/Filter/Suggested.vue'
 import DocumentDataTableFilterSimilarity from './DataTable/Filter/Similarity.vue'
 import { useToast } from '@/components/ui/toast'
+import type { Scoring } from '~/types/metadata'
 
 const { toast } = useToast()
 const route = useRoute()
@@ -396,34 +395,6 @@ const columnHelper = createColumnHelper<KeywordData>()
 let columns: any[] = []
 
 if (advancedMode) {
-  columns.push(
-    columnHelper.accessor('select', {
-      header: ({ table }) => {
-        const childElement = h(Checkbox, {
-          modelValue:
-            table.getIsAllPageRowsSelected() ||
-            (table.getIsSomePageRowsSelected() && 'indeterminate'),
-          'onUpdate:modelValue': (value) =>
-            table.toggleAllPageRowsSelected(!!value),
-
-          ariaLabel: 'Select all'
-        })
-
-        return h(
-          'div',
-          { class: 'flex h-9 items-center cursor-pointer w-8' },
-          childElement
-        )
-      },
-      cell: ({ row }) =>
-        h(Checkbox, {
-          modelValue: row.getIsSelected(),
-          'onUpdate:modelValue': (value) => row.toggleSelected(!!value),
-          ariaLabel: 'Select row'
-        })
-    })
-  )
-
   columns.push(
     columnHelper.accessor('suggested', {
       enablePinning: true,
@@ -690,6 +661,7 @@ const applyCustomFilter = (value: [], columnId: string) => {
 const table = useVueTable({
   data: tableData,
   columns,
+  autoResetPageIndex: false,
   getCoreRowModel: getCoreRowModel(),
   getPaginationRowModel: getPaginationRowModel(),
   getSortedRowModel: getSortedRowModel(),
