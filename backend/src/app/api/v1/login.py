@@ -23,7 +23,7 @@ class LoginRequest(BaseModel):
 router = APIRouter()
 
 
-@router.post("/", response_model=Token)
+@router.post("", response_model=Token)
 async def login(
     response: Response,
     db: AsyncSession = Depends(get_db),

@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from src.app.core.config import settings
 from src.app.api.v1 import router as api_v1_router
 from src.app.core.admin import setup_admin
-
+from src.app.api.v1.metrics import PrometheusMiddleware
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -72,6 +72,9 @@ if settings.BACKEND_CORS_ORIGINS:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+# Add Prometheus middleware for metrics collection
+app.add_middleware(PrometheusMiddleware)
 
 # Add session middleware for OAuth state management
 app.add_middleware(SessionMiddleware, secret_key=settings.SECRET_KEY)

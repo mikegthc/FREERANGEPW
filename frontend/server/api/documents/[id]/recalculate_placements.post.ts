@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
 
   try {
     const data = await $fetch(
-      `${config.public.backendUrl}/api/v1/seo/briefs/${id}/recalculate_placements`,
+      `${config.backendUrl}/documents/${id}/recalculate_placements`,
       {
         method: 'POST',
         body: { force }

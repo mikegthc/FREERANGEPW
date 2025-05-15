@@ -5,7 +5,7 @@ export default defineEventHandler(async (event) => {
 
   // let token = getCookie(event, 'token') || 0
 
-  const apiUrl = runtimeConfig.API_URL + `/documents/${id}`
+  const apiUrl = runtimeConfig.backendUrl + `/documents/${id}`
   const response = await fetch(apiUrl, {
     method: 'DELETE',
     headers: {

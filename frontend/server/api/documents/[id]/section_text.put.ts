@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
   console.log(`[DEBUG] API: section_text.put.ts called with id=${id}`);
 
   try {
-    const data = await $fetch(`${config.API_URL}/documents/${id}/section_text`, {
+    const data = await $fetch(`${config.backendUrl}/documents/${id}/section_text`, {
       method: 'PUT',
       body,
       headers: {

@@ -108,7 +108,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           try {
             const config = useRuntimeConfig()
             // Call backend logout to blacklist tokens
-            await $fetch(`${config.public.backendUrl}/api/v1/logout`, {
+            await $fetch(`${config.backendUrl}/api/v1/logout`, {
               method: 'POST',
               credentials: 'include'
             })

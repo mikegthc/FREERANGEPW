@@ -3,7 +3,7 @@ export default defineEventHandler(async (event) => {
   console.log(runtimeConfig)
   const body = await readBody(event)
 
-  const apiUrl = runtimeConfig.apiUrl + `/api/v1/login/`
+  const apiUrl = runtimeConfig.backendUrl + `/api/v1/login`
 
   try {
     const response = await fetch(apiUrl, {
