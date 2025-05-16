@@ -251,7 +251,9 @@ async def check_worker_health() -> bool:
         redis = await create_pool(RedisSettings(
             host=settings.REDIS_QUEUE_HOST,
             port=settings.REDIS_QUEUE_PORT,
-            password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None
+            username=settings.REDIS_QUEUE_USERNAME if hasattr(settings, 'REDIS_QUEUE_USERNAME') and settings.REDIS_QUEUE_USERNAME else None,
+            password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') and settings.REDIS_QUEUE_PASSWORD else None,
+            ssl=settings.REDIS_QUEUE_SSL_ENABLED
         ))
         health = await redis.get('arq:worker:default:health')  # Use the default worker health key
         await redis.aclose()
@@ -265,7 +267,9 @@ async def wait_for_queue_completion(timeout: int = 60) -> bool:
     redis = await create_pool(RedisSettings(
         host=settings.REDIS_QUEUE_HOST,
         port=settings.REDIS_QUEUE_PORT,
-        password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') else None
+        username=settings.REDIS_QUEUE_USERNAME if hasattr(settings, 'REDIS_QUEUE_USERNAME') and settings.REDIS_QUEUE_USERNAME else None,
+        password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') and settings.REDIS_QUEUE_PASSWORD else None,
+        ssl=settings.REDIS_QUEUE_SSL_ENABLED
     ))
     
     start_time = asyncio.get_event_loop().time()

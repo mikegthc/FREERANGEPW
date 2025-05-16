@@ -225,6 +225,9 @@ For redis caching:
 
 ```
 # ------------- redis cache-------------
+REDIS_CACHE_USERNAME="your_username"
+REDIS_CACHE_PASSWORD="your_password"
+REDIS_CACHE_SSL_ENABLED=true
 REDIS_CACHE_HOST="your_host" # default "localhost", if using docker compose you should use "redis"
 REDIS_CACHE_PORT=6379 # default "6379", if using docker compose you should use "6379"
 ```
@@ -242,6 +245,9 @@ For ARQ Job Queues:
 # ------------- redis queue -------------
 REDIS_QUEUE_HOST="your_host" # default "localhost", if using docker compose you should use "redis"
 REDIS_QUEUE_PORT=6379 # default "6379", if using docker compose you should use "6379"
+REDIS_QUEUE_USERNAME="your_username"
+REDIS_QUEUE_PASSWORD="your_password"
+REDIS_QUEUE_SSL_ENABLED=true
 ```
 
 > \[!WARNING\]
