@@ -1,6 +1,6 @@
 <template>
   <div>
-    <bubble-menu
+    <BubbleMenu
       :editor="editor"
       :tippy-options="{ duration: 100 }"
       v-if="editor">
@@ -34,40 +34,54 @@
           <button @click="replace">Increment</button>
         </div>
       </div>
-    </bubble-menu>
-    <floating-menu
+    </BubbleMenu>
+    <LibraryFloatingMenu
+      v-if="hoveredNode"
       :editor="editor"
-      :tippy-options="{ duration: 100 }"
-      v-if="editor">
-      <div class="floating-menu">
-        <button
-          @click="editor.chain().focus().toggleHeading({ level: 1 }).run()"
-          :class="{ 'is-active': editor.isActive('heading', { level: 1 }) }">
-          H1
-        </button>
-        <button
-          @click="editor.chain().focus().toggleHeading({ level: 2 }).run()"
-          :class="{ 'is-active': editor.isActive('heading', { level: 2 }) }">
-          H2
-        </button>
-        <button
-          @click="editor.chain().focus().toggleBulletList().run()"
-          :class="{ 'is-active': editor.isActive('bulletList') }">
-          Bullet list
-        </button>
-      </div>
-    </floating-menu>
-    <EditorContent :editor="editor" />
+      :targetNode="hoveredNode"
+      @hover-state="manageMenuHoverState"
+      @dropdown-action="floatingMenuAction" />
+    <EditorContent
+      :editor="editor"
+      @mouseover="onMouseOver"
+      @mouseout="onMouseOut" />
+    <div
+      ref="hoverAnchor"
+      class="hover-anchor"></div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Editor, EditorContent, BubbleMenu, FloatingMenu } from '@tiptap/vue-3'
+import { Editor, EditorContent, BubbleMenu, posToDOMRect } from '@tiptap/vue-3'
+import Heading from '@tiptap/extension-heading'
+
 import StarterKit from '@tiptap/starter-kit'
 
 let editor = ref<undefined | Editor>(undefined)
 
+const hoveredNode = ref(null)
+const isHoveringMenu = ref(false)
+let hideTimeout = null
+
 const bm = ref(true)
+
+const hoveredInsertPos = computed(() => {
+  if (!hoveredNode.value || !editor.value) return null
+
+  const { view, state } = editor.value
+  const dom = hoveredNode.value
+  const pos = view.posAtDOM(dom, 0)
+
+  const resolved = state.doc.resolve(pos)
+  const node = state.doc.nodeAt(resolved.pos)
+  if (!node) return null
+
+  // Get position *after* the hovered node (correct depth)
+
+  const insertPos = resolved.after(resolved.depth)
+
+  return insertPos
+})
 
 const content = defineModel<string>()
 
@@ -75,6 +89,7 @@ onMounted(() => {
   editor.value = new Editor({
     content: content.value,
     extensions: [
+      Heading,
       StarterKit.configure({
         heading: {
           levels: [1, 2, 3, 4, 5, 6]
@@ -82,7 +97,24 @@ onMounted(() => {
       })
     ]
   })
+  window.tiptap = editor.value
 })
+
+function onMouseOver(event) {
+  const target = event.target
+  if (['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6'].includes(target.nodeName)) {
+    clearTimeout(hideTimeout)
+    hoveredNode.value = target
+  }
+}
+
+function onMouseOut() {
+  hideTimeout = setTimeout(() => {
+    if (!isHoveringMenu.value) {
+      hoveredNode.value = null
+    }
+  }, 150) // small delay so user can move to floating menu
+}
 
 onBeforeUnmount(() => {
   if (editor.value != undefined) {
@@ -103,13 +135,68 @@ const replace = () => {
     )
     .run()
 }
+
+const manageMenuHoverState = (val) => {
+  isHoveringMenu.value = val
+  if (!val) {
+    hideTimeout = setTimeout(() => {
+      hoveredNode.value = null
+    }, 150)
+  }
+}
+
+const floatingMenuAction = (action) => {
+  switch (action) {
+    case 'h1':
+    case 'h2':
+    case 'h3':
+    case 'h4':
+    case 'h5':
+    case 'h6':
+      const headingLevel = parseInt(action.substring(1))
+      editor.value.commands.toggleHeading({
+        level: headingLevel
+      })
+
+      break
+    case 'p':
+      editor.value.commands.toggleNode('paragraph', 'paragraph')
+      break
+
+    case 'ul':
+      editor.value.commands.toggleBulletList(true)
+      break
+    case 'ol':
+      editor.value.commands.toggleOrderedList(true)
+      break
+
+    default:
+      break
+  }
+}
 </script>
 
 <style lang="scss">
 /* Basic editor styles */
 .tiptap {
+  outline: none;
+
   :first-child {
     margin-top: 0;
+  }
+
+  /*For hover menu*/
+  ul,
+  ol,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  p {
+    padding-left: 2rem;
+    margin: 1.25rem;
   }
 
   /* List styles */
@@ -122,6 +209,10 @@ const replace = () => {
       margin-top: 0.25em;
       margin-bottom: 0.25em;
     }
+  }
+
+  ul {
+    list-style: disc;
   }
 
   /* Heading styles */
