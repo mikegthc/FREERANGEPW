@@ -84,6 +84,7 @@ from src.app.core.utils.circuit_breaker import CircuitBreaker
 
 from src.app.services.serp_service import SerpApiKeywordRequest
 
+from src.app.services.google_ads_service import GoogleAdsService
 from src.app.core.worker.constants import (
     MAX_RETRIES,
     RETRY_DELAY,
@@ -1211,6 +1212,8 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int, forc
             
             competitor_jobs = [job for job in competitor_results if job is not None]
         
+        all_jobs = tracked_page_jobs + competitor_jobs
+        
         # Step 5: Queue SEMrush related keywords
         semrush_job_id = get_deterministic_job_id("related_keywords_semrush", brief_id)
         job_status = await get_job_status_safely(semrush_job_id, redis)
@@ -1227,11 +1230,52 @@ async def process_keyword_extraction_for_graph(redis: Redis, brief_id: int, forc
                 _job_id=semrush_job_id
             )
             logger.info("Queued job for getting related keywords from SEMrush")
+            if semrush_job:
+                all_jobs.append(semrush_job)
+            else:
+                logger.warning("Failed to queue SEMrush related keywords job")
         
-        # Combine all jobs
-        all_jobs = tracked_page_jobs + competitor_jobs
-        if semrush_job:
-            all_jobs.append(semrush_job)
+        # Step 5.5: Get Google Ads keywords
+        google_ads_job_id = get_deterministic_job_id("related_keywords_google_ads", brief_id)
+        job_status = await get_job_status_safely(google_ads_job_id, redis)
+        
+        if job_status in ["queued", "in_progress"]:
+            logger.info(f"Google Ads related keywords job already running with status: {job_status}")
+            google_ads_job = {"job_id": google_ads_job_id, "status": job_status}
+        else:
+            google_ads_job = await redis.enqueue_job(
+                "get_google_ads_keywords",
+                brief_id,
+                force=force,
+                _queue_name=queue_name,
+                _job_id=google_ads_job_id
+            )
+            logger.info("Queued job for getting related keywords from Google Ads")
+            if google_ads_job:
+                all_jobs.append(google_ads_job)
+            else:
+                logger.warning("Failed to queue Google Ads related keywords job")
+        
+        # Step 5.6: Get Google Autocomplete Keywords
+        google_autocomplete_job_id = get_deterministic_job_id("get_google_autocomplete_suggestions", brief_id)
+        job_status = await get_job_status_safely(google_autocomplete_job_id, redis)
+        
+        if job_status in ["queued", "in_progress"]:
+            logger.info(f"Google Autocomplete related keywords job already running with status: {job_status}")
+            google_autocomplete_job = {"job_id": google_autocomplete_job_id, "status": job_status}
+        else:
+            google_autocomplete_job = await redis.enqueue_job(
+                "get_google_autocomplete_suggestions",
+                brief_id,
+                force=force,
+                _queue_name=queue_name,
+                _job_id=google_autocomplete_job_id
+            )
+            logger.info("Queued job for getting related keywords from Google Autocomplete")
+            if google_autocomplete_job:
+                all_jobs.append(google_autocomplete_job)
+            else:
+                logger.warning("Failed to queue Google Autocomplete related keywords job")
         
         # Update progress to 50%
         await update_task_status(
@@ -3558,7 +3602,7 @@ async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int, force:
                 google_domain="google.com",
             )
             
-            response = await service.get_autocomplete_suggestions(request)
+            response = await service.get_google_autocomplete_suggestions(request)
             if response.error:
                 logger.error(f"Error getting autocomplete suggestions: {response.error}")
                 raise Exception(f"SERP API error: {response.error}")
@@ -3618,6 +3662,120 @@ async def get_google_autocomplete_suggestions(ctx: Worker, brief_id: int, force:
         
         raise
 
+async def get_google_ads_keywords(ctx: Worker, brief_id: int, force: bool = False):
+    """
+    Get keyword suggestions from Google Ads.
+    
+    This function fetches autocomplete suggestions based on the focus keyword
+    and adds them to the brief's keywords.
+    
+    Args:
+        ctx: Worker context
+        brief_id: ID of the brief
+        force: If True, will fetch suggestions even if they already exist
+        
+    Returns:
+        List[int]: List of created keyword IDs
+    """
+    logger.info(f"Getting Google Ads Keywords for brief {brief_id}, force={force}")
+    
+    try:
+        # Skip if suggestions already exist and not forced
+        if not force:
+            async with optimized_transaction_pattern() as session:
+                async with session.begin():
+                    stmt = select(func.count(BriefKeyword.id)).where(
+                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.source == "google_ads"
+                    )
+                    result = await session.execute(stmt)
+                    suggestion_count = result.scalar_one()
+                    
+                    if suggestion_count > 0:
+                        logger.info(f"Google Ads suggestions already exist for brief {brief_id}, skipping (use force=True to override)")
+                        return []  # Return empty list to indicate skip
+        
+        async with optimized_transaction_pattern() as session:
+            # Step 1: Get the brief
+            brief = await session.get(Brief, brief_id)
+            if not brief:
+                raise ValueError(f"Brief with id {brief_id} not found")
+                
+            # Get Google Ads service
+            service = ctx.get('google_ads_service')
+            if not service:
+                logger.warning("Google Ads service not available in worker context")
+                logger.warning(f"context keys: {ctx.keys()}")
+                service = GoogleAdsService()
+                # raise ValueError("Google Ads service not available in worker context")
+            
+            # Step 2: Make API call outside transaction
+            
+            response = await service.get_keyword_ideas(
+                customer_id=settings.GOOGLE_ADS_CUSTOMER_ID,
+                language=brief.language.value,
+                keyword_texts=brief.focus_keyword,
+                page_url=await brief.get_url(),
+                country_code=brief.country.value
+            )
+            
+            # Step 3: Store keywords in database
+            keywords_to_store = []
+            total_count = 0
+            for keyword_data in response:
+                total_count += 1
+                keyword_text = keyword_data.text.strip().lower()
+                
+                # Skip if it's a branded keyword
+                if any(brand.lower() in keyword_text for brand in settings.BRAND_NAMES):
+                    continue
+                    
+                keywords_to_store.append(keyword_text)
+            
+            # Use batch insertion for better performance
+            if keywords_to_store:
+                try:
+                    keyword_ids = await batch_insert_keywords(
+                        db=session,
+                        keywords=keywords_to_store,
+                        brief_id=brief_id,
+                        language=brief.language.value.lower(),
+                        source="google_ads",
+                        ai_suggested=False
+                    )
+                    
+                    logger.info(f"Successfully stored {len(keyword_ids)} Google Ads suggestions")
+                except Exception as e:
+                    logger.error(f"Error storing Google Ads suggestions: {str(e)}")
+                    keyword_ids = []
+            else:
+                keyword_ids = []
+            
+            # Step 4: Update brief metadata
+            await session.refresh(brief)
+            if brief:
+                brief.brief_metadata = {
+                    **(brief.brief_metadata or {}),
+                    "google_ads_completed_at": datetime.now(UTC).isoformat(),
+                    "google_ads_stats": {
+                        "keywords_processed": total_count,
+                        "keywords_stored": len(keyword_ids)
+                    }
+                }
+            
+            await session.commit()
+            
+            logger.info(f"Successfully processed {len(keyword_ids)} Google Ads suggestions for brief {brief_id}")
+            return keyword_ids
+            
+    except Exception as e:
+        logger.error(f"Error getting Google Ads suggestions for brief {brief_id} line {e.__traceback__.tb_lineno}: {str(e)}")
+        logger.error(f"Request: {brief.focus_keyword}")
+        # Check if it's a retryable error
+        if "rate limit" in str(e).lower() or "timeout" in str(e).lower():
+            raise Retry(defer=RETRY_DELAY)
+        
+        raise
 async def generate_keywords_from_seed(ctx: Worker, brief_id: int, seed_keyword_id: int, force: bool = False):
     """
     Generate keywords from a seed keyword using AI.

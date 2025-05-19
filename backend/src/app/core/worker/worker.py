@@ -18,7 +18,10 @@ from src.app.core.worker.tasks.keyword_extraction_tasks import (
     get_keyword_intents,
     get_related_keywords_semrush,
     extract_keywords_from_snapshot,
-    populate_keyword_data
+    get_google_ads_keywords,
+    populate_keyword_data,
+    process_keyword_extraction_for_graph,
+    get_google_autocomplete_suggestions,
 )
 from src.app.core.worker.tasks.brief_tasks import attach_missing_sections
 from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
@@ -82,11 +85,14 @@ async def startup(ctx):
         'analyze_competitor_content': analyze_competitor_content,
         'extract_keywords': extract_keywords,
         'extract_keywords_from_snapshot': extract_keywords_from_snapshot,
+        'get_google_autocomplete_suggestions': get_google_autocomplete_suggestions,
+        'process_keyword_extraction_for_graph': process_keyword_extraction_for_graph,
         'process_keyword_placement_for_graph': process_keyword_placement_for_graph,
         'calculate_competitor_usage_and_gap': calculate_competitor_usage_and_gap,
         'score_keywords': score_keywords,
         'get_keyword_data_from_semrush': get_keyword_data_from_semrush,
         'get_keyword_embeddings': get_keyword_embeddings,
+        'get_google_ads_keywords': get_google_ads_keywords,
         'get_keyword_intents': get_keyword_intents,
         'get_related_keywords_semrush': get_related_keywords_semrush,
         'attach_missing_sections': attach_missing_sections,

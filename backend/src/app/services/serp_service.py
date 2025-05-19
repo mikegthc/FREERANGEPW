@@ -283,7 +283,7 @@ class SerpService:
             keywords=["mock_keyword1", "mock_keyword2", "mock_keyword3"],
             error=None
         )
-    async def get_autocomplete_suggestions(self, request: SerpApiKeywordRequest) -> SerpApiKeywordResponse:
+    async def get_google_autocomplete_suggestions(self, request: SerpApiKeywordRequest) -> SerpApiKeywordResponse:
         """Get autocomplete suggestions for a query."""
         try:
             logger.info(f"{'Mock ' if self.mock else ''}getting autocomplete suggestions for query: {request.query}")

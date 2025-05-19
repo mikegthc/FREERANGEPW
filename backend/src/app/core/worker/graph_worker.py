@@ -20,14 +20,19 @@ from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, a
 from src.app.core.worker.tasks.keyword_extraction_tasks import (
     extract_keywords,
     process_keyword_extraction_for_graph,
-    process_keyword_placement_for_graph,
+    extract_keywords_from_snapshot,
+    get_google_autocomplete_suggestions,
     calculate_competitor_usage_and_gap,
-    score_keywords
+    get_related_keywords_semrush,
+    generate_keywords_from_seed,
+    get_keyword_intents,
+    get_keyword_embeddings,
+    score_keywords,
+    get_google_ads_keywords,
 )
 from src.app.core.worker.tasks.insights_tasks import process_keyword_placement_for_graph
 from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
-from src.app.core.worker.tasks.page_analysis_tasks import extract_headings_from_snapshot, analyze_page_snapshot
-
+from src.app.core.worker.tasks.unified_page_analysis import process_unified_content_analysis_for_graph
 # Import optimized semrush data processing
 from src.app.core.worker.tasks.optimize_semrush_data import process_semrush_data
 
@@ -50,18 +55,19 @@ class GraphWorkerSettings:
         extract_keywords_from_snapshot,
         extract_keywords,
         calculate_competitor_usage_and_gap,
+        process_keyword_extraction_for_graph,
         get_related_keywords_semrush,
         get_google_autocomplete_suggestions,
         generate_keywords_from_seed,
         get_keyword_intents,
         get_keyword_embeddings,
+        get_google_ads_keywords,
         score_keywords,
         process_semrush_data,
         process_keyword_placement_for_graph,
         fetch_page_performance,
         generate_performance_metrics_insights,
-        extract_headings_from_snapshot,
-        analyze_page_snapshot,
+        process_unified_content_analysis_for_graph,
     ]
     
     redis_settings = RedisSettings(

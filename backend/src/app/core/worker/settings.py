@@ -26,6 +26,7 @@ from src.app.core.worker.tasks.keyword_extraction_tasks import (
     calculate_competitor_usage_and_gap,
     get_related_keywords_semrush,
     get_google_autocomplete_suggestions,
+    get_google_ads_keywords,
     get_keyword_intents,
     get_keyword_embeddings,
     score_keywords,
@@ -165,6 +166,7 @@ class WorkerSettings:
         tracked_page_scrape,
         analyze_snapshot,                   # Unified page analysis function
         extract_keywords,
+        get_google_ads_keywords,
         process_keyword_placement_for_graph,
         calculate_competitor_usage_and_gap,
         score_keywords,

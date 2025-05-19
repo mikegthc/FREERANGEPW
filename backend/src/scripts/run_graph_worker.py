@@ -22,6 +22,7 @@ from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
 from src.app.services.semrush_service import SemrushService
 from src.app.services.firecrawl import FirecrawlService
+from src.app.services.google_ads_service import GoogleAdsService
 
 # Import all task functions from the task modules
 from src.app.core.worker.tasks import (
@@ -42,6 +43,7 @@ from src.app.core.worker.tasks import (
     score_keywords,
     get_related_keywords_semrush,
     get_google_autocomplete_suggestions,
+    get_google_ads_keywords,
     generate_keywords_from_seed,
     get_keyword_intents,
     get_keyword_embeddings,
@@ -121,6 +123,7 @@ async def startup(ctx):
     ctx['serp_service'] = SerpService(mock=settings.MOCK_API, worker_ctx=ctx)
     ctx['semrush_service'] = SemrushService(mock=settings.MOCK_API, worker_ctx=ctx)
     ctx['firecrawl_service'] = FirecrawlService(mock=settings.MOCK_API)
+    ctx['google_ads_service'] = GoogleAdsService(worker_ctx=ctx)
     
     logger.info(f"Worker initialized with queue: {queue_name}")
 
@@ -189,6 +192,7 @@ async def main():
             score_keywords,
             get_related_keywords_semrush,
             get_google_autocomplete_suggestions,
+            get_google_ads_keywords,
             generate_keywords_from_seed,
             get_keyword_intents,
             get_keyword_embeddings,

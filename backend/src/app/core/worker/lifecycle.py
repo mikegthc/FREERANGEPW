@@ -15,6 +15,7 @@ from src.app.services.ai_service import AIService
 from src.app.services.serp_service import SerpService
 from src.app.services.firecrawl import FirecrawlService
 from src.app.services.semrush_service import SemrushService
+from src.app.services.google_ads_service import GoogleAdsService
 from .constants import HTTP_TIMEOUT
 
 async def sample_background_task(ctx: Worker, name: str) -> str:
@@ -56,7 +57,9 @@ async def startup(ctx: Worker) -> None:
         api_key=settings.SEMRUSH_API_KEY,
         worker_ctx=ctx
     )
-    
+    ctx['google_ads_service'] = GoogleAdsService(
+        worker_ctx=ctx
+    )
     logger.success("✅ Worker startup complete")
 
 async def shutdown(ctx: Worker) -> None:
@@ -74,7 +77,7 @@ async def shutdown(ctx: Worker) -> None:
         await ctx['http_client'].aclose()
     
     # Close any other connections or resources
-    for service_name in ['ai_service', 'serp_service', 'firecrawl_service', 'semrush_service']:
+    for service_name in ['ai_service', 'serp_service', 'firecrawl_service', 'semrush_service', 'google_ads_service']:
         if service_name in ctx:
             service = ctx[service_name]
             await _close_service(service)

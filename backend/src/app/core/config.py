@@ -166,6 +166,12 @@ class Settings(BaseSettings):
     FIRECRAWL_API_KEY: str = ""
     SEMRUSH_API_KEY: str = ""
     GSC_CREDENTIALS: str = ""  # Google Search Console API credentials (base64 encoded)
+    GOOGLE_ADS_JSON_KEY_BASE64: str = ""  # Google Ads API credentials (base64 encoded)
+    GOOGLE_ADS_IMPERSONATED_EMAIL: str = ""  # Google Ads impersonated email
+    GOOGLE_ADS_DEVELOPER_TOKEN: str = "" # Google Ads Developer Token
+    GOOGLE_ADS_LOGIN_CUSTOMER_ID: str = ""  # Google Ads Login Customer ID
+    GOOGLE_ADS_CUSTOMER_ID: str = ""  # Google Ads Customer ID (base64 encoded)
+    MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
     SEMRUSH_API_URL: str = "https://api.semrush.com/"
 
     # Files
