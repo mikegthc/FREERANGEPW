@@ -4,28 +4,85 @@
       :editor="editor"
       :tippy-options="{ duration: 100 }"
       v-if="editor">
-      <div class="bubble-menu">
+      <div class="bubble-menu relative">
         <div v-if="bm">
-          <button
-            @click="bm = false"
-            :class="{ 'is-active': editor.isActive('bold') }">
-            *** ASK AI
-          </button>
-          <button
-            @click="editor.chain().focus().toggleBold().run()"
-            :class="{ 'is-active': editor.isActive('bold') }">
-            Bold
-          </button>
-          <button
-            @click="editor.chain().focus().toggleItalic().run()"
-            :class="{ 'is-active': editor.isActive('italic') }">
-            Italic
-          </button>
-          <button
-            @click="editor.chain().focus().toggleStrike().run()"
-            :class="{ 'is-active': editor.isActive('strike') }">
-            Strike
-          </button>
+          <Menubar>
+            <MenubarMenu>
+              <MenubarTrigger class="color-text-magic">Ask AI</MenubarTrigger>
+              <MenubarContent>
+                <MenubarItem>Improve Writing</MenubarItem>
+                <MenubarItem>Make longer</MenubarItem>
+                <MenubarItem>Make Shorter</MenubarItem>
+                <MenubarItem>Fix Spelling & Grammar</MenubarItem>
+                <MenubarItem>Simplify Language</MenubarItem>
+                <MenubarItem>Simplify Language</MenubarItem>
+              </MenubarContent>
+            </MenubarMenu>
+            <Separator orientation="vertical" />
+            <MenubarMenu>
+              <MenubarTrigger
+                @click="editor.chain().focus().toggleBold().run()">
+                Bold
+              </MenubarTrigger>
+            </MenubarMenu>
+            <MenubarMenu>
+              <MenubarTrigger
+                @click="editor.chain().focus().toggleItalic().run()">
+                Italic
+              </MenubarTrigger>
+            </MenubarMenu>
+            <MenubarMenu>
+              <MenubarTrigger
+                @click="editor.chain().focus().toggleStrike().run()">
+                Strike
+              </MenubarTrigger>
+            </MenubarMenu>
+            <Separator orientation="vertical" />
+            <MenubarMenu>
+              <MenubarTrigger>Color</MenubarTrigger>
+              <MenubarContent>
+                <MenubarItem @click="editor.chain().focus().unsetColor().run()">
+                  Default
+                </MenubarItem>
+                <MenubarItem
+                  @click="editor.chain().focus().setColor('#6b7280').run()">
+                  Gray
+                </MenubarItem>
+                <MenubarItem
+                  @click="editor.chain().focus().setColor('#92400e').run()">
+                  Brown
+                </MenubarItem>
+                <MenubarItem
+                  @click="editor.chain().focus().setColor('#f97316').run()">
+                  Orange
+                </MenubarItem>
+                <MenubarItem
+                  @click="editor.chain().focus().setColor('#eab308').run()">
+                  Yellow
+                </MenubarItem>
+                <MenubarItem
+                  @click="editor.chain().focus().setColor('#16a34a').run()">
+                  Green
+                </MenubarItem>
+                <MenubarItem
+                  @click="editor.chain().focus().setColor('#2563eb').run()">
+                  Blue
+                </MenubarItem>
+                <MenubarItem
+                  @click="editor.chain().focus().setColor('#9333ea').run()">
+                  Purple
+                </MenubarItem>
+                <MenubarItem
+                  @click="editor.chain().focus().setColor('#ec4899').run()">
+                  Pink
+                </MenubarItem>
+                <MenubarItem
+                  @click="editor.chain().focus().setColor('#e11d48').run()">
+                  Red
+                </MenubarItem>
+              </MenubarContent>
+            </MenubarMenu>
+          </Menubar>
         </div>
         <div
           v-if="!bm"
@@ -54,8 +111,9 @@
 <script setup lang="ts">
 import { Editor, EditorContent, BubbleMenu, posToDOMRect } from '@tiptap/vue-3'
 import Heading from '@tiptap/extension-heading'
-
+import { Color } from '@tiptap/extension-color'
 import StarterKit from '@tiptap/starter-kit'
+import TextStyle from '@tiptap/extension-text-style'
 
 let editor = ref<undefined | Editor>(undefined)
 
@@ -90,6 +148,8 @@ onMounted(() => {
     content: content.value,
     extensions: [
       Heading,
+      Color,
+      TextStyle,
       StarterKit.configure({
         heading: {
           levels: [1, 2, 3, 4, 5, 6]
