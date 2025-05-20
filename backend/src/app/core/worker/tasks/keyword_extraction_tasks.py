@@ -3181,7 +3181,8 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int, force: bool =
             if not brief.focus_keyword:
                 logger.warning(f"No focus keyword found for brief {brief_id}")
                 return {"status": "warning", "message": "No focus keyword found"}
-                
+
+            # Get related keywords    
             request = SemrushKeywordRequest(
                 keyword=brief.focus_keyword,
                 country=brief.country.value,
@@ -3208,6 +3209,37 @@ async def get_related_keywords_semrush(ctx: Worker, brief_id: int, force: bool =
                 filtered_keywords.append(keyword_data)
             
             logger.info(f"Filtered {len(response.data) - len(filtered_keywords)} branded keywords from semrush related keywords")
+            
+            #get related questions 
+            request = SemrushKeywordRequest(
+                keyword=brief.focus_keyword,
+                country=brief.country.value,
+                database=brief.country.value.lower(),
+                keyword_count=settings.SEMRUSH_QUESTIONS_COUNT if hasattr(settings, 'SEMRUSH_QUESTIONS_COUNT') else 20
+            )
+            
+            # Make SEMrush API call with circuit breaker
+            response = await semrush_service.get_related_questions(request)
+            if response.error:
+                logger.error(f"SEMrush API error for related questions: {response.error}")
+                return {"status": "Error in related keywords: {response.error}"}
+            
+            # Process results and store keywords
+            if not response.data:
+                logger.warning("No related questions found from SEMrush")
+                return {"status": "No related questions found from SEMrush"}
+            
+            filtered_questions = []
+            for keyword_data in response.data:
+                keyword_text = keyword_data.get("keyword")
+                if any(brand.lower() in keyword_text.lower() for brand in settings.BRAND_NAMES):
+                    continue
+                filtered_questions.append(keyword_data)
+            
+            logger.info(f"Filtered {len(response.data) - len(filtered_questions)} branded keywords from semrush related questions")
+            
+            filtered_keywords.extend(filtered_questions)
+            
             # Use batch insertion for better performance
             keyword_ids = []
             

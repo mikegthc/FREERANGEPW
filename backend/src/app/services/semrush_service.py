@@ -155,7 +155,90 @@ class SemrushService:
                 data=[],
                 error=error_msg
             )
-    
+
+    async def get_related_questions(self, request: SemrushKeywordRequest) -> SemrushKeywordResponse:
+        """Get keywords for a query with circuit breaker protection."""
+        try:
+            logger.info(f"{'Mock ' if self.mock else ''}getting keywords for query: {request!r}")
+            
+            if self.mock:
+                return self._get_mock_keywords(request)
+            
+            # Make API call with circuit breaker
+            try:
+                params = request.to_params()
+                params['type'] = 'phrase_questions'
+                logger.info(f"{'Mock ' if self.mock else ''}params: {params!r}")
+                
+                # Wrap the API call with circuit breaker
+                response = await self.circuit_breaker.execute(
+                    self.client.get,
+                    settings.SEMRUSH_API_URL,
+                    params=params
+                )
+                response.raise_for_status()
+                
+            except httpx.TimeoutException as e:
+                logger.warning(f"SemrushAPI timeout: {str(e)}")
+                raise Retry(defer=RETRY_DELAY)
+            except httpx.RequestError as e:
+                logger.warning(f"SemrushAPI request error: {str(e)}")
+                raise Retry(defer=RETRY_DELAY)
+
+            results = []
+            csv_data = response.text
+            logger.debug(f"CSV data: {len(csv_data.split('\n'))} lines")
+            reader = csv.DictReader(io.StringIO(csv_data), delimiter=';')
+            for row in reader:
+                row_values = list(row.values())
+                
+                # Handle potential None or empty values safely
+                keyword = row_values[0].lower().strip() if len(row_values) > 0 and row_values[0] else ""
+                
+                # Safe conversion for volume
+                try:
+                    volume = int(row_values[1]) if len(row_values) > 1 and row_values[1] else 0
+                except (ValueError, TypeError):
+                    volume = 0
+                
+                # Safe conversion for KD
+                try:
+                    kd = int(row_values[2]) if len(row_values) > 2 and row_values[2] else 0
+                except (ValueError, TypeError):
+                    kd = 0
+                
+                # Safe handling for intents
+                intents = row_values[3].replace(',', '').replace(' ', '') if len(row_values) > 3 and row_values[3] else ""
+                
+                results.append({
+                    "keyword": keyword,
+                    "volume": volume,
+                    "kd": kd,
+                    "intents": intents
+                })
+        
+            if not results:
+                return SemrushKeywordResponse(
+                    data=[],
+                    error="Failed to get keyword data"
+                )
+            return SemrushKeywordResponse(
+                data=results,
+                error=None
+            )
+        except Exception as e:
+            error_msg = f"SemrushAPI error: {str(e)}"
+            logger.error(error_msg)
+            error_str = str(e).lower()
+            if "quota" in error_str or "rate limit" in error_str:
+                raise Retry(defer=RETRY_DELAY)
+            if "timeout" in error_str:
+                raise Retry(defer=RETRY_DELAY * 2)  # Longer delay for timeouts
+            return SemrushKeywordResponse(
+                data=[],
+                error=error_msg
+            )
+
     def _get_mock_keywords(self, request: SemrushKeywordRequest) -> SemrushKeywordResponse:
         if isinstance(request.keyword, str):
             return SemrushKeywordResponse(

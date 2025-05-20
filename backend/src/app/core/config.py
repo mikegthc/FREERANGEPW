@@ -178,6 +178,7 @@ class Settings(BaseSettings):
     PROMPT_FILE: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "prompts.json")
 
     SEMRUSH_RELATED_KEYWORD_COUNT: int = 200
+    SEMRUSH_QUESTIONS_COUNT: int = 20
     KEYWORD_SCORING_WEIGHTS: List[float] = [0.1, 0.1, 0.1, 0.7, 0.0]  # Weights for [intent, volume, gap, similarity, difficulty]
     SEMRUSH_DATA_BATCH_SIZE: int = 100
 

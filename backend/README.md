@@ -1345,7 +1345,7 @@ If you are using `docker compose`, the worker is already running.
 If you are doing it from scratch, run while in the `root` folder:
 
 ```sh
-poetry run arq src.app.core.worker.settings.WorkerSettings
+poetry run python -m src.scripts.run_graph_worker
 ```
 
 #### Database session with background tasks
