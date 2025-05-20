@@ -1,21 +1,23 @@
 """Core dependencies for API endpoints."""
+
 from typing import Annotated
 
+from arq.connections import ArqRedis, RedisSettings
 from fastapi import Depends, HTTPException, status
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
-from arq.connections import RedisSettings, create_pool
 from loguru import logger
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..models.tenant import Tenant
+from ..models.user import User
 from .config import settings
 from .db.database import get_db
-from .security import TokenType, verify_token, oauth2_scheme
 from .redis_pool import get_arq_redis
-from ..models.user import User
-from ..models.tenant import Tenant
+from .security import TokenType, oauth2_scheme, verify_token
 
 # Re-export dependencies from other modules
 get_db = get_db
+
 
 async def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)], db: Annotated[AsyncSession, Depends(get_db)]
@@ -34,10 +36,7 @@ async def get_current_user(
             raise credentials_exception
 
         # Get user by ID and ensure it's not deleted
-        stmt = select(User).where(
-            User.id == int(token_data.user_id),
-            User.is_deleted.is_(False)
-        )
+        stmt = select(User).where(User.id == int(token_data.user_id), User.is_deleted.is_(False))
         result = await db.execute(stmt)
         user = result.scalar_one_or_none()
 
@@ -49,14 +48,19 @@ async def get_current_user(
         logger.error(f"Error in get_current_user: {str(e)}")
         raise credentials_exception
 
-async def get_arq_pool():
+
+async def get_arq_pool() -> ArqRedis:
     """Get ARQ Redis pool for background tasks."""
     redis_settings = RedisSettings(
         host=settings.REDIS_QUEUE_HOST,
         port=settings.REDIS_QUEUE_PORT,
-        username=settings.REDIS_QUEUE_USERNAME if hasattr(settings, 'REDIS_QUEUE_USERNAME') and settings.REDIS_QUEUE_USERNAME else None,
-        password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') and settings.REDIS_QUEUE_PASSWORD else None,
+        username=settings.REDIS_QUEUE_USERNAME
+        if hasattr(settings, "REDIS_QUEUE_USERNAME") and settings.REDIS_QUEUE_USERNAME
+        else None,
+        password=settings.REDIS_QUEUE_PASSWORD
+        if hasattr(settings, "REDIS_QUEUE_PASSWORD") and settings.REDIS_QUEUE_PASSWORD
+        else None,
         ssl=settings.REDIS_QUEUE_SSL_ENABLED,
-        database=settings.REDIS_DB
+        database=settings.REDIS_DB,
     )
-    return await get_arq_redis(redis_settings) 
+    return await get_arq_redis(redis_settings)

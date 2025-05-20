@@ -5,75 +5,91 @@ This module defines the settings for ARQ workers, including timeouts, concurrenc
 and function registry. It allows for different settings in development and production.
 """
 
-import os
-import asyncio
-import logging
-import sys
 import json
-from functools import partial
+import os
+import sys
+from collections.abc import Mapping
 from pathlib import Path
-from loguru import logger
+from typing import Any
+
 from arq.connections import RedisSettings
-from dotenv import load_dotenv
+from loguru import logger
 
-# Import job processing functions
-from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph
-from src.app.core.worker.tasks.serp_tasks import serp_api_search
-from src.app.core.worker.tasks.competitor_tasks import competitor_page_scrape, analyze_competitor_content, generate_competitor_ai_insights
-from src.app.core.worker.tasks.keyword_extraction_tasks import (
-    extract_keywords, 
-    extract_keywords_from_snapshot,
-    calculate_competitor_usage_and_gap,
-    get_related_keywords_semrush,
-    get_google_autocomplete_suggestions,
-    get_google_ads_keywords,
-    get_keyword_intents,
-    get_keyword_embeddings,
-    score_keywords,
-    get_keyword_data_from_semrush,
-    generate_keywords_from_seed
-)
-# Import the process_keyword_placement_for_graph from insights_tasks
-from src.app.core.worker.tasks.insights_tasks import process_keyword_placement_for_graph
-from src.app.core.worker.tasks.tracked_page_tasks import tracked_page_scrape, generate_tracked_page_ai_insights
-from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
-
-# Add import for our new unified functions
-from src.app.core.worker.tasks.unified_page_analysis import (
-    process_unified_content_analysis_for_graph,
-    analyze_snapshot
-)
-
-from src.app.core.redis_pool import get_arq_redis, close_redis_connections, get_redis_client_from_config
+from src.app.core.config import settings
+from src.app.core.redis_pool import get_redis_client_from_config
 from src.app.core.worker.deadlock_detector import DeadlockDetector
 
 # Import lifecycle functions
-from src.app.core.worker.lifecycle import startup, shutdown
+from src.app.core.worker.tasks.competitor_tasks import (
+    analyze_competitor_content,
+    competitor_page_scrape,
+    generate_competitor_ai_insights,
+)
 
-from src.app.core.config import settings
+# Import job processing functions
+from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph
+
+# Import the process_keyword_placement_for_graph from insights_tasks
+from src.app.core.worker.tasks.insights_tasks import process_keyword_placement_for_graph
+from src.app.core.worker.tasks.keyword_extraction_tasks import (
+    calculate_competitor_usage_and_gap,
+    extract_keywords,
+    extract_keywords_from_snapshot,
+    generate_keywords_from_seed,
+    get_google_ads_keywords,
+    get_google_autocomplete_suggestions,
+    get_keyword_data_from_semrush,
+    get_keyword_embeddings,
+    get_keyword_intents,
+    get_related_keywords_semrush,
+    score_keywords,
+)
+from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
+from src.app.core.worker.tasks.serp_tasks import serp_api_search
+from src.app.core.worker.tasks.tracked_page_tasks import generate_tracked_page_ai_insights, tracked_page_scrape
+
+# Add import for our new unified functions
+from src.app.core.worker.tasks.unified_page_analysis import analyze_snapshot, process_unified_content_analysis_for_graph
+
 # Import constants from constants.py
 from .constants import (
-    JOB_TIMEOUT, HEALTH_CHECK_INTERVAL, MAX_JOBS, POLL_DELAY, CLEANUP_INTERVAL,
-    JOB_RESULT_TTL, ENABLE_HOT_RELOAD, IS_PRODUCTION, MAX_RETRIES, RETRY_DELAY,
-    HTTP_TIMEOUT, DB_TRANSACTION_TIMEOUT, WAIT_TIMEOUT, queue_name
+    CLEANUP_INTERVAL,
+    DB_TRANSACTION_TIMEOUT,
+    ENABLE_HOT_RELOAD,
+    HEALTH_CHECK_INTERVAL,
+    HTTP_TIMEOUT,
+    IS_PRODUCTION,
+    JOB_RESULT_TTL,
+    JOB_TIMEOUT,
+    MAX_JOBS,
+    MAX_RETRIES,
+    POLL_DELAY,
+    RETRY_DELAY,
+    WAIT_TIMEOUT,
+    queue_name,
 )
+
 # Import lifecycle functions
-from .lifecycle import startup, shutdown, on_job_start, on_job_end, _close_service
+from .lifecycle import _close_service, on_job_end, on_job_start, shutdown, startup
 
 # Redis settings with environment variable overrides and improved connection handling
 REDIS_SETTINGS = RedisSettings(
     host=settings.REDIS_QUEUE_HOST,
     port=settings.REDIS_QUEUE_PORT,
-    username=settings.REDIS_QUEUE_USERNAME if hasattr(settings, 'REDIS_QUEUE_USERNAME') and settings.REDIS_QUEUE_USERNAME else None,
-    password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') and settings.REDIS_QUEUE_PASSWORD else None,
+    username=settings.REDIS_QUEUE_USERNAME
+    if hasattr(settings, "REDIS_QUEUE_USERNAME") and settings.REDIS_QUEUE_USERNAME
+    else None,
+    password=settings.REDIS_QUEUE_PASSWORD
+    if hasattr(settings, "REDIS_QUEUE_PASSWORD") and settings.REDIS_QUEUE_PASSWORD
+    else None,
     ssl=settings.REDIS_QUEUE_SSL_ENABLED,
-    database=int(os.getenv('WORKER_REDIS_DB', '0')),
-    conn_timeout=int(os.getenv('REDIS_CONN_TIMEOUT', '5')),  # Increase connection timeout
-    conn_retries=int(os.getenv('REDIS_CONN_RETRIES', '10')),  # Increase retry attempts
-    conn_retry_delay=int(os.getenv('REDIS_RETRY_DELAY', '1')),  # Delay between retries
-    max_connections=int(os.getenv('REDIS_MAX_CONNECTIONS', '100')),  # Increased from 50 to 100
+    database=int(os.getenv("WORKER_REDIS_DB", "0")),
+    conn_timeout=int(os.getenv("REDIS_CONN_TIMEOUT", "5")),  # Increase connection timeout
+    conn_retries=int(os.getenv("REDIS_CONN_RETRIES", "10")),  # Increase retry attempts
+    conn_retry_delay=int(os.getenv("REDIS_RETRY_DELAY", "1")),  # Delay between retries
+    max_connections=int(os.getenv("REDIS_MAX_CONNECTIONS", "100")),  # Increased from 50 to 100
     retry_on_timeout=True,  # Retry on timeout errors
-    retry_on_error=[Exception]  # Retry on all exceptions
+    retry_on_error=[Exception],  # Retry on all exceptions
 )
 
 # Set up Loguru logger with structured output
@@ -83,7 +99,8 @@ log_path.mkdir(exist_ok=True)
 # Remove default handler and add our custom handlers
 logger.remove()
 
-def format_record(record):
+
+def format_record(record: Mapping[str, Any]) -> str:
     """Format a record for logging."""
     # Development format (human readable)
     if not IS_PRODUCTION:
@@ -101,21 +118,22 @@ def format_record(record):
         "message": record["message"],
         "module": record["name"],
         "function": record["function"],
-        "line": record["line"]
+        "line": record["line"],
     }
-    
+
     # Safely add extra fields
     if record["extra"]:
         log_data["extra"] = {
             k: str(v) if not isinstance(v, (str, int, float, bool, type(None))) else v
             for k, v in record["extra"].items()
         }
-    
+
     # Add exception info if present
     if record["exception"] is not None:
         log_data["exception"] = str(record["exception"])
-    
+
     return json.dumps(log_data) + "\n"
+
 
 # Add handlers based on environment
 if not IS_PRODUCTION:
@@ -125,7 +143,7 @@ if not IS_PRODUCTION:
         format=format_record,
         level="DEBUG",
         colorize=True,
-        enqueue=True  # Enable thread-safe logging
+        enqueue=True,  # Enable thread-safe logging
     )
 else:
     # Production: JSON file output
@@ -137,13 +155,15 @@ else:
         level="INFO",
         compression="zip",
         serialize=False,
-        enqueue=True  # Enable thread-safe logging
+        enqueue=True,  # Enable thread-safe logging
     )
 
 # Lifecycle functions are now imported from lifecycle.py
 
+
 class WorkerSettings:
     """ARQ worker settings."""
+
     redis_settings = REDIS_SETTINGS
     job_timeout = JOB_TIMEOUT
     health_check_interval = HEALTH_CHECK_INTERVAL
@@ -156,34 +176,35 @@ class WorkerSettings:
     handle_signals = not ENABLE_HOT_RELOAD  # Disable signal handling in development for hot reload
     functions = [
         # Main orchestrator functions
-        process_brief_with_graph,           # Graph-based orchestrator
-        
+        process_brief_with_graph,  # Graph-based orchestrator
         # Individual task functions
         serp_api_search,
         competitor_page_scrape,
         extract_keywords_from_snapshot,
         analyze_competitor_content,
         tracked_page_scrape,
-        analyze_snapshot,                   # Unified page analysis function
+        analyze_snapshot,  # Unified page analysis function
         extract_keywords,
         get_google_ads_keywords,
         process_keyword_placement_for_graph,
         calculate_competitor_usage_and_gap,
         score_keywords,
-        fetch_page_performance,             # Page performance task
+        fetch_page_performance,  # Page performance task
         generate_tracked_page_ai_insights,  # Tracked page AI insights task
         generate_performance_metrics_insights,  # Performance metrics insights task
-        generate_competitor_ai_insights,    # Competitor insights task
+        generate_competitor_ai_insights,  # Competitor insights task
         process_unified_content_analysis_for_graph,  # Unified content analysis function
     ]
-    
+
     # Custom job timeout handler
     @staticmethod
     def get_job_timeout(function_name: str) -> float:
         """Get the timeout for a specific job function."""
         from src.app.core.worker.utils import get_job_timeouts
+
         job_timeout, _ = get_job_timeouts(function_name)
         return job_timeout
+
 
 # Configuration dictionary for direct usage (if needed)
 CONFIG = {
@@ -203,8 +224,8 @@ CONFIG = {
     "allow_abort_jobs": True,
     "poll_delay": POLL_DELAY,
     "health_check_interval": HEALTH_CHECK_INTERVAL,
-    "health_check_key": 'arq:worker:default:health',
-    "queue_name": 'arq:queue',
+    "health_check_key": "arq:worker:default:health",
+    "queue_name": "arq:queue",
     "retry_jobs": True,
     "max_tries": 3,
     "log_results": True,
@@ -213,40 +234,40 @@ CONFIG = {
     "max_burst_jobs": MAX_JOBS,
     "max_tries_for_job_ids": True,
     "watch_queue": True,
-    "watch_path": './src' if ENABLE_HOT_RELOAD else None,
+    "watch_path": "./src" if ENABLE_HOT_RELOAD else None,
     "reload_worker": ENABLE_HOT_RELOAD,
     "job_lock_timeout": JOB_TIMEOUT,
     "force_unlock_on_timeout": True,
-    "cleanup_interval": CLEANUP_INTERVAL
+    "cleanup_interval": CLEANUP_INTERVAL,
 }
 
-async def startup(ctx):
+
+async def startup(ctx: dict[str, Any]) -> None:
     """
     Startup function for ARQ worker.
-    
+
     Args:
         ctx: ARQ worker context
     """
     logger.info("🚀 Starting ARQ worker")
-    
+
     try:
         # Configure logging
         configure_logging()
-        
+
         # Store Redis connection in context
-        ctx['redis'] = await get_redis_client_from_config()
-        
+        ctx["redis"] = await get_redis_client_from_config()
+
         # Initialize services as needed
         logger.info("Initializing services")
-        
+
         # Create and start deadlock detector
-        deadlock_detector = DeadlockDetector(ctx['redis'])
+        deadlock_detector = DeadlockDetector(ctx["redis"])
         await deadlock_detector.start_monitoring()
         logger.info("Deadlock detector started")
-        
+
         # Log worker settings
-        logger.info(f"ARQ worker settings: Job timeout={JOB_TIMEOUT}s, "
-                   f"Max jobs={MAX_JOBS}, Poll delay={POLL_DELAY}s")
+        logger.info(f"ARQ worker settings: Job timeout={JOB_TIMEOUT}s, Max jobs={MAX_JOBS}, Poll delay={POLL_DELAY}s")
     except Exception as e:
         logger.error(f"Error during worker startup: {str(e)}")
         logger.exception("Startup exception details")
