@@ -20,7 +20,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 import numpy as np
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
-from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate, Placement
+from src.app.models.seo import Brief, BriefSection, Keyword, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate, Placement
 from src.app.utils import extract_domain
 from src.app.models.serp import (
     CompetitorHeading,
@@ -31,6 +31,7 @@ from src.app.models.serp import (
     SerpEntry,
     BriefCompetitor
 )
+from src.app.models.tracked_page import TrackedPage
 from firecrawl import FirecrawlApp
 from src.app.services.firecrawl import FirecrawlService
 from src.app.services.ai_service import AIService, KeywordExtractionRequest, KeywordGenerationRequest, KeywordEmbeddingRequest, ContentAnalysisRequest, KeywordIntentRequest

@@ -40,9 +40,10 @@ from src.app.crud.seo import crud_briefs
 from src.app.crud.competitor_analysis import get_competitors_by_document
 from src.app.models.seo import (Brief, BriefKeyword, BriefSection,
                                 PageSnapshot, PerformanceMetrics, Placement,
-                                SectionTemplate, SnapshotHeading, TrackedPage)
+                                SectionTemplate, SnapshotHeading)
 from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
+from src.app.models.tracked_page import TrackedPage
 from src.app.models.user import User
 from src.app.schemas.keyword import (BatchKeywordCreate,
                                     KeywordCreate,

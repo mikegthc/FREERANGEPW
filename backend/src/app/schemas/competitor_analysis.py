@@ -1,9 +1,11 @@
-from typing import List, Dict, Any, Optional, Union
+from typing import Any, Optional
+
 from pydantic import BaseModel, Field
 
 
 class HeadingItem(BaseModel):
     """Schema for a heading item in the heading structure"""
+
     level: int
     text: str
     position: int
@@ -11,12 +13,13 @@ class HeadingItem(BaseModel):
 
 class Competitor(BaseModel):
     """Schema for competitor data"""
+
     internal_links: int
     id: Optional[int] = None
     page_type: str
     title: str
     external_links: int
-    page_metadata: Dict[str, Any]
+    page_metadata: dict[str, Any]
     meta_description: str
     key_findings: str
     last_modified: Optional[str] = None  # ISO formatted datetime string
@@ -35,13 +38,14 @@ class Competitor(BaseModel):
     number: int
     position: int
     domestic: bool
-    heading_structure: Union[str, List[HeadingItem]]
+    heading_structure: str | list[HeadingItem]
     # Include ai_insights field to match frontend
     ai_insights: Optional[str] = None
 
 
 class CompetitorAnalysisResponse(BaseModel):
     """Response schema for competitor analysis endpoint"""
+
     display: bool
     section_text: str
-    competitors: List[Competitor] = Field(default_factory=list) 
+    competitors: list[Competitor] = Field(default_factory=list)

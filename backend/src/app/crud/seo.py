@@ -10,9 +10,10 @@ from sqlalchemy.orm import selectinload
 from ..core.db.crud_base import BaseCRUD
 from ..core.config import settings
 from ..models.tenant import Tenant
+from ..models.tracked_page import TrackedPage
 from ..models.seo import (
-    Brief, TrackedPage,
-    Keyword, BriefKeyword
+    Brief, Keyword, 
+    BriefKeyword
 )
 from ..models.enums import PageType, PageStatus, CountryEnum, LanguageEnum
 from ..schemas.seo import (

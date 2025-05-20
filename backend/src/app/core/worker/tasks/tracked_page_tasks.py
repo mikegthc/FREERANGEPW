@@ -53,8 +53,7 @@ from src.app.models.seo import (
     PageSnapshot,
     Placement,
     SectionTemplate,
-    SnapshotHeading,
-    TrackedPage
+    SnapshotHeading
 )
 from src.app.models.serp import (
     BriefCompetitor,
@@ -65,6 +64,7 @@ from src.app.models.serp import (
     SerpEntry,
     SerpQuery
 )
+from src.app.models.tracked_page import TrackedPage
 from src.app.services.ai_service import (
     AIService,
     AIInsightResponse,

@@ -16,9 +16,10 @@ from pydantic import BaseModel, Field
 from src.app.core.db.database import get_db
 from src.app.models.seo import (
     Brief, BriefKeyword, SnapshotHeading, PageSnapshot, 
-    Placement, TrackedPage, Keyword, PerformanceMetrics
+    Placement, Keyword, PerformanceMetrics
 )
 from src.app.models.serp import BriefCompetitor
+from src.app.models.tracked_page import TrackedPage
 from src.app.services.ai_service import AIService
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, wait_for_job_with_timeout, get_task_status_safely

@@ -24,13 +24,13 @@ from openai.types.chat import ChatCompletionMessage
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.constants import queue_name, RETRY_DELAY, MAX_RETRIES, WAIT_TIMEOUT
 from src.app.models.seo import (
-    PageSnapshot, Brief, Keyword, BriefKeyword, SnapshotHeading,
-    TrackedPage
+    PageSnapshot, Brief, Keyword, BriefKeyword, SnapshotHeading
 )
 # Import CompetitorSnapshot and related models from the correct module
 from src.app.models.serp import (
     CompetitorHeading, CompetitorSnapshot, CompetitorPage, BriefCompetitor, CompetitorSnapshotKeyword
 )
+from src.app.models.tracked_page import TrackedPage
 from src.app.core.config import settings
 from src.app.core.utils.db_optimization import (
     optimized_transaction_pattern,

@@ -1,13 +1,20 @@
-from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, JSON, Enum as SQLAlchemyEnum, DateTime
-from sqlalchemy.orm import relationship, Mapped, mapped_column
+from typing import TYPE_CHECKING, Any, Optional
+
+from sqlalchemy import JSON, Boolean, ForeignKey, String
+from sqlalchemy import Enum as SQLAlchemyEnum
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from ..core.db.base_model import Base
-from .enums import PageType, PageStatus, LanguageEnum
-from typing import Optional, Dict, Any
+from .enums import LanguageEnum, PageStatus, PageType
+
+if TYPE_CHECKING:
+    from .seo import Brief, PageSnapshot, PerformanceMetrics, Placement
+    from .tenant import Tenant
 
 
 class TrackedPage(Base):
     __tablename__ = "tracked_pages"
-    
+
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
     brief_id: Mapped[Optional[int]] = mapped_column(ForeignKey("brief.id", ondelete="SET NULL"), nullable=True)
@@ -15,29 +22,32 @@ class TrackedPage(Base):
     language: Mapped[LanguageEnum] = mapped_column(SQLAlchemyEnum(LanguageEnum, postgresql_enum=True), nullable=False)
     page_type: Mapped[PageType] = mapped_column(SQLAlchemyEnum(PageType, postgresql_enum=True), nullable=False)
     status: Mapped[PageStatus] = mapped_column(SQLAlchemyEnum(PageStatus, postgresql_enum=True), nullable=False)
-    kpi_data: Mapped[Optional[Dict]] = mapped_column(JSON, nullable=True)
+    kpi_data: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     title: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     description: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    
+
     # AI-generated insights for this tracked page
-    ai_insights: Mapped[Optional[Dict[str, Any]]] = mapped_column(
-        JSON, 
-        nullable=True, 
+    ai_insights: Mapped[Optional[dict[str, Any]]] = mapped_column(
+        JSON,
+        nullable=True,
         default=None,
-        comment="Store AI-based SEO insights for this page, e.g., { language: 'en', summary: '...', analysis: {...} }"
+        comment="Store AI-based SEO insights for this page, e.g., { language: 'en', summary: '...', analysis: {...} }",
     )
 
     # Relationships
-    tenant = relationship("app.models.tenant.Tenant", back_populates="tracked_pages")
-    brief = relationship("app.models.seo.Brief", back_populates="tracked_pages")
-    snapshots = relationship("app.models.seo.PageSnapshot", back_populates="tracked_page", cascade="all, delete-orphan")
-    performance_metrics = relationship("app.models.seo.PerformanceMetrics", back_populates="tracked_page")
-    placements = relationship("app.models.seo.Placement", back_populates="tracked_page")
+    tenant: Mapped["Tenant"] = relationship("app.models.tenant.Tenant", back_populates="tracked_pages")
+    brief: Mapped["Brief"] = relationship("app.models.seo.Brief", back_populates="tracked_pages")
+    snapshots: Mapped[list["PageSnapshot"]] = relationship(
+        "app.models.seo.PageSnapshot", back_populates="tracked_page", cascade="all, delete-orphan"
+    )
+    performance_metrics: Mapped["PerformanceMetrics"] = relationship(
+        "app.models.seo.PerformanceMetrics", back_populates="tracked_page"
+    )
+    placements: Mapped[list["Placement"]] = relationship("app.models.seo.Placement", back_populates="tracked_page")
 
-
-    def __str__(self):
+    def __str__(self) -> str:
         return f"{self.main_url} ({self.id})"
-        
-    def __repr__(self):
+
+    def __repr__(self) -> str:
         return self.__str__()

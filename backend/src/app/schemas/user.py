@@ -7,6 +7,7 @@ from ..core.schemas import AuditableSchema
 
 class UserBase(BaseModel):
     """Base schema for User model."""
+
     email: EmailStr
     username: str
     name: str
@@ -16,16 +17,19 @@ class UserBase(BaseModel):
 
 class UserCreate(UserBase):
     """Schema for creating a new user."""
+
     password: str
 
 
 class UserCreateInternal(UserBase):
     """Schema for creating a new user internally."""
+
     hashed_password: str
 
 
 class UserUpdate(BaseModel):
     """Schema for updating a user."""
+
     email: Optional[EmailStr] = None
     username: Optional[str] = None
     name: Optional[str] = None
@@ -36,26 +40,16 @@ class UserUpdate(BaseModel):
 
 class UserInDB(UserBase, AuditableSchema):
     """Schema for User model in database."""
+
     id: int
     hashed_password: str
 
-    model_config = {
-
-
-        "from_attributes": True
-
-
-    }
+    model_config = {"from_attributes": True}
 
 
 class UserRead(UserBase):
     """Schema for reading a user."""
+
     id: int
 
-    model_config = {
-
-
-        "from_attributes": True
-
-
-    }
+    model_config = {"from_attributes": True}

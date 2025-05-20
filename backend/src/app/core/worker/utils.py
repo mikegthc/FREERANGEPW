@@ -1,6 +1,6 @@
 """Utility functions for worker tasks."""
 from typing import Optional, Dict, Any, Tuple, List
-from src.app.models.seo import TrackedPage
+from src.app.models.tracked_page import TrackedPage
 from src.app.models.serp import CompetitorSnapshot
 from src.app.core.worker.db import get_db_session
 from loguru import logger
