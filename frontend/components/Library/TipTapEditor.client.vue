@@ -288,27 +288,28 @@ const floatingMenuAction = (action) => {
   }
 
   h1,
-  h2 {
-    margin-top: 3.5rem;
-    margin-bottom: 1.5rem;
+  h2,
+  h3 {
+    font-weight: 600;
   }
 
   h1 {
-    font-size: 1.4rem;
+    font-size: 2.5em;
   }
 
   h2 {
-    font-size: 1.2rem;
+    font-size: 1.5rem;
   }
 
   h3 {
-    font-size: 1.1rem;
+    font-size: 1.25rem;
   }
 
   h4,
   h5,
   h6 {
     font-size: 1rem;
+    font-weight: 600;
   }
 
   /* Code and preformatted text styles */
