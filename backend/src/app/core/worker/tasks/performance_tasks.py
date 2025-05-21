@@ -8,6 +8,7 @@ Moved from page_performance.py and performance_metrics_insights (or ai_insights_
 """
 
 import json
+from collections.abc import MutableMapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -25,6 +26,7 @@ from src.app.services.google_service import GoogleService
 
 # Initialize Google Service
 google_service = GoogleService()
+
 
 async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dict[str, Any]]:
     """
@@ -51,43 +53,40 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
 
         # Format site URL (sc-domain: for domain properties)
         site_url = None
-        if hasattr(tracked_page, 'domain'):
+        if hasattr(tracked_page, "domain"):
             site_url = tracked_page.domain
 
         if not site_url:
             # Extract domain from main_url if not set explicitly
             from urllib.parse import urlparse
+
             parsed_url = urlparse(tracked_page.main_url)
             site_url = parsed_url.netloc
 
         # or http:// or https:// for URL-prefix properties
-        if not site_url.startswith(('http://', 'https://', 'sc-domain:')):
+        if not site_url.startswith(("http://", "https://", "sc-domain:")):
             site_url = f"sc-domain:{site_url}"
 
         logger.info(f"Querying GSC for site: {site_url}, keyword: {brief.focus_keyword}")
 
         # Prepare request
         request = {
-            'startDate': start_date.strftime('%Y-%m-%d'),
-            'endDate': end_date.strftime('%Y-%m-%d'),
-            'dimensions': ['DATE'],
-            'dimensionFilterGroups': [
+            "startDate": start_date.strftime("%Y-%m-%d"),
+            "endDate": end_date.strftime("%Y-%m-%d"),
+            "dimensions": ["DATE"],
+            "dimensionFilterGroups": [
                 {
-                    'filters': [
+                    "filters": [
                         {
                             "dimension": "PAGE",
                             "expression": tracked_page.main_url,
-                            "operator": "CONTAINS"  # Changed from EQUALS to CONTAINS for better matching
+                            "operator": "CONTAINS",  # Changed from EQUALS to CONTAINS for better matching
                         },
-                        {
-                            "dimension": "QUERY",
-                            "expression": brief.focus_keyword,
-                            "operator": "CONTAINS"
-                        }
+                        {"dimension": "QUERY", "expression": brief.focus_keyword, "operator": "CONTAINS"},
                     ]
                 }
             ],
-            'rowLimit': 10000  # Get as much data as possible
+            "rowLimit": 10000,  # Get as much data as possible
         }
 
         try:
@@ -99,6 +98,7 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
             async def execute_gsc_query() -> dict[str, Any]:
                 # The .execute() method is not async, need to wrap it properly
                 import asyncio
+
                 return await asyncio.to_thread(
                     gsc_result.searchanalytics().query(siteUrl=site_url, body=request).execute
                 )
@@ -113,66 +113,70 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
                 logger.warning("Circuit breaker not available for GSC API call")
                 response = await execute_gsc_query()
 
-            if 'rows' not in response:
+            if "rows" not in response:
                 # Log missing rows error
                 logger.warning(f"GSC API response missing 'rows' field for site {site_url}")
                 logger.debug(f"GSC API response structure: {json.dumps(response, indent=2)[:500]}...")
                 return []
 
             metrics = []
-            for row in response['rows']:
+            for row in response["rows"]:
                 # Parse date to get month name
-                row_date = datetime.strptime(row['keys'][0], '%Y-%m-%d')
-                month_year = row_date.strftime('%B %Y')
+                row_date = datetime.strptime(row["keys"][0], "%Y-%m-%d")
+                month_year = row_date.strftime("%B %Y")
 
-                metrics.append({
-                    'date': row['keys'][0],
-                    'month': month_year,
-                    'clicks': row['clicks'],
-                    'impressions': row['impressions'],
-                    'ctr': row['ctr'],
-                    'avg_positions': row['position']
-                })
+                metrics.append(
+                    {
+                        "date": row["keys"][0],
+                        "month": month_year,
+                        "clicks": row["clicks"],
+                        "impressions": row["impressions"],
+                        "ctr": row["ctr"],
+                        "avg_positions": row["position"],
+                    }
+                )
 
             # Sort metrics by date
-            metrics.sort(key=lambda x: x['date'])
+            metrics.sort(key=lambda x: x["date"])
 
             # Aggregate metrics by month
             aggregated_metrics = {}
             for metric in metrics:
-                month_year = metric['month']
+                month_year = metric["month"]
                 if month_year not in aggregated_metrics:
                     aggregated_metrics[month_year] = {
-                        'clicks': 0,
-                        'impressions': 0,
-                        'ctr': 0,
-                        'avg_positions': 0,
-                        'count': 0
+                        "clicks": 0,
+                        "impressions": 0,
+                        "ctr": 0,
+                        "avg_positions": 0,
+                        "count": 0,
                     }
-                aggregated_metrics[month_year]['clicks'] += metric['clicks']
-                aggregated_metrics[month_year]['impressions'] += metric['impressions']
-                aggregated_metrics[month_year]['ctr'] += metric['ctr']
-                aggregated_metrics[month_year]['avg_positions'] += metric['avg_positions'] * metric['impressions']
-                aggregated_metrics[month_year]['count'] += 1
+                aggregated_metrics[month_year]["clicks"] += metric["clicks"]
+                aggregated_metrics[month_year]["impressions"] += metric["impressions"]
+                aggregated_metrics[month_year]["ctr"] += metric["ctr"]
+                aggregated_metrics[month_year]["avg_positions"] += metric["avg_positions"] * metric["impressions"]
+                aggregated_metrics[month_year]["count"] += 1
 
             # Format final metrics
             final_metrics = []
-            for month_year in sorted(aggregated_metrics.keys(), key=lambda x: datetime.strptime(x, '%B %Y')):
+            for month_year in sorted(aggregated_metrics.keys(), key=lambda x: datetime.strptime(x, "%B %Y")):
                 data = aggregated_metrics[month_year]
                 ctr = "-"
                 avg_positions = "-"
 
-                if data['impressions'] > 0:
+                if data["impressions"] > 0:
                     ctr = f"{((data['clicks'] / data['impressions']) * 100):.2f}%"
                     avg_positions = f"{(data['avg_positions'] / data['impressions']):.1f}"
 
-                final_metrics.append({
-                    'month': month_year,
-                    'clicks': data['clicks'],
-                    'impressions': data['impressions'],
-                    'ctr': ctr,
-                    'avg_positions': avg_positions
-                })
+                final_metrics.append(
+                    {
+                        "month": month_year,
+                        "clicks": data["clicks"],
+                        "impressions": data["impressions"],
+                        "ctr": ctr,
+                        "avg_positions": avg_positions,
+                    }
+                )
 
             if not final_metrics:
                 logger.warning(f"No metrics found for {tracked_page.main_url} with keyword {brief.focus_keyword}")
@@ -189,19 +193,21 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
                 "error_message": str(gsc_api_error),
                 "site_url": site_url,
                 "url": tracked_page.main_url,
-                "keyword": brief.focus_keyword
+                "keyword": brief.focus_keyword,
             }
 
             if isinstance(gsc_api_error, HttpError):
                 # Extract HTTP error details
-                error_details.update({
-                    "status_code": gsc_api_error.resp.status,
-                    "reason": gsc_api_error.resp.reason,
-                })
+                error_details.update(
+                    {
+                        "status_code": gsc_api_error.resp.status,
+                        "reason": gsc_api_error.resp.reason,
+                    }
+                )
 
                 # Log response content if available
                 try:
-                    content = gsc_api_error.content.decode('utf-8')
+                    content = gsc_api_error.content.decode("utf-8")
                     error_details["response_content"] = content
                     error_json = json.loads(content)
                     if "error" in error_json:
@@ -221,8 +227,10 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
         # General error logging
         logger.error(f"Error in fetch_gsc_metrics: {type(e).__name__}: {str(e)}")
         import traceback
+
         logger.error(f"Traceback: {traceback.format_exc()}")
         return []
+
 
 def _get_mock_metrics() -> list[dict[str, Any]]:
     """Generate mock metrics for testing."""
@@ -232,7 +240,7 @@ def _get_mock_metrics() -> list[dict[str, Any]]:
     # Generate 12 months of mock data
     for i in range(12):
         month_date = current_date - timedelta(days=30 * i)
-        month_year = month_date.strftime('%B %Y')
+        month_year = month_date.strftime("%B %Y")
 
         # Generate some random-ish but realistic data
         clicks = 50 + (i * 5)  # More clicks in recent months
@@ -240,13 +248,15 @@ def _get_mock_metrics() -> list[dict[str, Any]]:
         ctr = f"{((clicks / impressions) * 100):.2f}%"
         avg_positions = f"{(3.5 - (i * 0.1)):.1f}"  # Better positions in recent months
 
-        metrics.append({
-            'month': month_year,
-            'clicks': clicks,
-            'impressions': impressions,
-            'ctr': ctr,
-            'avg_positions': avg_positions
-        })
+        metrics.append(
+            {
+                "month": month_year,
+                "clicks": clicks,
+                "impressions": impressions,
+                "ctr": ctr,
+                "avg_positions": avg_positions,
+            }
+        )
 
     # Sort by date (oldest first)
     metrics.reverse()
@@ -254,11 +264,8 @@ def _get_mock_metrics() -> list[dict[str, Any]]:
     logger.info(f"Generated {len(metrics)} months of mock metrics data")
     return metrics
 
-async def fetch_page_performance(
-    ctx: Worker,
-    brief_id: int,
-    force_refresh: bool = False
-) -> str:
+
+async def fetch_page_performance(ctx: MutableMapping[str, Any], brief_id: int, force_refresh: bool = False) -> str:
     """
     Fetch performance metrics for a brief and its tracked pages.
 
@@ -324,7 +331,9 @@ async def fetch_page_performance(
                             metrics_date_utc = latest_metrics.date
 
                         if metrics_date_utc > datetime.now(UTC) - timedelta(days=7):
-                            logger.info(f"Using existing performance data for {tracked_page.main_url} (less than 7 days old)")
+                            logger.info(
+                                f"Using existing performance data for {tracked_page.main_url} (less than 7 days old)"
+                            )
                             refresh_needed = False
                             performance_data.append(latest_metrics)
 
@@ -337,14 +346,14 @@ async def fetch_page_performance(
                             # Create performance metrics entry
                             for metric in gsc_metrics:
                                 # Skip metrics with no impressions
-                                if metric['impressions'] <= 0:
+                                if metric["impressions"] <= 0:
                                     continue
 
                                 # Parse month year to date
-                                month_year = metric['month']
+                                month_year = metric["month"]
                                 try:
                                     # First create timezone-aware datetime, then convert to naive for DB
-                                    metric_date = datetime.strptime(month_year, '%B %Y').replace(tzinfo=UTC)
+                                    metric_date = datetime.strptime(month_year, "%B %Y").replace(tzinfo=UTC)
                                     # Convert to naive datetime for PostgreSQL
                                     metric_date = metric_date.replace(tzinfo=None)
                                 except ValueError:
@@ -355,44 +364,42 @@ async def fetch_page_performance(
                                 ctr_value = 0.0
                                 position_value = 0.0
 
-                                if metric['ctr'] != "-":
+                                if metric["ctr"] != "-":
                                     try:
-                                        ctr_value = float(metric['ctr'].rstrip('%')) / 100
+                                        ctr_value = float(metric["ctr"].rstrip("%")) / 100
                                     except ValueError:
                                         logger.error(f"Invalid CTR value: {metric['ctr']}")
 
-                                if metric['avg_positions'] != "-":
+                                if metric["avg_positions"] != "-":
                                     try:
-                                        position_value = float(metric['avg_positions'])
+                                        position_value = float(metric["avg_positions"])
                                     except ValueError:
                                         logger.error(f"Invalid position value: {metric['avg_positions']}")
 
                                 # Ensure metrics are properly structured for consistent JSON serialization
                                 standardized_metric = {
                                     "month": month_year,
-                                    "clicks": metric['clicks'],
-                                    "impressions": metric['impressions'],
-                                    "ctr": metric['ctr'],
-                                    "avg_positions": metric['avg_positions']
+                                    "clicks": metric["clicks"],
+                                    "impressions": metric["impressions"],
+                                    "ctr": metric["ctr"],
+                                    "avg_positions": metric["avg_positions"],
                                 }
 
                                 # Log the metric for debugging
                                 logger.debug(f"Processed metric: {json.dumps(standardized_metric)}")
 
                                 # Create or update metrics record
-                                stmt = (
-                                    select(PerformanceMetrics)
-                                    .where(
-                                        PerformanceMetrics.tracked_page_id == tracked_page.id,
-                                        func.date_trunc('month', PerformanceMetrics.date) == func.date_trunc('month', metric_date)
-                                    )
+                                stmt = select(PerformanceMetrics).where(
+                                    PerformanceMetrics.tracked_page_id == tracked_page.id,
+                                    func.date_trunc("month", PerformanceMetrics.date)
+                                    == func.date_trunc("month", metric_date),
                                 )
                                 result = await session.execute(stmt)
                                 existing_metric = result.scalar_one_or_none()
 
                                 if existing_metric:
-                                    existing_metric.impressions = metric['impressions']
-                                    existing_metric.clicks = metric['clicks']
+                                    existing_metric.impressions = metric["impressions"]
+                                    existing_metric.clicks = metric["clicks"]
                                     existing_metric.ctr = ctr_value
                                     existing_metric.position = position_value
                                     existing_metric.metrics = standardized_metric  # Use standardized format
@@ -403,12 +410,12 @@ async def fetch_page_performance(
                                     new_metric = PerformanceMetrics(
                                         tracked_page_id=tracked_page.id,
                                         date=metric_date,
-                                        impressions=metric['impressions'],
-                                        clicks=metric['clicks'],
+                                        impressions=metric["impressions"],
+                                        clicks=metric["clicks"],
                                         ctr=ctr_value,
                                         position=position_value,
                                         metrics=standardized_metric,  # Use standardized format
-                                        source="gsc"
+                                        source="gsc",
                                     )
                                     session.add(new_metric)
                                     performance_data.append(new_metric)
@@ -424,6 +431,7 @@ async def fetch_page_performance(
 
                         # Log stack trace for debugging
                         import traceback
+
                         logger.error(f"Stack trace: {traceback.format_exc()}")
 
                         # Use mock data for testing
@@ -439,22 +447,22 @@ async def fetch_page_performance(
 
                             # Standardize the metrics
                             standardized_metric = {
-                                "month": metric['month'],
-                                "clicks": metric['clicks'],
-                                "impressions": metric['impressions'],
-                                "ctr": metric['ctr'],
-                                "avg_positions": metric['avg_positions']
+                                "month": metric["month"],
+                                "clicks": metric["clicks"],
+                                "impressions": metric["impressions"],
+                                "ctr": metric["ctr"],
+                                "avg_positions": metric["avg_positions"],
                             }
 
                             new_metric = PerformanceMetrics(
                                 tracked_page_id=tracked_page.id,
                                 date=metric_date,
-                                impressions=metric['impressions'],
-                                clicks=metric['clicks'],
-                                ctr=float(metric['ctr'].rstrip('%')) / 100,
-                                position=float(metric['avg_positions']),
+                                impressions=metric["impressions"],
+                                clicks=metric["clicks"],
+                                ctr=float(metric["ctr"].rstrip("%")) / 100,
+                                position=float(metric["avg_positions"]),
                                 metrics=standardized_metric,  # Use standardized format
-                                source="mock"
+                                source="mock",
                             )
                             session.add(new_metric)
                             performance_data.append(new_metric)
@@ -474,7 +482,7 @@ async def fetch_page_performance(
                 brief.brief_metadata = {
                     **(brief.brief_metadata or {}),
                     "performance_metrics_updated_at": datetime.now(UTC).replace(tzinfo=None).isoformat(),
-                    "performance_metrics_count": len(performance_data)
+                    "performance_metrics_count": len(performance_data),
                 }
                 await session.commit()
 
@@ -483,8 +491,10 @@ async def fetch_page_performance(
     except Exception as e:
         logger.error(f"Error fetching performance metrics for brief {brief_id}: {str(e)}")
         import traceback
+
         logger.error(f"Traceback: {traceback.format_exc()}")
         return f"Error: {str(e)}"
+
 
 async def generate_performance_metrics_insights(ctx: Worker, metrics_id: int) -> str:
     # Original generate_performance_metrics_insights from performance_metrics_insights.py (Line 17)
@@ -510,7 +520,9 @@ async def generate_performance_metrics_insights(ctx: Worker, metrics_id: int) ->
                 ai_service = AIService(mock=settings.MOCK_API)
 
                 # Debug logging
-                logger.debug(f"Performance metrics: id={performance_metrics.id}, date={performance_metrics.date}, impressions={performance_metrics.impressions}")
+                logger.debug(
+                    f"Performance metrics: id={performance_metrics.id}, date={performance_metrics.date}, impressions={performance_metrics.impressions}"
+                )
 
                 # Parse metrics JSON if it's a string
                 additional_metrics = performance_metrics.metrics
@@ -532,9 +544,15 @@ async def generate_performance_metrics_insights(ctx: Worker, metrics_id: int) ->
                     logger.debug(f"Using metrics dictionary with {len(additional_metrics_dict)} items")
 
                 # Prepare request parameters
-                language = str(tracked_page.language.value) if hasattr(tracked_page, 'language') and tracked_page.language else "en"
+                language = (
+                    str(tracked_page.language.value)
+                    if hasattr(tracked_page, "language") and tracked_page.language
+                    else "en"
+                )
 
-                logger.debug(f"Creating request with: url={tracked_page.main_url}, time_period={performance_metrics.date.strftime('%Y-%m-%d')}, language={language}")
+                logger.debug(
+                    f"Creating request with: url={tracked_page.main_url}, time_period={performance_metrics.date.strftime('%Y-%m-%d')}, language={language}"
+                )
 
                 # Create request
                 request = PerformanceMetricsInsightRequest(
@@ -545,7 +563,7 @@ async def generate_performance_metrics_insights(ctx: Worker, metrics_id: int) ->
                     ctr=performance_metrics.ctr,
                     position=performance_metrics.position,
                     additional_metrics=additional_metrics_dict,
-                    language=language
+                    language=language,
                 )
 
                 try:

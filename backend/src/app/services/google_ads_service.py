@@ -1,19 +1,26 @@
-import os
-import json
 import base64
+import json
 import tempfile
+from collections.abc import Mapping
+from typing import Any, Optional
 
-from loguru import logger
 from google.ads.googleads.client import GoogleAdsClient
-from typing import List, Dict, Optional
+from google.ads.googleads.v19.services.services.google_ads_service.client import GoogleAdsServiceClient
+from google.ads.googleads.v19.services.services.keyword_plan_idea_service import (
+    KeywordPlanIdeaServiceClient,
+)
+from google.ads.googleads.v19.services.services.keyword_plan_idea_service.pagers import GenerateKeywordIdeasPager
+from loguru import logger
+
 
 class GoogleAdsService:
     """Service for interacting with Google Ads API."""
 
-    def __init__(self, worker_ctx=None):
+    def __init__(self, worker_ctx: Optional[Mapping[str, Any]] = None):
         # Then try to get credentials from settings
         try:
             from src.app.core.config import settings
+
             json_key_base64 = settings.GOOGLE_ADS_JSON_KEY_BASE64
             impersonated_email = settings.GOOGLE_ADS_IMPERSONATED_EMAIL
             developer_token = settings.GOOGLE_ADS_DEVELOPER_TOKEN
@@ -21,7 +28,7 @@ class GoogleAdsService:
             customer_id = settings.GOOGLE_ADS_CUSTOMER_ID
         except ImportError:
             logger.warning("Could not import settings, falling back to environment variables")
-        
+
         # Verify all required credentials are present
         if not all([json_key_base64, impersonated_email, developer_token, login_customer_id]):
             logger.error("Missing required Google Ads credentials")
@@ -41,7 +48,7 @@ class GoogleAdsService:
 
         try:
             # Decode base64 JSON key content
-            json_key_content = base64.b64decode(json_key_base64).decode('utf-8')
+            json_key_content = base64.b64decode(json_key_base64).decode("utf-8")
             # Validate JSON format
             json.loads(json_key_content)
         except Exception as e:
@@ -49,17 +56,17 @@ class GoogleAdsService:
             return None
 
         # Create a temporary file to store the JSON key
-        temp_file = tempfile.NamedTemporaryFile(mode='w', delete=False)
+        temp_file = tempfile.NamedTemporaryFile(mode="w", delete=False)
         temp_file.write(json_key_content)
         temp_file.close()
 
         # Create the configuration dictionary
         config_dict = {
-            'json_key_file_path': temp_file.name,
-            'impersonated_email': impersonated_email,
-            'developer_token': developer_token,
-            'login_customer_id': login_customer_id.replace('-', ''),  # Remove any hyphens
-            'use_proto_plus': True
+            "json_key_file_path": temp_file.name,
+            "impersonated_email": impersonated_email,
+            "developer_token": developer_token,
+            "login_customer_id": login_customer_id.replace("-", ""),  # Remove any hyphens
+            "use_proto_plus": True,
         }
 
         logger.debug("Attempting to create Google Ads client with config")
@@ -69,31 +76,26 @@ class GoogleAdsService:
         logger.info("Successfully created Google Ads client")
 
     async def get_keyword_ideas(
-        self, 
+        self,
         customer_id: str,
         language: str = "de",
-        keyword_texts: str = "", 
+        keyword_texts: str = "",
         page_url: str = "",
-        country_code: str = "DE"
-    ):
-        keyword_plan_idea_service = self.client.get_service("KeywordPlanIdeaService", version="v19")
-        keyword_plan_network = (
-            self.client.enums.KeywordPlanNetworkEnum.GOOGLE_SEARCH_AND_PARTNERS
+        country_code: str = "DE",
+    ) -> GenerateKeywordIdeasPager:
+        keyword_plan_idea_service: KeywordPlanIdeaServiceClient = self.client.get_service(
+            "KeywordPlanIdeaService", version="v19"
         )
+        keyword_plan_network = self.client.enums.KeywordPlanNetworkEnum.GOOGLE_SEARCH_AND_PARTNERS
 
         language_id = await self.get_language_constant_by_code(customer_id, language)
-        #print(f"Language ID for {country_code} is {language_id}")
-        language_rn = self.client.get_service("GoogleAdsService").language_constant_path(
-            language_id
-        )
+        # print(f"Language ID for {country_code} is {language_id}")
+        language_rn = self.client.get_service("GoogleAdsService").language_constant_path(language_id)
 
         # Either keywords or a page_url are required to generate keyword ideas
         # so this raises an error if neither are provided.
         if not (keyword_texts or page_url):
-            raise ValueError(
-                "At least one of keywords or page URL is required, "
-                "but neither was specified."
-            )
+            raise ValueError("At least one of keywords or page URL is required, but neither was specified.")
 
         # Only one of the fields "url_seed", "keyword_seed", or
         # "keyword_and_url_seed" can be set on the request, depending on whether
@@ -104,8 +106,8 @@ class GoogleAdsService:
 
         resource_name = await self.get_geo_target_constant_by_country_code(country_code, customer_id)
         request.geo_target_constants.append(resource_name)
-        #print(f"resource_name: {resource_name}")
-        
+        # print(f"resource_name: {resource_name}")
+
         request.include_adult_keywords = False
         request.keyword_plan_network = keyword_plan_network
 
@@ -127,14 +129,12 @@ class GoogleAdsService:
             request.keyword_and_url_seed.url = page_url
             request.keyword_and_url_seed.keywords.append(keyword_texts)
 
-        keyword_ideas = keyword_plan_idea_service.generate_keyword_ideas(
-            request=request
-        )
+        keyword_ideas = keyword_plan_idea_service.generate_keyword_ideas(request=request)
 
         return keyword_ideas
-    
-    async def get_geo_target_constant_by_country_code(self, country_code, customer_id):
-        ga_service = self.client.get_service("GoogleAdsService")
+
+    async def get_geo_target_constant_by_country_code(self, country_code: str, customer_id: str) -> str:
+        ga_service: GoogleAdsServiceClient = self.client.get_service("GoogleAdsService")
         query = f"""
             SELECT
                 geo_target_constant.resource_name,
@@ -150,16 +150,16 @@ class GoogleAdsService:
 
         search_response = ga_service.search(
             customer_id=customer_id,  # Needed only for full GoogleAdsService queries
-            query=query
+            query=query,
         )
 
         for row in search_response:
             return row.geo_target_constant.resource_name  # Or save for later use
 
         raise ValueError(f"No geo target constant found for country code {country_code}")
-    
-    async def get_language_constant_by_code(self, customer_id, code="en"):
-        ga_service = self.client.get_service("GoogleAdsService")
+
+    async def get_language_constant_by_code(self, customer_id: str, code: str = "en") -> int:
+        ga_service: GoogleAdsServiceClient = self.client.get_service("GoogleAdsService")
 
         query = f"""
             SELECT
@@ -171,10 +171,7 @@ class GoogleAdsService:
             WHERE language_constant.code = '{code}'
         """
 
-        response = ga_service.search(
-            customer_id=customer_id,
-            query=query
-        )
+        response = ga_service.search(customer_id=customer_id, query=query)
 
         for row in response:
             return row.language_constant.id
