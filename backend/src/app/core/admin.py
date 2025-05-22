@@ -129,9 +129,8 @@ class AdminAuth(AuthenticationBackend):
 
 # Define ModelViews
 class UserAdmin(ModelView, model=User):
-    icon = "fa fa-users"
-    """Admin interface for User model.
-    
+    """Admin interface for User model.    
+
     Displays user information including:
     - Basic user details (email, username, name)
     - Status flags (active, superuser)
@@ -139,6 +138,7 @@ class UserAdmin(ModelView, model=User):
     - Related tenants
     - Count of assigned briefs
     """
+    icon = "fa fa-users"
     column_list = [
         User.id,
         User.email,
@@ -270,9 +270,7 @@ class UserAdmin(ModelView, model=User):
             selectinload(User.tenant_users).selectinload(TenantUser.user)
         )
 
-class TenantAdmin(ModelView, model=Tenant):
-    icon = "fa fa-building"
-
+class TenantAdmin(ModelView, model=Tenant):   
     """Admin interface for Tenant model.
     
     Displays tenant information including:
@@ -280,6 +278,7 @@ class TenantAdmin(ModelView, model=Tenant):
     - Related users
     - Tracked pages count
     """
+    icon = "fa fa-building"
     column_list = [
         Tenant.id,
         Tenant.name,
@@ -364,8 +363,6 @@ class TenantAdmin(ModelView, model=Tenant):
 
 
 class TrackedPageAdmin(ModelView, model=TrackedPage):
-    icon = "fa fa-link"
-
     """Admin interface for TrackedPage model.
     
     Displays tracked page information including:
@@ -374,6 +371,7 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
     - Associated tenant and brief
     - Counts of snapshots and metrics
     """
+    icon = "fa fa-link"
     column_list = [
         TrackedPage.id,
         TrackedPage.main_url,
@@ -466,8 +464,6 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
 
 
 class BriefAdmin(ModelView, model=Brief):
-    icon = "fa fa-file-lines"
-
     """Admin interface for Brief model.
     
     Displays brief information including:
@@ -476,6 +472,7 @@ class BriefAdmin(ModelView, model=Brief):
     - Associated tracked pages and assigned user
     - Counts of sections and keywords
     """
+    icon = "fa fa-file-lines"
     column_list = [
         Brief.id,
         Brief.title,
@@ -572,7 +569,6 @@ class BriefAdmin(ModelView, model=Brief):
 
 
 class BriefSectionAdmin(ModelView, model=BriefSection):
-    icon = "fa fa-align-left"
     """Admin interface for BriefSection model.
     
     Displays brief section information including:
@@ -580,6 +576,7 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
     - Display status
     - Associated brief
     """
+    icon = "fa fa-align-left"
     column_list = [
         BriefSection.id,
         BriefSection.name,
@@ -640,7 +637,6 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
 
 
 class SectionTemplateAdmin(ModelView, model=SectionTemplate):
-    icon = "fa fa-file"
     """Admin interface for SectionTemplate model.
     
     Displays section template information including:
@@ -648,6 +644,7 @@ class SectionTemplateAdmin(ModelView, model=SectionTemplate):
     - Default text content
     - Usage statistics
     """
+    icon = "fa fa-file"
     column_list = [
         SectionTemplate.id,
         SectionTemplate.section_type,
