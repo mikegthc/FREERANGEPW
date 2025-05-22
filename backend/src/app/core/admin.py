@@ -1,9 +1,9 @@
 from typing import Optional
 from datetime import datetime, UTC
 from loguru import logger
-import os
 
-from fastapi import FastAPI, Request, Response, staticfiles
+from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse
 from sqladmin import Admin, ModelView
 from sqladmin.authentication import AuthenticationBackend
 from sqlalchemy.orm import selectinload
@@ -19,6 +19,8 @@ from src.app.core.auth.password import get_password_hash
 from src.app.crud.crud_users import crud_users
 from src.app.core.config import settings
 from markupsafe import Markup
+from fastapi.responses import Response
+import os   
 
 class AdminAuth(AuthenticationBackend):
     """Admin authentication backend that uses JWT tokens.
@@ -725,11 +727,9 @@ class SectionTemplateAdmin(ModelView, model=SectionTemplate):
 
 def setup_admin(app: FastAPI) -> Admin:
     """Set up admin interface."""
-    # Set up static files directory for favicon and other static assets
+
     static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "static")
-    app.mount("/static", staticfiles.StaticFiles(directory=static_dir), name="static")
     
-    # Add a route for favicon.ico
     @app.get("/favicon.ico", include_in_schema=False)
     async def favicon():
         favicon_path = os.path.join(static_dir, "favicon.ico")
@@ -738,7 +738,7 @@ def setup_admin(app: FastAPI) -> Admin:
                 favicon_content = f.read()
             return Response(content=favicon_content, media_type="image/x-icon")
         return Response(status_code=404)
-    
+
     authentication_backend = AdminAuth(secret_key=settings.SECRET_KEY)
     admin = Admin(
         app=app,
