@@ -1,9 +1,9 @@
 from typing import Optional
 from datetime import datetime, UTC
 from loguru import logger
-import os
 
-from fastapi import FastAPI, Request, Response, staticfiles
+from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse
 from sqladmin import Admin, ModelView
 from sqladmin.authentication import AuthenticationBackend
 from sqlalchemy.orm import selectinload
@@ -19,6 +19,8 @@ from src.app.core.auth.password import get_password_hash
 from src.app.crud.crud_users import crud_users
 from src.app.core.config import settings
 from markupsafe import Markup
+from fastapi.responses import Response
+import os   
 
 class AdminAuth(AuthenticationBackend):
     """Admin authentication backend that uses JWT tokens.
@@ -129,9 +131,8 @@ class AdminAuth(AuthenticationBackend):
 
 # Define ModelViews
 class UserAdmin(ModelView, model=User):
-    icon = "fa fa-users"
-    """Admin interface for User model.
-    
+    """Admin interface for User model.    
+
     Displays user information including:
     - Basic user details (email, username, name)
     - Status flags (active, superuser)
@@ -139,6 +140,7 @@ class UserAdmin(ModelView, model=User):
     - Related tenants
     - Count of assigned briefs
     """
+    icon = "fa fa-users"
     column_list = [
         User.id,
         User.email,
@@ -270,9 +272,7 @@ class UserAdmin(ModelView, model=User):
             selectinload(User.tenant_users).selectinload(TenantUser.user)
         )
 
-class TenantAdmin(ModelView, model=Tenant):
-    icon = "fa fa-building"
-
+class TenantAdmin(ModelView, model=Tenant):   
     """Admin interface for Tenant model.
     
     Displays tenant information including:
@@ -280,6 +280,7 @@ class TenantAdmin(ModelView, model=Tenant):
     - Related users
     - Tracked pages count
     """
+    icon = "fa fa-building"
     column_list = [
         Tenant.id,
         Tenant.name,
@@ -364,8 +365,6 @@ class TenantAdmin(ModelView, model=Tenant):
 
 
 class TrackedPageAdmin(ModelView, model=TrackedPage):
-    icon = "fa fa-link"
-
     """Admin interface for TrackedPage model.
     
     Displays tracked page information including:
@@ -374,6 +373,7 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
     - Associated tenant and brief
     - Counts of snapshots and metrics
     """
+    icon = "fa fa-link"
     column_list = [
         TrackedPage.id,
         TrackedPage.main_url,
@@ -466,8 +466,6 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
 
 
 class BriefAdmin(ModelView, model=Brief):
-    icon = "fa fa-file-lines"
-
     """Admin interface for Brief model.
     
     Displays brief information including:
@@ -476,6 +474,7 @@ class BriefAdmin(ModelView, model=Brief):
     - Associated tracked pages and assigned user
     - Counts of sections and keywords
     """
+    icon = "fa fa-file-lines"
     column_list = [
         Brief.id,
         Brief.title,
@@ -572,7 +571,6 @@ class BriefAdmin(ModelView, model=Brief):
 
 
 class BriefSectionAdmin(ModelView, model=BriefSection):
-    icon = "fa fa-align-left"
     """Admin interface for BriefSection model.
     
     Displays brief section information including:
@@ -580,6 +578,7 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
     - Display status
     - Associated brief
     """
+    icon = "fa fa-align-left"
     column_list = [
         BriefSection.id,
         BriefSection.name,
@@ -640,7 +639,6 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
 
 
 class SectionTemplateAdmin(ModelView, model=SectionTemplate):
-    icon = "fa fa-file"
     """Admin interface for SectionTemplate model.
     
     Displays section template information including:
@@ -648,6 +646,7 @@ class SectionTemplateAdmin(ModelView, model=SectionTemplate):
     - Default text content
     - Usage statistics
     """
+    icon = "fa fa-file"
     column_list = [
         SectionTemplate.id,
         SectionTemplate.section_type,
@@ -728,11 +727,9 @@ class SectionTemplateAdmin(ModelView, model=SectionTemplate):
 
 def setup_admin(app: FastAPI) -> Admin:
     """Set up admin interface."""
-    # Set up static files directory for favicon and other static assets
+
     static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "static")
-    app.mount("/static", staticfiles.StaticFiles(directory=static_dir), name="static")
     
-    # Add a route for favicon.ico
     @app.get("/favicon.ico", include_in_schema=False)
     async def favicon():
         favicon_path = os.path.join(static_dir, "favicon.ico")
@@ -741,7 +738,7 @@ def setup_admin(app: FastAPI) -> Admin:
                 favicon_content = f.read()
             return Response(content=favicon_content, media_type="image/x-icon")
         return Response(status_code=404)
-    
+
     authentication_backend = AdminAuth(secret_key=settings.SECRET_KEY)
     admin = Admin(
         app=app,
