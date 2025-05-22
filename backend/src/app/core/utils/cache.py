@@ -349,7 +349,7 @@ async def get_redis_client() -> redis.Redis:
             port=settings.REDIS_CACHE_PORT,
             username=settings.REDIS_CACHE_USERNAME if hasattr(settings, 'REDIS_CACHE_USERNAME') and settings.REDIS_CACHE_USERNAME else None,  # Add username for authentication
             password=settings.REDIS_CACHE_PASSWORD if hasattr(settings, 'REDIS_CACHE_PASSWORD') and settings.REDIS_CACHE_PASSWORD else None,  # Add password for authentication
-            ssl=settings.REDIS_CACHE_SSL_ENABLED,
+            ssl=settings.REDIS_CACHE_SSL_ENABLED if hasattr(settings, 'REDIS_CACHE_SSL_ENABLED') and settings.REDIS_CACHE_SSL_ENABLED else False,
             db=0,  # Use DB 0 for token blacklist
             decode_responses=True,  # Auto-decode responses to strings
         )
