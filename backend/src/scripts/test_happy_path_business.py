@@ -253,7 +253,8 @@ async def check_worker_health() -> bool:
             port=settings.REDIS_QUEUE_PORT,
             username=settings.REDIS_QUEUE_USERNAME if hasattr(settings, 'REDIS_QUEUE_USERNAME') and settings.REDIS_QUEUE_USERNAME else None,
             password=settings.REDIS_QUEUE_PASSWORD if hasattr(settings, 'REDIS_QUEUE_PASSWORD') and settings.REDIS_QUEUE_PASSWORD else None,
-            ssl=settings.REDIS_QUEUE_SSL_ENABLED
+            ssl=settings.REDIS_QUEUE_SSL_ENABLED if hasattr(settings, 'REDIS_QUEUE_SSL_ENABLED') and settings.REDIS_QUEUE_SSL_ENABLED else False,
+            database=settings.REDIS_DB
         ))
         health = await redis.get('arq:worker:default:health')  # Use the default worker health key
         await redis.aclose()
