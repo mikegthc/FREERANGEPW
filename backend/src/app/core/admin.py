@@ -1,13 +1,12 @@
 from typing import Optional
 from datetime import datetime, UTC
 from loguru import logger
+import os
 
-
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response, staticfiles
 from sqladmin import Admin, ModelView
 from sqladmin.authentication import AuthenticationBackend
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import relationship, selectinload
+from sqlalchemy.orm import selectinload
 
 from src.app.core.security import verify_token, TokenType, create_access_token
 from src.app.models.user import User
@@ -130,6 +129,7 @@ class AdminAuth(AuthenticationBackend):
 
 # Define ModelViews
 class UserAdmin(ModelView, model=User):
+    icon = "fa fa-users"
     """Admin interface for User model.
     
     Displays user information including:
@@ -271,6 +271,8 @@ class UserAdmin(ModelView, model=User):
         )
 
 class TenantAdmin(ModelView, model=Tenant):
+    icon = "fa fa-building"
+
     """Admin interface for Tenant model.
     
     Displays tenant information including:
@@ -362,6 +364,8 @@ class TenantAdmin(ModelView, model=Tenant):
 
 
 class TrackedPageAdmin(ModelView, model=TrackedPage):
+    icon = "fa fa-link"
+
     """Admin interface for TrackedPage model.
     
     Displays tracked page information including:
@@ -462,6 +466,8 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
 
 
 class BriefAdmin(ModelView, model=Brief):
+    icon = "fa fa-file-lines"
+
     """Admin interface for Brief model.
     
     Displays brief information including:
@@ -566,6 +572,7 @@ class BriefAdmin(ModelView, model=Brief):
 
 
 class BriefSectionAdmin(ModelView, model=BriefSection):
+    icon = "fa fa-align-left"
     """Admin interface for BriefSection model.
     
     Displays brief section information including:
@@ -606,7 +613,7 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
     
     column_formatters = {
         'brief': lambda m, a: f"{m.brief.title} ({m.brief.status})" if m.brief else "-",
-        BriefSection.content: lambda m, a: f"{m.content[:100]}..." if m.content else "-",
+        BriefSection.content: lambda m, a: Markup(f"{m.content[:100]}...") if m.content else "-",
         BriefSection.display: lambda m, a: "✅ Visible" if m.display else "❌ Hidden",
         BriefSection.created_at: lambda m, a: m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-",
         BriefSection.updated_at: lambda m, a: m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-",
@@ -633,6 +640,7 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
 
 
 class SectionTemplateAdmin(ModelView, model=SectionTemplate):
+    icon = "fa fa-file"
     """Admin interface for SectionTemplate model.
     
     Displays section template information including:
@@ -690,7 +698,7 @@ class SectionTemplateAdmin(ModelView, model=SectionTemplate):
     column_formatters = {
         'sections_count': lambda m, a: SectionTemplateAdmin.format_sections_count(m),
         SectionTemplate.language: lambda m, a: m.language.value.upper() if m.language else "-",
-        SectionTemplate.default_text: lambda m, a: f"{m.default_text[:100]}..." if m.default_text else "-",
+        SectionTemplate.default_text: lambda m, a: Markup(f"{m.default_text[:100]}...") if m.default_text else "-",
         SectionTemplate.created_at: lambda m, a: m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-",
         SectionTemplate.updated_at: lambda m, a: m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-",
     }
@@ -717,8 +725,23 @@ class SectionTemplateAdmin(ModelView, model=SectionTemplate):
         )
 
 
+
 def setup_admin(app: FastAPI) -> Admin:
     """Set up admin interface."""
+    # Set up static files directory for favicon and other static assets
+    static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "static")
+    app.mount("/static", staticfiles.StaticFiles(directory=static_dir), name="static")
+    
+    # Add a route for favicon.ico
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def favicon():
+        favicon_path = os.path.join(static_dir, "favicon.ico")
+        if os.path.exists(favicon_path):
+            with open(favicon_path, "rb") as f:
+                favicon_content = f.read()
+            return Response(content=favicon_content, media_type="image/x-icon")
+        return Response(status_code=404)
+    
     authentication_backend = AdminAuth(secret_key=settings.SECRET_KEY)
     admin = Admin(
         app=app,
