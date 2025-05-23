@@ -84,10 +84,7 @@ async def main(name: str, description: str, domain: str) -> None:
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        prog='CreateTenant v0.1',
-        description="Create a new tenant (team) in the database"
-    )
+    parser = argparse.ArgumentParser(description="Create a new tenant (team) in the database")
     parser.add_argument("-n", "--name",         required=True, help="Name of the tenant")
     parser.add_argument("-d", "--description",  required=True, help="Short description of the tenant")
     parser.add_argument("-D", "--domain",       required=True, help="Domain of the tenant (will be converted to lowercase)")
