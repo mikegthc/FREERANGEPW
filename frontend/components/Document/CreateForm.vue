@@ -213,7 +213,7 @@ const { toast } = useToast()
 
 const getDefaultTenantId = () => {
   const selectedTenant = documentStore.tenants.find(tenant => tenant.selected == true)
-  return selectedTenant ? selectedTenant.id.toString() : ''
+  return selectedTenant ? selectedTenant.id : null
 }
 
 const formSchema = toTypedSchema(
@@ -224,14 +224,14 @@ const formSchema = toTypedSchema(
     page_type: z.enum(['product', 'advisory', 'blog']),
     country: z.enum(['DE', 'AU', 'CZ', 'IE', 'CH']),
     language: z.enum(['DE', 'EN', 'CS']),
-    tenant_id: z.string().optional()
+    tenant_id: z.number().optional()
   })
 )
 
 const form = useForm({
   validationSchema: formSchema,
   initialValues: {
-    tenant_id: getDefaultTenantId() // Set default tenant_id
+    tenant_id: getDefaultTenantId()
   }
 })
 
