@@ -2261,7 +2261,7 @@ async def score_keywords(
             async with session.begin():
                 stmt = (
                     update(BriefKeyword)
-                    .where(BriefKeyword.ai_suggested.is_(True))
+                    .where(BriefKeyword.brief_id == brief_id, BriefKeyword.ai_suggested.is_(True))
                     .values(suggested=False, ai_suggested=False)
                 )
                 await session.execute(stmt)

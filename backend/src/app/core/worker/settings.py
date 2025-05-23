@@ -82,7 +82,9 @@ REDIS_SETTINGS = RedisSettings(
     password=settings.REDIS_QUEUE_PASSWORD
     if hasattr(settings, "REDIS_QUEUE_PASSWORD") and settings.REDIS_QUEUE_PASSWORD
     else None,
-    ssl=settings.REDIS_QUEUE_SSL_ENABLED,
+    ssl=settings.REDIS_QUEUE_SSL_ENABLED
+    if hasattr(settings, "REDIS_QUEUE_SSL_ENABLED") and settings.REDIS_QUEUE_SSL_ENABLED
+    else False,
     database=int(os.getenv("WORKER_REDIS_DB", "0")),
     conn_timeout=int(os.getenv("REDIS_CONN_TIMEOUT", "5")),  # Increase connection timeout
     conn_retries=int(os.getenv("REDIS_CONN_RETRIES", "10")),  # Increase retry attempts

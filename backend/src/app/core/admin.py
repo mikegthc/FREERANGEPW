@@ -2,12 +2,11 @@ from typing import Optional
 from datetime import datetime, UTC
 from loguru import logger
 
-
 from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse
 from sqladmin import Admin, ModelView
 from sqladmin.authentication import AuthenticationBackend
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import relationship, selectinload
+from sqlalchemy.orm import selectinload
 
 from src.app.core.security import verify_token, TokenType, create_access_token
 from src.app.models.user import User
@@ -20,6 +19,8 @@ from src.app.core.auth.password import get_password_hash
 from src.app.crud.crud_users import crud_users
 from src.app.core.config import settings
 from markupsafe import Markup
+from fastapi.responses import Response
+import os   
 
 class AdminAuth(AuthenticationBackend):
     """Admin authentication backend that uses JWT tokens.
@@ -130,8 +131,8 @@ class AdminAuth(AuthenticationBackend):
 
 # Define ModelViews
 class UserAdmin(ModelView, model=User):
-    """Admin interface for User model.
-    
+    """Admin interface for User model.    
+
     Displays user information including:
     - Basic user details (email, username, name)
     - Status flags (active, superuser)
@@ -139,6 +140,7 @@ class UserAdmin(ModelView, model=User):
     - Related tenants
     - Count of assigned briefs
     """
+    icon = "fa fa-users"
     column_list = [
         User.id,
         User.email,
@@ -270,7 +272,7 @@ class UserAdmin(ModelView, model=User):
             selectinload(User.tenant_users).selectinload(TenantUser.user)
         )
 
-class TenantAdmin(ModelView, model=Tenant):
+class TenantAdmin(ModelView, model=Tenant):   
     """Admin interface for Tenant model.
     
     Displays tenant information including:
@@ -278,6 +280,7 @@ class TenantAdmin(ModelView, model=Tenant):
     - Related users
     - Tracked pages count
     """
+    icon = "fa fa-building"
     column_list = [
         Tenant.id,
         Tenant.name,
@@ -370,6 +373,7 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
     - Associated tenant and brief
     - Counts of snapshots and metrics
     """
+    icon = "fa fa-link"
     column_list = [
         TrackedPage.id,
         TrackedPage.main_url,
@@ -470,6 +474,7 @@ class BriefAdmin(ModelView, model=Brief):
     - Associated tracked pages and assigned user
     - Counts of sections and keywords
     """
+    icon = "fa fa-file-lines"
     column_list = [
         Brief.id,
         Brief.title,
@@ -573,6 +578,7 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
     - Display status
     - Associated brief
     """
+    icon = "fa fa-align-left"
     column_list = [
         BriefSection.id,
         BriefSection.name,
@@ -606,7 +612,7 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
     
     column_formatters = {
         'brief': lambda m, a: f"{m.brief.title} ({m.brief.status})" if m.brief else "-",
-        BriefSection.content: lambda m, a: f"{m.content[:100]}..." if m.content else "-",
+        BriefSection.content: lambda m, a: Markup(f"{m.content[:100]}...") if m.content else "-",
         BriefSection.display: lambda m, a: "✅ Visible" if m.display else "❌ Hidden",
         BriefSection.created_at: lambda m, a: m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-",
         BriefSection.updated_at: lambda m, a: m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-",
@@ -640,6 +646,7 @@ class SectionTemplateAdmin(ModelView, model=SectionTemplate):
     - Default text content
     - Usage statistics
     """
+    icon = "fa fa-file"
     column_list = [
         SectionTemplate.id,
         SectionTemplate.section_type,
@@ -690,7 +697,7 @@ class SectionTemplateAdmin(ModelView, model=SectionTemplate):
     column_formatters = {
         'sections_count': lambda m, a: SectionTemplateAdmin.format_sections_count(m),
         SectionTemplate.language: lambda m, a: m.language.value.upper() if m.language else "-",
-        SectionTemplate.default_text: lambda m, a: f"{m.default_text[:100]}..." if m.default_text else "-",
+        SectionTemplate.default_text: lambda m, a: Markup(f"{m.default_text[:100]}...") if m.default_text else "-",
         SectionTemplate.created_at: lambda m, a: m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-",
         SectionTemplate.updated_at: lambda m, a: m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-",
     }
@@ -717,8 +724,21 @@ class SectionTemplateAdmin(ModelView, model=SectionTemplate):
         )
 
 
+
 def setup_admin(app: FastAPI) -> Admin:
     """Set up admin interface."""
+
+    static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "static")
+    
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def favicon():
+        favicon_path = os.path.join(static_dir, "favicon.ico")
+        if os.path.exists(favicon_path):
+            with open(favicon_path, "rb") as f:
+                favicon_content = f.read()
+            return Response(content=favicon_content, media_type="image/x-icon")
+        return Response(status_code=404)
+
     authentication_backend = AdminAuth(secret_key=settings.SECRET_KEY)
     admin = Admin(
         app=app,
