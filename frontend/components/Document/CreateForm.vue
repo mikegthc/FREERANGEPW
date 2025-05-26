@@ -213,6 +213,7 @@ const { toast } = useToast()
 
 const getDefaultTenantId = () => {
   const selectedTenant = documentStore.tenants.find(tenant => tenant.selected == true)
+  console.log('Selected Tenant:', selectedTenant)
   return selectedTenant ? selectedTenant.id : null
 }
 
