@@ -166,7 +166,7 @@
                       <SelectItem
                         v-for="tenant in documentStore.tenants"
                         :key="tenant.id"
-                        :value="tenant.id.toString()">
+                        :value="tenant.id">
                         {{ tenant.name }} ({{ tenant.domain }}) {{ tenant.selected ? ' - default' : '' }}
                       </SelectItem>
                     </SelectGroup>

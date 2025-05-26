@@ -20,7 +20,7 @@ REQUEST_LATENCY = Histogram(
     ["endpoint", "method"]
 )
 
-@router.get("/", response_class=Response)
+@router.get("", response_class=Response)
 async def metrics():
     """
     Endpoint that exposes Prometheus metrics
