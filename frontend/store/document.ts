@@ -656,6 +656,7 @@ export const useDocumentStore = defineStore('documents', () => {
   }
 
   const processDocument = async (document_id: string) => {
+    console.log(`[DEBUG] Starting document processing for ID: ${document_id}`)
     try {
       const response = await api.processDocument(document_id)
 

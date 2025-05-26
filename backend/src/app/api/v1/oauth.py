@@ -198,9 +198,9 @@ async def sync_user_permissions(
             permission = permission.replace(settings.OAUTH_PERMISSION_PREFIX + "_", "")
 
             if "_" not in permission:
-                logger.warning(f"Permission does not contain domain information: {permission}")
-                continue
-
+                logger.warning(f"Permission does not contain domain information: '{permission}', adding fallback domain info '{settings.OAUTH_FALLBACK_DOMAIN}'")
+                permission += "_" + settings.OAUTH_FALLBACK_DOMAIN
+               
             # Split the permission into role and domain by first underscore
             role, domain = permission.lower().split("_", 1)
             if domain:

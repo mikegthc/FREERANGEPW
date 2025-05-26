@@ -166,7 +166,7 @@
                       <SelectItem
                         v-for="tenant in documentStore.tenants"
                         :key="tenant.id"
-                        :value="tenant.id.toString()">
+                        :value="tenant.id">
                         {{ tenant.name }} ({{ tenant.domain }}) {{ tenant.selected ? ' - default' : '' }}
                       </SelectItem>
                     </SelectGroup>
@@ -213,7 +213,7 @@ const { toast } = useToast()
 
 const getDefaultTenantId = () => {
   const selectedTenant = documentStore.tenants.find(tenant => tenant.selected == true)
-  return selectedTenant ? selectedTenant.id.toString() : ''
+  return selectedTenant ? selectedTenant.id : null
 }
 
 const formSchema = toTypedSchema(
@@ -224,18 +224,19 @@ const formSchema = toTypedSchema(
     page_type: z.enum(['product', 'advisory', 'blog']),
     country: z.enum(['DE', 'AU', 'CZ', 'IE', 'CH']),
     language: z.enum(['DE', 'EN', 'CS']),
-    tenant_id: z.string().optional()
+    tenant_id: z.union([z.number(), z.null()]).optional()
   })
 )
 
 const form = useForm({
   validationSchema: formSchema,
   initialValues: {
-    tenant_id: getDefaultTenantId() // Set default tenant_id
+    tenant_id: getDefaultTenantId()
   }
 })
 
 const onSubmit = form.handleSubmit(async (values) => {
+  console.log('Form submit with values:', values)
   isOpen.value = false
   try {
     if (!values.title) {
@@ -243,13 +244,10 @@ const onSubmit = form.handleSubmit(async (values) => {
     }
     const data_id: number | null = await createDocument(values)
     if (data_id) {
-      console.log(
-        `[DEBUG] Document created with ID: ${data_id}, emitting event`
-      )
+      console.log(`[DEBUG] Document created with ID: ${data_id}, emitting event`)
 
       // Process the document automatically after creation
       await processDocument(data_id.toString())
-
       emit('documentCreated', data_id.toString())
       toast({
         title: 'Page Added Successfully',
@@ -277,7 +275,6 @@ const toggleDialog = () => {
     return navigateTo('/login')
   }
   form.setFieldValue('tenant_id', getDefaultTenantId())
-
   isOpen.value = !isOpen.value
 }
 </script>

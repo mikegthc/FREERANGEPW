@@ -148,6 +148,7 @@ class Settings(BaseSettings):
     OAUTH_PERMISSION_FIELD: str = "az_entitlements"
     OAUTH_PERMISSION_PREFIX: str = "AICL_SEO_BRIEFING"
     OAUTH_PERMISSION_SUPERUSER: str = "SUPERADMIN"
+    OAUTH_FALLBACK_DOMAIN: str = "ALLIANZ_DE"
 
     # Mocked OAuth permissions (comma separated list with OAUTH_PERMISSION_PREFIX + ROLE + "_" + DOMAIN)
     MOCK_OAUTH_PERMISSIONS: str = ""

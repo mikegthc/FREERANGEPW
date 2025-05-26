@@ -76,15 +76,21 @@ async def get_briefs(
             .outerjoin(User, Brief.created_by_id == User.id)
             .where(Brief.is_deleted == False).offset(skip).limit(limit)
         )
-    else:
-        # Use default tenant if no tenant_id is provided
-        tenant_id = tenant_id or default_tenant.id
-        
-        # Build query with joins
+    elif tenant_id:
         stmt = (
             select(Brief, User.name.label("created_by_name"))
             .outerjoin(User, Brief.created_by_id == User.id)
             .where(Brief.tenant_id == tenant_id, Brief.is_deleted == False)
+            .offset(skip)
+            .limit(limit)
+        )
+    else:
+        # Use all assigned tenants by default
+        stmt = (
+            select(Brief, User.name.label("created_by_name"))
+            .outerjoin(User, Brief.created_by_id == User.id)
+            .join(TenantUser, Brief.tenant_id == TenantUser.tenant_id)
+            .where(TenantUser.user_id == current_user.id, TenantUser.is_deleted == False, Brief.is_deleted == False)
             .offset(skip)
             .limit(limit)
         )
