@@ -1,6 +1,7 @@
 from typing import Any
 
 from arq.jobs import Job as ArqJob
+from arq.jobs import JobDef
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,7 +13,7 @@ router = APIRouter(prefix="/tasks", tags=["tasks"])
 
 
 @router.post("/task", response_model=Job, status_code=201)
-async def create_task(request: Request, db: AsyncSession = Depends(get_db)) -> Job:
+async def create_task(request: Request, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     """Create a new task."""
     return {"id": "123", "status": "pending"}
 
@@ -32,5 +33,5 @@ async def get_task(task_id: str) -> dict[str, Any] | None:
         A dictionary containing information about the task if found, or None otherwise.
     """
     job = ArqJob(task_id, queue.pool)
-    job_info: dict = await job.info()
+    job_info: JobDef | None = await job.info()
     return vars(job_info)

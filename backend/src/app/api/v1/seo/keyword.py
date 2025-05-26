@@ -1,19 +1,20 @@
-from typing import List, Optional, Dict, Any
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.app.core.db.database import get_db
 from src.app.api.dependencies import get_current_user
+from src.app.core.db.database import get_db
 from src.app.crud.keyword import keyword_crud
 from src.app.models.user import User
 from src.app.models.seo import Keyword
 from src.app.schemas.keyword import (
     KeywordCreate,
-    KeywordUpdate,
-    KeywordResponse,
     KeywordListResponse,
+    KeywordResponse,
+    KeywordUpdate,
 )
+
 
 router = APIRouter()
 
@@ -24,16 +25,13 @@ async def create_keyword(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
     keyword_in: KeywordCreate,
-) -> Any:
+) -> Keyword:
     """Create new keyword_crud."""
     # Only superusers can create keywords
     if not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Not enough permissions")
-    
-    keyword_obj = await keyword_crud.create(
-        db=db,
-        obj_in=keyword_in
-    )
+
+    keyword_obj = await keyword_crud.create(db=db, obj_in=keyword_in)
     return keyword_obj
 
 
@@ -75,7 +73,7 @@ async def get_keyword(
     return keyword_obj
 
 
-@router.get("/{keyword_id}/metrics", response_model=Dict[str, Any])
+@router.get("/{keyword_id}/metrics", response_model=dict[str, Any])
 async def get_keyword_metrics(
     *,
     db: AsyncSession = Depends(get_db),
@@ -99,16 +97,12 @@ async def update_keyword(
     # Only superusers can update keywords
     if not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Not enough permissions")
-    
+
     keyword_obj = await keyword_crud.get(db=db, id=keyword_id)
     if not keyword_obj:
         raise HTTPException(status_code=404, detail="Keyword not found")
-    
-    keyword_obj = await keyword_crud.update(
-        db=db,
-        db_obj=keyword_obj,
-        obj_in=keyword_in
-    )
+
+    keyword_obj = await keyword_crud.update(db=db, db_obj=keyword_obj, obj_in=keyword_in)
     return keyword_obj
 
 
@@ -123,10 +117,10 @@ async def delete_keyword(
     # Only superusers can delete keywords
     if not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Not enough permissions")
-    
+
     keyword_obj = await keyword_crud.get(db=db, id=keyword_id)
     if not keyword_obj:
         raise HTTPException(status_code=404, detail="Keyword not found")
-    
+
     await keyword_crud.delete(db=db, id=keyword_id)
-    return {"status": "success"} 
+    return {"status": "success"}

@@ -1,12 +1,12 @@
 from fastapi import APIRouter
 
 from .brief import router as brief_router
-from .tenant import router as tenant_router
-from .tracked_page import router as tracked_page_router
-from .keyword import router as keyword_router
 from .brief_keyword import router as brief_keyword_router
-from .tenant_user import router as tenant_user_router
 from .competitor_analysis import router as competitor_analysis_router
+from .keyword import router as keyword_router
+from .tenant import router as tenant_router
+from .tenant_user import router as tenant_user_router
+from .tracked_page import router as tracked_page_router
 
 router = APIRouter()
 

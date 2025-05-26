@@ -8,7 +8,6 @@ from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..models.tenant import Tenant
 from ..models.user import User
 from .config import settings
 from .db.database import get_db
