@@ -2,9 +2,14 @@
   <Dialog
     :open="isOpen"
     @update:open="toggleDialog">
-    <DialogTrigger as-child>
-      <Button type="button">Create Document</Button>
-    </DialogTrigger>
+    <template v-if="userCookie.is_superuser || documentStore.tenants.length > 0">
+      <DialogTrigger as-child>
+        <Button type="button">Create Document</Button>
+      </DialogTrigger>
+    </template>
+    <template v-else>
+      <p class="text-sm text-gray-500">Missing permission: you are not assigned to any team.</p>
+    </template>
     <DialogContent class="sm:max-w-[600px]">
       <form @submit="onSubmit">
         <DialogHeader>
