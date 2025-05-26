@@ -213,7 +213,6 @@ const { toast } = useToast()
 
 const getDefaultTenantId = () => {
   const selectedTenant = documentStore.tenants.find(tenant => tenant.selected == true)
-  console.log('Selected Tenant:', selectedTenant)
   return selectedTenant ? selectedTenant.id : null
 }
 
@@ -225,7 +224,7 @@ const formSchema = toTypedSchema(
     page_type: z.enum(['product', 'advisory', 'blog']),
     country: z.enum(['DE', 'AU', 'CZ', 'IE', 'CH']),
     language: z.enum(['DE', 'EN', 'CS']),
-    tenant_id: z.number().optional()
+    tenant_id: z.union([z.number(), z.null()]).optional()
   })
 )
 
@@ -237,6 +236,7 @@ const form = useForm({
 })
 
 const onSubmit = form.handleSubmit(async (values) => {
+  console.log('Form submit with values:', values)
   isOpen.value = false
   try {
     if (!values.title) {
@@ -244,13 +244,10 @@ const onSubmit = form.handleSubmit(async (values) => {
     }
     const data_id: number | null = await createDocument(values)
     if (data_id) {
-      console.log(
-        `[DEBUG] Document created with ID: ${data_id}, emitting event`
-      )
+      console.log(`[DEBUG] Document created with ID: ${data_id}, emitting event`)
 
       // Process the document automatically after creation
       await processDocument(data_id.toString())
-
       emit('documentCreated', data_id.toString())
       toast({
         title: 'Page Added Successfully',
@@ -278,7 +275,6 @@ const toggleDialog = () => {
     return navigateTo('/login')
   }
   form.setFieldValue('tenant_id', getDefaultTenantId())
-
   isOpen.value = !isOpen.value
 }
 </script>
