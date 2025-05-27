@@ -183,6 +183,7 @@ onBeforeUnmount(() => {
 })
 
 const replace = () => {
+  // Replace selected
   editor.value
     ?.chain()
     .focus()
@@ -194,6 +195,57 @@ const replace = () => {
       'REPLACED'
     )
     .run()
+
+  // Replace node
+  // editor.value.commands.command(({ tr, state, dispatch }) => {
+  //   const { selection } = state
+  //   const { from, to } = selection
+
+  //   // Get node at the current selection
+  //   const node = state.doc.nodeAt(from)
+
+  //   if (!node) return false
+
+  //   // Calculate text range inside the node
+  //   const nodeSize = node.nodeSize
+  //   const startPos = from
+  //   const endPos = from + nodeSize - 2 // exclude opening and closing tokens
+
+  //   // Replace text
+  //   tr.insertText('New text goes here', startPos, endPos)
+
+  //   if (dispatch) dispatch(tr)
+  //   return true
+  // })
+
+  //append next text node
+  // editor.value.commands.command(({ tr, state, dispatch }) => {
+  //   const { selection, schema } = state
+  //   const { from } = selection
+
+  //   const selectedNode = state.doc.nodeAt(from)
+  //   if (!selectedNode) return false
+
+  //   const nodeEndPos = from + selectedNode.nodeSize
+
+  //   // Create a new paragraph node (or any other type)
+  //   const newNode = schema.nodes.paragraph.create(
+  //     {},
+  //     schema.text('This is a new node')
+  //   )
+
+  /** Heading
+     * const newNode = schema.nodes.heading.create({ level: 2 }, schema.text('New Heading'));
+        tr.insert(nodeEndPos, newHeading);
+
+     */
+
+  // Insert the new node after the selected node
+  // tr.insert(nodeEndPos, newNode)
+
+  // if (dispatch) dispatch(tr)
+  // return true
+  // })
 }
 
 const manageMenuHoverState = (val) => {
