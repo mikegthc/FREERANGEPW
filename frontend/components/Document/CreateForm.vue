@@ -1,7 +1,8 @@
 <template>
   <Dialog
     :open="isOpen"
-    @update:open="toggleDialog">
+    @update:open="toggleDialog"
+    v-if="userCookie.is_superuser || documentStore.tenants.length > 0">
     <DialogTrigger as-child>
       <Button type="button">Create Document</Button>
     </DialogTrigger>
@@ -148,7 +149,10 @@
           </div>
           <!-- Tenant Selection (only for superusers or users assigned to multiple tenants) -->
           <FormField
-            v-if="documentStore.tenants.length > 1 || userCookie.is_superuser === true"
+            v-if="
+              documentStore.tenants.length > 1 ||
+              userCookie.is_superuser === true
+            "
             v-slot="{ componentField }"
             name="tenant_id">
             <FormItem>
@@ -167,7 +171,8 @@
                         v-for="tenant in documentStore.tenants"
                         :key="tenant.id"
                         :value="tenant.id">
-                        {{ tenant.name }} ({{ tenant.domain }}) {{ tenant.selected ? ' - default' : '' }}
+                        {{ tenant.name }} ({{ tenant.domain }})
+                        {{ tenant.selected ? ' - default' : '' }}
                       </SelectItem>
                     </SelectGroup>
                   </SelectContent>
@@ -186,6 +191,11 @@
       </form>
     </DialogContent>
   </Dialog>
+  <p
+    class="text-sm text-gray-500"
+    v-else>
+    Missing permission: you are not assigned to any team.
+  </p>
 </template>
 
 <script setup lang="ts">
@@ -212,7 +222,9 @@ const isOpen = ref<boolean>(false)
 const { toast } = useToast()
 
 const getDefaultTenantId = () => {
-  const selectedTenant = documentStore.tenants.find(tenant => tenant.selected == true)
+  const selectedTenant = documentStore.tenants.find(
+    (tenant) => tenant.selected == true
+  )
   return selectedTenant ? selectedTenant.id : null
 }
 
@@ -244,7 +256,9 @@ const onSubmit = form.handleSubmit(async (values) => {
     }
     const data_id: number | null = await createDocument(values)
     if (data_id) {
-      console.log(`[DEBUG] Document created with ID: ${data_id}, emitting event`)
+      console.log(
+        `[DEBUG] Document created with ID: ${data_id}, emitting event`
+      )
 
       // Process the document automatically after creation
       await processDocument(data_id.toString())
