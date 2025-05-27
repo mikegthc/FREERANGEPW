@@ -7,7 +7,7 @@ error handling, and consistent Redis operations.
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable, Sequence, Iterable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, Optional, TypeVar
 

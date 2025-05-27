@@ -889,11 +889,11 @@ async def get_competitor_analysis(document_id: int, db: AsyncSession) -> Competi
 
 async def get_snapshot_analysis(brief_id: int, db: AsyncSession) -> dict:
     # Ensure the brief exists
-    stmt = (
+    stmt_b = (
         select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False).options(selectinload(Brief.tracked_pages))
     )
-    result = await db.execute(stmt)
-    brief = result.scalar_one_or_none()
+    result_b = await db.execute(stmt_b)
+    brief = result_b.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
 
@@ -914,15 +914,15 @@ async def get_snapshot_analysis(brief_id: int, db: AsyncSession) -> dict:
 
         if tracked_page_id:
             # Query for the latest performance metrics
-            stmt = (
+            stmt_pm = (
                 select(PerformanceMetrics)
                 .where(PerformanceMetrics.tracked_page_id == tracked_page_id)
                 .order_by(PerformanceMetrics.date.desc())
                 .limit(1)
             )
 
-            result = await db.execute(stmt)
-            latest_metrics = result.scalar_one_or_none()
+            result_pm = await db.execute(stmt_pm)
+            latest_metrics = result_pm.scalar_one_or_none()
 
             if latest_metrics:
                 ranking = int(latest_metrics.position)  # Convert position to ranking

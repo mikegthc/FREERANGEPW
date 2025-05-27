@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional, Any
+from typing import Any, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -124,7 +124,7 @@ class PerformanceMetricsResponse(PerformanceMetricsBase):
 class PerformanceMetricsListResponse(BaseModel):
     """Schema for list of performance metrics response."""
 
-    items: List[PerformanceMetricsResponse]
+    items: list[PerformanceMetricsResponse]
     total: int
     page: int
     size: int
@@ -152,6 +152,6 @@ class PerformanceComparisonResponse(BaseModel):
     compare_timeframe: dict[str, datetime]
     metrics_diff: dict[str, float]
     percentage_changes: dict[str, float]
-    significant_changes: List[dict[str, Any]]
+    significant_changes: list[dict[str, Any]]
 
     model_config = {"from_attributes": True}

@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.metrics import PerformanceMetrics
+from app.models.seo import PerformanceMetrics
 from app.models.tracked_page import TrackedPage
 from app.schemas.metrics import (
     PerformanceMetricsCreate,
@@ -180,7 +180,7 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
 
     def _get_start_date(self, end_date: datetime, timeframe: str) -> datetime:
         """Calculate start date based on timeframe."""
-        timeframe_map = {
+        timeframe_map: dict[str, timedelta] = {
             "1d": timedelta(days=1),
             "1w": timedelta(weeks=1),
             "1m": timedelta(days=30),
@@ -188,7 +188,9 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
             "6m": timedelta(days=180),
             "1y": timedelta(days=365),
         }
-        return end_date - timeframe_map.get(timeframe, timeframe_map["1m"])
+        delta: timedelta = timeframe_map.get(timeframe) or timeframe_map["1m"]
+
+        return end_date - delta
 
     def _aggregate_metrics(self, metrics_list: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         """Aggregate metrics from multiple records."""

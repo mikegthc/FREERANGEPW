@@ -6,10 +6,11 @@ TaskGraph-based workflow, using circuit breakers and optimized database patterns
 """
 
 import asyncio
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Optional
 
-from arq.worker import Retry, Worker
+from arq.worker import Retry
 from loguru import logger
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -27,8 +28,12 @@ BATCH_SIZE = 50  # Default batch size, can be overridden from settings
 
 
 async def process_semrush_data(
-    ctx: Worker, brief_id: int, force: bool = False, keyword_ids: Optional[List[int]] = None, **kwargs
-) -> Dict[str, Any]:
+    ctx: Mapping[str, Any],
+    brief_id: int,
+    force: bool = False,
+    keyword_ids: Optional[Sequence[int]] = None,
+    **kwargs: Any,
+) -> dict[str, Any]:
     """
     Process SEMrush keyword data for a brief.
 
@@ -130,8 +135,8 @@ async def process_semrush_data(
 
 
 async def get_keywords_to_process(
-    brief_id: int, force: bool, keyword_ids: Optional[List[int]] = None
-) -> Tuple[List[Tuple[BriefKeyword, str]], Optional[Brief]]:
+    brief_id: int, force: bool, keyword_ids: Optional[Sequence[int]] = None
+) -> tuple[list[tuple[BriefKeyword, str]], Optional[Brief]]:
     """
     Get the keywords that need to be processed.
 
@@ -151,7 +156,7 @@ async def get_keywords_to_process(
     async with optimized_transaction_pattern() as session:
         # Query data with a short transaction
         async with session.begin():
-            from sqlalchemy import select, and_
+            from sqlalchemy import and_, select
 
             # Get the brief
             brief = await session.get(Brief, brief_id)
@@ -198,12 +203,12 @@ async def get_keywords_to_process(
 
 
 async def process_keyword_batches(
-    keywords_to_process: List[Tuple[BriefKeyword, str]],
+    keywords_to_process: Sequence[tuple[BriefKeyword, str]],
     brief: Brief,
     semrush_service: SemrushService,
     redis: Optional[Redis] = None,
     task_key: Optional[str] = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Process keywords in batches.
 
@@ -338,8 +343,8 @@ async def process_keyword_batches(
 
 
 async def process_batch_results(
-    session: AsyncSession, batch: Dict[str, Any], response_data: List[Dict[str, Any]]
-) -> Tuple[int, int]:
+    session: AsyncSession, batch: Mapping[str, Any], response_data: Sequence[Mapping[str, Any]]
+) -> tuple[int, int]:
     """
     Process a batch of SEMrush API results and update the database.
 
@@ -406,9 +411,9 @@ async def process_batch_results(
                         keyword_id = brief_keyword_data["keyword_id"]
 
                         # Query for BriefKeyword within this session
-                        stmt = select(BriefKeyword).where(BriefKeyword.id == brief_keyword_id)
-                        result = await session.execute(stmt)
-                        brief_keyword = result.scalar_one()
+                        stmt_bk = select(BriefKeyword).where(BriefKeyword.id == brief_keyword_id)
+                        result_bk = await session.execute(stmt_bk)
+                        brief_keyword = result_bk.scalar_one()
 
                         # Update BriefKeyword fields
                         brief_keyword.volume = data["volume"]
@@ -425,9 +430,9 @@ async def process_batch_results(
                         # Also update the Keyword record
                         try:
                             # Query for Keyword within this session
-                            stmt = select(Keyword).where(Keyword.id == keyword_id)
-                            result = await session.execute(stmt)
-                            keyword = result.scalar_one()
+                            stmt_k = select(Keyword).where(Keyword.id == keyword_id)
+                            result_k = await session.execute(stmt_k)
+                            keyword = result_k.scalar_one()
 
                             keyword.volume = data["volume"]
                             keyword.kd = data["kd"]
@@ -473,7 +478,7 @@ async def process_batch_results(
     return successful, failed
 
 
-async def update_brief_metadata(brief_id: int, result: Dict[str, Any]) -> None:
+async def update_brief_metadata(brief_id: int, result: Mapping[str, Any]) -> None:
     """
     Update brief metadata with SEMrush data processing results.
 
@@ -518,7 +523,9 @@ async def update_brief_metadata(brief_id: int, result: Dict[str, Any]) -> None:
                 brief.brief_metadata = metadata
 
 
-async def process_semrush_data_for_graph(redis: Redis, brief_id: int, force: bool = False, **kwargs) -> Dict[str, Any]:
+async def process_semrush_data_for_graph(
+    redis: Redis, brief_id: int, force: bool = False, **kwargs: Any
+) -> dict[str, Any]:
     """
     Process SEMrush keyword data for a brief as part of a TaskGraph.
 

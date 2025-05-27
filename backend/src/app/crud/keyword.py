@@ -106,7 +106,7 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get(self, db: AsyncSession, id: int) -> Optional[BriefKeyword]:
+    async def get(self, db: AsyncSession, id: int, *, include_deleted: bool = False) -> Optional[BriefKeyword]:
         """Get brief keyword by ID."""
         query = (
             select(self.model)
@@ -118,7 +118,7 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
 
     async def get_by_brief_for_frontend(
         self, db: AsyncSession, *, brief_id: int, skip: int = 0, limit: int = 100
-    ) -> list:
+    ) -> list[dict[str, Any]]:
         """Get keywords for a brief with formatting for frontend."""
         query = (
             select(self.model, Keyword.keyword_text)
@@ -154,7 +154,7 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
 
     async def get_by_brief_and_id_for_frontend(
         self, db: AsyncSession, *, brief_id: int, brief_keyword_ids: Sequence[int]
-    ) -> list[BriefKeyword]:
+    ) -> list[dict[str, Any]]:
         query = (
             select(self.model, Keyword.keyword_text)
             .join(Keyword, self.model.keyword_id == Keyword.id)

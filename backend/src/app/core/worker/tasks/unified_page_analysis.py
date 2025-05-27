@@ -1,8 +1,9 @@
 import asyncio
 import json
 import re
+from collections.abc import Mapping, MutableMapping
 from datetime import UTC, datetime
-from typing import Any, Optional, Union
+from typing import Any, Optional, Protocol, Union
 from urllib.parse import urljoin, urlparse
 
 import extruct
@@ -19,6 +20,13 @@ from src.app.core.worker.db import async_session
 from src.app.core.worker.utils import get_tracked_pages
 from src.app.models.seo import PageSnapshot, SnapshotHeading
 from src.app.models.serp import BriefCompetitor, CompetitorHeading, CompetitorPage, CompetitorSnapshot
+
+
+class HasTypeAttributes(Protocol):
+    def __getattr__(self, name: str) -> Any: ...
+
+
+SchemaItem = Union[Mapping[str, Any], HasTypeAttributes]
 
 
 def get_base_url(url: str, html_content: str) -> str:
@@ -536,7 +544,7 @@ class ContentAnalyzer:
                 "summary": {"total_schemas": 0, "schema_types": [], "implementation_counts": {}},
             }
 
-    def _process_schema_item(self, item, source_type, results):
+    def _process_schema_item(self, item: SchemaItem, source_type: str, results: MutableMapping[str, Any]) -> None:
         """Helper method to process a schema item and add it to results."""
         if not isinstance(item, dict):
             # Try to get schema type from non-dictionary item if possible
@@ -779,6 +787,7 @@ async def analyze_content_for_brief(
         except Exception as e:
             logger.error(f"Failed to create Redis client: {str(e)}")
             # Continue without Redis - status updates will fail but content analysis can proceed
+    assert redis is not None, "Redis client must be provided or created"
 
     try:
         # Get tracked pages
@@ -789,13 +798,13 @@ async def analyze_content_for_brief(
             # Using a short transaction for query only
             async with session.begin():
                 # Get all competitor pages for the brief
-                stmt = (
+                stmt_cp = (
                     select(CompetitorPage)
                     .join(BriefCompetitor, BriefCompetitor.competitor_page_id == CompetitorPage.id)
                     .where(BriefCompetitor.brief_id == brief_id, CompetitorPage.is_deleted == False)
                 )
-                result = await session.execute(stmt)
-                competitor_pages = result.scalars().all()
+                result_cp = await session.execute(stmt_cp)
+                competitor_pages = result_cp.scalars().all()
 
         logger.info(
             f"Found {len(tracked_pages)} tracked pages and {len(competitor_pages)} competitor pages for brief {brief_id}"
@@ -823,14 +832,14 @@ async def analyze_content_for_brief(
                 # Get latest snapshot
                 async with optimized_transaction_pattern() as session:
                     async with session.begin():
-                        stmt = (
+                        stmt_ps = (
                             select(PageSnapshot)
                             .where(PageSnapshot.tracked_page_id == page.id, PageSnapshot.is_deleted == False)
                             .order_by(PageSnapshot.created_at.desc())
                             .limit(1)
                         )
-                        result = await session.execute(stmt)
-                        snapshot = result.scalar_one_or_none()
+                        result_ps = await session.execute(stmt_ps)
+                        snapshot = result_ps.scalar_one_or_none()
 
                         if not snapshot or not snapshot.raw_html:
                             logger.warning(f"No valid snapshot found for tracked page {page.id}")
@@ -902,12 +911,12 @@ async def analyze_content_for_brief(
 
         # Process competitor pages
         competitor_results = {}
-        for page in competitor_pages:
+        for c_page in competitor_pages:
             try:
                 # Get latest snapshot
                 async with optimized_transaction_pattern() as session:
                     async with session.begin():
-                        stmt = (
+                        stmt_cs = (
                             select(CompetitorSnapshot)
                             .where(
                                 CompetitorSnapshot.competitor_page_id == page.id, CompetitorSnapshot.is_deleted == False
@@ -915,10 +924,10 @@ async def analyze_content_for_brief(
                             .order_by(CompetitorSnapshot.created_at.desc())
                             .limit(1)
                         )
-                        result = await session.execute(stmt)
-                        snapshot = result.scalar_one_or_none()
+                        result_cs = await session.execute(stmt_cs)
+                        c_snapshot = result_cs.scalar_one_or_none()
 
-                        if not snapshot or not snapshot.raw_html:
+                        if not c_snapshot or not c_snapshot.raw_html:
                             logger.warning(f"No valid snapshot found for competitor page {page.id}")
                             continue
 
@@ -926,16 +935,16 @@ async def analyze_content_for_brief(
                     ctx = {"redis": redis, "brief_id": brief_id}
 
                     # Use the unified analyze_snapshot function
-                    result = await analyze_snapshot(ctx, snapshot.id)
+                    result = await analyze_snapshot(ctx, c_snapshot.id)
 
                     # Extract data from snapshot content_analysis
-                    if hasattr(snapshot, "content_analysis") and snapshot.content_analysis:
-                        analysis_results = snapshot.content_analysis
+                    if hasattr(c_snapshot, "content_analysis") and c_snapshot.content_analysis:
+                        analysis_results = c_snapshot.content_analysis
 
-                        competitor_results[page.id] = {
-                            "url": page.url,
-                            "snapshot_id": snapshot.id,
-                            "domain": urlparse(page.url).netloc,
+                        competitor_results[c_page.id] = {
+                            "url": c_page.url,
+                            "snapshot_id": c_snapshot.id,
+                            "domain": urlparse(c_page.url).netloc,
                             "title": analysis_results.get("seo_metrics", {}).get("meta_tags", {}).get("title", ""),
                             "analysis_summary": {
                                 "word_count": analysis_results.get("seo_metrics", {}).get("word_count", 0),
@@ -950,9 +959,9 @@ async def analyze_content_for_brief(
                         }
                     else:
                         competitor_results[page.id] = {
-                            "url": page.url,
-                            "snapshot_id": snapshot.id,
-                            "domain": urlparse(page.url).netloc,
+                            "url": c_page.url,
+                            "snapshot_id": c_snapshot.id,
+                            "domain": urlparse(c_page.url).netloc,
                             "title": "",
                             "analysis_summary": {
                                 "word_count": 0,
@@ -976,16 +985,16 @@ async def analyze_content_for_brief(
                         metadata={
                             "total_pages": total_pages,
                             "processed_pages": processed_pages,
-                            "current_page": f"competitor_page:{page.id}",
-                            "page_url": page.url,
+                            "current_page": f"competitor_page:{c_page.id}",
+                            "page_url": c_page.url,
                         },
                     )
 
                     logger.info(
-                        f"Successfully analyzed competitor page {page.id}: {page.url} ({processed_pages}/{total_pages})"
+                        f"Successfully analyzed competitor page {c_page.id}: {c_page.url} ({processed_pages}/{total_pages})"
                     )
             except Exception as e:
-                logger.error(f"Error analyzing competitor page {page.id}: {str(e)}")
+                logger.error(f"Error analyzing competitor page {c_page.id}: {str(e)}")
 
         # Update brief metadata with analysis results
         await update_brief_metadata(
@@ -1114,7 +1123,7 @@ async def analyze_page_content(
                 asyncio.to_thread(analyzer.analyze_structured_data),
                 timeout=60.0,  # 60 second timeout
             )
-        except (asyncio.TimeoutError, Exception) as e:
+        except (TimeoutError, Exception) as e:
             logger.warning(f"Error or timeout analyzing structured data: {str(e)}")
             structured_data = {
                 "schemas_found": [],
@@ -1128,7 +1137,7 @@ async def analyze_page_content(
                 asyncio.to_thread(analyzer.analyze_visual_elements),
                 timeout=30.0,  # 30 second timeout
             )
-        except (asyncio.TimeoutError, Exception) as e:
+        except (TimeoutError, Exception) as e:
             logger.warning(f"Error or timeout analyzing visual elements: {str(e)}")
             visual_elements = {
                 "images": {"count": 0, "details": [], "with_alt": 0, "lazy_loaded": 0},
@@ -1148,7 +1157,7 @@ async def analyze_page_content(
                 asyncio.to_thread(analyzer.find_cta_positions),
                 timeout=30.0,  # 30 second timeout
             )
-        except (asyncio.TimeoutError, Exception) as e:
+        except (TimeoutError, Exception) as e:
             logger.warning(f"Error or timeout finding CTA positions: {str(e)}")
             cta_positions = []
 
@@ -1157,7 +1166,7 @@ async def analyze_page_content(
                 asyncio.to_thread(analyzer.analyze_faqs),
                 timeout=30.0,  # 30 second timeout
             )
-        except (asyncio.TimeoutError, Exception) as e:
+        except (TimeoutError, Exception) as e:
             logger.warning(f"Error or timeout analyzing FAQs: {str(e)}")
             faq_analysis = {"count": 0, "faqs": [], "has_schema_markup": False, "sources": {"schema": 0, "html": 0}}
 

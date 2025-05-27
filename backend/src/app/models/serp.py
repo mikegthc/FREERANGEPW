@@ -121,7 +121,7 @@ class CompetitorSnapshot(Base):
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Analysis data in JSON format
-    content_analysis = Column(
+    content_analysis: Mapped[Optional[dict[str, Any]]] = mapped_column(
         JSON,
         nullable=True,
         default={

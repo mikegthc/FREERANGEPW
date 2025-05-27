@@ -14,7 +14,6 @@ from typing import Any
 
 from arq import Worker
 from arq.connections import ArqRedis
-from arq.worker import Worker
 from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload

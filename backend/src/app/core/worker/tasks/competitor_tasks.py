@@ -562,7 +562,7 @@ async def process_competitors_for_graph(redis: ArqRedis, brief_id: int, force: b
         return {"status": "error", "message": f"Database error: {str(e)}"}
 
     # Use our new batch processing helper
-    async def process_single_competitor(competitor):
+    async def process_single_competitor(competitor: CompetitorPage) -> dict[str, Any]:
         """Process a single competitor."""
         async with semaphore:
             try:
@@ -688,7 +688,7 @@ async def process_competitors_for_graph(redis: ArqRedis, brief_id: int, force: b
                                 "snapshot_id": snapshot_id,
                                 "message": result,
                             }
-                    except asyncio.TimeoutError:
+                    except TimeoutError:
                         logger.warning(f"Timeout waiting for competitor job {job_id}")
                         return {"status": "timeout", "competitor_id": competitor.id}
                     except Exception as e:

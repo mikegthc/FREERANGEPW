@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import Optional
+from typing import Optional, cast
 
 from arq.connections import ArqRedis, RedisSettings, create_pool
 from loguru import logger
@@ -59,6 +59,7 @@ async def get_redis_pool(settings: RedisSettings) -> ConnectionPool:
                         max_connections=10,  # Minimal connections
                         socket_timeout=5,  # Default timeout
                     )
+    _pool = cast(ConnectionPool, _pool)
 
     return _pool
 
@@ -95,7 +96,7 @@ async def get_arq_redis(settings: RedisSettings) -> ArqRedis:
                 logger.info("Creating new ARQ Redis client")
                 _arq_redis = await create_pool(settings)
                 logger.info("ARQ Redis client created")
-
+    _arq_redis = cast(ArqRedis, _arq_redis)
     return _arq_redis
 
 

@@ -37,7 +37,7 @@ class GoogleService:
 
         logger.debug("GoogleService initialized with circuit breaker")
 
-    async def get_search_console_service(self) -> Resource:
+    async def get_search_console_service(self) -> Resource | None:
         """
         Initialize and return a Google Search Console service.
 

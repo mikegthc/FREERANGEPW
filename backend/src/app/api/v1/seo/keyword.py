@@ -6,15 +6,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.app.api.dependencies import get_current_user
 from src.app.core.db.database import get_db
 from src.app.crud.keyword import keyword_crud
-from src.app.models.user import User
 from src.app.models.seo import Keyword
+from src.app.models.user import User
 from src.app.schemas.keyword import (
     KeywordCreate,
     KeywordListResponse,
     KeywordResponse,
     KeywordUpdate,
 )
-
 
 router = APIRouter()
 

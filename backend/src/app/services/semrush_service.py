@@ -3,6 +3,7 @@
 import asyncio
 import csv
 import io
+from collections.abc import Mapping
 from typing import Any, Optional, cast
 
 import httpx
@@ -60,7 +61,10 @@ class SemrushService:
     """Service for handling Semrush API interactions."""
 
     def __init__(
-        self, api_key: str = settings.SEMRUSH_API_KEY, mock: bool = False, worker_ctx: Optional[dict[str, Any]] = None
+        self,
+        api_key: str = settings.SEMRUSH_API_KEY,
+        mock: bool = False,
+        worker_ctx: Optional[Mapping[str, Any]] = None,
     ) -> None:
         self.mock = mock
         self.worker_ctx = worker_ctx

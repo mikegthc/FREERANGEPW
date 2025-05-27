@@ -1,5 +1,4 @@
 from datetime import timedelta
-from typing import Any
 
 from fastapi import APIRouter, Body, Cookie, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm

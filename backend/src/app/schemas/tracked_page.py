@@ -1,10 +1,11 @@
 """TrackedPage schemas."""
 
-from typing import Optional, Any
-from pydantic import BaseModel, Field
 from datetime import datetime
+from typing import Any, Optional
 
-from src.app.models.enums import PageType, PageStatus, LanguageEnum
+from pydantic import BaseModel, Field
+
+from src.app.models.enums import LanguageEnum, PageStatus, PageType
 from src.app.schemas.base import BaseSchema
 
 

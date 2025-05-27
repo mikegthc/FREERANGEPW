@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.snapshot import PageSnapshot, SnapshotHeading
+from app.models.seo import PageSnapshot, SnapshotHeading
 from app.models.tracked_page import TrackedPage
 from app.schemas.snapshot import (
     PageSnapshotCreate,

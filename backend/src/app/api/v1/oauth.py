@@ -2,7 +2,7 @@ import secrets
 import urllib.parse
 from datetime import timedelta
 
-from authlib.integrations.starlette_client import OAuth, OAuthError
+from authlib.integrations.starlette_client import OAuth, OAuthError, StarletteOAuth1App, StarletteOAuth2App
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from loguru import logger
@@ -22,7 +22,7 @@ router = APIRouter()
 oauth = OAuth()
 
 # Configure Allianz OAuth client
-allianz = oauth.register(
+allianz: StarletteOAuth1App | StarletteOAuth2App = oauth.register(
     name="allianz",
     server_metadata_url=settings.OAUTH_SERVER_METADATA_URL,
     client_id=settings.OAUTH_CLIENT_ID,
@@ -34,7 +34,7 @@ allianz = oauth.register(
 
 
 @router.get("/allianz")
-async def login_allianz(request: Request):
+async def login_allianz(request: Request) -> RedirectResponse:
     """Initiate Allianz OAuth login flow"""
     redirect_uri = settings.OAUTH_REDIRECT_URI
     logger.info(f"Session before OAuth redirect: {request.session}")
@@ -47,11 +47,12 @@ async def login_allianz(request: Request):
     try:
         # Initiate OAuth flow with Allianz, pass the redirect_uri as a named parameter
         logger.info(f"Redirecting to Allianz OAuth with callback URL: {redirect_uri}")
-        return await allianz.authorize_redirect(
+        response: RedirectResponse = await allianz.authorize_redirect(
             request,
             redirect_uri=redirect_uri,
             state=state,  # Explicitly pass the state parameter
         )
+        return response
     except OAuthError as e:
         logger.error(f"Error occurred during OAuth authorization: {e.error}")
         raise HTTPException(
@@ -60,7 +61,9 @@ async def login_allianz(request: Request):
 
 
 @router.get("/callback")
-async def auth_callback(request: Request, response: RedirectResponse, db: AsyncSession = Depends(get_db)):
+async def auth_callback(
+    request: Request, response: RedirectResponse, db: AsyncSession = Depends(get_db)
+) -> RedirectResponse:
     """Process OAuth callback from provider"""
     logger.info(f"Received OAuth callback request: {request.query_params}")
     logger.info(f"Session in callback: {request.session}")
@@ -188,7 +191,7 @@ async def auth_callback(request: Request, response: RedirectResponse, db: AsyncS
 
 
 # Sync user permissions from OAuth provider with database (format: "domain:role" e.g. "allianz.de:viewer", default role: viewer)
-async def sync_user_permissions(db: AsyncSession, user: UserBase, permissions: list[str]):
+async def sync_user_permissions(db: AsyncSession, user: UserBase, permissions: list[str]) -> None:
     tenant_ids = []
 
     try:

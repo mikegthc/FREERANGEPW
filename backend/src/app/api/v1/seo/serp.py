@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from src.app.api.dependencies import get_current_user
-from src.app.core.db.database import get_db
+from src.app.core.db.database import async_session, get_db
 from src.app.models.seo import Brief
 from src.app.models.serp import CompetitorPage, SerpEntry, SerpQuery
 from src.app.models.user import User
