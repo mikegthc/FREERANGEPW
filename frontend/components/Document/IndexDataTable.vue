@@ -13,17 +13,17 @@
           :aria-describedby="undefined"
           @update:model-value="onTenantFilterChange"
           :modelValue="tenantID"
-          v-if="userCookie.is_superuser === true">
+          v-if="documentStore.tenants.length > 1 || userCookie.is_superuser === true">
           <SelectTrigger class="min-w-64 bg-white">
             <SelectValue placeholder="Select the team" />
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              <SelectItem :value="'0'">Any team</SelectItem>
+              <SelectItem value="0">Any team</SelectItem>
               <SelectItem
                 v-for="tenant in documentStore.tenants"
-                :key="tenant.id.toString()"
-                :value="tenant.id.toString()">
+                :key="tenant.id"
+                :value="tenant.id">
                 {{ tenant.name }}
                 ({{ tenant.domain }})
               </SelectItem>
@@ -704,8 +704,26 @@ onMounted(async () => {
   await documentStore.fetchDocuments()
   await documentStore.fetchTenants()
 
-  tenantID.value =
-    documentStore.tenants.find((e) => e.selected === true)?.id.toString() ?? ''
+  // Set the default tenant ID
+  const defaultTenantId = documentStore.tenants.find((e) => e.selected === true)?.id ?? null
+  tenantID.value = defaultTenantId
+  
+  // Update column visibility based on tenant count and superuser status
+  columnVisibility.value = {
+    ...columnVisibility.value,
+    tenant_id: documentStore.tenants.length > 1 || userCookie.is_superuser === true
+  }
+  
+  // Apply the tenant filter if a default tenant is selected and user has multiple tenants
+  if (defaultTenantId && (documentStore.tenants.length > 1 || userCookie.is_superuser === true)) {
+    // Need to wait for table to be initialized
+    nextTick(() => {
+      if (table.value) {
+        console.log('Applying initial tenant filter:', defaultTenantId)
+        applyCustomFilter([defaultTenantId], 'tenant_id')
+      }
+    })
+  }
 
   // Initialize document statuses
   documentStore.documents.forEach((doc) => {
@@ -767,7 +785,10 @@ onMounted(async () => {
 })
 
 const sorting = ref<SortingState>([])
-const columnVisibility = ref<VisibilityState>()
+// Initialize column visibility with tenant_id column hidden by default
+const columnVisibility = ref<VisibilityState>({
+  tenant_id: documentStore.tenants.length > 1 || userCookie.is_superuser === true
+})
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})
 
@@ -875,6 +896,28 @@ const columns: ColumnDef<ApiDocument>[] = [
         },
         keyword || ''
       )
+    }
+  },
+  {
+    accessorKey: 'tenant_id',
+    header: () =>
+      h('div', { class: 'text-left color-text-muted' }, 'Team'),
+    cell: ({ row }: { row: TableRow }) => {
+      const tenantId = row.getValue('tenant_id')
+      return h(
+        'div',
+        {
+          class: 'text-left text-sm color-text-muted'
+        },
+        getTenantName(tenantId)
+      )
+    },
+    filterFn: (row, columnId, filterValue: number[]) => {
+      if (filterValue.length === 0) {
+        return true
+      }
+      const tenant_id = row.original.tenant_id
+      return filterValue.includes(tenant_id)
     }
   },
   // {
@@ -1012,24 +1055,6 @@ const columns: ColumnDef<ApiDocument>[] = [
   }
 ]
 
-// Add tenant id column to 5th column
-if (userCookie.value.is_superuser === true) {
-  columns.splice(5, 0, {
-    accessorKey: 'tenant_id',
-    header: () => h('div', { class: 'color-text-muted' }, 'Team'),
-    cell: ({ row }) =>
-      h('div', { class: '' }, getTenantName(row.getValue('tenant_id'))),
-    filterFn: (row, columnId, filterValue: string[]) => {
-      if (filterValue.length === 0) {
-        return true
-      }
-      const tenant_id = row.original.tenant_id.toString()
-
-      return filterValue.includes(tenant_id)
-    }
-  })
-}
-
 const applyCustomFilter = (value: [], columnId: string) => {
   const filters = [...table.value.getState().columnFilters]
   const existingFilterIndex = filters.findIndex(
@@ -1125,7 +1150,14 @@ const onGlobalFilterChange = (value: string | number) => {
 }
 
 const onTenantFilterChange = (value: string | number) => {
-  applyCustomFilter(value === '0' ? [] : [value], 'tenant_id')
+  console.log('Tenant filter changed to:', value)
+  // Update the tenantID ref to maintain the selected value in the dropdown
+  tenantID.value = value
+  
+  // Convert string to number if needed, since tenant_id is stored as a number
+  const numericValue = typeof value === 'string' ? parseInt(value) : value
+  // Apply filter only if a valid tenant is selected (not '0')
+  applyCustomFilter(value === '0' ? [] : [numericValue], 'tenant_id')
 }
 
 const confirmDelete = async () => {

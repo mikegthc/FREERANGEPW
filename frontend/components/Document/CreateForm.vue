@@ -1,7 +1,8 @@
 <template>
   <Dialog
     :open="isOpen"
-    @update:open="toggleDialog">
+    @update:open="toggleDialog"
+    v-if="userCookie.is_superuser || documentStore.tenants.length > 0">
     <DialogTrigger as-child>
       <Button type="button">Create Document</Button>
     </DialogTrigger>
@@ -148,7 +149,10 @@
           </div>
           <!-- Tenant Selection (only for superusers or users assigned to multiple tenants) -->
           <FormField
-            v-if="documentStore.tenants.length > 1 || userCookie.is_superuser === true"
+            v-if="
+              documentStore.tenants.length > 1 ||
+              userCookie.is_superuser === true
+            "
             v-slot="{ componentField }"
             name="tenant_id">
             <FormItem>
@@ -166,8 +170,9 @@
                       <SelectItem
                         v-for="tenant in documentStore.tenants"
                         :key="tenant.id"
-                        :value="tenant.id.toString()">
-                        {{ tenant.name }} ({{ tenant.domain }}) {{ tenant.selected ? ' - default' : '' }}
+                        :value="tenant.id">
+                        {{ tenant.name }} ({{ tenant.domain }})
+                        {{ tenant.selected ? ' - default' : '' }}
                       </SelectItem>
                     </SelectGroup>
                   </SelectContent>
@@ -186,6 +191,11 @@
       </form>
     </DialogContent>
   </Dialog>
+  <p
+    class="text-sm text-gray-500"
+    v-else>
+    Missing permission: you are not assigned to any team.
+  </p>
 </template>
 
 <script setup lang="ts">
@@ -212,8 +222,10 @@ const isOpen = ref<boolean>(false)
 const { toast } = useToast()
 
 const getDefaultTenantId = () => {
-  const selectedTenant = documentStore.tenants.find(tenant => tenant.selected == true)
-  return selectedTenant ? selectedTenant.id.toString() : ''
+  const selectedTenant = documentStore.tenants.find(
+    (tenant) => tenant.selected == true
+  )
+  return selectedTenant ? selectedTenant.id : null
 }
 
 const formSchema = toTypedSchema(
@@ -224,18 +236,19 @@ const formSchema = toTypedSchema(
     page_type: z.enum(['product', 'advisory', 'blog']),
     country: z.enum(['DE', 'AU', 'CZ', 'IE', 'CH']),
     language: z.enum(['DE', 'EN', 'CS']),
-    tenant_id: z.string().optional()
+    tenant_id: z.union([z.number(), z.null()]).optional()
   })
 )
 
 const form = useForm({
   validationSchema: formSchema,
   initialValues: {
-    tenant_id: getDefaultTenantId() // Set default tenant_id
+    tenant_id: getDefaultTenantId()
   }
 })
 
 const onSubmit = form.handleSubmit(async (values) => {
+  console.log('Form submit with values:', values)
   isOpen.value = false
   try {
     if (!values.title) {
@@ -249,7 +262,6 @@ const onSubmit = form.handleSubmit(async (values) => {
 
       // Process the document automatically after creation
       await processDocument(data_id.toString())
-
       emit('documentCreated', data_id.toString())
       toast({
         title: 'Page Added Successfully',
@@ -277,7 +289,6 @@ const toggleDialog = () => {
     return navigateTo('/login')
   }
   form.setFieldValue('tenant_id', getDefaultTenantId())
-
   isOpen.value = !isOpen.value
 }
 </script>

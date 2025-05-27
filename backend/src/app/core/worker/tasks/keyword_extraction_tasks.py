@@ -49,12 +49,15 @@ from src.app.core.worker.utils import (
 from src.app.models.seo import Brief, BriefKeyword, Keyword, PageSnapshot, SnapshotHeading
 
 # Import CompetitorSnapshot and related models from the correct module
+# Import CompetitorSnapshot and related models from the correct module
 from src.app.models.serp import (
     BriefCompetitor,
     CompetitorHeading,
     CompetitorPage,
     CompetitorSnapshot,
     CompetitorSnapshotKeyword,
+    SerpEntry,
+    SerpQuery,
 )
 from src.app.models.tracked_page import TrackedPage
 from src.app.services.ai_service import (
@@ -1215,7 +1218,18 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
 
             competitor_jobs = [job for job in competitor_results if job is not None]
 
-        all_jobs = tracked_page_jobs + competitor_jobs
+        # Step 4.5: Extract keywords from Snippets
+        snippet_job_id = get_deterministic_job_id("extract_keywords_from_snippets", brief_id)
+        job_status = await get_job_status_safely(snippet_job_id, redis)
+
+        if job_status in ["queued", "in_progress"]:
+            logger.info(f"Snippet keywords job already running with status: {job_status}")
+            snippet_job = {"job_id": snippet_job_id, "status": job_status}
+        else:
+            snippet_job = await redis.enqueue_job(
+                "extract_keywords_from_snippets", brief_id, force=force, _queue_name=queue_name, _job_id=snippet_job_id
+            )
+            logger.info("Queued job for extracting keywords from snippets")
 
         # Step 5: Queue SEMrush related keywords
         semrush_job_id = get_deterministic_job_id("related_keywords_semrush", brief_id)
@@ -1229,10 +1243,13 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                 "get_related_keywords_semrush", brief_id, force=force, _queue_name=queue_name, _job_id=semrush_job_id
             )
             logger.info("Queued job for getting related keywords from SEMrush")
-            if semrush_job:
-                all_jobs.append(semrush_job)
-            else:
-                logger.warning("Failed to queue SEMrush related keywords job")
+
+        # Combine all jobs
+        all_jobs = tracked_page_jobs + competitor_jobs
+        if snippet_job:
+            all_jobs.append(snippet_job)
+        if semrush_job:
+            all_jobs.append(semrush_job)
 
         # Step 5.5: Get Google Ads keywords
         google_ads_job_id = get_deterministic_job_id("related_keywords_google_ads", brief_id)
@@ -1843,6 +1860,106 @@ async def extract_keywords_from_snapshot(
 
         # Wrap in more informative exception
         raise Exception(f"Failed to extract keywords: {str(e)}")
+
+
+async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> dict[str, Any]:
+    """
+    Extract keywords from SERP snippets with optimized progress tracking.
+
+    Args:
+        ctx: Worker context
+        brief_id: ID of the brief
+        force: If True, will force reprocessing even if keywords already exist
+
+    Returns:
+        str: Result message
+    """
+    logger.info(f"Extracting keywords from SERP snippets for brief {brief_id}, force={force}")
+    redis = ctx.get("redis")
+    task_key = f"task:keyword_extraction_snippets_{brief_id}"
+    try:
+        async with optimized_transaction_pattern() as session:
+            brief = None
+            has_extracted_keywords = False
+
+            # Step 1: Query data with a short transaction
+            async with session.begin():
+                brief = await session.get(Brief, brief_id)
+                if not brief:
+                    raise ValueError(f"Brief with id {brief_id} not found")
+
+                stmt_bk = select(BriefKeyword).where(
+                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.source == "snippets",
+                    BriefKeyword.is_deleted == False,
+                )
+
+                result_bk = await session.execute(stmt_bk)
+                has_extracted_keywords = result_bk.scalar_one_or_none() is not None
+
+                stmt_se = (
+                    select(SerpEntry.snippet, SerpEntry.title).join(SerpQuery).where(SerpQuery.brief_id == brief_id)
+                )
+                result_se = await session.execute(stmt_se)
+                snippets = result_se.all()
+                content = "\n".join([snippet[0] + "\n" + snippet[1] for snippet in snippets])
+
+            # Extract keywords from the brief keywords
+            if has_extracted_keywords and not force:
+                logger.info(f"Keywords already extracted from SERP snippets for brief {brief_id}, skipping")
+                return {"status": "skipped", "message": "snippet keywords already exist"}
+
+            if not content:
+                logger.warning(f"No snippet content found for brief {brief_id}")
+                return {"status": "skipped", "message": "no snippet content found"}
+
+            logger.info(f"Extracting keywords from SERP snippets for brief {brief_id}")
+
+            try:
+                keywords = await extract_keywords_from_content(
+                    content=content, focus_keyword=brief.focus_keyword, language=brief.language.value, worker_ctx=ctx
+                )
+
+                # Update progress
+                logger.info(f"Extracted {len(keywords)} keywords from SERP snippets for brief {brief_id}")
+
+            except Exception as e:
+                # Check if it's a retry exception
+                logger.error(f"Error extracting keywords: {str(e)}")
+                if hasattr(e, "defer") or "Retry" in str(type(e)):
+                    logger.info(f"Retrying snippet keyword extraction for brief {brief_id}")
+                    raise
+                error_msg = f"Error extracting keywords from SERP snippets {e.__traceback__._tb_lineno}: {str(e)}"
+                return {"status": "error", "message": error_msg}
+
+            # Step 3: Store keywords in database
+            try:
+                keywords_ids = await batch_insert_keywords(
+                    db=session,
+                    keywords=keywords,
+                    brief_id=brief_id,
+                    source="snippets",
+                    language=brief.language.value.lower(),
+                )
+
+                return {
+                    "status": "success",
+                    "message": f"Successfully extracted {len(keywords_ids)} keywords from SERP snippets for brief {brief_id}",
+                }
+
+            except Exception as e:
+                logger.error(f"Error storing keywords: {str(e)}")
+                return {"status": "error", "message": f"Error storing keywords: {str(e)}"}
+
+    except Retry as retry_error:
+        # This is a special case for retryable errors - pass through to let ARQ handle it
+        logger.warning(f"Retryable error for brief {brief_id}")
+
+        raise  # Re-raise Retry exception to let ARQ handle it properly
+
+    except Exception as e:
+        logger.error(f"Unexpected error in keyword extraction: {str(e)}")
+        raise Exception(f"Failed to extract keywords, line {e.__traceback__._tb_lineno}: {str(e)}")
 
 
 async def calculate_competitor_usage_and_gap(
