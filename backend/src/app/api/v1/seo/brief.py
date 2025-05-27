@@ -2,10 +2,12 @@ import hashlib
 import json
 import time
 import uuid
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, Optional
 from urllib.parse import urlparse
 
+from arq import ArqRedis
 from arq.connections import Redis
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
@@ -73,7 +75,7 @@ async def get_briefs(
     db: AsyncSession = Depends(get_db),
     default_tenant: Tenant = Depends(get_default_tenant),
     current_user: User = Depends(get_current_user),
-):
+) -> list[dict[str, Any]]:
     """Get all briefs for a tenant."""
     if current_user.is_superuser:
         stmt = (
@@ -124,7 +126,7 @@ async def get_briefs(
 @router.post("", response_model=BriefInDB, status_code=status.HTTP_201_CREATED)
 async def create_brief(
     brief: BriefCreateAPI, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
-):
+) -> Brief:
     """Create a new brief for a tenant."""
     try:
         tenant_id = None
@@ -179,7 +181,7 @@ async def create_brief(
 
 
 @router.get("/{brief_id}", response_model=BriefInDB)
-async def get_brief(brief_id: int, db: AsyncSession = Depends(get_db)):
+async def get_brief(brief_id: int, db: AsyncSession = Depends(get_db)) -> Brief:
     """Get a specific brief by ID."""
     result = await db.execute(select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False))
     brief = result.scalar_one_or_none()
@@ -189,7 +191,7 @@ async def get_brief(brief_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.put("/{brief_id}", response_model=BriefInDB)
-async def update_brief(brief_id: int, brief: BriefUpdate, db: AsyncSession = Depends(get_db)):
+async def update_brief(brief_id: int, brief: BriefUpdate, db: AsyncSession = Depends(get_db)) -> Brief:
     """Update a specific brief."""
     result = await db.execute(select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False))
     db_brief = result.scalar_one_or_none()
@@ -205,7 +207,7 @@ async def update_brief(brief_id: int, brief: BriefUpdate, db: AsyncSession = Dep
 
 
 @router.delete("/{brief_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_brief(brief_id: int, db: AsyncSession = Depends(get_db)):
+async def delete_brief(brief_id: int, db: AsyncSession = Depends(get_db)) -> None:
     """Soft delete a brief."""
     result = await db.execute(select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False))
     db_brief = result.scalar_one_or_none()
@@ -225,7 +227,7 @@ async def process_brief(
     force: bool = False,  # Add force parameter with default False
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-):
+) -> Brief:
     """
     Process a brief by triggering the content analysis pipeline:
     1. SERP Analysis - Find competitor pages
@@ -358,7 +360,7 @@ async def process_brief(
 
 
 @router.get("/{brief_id}/metadata", response_model=dict[str, Any])
-async def get_brief_metadata(brief_id: int, db: AsyncSession = Depends(get_db)):
+async def get_brief_metadata(brief_id: int, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     """Get metadata for a brief."""
     stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
     result = await db.execute(stmt)
@@ -376,7 +378,7 @@ async def update_brief_metadata_endpoint(
     metadata: dict[str, Any],
     db: AsyncSession = Depends(get_db),
     redis: Optional[Redis] = Depends(get_arq_redis_pool),
-):
+) -> dict[str, Any]:
     """Update metadata for a brief."""
     success = await update_brief_metadata(brief_id, metadata, redis)
     if not success:
@@ -406,7 +408,7 @@ async def update_brief_metadata_endpoint(
 
 
 @router.get("/{brief_id}/overview", response_model=BriefOverview)
-async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
+async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) -> BriefOverview:
     """Get overview section of a brief."""
     # Query brief with tracked_pages relationship loaded
     stmt = (
@@ -584,7 +586,7 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/{brief_id}/performance", response_model=BriefPerformance)
-async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db)):
+async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db)) -> BriefPerformance:
     """Get performance metrics of a brief."""
     stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
     result = await db.execute(stmt)
@@ -709,7 +711,7 @@ async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db
     return BriefPerformance(**performance_data)
 
 
-def normalize_metric(metric):
+def normalize_metric(metric: Mapping[str, Any]) -> dict[str, Any]:
     """
     Normalize a metric object to ensure it has all required fields in the correct format.
 
@@ -788,7 +790,7 @@ def normalize_metric(metric):
 
 
 @router.get("/{brief_id}/keyword_analysis", response_model=BriefKeywordAnalysis)
-async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(get_db)):
+async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(get_db)) -> BriefKeywordAnalysis:
     """Get keyword analysis data of a brief."""
     stmt = (
         select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False).options(selectinload(Brief.tracked_pages))
@@ -954,7 +956,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
 
 
 @router.get("/{brief_id}/competitor_analysis", response_model=BriefCompetitorAnalysis)
-async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depends(get_db)):
+async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depends(get_db)) -> BriefCompetitorAnalysis:
     """Get competitor analysis data of a brief."""
     stmt = (
         select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False).options(selectinload(Brief.tracked_pages))
@@ -1009,7 +1011,7 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
 
 
 @router.get("/{brief_id}/seo_structure", response_model=BriefSEOStructure)
-async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_db)):
+async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_db)) -> BriefSEOStructure:
     """Get SEO structure recommendations of a brief."""
     # Get the brief
     stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
@@ -1285,7 +1287,7 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
 
 
 @router.get("/{brief_id}/content_analysis", response_model=BriefContentAnalysis)
-async def get_brief_content_analysis(brief_id: int, db: AsyncSession = Depends(get_db)):
+async def get_brief_content_analysis(brief_id: int, db: AsyncSession = Depends(get_db)) -> BriefContentAnalysis:
     """Get content analysis data of a brief."""
     stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
     result = await db.execute(stmt)
@@ -1309,7 +1311,9 @@ async def get_brief_content_analysis(brief_id: int, db: AsyncSession = Depends(g
 
 
 @router.put("/{brief_id}/section_text", response_model=dict)
-async def update_section_text(brief_id: int, update: SectionTextUpdate, db: AsyncSession = Depends(get_db)):
+async def update_section_text(
+    brief_id: int, update: SectionTextUpdate, db: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
     """Update section text for a brief."""
     # Verify brief exists
     stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
@@ -1339,7 +1343,9 @@ async def update_section_text(brief_id: int, update: SectionTextUpdate, db: Asyn
 
 
 @router.put("/{brief_id}/section_display", response_model=dict)
-async def update_section_display(brief_id: int, update: SectionDisplayUpdate, db: AsyncSession = Depends(get_db)):
+async def update_section_display(
+    brief_id: int, update: SectionDisplayUpdate, db: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
     """Update section display status for a brief."""
     # Verify brief exists
     stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
@@ -1365,7 +1371,9 @@ async def update_section_display(brief_id: int, update: SectionDisplayUpdate, db
 
 
 @router.put("/{brief_id}/section_heading", response_model=dict)
-async def update_section_heading(brief_id: int, update: SectionHeadingUpdate, db: AsyncSession = Depends(get_db)):
+async def update_section_heading(
+    brief_id: int, update: SectionHeadingUpdate, db: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
     """Update section heading for a brief."""
     # Verify brief exists
     stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
@@ -1423,7 +1431,7 @@ async def create_keyword_placement(
     placement: KeywordPlacementCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-):
+) -> KeywordPlacementResponse:
     """Create a new keyword placement."""
     # Verify brief exists
     stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
@@ -1478,7 +1486,7 @@ async def create_keyword_placement(
 @router.delete("/keyword_placements/{placement_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_keyword_placement(
     placement_id: int, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
-):
+) -> None:
     """Delete a keyword placement."""
     # Verify placement exists
     stmt = select(Placement).where(Placement.id == placement_id)
@@ -1500,8 +1508,8 @@ async def recalculate_placements(
     force: bool = True,  # Default to True to force recalculation
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    arq_redis: Redis = Depends(get_arq_redis_pool),
-):
+    arq_redis: ArqRedis = Depends(get_arq_redis_pool),
+) -> dict[str, Any]:
     """
     Trigger recalculation of AI keyword placement suggestions.
     This will enqueue an ARQ task to analyze and create keyword placements.
@@ -1543,7 +1551,7 @@ async def get_brief_processing_status(
     request: Request,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """
     Get detailed processing status for a brief.
 
@@ -1823,7 +1831,9 @@ async def get_brief_processing_status(
 
 
 @router.post("/{brief_id}/attach_missing_sections", response_model=dict)
-async def attach_sections_to_brief(brief_id: int, request: Request, db: AsyncSession = Depends(get_db)):
+async def attach_sections_to_brief(
+    brief_id: int, request: Request, db: AsyncSession = Depends(get_db)
+) -> dict[str, Any]:
     """
     Attach missing section templates to a brief.
     This will add any required sections that don't already exist but won't modify existing sections.
@@ -1868,7 +1878,7 @@ async def refresh_brief_performance(
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """
     Refresh performance metrics for a brief.
     """
@@ -1970,7 +1980,7 @@ async def process_brief_section(
     force: bool = False,  # Add force parameter with default False
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """
     Process a specific section of a brief.
 

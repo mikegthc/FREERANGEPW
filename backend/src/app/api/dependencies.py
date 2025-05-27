@@ -3,7 +3,7 @@
 from collections.abc import AsyncGenerator
 from typing import Annotated
 
-from arq.connections import Redis, RedisSettings
+from arq.connections import ArqRedis, RedisSettings
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import jwt
@@ -82,7 +82,7 @@ async def get_current_tenant_user(
     return tenant_user
 
 
-async def get_arq_redis_pool() -> AsyncGenerator[Redis, None]:
+async def get_arq_redis_pool() -> AsyncGenerator[ArqRedis, None]:
     """
     Get a Redis connection from the pool for ARQ.
     This is a dependency that can be used in FastAPI endpoints.
