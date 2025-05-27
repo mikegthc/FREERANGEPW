@@ -30,6 +30,7 @@ class SerpEntry(Base):
     url = Column(String, nullable=False)
     domain = Column(String, nullable=False)
     snippet = Column(Text, nullable=True)
+    title = Column(String, nullable=True)
     
     # Relationships
     serp_query = relationship("SerpQuery", back_populates="serp_entries")

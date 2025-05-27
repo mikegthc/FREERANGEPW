@@ -8,6 +8,7 @@ from .competitor_tasks import (
 from .keyword_extraction_tasks import (
     extract_keywords,
     extract_keywords_from_snapshot,
+    extract_keywords_from_snippets,
     process_keyword_extraction_for_graph,
     calculate_competitor_usage_and_gap,
     score_keywords,
@@ -58,6 +59,7 @@ __all__ = [
     # Keyword tasks
     'extract_keywords',
     'extract_keywords_from_snapshot',
+    'extract_keywords_from_snippets',
     'process_keyword_extraction_for_graph',
     'calculate_competitor_usage_and_gap',
     'score_keywords',

@@ -149,9 +149,8 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
                     # Create records
                     logger.info(f"Found {len(organic_results)} organic results for brief {brief_id}")
                     
-                    # Only process the top 5 results as competitors
-                    top_organic_results = organic_results[:5]
-                    logger.info(f"Processing top 5 results as competitors")
+                    #process top 30 results for their snippets
+                    top_organic_results = organic_results[:30]
                     
                     # Create SERP query record
                     serp_query = SerpQuery(
@@ -170,7 +169,9 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
                     entries_created = 0
                     competitors_created = []  # Track competitors that were created
                     
-                    for i, result in enumerate(top_organic_results, start=1):
+                    #only process top 5 results as competitors
+                    logger.info(f"Processing top 5 results as competitors")
+                    for i, result in enumerate(top_organic_results[:5], start=1):
                         competitor_url = result.get("link")
                         if not competitor_url:
                             logger.warning(f"Missing URL in result {i} for brief {brief_id}")
@@ -217,20 +218,24 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
 
                         # Update competitor rank
                         await brief.update_competitor_rank(competitor.id, i)
-
+                    
+                    # Create SERP entries for top organic results
+                    for i, result in enumerate(top_organic_results, start=1):
+                        result_url = result.get("link")
                         # Create SERP entry for historical tracking
                         serp_entry = SerpEntry(
                             serp_query_id=serp_query.id,
-                            url=competitor_url,
-                            domain=extract_domain(competitor_url),
+                            url=result_url,
+                            domain=extract_domain(result_url),
                             rank=i,
                             snippet=result.get("snippet") or None,
+                            title=result.get("title") or None,
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC)
                         )
                         session.add(serp_entry)
                         entries_created += 1
-                        logger.info(f"Created SERP entry for URL {competitor_url} at rank {i}")
+                        logger.info(f"Created SERP entry for URL {result_url} at rank {i}")
 
                     # Update brief status to completed after SERP processing
                     brief.brief_metadata = {

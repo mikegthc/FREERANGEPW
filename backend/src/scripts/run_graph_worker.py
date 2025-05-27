@@ -37,6 +37,7 @@ from src.app.core.worker.tasks import (
     # Keyword tasks
     extract_keywords,
     extract_keywords_from_snapshot,
+    extract_keywords_from_snippets,
     process_keyword_extraction_for_graph,
     process_keyword_placement_for_graph,
     calculate_competitor_usage_and_gap,
@@ -186,6 +187,7 @@ async def main():
             # Keyword tasks
             extract_keywords,
             extract_keywords_from_snapshot,
+            extract_keywords_from_snippets,
             process_keyword_extraction_for_graph,
             process_keyword_placement_for_graph,
             calculate_competitor_usage_and_gap,
