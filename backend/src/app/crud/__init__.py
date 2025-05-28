@@ -1,9 +1,9 @@
-from .crud_users import crud_users
-from .seo import crud_tenants
-from .crud_tenant_users import crud_tenant_users
 from .brief import crud_briefs
-from .tracked_page import crud_tracked_pages
+from .crud_tenant_users import crud_tenant_users
+from .crud_users import crud_users
 from .keyword import keyword_crud
+from .seo import crud_tenants
+from .tracked_page import crud_tracked_pages
 
 __all__ = [
     "crud_users",

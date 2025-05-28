@@ -3,8 +3,8 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.app.api.dependencies import get_current_active_superuser, get_current_user
 from src.app.core.db.database import get_db
-from src.app.api.dependencies import get_current_user, get_current_active_superuser
 from src.app.core.exceptions.http_exceptions import NotFoundException
 from src.app.crud import crud_users
 from src.app.models.user import User
@@ -14,9 +14,7 @@ router = APIRouter(tags=["users"])
 
 
 @router.post("/", response_model=UserRead)
-async def create_user(
-    request: Request, user: UserCreate, db: Annotated[AsyncSession, Depends(get_db)]
-) -> Any:
+async def create_user(request: Request, user: UserCreate, db: Annotated[AsyncSession, Depends(get_db)]) -> Any:
     """Create new user."""
     user_in = UserCreateInternal(**user.model_dump())
     return await crud_users.create(db=db, obj_in=user_in)
@@ -45,9 +43,7 @@ async def read_user_me(
 
 
 @router.get("/{username}", response_model=UserRead)
-async def read_user_by_username(
-    request: Request, username: str, db: Annotated[AsyncSession, Depends(get_db)]
-) -> Any:
+async def read_user_by_username(request: Request, username: str, db: Annotated[AsyncSession, Depends(get_db)]) -> Any:
     """Get a specific user by username."""
     user = await crud_users.get_by_username(db=db, username=username)
     if not user:

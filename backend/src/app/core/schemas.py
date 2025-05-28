@@ -1,6 +1,6 @@
 import uuid as uuid_pkg
 from datetime import UTC, datetime
-from typing import Any, Optional, List
+from typing import Any, Optional
 
 from pydantic import BaseModel, Field, field_serializer
 
@@ -18,7 +18,7 @@ class UUIDSchema(BaseModel):
 
 class TimestampSchema(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC).replace(tzinfo=None))
-    updated_at: datetime = Field(default=None)
+    updated_at: datetime | None = Field(default=None)
 
     @field_serializer("created_at")
     def serialize_dt(self, created_at: datetime | None, _info: Any) -> str | None:
@@ -76,17 +76,17 @@ class Msg(BaseModel):
 
 class AuditableSchema(TimestampSchema, PersistentDeletion):
     """Base schema for auditable entities."""
+
     id: int | None = None
-    
-    model_config = {
-        "from_attributes": True
-    }
+
+    model_config = {"from_attributes": True}
 
 
 # -------------- pagination --------------
 class PaginatedResponse(BaseModel):
     """Base schema for paginated responses."""
-    items: List[Any]
+
+    items: list[Any]
     total: int
     page: int
     size: int
@@ -95,17 +95,11 @@ class PaginatedResponse(BaseModel):
     @classmethod
     def create(
         cls,
-        items: List[Any],
+        items: list[Any],
         total: int,
         page: int,
         size: int,
     ) -> "PaginatedResponse":
         """Create a paginated response."""
         pages = (total + size - 1) // size if size > 0 else 0
-        return cls(
-            items=items,
-            total=total,
-            page=page,
-            size=size,
-            pages=pages
-        )
+        return cls(items=items, total=total, page=page, size=size, pages=pages)

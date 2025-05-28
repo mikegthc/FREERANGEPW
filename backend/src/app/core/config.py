@@ -1,26 +1,26 @@
 """Application configuration."""
-import os
-from typing import Any, Dict, List, Optional, Union
+
 import datetime
-
-from pydantic import AnyHttpUrl, PostgresDsn, field_validator
-from pydantic_settings import BaseSettings
-from loguru import logger
-
-import importlib.resources
+import os
 import secrets
+from typing import Any, Optional, Union
+
+from loguru import logger
+from pydantic import PostgresDsn, ValidationInfo, field_validator
+from pydantic_settings import BaseSettings
 
 # Read backend version from version.txt file and last modified timestamp
 try:
     version_file_path = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "version.txt")
     logger.info(f"Reading version from {version_file_path}")
-    with open(version_file_path, 'r') as f:
+    with open(version_file_path) as f:
         VERSION = f.read().strip()
-        BUILD = datetime.datetime.fromtimestamp(os.path.getmtime(version_file_path)).strftime('%Y-%m-%d')
+        BUILD = datetime.datetime.fromtimestamp(os.path.getmtime(version_file_path)).strftime("%Y-%m-%d")
 except Exception as e:
     logger.error(f"Could not read version from {version_file_path}: {str(e)}")
     VERSION = "unknown"  # Default backend version if file reading fails
     BUILD = "unknown"  # Default build date if file reading fails
+
 
 class Settings(BaseSettings):
     """Application settings."""
@@ -59,11 +59,11 @@ class Settings(BaseSettings):
 
     # BACKEND_CORS_ORIGINS is a comma-separated list of origins
     # e.g: "http://localhost,http://localhost:4200,http://localhost:3000"
-    BACKEND_CORS_ORIGINS: List[str] = []
+    BACKEND_CORS_ORIGINS: list[str] = []
 
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
     @classmethod
-    def assemble_cors_origins(cls, v: Union[str, List[str]]) -> Union[List[str], str]:
+    def assemble_cors_origins(cls, v: Union[str, list[str]]) -> Union[list[str], str]:
         """Assemble CORS origins."""
         if isinstance(v, str) and not v.startswith("["):
             return [i.strip() for i in v.split(",")]
@@ -82,7 +82,7 @@ class Settings(BaseSettings):
 
     @field_validator("SQLALCHEMY_DATABASE_URI", mode="before")
     @classmethod
-    def assemble_db_connection(cls, v: Optional[str], info: Dict[str, Any]) -> Any:
+    def assemble_db_connection(cls, v: Optional[str], info: ValidationInfo) -> Any:
         """Assemble database connection URI."""
         if isinstance(v, str):
             return v
@@ -94,7 +94,7 @@ class Settings(BaseSettings):
             password=values.get("POSTGRES_PASSWORD"),
             host=values.get("POSTGRES_SERVER", ""),
             port=values.get("POSTGRES_PORT", 5432),
-            path=values.get('POSTGRES_DB', ''),  # Remove leading slash
+            path=values.get("POSTGRES_DB", ""),  # Remove leading slash
         ).unicode_string()
 
     # JWT
@@ -132,7 +132,7 @@ class Settings(BaseSettings):
         if v == "":
             return None
         return v
-        
+
     # OAuth Settings
     OAUTH_SERVER_METADATA_URL: str = ""
     OAUTH_AUTH_URL: str = ""
@@ -143,7 +143,7 @@ class Settings(BaseSettings):
     OAUTH_CLIENT_SECRET: str = ""
     OAUTH_SCOPE: str = "openid az_role"
     OAUTH_SUCCESS_URL: str = "http://localhost:3000"
-    
+
     # OAuth Permissions
     OAUTH_PERMISSION_FIELD: str = "az_entitlements"
     OAUTH_PERMISSION_PREFIX: str = "AICL_SEO_BRIEFING"
@@ -154,7 +154,7 @@ class Settings(BaseSettings):
     MOCK_OAUTH_PERMISSIONS: str = ""
 
     # OpenAI or Azure OpenAI API
-    OPENAI_API_TYPE: str = "openai" # "openai" (default) or "azure"
+    OPENAI_API_TYPE: str = "openai"  # "openai" (default) or "azure"
 
     # OpenAI Credentials (see https://platform.openai.com)
     OPENAI_API_URL: str = "https://api.openai.com/v1"
@@ -162,12 +162,12 @@ class Settings(BaseSettings):
     OPENAI_MODEL: str = "gpt-4o"  # Default model for OpenAI "gpt-4o" or Azure "gpt-4.1"
     OPENAI_MODEL_FOR_PLACEMENT: str = "o3"
     OPENAI_EMBEDDING_MODEL: str = "text-embedding-3-small"
-    
+
     # Azure OpenAI Credentials (see https://portal.azure.com)
-    AZURE_OPENAI_ENDPOINT: str = "" # Azure OpenAI endpoint (required)
-    AZURE_OPENAI_API_KEY: str = "" # Azure OpenAI API key for GPT-4 access
-    AZURE_OPENAI_API_VERSION: str = "" # Azure OpenAI API version (required)
-    
+    AZURE_OPENAI_ENDPOINT: str = ""  # Azure OpenAI endpoint (required)
+    AZURE_OPENAI_API_KEY: str = ""  # Azure OpenAI API key for GPT-4 access
+    AZURE_OPENAI_API_VERSION: str = ""  # Azure OpenAI API version (required)
+
     # External APIs
     SERPAPI_KEY: str = ""
     FIRECRAWL_API_KEY: str = ""
@@ -175,7 +175,7 @@ class Settings(BaseSettings):
     GSC_CREDENTIALS: str = ""  # Google Search Console API credentials (base64 encoded)
     GOOGLE_ADS_JSON_KEY_BASE64: str = ""  # Google Ads API credentials (base64 encoded)
     GOOGLE_ADS_IMPERSONATED_EMAIL: str = ""  # Google Ads impersonated email
-    GOOGLE_ADS_DEVELOPER_TOKEN: str = "" # Google Ads Developer Token
+    GOOGLE_ADS_DEVELOPER_TOKEN: str = ""  # Google Ads Developer Token
     GOOGLE_ADS_LOGIN_CUSTOMER_ID: str = ""  # Google Ads Login Customer ID
     GOOGLE_ADS_CUSTOMER_ID: str = ""  # Google Ads Customer ID (base64 encoded)
     MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
@@ -186,18 +186,21 @@ class Settings(BaseSettings):
 
     SEMRUSH_RELATED_KEYWORD_COUNT: int = 200
     SEMRUSH_QUESTIONS_COUNT: int = 20
-    KEYWORD_SCORING_WEIGHTS: List[float] = [0.1, 0.1, 0.1, 0.7, 0.0]  # Weights for [intent, volume, gap, similarity, difficulty]
+    KEYWORD_SCORING_WEIGHTS: list[float] = [
+        0.1,
+        0.1,
+        0.1,
+        0.7,
+        0.0,
+    ]  # Weights for [intent, volume, gap, similarity, difficulty]
     SEMRUSH_DATA_BATCH_SIZE: int = 100
 
-    # Mocked data
-    MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
+    DOMAIN_BLACKLIST: list[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de", "reddit"]
 
-    DOMAIN_BLACKLIST: List[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de", "reddit"]
-
-    BRAND_NAMES: List[str] = ["AXA", "HUK", "Coburg", "HUK24", "Siemens", "R+V", "DEVK", "ERGO", "LVM", "VHV", 
-                    "Zurich Versicherung", "ADAC", "Adler", "ADMIRAL", "Barmenia", "Bavaria Direkt", 
-                    "Bayerische Beamten Versicherung", "Continental", "DA Direkt", "DBV", "DEBEKA", 
-                    "Gothaer", "Helvetia", "Itzehoer", "Lippische", "Mecklenburgische", "Nürsberger", 
+    BRAND_NAMES: list[str] = ["AXA", "HUK", "Coburg", "HUK24", "Siemens", "R+V", "DEVK", "ERGO", "LVM", "VHV",
+                    "Zurich Versicherung", "ADAC", "Adler", "ADMIRAL", "Barmenia", "Bavaria Direkt",
+                    "Bayerische Beamten Versicherung", "Continental", "DA Direkt", "DBV", "DEBEKA",
+                    "Gothaer", "Helvetia", "Itzehoer", "Lippische", "Mecklenburgische", "Nürsberger",
                     "Iduna", "Sparkasse", "Universia", "kfz24", "kfz 24","check24", "tk", "verivox"]
 
     # Add OpenAI-specific settings
@@ -207,7 +210,7 @@ class Settings(BaseSettings):
     model_config = {
         "case_sensitive": True,
         "env_file": os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), ".env"),
-        "extra": "allow"  # Allow extra fields from environment
+        "extra": "allow",  # Allow extra fields from environment
     }
 
 
