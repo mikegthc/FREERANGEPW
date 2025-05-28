@@ -114,7 +114,7 @@
 1. [License](#10-license)
 1. [Contact](#11-contact)
 
-______________________________________________________________________
+---
 
 ## 3. Prerequisites
 
@@ -535,7 +535,7 @@ To create the first tier it's similar, you just replace `create_superuser` for `
 ### 4.4 Database Migrations
 
 > [!WARNING]
-> To create the tables if you did not create the endpoints, ensure that you import the models in src/app/models/__init__.py. This step is crucial to create the new tables.
+> To create the tables if you did not create the endpoints, ensure that you import the models in src/app/models/**init**.py. This step is crucial to create the new tables.
 
 If you are using the db in docker, you need to change this in `docker-compose.yml` to run migrations:
 
@@ -783,7 +783,7 @@ class EntityDelete(BaseModel):
 ### 5.5 Alembic Migrations
 
 > [!WARNING]
-> To create the tables if you did not create the endpoints, ensure that you import the models in src/app/models/__init__.py. This step is crucial to create the new models.
+> To create the tables if you did not create the endpoints, ensure that you import the models in src/app/models/**init**.py. This step is crucial to create the new models.
 
 Then, while in the `src` folder, run Alembic migrations:
 
@@ -1532,6 +1532,7 @@ response.set_cookie(
     secure=True,  # Ensure cookie is sent over HTTPS only
     samesite="Lax",  # Default to Lax for reasonable balance between security and usability
     max_age=number_of_seconds,  # Set a max age for the cookie
+    path="/",  # Allow cookie to be sent to all endpoints
 )
 ...
 ```
@@ -1654,7 +1655,7 @@ class Settings(
 Then comment or remove the services you do not want from `docker-compose.yml`. Here, I removed `redis` and `worker` services:
 
 ```yml
-version: '3.8'
+version: "3.8"
 
 services:
   web:
