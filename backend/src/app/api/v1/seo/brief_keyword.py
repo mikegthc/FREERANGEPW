@@ -1,29 +1,22 @@
-from typing import List, Optional, Dict, Any
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from loguru import logger
-import hashlib
+
+from src.app.api.dependencies import get_current_user
 from src.app.core.db.database import get_db
-from src.app.api.dependencies import get_current_user, get_arq_redis_pool
-from src.app.crud.keyword import brief_keyword, keyword_crud
-from src.app.models.user import User
+from src.app.crud.keyword import brief_keyword
 from src.app.models.seo import BriefKeyword
+from src.app.models.user import User
 from src.app.schemas.keyword import (
-    BatchKeywordCreate,
-    BriefKeywordUpdate,
     BatchBriefKeywordUpdate,
-    BriefKeywordResponse,
     BriefKeywordListResponse,
-    KeywordCreate,
-    BriefKeywordCreate
+    BriefKeywordResponse,
+    BriefKeywordUpdate,
 )
-from src.app.core.utils.task_helpers import execute_task_with_progress
-from src.app.core.worker.utils import get_deterministic_job_id, get_job_status_safely
-from src.app.core.worker.tasks.keyword_extraction_tasks import populate_keyword_data
-from arq.connections import Redis
 
 router = APIRouter()
+
 
 @router.get("/", response_model=BriefKeywordListResponse)
 async def list_brief_keywords(
@@ -33,7 +26,7 @@ async def list_brief_keywords(
     brief_id: int,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100),
-) -> Any:
+) -> dict[str, Any]:
     """List all keywords for a brief."""
     keywords = await brief_keyword.get_by_brief(
         db=db,
@@ -57,7 +50,7 @@ async def get_brief_keyword(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
     brief_keyword_id: int,
-) -> Any:
+) -> BriefKeyword:
     """Get brief keyword by ID."""
     brief_keyword_obj = await brief_keyword.get(db=db, id=brief_keyword_id)
     if not brief_keyword_obj:
@@ -72,21 +65,20 @@ async def update_brief_keyword(
     current_user: User = Depends(get_current_user),
     brief_keyword_id: int,
     brief_keyword_in: BriefKeywordUpdate,
-) -> Any:
+) -> dict[str, Any]:
     """Update brief keyword."""
     brief_keyword_obj = await brief_keyword.get(db=db, id=brief_keyword_id)
     if not brief_keyword_obj:
         raise HTTPException(status_code=404, detail="Brief keyword not found")
-    
-    brief_keyword_obj = await brief_keyword.update(
-        db=db,
-        db_obj=brief_keyword_obj,
-        obj_in=brief_keyword_in
-    )
+
+    brief_keyword_obj = await brief_keyword.update(db=db, db_obj=brief_keyword_obj, obj_in=brief_keyword_in)
     # print(brief_keyword_obj)
     brief_keyword_dict = brief_keyword_obj.__dict__
-    brief_keyword_dict["values"] = brief_keyword_dict["competitor_usage"]["competitor_usage"] + [brief_keyword_dict["competitor_usage"]["domestic_usage"]]
+    brief_keyword_dict["values"] = brief_keyword_dict["competitor_usage"]["competitor_usage"] + [
+        brief_keyword_dict["competitor_usage"]["domestic_usage"]
+    ]
     return brief_keyword_dict
+
 
 @router.put("/{brief_id}/batch")
 async def batch_update_brief_keywords(
@@ -95,22 +87,19 @@ async def batch_update_brief_keywords(
     current_user: User = Depends(get_current_user),
     brief_id: int,
     batch_keyword_in: BatchBriefKeywordUpdate,
-) -> Any:
+) -> dict[str, str]:
     """Update brief keywords."""
     try:
         for keyword_id in batch_keyword_in.keyword_ids:
             brief_keyword_obj = await brief_keyword.get(db=db, id=keyword_id)
             if not brief_keyword_obj:
                 raise HTTPException(status_code=404, detail="Brief keyword not found")
-        
-            await brief_keyword.update(
-                db=db,
-                db_obj=brief_keyword_obj,
-                obj_in=batch_keyword_in.brief_keyword_data
-            )
+
+            await brief_keyword.update(db=db, db_obj=brief_keyword_obj, obj_in=batch_keyword_in.brief_keyword_data)
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
 
 @router.delete("/{brief_keyword_id}")
 async def delete_brief_keyword(
@@ -118,11 +107,11 @@ async def delete_brief_keyword(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
     brief_keyword_id: int,
-) -> Any:
+) -> dict[str, str]:
     """Delete brief keyword."""
     brief_keyword_obj = await brief_keyword.get(db=db, id=brief_keyword_id)
     if not brief_keyword_obj:
         raise HTTPException(status_code=404, detail="Brief keyword not found")
-    
+
     await brief_keyword.delete(db=db, id=brief_keyword_id)
-    return {"status": "success"} 
+    return {"status": "success"}

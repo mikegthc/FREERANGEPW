@@ -1,6 +1,7 @@
 """Base schemas."""
+
 from datetime import datetime
-from typing import Optional
+
 from pydantic import BaseModel
 
 
@@ -11,6 +12,4 @@ class BaseSchema(BaseModel):
     created_at: datetime
     updated_at: datetime
 
-    model_config = {
-        "from_attributes": True
-    }
+    model_config = {"from_attributes": True}
