@@ -3,7 +3,7 @@
 import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import Optional, cast
+from typing import cast
 
 from arq.connections import ArqRedis, RedisSettings, create_pool
 from loguru import logger
@@ -12,15 +12,14 @@ from redis.asyncio import ConnectionPool, Redis
 from src.app.core.config import settings as app_settings
 
 # Global connection pool
-_pool: Optional[ConnectionPool] = None
-_arq_redis: Optional[ArqRedis] = None
+_pool: ConnectionPool | None = None
+_arq_redis: ArqRedis | None = None
 _pool_lock = asyncio.Lock()
 _connection_semaphore = asyncio.Semaphore(20)  # Limit concurrent connections
 
 
 async def get_redis_pool(settings: RedisSettings) -> ConnectionPool:
-    """
-    Get or create a Redis connection pool with error handling.
+    """Get or create a Redis connection pool with error handling.
 
     Args:
         settings: Redis connection settings
@@ -65,8 +64,7 @@ async def get_redis_pool(settings: RedisSettings) -> ConnectionPool:
 
 
 async def get_redis_client(settings: RedisSettings) -> Redis:
-    """
-    Get a Redis client from the connection pool.
+    """Get a Redis client from the connection pool.
 
     Args:
         settings: Redis connection settings
@@ -79,8 +77,7 @@ async def get_redis_client(settings: RedisSettings) -> Redis:
 
 
 async def get_arq_redis(settings: RedisSettings) -> ArqRedis:
-    """
-    Get or create an ARQ Redis client.
+    """Get or create an ARQ Redis client.
 
     Args:
         settings: Redis connection settings
@@ -101,9 +98,8 @@ async def get_arq_redis(settings: RedisSettings) -> ArqRedis:
 
 
 @asynccontextmanager
-async def redis_operation() -> AsyncGenerator[None, None]:
-    """
-    Context manager for Redis operations with connection limiting.
+async def redis_operation() -> AsyncGenerator[None]:
+    """Context manager for Redis operations with connection limiting.
 
     Usage:
         async with redis_operation():
@@ -118,12 +114,12 @@ async def redis_operation() -> AsyncGenerator[None, None]:
 
 
 async def monitor_redis_health() -> None:
-    """Start Redis health monitoring"""
+    """Start Redis health monitoring."""
     asyncio.create_task(_monitor_loop())
 
 
 async def _monitor_loop() -> None:
-    """Continuous monitoring loop for Redis health"""
+    """Continuous monitoring loop for Redis health."""
     global _pool
 
     while True:
@@ -153,7 +149,7 @@ async def _monitor_loop() -> None:
 
 
 async def _reset_pool() -> None:
-    """Reset the Redis connection pool in emergency situations"""
+    """Reset the Redis connection pool in emergency situations."""
     global _pool, _pool_lock
 
     async with _pool_lock:
@@ -187,8 +183,7 @@ async def close_redis_connections() -> None:
 
 
 async def get_redis_client_from_config() -> Redis:
-    """
-    Get a Redis client using settings from app config.
+    """Get a Redis client using settings from app config.
 
     This is a convenience wrapper around get_redis_client that uses
     settings from app_settings.

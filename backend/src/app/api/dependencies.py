@@ -27,9 +27,7 @@ reusable_oauth2 = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/log
 
 
 async def get_current_user(db: AsyncSession = Depends(get_db), token: str = Depends(reusable_oauth2)) -> User:
-    """
-    Get the current user based on the JWT token.
-    """
+    """Get the current user based on the JWT token."""
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         token_data = TokenPayload(**payload)
@@ -49,18 +47,14 @@ async def get_current_user(db: AsyncSession = Depends(get_db), token: str = Depe
 
 
 async def get_current_active_user(current_user: Annotated[User, Depends(get_current_user)]) -> User:
-    """
-    Get the current active user.
-    """
+    """Get the current active user."""
     if not current_user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
     return current_user
 
 
 async def get_current_active_superuser(current_user: Annotated[User, Depends(get_current_user)]) -> User:
-    """
-    Get the current active superuser.
-    """
+    """Get the current active superuser."""
     if not current_user.is_superuser:
         raise HTTPException(status_code=400, detail="The user doesn't have enough privileges")
     return current_user
@@ -69,9 +63,7 @@ async def get_current_active_superuser(current_user: Annotated[User, Depends(get
 async def get_current_tenant_user(
     db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), tenant_id: int | None = None
 ) -> TenantUser:
-    """
-    Get the current tenant user.
-    """
+    """Get the current tenant user."""
     if not tenant_id:
         raise HTTPException(status_code=400, detail="Tenant ID is required")
 
@@ -82,9 +74,9 @@ async def get_current_tenant_user(
     return tenant_user
 
 
-async def get_arq_redis_pool() -> AsyncGenerator[ArqRedis, None]:
-    """
-    Get a Redis connection from the pool for ARQ.
+async def get_arq_redis_pool() -> AsyncGenerator[ArqRedis]:
+    """Get a Redis connection from the pool for ARQ.
+
     This is a dependency that can be used in FastAPI endpoints.
     """
     redis_settings = RedisSettings(
@@ -132,9 +124,7 @@ async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db)
 async def get_default_tenant(
     db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ) -> Tenant | None:
-    """
-    Get the default tenant for the current user.
-    """
+    """Get the default tenant for the current user."""
     if current_user.is_superuser:
         return None
     # Get tenant_user relationship

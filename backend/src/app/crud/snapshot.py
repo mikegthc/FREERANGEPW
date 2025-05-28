@@ -1,5 +1,5 @@
 from collections.abc import Mapping, Sequence
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -61,7 +61,7 @@ class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def get_latest_by_tracked_page(self, db: AsyncSession, *, tracked_page_id: int) -> Optional[PageSnapshot]:
+    async def get_latest_by_tracked_page(self, db: AsyncSession, *, tracked_page_id: int) -> PageSnapshot | None:
         """Get latest snapshot by tracked page ID."""
         query = (
             select(self.model)

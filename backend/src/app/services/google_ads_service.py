@@ -2,7 +2,7 @@ import base64
 import json
 import tempfile
 from collections.abc import Mapping
-from typing import Any, Optional
+from typing import Any
 
 from google.ads.googleads.client import GoogleAdsClient
 from google.ads.googleads.v19.services.services.google_ads_service.client import GoogleAdsServiceClient
@@ -16,7 +16,7 @@ from loguru import logger
 class GoogleAdsService:
     """Service for interacting with Google Ads API."""
 
-    def __init__(self, worker_ctx: Optional[Mapping[str, Any]] = None):
+    def __init__(self, worker_ctx: Mapping[str, Any] | None = None):
         # Then try to get credentials from settings
         try:
             from src.app.core.config import settings

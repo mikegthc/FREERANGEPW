@@ -1,7 +1,7 @@
 """Base SQLAlchemy model."""
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer
 from sqlalchemy.ext.asyncio import AsyncAttrs
@@ -31,7 +31,7 @@ class UserTrackedBase(Base):
     __abstract__ = True
 
     created_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
-    updated_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
 
     # Relationships
     @declared_attr

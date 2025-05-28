@@ -1,8 +1,7 @@
-"""
-Graph-based orchestrator for brief processing.
+"""Graph-based orchestrator for brief processing.
 
-This module implements a graph-based approach to brief processing, using the TaskGraph
-class to define and execute tasks with dependencies.
+This module implements a graph-based approach to brief processing, using the TaskGraph class to define and execute tasks
+with dependencies.
 """
 
 import asyncio
@@ -64,8 +63,7 @@ background_tasks = ["attach_sections", "page_performance"]
 
 
 async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
-    """
-    Clear all job results associated with a brief before reprocessing.
+    """Clear all job results associated with a brief before reprocessing.
 
     Args:
         redis: Redis client
@@ -185,8 +183,7 @@ async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
 
 
 async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> str:
-    """
-    Process a brief using the graph-based approach.
+    """Process a brief using the graph-based approach.
 
     Args:
         ctx: ARQ worker context
@@ -964,8 +961,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
 
 
 async def enqueue_attach_sections(redis: ArqRedis, brief_id: int, force: bool = False) -> str:
-    """
-    Enqueue a job to attach missing sections to a brief without waiting for completion.
+    """Enqueue a job to attach missing sections to a brief without waiting for completion.
 
     Args:
         redis: Redis client
@@ -1022,8 +1018,7 @@ async def enqueue_attach_sections(redis: ArqRedis, brief_id: int, force: bool = 
 
 
 async def enqueue_page_performance(redis: ArqRedis, brief_id: int, force: bool = False) -> str:
-    """
-    Enqueue a job to fetch page performance metrics without waiting for completion.
+    """Enqueue a job to fetch page performance metrics without waiting for completion.
 
     Args:
         redis: Redis client

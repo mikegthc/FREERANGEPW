@@ -3,7 +3,7 @@
 import json
 from collections.abc import Mapping
 from types import TracebackType
-from typing import Any, Optional
+from typing import Any
 
 from arq.worker import Retry
 from loguru import logger
@@ -28,14 +28,14 @@ class KeywordExtractionRequest(BaseModel):
     content: str = Field(..., min_length=1)
     language: str = Field(..., min_length=2, max_length=5)
     max_keywords: int = Field(default=10, ge=1, le=50)
-    focus_keyword: Optional[str] = None
+    focus_keyword: str | None = None
 
 
 class KeywordExtractionResponse(BaseModel):
     """Response model for keyword extraction."""
 
     keywords: list[str] = Field(default_factory=list)
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class KeywordGenerationRequest(BaseModel):
@@ -50,7 +50,7 @@ class KeywordGenerationResponse(BaseModel):
     """Response model for keyword generation."""
 
     keywords: list[dict[str, Any]] = Field(default_factory=list)
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class KeywordEmbeddingRequest(BaseModel):
@@ -64,7 +64,7 @@ class KeywordEmbeddingResponse(BaseModel):
     """Response model for keyword embedding."""
 
     similarity_scores: list[float] = Field(default_factory=list)
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class KeywordIntentRequest(BaseModel):
@@ -78,7 +78,7 @@ class KeywordIntentResponse(BaseModel):
     """Response model for keyword intent."""
 
     intents: list[str] = Field(default_factory=list)
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class ContentAnalysisRequest(BaseModel):
@@ -92,7 +92,7 @@ class ContentAnalysisResponse(BaseModel):
     """Response model for content analysis."""
 
     analysis: dict[str, Any] = Field(default_factory=dict)
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class CompetitorInsightRequest(BaseModel):
@@ -108,8 +108,8 @@ class TrackedPageInsightRequest(BaseModel):
     """Request model for tracked page insights."""
 
     url: str = Field(..., min_length=1)
-    title: Optional[str] = None
-    description: Optional[str] = None
+    title: str | None = None
+    description: str | None = None
     content: str = Field(..., min_length=1)
     tech_data: dict[str, Any] = Field(default_factory=dict)
     language: str = Field(..., min_length=2, max_length=5)
@@ -132,7 +132,7 @@ class AIInsightResponse(BaseModel):
     """Response model for AI insights."""
 
     insights: dict[str, Any] = Field(default_factory=dict)
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class AIService:
@@ -142,7 +142,7 @@ class AIService:
         self,
         api_key: str = settings.OPENAI_API_KEY,
         mock: bool = settings.MOCK_API,
-        worker_ctx: Optional[Mapping[str, Any]] = None,
+        worker_ctx: Mapping[str, Any] | None = None,
     ):
         """Initialize the service.
 
@@ -154,7 +154,7 @@ class AIService:
         self.mock = mock
         self.worker_ctx = worker_ctx
         self.api_key = api_key
-        self._client: Optional[AsyncOpenAI] = None
+        self._client: AsyncOpenAI | None = None
 
         # Create circuit breakers with different timeouts for different operations
         self.circuit_breaker = CircuitBreaker(
@@ -191,7 +191,7 @@ class AIService:
         return self
 
     async def __aexit__(
-        self, exc_type: Optional[type[BaseException]], exc_val: Optional[BaseException], exc_tb: Optional[TracebackType]
+        self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: TracebackType | None
     ) -> None:
         """Async context manager exit."""
         await self.close()
@@ -202,7 +202,7 @@ class AIService:
         model: str = settings.OPENAI_MODEL,
         temperature: float = 0.7,
         use_extraction_circuit: bool = False,
-        max_tokens: Optional[int] = None,
+        max_tokens: int | None = None,
     ) -> "ChatCompletion":
         """Create a chat completion using OpenAI's API.
 
@@ -452,23 +452,23 @@ class AIService:
 
             # Legacy prompt format for competitor insights
             legacy_prompt = f"""You will be given the content of a webpage within the <content> xml
-                tag. Analyze this content as an SEO expert and provide insights in {request.language} language in markdown format. 
-                
+                tag. Analyze this content as an SEO expert and provide insights in {request.language} language in markdown format.
+
                 IMPORTANT: You MUST write your entire response ONLY in {request.language} language. This includes ALL:
                 - Section headers
                 - Bullet points
                 - Content analysis
-                
+
                 Do NOT use English unless {request.language} is English.
-                
+
                 Use the following structure:
                 - Main headers should NOT have bullet points and should be followed by a colon
                 - All content under headers should be bullet points at the inner level
-                
+
                 Focus on these sections (translate these section names to {request.language}):
                 1. Content Quality and Structure
                 2. Competitive Advantages and Weaknesses
-                
+
                 Take the domain {request.domain} into consideration in your analysis.
 
                 <content>
@@ -546,25 +546,25 @@ class AIService:
 
             # Legacy prompt format for tracked page insights
             legacy_prompt = f"""Analyze the following webpage content as an SEO expert and provide technical insights in {request.language} language in markdown format.
-                
+
                 IMPORTANT: You MUST write your entire response ONLY in {request.language} language. This includes ALL:
                 - Section headers
                 - Bullet points
                 - Content analysis
-                
+
                 Do NOT use English unless {request.language} is English.
-                
+
                 Focus on:
                 1. Overall Content Quality
                 2. Main Strengths and Weaknesses
-                
+
                 Technical data about the page:
                 {json.dumps(request.tech_data, indent=2)}
-                
+
                 URL: {request.url}
                 Title: {request.title}
                 Description: {request.description}
-                
+
                 <content>
                 {request.content}
                 </content>

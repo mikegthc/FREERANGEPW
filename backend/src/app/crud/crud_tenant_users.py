@@ -2,7 +2,6 @@
 
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Optional, Union
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,9 +14,8 @@ from ..schemas.tenant_user import TenantUserBase, TenantUserCreate
 class TenantUserCRUD(BaseCRUD[TenantUser, TenantUserCreate, TenantUserBase]):
     """CRUD for tenant_user model."""
 
-    async def get_tenant_user(self, db: AsyncSession, *, user_id: int, tenant_id: int) -> Optional[TenantUser]:
-        """
-        Get tenant_user by user_id and tenant_id.
+    async def get_tenant_user(self, db: AsyncSession, *, user_id: int, tenant_id: int) -> TenantUser | None:
+        """Get tenant_user by user_id and tenant_id.
 
         Args:
             db: Database session
@@ -38,8 +36,7 @@ class TenantUserCRUD(BaseCRUD[TenantUser, TenantUserCreate, TenantUserBase]):
     async def get_users_by_tenant(
         self, db: AsyncSession, *, tenant_id: int, skip: int = 0, limit: int = 100
     ) -> Sequence[TenantUser]:
-        """
-        Get all users for a specific tenant.
+        """Get all users for a specific tenant.
 
         Args:
             db: Database session
@@ -62,8 +59,7 @@ class TenantUserCRUD(BaseCRUD[TenantUser, TenantUserCreate, TenantUserBase]):
     async def get_tenants_by_user(
         self, db: AsyncSession, *, user_id: int, skip: int = 0, limit: int = 100
     ) -> Sequence[TenantUser]:
-        """
-        Get all tenants for a specific user.
+        """Get all tenants for a specific user.
 
         Args:
             db: Database session
@@ -86,9 +82,8 @@ class TenantUserCRUD(BaseCRUD[TenantUser, TenantUserCreate, TenantUserBase]):
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def create_tenant_user(self, db: AsyncSession, *, obj_in: Union[TenantUserCreate, dict]) -> TenantUser:
-        """
-        Create a new tenant_user association.
+    async def create_tenant_user(self, db: AsyncSession, *, obj_in: TenantUserCreate | dict) -> TenantUser:
+        """Create a new tenant_user association.
 
         Args:
             db: Database session
@@ -105,9 +100,8 @@ class TenantUserCRUD(BaseCRUD[TenantUser, TenantUserCreate, TenantUserBase]):
 
     async def update_tenant_user(
         self, db: AsyncSession, *, user_id: int, tenant_id: int, role: str, is_deleted: bool
-    ) -> Optional[TenantUser]:
-        """
-        Update the role of a tenant_user association by user_id and tenant_id.
+    ) -> TenantUser | None:
+        """Update the role of a tenant_user association by user_id and tenant_id.
 
         Args:
             db: Database session

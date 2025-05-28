@@ -16,7 +16,7 @@ from src.app.core.logging import setup_logging
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Lifespan context manager for FastAPI application."""
     # Startup code
     # Import the Redis pool manager

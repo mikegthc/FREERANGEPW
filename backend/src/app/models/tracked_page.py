@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import JSON, Boolean, ForeignKey, String
 from sqlalchemy import Enum as SQLAlchemyEnum
@@ -17,18 +17,18 @@ class TrackedPage(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
-    brief_id: Mapped[Optional[int]] = mapped_column(ForeignKey("brief.id", ondelete="SET NULL"), nullable=True)
+    brief_id: Mapped[int | None] = mapped_column(ForeignKey("brief.id", ondelete="SET NULL"), nullable=True)
     main_url: Mapped[str] = mapped_column(String(255), nullable=False)
     language: Mapped[LanguageEnum] = mapped_column(SQLAlchemyEnum(LanguageEnum, postgresql_enum=True), nullable=False)
     page_type: Mapped[PageType] = mapped_column(SQLAlchemyEnum(PageType, postgresql_enum=True), nullable=False)
     status: Mapped[PageStatus] = mapped_column(SQLAlchemyEnum(PageStatus, postgresql_enum=True), nullable=False)
-    kpi_data: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
-    title: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    description: Mapped[Optional[str]] = mapped_column(String(1000), nullable=True)
+    kpi_data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    description: Mapped[str | None] = mapped_column(String(1000), nullable=True)
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     # AI-generated insights for this tracked page
-    ai_insights: Mapped[Optional[dict[str, Any]]] = mapped_column(
+    ai_insights: Mapped[dict[str, Any] | None] = mapped_column(
         JSON,
         nullable=True,
         default=None,

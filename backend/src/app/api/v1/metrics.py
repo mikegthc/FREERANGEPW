@@ -8,23 +8,14 @@ from starlette.types import Message, Receive, Scope, Send
 router = APIRouter()
 
 # Metrics
-REQUEST_COUNTER = Counter(
-    "http_requests_total",
-    "Total number of HTTP requests",
-    ["endpoint", "method", "status"]
-)
+REQUEST_COUNTER = Counter("http_requests_total", "Total number of HTTP requests", ["endpoint", "method", "status"])
 
-REQUEST_LATENCY = Histogram(
-    "http_request_duration_seconds",
-    "HTTP request latency in seconds",
-    ["endpoint", "method"]
-)
+REQUEST_LATENCY = Histogram("http_request_duration_seconds", "HTTP request latency in seconds", ["endpoint", "method"])
+
 
 @router.get("", response_class=Response)
 async def metrics() -> Response:
-    """
-    Endpoint that exposes Prometheus metrics
-    """
+    """Endpoint that exposes Prometheus metrics."""
     return Response(content=generate_latest(REGISTRY), media_type=CONTENT_TYPE_LATEST)
 
 

@@ -18,11 +18,10 @@ router = APIRouter()
 async def get_performance(
     brief_id: int, session: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ) -> dict[str, Any]:
-    """
-    Get performance data for a brief.
+    """Get performance data for a brief.
 
-    This endpoint retrieves the performance data for a specific brief,
-    including metrics from Google Search Console and AI-generated insights.
+    This endpoint retrieves the performance data for a specific brief, including metrics from Google Search Console and
+    AI-generated insights.
     """
     # Get the brief
     brief = await session.get(Brief, brief_id)
@@ -155,8 +154,7 @@ async def get_performance(
 
 
 def normalize_metric(metric: Mapping[str, Any]) -> dict[str, Any]:
-    """
-    Normalize a metric object to ensure it has all required fields in the correct format.
+    """Normalize a metric object to ensure it has all required fields in the correct format.
 
     Args:
         metric: A metric object that might be in different formats

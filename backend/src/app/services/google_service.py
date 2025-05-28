@@ -2,7 +2,7 @@ import base64
 import json
 import os
 from collections.abc import MutableMapping
-from typing import Any, Optional
+from typing import Any
 
 from google.oauth2 import service_account
 from googleapiclient.discovery import Resource, build
@@ -14,9 +14,8 @@ from src.app.core.utils.circuit_breaker import CircuitBreaker
 class GoogleService:
     """Service for interacting with Google APIs."""
 
-    def __init__(self, worker_ctx: Optional[MutableMapping[str, Any]] = None):
-        """
-        Initialize Google service with circuit breaker.
+    def __init__(self, worker_ctx: MutableMapping[str, Any] | None = None):
+        """Initialize Google service with circuit breaker.
 
         Args:
             worker_ctx: Optional worker context
@@ -38,8 +37,7 @@ class GoogleService:
         logger.debug("GoogleService initialized with circuit breaker")
 
     async def get_search_console_service(self) -> Resource | None:
-        """
-        Initialize and return a Google Search Console service.
+        """Initialize and return a Google Search Console service.
 
         Args:
             secret: Base64-encoded JSON credentials for Google Search Console

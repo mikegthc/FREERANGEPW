@@ -1,15 +1,14 @@
-"""
-Task execution helpers for graph-based orchestration.
+"""Task execution helpers for graph-based orchestration.
 
-This module provides standardized patterns for task execution with progress tracking,
-error handling, and consistent Redis operations.
+This module provides standardized patterns for task execution with progress tracking, error handling, and consistent
+Redis operations.
 """
 
 import asyncio
 import json
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
-from typing import Any, Optional, TypeVar
+from typing import Any, TypeVar
 
 from arq import ArqRedis
 from loguru import logger
@@ -32,14 +31,13 @@ async def execute_task_with_progress(
     task_name: str,
     brief_id: int,
     task_function: Callable[..., Awaitable[R]],
-    function_args: Optional[list[Any]] = None,
+    function_args: list[Any] | None = None,
     timeout: int = WAIT_TIMEOUT,
     progress_update_interval: int = 5,
     should_update_metadata: bool = False,
-    completion_metadata: Optional[dict[str, Any]] = None,
+    completion_metadata: dict[str, Any] | None = None,
 ) -> R | dict[str, Any]:
-    """
-    Execute a task with consistent progress tracking and error handling.
+    """Execute a task with consistent progress tracking and error handling.
 
     Args:
         redis: Redis client
@@ -191,12 +189,11 @@ async def execute_arq_job_with_progress(
     brief_id: int,
     task_name: str,
     job_func_name: str,
-    job_args: Optional[dict[str, Any]] = None,
+    job_args: dict[str, Any] | None = None,
     timeout: int = WAIT_TIMEOUT,
     progress_update_interval: int = 5,
 ) -> Any:
-    """
-    Execute an ARQ job with progress tracking and error handling.
+    """Execute an ARQ job with progress tracking and error handling.
 
     Args:
         redis: Redis client
@@ -330,9 +327,8 @@ async def execute_arq_job_with_progress(
         return {"status": "error", "message": error_msg}
 
 
-async def update_brief_metadata(brief_id: int, metadata: dict[str, Any], redis: Optional[Redis] = None) -> bool:
-    """
-    Update brief metadata with optimized transaction pattern.
+async def update_brief_metadata(brief_id: int, metadata: dict[str, Any], redis: Redis | None = None) -> bool:
+    """Update brief metadata with optimized transaction pattern.
 
     Args:
         brief_id: ID of the brief
@@ -399,8 +395,7 @@ async def execute_batch_tasks_with_progress(
     concurrency_limit: int = 5,
     item_name: str = "item",
 ) -> dict[str, Any]:
-    """
-    Execute batch tasks with progress tracking and concurrency control.
+    """Execute batch tasks with progress tracking and concurrency control.
 
     Args:
         redis: Redis client

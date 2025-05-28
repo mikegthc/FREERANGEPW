@@ -38,8 +38,7 @@ from src.app.services.firecrawl import FirecrawlService
 
 
 async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int, force: bool = False) -> str:
-    """
-    Scrape a competitor page and store the result.
+    """Scrape a competitor page and store the result.
 
     Args:
         ctx: ARQ worker context
@@ -188,8 +187,7 @@ async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int
 
 
 async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
-    """
-    Analyze the content of a competitor snapshot.
+    """Analyze the content of a competitor snapshot.
 
     Args:
         ctx: ARQ worker context
@@ -414,8 +412,7 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
 
 
 async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int) -> str:
-    """
-    Generate AI insights for a competitor.
+    """Generate AI insights for a competitor.
 
     Args:
         ctx: ARQ worker context
@@ -534,8 +531,7 @@ async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int)
 
 
 async def process_competitors_for_graph(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
-    """
-    Process competitors for a brief using graph-based approach.
+    """Process competitors for a brief using graph-based approach.
 
     Args:
         redis: Redis client
@@ -715,9 +711,8 @@ async def process_competitors_for_graph(redis: ArqRedis, brief_id: int, force: b
 
 
 async def scrape_competitor(ctx: Mapping[str, Any], brief_id: int, competitor_id: int) -> str:
-    """
-    Scrape a competitor page and store the results.
-    This is a wrapper around competitor_page_scrape that uses the new naming convention.
+    """Scrape a competitor page and store the results. This is a wrapper around competitor_page_scrape that uses
+    the new naming convention.
 
     Args:
         ctx: ARQ worker context

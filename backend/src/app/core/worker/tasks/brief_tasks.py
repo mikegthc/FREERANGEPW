@@ -24,8 +24,7 @@ from src.app.models.tracked_page import TrackedPage
 
 
 async def attach_missing_sections(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> str:
-    """
-    Attach missing sections to a brief based on templates.
+    """Attach missing sections to a brief based on templates.
 
     Args:
         ctx: ARQ worker context

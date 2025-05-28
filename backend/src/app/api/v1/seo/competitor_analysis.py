@@ -15,8 +15,7 @@ async def competitor_analysis_endpoint(
     db: AsyncSession = Depends(get_db),
     _: dict = Depends(get_current_user),  # For authentication, but not using the user object
 ) -> CompetitorAnalysisResponse:
-    """
-    Get competitor analysis for a document.
+    """Get competitor analysis for a document.
 
     Args:
         document_id: ID of the document/brief

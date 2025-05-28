@@ -1,9 +1,7 @@
-"""
-Example demonstrating the TaskGraph implementation for managing complex task dependencies.
+"""Example demonstrating the TaskGraph implementation for managing complex task dependencies.
 
-This example shows how to use the TaskGraph class to define and execute tasks
-with dependencies, ensuring that tasks are executed in the correct order and
-only when their dependencies have completed successfully.
+This example shows how to use the TaskGraph class to define and execute tasks with dependencies, ensuring that tasks are
+executed in the correct order and only when their dependencies have completed successfully.
 """
 
 import asyncio
@@ -18,8 +16,7 @@ from src.app.core.utils.task_graph import TaskGraph, TaskNode
 
 # Example task functions
 async def fetch_serp_results(brief_id: str, keyword: str) -> dict[str, Any]:
-    """
-    Simulate fetching SERP results for a keyword.
+    """Simulate fetching SERP results for a keyword.
 
     Args:
         brief_id: Brief ID
@@ -42,8 +39,7 @@ async def fetch_serp_results(brief_id: str, keyword: str) -> dict[str, Any]:
 
 
 async def analyze_competitors(brief_id: str, serp_results: dict[str, Any]) -> list[dict[str, Any]]:
-    """
-    Simulate analyzing competitors from SERP results.
+    """Simulate analyzing competitors from SERP results.
 
     Args:
         brief_id: Brief ID
@@ -71,8 +67,7 @@ async def analyze_competitors(brief_id: str, serp_results: dict[str, Any]) -> li
 
 
 async def extract_keywords(brief_id: str, content: str) -> list[str]:
-    """
-    Simulate extracting keywords from content.
+    """Simulate extracting keywords from content.
 
     Args:
         brief_id: Brief ID
@@ -88,8 +83,7 @@ async def extract_keywords(brief_id: str, content: str) -> list[str]:
 
 
 async def analyze_content(brief_id: str, content: str, keywords: list[str]) -> dict[str, Any]:
-    """
-    Simulate analyzing content with extracted keywords.
+    """Simulate analyzing content with extracted keywords.
 
     Args:
         brief_id: Brief ID
@@ -104,7 +98,7 @@ async def analyze_content(brief_id: str, content: str, keywords: list[str]) -> d
     await asyncio.sleep(2)
     return {
         "readability_score": 85,
-        "keyword_density": {k: 0.05 for k in keywords},
+        "keyword_density": dict.fromkeys(keywords, 0.05),
         "recommendations": ["Add more headings", "Increase keyword density for 'keyword1'", "Add more internal links"],
     }
 
@@ -112,8 +106,7 @@ async def analyze_content(brief_id: str, content: str, keywords: list[str]) -> d
 async def generate_brief_report(
     brief_id: str, competitor_analysis: list[dict[str, Any]], content_analysis: dict[str, Any]
 ) -> dict[str, Any]:
-    """
-    Simulate generating a final brief report.
+    """Simulate generating a final brief report.
 
     Args:
         brief_id: Brief ID

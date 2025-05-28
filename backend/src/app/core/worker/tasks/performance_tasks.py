@@ -29,8 +29,7 @@ google_service = GoogleService()
 
 
 async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dict[str, Any]]:
-    """
-    Fetch metrics from Google Search Console for a specific brief.
+    """Fetch metrics from Google Search Console for a specific brief.
 
     Args:
         brief: Brief model instance
@@ -266,8 +265,7 @@ def _get_mock_metrics() -> list[dict[str, Any]]:
 
 
 async def fetch_page_performance(ctx: MutableMapping[str, Any], brief_id: int, force_refresh: bool = False) -> str:
-    """
-    Fetch performance metrics for a brief and its tracked pages.
+    """Fetch performance metrics for a brief and its tracked pages.
 
     Args:
         ctx: Worker context (with Redis client)

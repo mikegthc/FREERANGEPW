@@ -56,7 +56,7 @@ async def create_tenant_user(
 async def get_tenants(
     db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ) -> list[TenantOut]:
-    """Get all tenants associated to the current user or all for superusers"""
+    """Get all tenants associated to the current user or all for superusers."""
     logger.info(f"Getting tenants for user {current_user.id}")
     try:
         # Get all tenants assigned to the current user

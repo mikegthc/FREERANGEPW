@@ -1,9 +1,7 @@
-"""
-Script to run a worker for the graph-based orchestrator.
+"""Script to run a worker for the graph-based orchestrator.
 
-This script starts an ARQ worker that can process tasks using the graph-based
-orchestrator. It uses the same Redis connection as the regular worker, but
-registers the graph-specific functions.
+This script starts an ARQ worker that can process tasks using the graph-based orchestrator. It uses the same Redis
+connection as the regular worker, but registers the graph-specific functions.
 """
 
 import asyncio
@@ -70,8 +68,7 @@ from src.app.services.serp_service import SerpService
 
 
 async def startup(ctx):
-    """
-    Startup function for the worker.
+    """Startup function for the worker.
 
     This function is called when the worker starts up. It initializes the services
     and adds them to the worker context.
@@ -105,8 +102,7 @@ async def startup(ctx):
 
 
 async def shutdown(ctx):
-    """
-    Shutdown function for the worker.
+    """Shutdown function for the worker.
 
     This function is called when the worker shuts down. It closes any open
     connections and performs cleanup.
@@ -124,8 +120,7 @@ async def shutdown(ctx):
 
 
 def get_redis_settings():
-    """
-    Get Redis connection settings.
+    """Get Redis connection settings.
 
     Returns:
         RedisSettings: Redis connection settings

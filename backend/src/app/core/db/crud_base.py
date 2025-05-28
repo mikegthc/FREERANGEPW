@@ -1,7 +1,7 @@
 """Base class for database operations."""
 
 from collections.abc import Sequence
-from typing import Any, Generic, Optional, TypeVar, Union
+from typing import Any, Generic, TypeVar
 
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel
@@ -16,23 +16,22 @@ UpdateSchemaType = TypeVar("UpdateSchemaType", bound=BaseModel)
 
 
 class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
-    """
-    Base class for CRUD operations.
+    """Base class for CRUD operations.
+
     Implements basic SQLAlchemy operations.
     """
 
     def __init__(self, model: type[ModelType]):
-        """
-        CRUD object with default methods to Create, Read, Update, Delete (CRUD).
+        """CRUD object with default methods to Create, Read, Update, Delete (CRUD).
+
         **Parameters**
         * `model`: A SQLAlchemy model class
         * `schema`: A Pydantic model (schema) class
         """
         self.model = model
 
-    async def get(self, db: AsyncSession, id: Any, *, include_deleted: bool = False) -> Optional[ModelType]:
-        """
-        Get a single record by ID.
+    async def get(self, db: AsyncSession, id: Any, *, include_deleted: bool = False) -> ModelType | None:
+        """Get a single record by ID.
 
         Args:
             db: Database session
@@ -52,8 +51,7 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
     async def get_multi(
         self, db: AsyncSession, *, skip: int = 0, limit: int = 100, include_deleted: bool = False
     ) -> Sequence[ModelType]:
-        """
-        Get multiple records with pagination.
+        """Get multiple records with pagination.
 
         Args:
             db: Database session
@@ -72,8 +70,7 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         return result.scalars().all()
 
     async def create(self, db: AsyncSession, *, obj_in: CreateSchemaType) -> ModelType:
-        """
-        Create a new record.
+        """Create a new record.
 
         Args:
             db: Database session
@@ -90,10 +87,9 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         return db_obj
 
     async def update(
-        self, db: AsyncSession, *, db_obj: ModelType, obj_in: Union[UpdateSchemaType, dict[str, Any]]
+        self, db: AsyncSession, *, db_obj: ModelType, obj_in: UpdateSchemaType | dict[str, Any]
     ) -> ModelType:
-        """
-        Update a record.
+        """Update a record.
 
         Args:
             db: Database session
@@ -114,9 +110,8 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         await db.refresh(db_obj)
         return db_obj
 
-    async def delete(self, db: AsyncSession, *, id: Any, hard_delete: bool = False) -> Optional[ModelType]:
-        """
-        Delete a record.
+    async def delete(self, db: AsyncSession, *, id: Any, hard_delete: bool = False) -> ModelType | None:
+        """Delete a record.
 
         Args:
             db: Database session
@@ -141,8 +136,7 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         return obj
 
     async def exists(self, db: AsyncSession, id: Any, *, include_deleted: bool = False) -> bool:
-        """
-        Check if a record exists.
+        """Check if a record exists.
 
         Args:
             db: Database session

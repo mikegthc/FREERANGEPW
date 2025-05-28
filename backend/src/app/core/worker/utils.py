@@ -5,7 +5,7 @@ import contextlib
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from logging import Logger
-from typing import Any, Optional, TypedDict, TypeVar, cast
+from typing import Any, TypedDict, TypeVar, cast
 from urllib.parse import urlparse
 
 from arq.jobs import Job
@@ -25,9 +25,8 @@ R = TypeVar("R")
 
 
 def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: str = "") -> str:
-    """
-    Generate a deterministic job ID that will be the same regardless of when it's created.
-    This ensures jobs are only enqueued once until they complete.
+    """Generate a deterministic job ID that will be the same regardless of when it's created. This ensures jobs are
+    only enqueued once until they complete.
 
     Args:
         job_type: Type of job (e.g., 'analyze_content', 'extract_headings')
@@ -43,8 +42,7 @@ def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: 
 
 
 def get_job_timeouts(job_type: str) -> tuple[float, float]:
-    """
-    Get appropriate timeouts for different job types.
+    """Get appropriate timeouts for different job types.
 
     Args:
         job_type: Type of job (e.g., 'extract_keywords', 'analyze_content')
@@ -78,8 +76,7 @@ def get_job_timeouts(job_type: str) -> tuple[float, float]:
 
 
 async def get_tracked_pages(brief_id: int) -> list[TrackedPage]:
-    """
-    Get all active tracked pages for a brief.
+    """Get all active tracked pages for a brief.
 
     Args:
         brief_id: ID of the brief to get tracked pages for
@@ -103,8 +100,7 @@ async def get_tracked_pages(brief_id: int) -> list[TrackedPage]:
 
 
 def extract_domain(url: str) -> str:
-    """
-    Simple helper to extract a domain from a URL.
+    """Simple helper to extract a domain from a URL.
 
     Args:
         url: URL to extract domain from
@@ -118,9 +114,8 @@ def extract_domain(url: str) -> str:
 
 async def check_snapshot_age(
     competitor_page_id: int, session: AsyncSession, logger_instance: Any
-) -> tuple[bool, Optional[CompetitorSnapshot]]:
-    """
-    Check if a competitor page has a recent snapshot (less than 3 months old).
+) -> tuple[bool, CompetitorSnapshot | None]:
+    """Check if a competitor page has a recent snapshot (less than 3 months old).
 
     Args:
         competitor_page_id: ID of the competitor page
@@ -171,8 +166,7 @@ async def batch_process_with_semaphore(
     max_concurrency: int = 5,
     delay_between_batches: float = 0.5,
 ) -> list[R | BaseException]:
-    """
-    Process a list of items in batches with concurrency control.
+    """Process a list of items in batches with concurrency control.
 
     Args:
         items: List of items to process
@@ -231,8 +225,7 @@ async def batch_insert_keywords(
     source: str = "extraction",
     ai_suggested: bool = False,
 ) -> list[int]:
-    """
-    Insert multiple keywords with a single operation.
+    """Insert multiple keywords with a single operation.
 
     Args:
         db: Database session
@@ -335,8 +328,7 @@ async def batch_insert_keywords(
 
 
 async def wait_for_job_with_timeout(job: Job, timeout: float = WAIT_TIMEOUT, default_value: Any = None) -> Any:
-    """
-    Wait for a job result with a timeout.
+    """Wait for a job result with a timeout.
 
     Args:
         job: The ARQ job to wait for
@@ -356,9 +348,8 @@ async def wait_for_job_with_timeout(job: Job, timeout: float = WAIT_TIMEOUT, def
         return default_value
 
 
-async def get_task_status_safely(redis: Redis, task_key: str, default: Optional[T] = None) -> T | dict[str, Any]:
-    """
-    Safely get task status from Redis using our helper functions with type checking.
+async def get_task_status_safely(redis: Redis, task_key: str, default: T | None = None) -> T | dict[str, Any]:
+    """Safely get task status from Redis using our helper functions with type checking.
 
     Args:
         redis: Redis client
@@ -389,8 +380,7 @@ async def get_task_status_safely(redis: Redis, task_key: str, default: Optional[
 async def get_batch_job_results(
     jobs: Sequence[Job], batch_size: int = 10, timeout_per_batch: int = 300, default_value: Any = None
 ) -> list[Any]:
-    """
-    Get results from multiple jobs with batching, timeouts, and error handling.
+    """Get results from multiple jobs with batching, timeouts, and error handling.
 
     Args:
         jobs: List of ARQ job objects
@@ -445,8 +435,7 @@ async def get_batch_job_results(
 
 
 async def get_job_status_safely(job_id: str, redis: Redis, default_status: str = "unknown") -> str:
-    """
-    Get ARQ job status safely handling different key types in Redis.
+    """Get ARQ job status safely handling different key types in Redis.
 
     Args:
         job_id: The job ID (with or without 'arq:job:' prefix)
@@ -500,9 +489,8 @@ class Diagnostics(TypedDict):
     issues: list[str]
 
 
-async def diagnose_redis_key(redis: Redis, key: str, logger_instance: Optional[Logger] = None) -> Diagnostics:
-    """
-    Diagnose issues with a Redis key and log detailed information.
+async def diagnose_redis_key(redis: Redis, key: str, logger_instance: Logger | None = None) -> Diagnostics:
+    """Diagnose issues with a Redis key and log detailed information.
 
     Args:
         redis: Redis client

@@ -35,7 +35,7 @@ allianz: StarletteOAuth1App | StarletteOAuth2App = oauth.register(
 
 @router.get("/allianz")
 async def login_allianz(request: Request) -> RedirectResponse:
-    """Initiate Allianz OAuth login flow"""
+    """Initiate Allianz OAuth login flow."""
     redirect_uri = settings.OAUTH_REDIRECT_URI
     logger.info(f"Session before OAuth redirect: {request.session}")
 
@@ -64,7 +64,7 @@ async def login_allianz(request: Request) -> RedirectResponse:
 async def auth_callback(
     request: Request, response: RedirectResponse, db: AsyncSession = Depends(get_db)
 ) -> RedirectResponse:
-    """Process OAuth callback from provider"""
+    """Process OAuth callback from provider."""
     logger.info(f"Received OAuth callback request: {request.query_params}")
     logger.info(f"Session in callback: {request.session}")
 
@@ -203,9 +203,11 @@ async def sync_user_permissions(db: AsyncSession, user: UserBase, permissions: l
             permission = permission.replace(settings.OAUTH_PERMISSION_PREFIX + "_", "")
 
             if "_" not in permission:
-                logger.warning(f"Permission does not contain domain information: '{permission}', adding fallback domain info '{settings.OAUTH_FALLBACK_DOMAIN}'")
+                logger.warning(
+                    f"Permission does not contain domain information: '{permission}', adding fallback domain info '{settings.OAUTH_FALLBACK_DOMAIN}'"
+                )
                 permission += "_" + settings.OAUTH_FALLBACK_DOMAIN
-               
+
             # Split the permission into role and domain by first underscore
             role, domain = permission.lower().split("_", 1)
             if domain:

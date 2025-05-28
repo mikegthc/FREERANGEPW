@@ -2,7 +2,6 @@
 
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Optional
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -20,13 +19,13 @@ from ..schemas.seo import BriefCreateDB, BriefUpdate, TenantCreateDB, TenantUpda
 class TenantCRUD(BaseCRUD[Tenant, TenantCreateDB, TenantUpdate]):
     """CRUD for tenant model."""
 
-    async def get_by_name(self, db: AsyncSession, *, name: str) -> Optional[Tenant]:
+    async def get_by_name(self, db: AsyncSession, *, name: str) -> Tenant | None:
         """Get tenant by name."""
         query = select(self.model).where(self.model.name == name, self.model.is_deleted.is_(False))
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_by_domain(self, db: AsyncSession, *, domain: str) -> Optional[Tenant]:
+    async def get_by_domain(self, db: AsyncSession, *, domain: str) -> Tenant | None:
         """Get tenant by domain."""
         query = select(self.model).where(self.model.domain == domain, self.model.is_deleted.is_(False))
         result = await db.execute(query)

@@ -13,7 +13,7 @@ from src.app.schemas.competitor_analysis import CompetitorAnalysisResponse
 
 
 async def get_document_by_id(document_id: int, db: AsyncSession) -> dict[str, Any] | None:
-    """Get document by ID"""
+    """Get document by ID."""
     result = await db.execute(select(Brief).where(Brief.id == document_id, Brief.is_deleted == False))
     document = result.scalar_one_or_none()
 
@@ -34,7 +34,7 @@ async def get_document_by_id(document_id: int, db: AsyncSession) -> dict[str, An
 
 
 async def get_section_texts(document_id: int, db: AsyncSession) -> dict[str, str]:
-    """Get section texts for a document"""
+    """Get section texts for a document."""
     result = await db.execute(
         select(BriefSection).where(BriefSection.brief_id == document_id, BriefSection.name == "competitor_analysis")
     )
@@ -47,7 +47,7 @@ async def get_section_texts(document_id: int, db: AsyncSession) -> dict[str, str
 
 
 async def get_section_display_status(document_id: int, db: AsyncSession) -> dict[str, bool]:
-    """Get display status for competitor analysis section"""
+    """Get display status for competitor analysis section."""
     result = await db.execute(
         select(BriefSection).where(BriefSection.brief_id == document_id, BriefSection.name == "competitor_analysis")
     )
@@ -60,10 +60,10 @@ async def get_section_display_status(document_id: int, db: AsyncSession) -> dict
 
 
 async def get_competitors_by_document(document_id: int, db: AsyncSession) -> list[dict[str, Any]]:
-    """Get competitors for a document with their associated data"""
+    """Get competitors for a document with their associated data."""
     # Query brief competitors and join with competitor page and snapshot data
     query = text("""
-    SELECT 
+    SELECT
         cs.id,
         bc.id as brief_competitor_id,
         cp.url,
@@ -87,7 +87,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
         bc.is_primary as position,
         TRUE as domestic,
         (
-            SELECT 
+            SELECT
                 COALESCE(
                     jsonb_agg(
                         jsonb_build_object(
@@ -834,7 +834,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
                 else:
                     # Fallback to a string representation of the whole object
                     competitor_dict["ai_insights"] = str(ai_insights)
-            except Exception as e:
+            except Exception:
                 # If any error occurs, convert the whole object to string
                 if isinstance(competitor_dict["ai_insights"], dict):
                     competitor_dict["ai_insights"] = str(competitor_dict["ai_insights"])
@@ -845,8 +845,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
 
 
 async def get_competitor_analysis(document_id: int, db: AsyncSession) -> CompetitorAnalysisResponse:
-    """
-    Get competitor analysis for a document.
+    """Get competitor analysis for a document.
 
     Args:
         document_id: ID of the document/brief

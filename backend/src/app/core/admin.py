@@ -1,9 +1,8 @@
 import os
 from datetime import UTC, datetime
-from typing import Optional
 
 from fastapi import FastAPI, Request
-from fastapi.responses import RedirectResponse, Response
+from fastapi.responses import Response
 from loguru import logger
 from markupsafe import Markup
 from sqladmin import Admin, ModelView
@@ -86,7 +85,7 @@ class AdminAuth(AuthenticationBackend):
             logger.error(f"Error during admin logout: {str(e)}")
             return False
 
-    async def authenticate(self, request: Request) -> Optional[bool]:
+    async def authenticate(self, request: Request) -> bool | None:
         """Verify that a user has valid admin access.
 
         Args:

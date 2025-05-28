@@ -1,5 +1,5 @@
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -38,8 +38,8 @@ class SerpEntry(Base):
     rank: Mapped[int] = mapped_column(Integer, nullable=False)
     url: Mapped[str] = mapped_column(String, nullable=False)
     domain: Mapped[str] = mapped_column(String, nullable=False)
-    snippet: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    title: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    snippet: Mapped[str | None] = mapped_column(Text, nullable=True)
+    title: Mapped[str | None] = mapped_column(String, nullable=True)
 
     # Relationships
     serp_query: Mapped[SerpQuery] = relationship("SerpQuery", back_populates="serp_entries")
@@ -66,12 +66,12 @@ class BriefCompetitor(Base):
     last_seen: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
     )
-    latest_rank: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    latest_serp_check: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    competitor_metadata: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    latest_rank: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    latest_serp_check: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    competitor_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     # AI-generated insights about this competitor in relation to the brief
-    ai_insights: Mapped[Optional[dict[str, Any]]] = mapped_column(
+    ai_insights: Mapped[dict[str, Any] | None] = mapped_column(
         JSON,
         nullable=True,
         default=None,
@@ -92,7 +92,7 @@ class CompetitorPage(Base):
     url: Mapped[str] = mapped_column(String(2048), unique=True, index=True)
     domain: Mapped[str] = mapped_column(String(255), index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    page_metadata: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    page_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     # Relationships
     serp_entries: Mapped[list[SerpEntry]] = relationship("SerpEntry", back_populates="competitor_page")
@@ -113,7 +113,7 @@ class CompetitorSnapshot(Base):
     scraped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     raw_html: Mapped[str] = mapped_column(Text, nullable=False)
     markdown_content: Mapped[str] = mapped_column(Text, nullable=True)
-    page_metadata: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    page_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     content_hash: Mapped[str] = mapped_column(String, nullable=False)
     status: Mapped[str] = mapped_column(String, nullable=False, default="pending")
     error_message: Mapped[str] = mapped_column(Text, nullable=True)
@@ -122,7 +122,7 @@ class CompetitorSnapshot(Base):
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Analysis data in JSON format
-    content_analysis: Mapped[Optional[dict[str, Any]]] = mapped_column(
+    content_analysis: Mapped[dict[str, Any] | None] = mapped_column(
         JSON,
         nullable=True,
         default={
@@ -175,7 +175,7 @@ class CompetitorSnapshot(Base):
     )
 
     @property
-    def faq_count(self) -> Optional[int]:
+    def faq_count(self) -> int | None:
         """Get FAQ count from content analysis."""
         return (
             self.content_analysis.get("content_elements", {}).get("faqs", {}).get("count")
@@ -184,7 +184,7 @@ class CompetitorSnapshot(Base):
         )
 
     @property
-    def image_count(self) -> Optional[int]:
+    def image_count(self) -> int | None:
         """Get image count from content analysis."""
         return (
             self.content_analysis.get("content_elements", {}).get("images", {}).get("count")
@@ -193,7 +193,7 @@ class CompetitorSnapshot(Base):
         )
 
     @property
-    def table_count(self) -> Optional[int]:
+    def table_count(self) -> int | None:
         """Get table count from content analysis."""
         return (
             self.content_analysis.get("content_elements", {}).get("tables", {}).get("count")
@@ -202,7 +202,7 @@ class CompetitorSnapshot(Base):
         )
 
     @property
-    def internal_link_count(self) -> Optional[int]:
+    def internal_link_count(self) -> int | None:
         """Get internal link count from content analysis."""
         return (
             self.content_analysis.get("content_elements", {}).get("links", {}).get("internal_count")
@@ -211,7 +211,7 @@ class CompetitorSnapshot(Base):
         )
 
     @property
-    def external_link_count(self) -> Optional[int]:
+    def external_link_count(self) -> int | None:
         """Get external link count from content analysis."""
         return (
             self.content_analysis.get("content_elements", {}).get("links", {}).get("external_count")
@@ -220,7 +220,7 @@ class CompetitorSnapshot(Base):
         )
 
     @property
-    def cta_count(self) -> Optional[int]:
+    def cta_count(self) -> int | None:
         """Get CTA count from content analysis."""
         return (
             self.content_analysis.get("content_elements", {}).get("ctas", {}).get("count")
