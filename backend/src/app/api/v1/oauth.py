@@ -142,7 +142,7 @@ async def auth_callback(
             value=refresh_token,
             httponly=True,
             secure=True,
-            samesite="lax",
+            samesite="Lax",
             max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
             path="/",
         )
@@ -151,8 +151,9 @@ async def auth_callback(
         response.set_cookie(
             key="auth_token",
             value=access_token,
+            httponly=True,
             secure=True,
-            samesite="Strict",
+            samesite="Lax",
             max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             path="/",
         )
@@ -172,8 +173,9 @@ async def auth_callback(
         response.set_cookie(
             key="app_user",
             value=urllib.parse.quote(user_response.model_dump_json()),
+            httponly=True,
             secure=True,
-            samesite="Strict",
+            samesite="Lax",
             max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             path="/",
         )

@@ -46,7 +46,7 @@
 - [`Docker Compose`](https://docs.docker.com/compose/) With a single command, create and start all the services from your configuration.
 - [`NGINX`](https://nginx.org/en/) High-performance low resource consumption web server used for Reverse Proxy and Load Balancing.
 
-> \[!TIP\] 
+> \[!TIP\]
 > If you want the `SQLModel` version instead, head to [SQLModel-boilerplate](https://github.com/igorbenav/SQLModel-boilerplate).
 
 ## 1. Features
@@ -102,7 +102,7 @@
    1. [JWT Authentication](#512-jwt-authentication)
    1. [Running](#513-running)
    1. [Create Application](#514-create-application)
-   2. [Opting Out of Services](#515-opting-out-of-services)
+   1. [Opting Out of Services](#515-opting-out-of-services)
 1. [Running in Production](#6-running-in-production)
    1. [Uvicorn Workers with Gunicorn](#61-uvicorn-workers-with-gunicorn)
    1. [Running With NGINX](#62-running-with-nginx)
@@ -114,7 +114,7 @@
 1. [License](#10-license)
 1. [Contact](#11-contact)
 
-______________________________________________________________________
+---
 
 ## 3. Prerequisites
 
@@ -427,21 +427,25 @@ poetry run arq src.app.core.worker.settings.WorkerSettings --watch ./src --verbo
 The following utility scripts are available in the `src/scripts` directory:
 
 #### Database Management
+
 - `cleanup_database.py`: Cleans up the database by removing soft-deleted records permanently
 - `reset_db.py`: Resets the database to a clean state by dropping and recreating all tables
 - `check_db.py`: Performs a health check on the database and its connections
 
 #### User Management
+
 - `create_first_superuser.py`: Creates the initial superuser account using environment variables
 - `test_auth.py`: Tests authentication flow and JWT token functionality
 - `test_auth_flow.py`: End-to-end testing of the authentication system
 
 #### Content Management
+
 - `check_brief.py`: Utility to check and validate brief data
 - `check_brief_sections.py`: Validates and checks the structure of brief sections
 - `check_snapshots.py`: Verifies the integrity of competitor page snapshots
 
 #### Integration Tests
+
 - `test_frontend_integration.py`: Tests integration with the frontend
 - `test_happy_path.py`: Tests the main user journey through the application
 - `test_happy_path_business.py`: Tests business logic user journeys
@@ -451,6 +455,7 @@ The following utility scripts are available in the `src/scripts` directory:
 - `test_firecrawl.py`: Tests web crawling functionality
 
 #### Worker Management
+
 - `run_worker.py`: Alternative script to run the ARQ worker (prefer using the arq command directly)
 
 ### 4.3 Creating the first superuser
@@ -529,8 +534,8 @@ To create the first tier it's similar, you just replace `create_superuser` for `
 
 ### 4.4 Database Migrations
 
-> \[!WARNING\]
-> To create the tables if you did not create the endpoints, ensure that you import the models in src/app/models/__init__.py. This step is crucial to create the new tables.
+> [!WARNING]
+> To create the tables if you did not create the endpoints, ensure that you import the models in src/app/models/**init**.py. This step is crucial to create the new tables.
 
 If you are using the db in docker, you need to change this in `docker-compose.yml` to run migrations:
 
@@ -710,7 +715,7 @@ Note that this table is used to blacklist the `JWT` tokens (it's how you log a u
 Inside `app/models`, create a new `entity.py` for each new entity (replacing entity with the name) and define the attributes according to [SQLAlchemy 2.0 standards](https://docs.sqlalchemy.org/en/20/orm/mapping_styles.html#orm-mapping-styles):
 
 > \[!WARNING\]
-> Note that since it inherits from `Base`, the new model is mapped as a python `dataclass`, so optional attributes (arguments with a default value) should be defined after required  attributes.
+> Note that since it inherits from `Base`, the new model is mapped as a python `dataclass`, so optional attributes (arguments with a default value) should be defined after required attributes.
 
 ```python
 from sqlalchemy import String, DateTime
@@ -777,8 +782,8 @@ class EntityDelete(BaseModel):
 
 ### 5.5 Alembic Migrations
 
-> \[!WARNING\]
-> To create the tables if you did not create the endpoints, ensure that you import the models in src/app/models/__init__.py. This step is crucial to create the new models.
+> [!WARNING]
+> To create the tables if you did not create the endpoints, ensure that you import the models in src/app/models/**init**.py. This step is crucial to create the new models.
 
 Then, while in the `src` folder, run Alembic migrations:
 
@@ -1282,7 +1287,7 @@ async def patch_post(
     ...
 ```
 
-Now it will invalidate all caches with a key that matches the pattern `"{username}_posts:*", which will work for the paginated responses.
+Now it will invalidate all caches with a key that matches the pattern `"{username}\_posts:\*", which will work for the paginated responses.
 
 > \[!CAUTION\]
 > Using `pattern_to_invalidate_extra` can be resource-intensive on large datasets. Use it judiciously and consider the potential impact on Redis performance. Be cautious with patterns that could match a large number of keys, as deleting many keys simultaneously may impact the performance of the Redis server.
@@ -1524,6 +1529,7 @@ response.set_cookie(
     secure=True,  # Ensure cookie is sent over HTTPS only
     samesite="Lax",  # Default to Lax for reasonable balance between security and usability
     max_age=number_of_seconds,  # Set a max age for the cookie
+    path="/",  # Allow cookie to be sent to all endpoints
 )
 ...
 ```
@@ -1566,6 +1572,7 @@ And for the worker:
 ```sh
 poetry run arq src.app.core.worker.settings.WorkerSettings
 ```
+
 ### 5.14 Create Application
 
 If you want to stop tables from being created every time you run the api, you should disable this here:
@@ -1644,7 +1651,7 @@ class Settings(
 Then comment or remove the services you do not want from `docker-compose.yml`. Here, I removed `redis` and `worker` services:
 
 ```yml
-version: '3.8'
+version: "3.8"
 
 services:
   web:
@@ -1890,7 +1897,7 @@ Finally create your tests (you may want to copy the structure in test_user.py)
 
 Now, to run:
 
-### 7.1  Docker Compose
+### 7.1 Docker Compose
 
 First you need to uncomment the following part in the `docker-compose.yml` file:
 
@@ -1940,7 +1947,7 @@ It will automatically run the tests, but if you want to run again later:
 docker-compose run --rm pytest
 ```
 
-### 7.2  From Scratch
+### 7.2 From Scratch
 
 While in the `root` folder, run:
 

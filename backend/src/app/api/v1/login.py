@@ -64,7 +64,7 @@ async def login(
             value=refresh_token,
             httponly=True,
             secure=True,  # Only send over HTTPS
-            samesite="lax",  # Protects against CSRF
+            samesite="Lax",  # Protects against CSRF
             max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,  # in seconds
             path="/",  # Allow cookie to be sent to all endpoints
         )
@@ -135,7 +135,7 @@ async def login_access_token(
             value=refresh_token,
             httponly=True,
             secure=True,
-            samesite="lax",
+            samesite="Lax",
             max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
             path="/",
         )
@@ -208,9 +208,9 @@ async def refresh_token(
             value=new_refresh_token,
             httponly=True,
             secure=True,
-            samesite="lax",
+            samesite="Lax",
             max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
-            path="/",  # Allow cookie to be sent to all endpoints
+            path="/",
         )
 
         # Create user info for response
