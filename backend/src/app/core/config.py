@@ -3,7 +3,7 @@
 import datetime
 import os
 import secrets
-from typing import Any, Optional, Union
+from typing import Any
 
 from loguru import logger
 from pydantic import PostgresDsn, ValidationInfo, field_validator
@@ -63,7 +63,7 @@ class Settings(BaseSettings):
 
     @field_validator("BACKEND_CORS_ORIGINS", mode="before")
     @classmethod
-    def assemble_cors_origins(cls, v: Union[str, list[str]]) -> Union[list[str], str]:
+    def assemble_cors_origins(cls, v: str | list[str]) -> list[str] | str:
         """Assemble CORS origins."""
         if isinstance(v, str) and not v.startswith("["):
             return [i.strip() for i in v.split(",")]
@@ -77,12 +77,12 @@ class Settings(BaseSettings):
     POSTGRES_PASSWORD: str = "postgres"
     POSTGRES_DB: str = "ai_marketing_suite"
     POSTGRES_PORT: int = 5432
-    SQLALCHEMY_DATABASE_URI: Optional[str] = None
+    SQLALCHEMY_DATABASE_URI: str | None = None
     DB_ECHO_LOG: bool = False
 
     @field_validator("SQLALCHEMY_DATABASE_URI", mode="before")
     @classmethod
-    def assemble_db_connection(cls, v: Optional[str], info: ValidationInfo) -> Any:
+    def assemble_db_connection(cls, v: str | None, info: ValidationInfo) -> Any:
         """Assemble database connection URI."""
         if isinstance(v, str):
             return v
@@ -106,20 +106,20 @@ class Settings(BaseSettings):
     # Redis
     REDIS_QUEUE_HOST: str = "localhost"
     REDIS_QUEUE_PORT: int = 6379
-    REDIS_QUEUE_USERNAME: Optional[str] = None
-    REDIS_QUEUE_PASSWORD: Optional[str] = None
-    REDIS_QUEUE_SSL_ENABLED: Optional[bool] = False
+    REDIS_QUEUE_USERNAME: str | None = None
+    REDIS_QUEUE_PASSWORD: str | None = None
+    REDIS_QUEUE_SSL_ENABLED: bool | None = False
     REDIS_DB: int = 0
 
     REDIS_CACHE_HOST: str = "localhost"
     REDIS_CACHE_PORT: int = 6379
-    REDIS_CACHE_USERNAME: Optional[str] = None
-    REDIS_CACHE_PASSWORD: Optional[str] = None
-    REDIS_CACHE_SSL_ENABLED: Optional[bool] = False
+    REDIS_CACHE_USERNAME: str | None = None
+    REDIS_CACHE_PASSWORD: str | None = None
+    REDIS_CACHE_SSL_ENABLED: bool | None = False
 
     @field_validator("REDIS_QUEUE_USERNAME", mode="before")
     @classmethod
-    def validate_redis_queue_username(cls, v: Optional[str]) -> Optional[str]:
+    def validate_redis_queue_username(cls, v: str | None) -> str | None:
         """Validate Redis queue username, empty string becomes None."""
         if v == "":
             return None
@@ -127,7 +127,7 @@ class Settings(BaseSettings):
 
     @field_validator("REDIS_QUEUE_PASSWORD", mode="before")
     @classmethod
-    def validate_redis_queue_password(cls, v: Optional[str]) -> Optional[str]:
+    def validate_redis_queue_password(cls, v: str | None) -> str | None:
         """Validate Redis queue password, empty string becomes None."""
         if v == "":
             return None
@@ -195,13 +195,53 @@ class Settings(BaseSettings):
     ]  # Weights for [intent, volume, gap, similarity, difficulty]
     SEMRUSH_DATA_BATCH_SIZE: int = 100
 
-    DOMAIN_BLACKLIST: list[str] = ["check24", "idealo", "Preisvergleich", "Geizhals", "billiger.de", "guenstiger.de", "reddit"]
+    DOMAIN_BLACKLIST: list[str] = [
+        "check24",
+        "idealo",
+        "Preisvergleich",
+        "Geizhals",
+        "billiger.de",
+        "guenstiger.de",
+        "reddit",
+    ]
 
-    BRAND_NAMES: list[str] = ["AXA", "HUK", "Coburg", "HUK24", "Siemens", "R+V", "DEVK", "ERGO", "LVM", "VHV",
-                    "Zurich Versicherung", "ADAC", "Adler", "ADMIRAL", "Barmenia", "Bavaria Direkt",
-                    "Bayerische Beamten Versicherung", "Continental", "DA Direkt", "DBV", "DEBEKA",
-                    "Gothaer", "Helvetia", "Itzehoer", "Lippische", "Mecklenburgische", "Nürsberger",
-                    "Iduna", "Sparkasse", "Universia", "kfz24", "kfz 24","check24", "tk", "verivox"]
+    BRAND_NAMES: list[str] = [
+        "AXA",
+        "HUK",
+        "Coburg",
+        "HUK24",
+        "Siemens",
+        "R+V",
+        "DEVK",
+        "ERGO",
+        "LVM",
+        "VHV",
+        "Zurich Versicherung",
+        "ADAC",
+        "Adler",
+        "ADMIRAL",
+        "Barmenia",
+        "Bavaria Direkt",
+        "Bayerische Beamten Versicherung",
+        "Continental",
+        "DA Direkt",
+        "DBV",
+        "DEBEKA",
+        "Gothaer",
+        "Helvetia",
+        "Itzehoer",
+        "Lippische",
+        "Mecklenburgische",
+        "Nürsberger",
+        "Iduna",
+        "Sparkasse",
+        "Universia",
+        "kfz24",
+        "kfz 24",
+        "check24",
+        "tk",
+        "verivox",
+    ]
 
     # Add OpenAI-specific settings
     OPENAI_TIMEOUT: float = 180.0  # 3 minutes timeout for OpenAI requests

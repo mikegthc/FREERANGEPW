@@ -1,7 +1,5 @@
 """CRUD operations for TrackedPage model."""
 
-from typing import Optional
-
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,9 +11,8 @@ from ..schemas.tracked_page import TrackedPageCreate, TrackedPageUpdate
 class TrackedPageCRUD(BaseCRUD[TrackedPage, TrackedPageCreate, TrackedPageUpdate]):
     """CRUD operations for TrackedPage model."""
 
-    async def get_by_url(self, db: AsyncSession, *, url: str) -> Optional[TrackedPage]:
-        """
-        Get a tracked page by its URL.
+    async def get_by_url(self, db: AsyncSession, *, url: str) -> TrackedPage | None:
+        """Get a tracked page by its URL.
 
         Args:
             db: Database session
@@ -28,9 +25,8 @@ class TrackedPageCRUD(BaseCRUD[TrackedPage, TrackedPageCreate, TrackedPageUpdate
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_by_brief(self, db: AsyncSession, *, brief_id: int) -> Optional[TrackedPage]:
-        """
-        Get a tracked page by its associated brief ID.
+    async def get_by_brief(self, db: AsyncSession, *, brief_id: int) -> TrackedPage | None:
+        """Get a tracked page by its associated brief ID.
 
         Args:
             db: Database session

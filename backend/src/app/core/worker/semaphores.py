@@ -1,19 +1,18 @@
 import asyncio
 from types import TracebackType
-from typing import Optional
 
 from loguru import logger
 
 
 # Centralized semaphore management
 class SemaphoreManager:
-    """Manages semaphores for controlling concurrency"""
+    """Manages semaphores for controlling concurrency."""
 
     def __init__(self) -> None:
         self.semaphores: dict[str, asyncio.Semaphore] = {}
 
     def get(self, name: str, limit: int) -> asyncio.Semaphore:
-        """Get or create a semaphore with specified limit"""
+        """Get or create a semaphore with specified limit."""
         if name not in self.semaphores:
             self.semaphores[name] = asyncio.Semaphore(limit)
             logger.debug(f"Created semaphore '{name}' with limit {limit}")
@@ -26,7 +25,7 @@ semaphore_manager = SemaphoreManager()
 
 # Context manager for safe semaphore usage
 class SemaphoreContext:
-    """Context manager for safely acquiring and releasing semaphores"""
+    """Context manager for safely acquiring and releasing semaphores."""
 
     def __init__(self, name: str, limit: int):
         self.name = name
@@ -38,7 +37,7 @@ class SemaphoreContext:
         return self
 
     async def __aexit__(
-        self, exc_type: Optional[type[BaseException]], exc_val: Optional[BaseException], exc_tb: Optional[TracebackType]
+        self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: TracebackType | None
     ) -> None:
         self.semaphore.release()
         logger.debug(f"Released semaphore '{self.name}'")

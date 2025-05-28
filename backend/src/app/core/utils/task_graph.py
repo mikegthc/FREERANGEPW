@@ -1,5 +1,4 @@
-"""
-Task Graph implementation for managing complex task dependencies.
+"""Task Graph implementation for managing complex task dependencies.
 
 This module provides a TaskGraph class that can be used to define and execute
 tasks with dependencies, ensuring that tasks are executed in the correct order
@@ -17,7 +16,7 @@ import asyncio
 import time
 import uuid
 from collections.abc import Awaitable, Callable
-from typing import Any, Optional, cast
+from typing import Any, cast
 
 from loguru import logger
 from redis.asyncio import Redis
@@ -30,8 +29,7 @@ from src.app.core.utils.redis_helpers import (
 
 
 class TaskNode:
-    """
-    Represents a task node in the dependency graph.
+    """Represents a task node in the dependency graph.
 
     Attributes:
         id: Unique identifier for the task
@@ -49,8 +47,7 @@ class TaskNode:
     """
 
     def __init__(self, name: str, func: Callable, *args: Any, **kwargs: Any):
-        """
-        Initialize a new TaskNode.
+        """Initialize a new TaskNode.
 
         Args:
             name: Name of the task
@@ -66,14 +63,13 @@ class TaskNode:
         self.dependencies: set[str] = set()
         self.dependents: set[str] = set()
         self.result: Any = None
-        self.error: Optional[Exception] = None
+        self.error: Exception | None = None
         self.status = "pending"  # pending, running, completed, failed
-        self.start_time: Optional[float] = None
-        self.end_time: Optional[float] = None
+        self.start_time: float | None = None
+        self.end_time: float | None = None
 
     async def execute(self) -> Any:
-        """
-        Execute the task function.
+        """Execute the task function.
 
         Returns:
             Any: Result of the function
@@ -94,17 +90,14 @@ class TaskNode:
 
 
 class TaskGraph:
-    """
-    Manages a graph of tasks with dependencies.
+    """Manages a graph of tasks with dependencies.
 
-    The TaskGraph class is used to define and execute tasks with dependencies.
-    It ensures that tasks are executed in the correct order, with dependencies
-    being executed before the tasks that depend on them.
+    The TaskGraph class is used to define and execute tasks with dependencies. It ensures that tasks are executed in the
+    correct order, with dependencies being executed before the tasks that depend on them.
     """
 
     def __init__(self, context_id: str):
-        """
-        Initialize a new TaskGraph.
+        """Initialize a new TaskGraph.
 
         Args:
             context_id: ID of the context (e.g., brief_id)
@@ -115,8 +108,7 @@ class TaskGraph:
         self._lock = asyncio.Lock()
 
     def add_task(self, name: str, func: Callable, *args: Any, **kwargs: Any) -> None:
-        """
-        Add a task to the graph.
+        """Add a task to the graph.
 
         Args:
             name: Name of the task
@@ -127,8 +119,7 @@ class TaskGraph:
         self.tasks[name] = TaskNode(name, func, *args, **kwargs)
 
     def add_dependency(self, task_name: str, dependency_name: str) -> None:
-        """
-        Add a dependency between tasks.
+        """Add a dependency between tasks.
 
         Args:
             task_name: Name of the task that depends on another task
@@ -143,8 +134,7 @@ class TaskGraph:
         self.tasks[dependency_name].dependents.add(task_name)
 
     def get_ready_tasks(self) -> list[str]:
-        """
-        Get a list of tasks that are ready to execute.
+        """Get a list of tasks that are ready to execute.
 
         A task is ready to execute if it is in the pending state and all of its
         dependencies have been completed.
@@ -175,12 +165,11 @@ class TaskGraph:
         redis: Redis,
         task_name: str,
         completed: bool = True,
-        error: Optional[str] = None,
-        result: Optional[Any] = None,
-        progress: Optional[int] = None,
+        error: str | None = None,
+        result: Any | None = None,
+        progress: int | None = None,
     ) -> bool:
-        """
-        Update the status of a task in Redis.
+        """Update the status of a task in Redis.
 
         Args:
             redis: Redis client
@@ -211,8 +200,7 @@ class TaskGraph:
         )
 
     async def execute(self, redis: Redis, max_concurrency: int = 5) -> dict[str, Any]:
-        """
-        Execute all tasks in the graph in dependency order.
+        """Execute all tasks in the graph in dependency order.
 
         Args:
             redis: Redis client
@@ -353,8 +341,7 @@ class TaskGraph:
             raise
 
     async def _execute_task(self, task_name: str, semaphore: asyncio.Semaphore, redis: Redis) -> None:
-        """
-        Execute a task with a semaphore to limit concurrency.
+        """Execute a task with a semaphore to limit concurrency.
 
         Args:
             task_name: Name of the task to execute
@@ -412,8 +399,7 @@ class TaskGraph:
                 logger.error(f"Task {task_name} failed: {str(e)}")
 
     async def get_status(self, redis: Redis) -> dict[str, Any]:
-        """
-        Get the status of all tasks in the graph.
+        """Get the status of all tasks in the graph.
 
         Args:
             redis: Redis client

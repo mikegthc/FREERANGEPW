@@ -3,7 +3,7 @@ import json
 import re
 from collections.abc import Mapping, MutableMapping
 from datetime import UTC, datetime
-from typing import Any, Optional, Protocol, Union
+from typing import Any, Protocol, Union
 from urllib.parse import urljoin, urlparse
 
 import extruct
@@ -63,8 +63,7 @@ class ContentAnalyzer:
         self.base_url = get_base_url(url, html_content)
 
     def analyze_faqs(self) -> dict:
-        """
-        Extract and analyze FAQ sections.
+        """Extract and analyze FAQ sections.
 
         Looks for:
         1. Schema.org FAQ markup
@@ -162,8 +161,7 @@ class ContentAnalyzer:
         }
 
     def analyze_visual_elements(self) -> dict:
-        """
-        Analyze images, tables, and links.
+        """Analyze images, tables, and links.
 
         Analyzes:
         1. Images with metadata
@@ -283,8 +281,7 @@ class ContentAnalyzer:
         }
 
     def find_cta_positions(self) -> list[dict]:
-        """
-        Identify and analyze CTA positions.
+        """Identify and analyze CTA positions.
 
         Looks for:
         1. Buttons and links with CTA-like classes
@@ -402,9 +399,8 @@ class ContentAnalyzer:
         return "unknown"
 
     def analyze_structured_data(self) -> dict[str, Any]:
-        """
-        Extract and analyze all structured data from the page.
-        Includes JSON-LD, Microdata, RDFa, and Open Graph.
+        """Extract and analyze all structured data from the page. Includes JSON-LD, Microdata, RDFa, and Open
+        Graph.
 
         Returns:
             dict containing structured data analysis results
@@ -592,8 +588,7 @@ class ContentAnalyzer:
 
 
 def clean_for_serialization(obj, max_depth=5, current_depth=0):
-    """
-    Clean an object to make it serializable, handling BeautifulSoup and other complex types.
+    """Clean an object to make it serializable, handling BeautifulSoup and other complex types.
 
     Args:
         obj: Object to clean
@@ -630,8 +625,7 @@ def clean_for_serialization(obj, max_depth=5, current_depth=0):
 
 
 async def get_snapshot_info(session, snapshot_id: int) -> tuple[Any, bool]:
-    """
-    Get a snapshot by ID and determine if it's a competitor or tracked page snapshot.
+    """Get a snapshot by ID and determine if it's a competitor or tracked page snapshot.
 
     Args:
         session: Database session
@@ -653,9 +647,8 @@ async def get_snapshot_info(session, snapshot_id: int) -> tuple[Any, bool]:
 
 
 async def process_unified_content_analysis_for_graph(*args, **kwargs) -> dict[str, Any]:
-    """
-    Process content analysis as part of the graph-based brief processing.
-    Handles both tracked pages and competitor pages in a unified way.
+    """Process content analysis as part of the graph-based brief processing. Handles both tracked pages and
+    competitor pages in a unified way.
 
     The function expects:
     - redis: Redis client instance
@@ -761,11 +754,8 @@ async def process_unified_content_analysis_for_graph(*args, **kwargs) -> dict[st
         return {"status": "error", "message": str(e)}
 
 
-async def analyze_content_for_brief(
-    brief_id: int, redis: Optional[Redis] = None, force: bool = False
-) -> dict[str, Any]:
-    """
-    Analyze content for both tracked pages and competitor pages.
+async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, force: bool = False) -> dict[str, Any]:
+    """Analyze content for both tracked pages and competitor pages.
 
     Args:
         brief_id: ID of the brief to analyze
@@ -1099,8 +1089,7 @@ async def analyze_content_for_brief(
 async def analyze_page_content(
     html_content: str, url: str, snapshot_id: int, page_type: str = "tracked_page"
 ) -> dict[str, Any]:
-    """
-    Analyze page content and extract structured information.
+    """Analyze page content and extract structured information.
 
     Args:
         html_content: HTML content to analyze
@@ -1251,10 +1240,9 @@ async def analyze_page_content(
         return {"version": "1.0", "analyzed_at": datetime.now(UTC).isoformat(), "error": str(e), "status": "failed"}
 
 
-async def analyze_snapshot(ctx: Union[Worker, dict[str, Any]], snapshot_id: int) -> str:
-    """
-    Analyze page snapshot content and extract headings in a single operation.
-    Works with both PageSnapshot and CompetitorSnapshot.
+async def analyze_snapshot(ctx: Worker | dict[str, Any], snapshot_id: int) -> str:
+    """Analyze page snapshot content and extract headings in a single operation. Works with both PageSnapshot and
+    CompetitorSnapshot.
 
     This unified function combines:
     1. Page content analysis (schema, links, images, etc.)
@@ -1371,9 +1359,8 @@ async def analyze_snapshot(ctx: Union[Worker, dict[str, Any]], snapshot_id: int)
     return f"Successfully analyzed {page_type} page snapshot {snapshot_id} with {len(headings_data)} headings"
 
 
-async def fetch_snapshot_data(snapshot_id: int) -> Union[dict[str, Any], str]:
-    """
-    Fetch snapshot data from the database ensuring proper session cleanup.
+async def fetch_snapshot_data(snapshot_id: int) -> dict[str, Any] | str:
+    """Fetch snapshot data from the database ensuring proper session cleanup.
 
     Args:
         snapshot_id: ID of the snapshot
@@ -1442,9 +1429,8 @@ async def fetch_snapshot_data(snapshot_id: int) -> Union[dict[str, Any], str]:
 
 async def update_snapshot_with_analysis(
     snapshot_id: int, is_competitor: bool, analysis_results: dict[str, Any], headings_data: list[dict[str, Any]]
-) -> Union[dict[str, Any], str]:
-    """
-    Update snapshot with analysis results.
+) -> dict[str, Any] | str:
+    """Update snapshot with analysis results.
 
     Args:
         snapshot_id: ID of the snapshot
@@ -1549,8 +1535,7 @@ async def update_snapshot_with_analysis(
 
 
 async def mark_snapshot_analysis_failed(snapshot_id: int, is_competitor: bool, error_message: str) -> None:
-    """
-    Mark a snapshot as having failed analysis.
+    """Mark a snapshot as having failed analysis.
 
     Args:
         snapshot_id: ID of the snapshot

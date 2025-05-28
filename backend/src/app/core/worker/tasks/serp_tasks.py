@@ -30,8 +30,7 @@ from src.app.utils import extract_domain
 
 
 async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> str:
-    """
-    Search for SERP results for a brief.
+    """Search for SERP results for a brief.
 
     Args:
         ctx: ARQ worker context
@@ -260,8 +259,7 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
 
 
 async def process_serp_search_for_graph(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
-    """
-    Process SERP search for a brief using graph-based approach.
+    """Process SERP search for a brief using graph-based approach.
 
     Args:
         redis: Redis client

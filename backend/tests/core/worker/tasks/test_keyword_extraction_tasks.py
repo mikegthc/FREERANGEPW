@@ -4,7 +4,6 @@ from loguru import logger
 from src.app.core.worker.tasks.keyword_extraction_tasks import (
     KeywordAIService,
     KeywordIntentRequest,
-    KeywordIntentResponse,
 )
 
 keyword_ai_service = KeywordAIService()

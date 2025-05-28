@@ -1,6 +1,6 @@
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -42,9 +42,7 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def get_latest_by_tracked_page(
-        self, db: AsyncSession, *, tracked_page_id: int
-    ) -> Optional[PerformanceMetrics]:
+    async def get_latest_by_tracked_page(self, db: AsyncSession, *, tracked_page_id: int) -> PerformanceMetrics | None:
         """Get latest metrics by tracked page ID."""
         query = (
             select(self.model)
@@ -225,7 +223,7 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
 
         return trends
 
-    def _generate_insights(self, aggregated: Mapping[str, Any], trends: Mapping[str, Any]) -> Optional[str]:
+    def _generate_insights(self, aggregated: Mapping[str, Any], trends: Mapping[str, Any]) -> str | None:
         """Generate insights from aggregated metrics and trends."""
         insights = []
 

@@ -1,5 +1,3 @@
-from typing import Optional
-
 from fastapi import APIRouter, Cookie, Header, Response
 
 from ...core.security import TokenType, blacklist_token
@@ -10,8 +8,8 @@ router = APIRouter(tags=["auth"])
 @router.post("", status_code=200)
 async def logout(
     response: Response,
-    authorization: Optional[str] = Header(None),
-    refresh_token: Optional[str] = Cookie(None),
+    authorization: str | None = Header(None),
+    refresh_token: str | None = Cookie(None),
 ) -> dict:
     """Logout endpoint that blacklists tokens and clears cookies."""
     # Blacklist access token if provided

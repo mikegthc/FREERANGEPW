@@ -7,7 +7,6 @@ Contains functions:
 moved from functions.py and relevant older tasks modules.
 """
 
-import asyncio
 import json
 from datetime import UTC, datetime
 from typing import Any
@@ -40,8 +39,7 @@ from src.app.services.firecrawl import FirecrawlService
 
 
 async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = False) -> str:
-    """
-    Scrape a tracked page and store the results.
+    """Scrape a tracked page and store the results.
 
     Args:
         ctx: ARQ worker context
@@ -209,8 +207,7 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = F
 
 
 async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -> str:
-    """
-    Generate AI insights for a tracked page.
+    """Generate AI insights for a tracked page.
 
     Args:
         ctx: ARQ worker context
@@ -398,8 +395,7 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
 
 
 async def process_tracked_pages_for_graph(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
-    """
-    Process tracked pages for a brief using graph-based approach.
+    """Process tracked pages for a brief using graph-based approach.
 
     Args:
         redis: ArqRedis client
@@ -469,7 +465,7 @@ async def process_tracked_pages_for_graph(redis: ArqRedis, brief_id: int, force:
                     results[f"tracked_page_{tracked_page.id}"] = (
                         result if result else {"status": "completed", "tracked_page_id": tracked_page.id}
                     )
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     logger.warning(f"Timeout waiting for tracked page job {job_id}")
                     results[f"tracked_page_{tracked_page.id}"] = {
                         "status": "timeout",

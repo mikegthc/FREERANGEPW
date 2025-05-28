@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Optional, Union
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -34,36 +34,36 @@ class BriefCreate(BriefBase):
 class BriefSectionUpdate(BaseModel):
     """Schema for updating a brief section."""
 
-    name: Optional[str] = Field(None, min_length=1, max_length=100)
-    content: Optional[str] = Field(None, min_length=1)
-    display: Optional[bool] = None
+    name: str | None = Field(None, min_length=1, max_length=100)
+    content: str | None = Field(None, min_length=1)
+    display: bool | None = None
 
 
 class BriefUpdate(BaseModel):
     """Schema for updating an existing brief."""
 
-    title: Optional[str] = Field(None, min_length=1, max_length=255)
-    description: Optional[str] = None
-    status: Optional[str] = None
-    priority: Optional[int] = None
-    due_date: Optional[datetime] = None
-    focus_keyword: Optional[str] = None
-    brief_metadata: Optional[dict[str, Any]] = None
-    assigned_to_id: Optional[int] = None
-    country: Optional[Union[str, CountryEnum]] = None
-    language: Optional[Union[str, LanguageEnum]] = None
-    url: Optional[str] = None
+    title: str | None = Field(None, min_length=1, max_length=255)
+    description: str | None = None
+    status: str | None = None
+    priority: int | None = None
+    due_date: datetime | None = None
+    focus_keyword: str | None = None
+    brief_metadata: dict[str, Any] | None = None
+    assigned_to_id: int | None = None
+    country: str | CountryEnum | None = None
+    language: str | LanguageEnum | None = None
+    url: str | None = None
 
     @field_validator("focus_keyword")
     @classmethod
-    def keyword_not_empty(cls, v: Optional[str]) -> Optional[str]:
+    def keyword_not_empty(cls, v: str | None) -> str | None:
         if v is not None and not v:
             raise ValueError("focus_keyword cannot be empty")
         return v.strip() if v else None
 
     @field_validator("priority")
     @classmethod
-    def validate_priority(cls, v: Optional[int]) -> Optional[int]:
+    def validate_priority(cls, v: int | None) -> int | None:
         if v is not None and not (1 <= v <= 5):
             raise ValueError("priority must be between 1 and 5")
         return v
@@ -94,8 +94,8 @@ class BriefSectionResponse(BriefSectionBase):
     brief_id: int
     created_at: datetime
     updated_at: datetime
-    created_by_id: Optional[int]
-    updated_by_id: Optional[int]
+    created_by_id: int | None
+    updated_by_id: int | None
 
     model_config = {"from_attributes": True}
 
@@ -156,9 +156,9 @@ class BriefInDB(BriefBase):
 
     id: int
     created_at: datetime
-    updated_at: Optional[datetime] = None
+    updated_at: datetime | None = None
     created_by_id: int
-    updated_by_id: Optional[int] = None
+    updated_by_id: int | None = None
     is_deleted: bool = False
 
     model_config = {"from_attributes": True}

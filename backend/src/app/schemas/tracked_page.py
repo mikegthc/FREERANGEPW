@@ -1,7 +1,7 @@
 """TrackedPage schemas."""
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -17,10 +17,10 @@ class TrackedPageBase(BaseModel):
     language: str | LanguageEnum
     page_type: str | PageType
     status: str | PageStatus = PageStatus.ACTIVE
-    kpi_data: Optional[dict] = None
-    brief_id: Optional[int] = None
-    title: Optional[str] = None
-    description: Optional[str] = None
+    kpi_data: dict | None = None
+    brief_id: int | None = None
+    title: str | None = None
+    description: str | None = None
 
     @property
     def language_value(self) -> str:
@@ -50,19 +50,19 @@ class TrackedPageCreate(TrackedPageBase):
 class TrackedPageUpdate(TrackedPageBase):
     """Schema for updating a tracked page."""
 
-    tenant_id: Optional[int] = None
-    main_url: Optional[str] = None
-    language: Optional[LanguageEnum] = None
-    page_type: Optional[PageType] = None
-    status: Optional[PageStatus] = None
-    brief_id: Optional[int] = None
+    tenant_id: int | None = None
+    main_url: str | None = None
+    language: LanguageEnum | None = None
+    page_type: PageType | None = None
+    status: PageStatus | None = None
+    brief_id: int | None = None
 
 
 class TrackedPageOut(BaseSchema, TrackedPageBase):
     """Schema for reading a tracked page."""
 
     id: int
-    ai_insights: Optional[dict[str, Any]] = None
+    ai_insights: dict[str, Any] | None = None
 
 
 class TrackedPageResponse(TrackedPageOut):
@@ -76,7 +76,7 @@ class PageSnapshotBase(BaseModel):
 
     scraped_at: datetime
     raw_html: str
-    page_metadata: Optional[dict] = None
+    page_metadata: dict | None = None
     content_hash: str
 
 

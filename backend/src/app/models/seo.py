@@ -1,7 +1,7 @@
 """SEO models."""
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, ClassVar, Optional
+from typing import TYPE_CHECKING, Any, ClassVar
 
 from sqlalchemy import (
     Boolean,
@@ -42,19 +42,19 @@ class Brief(UserTrackedBase):
     status: Mapped[str] = mapped_column(
         String(30), default="draft"
     )  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
-    priority: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # 1 (highest) to 5 (lowest)
-    due_date: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    focus_keyword: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    priority: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1 (highest) to 5 (lowest)
+    due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    focus_keyword: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # Processing timestamps
-    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Metadata
-    brief_metadata: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)  # For flexible extension
+    brief_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)  # For flexible extension
 
     # User references
-    assigned_to_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    assigned_to_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
 
     # SERPAPI search context
     country: Mapped[CountryEnum] = mapped_column(
@@ -84,9 +84,9 @@ class Brief(UserTrackedBase):
     )
 
     # Non-mapped attributes
-    _url: ClassVar[Optional[str]] = None
+    _url: ClassVar[str | None] = None
 
-    async def get_url(self) -> Optional[str]:
+    async def get_url(self) -> str | None:
         """Get the URL from the first tracked page."""
         tracked_pages: list[TrackedPage] = await self.awaitable_attrs.tracked_pages
         if tracked_pages:
@@ -113,7 +113,7 @@ class Brief(UserTrackedBase):
         competitors = await self.awaitable_attrs.competitors
 
         # Check if competitor already exists using SQLAlchemy
-        existing: Optional[BriefCompetitor] = next(
+        existing: BriefCompetitor | None = next(
             (bc for bc in competitors if bc.competitor_page_id == competitor_page.id), None
         )
 
@@ -187,7 +187,7 @@ class BriefSection(Base):
     name: Mapped[str] = mapped_column(String(100))  # e.g., "overview", "performance", etc.
     content: Mapped[str] = mapped_column(Text)
     display: Mapped[bool] = mapped_column(default=True)
-    template_id: Mapped[Optional[int]] = mapped_column(ForeignKey("section_templates.id"), nullable=True)
+    template_id: Mapped[int | None] = mapped_column(ForeignKey("section_templates.id"), nullable=True)
 
     # Relationships
     brief: Mapped[Brief] = relationship("Brief", back_populates="sections")
@@ -200,23 +200,23 @@ class PageSnapshot(Base):
     __tablename__ = "page_snapshot"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tracked_page_id: Mapped[Optional[int]] = mapped_column(ForeignKey("tracked_pages.id"), nullable=True, index=True)
+    tracked_page_id: Mapped[int | None] = mapped_column(ForeignKey("tracked_pages.id"), nullable=True, index=True)
     url: Mapped[str] = mapped_column(String(2048), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64))  # SHA-256
-    raw_html: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    raw_html: Mapped[str | None] = mapped_column(Text, nullable=True)
     page_metadata: Mapped[dict[str, Any]] = mapped_column(JSONB)
     scraped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     # Analysis fields
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
-    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    markdown_content: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    analyzed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    markdown_content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    analyzed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     # Analysis data
-    content_analysis: Mapped[Optional[dict[str, Any]]] = mapped_column(
+    content_analysis: Mapped[dict[str, Any] | None] = mapped_column(
         JSONB,
         nullable=True,
         default={
@@ -261,7 +261,7 @@ class PageSnapshot(Base):
     headings: Mapped[list["SnapshotHeading"]] = relationship("SnapshotHeading", back_populates="snapshot")
 
     @property
-    def faq_count(self) -> Optional[int]:
+    def faq_count(self) -> int | None:
         """Get FAQ count from content analysis."""
         return (
             self.content_analysis.get("content_elements", {}).get("faqs", {}).get("count")
@@ -270,7 +270,7 @@ class PageSnapshot(Base):
         )
 
     @property
-    def image_count(self) -> Optional[int]:
+    def image_count(self) -> int | None:
         """Get image count from content analysis."""
         return (
             self.content_analysis.get("content_elements", {}).get("images", {}).get("count")
@@ -279,7 +279,7 @@ class PageSnapshot(Base):
         )
 
     @property
-    def table_count(self) -> Optional[int]:
+    def table_count(self) -> int | None:
         """Get table count from content analysis."""
         return (
             self.content_analysis.get("content_elements", {}).get("tables", {}).get("count")
@@ -288,7 +288,7 @@ class PageSnapshot(Base):
         )
 
     @property
-    def internal_link_count(self) -> Optional[int]:
+    def internal_link_count(self) -> int | None:
         """Get internal link count from content analysis."""
         return (
             self.content_analysis.get("content_elements", {}).get("links", {}).get("internal_count")
@@ -297,7 +297,7 @@ class PageSnapshot(Base):
         )
 
     @property
-    def external_link_count(self) -> Optional[int]:
+    def external_link_count(self) -> int | None:
         """Get external link count from content analysis."""
         return (
             self.content_analysis.get("content_elements", {}).get("links", {}).get("external_count")
@@ -306,7 +306,7 @@ class PageSnapshot(Base):
         )
 
     @property
-    def cta_count(self) -> Optional[int]:
+    def cta_count(self) -> int | None:
         """Get CTA count from content analysis."""
         return (
             self.content_analysis.get("content_elements", {}).get("ctas", {}).get("count")
@@ -340,12 +340,12 @@ class Keyword(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     keyword_text: Mapped[str] = mapped_column(String(255), nullable=False)
     language: Mapped[str] = mapped_column(String(5))  # Using LanguageEnum values
-    volume: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    kd: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # Keyword Difficulty
-    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kd: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Keyword Difficulty
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
     suggested: Mapped[bool] = mapped_column(default=False)
     ai_suggested: Mapped[bool] = mapped_column(default=False)
-    competitor_usage: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
+    competitor_usage: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
     # Relationships
     brief_keywords: Mapped[list["BriefKeyword"]] = relationship("BriefKeyword", back_populates="keyword")
@@ -361,16 +361,16 @@ class BriefKeyword(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
     keyword_id: Mapped[int] = mapped_column(ForeignKey("keyword.id"), index=True)
-    volume: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
-    kd: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # Keyword Difficulty
-    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    cosine_similarity: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    intent: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    kd: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Keyword Difficulty
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    cosine_similarity: Mapped[float | None] = mapped_column(Float, nullable=True)
+    intent: Mapped[str | None] = mapped_column(String(100), nullable=True)
     suggested: Mapped[bool] = mapped_column(default=False)
     ai_suggested: Mapped[bool] = mapped_column(default=False)
-    competitor_usage: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
+    competitor_usage: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
-    source: Mapped[Optional[str]] = mapped_column(
+    source: Mapped[str | None] = mapped_column(
         String(50), nullable=True
     )  # e.g., "semrush", "tracked_page", "competitor"
 
@@ -415,11 +415,11 @@ class PerformanceMetrics(Base):
     ctr: Mapped[float] = mapped_column(Float, nullable=False)
     position: Mapped[float] = mapped_column(Float, nullable=False)
     metrics: Mapped[dict[str, Any]] = mapped_column(JSONB)  # Store analytics data in JSON format
-    insights: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    insights: Mapped[str | None] = mapped_column(Text, nullable=True)
     source: Mapped[str] = mapped_column(String(50))  # e.g., "google_analytics", "gsc", "custom"
 
     # AI-generated insights about these performance metrics
-    ai_insights: Mapped[Optional[dict[str, Any]]] = mapped_column(
+    ai_insights: Mapped[dict[str, Any] | None] = mapped_column(
         JSONB,
         nullable=True,
         default=None,

@@ -5,11 +5,4 @@ from .keyword import keyword_crud
 from .seo import crud_tenants
 from .tracked_page import crud_tracked_pages
 
-__all__ = [
-    "crud_users",
-    "crud_tenants",
-    "crud_tenant_users",
-    "crud_briefs",
-    "crud_tracked_pages",
-    "keyword_crud"
-]
+__all__ = ["crud_users", "crud_tenants", "crud_tenant_users", "crud_briefs", "crud_tracked_pages", "keyword_crud"]

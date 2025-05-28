@@ -1,5 +1,5 @@
-"""
-Custom exceptions for the worker module.
+"""Custom exceptions for the worker module.
+
 These exceptions are used across various worker tasks.
 """
 

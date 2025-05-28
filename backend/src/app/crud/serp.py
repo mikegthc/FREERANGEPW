@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -101,7 +101,7 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def get_latest_by_keyword(self, db: AsyncSession, *, keyword_id: int) -> Optional[SerpQuery]:
+    async def get_latest_by_keyword(self, db: AsyncSession, *, keyword_id: int) -> SerpQuery | None:
         """Get latest SERP query by keyword ID."""
         query = (
             select(self.model)

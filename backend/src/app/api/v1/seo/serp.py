@@ -155,9 +155,8 @@ async def trigger_serp_search(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> SerpSearchResponse:
-    """
-    [DEPRECATED] Use /briefs/{brief_id}/process instead.
-    This endpoint will be removed in the next major version.
+    """[DEPRECATED] Use /briefs/{brief_id}/process instead. This endpoint will be removed in the next major
+    version.
 
     Trigger a SERPAPI search for the given Brief ID.
     """

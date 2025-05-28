@@ -1,5 +1,4 @@
-"""
-Database optimization utilities for the AI Marketing Suite.
+"""Database optimization utilities for the AI Marketing Suite.
 
 This module provides utilities for optimizing database operations, including:
 - Optimized transaction patterns
@@ -16,7 +15,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from types import TracebackType
-from typing import Any, Optional, cast
+from typing import Any, cast
 
 from loguru import logger
 from redis.asyncio import Redis
@@ -29,9 +28,8 @@ from src.app.core.worker.db import get_db_session
 
 
 @asynccontextmanager
-async def optimized_transaction_pattern() -> AsyncGenerator[AsyncSession, None]:
-    """
-    Context manager for an optimized transaction pattern.
+async def optimized_transaction_pattern() -> AsyncGenerator[AsyncSession]:
+    """Context manager for an optimized transaction pattern.
 
     This pattern is useful for long-running operations where you want to:
     1. Query data and release locks early
@@ -79,8 +77,7 @@ async def optimized_transaction_pattern() -> AsyncGenerator[AsyncSession, None]:
 
 
 class DatabaseLock:
-    """
-    Distributed lock using the database.
+    """Distributed lock using the database.
 
     This class provides a way to acquire a lock on a resource using the database.
     It uses PostgreSQL advisory locks to ensure that only one process can access
@@ -101,9 +98,8 @@ class DatabaseLock:
     _locks: dict[str, asyncio.Lock] = {}
     _lock_creation_lock = asyncio.Lock()
 
-    def __init__(self, lock_name: str, resource_id: Optional[str] = None):
-        """
-        Initialize a new DatabaseLock.
+    def __init__(self, lock_name: str, resource_id: str | None = None):
+        """Initialize a new DatabaseLock.
 
         Args:
             lock_name: Name of the lock
@@ -115,8 +111,7 @@ class DatabaseLock:
         self._acquired = False
 
     async def __aenter__(self) -> bool:
-        """
-        Acquire the lock.
+        """Acquire the lock.
 
         Returns:
             bool: True if the lock was acquired, False otherwise
@@ -147,7 +142,7 @@ class DatabaseLock:
             raise
 
     async def __aexit__(
-        self, exc_type: Optional[type[BaseException]], exc_val: Optional[BaseException], exc_tb: Optional[TracebackType]
+        self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: TracebackType | None
     ) -> None:
         """Release the lock."""
         # The database lock is automatically released when the transaction ends
@@ -157,16 +152,14 @@ class DatabaseLock:
 
 
 class TaskNode:
-    """
-    Represents a task node in the dependency graph.
+    """Represents a task node in the dependency graph.
 
-    A task node represents a single task in the graph. It has a name, a function
-    to execute, and dependencies on other tasks.
+    A task node represents a single task in the graph. It has a name, a function to execute, and dependencies on other
+    tasks.
     """
 
     def __init__(self, name: str, func: Callable, *args: Any, **kwargs: Any):
-        """
-        Initialize a new TaskNode.
+        """Initialize a new TaskNode.
 
         Args:
             name: Name of the task
@@ -182,14 +175,13 @@ class TaskNode:
         self.dependencies: set[str] = set()
         self.dependents: set[str] = set()
         self.result: Any = None
-        self.error: Optional[Exception] = None
+        self.error: Exception | None = None
         self.status = "pending"  # pending, running, completed, failed
-        self.start_time: Optional[float] = None
-        self.end_time: Optional[float] = None
+        self.start_time: float | None = None
+        self.end_time: float | None = None
 
     async def execute(self) -> Any:
-        """
-        Execute the task function.
+        """Execute the task function.
 
         Returns:
             Any: Result of the function
@@ -210,8 +202,7 @@ class TaskNode:
 
 
 class TaskGraph:
-    """
-    Manages a graph of tasks with dependencies.
+    """Manages a graph of tasks with dependencies.
 
     The TaskGraph class is used to define and execute tasks with dependencies.
     It ensures that tasks are executed in the correct order, with dependencies
@@ -241,8 +232,7 @@ class TaskGraph:
     """
 
     def __init__(self, context_id: str):
-        """
-        Initialize a new TaskGraph.
+        """Initialize a new TaskGraph.
 
         Args:
             context_id: ID of the context (e.g., brief_id)
@@ -253,8 +243,7 @@ class TaskGraph:
         self._lock = asyncio.Lock()
 
     def add_task(self, name: str, func: Callable, *args: Any, **kwargs: Any) -> None:
-        """
-        Add a task to the graph.
+        """Add a task to the graph.
 
         Args:
             name: Name of the task
@@ -265,8 +254,7 @@ class TaskGraph:
         self.tasks[name] = TaskNode(name, func, *args, **kwargs)
 
     def add_dependency(self, task_name: str, dependency_name: str) -> None:
-        """
-        Add a dependency between tasks.
+        """Add a dependency between tasks.
 
         Args:
             task_name: Name of the task that depends on another task
@@ -281,8 +269,7 @@ class TaskGraph:
         self.tasks[dependency_name].dependents.add(task_name)
 
     def get_ready_tasks(self) -> list[str]:
-        """
-        Get a list of tasks that are ready to execute.
+        """Get a list of tasks that are ready to execute.
 
         A task is ready to execute if it is in the pending state and all of its
         dependencies have been completed.
@@ -309,8 +296,7 @@ class TaskGraph:
         return ready_tasks
 
     async def execute(self, redis: Redis, max_concurrency: int = 5) -> dict[str, Any]:
-        """
-        Execute all tasks in the graph in dependency order.
+        """Execute all tasks in the graph in dependency order.
 
         Args:
             redis: Redis client
@@ -423,8 +409,7 @@ class TaskGraph:
             raise
 
     async def _execute_task(self, task_name: str, semaphore: asyncio.Semaphore, redis: Redis) -> None:
-        """
-        Execute a task with a semaphore to limit concurrency.
+        """Execute a task with a semaphore to limit concurrency.
 
         Args:
             task_name: Name of the task to execute
@@ -487,11 +472,10 @@ async def bulk_insert_with_conflict_handling(
     table: Table,
     values: list[dict[str, Any]],
     unique_constraint: str,
-    update_fields: Optional[list[str]] = None,
+    update_fields: list[str] | None = None,
     return_ids: bool = False,
 ) -> list[int]:
-    """
-    Inserts multiple rows into a table with proper handling for unique constraint violations.
+    """Inserts multiple rows into a table with proper handling for unique constraint violations.
 
     Args:
         session: SQLAlchemy async session

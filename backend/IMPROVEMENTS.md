@@ -25,25 +25,25 @@ This document summarizes the improvements made to resolve deadlock issues in the
 ## New Files Created
 
 1. `backend/src/app/core/worker/task_graph.py`: New implementation of task dependencies as a DAG.
-2. `backend/src/app/core/worker/deadlock_detector.py`: System to identify and resolve stuck tasks.
-3. `backend/src/app/core/worker/semaphores.py`: Centralized semaphore management for concurrency control.
-4. `backend/src/app/core/monitoring/dashboard.py`: API endpoints for task monitoring and management.
-5. `backend/src/scripts/test_task_chain_improvements.py`: Test script for verifying deadlock fixes.
+1. `backend/src/app/core/worker/deadlock_detector.py`: System to identify and resolve stuck tasks.
+1. `backend/src/app/core/worker/semaphores.py`: Centralized semaphore management for concurrency control.
+1. `backend/src/app/core/monitoring/dashboard.py`: API endpoints for task monitoring and management.
+1. `backend/src/scripts/test_task_chain_improvements.py`: Test script for verifying deadlock fixes.
 
 ## Updated Files
 
 1. `backend/src/app/core/worker/utils.py`: Added timeout handling for job results.
-2. `backend/src/app/core/worker/settings.py`: Updated to initialize deadlock detector.
-3. `backend/src/app/core/redis_pool.py`: Improved Redis connection management with monitoring.
-4. `backend/src/app/main.py`: Added monitoring endpoints to the API.
+1. `backend/src/app/core/worker/settings.py`: Updated to initialize deadlock detector.
+1. `backend/src/app/core/redis_pool.py`: Improved Redis connection management with monitoring.
+1. `backend/src/app/main.py`: Added monitoring endpoints to the API.
 
 ## Testing
 
 The improvements can be tested using the `test_task_chain_improvements.py` script, which:
 
 1. Loads briefs from CSV examples
-2. Creates and processes multiple briefs concurrently
-3. Monitors for and detects deadlocks
-4. Reports on successful deadlock resolution
+1. Creates and processes multiple briefs concurrently
+1. Monitors for and detects deadlocks
+1. Reports on successful deadlock resolution
 
-Set `MOCK_DATA=true` in the environment to test without making external API calls. 
+Set `MOCK_DATA=true` in the environment to test without making external API calls.

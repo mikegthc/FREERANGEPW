@@ -1,8 +1,7 @@
-"""
-Graph-based worker configuration for ARQ.
+"""Graph-based worker configuration for ARQ.
 
-This module defines the functions that will be registered with the ARQ worker
-for the graph-based task orchestration system.
+This module defines the functions that will be registered with the ARQ worker for the graph-based task orchestration
+system.
 """
 
 from arq.connections import RedisSettings

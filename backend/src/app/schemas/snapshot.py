@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -16,10 +16,10 @@ class SnapshotHeadingBase(BaseModel):
 class PageSnapshotBase(BaseModel):
     """Base schema for page snapshots."""
 
-    tracked_page_id: Optional[int] = None
+    tracked_page_id: int | None = None
     url: str = Field(..., min_length=1, max_length=2048)
     content_hash: str = Field(..., min_length=64, max_length=64)  # SHA-256
-    raw_html: Optional[str] = None
+    raw_html: str | None = None
     page_metadata: dict[str, Any] = Field(default_factory=dict)
     scraped_at: datetime
 
@@ -34,8 +34,8 @@ class SnapshotHeadingCreate(SnapshotHeadingBase):
 class PageSnapshotCreate(PageSnapshotBase):
     """Schema for creating a page snapshot."""
 
-    tracked_page_id: Optional[int] = None
-    raw_html: Optional[str] = None
+    tracked_page_id: int | None = None
+    raw_html: str | None = None
     page_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -43,17 +43,17 @@ class PageSnapshotCreate(PageSnapshotBase):
 class SnapshotHeadingUpdate(BaseModel):
     """Schema for updating a snapshot heading."""
 
-    level: Optional[int] = Field(None, ge=1, le=6)
-    text: Optional[str] = Field(None, min_length=1)
-    position: Optional[int] = Field(None, ge=0)
+    level: int | None = Field(None, ge=1, le=6)
+    text: str | None = Field(None, min_length=1)
+    position: int | None = Field(None, ge=0)
 
 
 class PageSnapshotUpdate(BaseModel):
     """Schema for updating a page snapshot."""
 
-    tracked_page_id: Optional[int] = None
-    url: Optional[str] = Field(None, min_length=1, max_length=2048)
-    metadata: Optional[dict[str, Any]] = None
+    tracked_page_id: int | None = None
+    url: str | None = Field(None, min_length=1, max_length=2048)
+    metadata: dict[str, Any] | None = None
 
 
 # Response Schemas
@@ -64,8 +64,8 @@ class SnapshotHeadingResponse(SnapshotHeadingBase):
     snapshot_id: int
     created_at: datetime
     updated_at: datetime
-    created_by_id: Optional[int]
-    updated_by_id: Optional[int]
+    created_by_id: int | None
+    updated_by_id: int | None
 
     model_config = {"from_attributes": True}
 
@@ -76,8 +76,8 @@ class PageSnapshotResponse(PageSnapshotBase):
     id: int
     created_at: datetime
     updated_at: datetime
-    created_by_id: Optional[int]
-    updated_by_id: Optional[int]
+    created_by_id: int | None
+    updated_by_id: int | None
     headings: list[SnapshotHeadingResponse] = []
 
     model_config = {"from_attributes": True}

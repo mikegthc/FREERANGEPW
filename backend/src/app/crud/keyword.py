@@ -1,7 +1,7 @@
 """CRUD operations for Keyword model."""
 
 from collections.abc import Sequence
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,7 +23,7 @@ class KeywordCRUD(BaseCRUD[Keyword, KeywordCreate, KeywordUpdate]):
         await db.refresh(db_obj)
         return db_obj
 
-    async def get_by_text(self, db: AsyncSession, *, keyword_text: str, language: str) -> Optional[Keyword]:
+    async def get_by_text(self, db: AsyncSession, *, keyword_text: str, language: str) -> Keyword | None:
         """Get keyword by text and language."""
         query = select(self.model).where(
             self.model.keyword_text == keyword_text, self.model.language == language, self.model.is_deleted.is_(False)
@@ -31,7 +31,7 @@ class KeywordCRUD(BaseCRUD[Keyword, KeywordCreate, KeywordUpdate]):
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_with_metrics(self, db: AsyncSession, *, keyword_id: int) -> tuple[Optional[Keyword], dict[str, Any]]:
+    async def get_with_metrics(self, db: AsyncSession, *, keyword_id: int) -> tuple[Keyword | None, dict[str, Any]]:
         """Get keyword with usage metrics."""
         # Get keyword
         keyword = await self.get(db=db, id=keyword_id)
@@ -82,7 +82,7 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def get_brief_primary_keyword(self, db: AsyncSession, *, brief_id: int) -> Optional[BriefKeyword]:
+    async def get_brief_primary_keyword(self, db: AsyncSession, *, brief_id: int) -> BriefKeyword | None:
         """Get primary keyword for a brief."""
         query = (
             select(self.model)
@@ -94,7 +94,7 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
 
     async def get_by_brief_and_keyword(
         self, db: AsyncSession, *, brief_id: int, keyword_id: int
-    ) -> Optional[BriefKeyword]:
+    ) -> BriefKeyword | None:
         """Get brief keyword by brief and keyword IDs."""
         query = (
             select(self.model)
@@ -106,7 +106,7 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get(self, db: AsyncSession, id: int, *, include_deleted: bool = False) -> Optional[BriefKeyword]:
+    async def get(self, db: AsyncSession, id: int, *, include_deleted: bool = False) -> BriefKeyword | None:
         """Get brief keyword by ID."""
         query = (
             select(self.model)

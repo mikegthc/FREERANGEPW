@@ -2,7 +2,7 @@ import functools
 import json
 import re
 from collections.abc import Callable
-from typing import Any, Optional
+from typing import Any
 
 import redis.asyncio as redis
 from fastapi import Request, Response
@@ -15,7 +15,7 @@ from ..exceptions.cache_exceptions import CacheIdentificationInferenceError, Inv
 pool: ConnectionPool | None = None
 client: Redis | None = None
 
-_redis_client: Optional[redis.Redis] = None
+_redis_client: redis.Redis | None = None
 
 
 def _infer_resource_id(kwargs: dict[str, Any], resource_id_type: type | tuple[type, ...]) -> int | str:

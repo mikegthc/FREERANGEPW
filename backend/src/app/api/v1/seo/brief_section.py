@@ -27,9 +27,7 @@ async def create_brief_section(
 async def read_brief_section(
     brief_section_id: int, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ) -> BriefSectionResponse:
-    """
-    Get brief section by ID.
-    """
+    """Get brief section by ID."""
     db_brief_section = await brief_section_crud.get(db, id=brief_section_id)
     if not db_brief_section:
         raise HTTPException(status_code=404, detail="Brief section not found")
@@ -50,9 +48,7 @@ async def update_brief_section(
     brief_section_in: BriefSectionCreate,
     current_user: User = Depends(get_current_user),
 ) -> BriefSectionResponse:
-    """
-    Update a brief section.
-    """
+    """Update a brief section."""
     db_brief_section = await brief_section_crud.get(db, id=brief_section_id)
     if not db_brief_section:
         raise HTTPException(status_code=404, detail="Brief section not found")
@@ -71,9 +67,7 @@ async def update_brief_section(
 async def delete_brief_section(
     *, db: AsyncSession = Depends(get_db), brief_section_id: int, current_user: User = Depends(get_current_user)
 ) -> BriefSectionResponse:
-    """
-    Delete a brief section.
-    """
+    """Delete a brief section."""
     db_brief_section = await brief_section_crud.get(db, id=brief_section_id)
     if not db_brief_section:
         raise HTTPException(status_code=404, detail="Brief section not found")

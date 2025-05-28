@@ -1,22 +1,20 @@
-"""
-Redis helpers for robust task status management.
+"""Redis helpers for robust task status management.
 
-This module provides utility functions to handle common Redis operations
-with proper error handling, type checking, and recovery mechanisms.
+This module provides utility functions to handle common Redis operations with proper error handling, type checking, and
+recovery mechanisms.
 """
 
 import asyncio
 import json
 from datetime import UTC, datetime
-from typing import Any, Optional, Union
+from typing import Any
 
 from loguru import logger
 from redis.asyncio import Redis
 
 
 async def safe_hset(redis: Redis, key: str, field: str, value: Any, expire_seconds: int = 3600) -> bool:
-    """
-    Safely set a hash field with proper error handling and type checking.
+    """Safely set a hash field with proper error handling and type checking.
 
     Args:
         redis: Redis instance
@@ -41,8 +39,7 @@ async def safe_hset(redis: Redis, key: str, field: str, value: Any, expire_secon
 
 
 async def safe_hmset(redis: Redis, key: str, mapping: dict[str, Any], expire_seconds: int = 3600) -> bool:
-    """
-    Safely set multiple hash fields with proper error handling and type checking.
+    """Safely set multiple hash fields with proper error handling and type checking.
 
     Args:
         redis: Redis instance
@@ -92,8 +89,7 @@ async def safe_hmset(redis: Redis, key: str, mapping: dict[str, Any], expire_sec
 
 
 async def safe_hget(redis: Redis, key: str, field: str, default: Any = None) -> Any:
-    """
-    Safely get a hash field with proper error handling.
+    """Safely get a hash field with proper error handling.
 
     Args:
         redis: Redis instance
@@ -133,8 +129,7 @@ async def safe_hget(redis: Redis, key: str, field: str, default: Any = None) -> 
 
 
 async def safe_hgetall(redis: Redis, key: str, default: dict[str, Any] = None) -> dict[str, Any]:
-    """
-    Safely get all hash fields with proper error handling.
+    """Safely get all hash fields with proper error handling.
 
     Args:
         redis: Redis instance
@@ -166,8 +161,7 @@ async def safe_hgetall(redis: Redis, key: str, default: dict[str, Any] = None) -
 
 
 async def ensure_hash_key(redis: Redis, key: str, expire_seconds: int = 3600) -> bool:
-    """
-    Ensure a Redis key exists and is a hash.
+    """Ensure a Redis key exists and is a hash.
 
     Args:
         redis: Redis instance
@@ -216,8 +210,7 @@ async def check_key_type(
     return_default_if_wrong_type: bool = True,
     default_value: Any = None,
 ) -> tuple[bool, Any]:
-    """
-    Check if a Redis key exists and is of the expected type.
+    """Check if a Redis key exists and is of the expected type.
 
     Args:
         redis: Redis instance
@@ -286,9 +279,8 @@ async def check_key_type(
 
 
 async def is_valid_key_type(redis: Redis, key: str, expected_type: str) -> bool:
-    """
-    Simple utility to check if a Redis key exists and is of the expected type.
-    Unlike check_key_type, this function doesn't modify the key or return its value.
+    """Simple utility to check if a Redis key exists and is of the expected type. Unlike check_key_type, this
+    function doesn't modify the key or return its value.
 
     Args:
         redis: Redis instance
@@ -319,14 +311,13 @@ async def update_task_status(
     redis: Redis,
     task_key: str,
     status: str,
-    progress: Optional[Union[int, str]] = None,
-    task_name: Optional[str] = None,
-    error: Optional[str] = None,
-    result: Optional[Any] = None,
-    metadata: Optional[dict[str, Any]] = None,
+    progress: int | str | None = None,
+    task_name: str | None = None,
+    error: str | None = None,
+    result: Any | None = None,
+    metadata: dict[str, Any] | None = None,
 ) -> bool:
-    """
-    Update task status in Redis with robust error handling.
+    """Update task status in Redis with robust error handling.
 
     Args:
         redis: Redis instance
@@ -401,8 +392,7 @@ async def update_task_status(
 
 # New function to handle ARQ job status regardless of key type
 async def get_arq_job_status(redis: Redis, job_id: str, default_value: dict[str, Any] = None) -> dict[str, Any]:
-    """
-    Get ARQ job status handling both string and hash data structures.
+    """Get ARQ job status handling both string and hash data structures.
 
     ARQ may store job information in different Redis data structures (string or hash)
     depending on the version and configuration. This function handles either type.

@@ -1,7 +1,7 @@
 import asyncio
 import json
 from datetime import UTC, datetime
-from typing import Any, Optional
+from typing import Any
 
 from loguru import logger
 from redis.asyncio import Redis
@@ -16,11 +16,9 @@ class JobProgress:
         self._semaphore = asyncio.Semaphore(20)  # Increased from 10 to 20
 
     async def update_progress(
-        self, job_id: str, step: str, status: str, message: str, details: Optional[dict[str, Any]] = None
+        self, job_id: str, step: str, status: str, message: str, details: dict[str, Any] | None = None
     ) -> bool:
-        """
-        Update the progress of a job in Redis with connection safety.
-        Simplified to only track basic status.
+        """Update the progress of a job in Redis with connection safety. Simplified to only track basic status.
 
         Args:
             job_id: Unique job identifier
@@ -63,8 +61,7 @@ class JobProgress:
             return False
 
     async def get_progress(self, job_id: str) -> dict[str, Any]:
-        """
-        Get the current progress of a job with connection safety.
+        """Get the current progress of a job with connection safety.
 
         Args:
             job_id: Unique job identifier
@@ -89,8 +86,7 @@ class JobProgress:
             return {}
 
     async def clear_progress(self, job_id: str) -> bool:
-        """
-        Clear progress data for a job with connection safety.
+        """Clear progress data for a job with connection safety.
 
         Args:
             job_id: Unique job identifier

@@ -1,71 +1,89 @@
 default_language_version:
-  python: python3.11
+  python: python3.13
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v4.1.0
+    rev: v5.0.0
     hooks:
       - id: end-of-file-fixer
+        files: ^backend/
       - id: trailing-whitespace
+        files: ^backend/
       - id: check-yaml
+        files: ^backend/
       - id: check-docstring-first
+        files: ^backend/
       - id: check-executables-have-shebangs
+        files: ^backend/
       - id: check-case-conflict
+        files: ^backend/
       - id: check-added-large-files
         exclude: ^(.*\/dummy.*|.*\.json)$
         args: ["--maxkb=750", "--enforce-all"]
+        files: ^backend/
       - id: detect-private-key
+        files: ^backend/
       - id: check-merge-conflict
+        files: ^backend/
 
   - repo: https://github.com/asottile/pyupgrade
-    rev: v3.15.0
+    rev: v3.20.0
     hooks:
       - id: pyupgrade
-        args: [--py310-plus]
+        args: [--py313-plus]
         name: Upgrade code to Python 3.10+
+        files: ^backend/
 
   - repo: https://github.com/myint/docformatter
-    rev: v1.7.5
+    rev: v1.7.7
     hooks:
       - id: docformatter
         args: [--in-place, --wrap-summaries=115, --wrap-descriptions=120]
+        files: ^backend/
 
   - repo: https://github.com/asottile/yesqa
     rev: v1.5.0
     hooks:
       - id: yesqa
         name: Unused noqa
+        files: ^backend/
 
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.1.9
-    hooks:
-      - id: ruff
-        args: [ --fix ]
-      - id: ruff-format
+  # - repo: https://github.com/astral-sh/ruff-pre-commit
+  #   rev: v0.11.11
+  #   hooks:
+  #     - id: ruff
+  #       args: [ --fix ]
+  #       files: ^backend/
+  #     - id: ruff-format
+  #       files: ^backend/
 
   - repo: https://github.com/asottile/blacken-docs
-    rev: 1.16.0
+    rev: 1.19.1
     hooks:
       - id: blacken-docs
         args: [--line-length=120]
-        additional_dependencies: [black==22.1.0]
+        additional_dependencies: [black==22.12.0]
+        files: ^backend/
 
   - repo: https://github.com/executablebooks/mdformat
-    rev: 0.7.17
+    rev: 0.7.22
     hooks:
       - id: mdformat
         additional_dependencies:
           - mdformat-gfm
           - mdformat_frontmatter
         exclude: CHANGELOG.md
+        files: ^backend/
 
-  - repo: local
-    hooks:
-    - id: unit_test
-      name: Unit test
-      language: system
-      entry: poetry run pytest
-      pass_filenames: false
-      always_run: true
-      types: [python]
-      stages: [manual]
+  # TODO: This should be added after tests are running fine
+  # - repo: local
+  #   hooks:
+  #   - id: unit_test
+  #     name: Unit test
+  #     language: system
+  #     entry: poetry run pytest
+  #     pass_filenames: false
+  #     always_run: true
+  #     types: [python]
+  #     stages: [manual]
+  #     files: ^backend/

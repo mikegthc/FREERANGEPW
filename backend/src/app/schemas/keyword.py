@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -10,15 +10,15 @@ class KeywordBase(BaseModel):
 
     keyword_text: str = Field(..., min_length=1, max_length=500)
     language: str = Field(..., min_length=2, max_length=5)
-    volume: Optional[int] = Field(None, ge=0)
-    kd: Optional[int] = Field(None, ge=0, le=100)
-    score: Optional[float] = Field(None, ge=0.0, le=1.0)  # Normalized score (0-1)
+    volume: int | None = Field(None, ge=0)
+    kd: int | None = Field(None, ge=0, le=100)
+    score: float | None = Field(None, ge=0.0, le=1.0)  # Normalized score (0-1)
     suggested: bool = Field(default=False)
     ai_suggested: bool = Field(default=False)
-    competitor_usage: Optional[dict[str, Any]] = None
+    competitor_usage: dict[str, Any] | None = None
 
     @field_validator("competitor_usage")
-    def validate_competitor_usage(cls, v: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    def validate_competitor_usage(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
         """Validate competitor usage data structure."""
         if v is None:
             return v
@@ -48,16 +48,16 @@ class BriefKeywordBase(BaseModel):
 
     brief_id: int
     keyword_id: int
-    volume: Optional[int] = Field(None, ge=0)
-    kd: Optional[int] = Field(None, ge=0, le=100)  # Keyword Difficulty (0-100)
-    score: Optional[float] = Field(None, ge=0.0, le=1.0)  # Normalized score (0-1)
+    volume: int | None = Field(None, ge=0)
+    kd: int | None = Field(None, ge=0, le=100)  # Keyword Difficulty (0-100)
+    score: float | None = Field(None, ge=0.0, le=1.0)  # Normalized score (0-1)
     suggested: bool = Field(default=False)
     ai_suggested: bool = Field(default=False)
-    competitor_usage: Optional[dict[str, Any]] = None
+    competitor_usage: dict[str, Any] | None = None
     is_primary: bool = Field(default=False)
 
     @field_validator("competitor_usage")
-    def validate_competitor_usage(cls, v: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    def validate_competitor_usage(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
         """Validate competitor usage data structure."""
         if v is None:
             return v
@@ -95,18 +95,18 @@ class BriefKeywordCreate(BriefKeywordBase):
 class KeywordUpdate(KeywordBase):
     """Schema for updating a keyword."""
 
-    keyword_text: Optional[str] = Field(None, min_length=1, max_length=500)
-    language: Optional[str] = Field(None, min_length=2, max_length=5)
-    volume: Optional[int] = Field(None, ge=0)
-    kd: Optional[int] = Field(None, ge=0, le=100)
-    score: Optional[float] = Field(None, ge=0.0, le=1.0)
-    suggested: Optional[bool] = None
-    ai_suggested: Optional[bool] = None
-    competitor_usage: Optional[dict[str, Any]] = None
-    cosine_similarity: Optional[float] = Field(None, ge=0.0, le=1.0)
+    keyword_text: str | None = Field(None, min_length=1, max_length=500)
+    language: str | None = Field(None, min_length=2, max_length=5)
+    volume: int | None = Field(None, ge=0)
+    kd: int | None = Field(None, ge=0, le=100)
+    score: float | None = Field(None, ge=0.0, le=1.0)
+    suggested: bool | None = None
+    ai_suggested: bool | None = None
+    competitor_usage: dict[str, Any] | None = None
+    cosine_similarity: float | None = Field(None, ge=0.0, le=1.0)
 
     @field_validator("competitor_usage")
-    def validate_competitor_usage(cls, v: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    def validate_competitor_usage(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
         """Validate competitor usage data structure."""
         if v is None:
             return v
@@ -130,16 +130,16 @@ class KeywordUpdate(KeywordBase):
 class BriefKeywordUpdate(BaseModel):
     """Schema for updating a brief keyword."""
 
-    volume: Optional[int] = Field(None, ge=0)
-    kd: Optional[int] = Field(None, ge=0, le=100)
-    score: Optional[float] = Field(None, ge=0.0, le=1.0)
-    suggested: Optional[bool] = None
-    ai_suggested: Optional[bool] = None
-    competitor_usage: Optional[dict[str, Any]] = None
-    is_primary: Optional[bool] = None
+    volume: int | None = Field(None, ge=0)
+    kd: int | None = Field(None, ge=0, le=100)
+    score: float | None = Field(None, ge=0.0, le=1.0)
+    suggested: bool | None = None
+    ai_suggested: bool | None = None
+    competitor_usage: dict[str, Any] | None = None
+    is_primary: bool | None = None
 
     @field_validator("competitor_usage")
-    def validate_competitor_usage(cls, v: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    def validate_competitor_usage(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
         """Validate competitor usage data structure."""
         if v is None:
             return v
@@ -172,8 +172,8 @@ class KeywordResponse(KeywordBase):
     id: int
     created_at: datetime
     updated_at: datetime
-    created_by_id: Optional[int] = None
-    updated_by_id: Optional[int] = None
+    created_by_id: int | None = None
+    updated_by_id: int | None = None
 
     model_config = {"from_attributes": True}
 
@@ -218,9 +218,9 @@ class KeywordWithMetricsResponse(KeywordResponse):
     """Schema for keyword with metrics."""
 
     total_briefs: int = 0
-    avg_volume: Optional[float] = None
-    avg_difficulty: Optional[float] = None
-    avg_score: Optional[float] = None
+    avg_volume: float | None = None
+    avg_difficulty: float | None = None
+    avg_score: float | None = None
 
     model_config = {"from_attributes": True}
 
@@ -230,8 +230,8 @@ class KeywordSuggestionResponse(BaseModel):
 
     keyword: str
     relevance_score: float = Field(..., ge=0.0, le=1.0)
-    volume: Optional[int] = Field(None, ge=0)
-    difficulty: Optional[int] = Field(None, ge=0, le=100)
-    competitor_count: Optional[int] = Field(None, ge=0)
+    volume: int | None = Field(None, ge=0)
+    difficulty: int | None = Field(None, ge=0, le=100)
+    competitor_count: int | None = Field(None, ge=0)
 
     model_config = {"from_attributes": True}
