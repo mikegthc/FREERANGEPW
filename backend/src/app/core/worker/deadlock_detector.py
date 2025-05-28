@@ -9,18 +9,18 @@ from src.app.models.seo import Brief
 
 
 class DeadlockDetector:
-    """System to detect and resolve potential deadlocks in processing"""
+    """System to detect and resolve potential deadlocks in processing."""
 
     def __init__(self, redis: ArqRedis, max_runtime_minutes: int = 30) -> None:
         self.redis = redis
         self.max_runtime_minutes = max_runtime_minutes
 
     async def start_monitoring(self) -> None:
-        """Start monitoring for deadlocks in a background task"""
+        """Start monitoring for deadlocks in a background task."""
         asyncio.create_task(self._monitor_loop())
 
     async def _monitor_loop(self) -> None:
-        """Continuous monitoring loop"""
+        """Continuous monitoring loop."""
         while True:
             try:
                 await self._check_stuck_tasks()
@@ -31,7 +31,7 @@ class DeadlockDetector:
             await asyncio.sleep(60)
 
     async def _check_stuck_tasks(self) -> None:
-        """Check for tasks that might be stuck/deadlocked"""
+        """Check for tasks that might be stuck/deadlocked."""
         # Get all task chains from Redis
         task_keys = await self.redis.keys("brief:*:task_chain")
 
@@ -66,7 +66,7 @@ class DeadlockDetector:
                 logger.error(f"Error checking task key {task_key}: {str(e)}")
 
     async def _resolve_deadlock(self, brief_id: int, current_task: str) -> None:
-        """Attempt to resolve a detected deadlock"""
+        """Attempt to resolve a detected deadlock."""
         logger.info(f"Resolving deadlock for Brief {brief_id}, Task {current_task}")
 
         try:

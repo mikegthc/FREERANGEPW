@@ -11,7 +11,7 @@ from src.app.services.google_ads_service import GoogleAdsService
 # Integration test with Google Ads API
 @pytest.mark.asyncio
 async def test_google_ads_keywords():
-    """Integration test for getting real keyword suggestions from Google Ads"""
+    """Integration test for getting real keyword suggestions from Google Ads."""
     # Verify required environment variables are present
     # required_vars = [
     #     'GOOGLE_ADS_JSON_KEY_BASE64',

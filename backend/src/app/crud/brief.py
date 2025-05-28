@@ -1,6 +1,5 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
-from typing import Optional
 
 from fastapi import HTTPException
 from sqlalchemy import and_, select
@@ -223,7 +222,7 @@ class BriefCompetitorCRUD(BaseCRUD[BriefCompetitor, BriefCompetitorCreate, Brief
 
     async def update_competitor_rank(
         self, db: AsyncSession, *, brief_id: int, competitor_page_id: int, rank: int
-    ) -> Optional[BriefCompetitor]:
+    ) -> BriefCompetitor | None:
         """Update the rank of a competitor for a brief."""
         query = select(self.model).where(
             and_(self.model.brief_id == brief_id, self.model.competitor_page_id == competitor_page_id)

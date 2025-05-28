@@ -4,7 +4,7 @@ import time
 import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urlparse
 
 from arq import ArqRedis
@@ -377,7 +377,7 @@ async def update_brief_metadata_endpoint(
     brief_id: int,
     metadata: dict[str, Any],
     db: AsyncSession = Depends(get_db),
-    redis: Optional[Redis] = Depends(get_arq_redis_pool),
+    redis: Redis | None = Depends(get_arq_redis_pool),
 ) -> dict[str, Any]:
     """Update metadata for a brief."""
     success = await update_brief_metadata(brief_id, metadata, redis)
@@ -712,8 +712,7 @@ async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db
 
 
 def normalize_metric(metric: Mapping[str, Any]) -> dict[str, Any]:
-    """
-    Normalize a metric object to ensure it has all required fields in the correct format.
+    """Normalize a metric object to ensure it has all required fields in the correct format.
 
     Args:
         metric: A metric object that might be in different formats
@@ -1510,10 +1509,10 @@ async def recalculate_placements(
     current_user: User = Depends(get_current_user),
     arq_redis: ArqRedis = Depends(get_arq_redis_pool),
 ) -> dict[str, Any]:
-    """
-    Trigger recalculation of AI keyword placement suggestions.
-    This will enqueue an ARQ task to analyze and create keyword placements.
-    If force=True, it will recalculate even if placements already exist.
+    """Trigger recalculation of AI keyword placement suggestions.
+
+    This will enqueue an ARQ task to analyze and create keyword placements. If force=True, it will recalculate even if
+    placements already exist.
     """
     # Verify brief exists
     stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
@@ -1552,11 +1551,10 @@ async def get_brief_processing_status(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    """
-    Get detailed processing status for a brief.
+    """Get detailed processing status for a brief.
 
-    Returns status information for each step in the processing pipeline
-    with percentage completion and current operation details.
+    Returns status information for each step in the processing pipeline with percentage completion and current operation
+    details.
     """
     # Get polling frequency from Redis to detect potential connection issues
     redis = request.app.state.arq_redis
@@ -1834,8 +1832,8 @@ async def get_brief_processing_status(
 async def attach_sections_to_brief(
     brief_id: int, request: Request, db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
-    """
-    Attach missing section templates to a brief.
+    """Attach missing section templates to a brief.
+
     This will add any required sections that don't already exist but won't modify existing sections.
     """
     # Verify brief exists
@@ -1879,9 +1877,7 @@ async def refresh_brief_performance(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    """
-    Refresh performance metrics for a brief.
-    """
+    """Refresh performance metrics for a brief."""
     # Validate that the brief exists
     brief = await db.get(Brief, brief_id)
     if not brief:
@@ -1981,8 +1977,7 @@ async def process_brief_section(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    """
-    Process a specific section of a brief.
+    """Process a specific section of a brief.
 
     This endpoint allows triggering a specific part of the content analysis pipeline:
     - content_analysis: Process content analysis for tracked and competitor pages
@@ -2088,7 +2083,7 @@ async def create_brief_keyword(
     brief_id: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    redis: Optional[Redis] = Depends(get_arq_redis_pool),
+    redis: Redis | None = Depends(get_arq_redis_pool),
     keywords_in: BatchKeywordCreate,
 ) -> list:
     """Create new brief keyword."""

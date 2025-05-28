@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -11,7 +11,7 @@ class SerpEntryBase(BaseModel):
     rank: int = Field(..., ge=1)
     url: str = Field(..., min_length=1, max_length=2048)
     domain: str = Field(..., min_length=1, max_length=255)
-    snippet: Optional[str] = Field(None, min_length=1)
+    snippet: str | None = Field(None, min_length=1)
 
 
 class SerpQueryBase(BaseModel):
@@ -29,11 +29,11 @@ class SerpEntryCreate(BaseModel):
     """Schema for creating a SERP entry."""
 
     serp_query_id: int
-    competitor_page_id: Optional[int] = None
+    competitor_page_id: int | None = None
     rank: int
     url: str
     domain: str
-    snippet: Optional[str] = None
+    snippet: str | None = None
 
 
 class SerpQueryCreate(BaseModel):
@@ -50,10 +50,10 @@ class SerpQueryCreate(BaseModel):
 class SerpEntryUpdate(BaseModel):
     """Schema for updating a SERP entry."""
 
-    rank: Optional[int] = Field(None, ge=1)
-    url: Optional[str] = Field(None, min_length=1, max_length=2048)
-    domain: Optional[str] = Field(None, min_length=1, max_length=255)
-    snippet: Optional[str] = Field(None, min_length=1)
+    rank: int | None = Field(None, ge=1)
+    url: str | None = Field(None, min_length=1, max_length=2048)
+    domain: str | None = Field(None, min_length=1, max_length=255)
+    snippet: str | None = Field(None, min_length=1)
 
 
 class SerpQueryUpdate(SerpQueryBase):
@@ -68,12 +68,12 @@ class SerpEntryResponse(BaseModel):
 
     id: int
     serp_query_id: int
-    competitor_page_id: Optional[int]
+    competitor_page_id: int | None
     rank: int
     url: str
     domain: str
-    snippet: Optional[str]
-    created_at: Optional[str] = None
+    snippet: str | None
+    created_at: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -87,7 +87,7 @@ class SerpQueryResponse(BaseModel):
     location: str
     language: str
     device: str
-    created_at: Optional[str] = None
+    created_at: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -179,7 +179,7 @@ class CompetitorSnapshotCreate(BaseModel):
     markdown_content: str
     content_hash: str
     status: str
-    error_message: Optional[str] = None
+    error_message: str | None = None
 
 
 class CompetitorSnapshotResponse(BaseModel):
@@ -192,7 +192,7 @@ class CompetitorSnapshotResponse(BaseModel):
     markdown_content: str
     content_hash: str
     status: str
-    error_message: Optional[str]
-    created_at: Optional[str] = None
+    error_message: str | None
+    created_at: str | None = None
 
     model_config = ConfigDict(from_attributes=True)

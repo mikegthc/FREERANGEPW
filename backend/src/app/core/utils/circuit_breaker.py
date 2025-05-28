@@ -1,5 +1,4 @@
-"""
-Circuit Breaker pattern implementation for handling external service failures.
+"""Circuit Breaker pattern implementation for handling external service failures.
 
 This module provides a CircuitBreaker class that can be used to wrap external service
 calls and prevent cascading failures when a service is experiencing issues.
@@ -13,7 +12,7 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from enum import Enum
-from typing import Any, Optional, TypeVar, Union
+from typing import Any, Optional, TypeVar
 
 from loguru import logger
 
@@ -29,8 +28,7 @@ class CircuitState(Enum):
 
 
 class CircuitBreaker:
-    """
-    Circuit breaker implementation for protecting against API failures.
+    """Circuit breaker implementation for protecting against API failures.
 
     Attributes:
         name: Identifier for this circuit breaker instance
@@ -51,8 +49,7 @@ class CircuitBreaker:
         timeout: float = 30.0,
         reset_timeout: int = 60,
     ):
-        """
-        Initialize a new CircuitBreaker.
+        """Initialize a new CircuitBreaker.
 
         Args:
             name: Identifier for this circuit breaker instance
@@ -83,7 +80,7 @@ class CircuitBreaker:
         return cls._instances.get(name)
 
     @classmethod
-    def get_all_statuses(cls) -> dict[str, dict[str, Union[str, int, float, None]]]:
+    def get_all_statuses(cls) -> dict[str, dict[str, str | int | float | None]]:
         """Get status information for all circuit breakers."""
         return {
             name: {
@@ -130,8 +127,7 @@ class CircuitBreaker:
             self._last_failure_time = 0
 
     async def execute(self, func: Callable[..., Awaitable[T]], *args: Any, **kwargs: Any) -> T:
-        """
-        Execute the wrapped function with circuit breaker protection.
+        """Execute the wrapped function with circuit breaker protection.
 
         Args:
             func: The async function to execute

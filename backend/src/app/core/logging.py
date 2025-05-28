@@ -1,7 +1,6 @@
 # src/app/core/logging.py
 import logging
 import os
-from typing import Union
 
 from loguru import logger
 
@@ -10,7 +9,7 @@ class InterceptHandler(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         try:
             # Try to resolve level using loguru, fallback to numeric level
-            level: Union[str, int] = logger.level(record.levelname).name
+            level: str | int = logger.level(record.levelname).name
         except ValueError:
             level = record.levelno
 

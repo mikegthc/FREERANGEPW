@@ -6,7 +6,7 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 from types import TracebackType
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 from arq.worker import Retry
@@ -75,8 +75,8 @@ class SerpApiResponse(BaseModel):
     """Response model for SERP API."""
 
     organic_results: list[dict[str, Any]] = Field(default_factory=list)
-    error: Optional[str] = None
-    raw_data: Optional[dict[str, Any]] = None
+    error: str | None = None
+    raw_data: dict[str, Any] | None = None
 
 
 class SerpApiKeywordRequest(BaseModel):
@@ -118,7 +118,7 @@ class SerpApiKeywordResponse(BaseModel):
     """Response model for SERP API."""
 
     keywords: list[str] = Field(default_factory=list)
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class SerpService:
@@ -128,7 +128,7 @@ class SerpService:
         self,
         api_key: str = settings.SERPAPI_KEY,
         mock: bool = settings.MOCK_API,
-        worker_ctx: Optional[Mapping[str, Any]] = None,
+        worker_ctx: Mapping[str, Any] | None = None,
     ):
         """Initialize the service.
 
@@ -140,7 +140,7 @@ class SerpService:
         self.api_key = api_key
         self.mock = mock
         self.worker_ctx = worker_ctx
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
 
     @property
     def client(self) -> httpx.AsyncClient:
@@ -159,14 +159,13 @@ class SerpService:
         return self
 
     async def __aexit__(
-        self, exc_type: Optional[type[BaseException]], exc_val: Optional[BaseException], exc_tb: Optional[TracebackType]
+        self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: TracebackType | None
     ) -> None:
         """Async context manager exit."""
         await self.close()
 
     def _get_mock_results(self, request: SerpApiRequest | dict[str, Any]) -> SerpApiResponse:
-        """
-        Generate mock SERP results from stored JSON file.
+        """Generate mock SERP results from stored JSON file.
 
         Args:
             request: Either a SerpApiRequest object or a dictionary of parameters
@@ -207,8 +206,7 @@ class SerpService:
             return SerpApiResponse(error=f"Failed to load mock data: {str(e)}", organic_results=[], raw_data={})
 
     async def search(self, request: SerpApiRequest | dict[str, Any]) -> SerpApiResponse:
-        """
-        Perform a SERP search.
+        """Perform a SERP search.
 
         Args:
             request: Either a SerpApiRequest object or a dictionary of parameters

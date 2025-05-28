@@ -1,7 +1,7 @@
 import logging
 from datetime import UTC, datetime, timedelta
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
@@ -50,7 +50,7 @@ def create_refresh_token(subject: Any, expires_delta: timedelta | None = None) -
     return create_token(subject, expires_delta, TokenType.REFRESH)
 
 
-async def verify_token(token: str, token_type: TokenType, db: AsyncSession) -> Optional[TokenData]:
+async def verify_token(token: str, token_type: TokenType, db: AsyncSession) -> TokenData | None:
     """Verify a JWT token."""
     try:
         # Check if token is blacklisted

@@ -1,8 +1,7 @@
-"""
-ARQ worker settings configuration.
+"""ARQ worker settings configuration.
 
-This module defines the settings for ARQ workers, including timeouts, concurrency,
-and function registry. It allows for different settings in development and production.
+This module defines the settings for ARQ workers, including timeouts, concurrency, and function registry. It allows for
+different settings in development and production.
 """
 
 import json
@@ -36,13 +35,7 @@ from src.app.core.worker.tasks.keyword_extraction_tasks import (
     calculate_competitor_usage_and_gap,
     extract_keywords,
     extract_keywords_from_snapshot,
-    generate_keywords_from_seed,
     get_google_ads_keywords,
-    get_google_autocomplete_suggestions,
-    get_keyword_data_from_semrush,
-    get_keyword_embeddings,
-    get_keyword_intents,
-    get_related_keywords_semrush,
     score_keywords,
 )
 from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
@@ -55,23 +48,17 @@ from src.app.core.worker.tasks.unified_page_analysis import analyze_snapshot, pr
 # Import constants from constants.py
 from .constants import (
     CLEANUP_INTERVAL,
-    DB_TRANSACTION_TIMEOUT,
     ENABLE_HOT_RELOAD,
     HEALTH_CHECK_INTERVAL,
-    HTTP_TIMEOUT,
     IS_PRODUCTION,
     JOB_RESULT_TTL,
     JOB_TIMEOUT,
     MAX_JOBS,
-    MAX_RETRIES,
     POLL_DELAY,
-    RETRY_DELAY,
-    WAIT_TIMEOUT,
-    queue_name,
 )
 
 # Import lifecycle functions
-from .lifecycle import _close_service, on_job_end, on_job_start, shutdown, startup
+from .lifecycle import on_job_end, on_job_start, shutdown, startup
 
 # Redis settings with environment variable overrides and improved connection handling
 REDIS_SETTINGS = RedisSettings(
@@ -246,8 +233,7 @@ CONFIG = {
 
 
 async def startup(ctx: dict[str, Any]) -> None:
-    """
-    Startup function for ARQ worker.
+    """Startup function for ARQ worker.
 
     Args:
         ctx: ARQ worker context

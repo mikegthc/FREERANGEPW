@@ -1,6 +1,6 @@
 import uuid as uuid_pkg
 from datetime import UTC, datetime
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field, field_serializer
 
@@ -56,14 +56,14 @@ class TokenData(BaseModel):
     """Token data schema."""
 
     user_id: str
-    exp: Optional[datetime] = None
-    type: Optional[str] = None
+    exp: datetime | None = None
+    type: str | None = None
 
 
 class TokenPayload(BaseModel):
     """Token payload schema."""
 
-    sub: Optional[int] = None
+    sub: int | None = None
     exp: datetime
     type: str
 

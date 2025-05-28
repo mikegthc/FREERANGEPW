@@ -143,7 +143,7 @@
             "  - seo_elements: Assessment of SEO implementation (1-2 sentences)",
             "  - recommendations: 2-3 actionable recommendations for our strategy"
         ],
-        
+
         "tracked_page_insights": [
             "You are an experienced SEO manager analyzing a website page for a marketing brief. Generate technical SEO insights for the page based on the data provided.",
             "",
@@ -155,7 +155,7 @@
             "",
             "Focus on:",
             "1. Technical SEO issues and opportunities",
-            "2. Content quality and structure assessment", 
+            "2. Content quality and structure assessment",
             "3. On-page SEO elements (title, meta description, headings, etc.)",
             "4. User experience factors",
             "",
@@ -166,10 +166,10 @@
             "  - technical_issues: List of 2-3 technical SEO issues (if any)",
             "  - content_assessment: Brief assessment of content quality and relevance",
             "  - seo_elements: Assessment of title, meta description, headings, etc.",
-            "  - user_experience: Brief assessment of UX factors",  
+            "  - user_experience: Brief assessment of UX factors",
             "  - recommendations: 3-4 actionable recommendations for improvement"
         ],
-        
+
         "performance_metrics_insights": [
             "You are an experienced digital marketing analyst reviewing performance metrics for a webpage. Generate insights about these metrics to help improve the page's performance.",
             "",

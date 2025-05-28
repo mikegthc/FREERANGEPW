@@ -1,6 +1,6 @@
 """Competitor models."""
 
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy import JSON, Boolean, String
 from sqlalchemy.orm import Mapped, mapped_column
@@ -17,4 +17,4 @@ class CompetitorPage(Base):
     url: Mapped[str] = mapped_column(String(2048), unique=True, index=True)
     domain: Mapped[str] = mapped_column(String(255), index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    page_metadata: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    page_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)

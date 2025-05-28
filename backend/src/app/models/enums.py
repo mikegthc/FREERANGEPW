@@ -29,8 +29,8 @@ class PageStatus(Enum):
 
 
 class CountryEnum(Enum):
-    """
-    Two-letter country codes for SERPAPI.
+    """Two-letter country codes for SERPAPI.
+
     Reference: https://serpapi.com/google-countries
     """
 
@@ -50,8 +50,8 @@ class CountryEnum(Enum):
 
 
 class LanguageEnum(Enum):
-    """
-    Two-letter language codes for SERPAPI.
+    """Two-letter language codes for SERPAPI.
+
     Reference: https://serpapi.com/google-languages
     """
 

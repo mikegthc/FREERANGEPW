@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Text
 from sqlalchemy.ext.associationproxy import association_proxy
@@ -23,8 +23,8 @@ class Tenant(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     name: Mapped[str] = mapped_column(nullable=False)
-    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    domain: Mapped[Optional[str]] = mapped_column(nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    domain: Mapped[str | None] = mapped_column(nullable=True)
     is_deleted: Mapped[bool] = mapped_column(default=False)
 
     # Relationships

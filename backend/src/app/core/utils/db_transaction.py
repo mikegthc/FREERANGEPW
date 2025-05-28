@@ -1,5 +1,4 @@
-"""
-Database transaction utilities for optimized transaction management.
+"""Database transaction utilities for optimized transaction management.
 
 This module provides context managers for different transaction patterns,
 including optimized patterns for long-running operations where database
@@ -25,7 +24,7 @@ import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from types import TracebackType
-from typing import Any, Optional, TypeVar, cast
+from typing import Any, TypeVar, cast
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,9 +35,8 @@ T = TypeVar("T")
 
 
 @asynccontextmanager
-async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
-    """
-    Context manager for getting a database session.
+async def get_db_session() -> AsyncGenerator[AsyncSession]:
+    """Context manager for getting a database session.
 
     This is a simple wrapper around async_session that ensures the session
     is properly closed even if an exception occurs.
@@ -54,9 +52,8 @@ async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
 
 
 @asynccontextmanager
-async def db_transaction() -> AsyncGenerator[AsyncSession, None]:
-    """
-    Context manager for a database transaction.
+async def db_transaction() -> AsyncGenerator[AsyncSession]:
+    """Context manager for a database transaction.
 
     This creates a session and begins a transaction that will be automatically
     committed on success or rolled back on exception.
@@ -70,9 +67,8 @@ async def db_transaction() -> AsyncGenerator[AsyncSession, None]:
 
 
 @asynccontextmanager
-async def optimized_transaction_pattern() -> AsyncGenerator[AsyncSession, None]:
-    """
-    Context manager for an optimized transaction pattern.
+async def optimized_transaction_pattern() -> AsyncGenerator[AsyncSession]:
+    """Context manager for an optimized transaction pattern.
 
     This pattern is useful for long-running operations where you want to:
     1. Query data and release locks early
@@ -92,8 +88,7 @@ async def optimized_transaction_pattern() -> AsyncGenerator[AsyncSession, None]:
 
 
 class DatabaseLock:
-    """
-    Distributed lock using the database.
+    """Distributed lock using the database.
 
     This provides a way to acquire a named lock across multiple processes
     or servers, using the database as the synchronization mechanism.
@@ -108,9 +103,8 @@ class DatabaseLock:
     _locks: dict[str, asyncio.Lock] = {}
     _lock_creation_lock = asyncio.Lock()
 
-    def __init__(self, lock_name: str, resource_id: Optional[str] = None):
-        """
-        Initialize a new DatabaseLock.
+    def __init__(self, lock_name: str, resource_id: str | None = None):
+        """Initialize a new DatabaseLock.
 
         Args:
             lock_name: Name of the lock
@@ -122,8 +116,7 @@ class DatabaseLock:
         self._acquired = False
 
     async def __aenter__(self) -> bool:
-        """
-        Acquire the lock.
+        """Acquire the lock.
 
         Returns:
             bool: True if the lock was acquired, False otherwise
@@ -153,7 +146,7 @@ class DatabaseLock:
             raise
 
     async def __aexit__(
-        self, exc_type: Optional[type[BaseException]], exc_val: Optional[BaseException], exc_tb: Optional[TracebackType]
+        self, exc_type: type[BaseException] | None, exc_val: BaseException | None, exc_tb: TracebackType | None
     ) -> None:
         """Release the lock."""
         # The database lock is automatically released at the end of the transaction
@@ -165,8 +158,7 @@ class DatabaseLock:
 async def with_transaction_retry(
     func: Callable[..., Awaitable[T]], *args: Any, max_retries: int = 3, retry_delay: float = 0.5, **kwargs: Any
 ) -> T:
-    """
-    Execute a function with transaction retry logic.
+    """Execute a function with transaction retry logic.
 
     This is useful for functions that may fail due to concurrent updates
     or temporary database issues.

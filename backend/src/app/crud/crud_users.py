@@ -1,6 +1,6 @@
 import secrets
 from datetime import datetime
-from typing import Any, Literal, Optional
+from typing import Any, Literal
 
 from sqlalchemy import not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,9 +16,8 @@ from ..schemas.user import UserCreateInternal, UserUpdate
 class UserCRUD(BaseCRUD[User, UserCreateInternal, UserUpdate]):
     """CRUD for user model."""
 
-    async def get(self, db: AsyncSession, id: Any, *, include_deleted: bool = False) -> Optional[User]:
-        """
-        Get a single record by ID.
+    async def get(self, db: AsyncSession, id: Any, *, include_deleted: bool = False) -> User | None:
+        """Get a single record by ID.
 
         Args:
             db: Database session
@@ -39,19 +38,19 @@ class UserCRUD(BaseCRUD[User, UserCreateInternal, UserUpdate]):
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_by_email(self, db: AsyncSession, *, email: str) -> Optional[User]:
+    async def get_by_email(self, db: AsyncSession, *, email: str) -> User | None:
         """Get user by email."""
         query = select(self.model).where(self.model.email == email, self.model.is_deleted.is_(False))
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_by_username(self, db: AsyncSession, *, username: str) -> Optional[User]:
+    async def get_by_username(self, db: AsyncSession, *, username: str) -> User | None:
         """Get user by username."""
         query = select(self.model).where(self.model.username == username, self.model.is_deleted.is_(False))
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_by_oauth_sub(self, db: AsyncSession, *, oauth_sub: str) -> Optional[User]:
+    async def get_by_oauth_sub(self, db: AsyncSession, *, oauth_sub: str) -> User | None:
         """Get user by OAuth subscriber identifier."""
         query = select(self.model).where(
             self.model.oauth_sub == oauth_sub,

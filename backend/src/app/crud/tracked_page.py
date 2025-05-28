@@ -1,7 +1,6 @@
 """CRUD operations for TrackedPage model."""
 
 from collections.abc import Sequence
-from typing import Optional
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -44,7 +43,7 @@ class TrackedPageCRUD(BaseCRUD[TrackedPage, TrackedPageCreate, TrackedPageUpdate
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def get_by_tenant_and_id(self, db: AsyncSession, *, tenant_id: int, id: int) -> Optional[TrackedPage]:
+    async def get_by_tenant_and_id(self, db: AsyncSession, *, tenant_id: int, id: int) -> TrackedPage | None:
         """Get tracked page by ID and tenant ID."""
         query = select(self.model).where(
             self.model.id == id, self.model.tenant_id == tenant_id, self.model.is_deleted.is_(False)
@@ -52,7 +51,7 @@ class TrackedPageCRUD(BaseCRUD[TrackedPage, TrackedPageCreate, TrackedPageUpdate
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
-    async def get_by_url(self, db: AsyncSession, *, url: str, tenant_id: int) -> Optional[TrackedPage]:
+    async def get_by_url(self, db: AsyncSession, *, url: str, tenant_id: int) -> TrackedPage | None:
         """Get tracked page by URL and tenant ID."""
         query = select(self.model).where(
             self.model.main_url == url, self.model.tenant_id == tenant_id, self.model.is_deleted.is_(False)

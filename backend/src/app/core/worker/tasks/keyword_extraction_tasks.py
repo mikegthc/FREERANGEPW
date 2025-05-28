@@ -1,8 +1,7 @@
-"""
-Keyword extraction tasks for the AI Marketing Suite.
+"""Keyword extraction tasks for the AI Marketing Suite.
 
-These tasks handle the extraction, processing, and analysis of keywords
-from various sources like tracked pages, competitor content, etc.
+These tasks handle the extraction, processing, and analysis of keywords from various sources like tracked pages,
+competitor content, etc.
 """
 
 import asyncio
@@ -11,7 +10,7 @@ import json
 import re
 from collections.abc import Mapping, MutableMapping
 from datetime import UTC, datetime
-from typing import Any, Optional, cast
+from typing import Any, cast
 
 import numpy as np
 from arq.connections import ArqRedis
@@ -89,7 +88,7 @@ from src.app.services.serp_service import SerpApiKeywordRequest
 class KeywordAIService:
     """Service for handling keyword-related AI operations directly in the keyword tasks module."""
 
-    def __init__(self, worker_ctx: Optional[MutableMapping[str, Any]] = None) -> None:
+    def __init__(self, worker_ctx: MutableMapping[str, Any] | None = None) -> None:
         """Initialize the service with proper error handling and circuit breaker.
 
         Args:
@@ -100,7 +99,7 @@ class KeywordAIService:
         self.api_key = settings.OPENAI_API_KEY
 
         # Get or create AI service from worker context with circuit breaker
-        self._ai_service: Optional[AIService] = worker_ctx.get("ai_service") if worker_ctx else None
+        self._ai_service: AIService | None = worker_ctx.get("ai_service") if worker_ctx else None
 
         if not self._ai_service:
             # Create a dedicated circuit breaker for keyword extraction
@@ -208,37 +207,37 @@ class KeywordAIService:
             prompt = f"""
                 You are an experienced SEO manager at Allianz tasked with optimizing content for a specific focus keyword. Your goal is to analyze website
                 content, extract relevant keywords, enrich the keyword list, and filter out branded or trademark keywords such as the ones you will be given.
-                
+
                 Here is the website content (in markdown format):
-                
-                
+
+
                 <content>
                 {request.content}
                 </content>
-                
+
                 Here are the key details for this task:
-                
+
                 Focus Keyword: <focus_keyword>{request.focus_keyword}</focus_keyword>
                 Document Language: <language>{request.language}</language>
                 Seed List of Branded Keywords: <branded>{settings.BRAND_NAMES}</branded>
                 Please follow these steps to complete the task:
-                
+
                 1. Read and Understand the Article:
                     - Carefully read the entire article to understand its core
                     topics and main ideas.
-                    
+
                 2. Extract Keywords:
                     - Identify relevant long-tail and short-tail keywords directly mentioned on the page (e.g., headings, subheadings, body text, metadata, and alt tags).
                     - Avoid common stop words like 'the,' 'and,' or 'with.' or similiar in the language or country provided to you.
                     - Focus on terms that accurately reflect the key concepts discussed.
                     - Exclude overly generic terms unless they are critical to the topic.
-                    
+
                 3. Enrich the Keyword List:
                     - Use context and semantic relationships to generate related keywords (e.g., synonyms, alternative phrasing, and user intent).
                     - Prioritize long-tail phrases when they better capture core ideas (e.g., 'benefits of electric vehicles' instead of 'electric vehicles').
                     - Expand the list with relevant terms that users might search for when looking for content like this.
                     - For each extracted keyword, note synonyms, alternative phrasings, and related terms.
-                    
+
                 4. Output Formatting (CRITICAL - FOLLOW EXACTLY):
                     - ONLY return a list of keywords, one per line, with NO additional text.
                     - DO NOT include any explanations, introductions, conclusions, or headers.
@@ -249,7 +248,7 @@ class KeywordAIService:
                     - DO NOT format the output in any way other than one keyword per line.
                     - If the content appears to be empty, corrupted, or meaningless, return a small set of generic keywords related to the focus keyword.
                     - NEVER explain what you're doing or why you're doing it.
-                    
+
                 Output example (FOLLOW THIS EXACTLY):
                 keyword one
                 keyword two
@@ -435,41 +434,41 @@ class KeywordAIService:
             if self.mock:
                 return self._get_mock_generation(request)
 
-            prompt1 = """You are an SEO expert tasked with generating keyword variations from a seed keyword.
+            prompt1 = f"""You are an SEO expert tasked with generating keyword variations from a seed keyword.
                 Your goal is to generate relevant and semantically related keywords that align with the given intent.
-                
-                Seed Keyword: {Keyword}
-                Target Intent: {Intent}
-                Language: {Language}
-                
+
+                Seed Keyword: {request.seed_keyword}
+                Target Intent: {request.keyword_intent}
+                Language: {request.language}
+
                 Please generate a list of keywords that:
                 1. Are semantically related to the seed keyword
                 2. Match the target intent
                 3. Are relevant for SEO purposes
                 4. Are formatted as: keyword, intent
-                
+
                 Example output:
                 seed keyword benefits, 1
                 best seed keyword options, 2
                 seed keyword types, 1
-                """.format(Keyword=request.seed_keyword, Intent=request.keyword_intent, Language=request.language)
+                """
 
-            prompt2 = """You are an SEO expert tasked with generating keyword variations from a seed keyword.
+            prompt2 = f"""You are an SEO expert tasked with generating keyword variations from a seed keyword.
                 Your goal is to generate relevant and semantically related keywords without considering intent.
-                
-                Seed Keyword: {Keyword}
-                Language: {Language}
-                
+
+                Seed Keyword: {request.seed_keyword}
+                Language: {request.language}
+
                 Please generate a list of keywords that:
                 1. Are semantically related to the seed keyword
                 2. Are relevant for SEO purposes
                 3. Are formatted as: keyword, intent
-                
+
                 Example output:
                 seed keyword benefits, 1
                 best seed keyword options, 2
                 seed keyword types, 1
-                """.format(Keyword=request.seed_keyword, Language=request.language)
+                """
 
             outputs = []
             for prompt in [prompt1, prompt2]:
@@ -558,18 +557,18 @@ class KeywordAIService:
             Transactional: 3
             ========
             Example input:
-            
+
             etf kosten beispiele
             etf sparplan rechner mit prognose
             ========
             Example output:
-            
+
             2
             2, 3
             ========
-            
+
             Input keywords:
-            
+
             <keywords>
             {Keywords}
             </keywords>""".format(Language=request.language, Keywords="\n".join(request.keywords))
@@ -691,10 +690,9 @@ class KeywordAIService:
 
 # Core extraction functions
 async def extract_keywords_from_content(
-    content: str, focus_keyword: str, language: str, worker_ctx: Optional[MutableMapping[str, Any]] = None
+    content: str, focus_keyword: str, language: str, worker_ctx: MutableMapping[str, Any] | None = None
 ) -> list[str]:
-    """
-    Extract keywords from content with optimized error handling.
+    """Extract keywords from content with optimized error handling.
 
     Args:
         content: Markdown content to extract keywords from
@@ -822,8 +820,7 @@ async def extract_keywords_from_content(
 async def store_keywords_in_database(
     keywords: list[str], brief_id: int, snapshot_id: int, source: str, language: str
 ) -> int:
-    """
-    Store keywords in the database with optimized transaction patterns.
+    """Store keywords in the database with optimized transaction patterns.
 
     Args:
         keywords: List of keywords to store
@@ -839,7 +836,7 @@ async def store_keywords_in_database(
     async with optimized_transaction_pattern() as session:
         async with session.begin():
             # Update snapshot metadata with extraction timestamp
-            refreshed_snapshot: Optional[PageSnapshot | CompetitorSnapshot] = None
+            refreshed_snapshot: PageSnapshot | CompetitorSnapshot | None = None
             if source == "competitor":
                 refreshed_snapshot = await session.get(CompetitorSnapshot, snapshot_id)
             else:
@@ -854,7 +851,7 @@ async def store_keywords_in_database(
     # Use batch insert for better performance
     try:
         # Get snapshot for competitor keyword associations separately if needed
-        snapshot: Optional[CompetitorSnapshot] = None
+        snapshot: CompetitorSnapshot | None = None
         if source == "competitor":
             async with get_db_session() as snapshot_session:
                 snapshot = await snapshot_session.get(CompetitorSnapshot, snapshot_id)
@@ -989,8 +986,7 @@ async def store_keywords_in_database(
 
 # Graph-compatible workflow functions
 async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
-    """
-    Process keyword extraction for a brief using graph-based approach with progress tracking.
+    """Process keyword extraction for a brief using graph-based approach with progress tracking.
 
     This is the main entry point for the graph-based orchestrator.
 
@@ -1577,8 +1573,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
 
 # Main entry point used by legacy code
 async def extract_keywords(ctx: Mapping[str, Any], brief_id: int, force: bool = False, **kwargs: Any) -> dict[str, Any]:
-    """
-    Legacy entry point that now redirects to the graph-based implementation.
+    """Legacy entry point that now redirects to the graph-based implementation.
 
     This function has been replaced by process_keyword_extraction_for_graph and should not be
     used directly in new code. It's maintained for backward compatibility.
@@ -1605,8 +1600,7 @@ async def extract_keywords(ctx: Mapping[str, Any], brief_id: int, force: bool = 
 async def extract_keywords_from_snapshot(
     ctx: dict[str, Any], snapshot_id: int, brief_id: int, source: str = "tracked_page", force: bool = False
 ) -> str:
-    """
-    Extract keywords from a snapshot with optimized progress tracking.
+    """Extract keywords from a snapshot with optimized progress tracking.
 
     Args:
         ctx: Worker context
@@ -1839,7 +1833,7 @@ async def extract_keywords_from_snapshot(
 
                 return f"Error storing keywords: {str(e)}"
 
-    except Retry as retry_error:
+    except Retry:
         # This is a special case for retryable errors - pass through to let ARQ handle it
         log.warning(f"Retryable error for snapshot {snapshot_id}")
 
@@ -1863,8 +1857,7 @@ async def extract_keywords_from_snapshot(
 
 
 async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> dict[str, Any]:
-    """
-    Extract keywords from SERP snippets with optimized progress tracking.
+    """Extract keywords from SERP snippets with optimized progress tracking.
 
     Args:
         ctx: Worker context
@@ -1951,7 +1944,7 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
                 logger.error(f"Error storing keywords: {str(e)}")
                 return {"status": "error", "message": f"Error storing keywords: {str(e)}"}
 
-    except Retry as retry_error:
+    except Retry:
         # This is a special case for retryable errors - pass through to let ARQ handle it
         logger.warning(f"Retryable error for brief {brief_id}")
 
@@ -1963,10 +1956,9 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
 
 
 async def calculate_competitor_usage_and_gap(
-    ctx: Mapping[str, Any], brief_id: int, force: bool = False, keyword_ids: Optional[list[int]] = None
+    ctx: Mapping[str, Any], brief_id: int, force: bool = False, keyword_ids: list[int] | None = None
 ) -> str:
-    """
-    Calculate keyword usage across competitors and identify content gaps.
+    """Calculate keyword usage across competitors and identify content gaps.
 
     This function analyzes how keywords are used across competitors and identifies
     gaps where competitors are using keywords that the tracked page is not.
@@ -2177,8 +2169,7 @@ async def calculate_competitor_usage_and_gap(
 async def score_keywords(
     ctx: Mapping[str, Any], brief_id: int, force: bool = False, suggestion_count: int = 50
 ) -> dict[str, Any]:
-    """
-    Score keywords based on various factors including intent, volume, and gap analysis.
+    """Score keywords based on various factors including intent, volume, and gap analysis.
 
     This function assigns a score to each keyword based on:
     1. Intent match with the primary keyword
@@ -2486,10 +2477,9 @@ async def score_keywords(
 
 
 async def get_keyword_embeddings(
-    ctx: MutableMapping[str, Any], brief_id: int, force: bool = False, keyword_ids: Optional[list[int]] = None
+    ctx: MutableMapping[str, Any], brief_id: int, force: bool = False, keyword_ids: list[int] | None = None
 ) -> dict[str, Any]:
-    """
-    Get keyword embeddings and calculate cosine similarity to focus keyword.
+    """Get keyword embeddings and calculate cosine similarity to focus keyword.
 
     This function:
     1. Gets embeddings for all keywords
@@ -2727,8 +2717,7 @@ async def get_keyword_embeddings(
 async def get_keyword_data_from_semrush(
     ctx: Mapping[str, Any], brief_id: int, force: bool = False, keyword_ids: list[int] = None
 ) -> dict[str, Any]:
-    """
-    Get keyword data from SEMrush API for difficulty and volume.
+    """Get keyword data from SEMrush API for difficulty and volume.
 
     This function enriches keywords with SEMrush data including:
     - Search volume
@@ -3173,8 +3162,7 @@ async def get_keyword_data_from_semrush(
 
 
 async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> dict[str, Any]:
-    """
-    Get related keywords from SEMrush with circuit breaker and optimized DB access.
+    """Get related keywords from SEMrush with circuit breaker and optimized DB access.
 
     This function fetches related keywords based on the focus keyword
     and adds them to the brief's keywords.
@@ -3360,10 +3348,9 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
 
 
 async def get_keyword_intents(
-    ctx: MutableMapping[str, Any], brief_id: int, force: bool = False, keyword_ids: Optional[list[int]] = None
+    ctx: MutableMapping[str, Any], brief_id: int, force: bool = False, keyword_ids: list[int] | None = None
 ) -> dict[str, Any]:
-    """
-    Get keyword intents for a list of keywords using AI.
+    """Get keyword intents for a list of keywords using AI.
 
     This function analyzes keywords and classifies their intent:
     1 = Informational
@@ -3609,8 +3596,7 @@ async def get_keyword_intents(
 
 
 async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> list[int]:
-    """
-    Get keyword suggestions from Google Autocomplete.
+    """Get keyword suggestions from Google Autocomplete.
 
     This function fetches autocomplete suggestions based on the focus keyword
     and adds them to the brief's keywords.
@@ -3724,8 +3710,7 @@ async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: 
 
 
 async def get_google_ads_keywords(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> list[int]:
-    """
-    Get keyword suggestions from Google Ads.
+    """Get keyword suggestions from Google Ads.
 
     This function fetches autocomplete suggestions based on the focus keyword
     and adds them to the brief's keywords.
@@ -3842,8 +3827,7 @@ async def get_google_ads_keywords(ctx: Mapping[str, Any], brief_id: int, force: 
 async def generate_keywords_from_seed(
     ctx: MutableMapping[str, Any], brief_id: int, seed_keyword_id: int, force: bool = False
 ) -> dict[str, Any]:
-    """
-    Generate keywords from a seed keyword using AI.
+    """Generate keywords from a seed keyword using AI.
 
     This function uses the OpenAI API to generate semantically related keywords
     based on a seed keyword, and adds them to the brief.
@@ -4066,8 +4050,7 @@ async def generate_keywords_from_seed(
 
 
 async def populate_keyword_data(ctx: Mapping[str, Any], brief_id: int, keyword_ids: list[int]) -> dict[str, Any]:
-    """
-    Populate keyword data for a brief with given keywords.
+    """Populate keyword data for a brief with given keywords.
 
     Args:
         ctx: ARQ worker context

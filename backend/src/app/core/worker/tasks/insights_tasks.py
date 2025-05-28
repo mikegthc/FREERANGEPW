@@ -7,7 +7,7 @@ Moved from keyword_placement.py.
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any, Optional
+from typing import Any
 
 from arq import ArqRedis
 from loguru import logger
@@ -46,14 +46,13 @@ from src.app.services.ai_service import AIService
 
 
 class KeywordPlacementAnalyzer:
-    """
-    Analyzes and suggests keyword placements for headings in a page.
+    """Analyzes and suggests keyword placements for headings in a page.
+
     Uses OpenAI's AI capabilities with proper circuit breaker and timeout handling.
     """
 
-    def __init__(self, worker_ctx: Optional[Mapping[str, Any]] = None) -> None:
-        """
-        Initialize the analyzer with OpenAI service and circuit breakers.
+    def __init__(self, worker_ctx: Mapping[str, Any] | None = None) -> None:
+        """Initialize the analyzer with OpenAI service and circuit breakers.
 
         Args:
             worker_ctx: Optional worker context for resource sharing
@@ -72,8 +71,7 @@ class KeywordPlacementAnalyzer:
     async def analyze_keyword_placements(
         self, keywords: list[tuple[str, int]], headings: list[tuple[str, int]], timeout: float = HTTP_TIMEOUT
     ) -> list[dict[str, Any]]:
-        """
-        Analyze keyword placements in headlines using AI with proper timeouts and circuit breaker.
+        """Analyze keyword placements in headlines using AI with proper timeouts and circuit breaker.
 
         Args:
             keywords: list of tuples (keyword_text, keyword_id)
@@ -155,8 +153,7 @@ class KeywordPlacementAnalyzer:
             raise RuntimeError(f"Failed to analyze keyword placements: {str(e)}")
 
     def _build_analysis_prompt(self, keywords: list[tuple[str, int]], headings: list[tuple[str, int]]) -> str:
-        """
-        Build the prompt for OpenAI API based on keywords and headings.
+        """Build the prompt for OpenAI API based on keywords and headings.
 
         Args:
             keywords: list of tuples (keyword_text, keyword_id)
@@ -199,8 +196,7 @@ KEYWORDS: {keywords}
         """
 
     def _clean_response_content(self, content: str) -> str:
-        """
-        Clean up the response content by removing markdown code blocks.
+        """Clean up the response content by removing markdown code blocks.
 
         Args:
             content: Raw response content
@@ -232,8 +228,7 @@ KEYWORDS: {keywords}
         return "\n".join(cleaned_lines)
 
     def _parse_ai_response(self, content: str) -> list[dict[str, Any]]:
-        """
-        Parse the AI response into structured keyword placement suggestions.
+        """Parse the AI response into structured keyword placement suggestions.
 
         Args:
             content: Raw AI response text
@@ -312,9 +307,8 @@ class KeywordPlacementRequest(BaseModel):
 
 async def fetch_keyword_and_heading_data(
     brief_id: int,
-) -> tuple[list[tuple[str, int]], list[tuple[str, int]], Optional[int]]:
-    """
-    Fetch keyword and heading data for a brief with optimized transaction handling.
+) -> tuple[list[tuple[str, int]], list[tuple[str, int]], int | None]:
+    """Fetch keyword and heading data for a brief with optimized transaction handling.
 
     Args:
         brief_id: ID of the brief
@@ -395,8 +389,7 @@ async def fetch_keyword_and_heading_data(
 async def get_keyword_suggestions(
     brief_id: int, ctx_or_redis: Mapping[str, Any] | Redis | None = None
 ) -> list[dict[str, Any]]:
-    """
-    Get keyword placement suggestions for a brief.
+    """Get keyword placement suggestions for a brief.
 
     Args:
         brief_id: ID of the brief
@@ -439,9 +432,8 @@ async def get_keyword_suggestions(
         return []
 
 
-async def create_placements(brief_id: int, suggestions: Optional[list[dict[str, Any]]] = None) -> int:
-    """
-    Create placement records from AI suggestions.
+async def create_placements(brief_id: int, suggestions: list[dict[str, Any]] | None = None) -> int:
+    """Create placement records from AI suggestions.
 
     Args:
         brief_id: ID of the brief
@@ -483,8 +475,7 @@ async def create_placements(brief_id: int, suggestions: Optional[list[dict[str, 
 
 
 async def _create_placements_internal(brief_id: int, suggestions: list[dict[str, Any]]) -> int:
-    """
-    Internal function to create placement records with optimized transaction pattern.
+    """Internal function to create placement records with optimized transaction pattern.
 
     Args:
         brief_id: ID of the brief
@@ -592,9 +583,8 @@ async def _create_placements_internal(brief_id: int, suggestions: list[dict[str,
 async def process_keyword_placement_for_graph(
     ctx_or_redis: Mapping[str, Any] | Redis | None, brief_id: int, force: bool = False
 ) -> dict[str, Any]:
-    """
-    Process keyword placements for a brief using graph-based approach.
-    This function is used by the graph orchestrator for integrated brief processing.
+    """Process keyword placements for a brief using graph-based approach. This function is used by the graph
+    orchestrator for integrated brief processing.
 
     Args:
         ctx_or_redis: Either a worker context dictionary or a Redis client
@@ -631,8 +621,7 @@ async def process_keyword_placement_for_graph(
 
 
 async def _process_keyword_placement_core(redis: Redis, brief_id: int, force: bool = False) -> dict[str, Any]:
-    """
-    Core implementation of keyword placement processing wrapped by the progress tracker.
+    """Core implementation of keyword placement processing wrapped by the progress tracker.
 
     Args:
         redis: Redis client
@@ -729,9 +718,8 @@ async def _process_keyword_placement_core(redis: Redis, brief_id: int, force: bo
 async def analyze_and_create_keyword_placements_core(
     ctx_or_redis: Mapping[str, Any] | Redis, brief_id: int, force: bool = False
 ) -> dict[str, Any]:
-    """
-    Core implementation for keyword placement analysis.
-    This function is used by both the direct ARQ task and wrapper functions.
+    """Core implementation for keyword placement analysis. This function is used by both the direct ARQ task and
+    wrapper functions.
 
     Args:
         ctx_or_redis: Either a worker context dictionary or a Redis client
@@ -769,8 +757,7 @@ async def analyze_and_create_keyword_placements_core(
 async def _run_keyword_placement_graph(
     ctx_or_redis: Mapping[str, Any] | Redis, brief_id: int, force: bool = False
 ) -> dict[str, Any]:
-    """
-    Run the keyword placement task graph.
+    """Run the keyword placement task graph.
 
     Args:
         ctx_or_redis: Either a worker context dictionary or a Redis client
@@ -879,8 +866,7 @@ async def _run_keyword_placement_graph(
 
 
 async def check_existing_placements(brief_id: int, force: bool = False) -> bool:
-    """
-    Check if placements already exist for a brief.
+    """Check if placements already exist for a brief.
 
     Args:
         brief_id: ID of the brief
@@ -911,8 +897,7 @@ async def check_existing_placements(brief_id: int, force: bool = False) -> bool:
 
 
 async def _check_existing_placements_internal(brief_id: int, force: bool = False) -> bool:
-    """
-    Internal function to check existing placements with optimized transaction pattern.
+    """Internal function to check existing placements with optimized transaction pattern.
 
     Args:
         brief_id: ID of the brief
@@ -968,9 +953,8 @@ async def _check_existing_placements_internal(brief_id: int, force: bool = False
 async def process_ai_insights_for_graph(
     ctx_or_redis: Mapping[str, Any] | Redis, brief_id: int, force: bool = False
 ) -> dict[str, Any]:
-    """
-    Process all AI insights for a brief using graph-based approach.
-    Uses TaskGraph for better dependency management and concurrency control.
+    """Process all AI insights for a brief using graph-based approach. Uses TaskGraph for better dependency
+    management and concurrency control.
 
     Args:
         ctx_or_redis: Either a worker context dictionary or a Redis client
@@ -1008,8 +992,7 @@ async def process_ai_insights_for_graph(
 async def _process_ai_insights_core(
     ctx_or_redis: Mapping[str, Any] | Redis, brief_id: int, force: bool = False
 ) -> dict[str, Any]:
-    """
-    Core implementation of AI insights processing wrapped by the progress tracker.
+    """Core implementation of AI insights processing wrapped by the progress tracker.
 
     Args:
         ctx_or_redis: Either a worker context dictionary or a Redis client
@@ -1076,8 +1059,7 @@ async def _process_ai_insights_core(
 
 
 async def process_tracked_page_insights_core(redis: ArqRedis, brief_id: int) -> dict[str, Any]:
-    """
-    Core implementation for processing tracked page insights.
+    """Core implementation for processing tracked page insights.
 
     Args:
         redis: Redis client
@@ -1160,8 +1142,7 @@ async def process_tracked_page_insights_core(redis: ArqRedis, brief_id: int) -> 
 
 
 async def _get_tracked_pages(brief_id: int) -> Sequence[TrackedPage]:
-    """
-    Get tracked pages for a brief using optimized transaction pattern.
+    """Get tracked pages for a brief using optimized transaction pattern.
 
     Args:
         brief_id: ID of the brief
@@ -1177,8 +1158,7 @@ async def _get_tracked_pages(brief_id: int) -> Sequence[TrackedPage]:
 
 
 async def process_competitor_insights_core(redis: ArqRedis, brief_id: int) -> dict[str, Any]:
-    """
-    Core implementation for processing competitor insights.
+    """Core implementation for processing competitor insights.
 
     Args:
         redis: Redis client
@@ -1261,8 +1241,7 @@ async def process_competitor_insights_core(redis: ArqRedis, brief_id: int) -> di
 
 
 async def _get_competitors(brief_id: int) -> Sequence[BriefCompetitor]:
-    """
-    Get competitors for a brief using optimized transaction pattern.
+    """Get competitors for a brief using optimized transaction pattern.
 
     Args:
         brief_id: ID of the brief
@@ -1280,8 +1259,7 @@ async def _get_competitors(brief_id: int) -> Sequence[BriefCompetitor]:
 
 
 async def process_performance_insights_core(redis: ArqRedis, brief_id: int) -> dict[str, Any]:
-    """
-    Core implementation for processing performance insights.
+    """Core implementation for processing performance insights.
 
     Args:
         redis: Redis client
@@ -1327,9 +1305,8 @@ async def process_performance_insights_core(redis: ArqRedis, brief_id: int) -> d
         return {"status": "error", "message": str(e)}
 
 
-async def _get_performance_metrics(brief_id: int) -> Optional[PerformanceMetrics]:
-    """
-    Get latest performance metrics for a brief using optimized transaction pattern.
+async def _get_performance_metrics(brief_id: int) -> PerformanceMetrics | None:
+    """Get latest performance metrics for a brief using optimized transaction pattern.
 
     Args:
         brief_id: ID of the brief
@@ -1356,8 +1333,7 @@ async def update_ai_insights_metadata(
     competitor_insights: dict[str, Any] | None = None,
     performance_insights: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """
-    Update brief metadata with AI insights information.
+    """Update brief metadata with AI insights information.
 
     Args:
         brief_id: ID of the brief
@@ -1398,8 +1374,7 @@ async def _update_brief_metadata(
     competitor_insights: dict[str, Any],
     performance_insights: dict[str, Any],
 ) -> dict[str, Any]:
-    """
-    Update brief metadata with AI insights information using optimized transaction pattern.
+    """Update brief metadata with AI insights information using optimized transaction pattern.
 
     Args:
         brief_id: ID of the brief
@@ -1454,8 +1429,7 @@ async def _update_brief_metadata(
 
 
 async def get_keyword_placements(brief_id: int, db: AsyncSession) -> list[dict[str, Any]]:
-    """
-    Get keyword placement suggestions for a brief.
+    """Get keyword placement suggestions for a brief.
 
     Args:
         brief_id: ID of the brief

@@ -1,14 +1,13 @@
-"""
-Optimized SEMrush data processing for the TaskGraph architecture.
+"""Optimized SEMrush data processing for the TaskGraph architecture.
 
-This module provides functions for processing SEMrush data as part of the
-TaskGraph-based workflow, using circuit breakers and optimized database patterns.
+This module provides functions for processing SEMrush data as part of the TaskGraph-based workflow, using circuit
+breakers and optimized database patterns.
 """
 
 import asyncio
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any, Optional
+from typing import Any
 
 from arq.worker import Retry
 from loguru import logger
@@ -31,11 +30,10 @@ async def process_semrush_data(
     ctx: Mapping[str, Any],
     brief_id: int,
     force: bool = False,
-    keyword_ids: Optional[Sequence[int]] = None,
+    keyword_ids: Sequence[int] | None = None,
     **kwargs: Any,
 ) -> dict[str, Any]:
-    """
-    Process SEMrush keyword data for a brief.
+    """Process SEMrush keyword data for a brief.
 
     This function works directly with the ARQ worker context, suitable for
     being called via the ARQ job system.
@@ -135,10 +133,9 @@ async def process_semrush_data(
 
 
 async def get_keywords_to_process(
-    brief_id: int, force: bool, keyword_ids: Optional[Sequence[int]] = None
-) -> tuple[list[tuple[BriefKeyword, str]], Optional[Brief]]:
-    """
-    Get the keywords that need to be processed.
+    brief_id: int, force: bool, keyword_ids: Sequence[int] | None = None
+) -> tuple[list[tuple[BriefKeyword, str]], Brief | None]:
+    """Get the keywords that need to be processed.
 
     Args:
         brief_id: ID of the brief
@@ -206,11 +203,10 @@ async def process_keyword_batches(
     keywords_to_process: Sequence[tuple[BriefKeyword, str]],
     brief: Brief,
     semrush_service: SemrushService,
-    redis: Optional[Redis] = None,
-    task_key: Optional[str] = None,
+    redis: Redis | None = None,
+    task_key: str | None = None,
 ) -> dict[str, Any]:
-    """
-    Process keywords in batches.
+    """Process keywords in batches.
 
     Args:
         keywords_to_process: List of tuples with (BriefKeyword, keyword_text)
@@ -345,8 +341,7 @@ async def process_keyword_batches(
 async def process_batch_results(
     session: AsyncSession, batch: Mapping[str, Any], response_data: Sequence[Mapping[str, Any]]
 ) -> tuple[int, int]:
-    """
-    Process a batch of SEMrush API results and update the database.
+    """Process a batch of SEMrush API results and update the database.
 
     Args:
         session: Database session
@@ -479,8 +474,7 @@ async def process_batch_results(
 
 
 async def update_brief_metadata(brief_id: int, result: Mapping[str, Any]) -> None:
-    """
-    Update brief metadata with SEMrush data processing results.
+    """Update brief metadata with SEMrush data processing results.
 
     Args:
         brief_id: ID of the brief
@@ -526,8 +520,7 @@ async def update_brief_metadata(brief_id: int, result: Mapping[str, Any]) -> Non
 async def process_semrush_data_for_graph(
     redis: Redis, brief_id: int, force: bool = False, **kwargs: Any
 ) -> dict[str, Any]:
-    """
-    Process SEMrush keyword data for a brief as part of a TaskGraph.
+    """Process SEMrush keyword data for a brief as part of a TaskGraph.
 
     This function is meant to be called directly from the TaskGraph architecture
     and handles all interactions with the SEMrush API and database updates.

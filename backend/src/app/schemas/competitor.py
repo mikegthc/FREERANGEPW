@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field, HttpUrl
 
@@ -10,7 +10,7 @@ class CompetitorPageBase(BaseModel):
     url: HttpUrl
     domain: str
     is_active: bool = True
-    page_metadata: Optional[dict[str, Any]] = None
+    page_metadata: dict[str, Any] | None = None
 
 
 class CompetitorPageCreate(CompetitorPageBase):
@@ -22,10 +22,10 @@ class CompetitorPageCreate(CompetitorPageBase):
 class CompetitorPageUpdate(BaseModel):
     """Schema for updating a competitor page."""
 
-    url: Optional[HttpUrl] = None
-    domain: Optional[str] = None
-    is_active: Optional[bool] = None
-    page_metadata: Optional[dict[str, Any]] = None
+    url: HttpUrl | None = None
+    domain: str | None = None
+    is_active: bool | None = None
+    page_metadata: dict[str, Any] | None = None
 
 
 class CompetitorPageOut(CompetitorPageBase):
@@ -43,8 +43,8 @@ class BriefCompetitorBase(BaseModel):
 
     is_primary: bool = False
     source: str = Field(default="manual", pattern="^(serp|manual|suggested)$")
-    latest_rank: Optional[int] = None
-    competitor_metadata: Optional[dict[str, Any]] = None
+    latest_rank: int | None = None
+    competitor_metadata: dict[str, Any] | None = None
 
 
 class BriefCompetitorCreate(BriefCompetitorBase):
@@ -57,10 +57,10 @@ class BriefCompetitorCreate(BriefCompetitorBase):
 class BriefCompetitorUpdate(BaseModel):
     """Schema for updating a brief competitor."""
 
-    is_primary: Optional[bool] = None
-    source: Optional[str] = Field(None, pattern="^(serp|manual|suggested)$")
-    latest_rank: Optional[int] = None
-    competitor_metadata: Optional[dict[str, Any]] = None
+    is_primary: bool | None = None
+    source: str | None = Field(None, pattern="^(serp|manual|suggested)$")
+    latest_rank: int | None = None
+    competitor_metadata: dict[str, Any] | None = None
 
 
 class BriefCompetitorOut(BriefCompetitorBase):
@@ -71,7 +71,7 @@ class BriefCompetitorOut(BriefCompetitorBase):
     competitor_page_id: int
     first_seen: datetime
     last_seen: datetime
-    latest_serp_check: Optional[datetime] = None
+    latest_serp_check: datetime | None = None
     competitor_page: CompetitorPageOut
 
     model_config = {"from_attributes": True}

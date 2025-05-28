@@ -1,13 +1,11 @@
-"""
-Example demonstrating the optimized database transaction pattern.
+"""Example demonstrating the optimized database transaction pattern.
 
-This example shows how to use the optimized transaction pattern for long-running
-operations where you want to release database locks as early as possible.
+This example shows how to use the optimized transaction pattern for long-running operations where you want to release
+database locks as early as possible.
 """
 
 import asyncio
 import logging
-from typing import Optional
 
 from sqlalchemy import select
 
@@ -25,8 +23,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(level
 
 
 async def process_brief_data(brief_data: dict) -> dict:
-    """
-    Simulate a long-running data processing operation.
+    """Simulate a long-running data processing operation.
 
     This function doesn't need database access while it's running,
     so we can release database locks before calling it.
@@ -51,8 +48,7 @@ async def process_brief_data(brief_data: dict) -> dict:
 
 
 async def traditional_approach(brief_id: int) -> Brief:
-    """
-    Traditional approach that holds database locks for the entire operation.
+    """Traditional approach that holds database locks for the entire operation.
 
     This approach is problematic for long-running operations because it
     holds database locks for the entire duration, potentially causing deadlocks.
@@ -93,8 +89,7 @@ async def traditional_approach(brief_id: int) -> Brief:
 
 
 async def optimized_approach(brief_id: int) -> Brief:
-    """
-    Optimized approach that releases database locks early.
+    """Optimized approach that releases database locks early.
 
     This approach queries the data, commits the transaction to release locks,
     processes the data without holding locks, and then opens a new transaction
@@ -144,8 +139,7 @@ async def optimized_approach(brief_id: int) -> Brief:
 
 
 async def find_users_with_retry(email_pattern: str) -> list[User]:
-    """
-    Find users with retry logic for handling transient database errors.
+    """Find users with retry logic for handling transient database errors.
 
     Args:
         email_pattern: Email pattern to search for
@@ -164,9 +158,8 @@ async def find_users_with_retry(email_pattern: str) -> list[User]:
     return await with_transaction_retry(_find_users, email_pattern, max_retries=3)
 
 
-async def process_brief_with_lock(brief_id: int) -> Optional[Brief]:
-    """
-    Process a brief with a distributed lock to prevent concurrent processing.
+async def process_brief_with_lock(brief_id: int) -> Brief | None:
+    """Process a brief with a distributed lock to prevent concurrent processing.
 
     Args:
         brief_id: ID of the brief to process

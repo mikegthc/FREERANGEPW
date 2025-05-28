@@ -2,7 +2,7 @@
 
 import asyncio
 from datetime import UTC, datetime
-from typing import Any, Optional
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
@@ -20,7 +20,7 @@ class FirecrawlService:
         self,
         api_key: str = settings.FIRECRAWL_API_KEY,
         mock: bool = settings.MOCK_API,
-        worker_ctx: Optional[dict[str, Any]] = None,
+        worker_ctx: dict[str, Any] | None = None,
     ):
         """Initialize the service.
 
@@ -102,8 +102,8 @@ class FirecrawlService:
     async def _make_api_request(
         self,
         url: str,
-        origin_country: Optional[Any] = None,
-        language: Optional[Any] = None,
+        origin_country: Any | None = None,
+        language: Any | None = None,
         retry_count: int = 0,
         use_location: bool = True,
     ) -> dict[str, Any]:
@@ -238,7 +238,7 @@ class FirecrawlService:
                 return await self._make_api_request(url, origin_country, language, retry_count, use_location)
             raise
 
-        except httpx.TimeoutException as e:
+        except httpx.TimeoutException:
             # Handle client-side timeouts
             if retry_count < self.max_retries:
                 retry_count += 1
@@ -250,7 +250,7 @@ class FirecrawlService:
             raise
 
     async def scrape_url(
-        self, url: str, origin_country: Optional[Any] = None, language: Optional[Any] = None
+        self, url: str, origin_country: Any | None = None, language: Any | None = None
     ) -> dict[str, Any]:
         """Scrape a URL using Firecrawl API.
 

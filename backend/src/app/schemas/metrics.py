@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -12,7 +12,7 @@ class PerformanceMetricsBase(BaseModel):
     timeframe_start: datetime
     timeframe_end: datetime
     metrics: dict[str, Any] = Field(...)
-    insights: Optional[str] = None
+    insights: str | None = None
 
     @field_validator("metrics")
     def validate_metrics(cls, v: dict[str, Any]) -> dict[str, Any]:
@@ -62,13 +62,13 @@ class PerformanceMetricsCreate(PerformanceMetricsBase):
 class PerformanceMetricsUpdate(BaseModel):
     """Schema for updating performance metrics."""
 
-    timeframe_start: Optional[datetime] = None
-    timeframe_end: Optional[datetime] = None
-    metrics: Optional[dict[str, Any]] = None
-    insights: Optional[str] = None
+    timeframe_start: datetime | None = None
+    timeframe_end: datetime | None = None
+    metrics: dict[str, Any] | None = None
+    insights: str | None = None
 
     @field_validator("metrics")
-    def validate_metrics(cls, v: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    def validate_metrics(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
         """Validate metrics data structure."""
         if v is None:
             return v
@@ -114,8 +114,8 @@ class PerformanceMetricsResponse(PerformanceMetricsBase):
     id: int
     created_at: datetime
     updated_at: datetime
-    created_by_id: Optional[int]
-    updated_by_id: Optional[int]
+    created_by_id: int | None
+    updated_by_id: int | None
 
     model_config = {"from_attributes": True}
 
@@ -140,7 +140,7 @@ class PerformanceAggregateResponse(BaseModel):
     timeframe: str
     aggregated_metrics: dict[str, Any]
     trends: dict[str, Any]
-    insights: Optional[str] = None
+    insights: str | None = None
 
     model_config = {"from_attributes": True}
 

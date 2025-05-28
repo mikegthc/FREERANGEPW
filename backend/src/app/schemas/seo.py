@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any, Optional, Union
+from typing import Any
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 
@@ -11,7 +11,7 @@ from ..models.enums import CountryEnum, LanguageEnum, PageStatus, PageType
 # Base schemas (for creating/updating)
 class TenantBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
-    description: Optional[str] = None
+    description: str | None = None
 
 
 class TrackedPageBase(BaseModel):
@@ -21,25 +21,25 @@ class TrackedPageBase(BaseModel):
     language: LanguageEnum
     status: PageStatus = PageStatus.DRAFT
     page_type: PageType = PageType.LANDING
-    kpi_data: Optional[dict] = None
-    brief_id: Optional[int] = None
+    kpi_data: dict | None = None
+    brief_id: int | None = None
 
 
 class BriefBase(BaseModel):
     """Base schema for brief data."""
 
-    tenant_id: Optional[int] = None
+    tenant_id: int | None = None
     title: str = Field(..., min_length=1, max_length=255)
-    description: Optional[str] = None
+    description: str | None = None
     status: str = "draft"
-    priority: Optional[int] = None
-    due_date: Optional[datetime] = None
-    focus_keyword: Optional[str] = None
+    priority: int | None = None
+    due_date: datetime | None = None
+    focus_keyword: str | None = None
     brief_metadata: dict[str, Any] = Field(default_factory=dict)
-    assigned_to_id: Optional[int] = None
-    country: Union[str, CountryEnum]
-    language: Union[str, LanguageEnum]
-    url: Optional[str] = None
+    assigned_to_id: int | None = None
+    country: str | CountryEnum
+    language: str | LanguageEnum
+    url: str | None = None
 
     @field_validator("focus_keyword")
     @classmethod
@@ -50,7 +50,7 @@ class BriefBase(BaseModel):
 
     @field_validator("country")
     @classmethod
-    def validate_country(cls, v: Union[str, CountryEnum]) -> CountryEnum:
+    def validate_country(cls, v: str | CountryEnum) -> CountryEnum:
         if isinstance(v, str):
             v = v.strip()  # Remove only whitespace, keep case
             if len(v) != 2:
@@ -63,7 +63,7 @@ class BriefBase(BaseModel):
 
     @field_validator("language")
     @classmethod
-    def validate_language(cls, v: Union[str, LanguageEnum]) -> LanguageEnum:
+    def validate_language(cls, v: str | LanguageEnum) -> LanguageEnum:
         if isinstance(v, str):
             v = v.strip().lower()
             if len(v) != 2:
@@ -76,7 +76,7 @@ class BriefBase(BaseModel):
 
     @field_validator("priority")
     @classmethod
-    def validate_priority(cls, v: Optional[int]) -> Optional[int]:
+    def validate_priority(cls, v: int | None) -> int | None:
         if v is not None and not (1 <= v <= 5):
             raise ValueError("priority must be between 1 and 5")
         return v
@@ -86,13 +86,13 @@ class BriefBase(BaseModel):
 
 # Create schemas
 class TenantCreate(TenantBase):
-    """Schema for creating a tenant through the API"""
+    """Schema for creating a tenant through the API."""
 
     pass
 
 
 class TenantCreateDB(TenantBase):
-    """Schema for creating a tenant in the database"""
+    """Schema for creating a tenant in the database."""
 
     created_by_id: int
 
@@ -110,7 +110,7 @@ class BriefCreateAPI(BriefBase):
 
 
 class BriefCreateDB(BriefBase):
-    """Schema for creating a brief in the database"""
+    """Schema for creating a brief in the database."""
 
     created_by_id: int
 
@@ -123,39 +123,39 @@ class TenantUpdate(TenantBase):
 class TrackedPageUpdate(BaseModel):
     """Schema for updating an existing tracked page."""
 
-    main_url: Optional[HttpUrl] = None
-    language: Optional[LanguageEnum] = None
-    status: Optional[PageStatus] = None
-    page_type: Optional[PageType] = None
-    kpi_data: Optional[dict] = None
-    brief_id: Optional[int] = None
+    main_url: HttpUrl | None = None
+    language: LanguageEnum | None = None
+    status: PageStatus | None = None
+    page_type: PageType | None = None
+    kpi_data: dict | None = None
+    brief_id: int | None = None
 
 
 class BriefUpdate(BaseModel):
     """Schema for updating an existing brief."""
 
-    title: Optional[str] = Field(None, min_length=1, max_length=255)
-    description: Optional[str] = None
-    status: Optional[str] = None
-    priority: Optional[int] = None
-    due_date: Optional[datetime] = None
-    focus_keyword: Optional[str] = None
-    brief_metadata: Optional[dict[str, Any]] = None
-    assigned_to_id: Optional[int] = None
-    country: Optional[Union[str, CountryEnum]] = None
-    language: Optional[Union[str, LanguageEnum]] = None
-    url: Optional[str] = None
+    title: str | None = Field(None, min_length=1, max_length=255)
+    description: str | None = None
+    status: str | None = None
+    priority: int | None = None
+    due_date: datetime | None = None
+    focus_keyword: str | None = None
+    brief_metadata: dict[str, Any] | None = None
+    assigned_to_id: int | None = None
+    country: str | CountryEnum | None = None
+    language: str | LanguageEnum | None = None
+    url: str | None = None
 
     @field_validator("focus_keyword")
     @classmethod
-    def keyword_not_empty(cls, v: Optional[str]) -> Optional[str]:
+    def keyword_not_empty(cls, v: str | None) -> str | None:
         if v is not None and not v:
             raise ValueError("focus_keyword cannot be empty")
         return v.strip() if v else None
 
     @field_validator("priority")
     @classmethod
-    def validate_priority(cls, v: Optional[int]) -> Optional[int]:
+    def validate_priority(cls, v: int | None) -> int | None:
         if v is not None and not (1 <= v <= 5):
             raise ValueError("priority must be between 1 and 5")
         return v
@@ -167,9 +167,9 @@ class BriefUpdate(BaseModel):
 class TenantInDB(TenantBase):
     id: int
     created_at: datetime
-    updated_at: Optional[datetime] = None
+    updated_at: datetime | None = None
     created_by_id: int
-    updated_by_id: Optional[int] = None
+    updated_by_id: int | None = None
     is_deleted: bool = False
 
     model_config = {"from_attributes": True}
@@ -180,9 +180,9 @@ class TrackedPageInDB(TrackedPageBase, AuditableSchema):
 
     id: int
     created_at: datetime
-    updated_at: Optional[datetime] = None
+    updated_at: datetime | None = None
     created_by_id: int
-    updated_by_id: Optional[int] = None
+    updated_by_id: int | None = None
     is_deleted: bool = False
 
     model_config = {"from_attributes": True}
@@ -194,12 +194,12 @@ class BriefInDB(BriefBase, AuditableSchema):
     id: int
     tenant_id: int
     created_at: datetime
-    updated_at: Optional[datetime] = None
+    updated_at: datetime | None = None
     created_by_id: int
-    updated_by_id: Optional[int] = None
+    updated_by_id: int | None = None
     is_deleted: bool = False
-    created_by_name: Optional[str] = None
-    tracked_page_url: Optional[str] = None
+    created_by_name: str | None = None
+    tracked_page_url: str | None = None
 
     model_config = {"from_attributes": True}
 
@@ -240,14 +240,14 @@ class BriefOverview(BriefSectionBase):
     """Overview section of a brief."""
 
     title: str
-    description: Optional[str] = None
+    description: str | None = None
     status: str
-    priority: Optional[int] = None
+    priority: int | None = None
     focus_keyword: str
     country: str
     language: str
     ranking: int = 0  # Default to 0 if no ranking data is available
-    url: Optional[str] = None
+    url: str | None = None
     brief_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -256,7 +256,7 @@ class BriefPerformance(BriefSectionBase):
 
     metrics: list[dict[str, Any]] = Field(default_factory=list)
     insights: str = ""
-    ai_insights: Optional[str] = None
+    ai_insights: str | None = None
 
 
 class BriefKeywordAnalysis(BriefSectionBase):
@@ -271,7 +271,7 @@ class BriefCompetitorAnalysis(BriefSectionBase):
     """Competitor analysis data for a brief."""
 
     competitors: list[dict[str, Any]] = Field(default_factory=list)
-    average_word_count: Optional[int] = None
+    average_word_count: int | None = None
     common_topics: list[str] = Field(default_factory=list)
     domestic_is_first: bool = False
 
@@ -311,10 +311,10 @@ class BriefSEOStructure(BriefSectionBase):
 class BriefContentAnalysis(BriefSectionBase):
     """Content analysis data for a brief."""
 
-    readability_score: Optional[float] = None
+    readability_score: float | None = None
     content_gaps: list[str] = Field(default_factory=list)
     improvement_suggestions: list[str] = Field(default_factory=list)
-    word_count: Optional[int] = None
+    word_count: int | None = None
 
 
 class SectionTextUpdate(BaseModel):

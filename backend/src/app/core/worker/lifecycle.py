@@ -1,5 +1,5 @@
-"""
-Lifecycle management for the ARQ worker.
+"""Lifecycle management for the ARQ worker.
+
 Contains functions for startup, shutdown, and other lifecycle events.
 """
 
@@ -25,9 +25,7 @@ async def sample_background_task(ctx: Worker, name: str) -> str:
 
 
 async def startup(ctx: dict[str, Any]) -> None:
-    """
-    Startup function for the ARQ worker.
-    Initializes services and connections.
+    """Startup function for the ARQ worker. Initializes services and connections.
 
     Args:
         ctx: ARQ worker context
@@ -52,9 +50,7 @@ async def startup(ctx: dict[str, Any]) -> None:
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:
-    """
-    Shutdown function for the ARQ worker.
-    Closes connections and cleans up resources.
+    """Shutdown function for the ARQ worker. Closes connections and cleans up resources.
 
     Args:
         ctx: ARQ worker context
@@ -75,8 +71,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 
 async def on_job_start(ctx: dict[str, Any]) -> None:
-    """
-    Called when a job starts.
+    """Called when a job starts.
 
     Args:
         ctx: Job context
@@ -87,8 +82,7 @@ async def on_job_start(ctx: dict[str, Any]) -> None:
 
 
 async def on_job_end(ctx: dict[str, Any]) -> None:
-    """
-    Called when a job ends.
+    """Called when a job ends.
 
     Args:
         ctx: Job context
@@ -99,8 +93,7 @@ async def on_job_end(ctx: dict[str, Any]) -> None:
 
 
 async def _close_service(service: Any) -> None:
-    """
-    Helper function to close a service if it has a close method.
+    """Helper function to close a service if it has a close method.
 
     Args:
         service: Service to close

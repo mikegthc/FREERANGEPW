@@ -4,7 +4,7 @@ import asyncio
 import csv
 import io
 from collections.abc import Mapping
-from typing import Any, Optional, cast
+from typing import Any, cast
 
 import httpx
 from arq.worker import Retry
@@ -54,7 +54,7 @@ class SemrushKeywordDataRequest(BaseModel):
 
 class SemrushKeywordResponse(BaseModel):
     data: list[dict[str, Any]] = Field(default_factory=list, description="The list of related keywords")
-    error: Optional[str] = Field(None, description="The error message, if any")
+    error: str | None = Field(None, description="The error message, if any")
 
 
 class SemrushService:
@@ -64,11 +64,11 @@ class SemrushService:
         self,
         api_key: str = settings.SEMRUSH_API_KEY,
         mock: bool = False,
-        worker_ctx: Optional[Mapping[str, Any]] = None,
+        worker_ctx: Mapping[str, Any] | None = None,
     ) -> None:
         self.mock = mock
         self.worker_ctx = worker_ctx
-        self._client: Optional[httpx.AsyncClient] = None
+        self._client: httpx.AsyncClient | None = None
         # Initialize circuit breaker - FIXED: Always create a new instance if not provided
         self.circuit_breaker = cast(
             CircuitBreaker,
