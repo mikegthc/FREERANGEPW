@@ -16,6 +16,7 @@ from arq.connections import RedisSettings
 from loguru import logger
 
 from src.app.core.config import settings
+from src.app.core.logging import setup_logging
 from src.app.core.redis_pool import get_redis_client_from_config
 from src.app.core.worker.deadlock_detector import DeadlockDetector
 
@@ -255,7 +256,7 @@ async def startup(ctx: dict[str, Any]) -> None:
 
     try:
         # Configure logging
-        configure_logging()
+        setup_logging()
 
         # Store Redis connection in context
         ctx["redis"] = await get_redis_client_from_config()
