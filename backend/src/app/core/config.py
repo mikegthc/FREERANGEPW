@@ -108,14 +108,14 @@ class Settings(BaseSettings):
     REDIS_QUEUE_PORT: int = 6379
     REDIS_QUEUE_USERNAME: Optional[str] = None
     REDIS_QUEUE_PASSWORD: Optional[str] = None
-    REDIS_QUEUE_SSL_ENABLED: bool = False
+    REDIS_QUEUE_SSL_ENABLED: Optional[bool] = False
     REDIS_DB: int = 0
 
     REDIS_CACHE_HOST: str = "localhost"
     REDIS_CACHE_PORT: int = 6379
     REDIS_CACHE_USERNAME: Optional[str] = None
     REDIS_CACHE_PASSWORD: Optional[str] = None
-    REDIS_CACHE_SSL_ENABLED: bool = False
+    REDIS_CACHE_SSL_ENABLED: Optional[bool] = False
 
     @field_validator("REDIS_QUEUE_USERNAME", mode="before")
     @classmethod
