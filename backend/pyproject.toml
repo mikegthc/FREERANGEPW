@@ -64,6 +64,9 @@ authlib = "^1.5.2"
 prometheus_client = "^0.19.0"
 google-ads = "26.0.0"
 
+[tool.poetry.group.dev.dependencies]
+mypy = "^1.16.0"
+
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"

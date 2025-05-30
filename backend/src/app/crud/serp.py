@@ -76,9 +76,9 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
         queries = await self.get_by_query_text(db, query_text=query_text)
 
         # Process historical data
-        data_points = []
-        trends = {}
-        competitor_analysis = {}
+        data_points: list = []
+        trends: dict = {}
+        competitor_analysis: dict = {}
 
         # Implement data processing logic
 
@@ -166,7 +166,7 @@ class SerpEntryCRUD(BaseCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
         }
 
         # Get trending keywords (implement logic)
-        trending_keywords = []
+        trending_keywords: list = []
 
         return {
             "domain": domain,

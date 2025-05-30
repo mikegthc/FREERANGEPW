@@ -377,23 +377,23 @@ async def update_brief_metadata_endpoint(
     brief_id: int,
     metadata: dict[str, Any],
     db: AsyncSession = Depends(get_db),
-    redis: Redis | None = Depends(get_arq_redis_pool),
+    arq_redis: ArqRedis | None = Depends(get_arq_redis_pool),
 ) -> dict[str, Any]:
     """Update metadata for a brief."""
-    success = await update_brief_metadata(brief_id, metadata, redis)
+    success = await update_brief_metadata(brief_id, metadata, arq_redis)
     if not success:
         raise HTTPException(status_code=500, detail="Failed to update brief metadata")
     if "keyword_scoring_weights" in metadata:
         scoring_job_id = get_deterministic_job_id("score_keywords", brief_id)
-        job_status = await get_job_status_safely(scoring_job_id, redis)
+        job_status = await get_job_status_safely(scoring_job_id, arq_redis)
         if job_status not in ["queued", "in_progress"]:
             await execute_task_with_progress(
-                redis=redis,
+                redis=arq_redis,
                 task_key=scoring_job_id,
                 task_name="score_keywords",
                 brief_id=brief_id,
                 task_function=score_keywords,
-                function_args=[{"redis": redis}, brief_id, True],
+                function_args=[{"redis": arq_redis}, brief_id, True],
                 timeout=600,
                 progress_update_interval=5,
                 should_update_metadata=True,
@@ -411,18 +411,18 @@ async def update_brief_metadata_endpoint(
 async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) -> BriefOverview:
     """Get overview section of a brief."""
     # Query brief with tracked_pages relationship loaded
-    stmt = (
+    stmt_b = (
         select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False).options(selectinload(Brief.tracked_pages))
     )
-    result = await db.execute(stmt)
-    brief = result.scalar_one_or_none()
+    result_b = await db.execute(stmt_b)
+    brief = result_b.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Get section data
-    stmt = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "overview")
-    result = await db.execute(stmt)
-    section = result.scalar_one_or_none()
+    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "overview")
+    result_bs = await db.execute(stmt_bs)
+    section = result_bs.scalar_one_or_none()
 
     # Get the latest performance metrics for the brief's tracked pages
     ranking = 0
@@ -442,15 +442,15 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) 
 
         if tracked_page_id:
             # Query for the latest performance metrics
-            stmt = (
+            stmt_pm = (
                 select(PerformanceMetrics)
                 .where(PerformanceMetrics.tracked_page_id == tracked_page_id)
                 .order_by(PerformanceMetrics.date.desc())
                 .limit(1)
             )
 
-            result = await db.execute(stmt)
-            latest_metrics = result.scalar_one_or_none()
+            result_pm = await db.execute(stmt_pm)
+            latest_metrics = result_pm.scalar_one_or_none()
 
             if latest_metrics:
                 ranking = int(latest_metrics.position)  # Convert position to ranking
@@ -588,16 +588,16 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) 
 @router.get("/{brief_id}/performance", response_model=BriefPerformance)
 async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db)) -> BriefPerformance:
     """Get performance metrics of a brief."""
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
-    brief = result.scalar_one_or_none()
+    stmt_b = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result_b = await db.execute(stmt_b)
+    brief = result_b.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Get section data
-    stmt = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "performance")
-    result = await db.execute(stmt)
-    section = result.scalar_one_or_none()
+    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "performance")
+    result_bs = await db.execute(stmt_bs)
+    section = result_bs.scalar_one_or_none()
 
     # Get tracked page for this brief
     tracked_page_result = await db.execute(
@@ -609,7 +609,7 @@ async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db
     tracked_page = tracked_page_result.scalar_one_or_none()
 
     # Default response with empty metrics
-    performance_data = {
+    performance_data: dict[str, Any] = {
         "section_text": section.content if section else "Performance metrics will be available after processing",
         "display": section.display if section else True,
         "metrics": [],
@@ -791,11 +791,11 @@ def normalize_metric(metric: Mapping[str, Any]) -> dict[str, Any]:
 @router.get("/{brief_id}/keyword_analysis", response_model=BriefKeywordAnalysis)
 async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(get_db)) -> BriefKeywordAnalysis:
     """Get keyword analysis data of a brief."""
-    stmt = (
+    stmt_b = (
         select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False).options(selectinload(Brief.tracked_pages))
     )
-    result = await db.execute(stmt)
-    brief = result.scalar_one_or_none()
+    result_b = await db.execute(stmt_b)
+    brief = result_b.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
     if not brief.brief_metadata:
@@ -818,9 +818,9 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     except:
         domestic_name = "Allianz"
     # Get section data
-    stmt = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "keyword_analysis")
-    result = await db.execute(stmt)
-    section = result.scalar_one_or_none()
+    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "keyword_analysis")
+    result_bs = await db.execute(stmt_bs)
+    section = result_bs.scalar_one_or_none()
 
     # Get tracked pages
     tracked_pages = await brief.awaitable_attrs.tracked_pages
@@ -837,14 +837,14 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     tracked_page = tracked_pages[0]
 
     # Get the latest snapshot
-    stmt = (
+    stmt_ps = (
         select(PageSnapshot)
         .where(PageSnapshot.tracked_page_id == tracked_page.id)
         .order_by(PageSnapshot.scraped_at.desc())
         .limit(1)
     )
-    result = await db.execute(stmt)
-    snapshot = result.scalar_one_or_none()
+    result_ps = await db.execute(stmt_ps)
+    snapshot = result_ps.scalar_one_or_none()
 
     # Get keyword placement suggestions
     keyword_placement_suggestions = []
@@ -852,34 +852,34 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     if snapshot:
         grouped_placements = {}
         # Get all placements for the brief
-        stmt = (
+        stmt_p = (
             select(Placement)
             .join(SnapshotHeading, Placement.snapshot_heading_id == SnapshotHeading.id)
             .join(PageSnapshot, SnapshotHeading.snapshot_id == PageSnapshot.id)
             .where(PageSnapshot.tracked_page_id == tracked_page.id)
             .order_by(SnapshotHeading.position, Placement.position)
         )
-        result = await db.execute(stmt)
-        all_placements = result.scalars().all()
+        result_p = await db.execute(stmt_p)
+        all_placements = result_p.scalars().all()
 
         if all_placements:
-            stmt = (
+            stmt_ps = (
                 select(PageSnapshot)
                 .join(SnapshotHeading, PageSnapshot.id == SnapshotHeading.snapshot_id)
                 .where(SnapshotHeading.id == all_placements[0].snapshot_heading_id)
             )
-            results = await db.execute(stmt)
-            snapshot_with_placements = results.scalar_one_or_none()
+            results_ps = await db.execute(stmt_ps)
+            snapshot_with_placements = results_ps.scalar_one_or_none()
             if not snapshot_with_placements:
                 logger.warning(f"No snapshot found for snapshot heading {all_placements[0].snapshot_heading_id}")
-            stmt = (
+            stmt_sh = (
                 select(SnapshotHeading)
                 .join(PageSnapshot, SnapshotHeading.snapshot_id == PageSnapshot.id)
                 .where(PageSnapshot.tracked_page_id == tracked_page.id, PageSnapshot.id == snapshot_with_placements.id)
                 .order_by(SnapshotHeading.position)
             )
-            result = await db.execute(stmt)
-            headings = result.scalars().all()
+            result_sh = await db.execute(stmt_sh)
+            headings = result_sh.scalars().all()
             # Group by heading
             for heading in headings:
                 if heading.id not in grouped_placements:
@@ -1013,21 +1013,21 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
 async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_db)) -> BriefSEOStructure:
     """Get SEO structure recommendations of a brief."""
     # Get the brief
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
-    brief = result.scalar_one_or_none()
+    stmt_b = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result_b = await db.execute(stmt_b)
+    brief = result_b.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Get section data
-    stmt = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "seo_structure")
-    result = await db.execute(stmt)
-    section = result.scalar_one_or_none()
+    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "seo_structure")
+    result_bs = await db.execute(stmt_bs)
+    section = result_bs.scalar_one_or_none()
 
     # Get the tracked page associated with this brief
-    stmt = select(TrackedPage).where(TrackedPage.brief_id == brief_id, TrackedPage.is_deleted == False)
-    result = await db.execute(stmt)
-    tracked_page = result.scalar_one_or_none()
+    stmt_tp = select(TrackedPage).where(TrackedPage.brief_id == brief_id, TrackedPage.is_deleted == False)
+    result_tp = await db.execute(stmt_tp)
+    tracked_page = result_tp.scalar_one_or_none()
 
     if not tracked_page:
         # Return default empty structure if no tracked page
@@ -1062,14 +1062,14 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
         )
 
     # Get the latest page snapshot
-    stmt = (
+    stmt_ps = (
         select(PageSnapshot)
         .where(PageSnapshot.tracked_page_id == tracked_page.id)
         .order_by(PageSnapshot.scraped_at.desc())
         .limit(1)
     )
-    result = await db.execute(stmt)
-    snapshot = result.scalar_one_or_none()
+    result_ps = await db.execute(stmt_ps)
+    snapshot = result_ps.scalar_one_or_none()
 
     if not snapshot or not snapshot.content_analysis:
         # Return default empty structure if no snapshot or content analysis
@@ -1104,9 +1104,11 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
         )
 
     # Get headings from the snapshot
-    stmt = select(SnapshotHeading).where(SnapshotHeading.snapshot_id == snapshot.id).order_by(SnapshotHeading.position)
-    result = await db.execute(stmt)
-    headings = result.scalars().all()
+    stmt_sh = (
+        select(SnapshotHeading).where(SnapshotHeading.snapshot_id == snapshot.id).order_by(SnapshotHeading.position)
+    )
+    result_sh = await db.execute(stmt_sh)
+    headings = result_sh.scalars().all()
 
     # Format headings according to the expected schema
     formatted_headlines = []
@@ -1288,16 +1290,16 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
 @router.get("/{brief_id}/content_analysis", response_model=BriefContentAnalysis)
 async def get_brief_content_analysis(brief_id: int, db: AsyncSession = Depends(get_db)) -> BriefContentAnalysis:
     """Get content analysis data of a brief."""
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
-    brief = result.scalar_one_or_none()
+    stmt_b = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result_b = await db.execute(stmt_b)
+    brief = result_b.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Get section data
-    stmt = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "content_analysis")
-    result = await db.execute(stmt)
-    section = result.scalar_one_or_none()
+    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "content_analysis")
+    result_bs = await db.execute(stmt_bs)
+    section = result_bs.scalar_one_or_none()
 
     return BriefContentAnalysis(
         section_text=section.content if section else "Content analysis will be available after processing",
@@ -1315,9 +1317,9 @@ async def update_section_text(
 ) -> dict[str, Any]:
     """Update section text for a brief."""
     # Verify brief exists
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
-    brief = result.scalar_one_or_none()
+    stmt_b = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result_b = await db.execute(stmt_b)
+    brief = result_b.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
 
@@ -1326,9 +1328,9 @@ async def update_section_text(
         raise HTTPException(status_code=422, detail="Section text cannot be empty")
 
     # Get or create section
-    stmt = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == update.section)
-    result = await db.execute(stmt)
-    section = result.scalar_one_or_none()
+    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == update.section)
+    result_bs = await db.execute(stmt_bs)
+    section = result_bs.scalar_one_or_none()
 
     if not section:
         section = BriefSection(brief_id=brief_id, name=update.section, content=update.text, display=True)
@@ -1347,16 +1349,16 @@ async def update_section_display(
 ) -> dict[str, Any]:
     """Update section display status for a brief."""
     # Verify brief exists
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
-    brief = result.scalar_one_or_none()
+    stmt_b = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result_b = await db.execute(stmt_b)
+    brief = result_b.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Get or create section
-    stmt = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == update.section)
-    result = await db.execute(stmt)
-    section = result.scalar_one_or_none()
+    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == update.section)
+    result_bs = await db.execute(stmt_bs)
+    section = result_bs.scalar_one_or_none()
 
     if not section:
         section = BriefSection(brief_id=brief_id, name=update.section, content="", display=update.status)
@@ -1375,9 +1377,9 @@ async def update_section_heading(
 ) -> dict[str, Any]:
     """Update section heading for a brief."""
     # Verify brief exists
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
-    brief = result.scalar_one_or_none()
+    stmt_b = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result_b = await db.execute(stmt_b)
+    brief = result_b.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
 
@@ -1386,9 +1388,9 @@ async def update_section_heading(
         raise HTTPException(status_code=422, detail="Section heading cannot be empty")
 
     # Get or create section
-    stmt = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == update.section)
-    result = await db.execute(stmt)
-    section = result.scalar_one_or_none()
+    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == update.section)
+    result_bs = await db.execute(stmt_bs)
+    section = result_bs.scalar_one_or_none()
 
     if not section:
         # If section doesn't exist, create a new one with the heading
@@ -1433,23 +1435,23 @@ async def create_keyword_placement(
 ) -> KeywordPlacementResponse:
     """Create a new keyword placement."""
     # Verify brief exists
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
-    brief = result.scalar_one_or_none()
+    stmt_b = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result_b = await db.execute(stmt_b)
+    brief = result_b.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Verify heading exists
-    stmt = select(SnapshotHeading).where(SnapshotHeading.id == placement.heading_id)
-    result = await db.execute(stmt)
-    heading = result.scalar_one_or_none()
+    stmt_sh = select(SnapshotHeading).where(SnapshotHeading.id == placement.heading_id)
+    result_sh = await db.execute(stmt_sh)
+    heading = result_sh.scalar_one_or_none()
     if not heading:
         raise HTTPException(status_code=404, detail="Heading not found")
 
     # Verify keyword exists
-    stmt = select(BriefKeyword).where(BriefKeyword.id == placement.keyword_data_id)
-    result = await db.execute(stmt)
-    keyword = result.scalar_one_or_none()
+    stmt_bk = select(BriefKeyword).where(BriefKeyword.id == placement.keyword_data_id)
+    result_bk = await db.execute(stmt_bk)
+    keyword = result_bk.scalar_one_or_none()
     if not keyword:
         raise HTTPException(status_code=404, detail="Keyword not found")
 
@@ -1515,16 +1517,16 @@ async def recalculate_placements(
     placements already exist.
     """
     # Verify brief exists
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
-    brief = result.scalar_one_or_none()
+    stmt_b = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result_b = await db.execute(stmt_b)
+    brief = result_b.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Check if brief has keywords
-    stmt = select(BriefKeyword).where(BriefKeyword.brief_id == brief_id, BriefKeyword.is_deleted == False)
-    result = await db.execute(stmt)
-    keywords = result.scalars().all()
+    stmt_bk = select(BriefKeyword).where(BriefKeyword.brief_id == brief_id, BriefKeyword.is_deleted == False)
+    result_bk = await db.execute(stmt_bk)
+    keywords = result_bk.scalars().all()
     if not keywords:
         raise HTTPException(status_code=400, detail="Brief has no keywords")
 
@@ -1589,9 +1591,9 @@ async def get_brief_processing_status(
 
     try:
         # Verify brief exists and user has access
-        stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-        result = await db.execute(stmt)
-        brief = result.scalar_one_or_none()
+        stmt_b = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+        result_b = await db.execute(stmt_b)
+        brief = result_b.scalar_one_or_none()
 
         if not brief:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Brief {brief_id} not found")
@@ -1837,9 +1839,9 @@ async def attach_sections_to_brief(
     This will add any required sections that don't already exist but won't modify existing sections.
     """
     # Verify brief exists
-    stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-    result = await db.execute(stmt)
-    brief = result.scalar_one_or_none()
+    stmt_b = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
+    result_b = await db.execute(stmt_b)
+    brief = result_b.scalar_one_or_none()
 
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
@@ -1876,6 +1878,7 @@ async def refresh_brief_performance(
     background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    arq_redis: ArqRedis = Depends(get_arq_redis_pool),
 ) -> dict[str, Any]:
     """Refresh performance metrics for a brief."""
     # Validate that the brief exists
@@ -1896,7 +1899,6 @@ async def refresh_brief_performance(
         )
 
     try:
-        arq_redis = await get_arq_redis_pool()
         job_id = f"fetch_page_performance_{brief_id}"
 
         # Check if job is already running
@@ -2006,9 +2008,9 @@ async def process_brief_section(
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Get the user's first tenant_id
-    stmt = select(TenantUser).where(TenantUser.user_id == current_user.id, TenantUser.is_deleted == False).limit(1)
-    result = await db.execute(stmt)
-    tenant_user = result.scalar_one_or_none()
+    stmt_tu = select(TenantUser).where(TenantUser.user_id == current_user.id, TenantUser.is_deleted == False).limit(1)
+    result_tu = await db.execute(stmt_tu)
+    tenant_user = result_tu.scalar_one_or_none()
 
     if not tenant_user:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User is not associated with any tenant")
@@ -2083,7 +2085,7 @@ async def create_brief_keyword(
     brief_id: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-    redis: Redis | None = Depends(get_arq_redis_pool),
+    arq_redis: ArqRedis = Depends(get_arq_redis_pool),
     keywords_in: BatchKeywordCreate,
 ) -> list:
     """Create new brief keyword."""
@@ -2131,15 +2133,15 @@ async def create_brief_keyword(
         populate_data_job_id = get_deterministic_job_id(
             "populate_keyword_data", brief_id, f"manual_addition_{keyword_list_hash}"
         )
-        job_status = await get_job_status_safely(populate_data_job_id, redis)
+        job_status = await get_job_status_safely(populate_data_job_id, arq_redis)
         if job_status not in ["queued", "in_progress"]:
             result = await execute_task_with_progress(
-                redis=redis,
+                redis=arq_redis,
                 task_key=populate_data_job_id,
                 task_name="populate_keyword_data",
                 brief_id=brief_id,
                 task_function=populate_keyword_data,
-                function_args=[{"redis": redis}, brief_id, brief_keyword_ids],
+                function_args=[{"redis": arq_redis}, brief_id, brief_keyword_ids],
                 timeout=600,
                 progress_update_interval=5,
                 should_update_metadata=True,

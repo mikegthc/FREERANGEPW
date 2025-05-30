@@ -5,7 +5,7 @@ from typing import Any, Generic, TypeVar
 
 from fastapi.encoders import jsonable_encoder
 from pydantic import BaseModel
-from sqlalchemy import not_, select
+from sqlalchemy import func, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.db.base_model import Base
@@ -148,3 +148,20 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         """
         obj = await self.get(db, id, include_deleted=include_deleted)
         return obj is not None
+
+    async def count(self, db: AsyncSession, *, include_deleted: bool = False) -> int:
+        """Count records in the table.
+
+        Args:
+            db: Database session
+            include_deleted: Whether to include soft-deleted records
+
+        Returns:
+            Count of records
+        """
+        stmt = select(func.count()).select_from(self.model)
+        if not include_deleted and hasattr(self.model, "is_deleted"):
+            stmt = stmt.where(not_(self.model.is_deleted))
+
+        result = await db.execute(stmt)
+        return result.scalar_one()

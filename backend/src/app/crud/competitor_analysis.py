@@ -7,9 +7,10 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from src.app.core.utils.common import get_nested
 from src.app.models.seo import Brief, BriefSection, PerformanceMetrics, SnapshotHeading
 from src.app.models.tracked_page import TrackedPage
-from src.app.schemas.competitor_analysis import CompetitorAnalysisResponse
+from src.app.schemas.competitor_analysis import Competitor, CompetitorAnalysisResponse
 
 
 async def get_document_by_id(document_id: int, db: AsyncSession) -> dict[str, Any] | None:
@@ -296,7 +297,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
                         else:
                             # No actual headings found, use counts to create placeholders
                             # Try to get actual headings from content_analysis if available
-                            actual_headings_by_level = {}
+                            actual_headings_by_level: dict[int, list[str]] = {}
                             if isinstance(competitor_dict.get("content_analysis"), dict):
                                 content_headings = (
                                     competitor_dict["content_analysis"]
@@ -882,8 +883,10 @@ async def get_competitor_analysis(document_id: int, db: AsyncSession) -> Competi
     # Retrieve competitor data from the database
     competitors = await get_competitors_by_document(document_id, db)
 
+    competitor_models = [Competitor(**competitor) for competitor in competitors]
+
     # Return response
-    return CompetitorAnalysisResponse(display=display, section_text=section_text, competitors=competitors)
+    return CompetitorAnalysisResponse(display=display, section_text=section_text, competitors=competitor_models)
 
 
 async def get_snapshot_analysis(brief_id: int, db: AsyncSession) -> dict:
@@ -972,18 +975,14 @@ async def get_snapshot_analysis(brief_id: int, db: AsyncSession) -> dict:
         "key_findings": "",
         "cta_position": "",
         "faqs": "",
-        "faq_count": snapshot.content_analysis.get("content_elements", {}).get("faqs", {}).get("count", 0),
+        "faq_count": get_nested(content_analysis, ["content_elements", "faqs", "count"], 0),
         "tables": "",
-        "table_count": snapshot.content_analysis.get("content_elements", {}).get("tables", {}).get("count", 0),
+        "table_count": get_nested(content_analysis, ["content_elements", "tables", "count"], 0),
         "images": "",
-        "image_count": snapshot.content_analysis.get("content_elements", {}).get("images", {}).get("count", 0),
-        "external_links": snapshot.content_analysis.get("content_elements", {})
-        .get("links", {})
-        .get("external_count", 0),
-        "internal_links": snapshot.content_analysis.get("content_elements", {})
-        .get("links", {})
-        .get("internal_count", 0),
-        "word_count": snapshot.content_analysis.get("seo_metrics", {}).get("word_count"),
+        "image_count": get_nested(content_analysis, ["content_elements", "images", "count"], 0),
+        "external_links": content_analysis.get("content_elements", {}).get("links", {}).get("external_count", 0),
+        "internal_links": content_analysis.get("content_elements", {}).get("links", {}).get("internal_count", 0),
+        "word_count": content_analysis.get("seo_metrics", {}).get("word_count"),
         "page_metadata": snapshot.page_metadata,
         "domestic": True,
         "number": rank_value,

@@ -170,5 +170,5 @@ class SnapshotHeadingCRUD(BaseCRUD[SnapshotHeading, SnapshotHeadingCreate, Snaps
         return list(heading_map.values())
 
 
-snapshot = PageSnapshotCRUD(PageSnapshot)
-snapshot_heading = SnapshotHeadingCRUD(SnapshotHeading)
+crud_snapshots = PageSnapshotCRUD(PageSnapshot)
+crud_snapshot_headings = SnapshotHeadingCRUD(SnapshotHeading)

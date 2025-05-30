@@ -1,8 +1,17 @@
-from .brief import crud_briefs
+from .brief import crud_brief_competitors, crud_brief_sections, crud_briefs
 from .crud_tenant_users import crud_tenant_users
 from .crud_users import crud_users
 from .keyword import keyword_crud
 from .seo import crud_tenants
 from .tracked_page import crud_tracked_pages
 
-__all__ = ["crud_users", "crud_tenants", "crud_tenant_users", "crud_briefs", "crud_tracked_pages", "keyword_crud"]
+__all__ = [
+    "crud_users",
+    "crud_tenants",
+    "crud_tenant_users",
+    "crud_briefs",
+    "crud_brief_sections",
+    "crud_brief_competitors",
+    "crud_tracked_pages",
+    "keyword_crud",
+]
