@@ -1,10 +1,16 @@
 from collections.abc import Hashable, Mapping, Sequence
-from typing import Any, TypeVar, cast
+from typing import Any, TypeVar, cast, overload
 
 T = TypeVar("T")
 K = TypeVar("K", bound=Hashable)
 
 
+@overload
+def get_nested(
+    data: Mapping[K, Any], keys: Sequence[K], default: None = ..., none_is_missing: bool = ...
+) -> Any | None: ...
+@overload
+def get_nested(data: Mapping[K, Any], keys: Sequence[K], default: T, none_is_missing: bool = ...) -> T: ...
 def get_nested(
     data: Mapping[K, Any], keys: Sequence[K], default: T | None = None, none_is_missing: bool = True
 ) -> T | None:
@@ -29,4 +35,4 @@ def get_nested(
                 return default
         else:
             return default
-    return cast(T, current)
+    return cast(T | None, current)

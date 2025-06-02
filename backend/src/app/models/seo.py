@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.db.base_model import Base, UserTrackedBase
+from ..core.utils.common import get_nested
 from .enums import CountryEnum, LanguageEnum
 
 if TYPE_CHECKING:
@@ -124,12 +125,16 @@ class Brief(UserTrackedBase):
             existing.is_primary = is_primary
             existing.last_seen = now
             existing.source = source
+
+            existing_metadata = existing.competitor_metadata or {}
+            rank_history: list[dict[str, Any]] = get_nested(existing_metadata, ["rank_history"], [])
+
             existing.competitor_metadata = {
-                **(existing.competitor_metadata or {}),
+                **existing_metadata,
                 "last_updated": now.isoformat(),
                 "source": source,
                 "rank_history": [
-                    *((existing.competitor_metadata or {}).get("rank_history", [])),
+                    *rank_history,
                     {"rank": existing.latest_rank, "date": now.isoformat()} if existing.latest_rank else None,
                 ],
             }
@@ -156,10 +161,14 @@ class Brief(UserTrackedBase):
             competitor.latest_rank = rank
             competitor.latest_serp_check = datetime.now(UTC)
             competitor.last_seen = datetime.now(UTC)
+
+            existing_metadata = competitor.competitor_metadata or {}
+            rank_history: list[dict[str, Any]] = get_nested(existing_metadata, ["rank_history"], [])
+
             competitor.competitor_metadata = {
-                **(competitor.competitor_metadata or {}),
+                **existing_metadata,
                 "rank_history": [
-                    *((competitor.competitor_metadata or {}).get("rank_history", [])),
+                    *rank_history,
                     {"rank": rank, "date": datetime.now(UTC).isoformat()},
                 ],
             }
@@ -263,56 +272,32 @@ class PageSnapshot(Base):
     @property
     def faq_count(self) -> int | None:
         """Get FAQ count from content analysis."""
-        return (
-            self.content_analysis.get("content_elements", {}).get("faqs", {}).get("count")
-            if self.content_analysis
-            else None
-        )
+        return get_nested(self.content_analysis or {}, ["content_elements", "faqs", "count"])
 
     @property
     def image_count(self) -> int | None:
         """Get image count from content analysis."""
-        return (
-            self.content_analysis.get("content_elements", {}).get("images", {}).get("count")
-            if self.content_analysis
-            else None
-        )
+        return get_nested(self.content_analysis or {}, ["content_elements", "images", "count"])
 
     @property
     def table_count(self) -> int | None:
         """Get table count from content analysis."""
-        return (
-            self.content_analysis.get("content_elements", {}).get("tables", {}).get("count")
-            if self.content_analysis
-            else None
-        )
+        return get_nested(self.content_analysis or {}, ["content_elements", "tables", "count"])
 
     @property
     def internal_link_count(self) -> int | None:
         """Get internal link count from content analysis."""
-        return (
-            self.content_analysis.get("content_elements", {}).get("links", {}).get("internal_count")
-            if self.content_analysis
-            else None
-        )
+        return get_nested(self.content_analysis or {}, ["content_elements", "links", "internal_count"])
 
     @property
     def external_link_count(self) -> int | None:
         """Get external link count from content analysis."""
-        return (
-            self.content_analysis.get("content_elements", {}).get("links", {}).get("external_count")
-            if self.content_analysis
-            else None
-        )
+        return get_nested(self.content_analysis or {}, ["content_elements", "links", "external_count"])
 
     @property
     def cta_count(self) -> int | None:
         """Get CTA count from content analysis."""
-        return (
-            self.content_analysis.get("content_elements", {}).get("ctas", {}).get("count")
-            if self.content_analysis
-            else None
-        )
+        return get_nested(self.content_analysis or {}, ["content_elements", "ctas", "count"])
 
 
 class SnapshotHeading(Base):

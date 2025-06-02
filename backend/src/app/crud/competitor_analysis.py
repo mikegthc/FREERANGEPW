@@ -150,7 +150,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
             "word_count": competitor_dict.get("word_count", 0),
             "page_metadata": {},
             "domestic": True,
-            "number": competitor_dict.get("page_metadata", {}).get("position"),
+            "number": get_nested(competitor_dict, ["page_metadata", "position"]),
             "heading_structure": competitor_dict.get("heading_structure", "{}"),
         }
 
@@ -162,7 +162,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
         # Ensure ranking is set to an integer value
         if "ranking" not in competitor_dict or competitor_dict["ranking"] is None:
             # Use latest_rank if available, otherwise use position or default to 0
-            competitor_dict["ranking"] = competitor_dict.get("page_metadata", {}).get("position", 0)
+            competitor_dict["ranking"] = get_nested(competitor_dict, ["page_metadata", "position"], 0)
 
         # Convert page_metadata from string to dict if needed
         if isinstance(competitor_dict.get("page_metadata"), str):
@@ -179,18 +179,20 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
                 competitor_dict["title"] = competitor_dict["page_metadata"].get("title", "No title available")
             # Try to get from content_analysis if available
             if isinstance(competitor_dict.get("content_analysis"), dict):
-                meta_tags = competitor_dict["content_analysis"].get("seo_metrics", {}).get("meta_tags", {})
+                meta_tags: dict[str, Any] = get_nested(
+                    competitor_dict, ["content_analysis", "seo_metrics", "meta_tags"], {}
+                )
                 if meta_tags and meta_tags.get("title"):
                     competitor_dict["title"] = meta_tags.get("title")
 
         if not competitor_dict.get("meta_description") or competitor_dict["meta_description"] == "":
             if isinstance(competitor_dict.get("page_metadata"), dict):
-                competitor_dict["meta_description"] = competitor_dict["page_metadata"].get(
-                    "meta_description", "No meta description available"
+                competitor_dict["meta_description"] = get_nested(
+                    competitor_dict, ["page_metadata", "meta_description"], "No meta description available"
                 )
             # Try to get from content_analysis if available
             if isinstance(competitor_dict.get("content_analysis"), dict):
-                meta_tags = competitor_dict["content_analysis"].get("seo_metrics", {}).get("meta_tags", {})
+                meta_tags = get_nested(competitor_dict, ["content_analysis", "seo_metrics", "meta_tags"], {})
                 if meta_tags and meta_tags.get("description"):
                     competitor_dict["meta_description"] = meta_tags.get("description")
 
@@ -336,8 +338,8 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
                 # Try to get from content_analysis if available
                 try:
                     if isinstance(competitor_dict.get("content_analysis"), dict):
-                        heading_data = (
-                            competitor_dict["content_analysis"].get("seo_metrics", {}).get("heading_structure", {})
+                        heading_data: dict[str, Any] = get_nested(
+                            competitor_dict, ["content_analysis", "seo_metrics", "heading_structure"], {}
                         )
 
                         # Query the actual headings from the database
@@ -418,8 +420,8 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
             # Try to get from content_analysis if available
             try:
                 if isinstance(competitor_dict.get("content_analysis"), dict):
-                    heading_data = (
-                        competitor_dict["content_analysis"].get("seo_metrics", {}).get("heading_structure", {})
+                    heading_data = get_nested(
+                        competitor_dict, ["content_analysis", "seo_metrics", "heading_structure"], {}
                     )
 
                     # Query the actual headings from the database
@@ -558,8 +560,8 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
             # Try to get from content_analysis if available
             try:
                 if isinstance(competitor_dict.get("content_analysis"), dict):
-                    faqs_data = (
-                        competitor_dict["content_analysis"].get("content_elements", {}).get("faqs", {}).get("items", [])
+                    faqs_data = get_nested(
+                        competitor_dict, ["content_analysis", "content_elements", "faqs", "items"], []
                     )
                     if isinstance(faqs_data, list) and faqs_data:
                         formatted_faqs = []
@@ -709,7 +711,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
             # Extract heading data
             heading_counts = {}
             if isinstance(competitor_dict.get("content_analysis"), dict):
-                heading_data = competitor_dict["content_analysis"].get("seo_metrics", {}).get("heading_structure", {})
+                heading_data = get_nested(competitor_dict, ["content_analysis", "seo_metrics", "heading_structure"], {})
                 for h_type in range(1, 7):
                     key = f"h{h_type}_count"
                     count = heading_data.get(key, 0)
@@ -725,8 +727,8 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
             # Count images, tables, and FAQs
             image_count = 0
             if isinstance(competitor_dict.get("content_analysis"), dict):
-                image_count = (
-                    competitor_dict["content_analysis"].get("content_elements", {}).get("images", {}).get("count", 0)
+                image_count = get_nested(
+                    competitor_dict, ["content_analysis", "content_elements", "images", "count"], 0
                 )
             elif competitor_dict.get("images") and competitor_dict["images"] != "No images found":
                 # Try to extract count from the images string
@@ -737,8 +739,8 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
 
             table_count = 0
             if isinstance(competitor_dict.get("content_analysis"), dict):
-                table_count = (
-                    competitor_dict["content_analysis"].get("content_elements", {}).get("tables", {}).get("count", 0)
+                table_count = get_nested(
+                    competitor_dict, ["content_analysis", "content_elements", "tables", "count"], 0
                 )
             elif competitor_dict.get("tables") and competitor_dict["tables"] != "No tables found":
                 # Count the number of table entries
@@ -746,9 +748,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
 
             faq_count = 0
             if isinstance(competitor_dict.get("content_analysis"), dict):
-                faq_count = (
-                    competitor_dict["content_analysis"].get("content_elements", {}).get("faqs", {}).get("count", 0)
-                )
+                faq_count = get_nested(competitor_dict, ["content_analysis", "content_elements", "faqs", "count"], 0)
             elif competitor_dict.get("faqs") and competitor_dict["faqs"] != "No FAQs found":
                 # Count the number of FAQ entries
                 faq_count = len(competitor_dict["faqs"].split("**Q"))
@@ -762,7 +762,9 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
             # Get word count
             word_count = competitor_dict.get("word_count", 0)
             if isinstance(competitor_dict.get("content_analysis"), dict):
-                word_count_from_analysis = competitor_dict["content_analysis"].get("seo_metrics", {}).get("word_count")
+                word_count_from_analysis: int | None = get_nested(
+                    competitor_dict, ["content_analysis", "seo_metrics", "word_count"]
+                )
                 if word_count_from_analysis:
                     word_count = word_count_from_analysis
 
@@ -982,7 +984,7 @@ async def get_snapshot_analysis(brief_id: int, db: AsyncSession) -> dict:
         "image_count": get_nested(content_analysis, ["content_elements", "images", "count"], 0),
         "external_links": get_nested(content_analysis, ["content_elements", "links", "external_count"], 0),
         "internal_links": get_nested(content_analysis, ["content_elements", "links", "internal_count"], 0),
-        "word_count": content_analysis.get("seo_metrics", {}).get("word_count"),
+        "word_count": get_nested(content_analysis, ["seo_metrics", "word_count"]),
         "page_metadata": snapshot.page_metadata,
         "domestic": True,
         "number": rank_value,

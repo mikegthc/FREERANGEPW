@@ -5,6 +5,7 @@ from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, Stri
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.db.base_model import Base
+from ..core.utils.common import get_nested
 
 if TYPE_CHECKING:
     from .seo import Brief, Keyword
@@ -177,56 +178,32 @@ class CompetitorSnapshot(Base):
     @property
     def faq_count(self) -> int | None:
         """Get FAQ count from content analysis."""
-        return (
-            self.content_analysis.get("content_elements", {}).get("faqs", {}).get("count")
-            if self.content_analysis
-            else None
-        )
+        return get_nested(self.content_analysis or {}, ["content_elements", "faqs", "count"])
 
     @property
     def image_count(self) -> int | None:
         """Get image count from content analysis."""
-        return (
-            self.content_analysis.get("content_elements", {}).get("images", {}).get("count")
-            if self.content_analysis
-            else None
-        )
+        return get_nested(self.content_analysis or {}, ["content_elements", "images", "count"])
 
     @property
     def table_count(self) -> int | None:
         """Get table count from content analysis."""
-        return (
-            self.content_analysis.get("content_elements", {}).get("tables", {}).get("count")
-            if self.content_analysis
-            else None
-        )
+        return get_nested(self.content_analysis or {}, ["content_elements", "tables", "count"])
 
     @property
     def internal_link_count(self) -> int | None:
         """Get internal link count from content analysis."""
-        return (
-            self.content_analysis.get("content_elements", {}).get("links", {}).get("internal_count")
-            if self.content_analysis
-            else None
-        )
+        return get_nested(self.content_analysis or {}, ["content_elements", "links", "internal_count"])
 
     @property
     def external_link_count(self) -> int | None:
         """Get external link count from content analysis."""
-        return (
-            self.content_analysis.get("content_elements", {}).get("links", {}).get("external_count")
-            if self.content_analysis
-            else None
-        )
+        return get_nested(self.content_analysis or {}, ["content_elements", "links", "external_count"])
 
     @property
     def cta_count(self) -> int | None:
         """Get CTA count from content analysis."""
-        return (
-            self.content_analysis.get("content_elements", {}).get("ctas", {}).get("count")
-            if self.content_analysis
-            else None
-        )
+        return get_nested(self.content_analysis or {}, ["content_elements", "ctas", "count"])
 
 
 class CompetitorHeading(Base):

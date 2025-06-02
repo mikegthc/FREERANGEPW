@@ -14,6 +14,7 @@ from arq.connections import ArqRedis
 from loguru import logger
 from redis.asyncio import Redis
 
+from src.app.core.utils.common import get_nested
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import (
     check_key_type,
@@ -570,8 +571,8 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
                                         "progress": progress,
                                         "current_task": current_task,
                                         "tasks": formatted_tasks,
-                                        "started_at": existing_metadata.get("processing_progress", {}).get(
-                                            "started_at", now
+                                        "started_at": get_nested(
+                                            existing_metadata, ["processing_progress", "started_at"], now
                                         ),
                                         "updated_at": now,
                                     },
@@ -755,7 +756,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
                     "progress": 100,
                     "current_task": "",
                     "tasks": task_status,
-                    "started_at": existing_metadata.get("processing_progress", {}).get("started_at", now),
+                    "started_at": get_nested(existing_metadata, ["processing_progress", "started_at"], now),
                     "updated_at": now,
                     "completed_at": now,
                 },

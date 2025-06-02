@@ -18,6 +18,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from src.app.core.config import settings
+from src.app.core.utils.common import get_nested
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.worker.constants import WAIT_TIMEOUT, queue_name
 from src.app.core.worker.db import get_db_session
@@ -161,7 +162,7 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = F
                     snapshot = PageSnapshot(
                         tracked_page_id=tracked_page_id,
                         url=tracked_page.main_url,
-                        title=data.get("metadata", {}).get("title", tracked_page.title or ""),
+                        title=get_nested(data, ["metadata", "title"], tracked_page.title or ""),
                         content=data.get("markdown", ""),
                         raw_html=data.get("rawHtml", ""),
                         markdown_content=data.get("markdown", ""),
@@ -173,7 +174,7 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = F
                             "warnings": data.get("warning"),
                             "llm_extraction": data.get("llm_extraction"),
                             "screenshot": data.get("screenshot"),
-                            "additional_screenshots": data.get("actions", {}).get("screenshots", []),
+                            "additional_screenshots": get_nested(data, ["actions", "screenshots"], []),
                         }
                         if data
                         else {},  # Ensure page_metadata is never null
@@ -226,15 +227,15 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
                     return f"Error: Tracked page {tracked_page_id} not found"
 
                 # Get the latest snapshot
-                stmt = (
+                stmt_ps = (
                     select(PageSnapshot)
                     .where(PageSnapshot.tracked_page_id == tracked_page_id)
                     .order_by(PageSnapshot.scraped_at.desc())
                     .options(selectinload(PageSnapshot.headings))
                     .limit(1)
                 )
-                result = await db.execute(stmt)
-                latest_snapshot = result.scalar_one_or_none()
+                result_ps = await db.execute(stmt_ps)
+                latest_snapshot = result_ps.scalar_one_or_none()
 
                 if not latest_snapshot:
                     logger.error(f"No snapshot found for tracked page {tracked_page_id}")
@@ -251,14 +252,14 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
                 logger.debug(f"Markdown content length: {content_length} chars")
 
                 # Collect technical SEO data
-                tech_data = {}
+                tech_data: dict[str, Any] = {}
                 content_analysis = latest_snapshot.content_analysis
                 # Include page meta data - safely handle None values
                 title = tracked_page.title or latest_snapshot.title or ""
-                description = tracked_page.description or content_analysis.get("seo_metrics", {}).get(
-                    "meta_tags", {}
-                ).get("description", "")
-                canonical_url = content_analysis.get("seo_metrics", {}).get("meta_tags", {}).get("canonical", None)
+                description = tracked_page.description or get_nested(
+                    content_analysis, ["seo_metrics", "meta_tags", "description"], ""
+                )
+                canonical_url: str | None = get_nested(content_analysis, ["seo_metrics", "meta_tags", "canonical"])
 
                 tech_data["meta"] = {
                     "title_length": len(title),
@@ -285,18 +286,20 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
                 else:
                     tech_data["structured_data_types"] = []
 
-                headings = content_analysis.get("seo_metrics", {}).get("heading_structure", {})
+                heading_structure: dict[str, Any] = get_nested(
+                    content_analysis, ["seo_metrics", "heading_structure"], {}
+                )
 
-                if any(headings.values()):
-                    tech_data["headings"] = headings
+                if any(heading_structure.values()):
+                    tech_data["headings"] = heading_structure
                 else:
-                    stmt = (
+                    stmt_sh = (
                         select(SnapshotHeading)
                         .where(SnapshotHeading.snapshot_id == latest_snapshot.id)
                         .order_by(SnapshotHeading.position)
                     )
-                    result = await db.execute(stmt)
-                    headings = result.scalars().all()
+                    result_sh = await db.execute(stmt_sh)
+                    headings = result_sh.scalars().all()
                     if headings:
                         heading_counts = {"h1": 0, "h2": 0, "h3": 0, "h4": 0, "h5": 0, "h6": 0}
 
@@ -309,7 +312,7 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
                         tech_data["headings"] = {"h1": 0, "h2": 0, "h3": 0, "h4": 0, "h5": 0, "h6": 0}
 
                 # Include image data - safely handle None values
-                images = content_analysis.get("content_elements", {}).get("images", {})
+                images: dict[str, Any] = get_nested(content_analysis, ["content_elements", "images"], {})
                 if images:
                     tech_data["images"] = {
                         "total_images": images.get("count", 0),
@@ -319,7 +322,7 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
                     tech_data["images"] = {"total_images": 0, "missing_alt": 0}
 
                 # Include link data - safely handle None values
-                links = content_analysis.get("content_elements", {}).get("links", {})
+                links: dict[str, Any] = get_nested(content_analysis, ["content_elements", "links"], {})
                 if links:
                     tech_data["links"] = {
                         "total_links": links.get("internal_count", 0) + links.get("external_count", 0),

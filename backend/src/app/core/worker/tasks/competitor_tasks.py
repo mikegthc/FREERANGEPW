@@ -11,7 +11,7 @@ moved from functions.py and older competitor tasks files.
 import asyncio
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 import httpx
 from arq.connections import ArqRedis
@@ -20,6 +20,7 @@ from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
+from src.app.core.utils.common import get_nested
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import safe_hgetall, safe_hmset
 from src.app.core.utils.task_helpers import execute_batch_tasks_with_progress
@@ -148,7 +149,7 @@ async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int
                             "warnings": data.get("warning"),
                             "llm_extraction": data.get("llm_extraction"),
                             "screenshot": data.get("screenshot"),
-                            "additional_screenshots": data.get("actions", {}).get("screenshots", []),
+                            "additional_screenshots": get_nested(data, ["actions", "screenshots"], []),
                             "metadata": data.get("metadata", {}),
                             "scraped_at": now.isoformat(),
                         },
@@ -254,55 +255,49 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
                         "fonts": len(analyzer.soup.find_all("link", {"rel": ["preload", "stylesheet"], "as": "font"})),
                     }
 
-                    # Safely get values from structured_data
-                    def safe_get(obj, key, default=None):
-                        if isinstance(obj, dict):
-                            return obj.get(key, default)
-                        return default
-
                     # Store all analysis data in the new structured format
                     snapshot.content_analysis = {
                         "version": "1.0",
                         "analyzed_at": datetime.now(UTC).isoformat(),
                         "structured_data": {
-                            "schemas_found": safe_get(structured_data, "schemas_found", []),
-                            "by_type": safe_get(structured_data, "by_type", {}),
-                            "counts": safe_get(
-                                structured_data, "counts", {"json_ld": 0, "microdata": 0, "rdfa": 0, "opengraph": 0}
+                            "schemas_found": get_nested(structured_data, ["schemas_found"], []),
+                            "by_type": get_nested(structured_data, ["by_type"], {}),
+                            "counts": get_nested(
+                                structured_data, ["counts"], {"json_ld": 0, "microdata": 0, "rdfa": 0, "opengraph": 0}
                             ),
-                            "summary": safe_get(
+                            "summary": get_nested(
                                 structured_data,
-                                "summary",
+                                ["summary"],
                                 {"total_schemas": 0, "schema_types": [], "implementation_counts": {}},
                             ),
                         },
                         "content_elements": {
                             "faqs": {
-                                "count": safe_get(faq_analysis, "count", 0),
-                                "items": safe_get(faq_analysis, "faqs", []),
-                                "has_schema_markup": safe_get(faq_analysis, "has_schema_markup", False),
+                                "count": get_nested(faq_analysis, ["count"], 0),
+                                "items": get_nested(faq_analysis, ["faqs"], []),
+                                "has_schema_markup": get_nested(faq_analysis, ["has_schema_markup"], False),
                             },
                             "images": {
-                                "count": safe_get(visual_elements, "images", {}).get("count", 0),
-                                "with_alt": safe_get(visual_elements, "images", {}).get("with_alt", 0),
-                                "details": safe_get(visual_elements, "images", {}).get("details", []),
+                                "count": get_nested(visual_elements, ["images", "count"], 0),
+                                "with_alt": get_nested(visual_elements, ["images", "with_alt"], 0),
+                                "details": get_nested(visual_elements, ["images", "details"], []),
                             },
                             "tables": {
-                                "count": safe_get(visual_elements, "tables", {}).get("count", 0),
-                                "with_headers": len(
-                                    [
-                                        t
-                                        for t in safe_get(visual_elements, "tables", {}).get("details", [])
-                                        if t.get("has_header", False)
-                                    ]
+                                "count": get_nested(visual_elements, ["tables", "count"], 0),
+                                "with_headers": sum(
+                                    1
+                                    for t in get_nested(
+                                        visual_elements, ["tables", "details"], cast(list[dict[str, Any]], [])
+                                    )
+                                    if t.get("has_header", False)
                                 ),
-                                "details": safe_get(visual_elements, "tables", {}).get("details", []),
+                                "details": get_nested(visual_elements, ["tables", "details"], []),
                             },
                             "links": {
-                                "internal_count": safe_get(visual_elements, "links", {}).get("internal_count", 0),
-                                "external_count": safe_get(visual_elements, "links", {}).get("external_count", 0),
-                                "internal_links": safe_get(visual_elements, "links", {}).get("internal_links", []),
-                                "external_links": safe_get(visual_elements, "links", {}).get("external_links", []),
+                                "internal_count": get_nested(visual_elements, ["links", "internal_count"], 0),
+                                "external_count": get_nested(visual_elements, ["links", "external_count"], 0),
+                                "internal_links": get_nested(visual_elements, ["links", "internal_links"], []),
+                                "external_links": get_nested(visual_elements, ["links", "external_links"], []),
                             },
                             "ctas": {
                                 "count": len(cta_positions) if isinstance(cta_positions, list) else 0,

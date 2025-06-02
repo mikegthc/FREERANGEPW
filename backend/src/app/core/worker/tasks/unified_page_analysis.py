@@ -3,7 +3,7 @@ import json
 import re
 from collections.abc import Mapping, MutableMapping
 from datetime import UTC, datetime
-from typing import Any, Protocol, Union
+from typing import Any, Protocol, Union, cast
 from urllib.parse import urljoin, urlparse
 
 import extruct
@@ -13,6 +13,7 @@ from loguru import logger
 from redis.asyncio import Redis
 from sqlalchemy import select
 
+from src.app.core.utils.common import get_nested
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import safe_hgetall, safe_hmset, update_task_status
 from src.app.core.utils.task_helpers import execute_task_with_progress, update_brief_metadata
@@ -160,7 +161,7 @@ class ContentAnalyzer:
             },
         }
 
-    def analyze_visual_elements(self) -> dict:
+    def analyze_visual_elements(self) -> dict[str, Any]:
         """Analyze images, tables, and links.
 
         Analyzes:
@@ -405,17 +406,6 @@ class ContentAnalyzer:
         Returns:
             dict containing structured data analysis results
         """
-
-        # Helper function to safely get values from potentially non-dictionary objects
-        def safe_get(obj, key, default=None):
-            """Safely get a value from an object, handling non-dictionaries."""
-            if isinstance(obj, dict):
-                return obj.get(key, default)
-            elif hasattr(obj, key):
-                return getattr(obj, key, default)
-            else:
-                return default
-
         try:
             # Extract all structured data using extruct
             data = {}
@@ -470,28 +460,32 @@ class ContentAnalyzer:
                 "schemas_found": [],
                 "by_type": {},
                 "counts": {
-                    "json_ld": len(safe_get(data, "json-ld", [])),
-                    "microdata": len(safe_get(data, "microdata", [])),
-                    "rdfa": len(safe_get(data, "rdfa", [])),
-                    "opengraph": len(safe_get(data, "opengraph", [])),
+                    "json_ld": len(get_nested(data, ["json-ld"], [])),
+                    "microdata": len(get_nested(data, ["microdata"], [])),
+                    "rdfa": len(get_nested(data, ["rdfa"], [])),
+                    "opengraph": len(get_nested(data, ["opengraph"], [])),
                 },
                 "summary": {"total_schemas": 0, "schema_types": [], "implementation_counts": {}},
             }
 
+            def empty_schema_list() -> list[SchemaItem | None]:
+                """Return an empty list with the correct type hint."""
+                return []
+
             # Process JSON-LD
-            for item in safe_get(data, "json-ld", []):
+            for item in get_nested(data, ["json-ld"], empty_schema_list()):
                 if not item:
                     continue
                 self._process_schema_item(item, "json-ld", results)
 
             # Process Microdata
-            for item in safe_get(data, "microdata", []):
+            for item in get_nested(data, ["microdata"], empty_schema_list()):
                 if not item:
                     continue
                 self._process_schema_item(item, "microdata", results)
 
             # Process RDFa
-            for item in safe_get(data, "rdfa", []):
+            for item in get_nested(data, ["rdfa"], empty_schema_list()):
                 if not item:
                     continue
                 self._process_schema_item(item, "rdfa", results)
@@ -849,10 +843,10 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
                         tracked_results[page.id] = {
                             "url": page.main_url,
                             "snapshot_id": snapshot.id,
-                            "title": analysis_results.get("seo_metrics", {}).get("meta_tags", {}).get("title", ""),
+                            "title": get_nested(analysis_results, ["seo_metrics", "meta_tags", "title"], ""),
                             "analysis_summary": {
-                                "word_count": analysis_results.get("seo_metrics", {}).get("word_count", 0),
-                                "schemas_found": analysis_results.get("structured_data", {}).get("schemas_found", []),
+                                "word_count": get_nested(analysis_results, ["seo_metrics", "word_count"], 0),
+                                "schemas_found": get_nested(analysis_results, ["structured_data", "schemas_found"], []),
                                 "faqs_count": analysis_results.get("content_elements", {})
                                 .get("faqs", {})
                                 .get("count", 0),
@@ -935,10 +929,10 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
                             "url": c_page.url,
                             "snapshot_id": c_snapshot.id,
                             "domain": urlparse(c_page.url).netloc,
-                            "title": analysis_results.get("seo_metrics", {}).get("meta_tags", {}).get("title", ""),
+                            "title": get_nested(analysis_results, ["seo_metrics", "meta_tags", "title"], ""),
                             "analysis_summary": {
-                                "word_count": analysis_results.get("seo_metrics", {}).get("word_count", 0),
-                                "schemas_found": analysis_results.get("structured_data", {}).get("schemas_found", []),
+                                "word_count": get_nested(analysis_results, ["seo_metrics", "word_count"], 0),
+                                "schemas_found": get_nested(analysis_results, ["structured_data", "schemas_found"], []),
                                 "faqs_count": analysis_results.get("content_elements", {})
                                 .get("faqs", {})
                                 .get("count", 0),
@@ -1037,7 +1031,7 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
             now = datetime.now(UTC).isoformat()
             tasks["content_analysis"] = {
                 "completed": True,
-                "started_at": tasks.get("content_analysis", {}).get("started_at", now),
+                "started_at": get_nested(tasks, ["content_analysis", "started_at"], now),
                 "completed_at": now,
             }
 
@@ -1332,24 +1326,24 @@ async def analyze_snapshot(ctx: Worker | dict[str, Any], snapshot_id: int) -> st
         page_type = "competitor" if is_competitor else "tracked"
         logger.info(f"Successfully analyzed {page_type} snapshot {snapshot_id}")
         logger.info(f"Content Analysis Summary for {url}:")
-        logger.info(f"- Word Count: {analysis_results.get('seo_metrics', {}).get('word_count', 0)}")
+        logger.info(f"- Word Count: {get_nested(analysis_results, ['seo_metrics', 'word_count'], 0)}")
         logger.info(f"- Headings: {len(headings_data)}")
 
-        image_count = analysis_results.get("content_elements", {}).get("images", {}).get("count", 0)
-        with_alt = analysis_results.get("content_elements", {}).get("images", {}).get("with_alt", 0)
+        image_count = get_nested(analysis_results, ["content_elements", "images", "count"], 0)
+        with_alt = get_nested(analysis_results, ["content_elements", "images", "with_alt"], 0)
         logger.info(f"- Images: {image_count} ({with_alt} with alt text)")
 
-        internal = analysis_results.get("content_elements", {}).get("links", {}).get("internal_count", 0)
-        external = analysis_results.get("content_elements", {}).get("links", {}).get("external_count", 0)
+        internal = get_nested(analysis_results, ["content_elements", "links", "internal_count"], 0)
+        external = get_nested(analysis_results, ["content_elements", "links", "external_count"], 0)
         logger.info(f"- Links: {internal} internal, {external} external")
 
-        faq_count = analysis_results.get("content_elements", {}).get("faqs", {}).get("count", 0)
+        faq_count = get_nested(analysis_results, ["content_elements", "faqs", "count"], 0)
         logger.info(f"- FAQs: {faq_count}")
 
-        cta_count = analysis_results.get("content_elements", {}).get("ctas", {}).get("count", 0)
+        cta_count = get_nested(analysis_results, ["content_elements", "ctas", "count"], 0)
         logger.info(f"- CTAs: {cta_count}")
 
-        schemas = analysis_results.get("structured_data", {}).get("schemas_found", [])
+        schemas: list[str] = get_nested(analysis_results, ["structured_data", "schemas_found"], [])
         logger.info(f"- Schema.org types: {', '.join(schemas) or 'None'}")
     except Exception as e:
         # Logging errors shouldn't affect the overall success

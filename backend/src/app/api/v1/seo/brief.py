@@ -19,6 +19,7 @@ from sqlalchemy.orm import selectinload
 from src.app.api.dependencies import get_arq_redis_pool, get_current_user, get_default_tenant
 from src.app.core.config import settings
 from src.app.core.db.database import get_db
+from src.app.core.utils.common import get_nested
 from src.app.core.utils.task_helpers import (
     execute_task_with_progress,
     update_brief_metadata,
@@ -1206,69 +1207,48 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
 
     # Extract images data
     images_data = []
-    image_details = content_elements.get("images", {}).get("details", [])
+    image_details: list[dict[str, Any]] = get_nested(content_elements, ["images", "details"], [])
     if image_details:
         for img in image_details:
             images_data.append(
                 {"alt": img.get("alt", "") or "", "title": img.get("title", "") or "", "url": img.get("src", "") or ""}
             )
     elif visual_elements.get("images", {}):
-        without_alt = visual_elements.get("images", {}).get("count", 0) - visual_elements.get("images", {}).get(
-            "with_alt", 0
-        )
+        img_count = get_nested(visual_elements, ["images", "count"], 0)
+        with_alt = get_nested(visual_elements, ["images", "with_alt"], 0)
+        without_alt = img_count - with_alt
         images_data = [{"alt": "", "title": "placeholder", "url": ""}] * without_alt
-        images_data.extend(
-            [{"alt": "placeholder", "title": "placeholder", "url": ""}]
-            * visual_elements.get("images", {}).get("with_alt", 0)
-        )
+        images_data.extend([{"alt": "placeholder", "title": "placeholder", "url": ""}] * with_alt)
 
     # Extract links data
     internal_links = []
     external_links = []
 
-    if content_elements.get("links", {}):
-        for link in content_elements.get("links", {}).get("internal_links", []):
-            internal_links.append(
-                {
-                    "text": link.get("text", "") or "",
-                    "url": link.get("href", "") or "",
-                    "type": link.get("type", "text") or "text",
-                }
-            )
+    source = (
+        content_elements
+        if get_nested(content_elements, ["links"], {})
+        else (visual_elements if get_nested(visual_elements, ["links"], {}) else None)
+    )
 
-        for link in content_elements.get("links", {}).get("external_links", []):
-            external_links.append(
-                {
-                    "text": link.get("text", "") or "",
-                    "url": link.get("href", "") or "",
-                    "type": link.get("type", "text") or "text",
-                }
-            )
+    def extract_links(link_data: list[dict[str, str]]) -> list[dict[str, str]]:
+        return [
+            {
+                "text": link.get("text", "") or "",
+                "url": link.get("href", "") or "",
+                "type": link.get("type", "text") or "text",
+            }
+            for link in link_data
+        ]
 
-    elif visual_elements.get("links", {}):
-        for link in visual_elements.get("links", {}).get("internal_links", []):
-            internal_links.append(
-                {
-                    "text": link.get("text", "") or "",
-                    "url": link.get("href", "") or "",
-                    "type": link.get("type", "text") or "text",
-                }
-            )
-
-        for link in visual_elements.get("links", {}).get("external_links", []):
-            external_links.append(
-                {
-                    "text": link.get("text", "") or "",
-                    "url": link.get("href", "") or "",
-                    "type": link.get("type", "text") or "text",
-                }
-            )
+    if source:
+        internal_links = extract_links(get_nested(source, ["links", "internal_links"], []))
+        external_links = extract_links(get_nested(source, ["links", "external_links"], []))
 
     # Combine all links for the "links" field
     all_links = internal_links + external_links
 
     # Get CTA count
-    cta_count = content_elements.get("ctas", {}).get("count", 0)
+    cta_count = get_nested(content_elements, ["ctas", "count"], 0)
 
     # Build and return the complete response
     return BriefSEOStructure(
