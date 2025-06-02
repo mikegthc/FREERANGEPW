@@ -134,7 +134,7 @@ async def process_semrush_data(
 
 async def get_keywords_to_process(
     brief_id: int, force: bool, keyword_ids: Sequence[int] | None = None
-) -> tuple[list[tuple[BriefKeyword, str]], Brief | None]:
+) -> tuple[list[tuple[BriefKeyword, str]], Brief]:
     """Get the keywords that need to be processed.
 
     Args:
@@ -196,6 +196,7 @@ async def get_keywords_to_process(
 
                 keywords_to_process.append((brief_keyword, keyword.keyword_text))
 
+    assert brief is not None, "Brief should not be None at this point"
     return keywords_to_process, brief
 
 
@@ -227,9 +228,9 @@ async def process_keyword_batches(
     failed = 0
 
     # Prepare batches
-    batches = []
+    batches: list[dict[str, Any]] = []
     current_batch = []
-    batch_mapping = {}  # Maps keyword text to brief_keyword for each batch
+    batch_mapping: dict[str, list[dict[str, int]]] = {}  # Maps keyword text to brief_keyword for each batch
 
     for i, (brief_keyword, keyword_text) in enumerate(keywords_to_process):
         current_batch.append(keyword_text)

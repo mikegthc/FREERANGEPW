@@ -1,14 +1,15 @@
 import asyncio
 import json
 import re
-from collections.abc import Mapping, MutableMapping
+from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Protocol, Union, cast
 from urllib.parse import urljoin, urlparse
 
 import extruct
 from arq.worker import Worker
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
+from bs4.element import AttributeValueList
 from loguru import logger
 from redis.asyncio import Redis
 from sqlalchemy import select
@@ -34,8 +35,11 @@ def get_base_url(url: str, html_content: str) -> str:
     """Extract base URL from the page URL or base tag."""
     soup = BeautifulSoup(html_content, "html.parser")
     base_tag = soup.find("base", href=True)
-    if base_tag and base_tag["href"]:
-        return urljoin(url, base_tag["href"])
+    if isinstance(base_tag, Tag):
+        if href := base_tag.get("href"):
+            if isinstance(href, Sequence):
+                href = href[0]
+            return urljoin(url, href)
     return url
 
 
@@ -174,7 +178,7 @@ class ContentAnalyzer:
             dict containing visual elements analysis
         """
         # Image analysis
-        images = self.soup.find_all("img")
+        images = [e for e in self.soup.find_all("img") if isinstance(e, Tag)]
         image_data = [
             {
                 "src": img.get("src", ""),
@@ -182,8 +186,10 @@ class ContentAnalyzer:
                 "width": img.get("width", ""),
                 "height": img.get("height", ""),
                 "loading": img.get("loading", ""),
-                "class": img.get("class", []),
-                "is_lazy": bool(img.get("loading") == "lazy" or "lazy" in (img.get("class", []) or [])),
+                "class": img.get("class", cast(AttributeValueList, [])),
+                "is_lazy": bool(
+                    img.get("loading") == "lazy" or "lazy" in (img.get("class", cast(AttributeValueList, [])) or [])
+                ),
                 "has_alt": bool(img.get("alt")),
             }
             for img in images
@@ -191,14 +197,14 @@ class ContentAnalyzer:
         ]
 
         # Table analysis
-        tables = self.soup.find_all("table")
+        tables = [e for e in self.soup.find_all("table") if isinstance(e, Tag)]
         table_data = []
         for table in tables:
-            rows = table.find_all("tr")
+            rows = [e for e in table.find_all("tr") if isinstance(e, Tag)]
             if rows:
                 headers = []
                 header_row = table.find("thead") or table.find("tr")
-                if header_row:
+                if isinstance(header_row, Tag):
                     headers = [th.get_text(strip=True) for th in header_row.find_all(["th", "td"])]
 
                 table_data.append(
@@ -208,7 +214,9 @@ class ContentAnalyzer:
                         "has_header": bool(headers),
                         "headers": headers,
                         "has_caption": bool(table.find("caption")),
-                        "is_responsive": bool("table-responsive" in (table.get("class", []) or [])),
+                        "is_responsive": bool(
+                            "table-responsive" in (table.get("class", cast(AttributeValueList, [])) or [])
+                        ),
                     }
                 )
 

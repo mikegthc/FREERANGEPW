@@ -411,13 +411,12 @@ async def process_tracked_pages_for_graph(redis: ArqRedis, brief_id: int, force:
     logger.info(f"Processing tracked pages for brief {brief_id} with force={force}")
 
     # Get tracked pages using optimized DB access
-    tracked_pages = []
     async with optimized_transaction_pattern() as session:
         # Query with short transaction
         async with session.begin():
-            stmt = select(TrackedPage).where(TrackedPage.brief_id == brief_id)
-            result = await session.execute(stmt)
-            tracked_pages = result.scalars().all()
+            stmt_tp = select(TrackedPage).where(TrackedPage.brief_id == brief_id)
+            result_tp = await session.execute(stmt_tp)
+            tracked_pages = result_tp.scalars().all()
 
     if not tracked_pages:
         logger.warning(f"No tracked pages found for brief {brief_id}")

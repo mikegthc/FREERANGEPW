@@ -68,7 +68,10 @@ async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int
                         logger.info(
                             f"Queued analysis for existing snapshot [snapshot_id={existing_snapshot.id}, job_id={job_id}]"
                         )
-                    return f"Competitor page {competitor_page_id} snapshot is still fresh|{existing_snapshot.id}"
+                    if existing_snapshot is not None:
+                        return f"Competitor page {competitor_page_id} snapshot is still fresh|{existing_snapshot.id}"
+                    else:
+                        return f"Competitor page {competitor_page_id} has no existing snapshot to analyze"
 
                 competitor_page = await session.get(CompetitorPage, competitor_page_id)
                 if not competitor_page:
@@ -539,15 +542,13 @@ async def process_competitors_for_graph(redis: ArqRedis, brief_id: int, force: b
     logger.info(f"Processing competitors for brief {brief_id} with force={force}")
 
     # Get competitors using optimized DB pattern
-    competitors: list[CompetitorPage] = []
-
     try:
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
             async with session.begin():
-                stmt = select(CompetitorPage).join(BriefCompetitor).where(BriefCompetitor.brief_id == brief_id)
-                result = await session.execute(stmt)
-                competitors = result.scalars().all()
+                stmt_cp = select(CompetitorPage).join(BriefCompetitor).where(BriefCompetitor.brief_id == brief_id)
+                result_cp = await session.execute(stmt_cp)
+                competitors = result_cp.scalars().all()
     except Exception as e:
         logger.error(f"Error querying competitors for brief {brief_id}: {str(e)}")
         return {"status": "error", "message": f"Database error: {str(e)}"}

@@ -733,7 +733,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
                     logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
 
             # Get final task status from Redis
-            task_status = {}
+            task_status: dict[str, Any] = {}
             try:
                 # Use safe Redis helpers for better error handling
                 is_valid, redis_task_status = await check_key_type(
@@ -800,7 +800,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
                         logger.error(f"Brief {brief_id} not found when marking as completed")
                 # Prepare metadata
                 existing_metadata = {}
-                if brief.brief_metadata and isinstance(brief.brief_metadata, dict):
+                if brief and brief.brief_metadata and isinstance(brief.brief_metadata, dict):
                     existing_metadata = brief.brief_metadata
 
                 metadata = {
