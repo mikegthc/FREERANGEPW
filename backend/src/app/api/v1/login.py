@@ -2,6 +2,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Body, Cookie, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
+from loguru import logger
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -88,9 +89,9 @@ async def login(
             user=user_response,
         )
     except Exception as e:
+        logger.error(f"Error logging an user: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e),
         )
 
 
@@ -159,9 +160,9 @@ async def login_access_token(
             user=user_response,
         )
     except Exception as e:
+        logger.error(f"Error logging with access token: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e),
         )
 
 
@@ -232,7 +233,7 @@ async def refresh_token(
             user=user_response,
         )
     except Exception as e:
+        logger.error(f"Error refreshing login token: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e),
         )

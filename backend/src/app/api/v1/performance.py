@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -83,9 +84,7 @@ async def get_performance(
                 try:
                     raw_metrics = json.loads(raw_metrics)
                 except json.JSONDecodeError as e:
-                    import logging
-
-                    logging.error(f"Failed to parse metrics JSON string: {str(e)}")
+                    logger.error(f"Failed to parse metrics JSON string: {str(e)}")
                     raw_metrics = {}
 
             # Now handle different formats of metrics data
@@ -106,14 +105,10 @@ async def get_performance(
                         unique_months.add(normalized["month"])
             else:
                 # Fallback for unknown format
-                import logging
-
-                logging.warning(f"Unknown metrics format: {type(raw_metrics)}")
+                logger.warning(f"Unknown metrics format: {type(raw_metrics)}")
 
         except Exception as e:
-            import logging
-
-            logging.error(f"Error parsing performance metrics for brief {brief_id}: {str(e)}")
+            logger.error(f"Error parsing performance metrics for brief {brief_id}: {str(e)}")
 
     # Treat ai_insights as a simple string field - use the latest performance record
     ai_insights_str = None
@@ -139,9 +134,7 @@ async def get_performance(
             try:
                 ai_insights_str = str(latest_performance.ai_insights)
             except Exception as e:
-                import logging
-
-                logging.error(f"Error converting ai_insights to string: {str(e)}")
+                logger.error(f"Error converting ai_insights to string: {str(e)}")
                 ai_insights_str = None
 
     return {

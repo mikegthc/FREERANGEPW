@@ -1,6 +1,7 @@
 import secrets
 import urllib.parse
 from datetime import timedelta
+from urllib.parse import quote_plus
 
 from authlib.integrations.starlette_client import OAuth, OAuthError, StarletteOAuth1App, StarletteOAuth2App
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -186,10 +187,10 @@ async def auth_callback(
 
     except OAuthError as error:
         logger.error(f"OAuth error: {error}")
-        return RedirectResponse(url=f"/login?error={error.error}")
+        return RedirectResponse(url=f"/login?error={quote_plus(error.error)}")
     except Exception as e:
-        logger.error(f"Authentication failed on line {e.__traceback__.tb_lineno}: {str(e)}")
-        return RedirectResponse(url=f"/login?error=Authentication failed: {str(e)}")
+        logger.error(f"Authentication failed: {str(e)}")
+        return RedirectResponse(url=f"/login?error={quote_plus('Authentication failed')}")
 
 
 # Sync user permissions from OAuth provider with database (format: "domain:role" e.g. "allianz.de:viewer", default role: viewer)
@@ -267,5 +268,5 @@ async def sync_user_permissions(db: AsyncSession, user: UserBase, permissions: l
                     f"Removed permission for user {user.id} and tenant {tenant_user.tenant_id} for role '{tenant_user.role}'"
                 )
     except Exception as e:
-        logger.error(f"Error occurred during sync_user_permissions on line {e.__traceback__.tb_lineno}: {str(e)}")
+        logger.error(f"Error occurred during sync_user_permissions: {str(e)}")
         raise

@@ -1,7 +1,6 @@
 """Service for handling SERP API interactions."""
 
 import json
-import logging
 import os
 from collections.abc import Mapping
 from pathlib import Path
@@ -10,11 +9,10 @@ from typing import Any
 
 import httpx
 from arq.worker import Retry
+from loguru import logger
 from pydantic import BaseModel, Field, field_validator
 
 from src.app.core.config import settings
-
-logger = logging.getLogger(__name__)
 
 # Constants
 HTTP_TIMEOUT = 30.0  # seconds

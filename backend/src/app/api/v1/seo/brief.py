@@ -176,9 +176,9 @@ async def create_brief(
         logger.info(f"Created brief for tenant {tenant_id} with data: {db_brief}")
         return db_brief
     except Exception as e:
-        logger.error(f"Error creating brief at line {e.__traceback__.tb_lineno}: {e}")
+        logger.error(f"Error creating brief: {e}")
         await db.rollback()
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 @router.get("/{brief_id}", response_model=BriefInDB)
@@ -203,8 +203,9 @@ async def update_brief(brief_id: int, brief: BriefUpdate, db: AsyncSession = Dep
         updated_brief = await crud_briefs.update(db, db_obj=db_brief, obj_in=brief)
         return updated_brief
     except Exception as e:
+        logger.error(f"Error updating brief {brief_id}: {e}")
         await db.rollback()
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 @router.delete("/{brief_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -355,9 +356,7 @@ async def process_brief(
 
     except Exception as e:
         logger.error(f"Error processing brief {brief_id}: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Error processing brief: {str(e)}"
-        )
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error processing brief")
 
 
 @router.get("/{brief_id}/metadata", response_model=dict[str, Any])
@@ -1805,9 +1804,7 @@ async def get_brief_processing_status(
 
     except Exception as e:
         logger.error(f"Error getting processing status for brief {brief_id}: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Failed to get processing status: {str(e)}"
-        )
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to get processing status")
 
 
 @router.post("/{brief_id}/attach_missing_sections", response_model=dict)
@@ -1849,7 +1846,7 @@ async def attach_sections_to_brief(
 
     except Exception as e:
         logger.exception(f"Error enqueuing task to attach sections: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Failed to start background task: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to start background task")
 
 
 @router.post("/{brief_id}/refresh_performance", response_model=dict[str, Any])
@@ -1945,7 +1942,7 @@ async def refresh_brief_performance(
         # Raise HTTP exception with the error detail
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error initiating performance metrics refresh: {str(e)}",
+            detail="Error initiating performance metrics refresh",
         )
 
 
@@ -2056,7 +2053,7 @@ async def process_brief_section(
 
     except Exception as e:
         logger.error(f"Error enqueueing section processing job: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Failed to start section processing: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to start section processing")
 
 
 @router.put("/{brief_id}/addKeywords")
@@ -2106,8 +2103,8 @@ async def create_brief_keyword(
                 logger.debug(f"Created brief keyword {keyword}")
                 brief_keyword_ids.append(brief_keyword_obj.id)
         except Exception as e:
-            logger.error(e)
-            raise HTTPException(status_code=500, detail=str(e))
+            logger.error(f"Error creating brief keyword for {keyword}: {e}")
+            raise HTTPException(status_code=500)
     try:
         keyword_list_hash = hashlib.md5((str(brief_id) + str(brief_keyword_ids)).encode()).hexdigest()
         populate_data_job_id = get_deterministic_job_id(
@@ -2129,8 +2126,8 @@ async def create_brief_keyword(
         if result["status"] == "error":
             raise HTTPException(status_code=500, detail=result["message"])
     except Exception as e:
-        logger.error(str(e))
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Error populating keyword data for brief {brief_id}: {e}")
+        raise HTTPException(status_code=500)
 
     keywords = await brief_keyword_crud.get_by_brief_and_id_for_frontend(
         db, brief_id=brief_id, brief_keyword_ids=brief_keyword_ids + skipped_brief_keyword_ids

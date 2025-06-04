@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
+from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.api.dependencies import get_current_user
@@ -32,7 +33,5 @@ async def competitor_analysis_endpoint(
         raise he
     except Exception as e:
         # Handle unexpected errors
-        import logging
-
-        logging.error(f"Error in competitor_analysis_endpoint: {str(e)}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Error in competitor_analysis_endpoint: {str(e)}")
+        raise HTTPException(status_code=500)

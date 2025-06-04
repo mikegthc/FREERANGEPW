@@ -48,8 +48,9 @@ async def create_tenant_user(
         await db.refresh(new_tenant_user)
         return new_tenant_user
     except Exception as e:
+        logger.error(f"Error creating tenant-user association: {e}")
         await db.rollback()
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 @router.get("", response_model=list[TenantOut], status_code=status.HTTP_200_OK)
@@ -96,5 +97,5 @@ async def get_tenants(
         logger.info(f"Tenants for user {current_user.id}: {[t.name + ': ' + str(t.selected) for t in tenant_out_list]}")
         return tenant_out_list
     except Exception as e:
-        logger.error(f"Error getting tenants for user {current_user.id}: {str(e)}", exc_info=True)
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        logger.error(f"Error getting tenants for user {current_user.id}:", e)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)

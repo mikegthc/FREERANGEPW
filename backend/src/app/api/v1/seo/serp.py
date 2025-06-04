@@ -1,10 +1,10 @@
 import asyncio
-import logging
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from arq import ArqRedis
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -23,8 +23,6 @@ from src.app.schemas.serp import (
     SerpSearchResponse,
     SerpSearchStatus,
 )
-
-logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["SERP & Competitors"])
 
@@ -81,7 +79,7 @@ async def get_serp_entries(query_id: int, db: AsyncSession = Depends(get_db)) ->
         return entries
     except Exception as e:
         logger.error(f"Error getting SERP entries for query {query_id}: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Error getting SERP entries: {str(e)}")
+        raise HTTPException(status_code=500, detail="Error getting SERP entries")
 
 
 @router.post("/serp_queries/{query_id}/entries", response_model=SerpEntryResponse, status_code=status.HTTP_201_CREATED)
@@ -188,9 +186,7 @@ async def trigger_serp_search(
 
     except Exception as e:
         logger.error(f"Error triggering SERP search for brief {brief_id}: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Error triggering SERP search: {str(e)}"
-        )
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error triggering SERP search:")
 
 
 async def schedule_competitor_scraping(redis: ArqRedis, brief_id: int) -> None:
