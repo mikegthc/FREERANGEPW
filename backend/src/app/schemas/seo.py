@@ -1,11 +1,13 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
+import nh3
 
-from pydantic import BaseModel, Field, HttpUrl, field_validator
+from pydantic import BaseModel, Field, HttpUrl, field_validator, AfterValidator
 
 from ..core.schemas import AuditableSchema
 from ..models.enums import CountryEnum, LanguageEnum, PageStatus, PageType
+from .validators import clean_html
 
 
 # Base schemas (for creating/updating)
@@ -232,7 +234,7 @@ class CountryCode(str, Enum):
 class BriefSectionBase(BaseModel):
     """Base schema for brief sections."""
 
-    section_text: str = ""
+    section_text: Annotated[str, AfterValidator(clean_html)] = ""
     display: bool = True
 
 
@@ -320,7 +322,7 @@ class BriefContentAnalysis(BriefSectionBase):
 class SectionTextUpdate(BaseModel):
     """Schema for updating section text."""
 
-    text: str
+    text: Annotated[str, AfterValidator(clean_html)]
     section: str
 
 
