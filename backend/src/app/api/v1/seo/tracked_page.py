@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.db.database import get_db
@@ -33,11 +34,6 @@ async def get_tracked_pages(
     return pages
 
 
-import logging
-
-logger = logging.getLogger(__name__)
-
-
 @router.post("/", response_model=TrackedPageOut, status_code=status.HTTP_201_CREATED)
 async def create_tracked_page(page: TrackedPageCreate, db: AsyncSession = Depends(get_db)) -> TrackedPage:
     """Create a new tracked page."""
@@ -47,7 +43,8 @@ async def create_tracked_page(page: TrackedPageCreate, db: AsyncSession = Depend
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        logger.error(f"Error creating tracked page: {e}")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 @router.get("/{page_id}", response_model=TrackedPageOut)
@@ -72,7 +69,8 @@ async def update_tracked_page(
         updated_page = await crud_tracked_pages.update(db=db, db_obj=db_page, obj_in=page)
         return updated_page
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        logger.error(f"Error updating tracked page {page_id}: {e}")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 @router.delete("/{page_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -128,8 +126,9 @@ async def update_tracked_page_ai_insights(
         await db.refresh(db_page)
         return db_page
     except Exception as e:
+        logger.error(f"Error updating AI insights for page {page_id}: {e}")
         await db.rollback()
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 @router.get("/{page_id}/ai_insights", response_model=dict[str, Any])

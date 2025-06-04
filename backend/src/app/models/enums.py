@@ -1,4 +1,14 @@
 from enum import Enum
+from typing import Any, Self
+
+class CaseInsensitiveEnum(str, Enum):
+    @classmethod
+    def _missing_(cls, value: Any) -> Self | None:
+        value = value.lower()
+        for member in cls:
+            if member.lower() == value:
+                return member
+        return None
 
 
 class UserRole(Enum):
@@ -28,7 +38,7 @@ class PageStatus(Enum):
     DRAFT = "DRAFT"
 
 
-class CountryEnum(Enum):
+class CountryEnum(CaseInsensitiveEnum):
     """Two-letter country codes for SERPAPI.
 
     Reference: https://serpapi.com/google-countries
@@ -49,7 +59,7 @@ class CountryEnum(Enum):
     IE = "IE"  # Ireland
 
 
-class LanguageEnum(Enum):
+class LanguageEnum(CaseInsensitiveEnum):
     """Two-letter language codes for SERPAPI.
 
     Reference: https://serpapi.com/google-languages

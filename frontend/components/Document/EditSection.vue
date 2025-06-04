@@ -72,6 +72,7 @@ import { LucideEye, LucideEyeOff, LucideSquarePen } from 'lucide-vue-next'
 import { useToast } from '../ui/toast'
 import { useDocumentStore } from '~/store/document'
 import MarkdownViewer from '../MarkdownViewer.vue'
+import DOMPurify from 'dompurify'
 
 const props = defineProps({
   editText: {
@@ -121,39 +122,35 @@ const cancelEdit = () => {
 
 const saveChanges = async () => {
   // First, update the local state and exit editing mode
-  sectionText.value = editContent.value;
-  isEditing.value = false;
-  
+  sectionText.value = DOMPurify.sanitize(editContent.value)
+  isEditing.value = false
+
   try {
     // Then try to save to the backend
-    await updateSectionText(
-      documentID,
-      editContent.value,
-      props.section
-    );
-    
+    await updateSectionText(documentID, editContent.value, props.section)
+
     // Update parent component after successful save
-    emit('update:editText', editContent.value);
-    
+    emit('update:editText', editContent.value)
+
     // Show success toast
     toast({
       title: 'Success',
       description: 'Section text has been updated.'
-    });
+    })
   } catch (error) {
-    console.error('Error saving changes:', error);
-    
+    console.error('Error saving changes:', error)
+
     // Revert local state on error
-    sectionText.value = props.editText;
-    
+    sectionText.value = props.editText
+
     // Show error toast
     toast({
       title: 'Error',
       description: 'Failed to update section text. Please try again.',
       variant: 'destructive'
-    });
+    })
   }
-};
+}
 
 const textChanged = computed(() => editContent.value === props.editText)
 
@@ -166,42 +163,41 @@ const handleDialogUpdate = (isOpen: boolean) => {
 
 const togglePreview = async () => {
   // Update local state first
-  const newPreviewState = !previewState.value;
-  previewState.value = newPreviewState;
-  
+  const newPreviewState = !previewState.value
+  previewState.value = newPreviewState
+
   // Notify parent component
-  emit('update:previewState', newPreviewState);
-  
+  emit('update:previewState', newPreviewState)
+
   try {
     // Then try to save to the backend
-    await updateSectionDisplay(
-      documentID,
-      newPreviewState,
-      props.section
-    );
-    
+    await updateSectionDisplay(documentID, newPreviewState, props.section)
+
     // Show success toast
     toast({
       title: newPreviewState
         ? 'Section visible for preview'
         : 'Section hidden for preview'
-    });
+    })
   } catch (error) {
-    console.error('Error toggling preview:', error);
-    
+    console.error('Error toggling preview:', error)
+
     // Show error toast
     toast({
       title: 'Error',
       description: 'Failed to update section display. Please try again.',
       variant: 'destructive'
-    });
+    })
   }
-};
+}
 
 // Watch for changes to the editText prop
-watch(() => props.editText, (newText) => {
-  if (!isEditing.value) {
-    sectionText.value = newText;
+watch(
+  () => props.editText,
+  (newText) => {
+    if (!isEditing.value) {
+      sectionText.value = newText
+    }
   }
-});
+)
 </script>

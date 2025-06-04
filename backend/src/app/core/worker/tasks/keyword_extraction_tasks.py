@@ -3813,9 +3813,7 @@ async def get_google_ads_keywords(ctx: Mapping[str, Any], brief_id: int, force: 
             return keyword_ids
 
     except Exception as e:
-        logger.error(
-            f"Error getting Google Ads suggestions for brief {brief_id} line {e.__traceback__.tb_lineno}: {str(e)}"
-        )
+        logger.error(f"Error getting Google Ads suggestions for brief {brief_id}: {str(e)}")
         logger.error(f"Request: {brief.focus_keyword}")
         # Check if it's a retryable error
         if "rate limit" in str(e).lower() or "timeout" in str(e).lower():

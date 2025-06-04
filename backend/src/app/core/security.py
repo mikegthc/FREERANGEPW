@@ -1,4 +1,3 @@
-import logging
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from typing import Any
@@ -6,6 +5,7 @@ from typing import Any
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
+from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -57,7 +57,7 @@ async def verify_token(token: str, token_type: TokenType, db: AsyncSession) -> T
         redis = await get_redis_client()
         is_blacklisted = await redis.get(f"blacklist:{token_type.value}:{token}")
         if is_blacklisted:
-            logging.warning(f"Token is blacklisted: {token}")
+            logger.warning(f"Token is blacklisted: {token}")
             return None
 
         # Decode and verify token
@@ -65,29 +65,29 @@ async def verify_token(token: str, token_type: TokenType, db: AsyncSession) -> T
 
         # Verify token type
         if payload.get("type") != token_type.value:
-            logging.warning(f"Invalid token type: {payload.get('type')} != {token_type.value}")
+            logger.warning(f"Invalid token type: {payload.get('type')} != {token_type.value}")
             return None
 
         # Extract user ID from subject
         user_id: str = payload.get("sub")
         if user_id is None:
-            logging.warning("Token missing user_id in subject")
+            logger.warning("Token missing user_id in subject")
             return None
 
         # Validate user_id format
         try:
             int(user_id)  # Ensure user_id is a valid integer
         except ValueError:
-            logging.warning(f"Invalid user_id format: {user_id}")
+            logger.warning(f"Invalid user_id format: {user_id}")
             return None
 
         # Create and return TokenData object
         return TokenData(user_id=user_id)
     except JWTError as e:
-        logging.error(f"JWT verification failed: {str(e)}")
+        logger.error(f"JWT verification failed: {str(e)}")
         return None
     except Exception as e:
-        logging.error(f"Unexpected error during token verification: {str(e)}")
+        logger.error(f"Unexpected error during token verification: {str(e)}")
         return None
 
 
@@ -98,7 +98,7 @@ async def blacklist_token(token: str, token_type: TokenType) -> None:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         exp = payload.get("exp")
         if not exp:
-            logging.warning("Token has no expiration time")
+            logger.warning("Token has no expiration time")
             return
 
         # Calculate TTL for Redis (how long until token expires)
@@ -111,9 +111,9 @@ async def blacklist_token(token: str, token_type: TokenType) -> None:
             redis = await get_redis_client()
             await redis.setex(f"blacklist:{token_type.value}:{token}", ttl, "1")
     except JWTError as e:
-        logging.error(f"Failed to blacklist token: {str(e)}")
+        logger.error(f"Failed to blacklist token: {str(e)}")
     except Exception as e:
-        logging.error(f"Unexpected error while blacklisting token: {str(e)}")
+        logger.error(f"Unexpected error while blacklisting token: {str(e)}")
 
 
 async def get_current_user(token: str = Depends(oauth2_scheme), db: AsyncSession = Depends(get_db)) -> User:

@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,8 +38,9 @@ async def create_tenant(tenant: TenantCreate, db: AsyncSession = Depends(get_db)
         await db.refresh(new_tenant)
         return new_tenant
     except Exception as e:
+        logger.error(f"Error creating tenant: {e}")
         await db.rollback()
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 @router.get("/{tenant_id}", response_model=TenantOut)

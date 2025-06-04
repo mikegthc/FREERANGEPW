@@ -70,7 +70,7 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreateDB, BriefUpdate]):
             from ..models.tracked_page import TrackedPage
 
             page = TrackedPage(
-                main_url=url,
+                main_url=str(url),
                 brief_id=db_obj.id,
                 language=db_obj.language,
                 page_type=PageType.LANDING,

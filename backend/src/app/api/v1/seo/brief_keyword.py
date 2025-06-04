@@ -1,6 +1,7 @@
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.api.dependencies import get_current_user
@@ -98,7 +99,8 @@ async def batch_update_brief_keywords(
             await brief_keyword.update(db=db, db_obj=brief_keyword_obj, obj_in=batch_keyword_in.brief_keyword_data)
         return {"status": "success"}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Error updating brief keywords: {e}")
+        raise HTTPException(status_code=500)
 
 
 @router.delete("/{brief_keyword_id}")
