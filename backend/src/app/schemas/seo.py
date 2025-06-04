@@ -31,57 +31,17 @@ class BriefBase(BaseModel):
     """Base schema for brief data."""
 
     tenant_id: int | None = None
-    title: str = Field(..., min_length=1, max_length=255)
+    title: str | None = None
     description: str | None = None
-    status: str = "draft"
-    priority: int | None = None
+    status: str | None = None
+    priority: Annotated[int, Field(strict=True, ge=0, le=5)] | None = None
     due_date: datetime | None = None
-    focus_keyword: str | None = None
-    brief_metadata: dict[str, Any] = Field(default_factory=dict)
+    focus_keyword: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    brief_metadata: dict[str, Any] | None = None
     assigned_to_id: int | None = None
-    country: str | CountryEnum
-    language: str | LanguageEnum
-    url: str | None = None
-
-    @field_validator("focus_keyword")
-    @classmethod
-    def keyword_not_empty(cls, v: str) -> str:
-        if not v:
-            raise ValueError("focus_keyword cannot be empty")
-        return v.strip()
-
-    @field_validator("country")
-    @classmethod
-    def validate_country(cls, v: str | CountryEnum) -> CountryEnum:
-        if isinstance(v, str):
-            v = v.strip()  # Remove only whitespace, keep case
-            if len(v) != 2:
-                raise ValueError("country must be a valid ISO 3166-1 alpha-2 code")
-            try:
-                return CountryEnum(v)
-            except ValueError:
-                raise ValueError(f"Invalid country code: {v}")
-        return v
-
-    @field_validator("language")
-    @classmethod
-    def validate_language(cls, v: str | LanguageEnum) -> LanguageEnum:
-        if isinstance(v, str):
-            v = v.strip().lower()
-            if len(v) != 2:
-                raise ValueError("language must be a valid ISO 639-1 code")
-            try:
-                return LanguageEnum(v)
-            except ValueError:
-                raise ValueError(f"Invalid language code: {v}")
-        return v
-
-    @field_validator("priority")
-    @classmethod
-    def validate_priority(cls, v: int | None) -> int | None:
-        if v is not None and not (1 <= v <= 5):
-            raise ValueError("priority must be between 1 and 5")
-        return v
+    country: CountryEnum | None = None
+    language: LanguageEnum | None = None
+    url: HttpUrl | None = None
 
     model_config = {"from_attributes": True}
 
@@ -107,8 +67,14 @@ class TrackedPageCreate(TrackedPageBase):
 
 class BriefCreateAPI(BriefBase):
     """Schema for creating a new brief through the API."""
+    title: str = Field(..., min_length=1, max_length=255)
+    status: str = "draft"
+    focus_keyword: Annotated[str, Field(min_length=1, max_length=100)]
+    brief_metadata: dict[str, Any] = Field(default_factory=dict)
+    country: CountryEnum
+    language: LanguageEnum
+    url: HttpUrl
 
-    pass
 
 
 class BriefCreateDB(BriefBase):
@@ -133,36 +99,9 @@ class TrackedPageUpdate(BaseModel):
     brief_id: int | None = None
 
 
-class BriefUpdate(BaseModel):
+class BriefUpdate(BriefBase):
     """Schema for updating an existing brief."""
-
-    title: str | None = Field(None, min_length=1, max_length=255)
-    description: str | None = None
-    status: str | None = None
-    priority: int | None = None
-    due_date: datetime | None = None
-    focus_keyword: str | None = None
-    brief_metadata: dict[str, Any] | None = None
-    assigned_to_id: int | None = None
-    country: str | CountryEnum | None = None
-    language: str | LanguageEnum | None = None
-    url: str | None = None
-
-    @field_validator("focus_keyword")
-    @classmethod
-    def keyword_not_empty(cls, v: str | None) -> str | None:
-        if v is not None and not v:
-            raise ValueError("focus_keyword cannot be empty")
-        return v.strip() if v else None
-
-    @field_validator("priority")
-    @classmethod
-    def validate_priority(cls, v: int | None) -> int | None:
-        if v is not None and not (1 <= v <= 5):
-            raise ValueError("priority must be between 1 and 5")
-        return v
-
-    model_config = {"from_attributes": True}
+    ...
 
 
 # Response schemas

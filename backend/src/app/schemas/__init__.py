@@ -57,7 +57,6 @@ __all__ = [
     "TrackedPageUpdate",
     "TrackedPageInDB",
     "TrackedPageWithBriefs",
-    "BriefBase",
     "BriefCreateAPI",
     "BriefCreateDB",
     "BriefUpdate",
