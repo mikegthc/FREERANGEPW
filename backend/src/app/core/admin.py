@@ -1,5 +1,6 @@
 import os
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
@@ -85,7 +86,7 @@ class AdminAuth(AuthenticationBackend):
             logger.error(f"Error during admin logout: {str(e)}")
             return False
 
-    async def authenticate(self, request: Request) -> bool | None:
+    async def authenticate(self, request: Request) -> bool:
         """Verify that a user has valid admin access.
 
         Args:
@@ -166,7 +167,7 @@ class UserAdmin(ModelView, model=User):
     column_default_sort = ("id", True)
 
     @staticmethod
-    def format_tenant_users(model):
+    def format_tenant_users(model: User) -> list[str] | str:
         if not hasattr(model, "tenant_users") or not model.tenant_users:
             return "-"
         try:
@@ -175,7 +176,7 @@ class UserAdmin(ModelView, model=User):
             return "Error loading tenants"
 
     @staticmethod
-    def format_assigned_briefs(model) -> str:
+    def format_assigned_briefs(model: User) -> str:
         if not hasattr(model, "assigned_briefs") or not model.assigned_briefs:
             return "0"
         try:
@@ -239,7 +240,7 @@ class UserAdmin(ModelView, model=User):
     can_delete = True
     can_view_details = True
 
-    async def on_model_change(self, data, model, is_created, request) -> None:
+    async def on_model_change(self, data: dict, model: Any, is_created: bool, request: Request) -> None:
         if is_created:
             now = datetime.now(UTC)
             # Hash the password before saving into DB !
@@ -248,7 +249,7 @@ class UserAdmin(ModelView, model=User):
             data["updated_at"] = now
         return None
 
-    def list_query(self, request: Request):
+    def list_query(self, request: Request) -> Select:
         """Override list_query to eagerly load relationships."""
         query = super().list_query(request)
         return query.options(
@@ -289,7 +290,7 @@ class TenantAdmin(ModelView, model=Tenant):
     }
 
     @staticmethod
-    def format_tenant_users(model):
+    def format_tenant_users(model: Tenant) -> list[str] | str:
         if not hasattr(model, "tenant_users") or not model.tenant_users:
             return "-"
         try:
@@ -298,7 +299,7 @@ class TenantAdmin(ModelView, model=Tenant):
             return "Error loading users"
 
     @staticmethod
-    def format_tracked_pages_count(model):
+    def format_tracked_pages_count(model: Tenant) -> str:
         if not hasattr(model, "tracked_pages"):
             return "0"
         try:
@@ -423,7 +424,7 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
     can_delete = True
     can_view_details = True
 
-    def list_query(self, request: Request):
+    def list_query(self, request: Request) -> Select:
         """Override list_query to eagerly load relationships."""
         query = super().list_query(request)
         return query.options(
@@ -632,7 +633,7 @@ class SectionTemplateAdmin(ModelView, model=SectionTemplate):
     }
 
     @staticmethod
-    def format_sections_count(model) -> str:
+    def format_sections_count(model: SectionTemplate) -> str:
         """Format the count of sections using this template."""
         if not hasattr(model, "sections"):
             return "0"
@@ -675,7 +676,7 @@ def setup_admin(app: FastAPI) -> Admin:
     static_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "static")
 
     @app.get("/favicon.ico", include_in_schema=False)
-    async def favicon():
+    async def favicon() -> Response:
         favicon_path = os.path.join(static_dir, "favicon.ico")
         if os.path.exists(favicon_path):
             with open(favicon_path, "rb") as f:

@@ -1,7 +1,7 @@
 import functools
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import redis.asyncio as redis
@@ -287,7 +287,7 @@ def cache(
       consider the potential impact on Redis performance.
     """
 
-    def wrapper(func: Callable) -> Callable:
+    def wrapper(func: Callable[..., Awaitable[Response]]) -> Callable[..., Awaitable[Response]]:
         @functools.wraps(func)
         async def inner(request: Request, *args: Any, **kwargs: Any) -> Response:
             if client is None:
@@ -306,7 +306,7 @@ def cache(
 
                 cached_data = await client.get(cache_key)
                 if cached_data:
-                    return json.loads(cached_data.decode())
+                    return Response(**json.loads(cached_data.decode()))
 
             result = await func(request, *args, **kwargs)
 

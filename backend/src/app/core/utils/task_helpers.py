@@ -10,7 +10,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, TypeVar
 
-from arq import ArqRedis
+from arq.connections import ArqRedis
 from loguru import logger
 from redis.asyncio import Redis
 
@@ -26,7 +26,7 @@ R = TypeVar("R")
 
 
 async def execute_task_with_progress(
-    redis: Redis,
+    redis: ArqRedis | Redis,
     task_key: str,
     task_name: str,
     brief_id: int,

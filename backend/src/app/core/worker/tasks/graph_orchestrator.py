@@ -14,6 +14,7 @@ from arq.connections import ArqRedis
 from loguru import logger
 from redis.asyncio import Redis
 
+from src.app.core.utils.common import get_nested
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import (
     check_key_type,
@@ -570,8 +571,8 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
                                         "progress": progress,
                                         "current_task": current_task,
                                         "tasks": formatted_tasks,
-                                        "started_at": existing_metadata.get("processing_progress", {}).get(
-                                            "started_at", now
+                                        "started_at": get_nested(
+                                            existing_metadata, ["processing_progress", "started_at"], now
                                         ),
                                         "updated_at": now,
                                     },
@@ -732,7 +733,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
                     logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
 
             # Get final task status from Redis
-            task_status = {}
+            task_status: dict[str, Any] = {}
             try:
                 # Use safe Redis helpers for better error handling
                 is_valid, redis_task_status = await check_key_type(
@@ -755,7 +756,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
                     "progress": 100,
                     "current_task": "",
                     "tasks": task_status,
-                    "started_at": existing_metadata.get("processing_progress", {}).get("started_at", now),
+                    "started_at": get_nested(existing_metadata, ["processing_progress", "started_at"], now),
                     "updated_at": now,
                     "completed_at": now,
                 },
@@ -799,7 +800,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
                         logger.error(f"Brief {brief_id} not found when marking as completed")
                 # Prepare metadata
                 existing_metadata = {}
-                if brief.brief_metadata and isinstance(brief.brief_metadata, dict):
+                if brief and brief.brief_metadata and isinstance(brief.brief_metadata, dict):
                     existing_metadata = brief.brief_metadata
 
                 metadata = {

@@ -8,6 +8,7 @@ from logging import Logger
 from typing import Any, TypedDict, TypeVar, cast
 from urllib.parse import urlparse
 
+from arq.connections import ArqRedis
 from arq.jobs import Job
 from loguru import logger
 from redis.asyncio import Redis
@@ -434,7 +435,7 @@ async def get_batch_job_results(
     return all_results
 
 
-async def get_job_status_safely(job_id: str, redis: Redis, default_status: str = "unknown") -> str:
+async def get_job_status_safely(job_id: str, redis: Redis | ArqRedis, default_status: str = "unknown") -> str:
     """Get ARQ job status safely handling different key types in Redis.
 
     Args:

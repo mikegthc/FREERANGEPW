@@ -1,5 +1,7 @@
 import asyncio
+from collections.abc import Awaitable
 from datetime import UTC, datetime
+from typing import cast
 
 from arq.connections import ArqRedis
 from loguru import logger
@@ -41,18 +43,20 @@ class DeadlockDetector:
                 brief_id = int(task_key.decode("utf-8").split(":")[1])
 
                 # Get current task and start time
-                current_task = await self.redis.hget(task_key, "current_task")
-                started_at = await self.redis.hget(task_key, "started_at")
+                current_task = await cast(Awaitable[str | bytes], self.redis.hget(task_key, "current_task"))
+                started_at = await cast(Awaitable[str | bytes], self.redis.hget(task_key, "started_at"))
 
                 if not current_task or not started_at:
                     continue
 
                 # Parse values
-                current_task = current_task.decode("utf-8")
-                started_at = datetime.fromisoformat(started_at.decode("utf-8"))
+                current_task = current_task.decode("utf-8") if isinstance(current_task, bytes) else current_task
+                started_at_dt = datetime.fromisoformat(
+                    started_at.decode("utf-8") if isinstance(started_at, bytes) else started_at
+                )
 
                 # Check if task has been running too long
-                runtime_minutes = (datetime.now(UTC) - started_at).total_seconds() / 60
+                runtime_minutes = (datetime.now(UTC) - started_at_dt).total_seconds() / 60
 
                 if runtime_minutes > self.max_runtime_minutes:
                     logger.warning(

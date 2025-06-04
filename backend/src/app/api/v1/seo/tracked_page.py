@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.app.core.db.database import get_db
 from src.app.core.security import get_current_user
 from src.app.crud import crud_tracked_pages
+from src.app.models.seo import PageSnapshot
 from src.app.models.tracked_page import TrackedPage
 from src.app.schemas.tracked_page import (
     PageSnapshotCreate,
@@ -91,7 +92,7 @@ async def create_page_snapshot(
     snapshot: PageSnapshotCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-):
+) -> PageSnapshot:
     """Create a new page snapshot."""
     # Verify tracked page exists
     page = await crud_tracked_pages.get(db=db, id=page_id)
@@ -103,9 +104,9 @@ async def create_page_snapshot(
     snapshot_data["tracked_page_id"] = page_id
 
     # Create snapshot using CRUD operations
-    from src.app.crud.snapshot import snapshot
+    from src.app.crud.snapshot import crud_snapshots
 
-    new_snapshot = await snapshot.create_with_owner(
+    new_snapshot: PageSnapshot = await crud_snapshots.create_with_owner(
         db=db, obj_in=PageSnapshotCreate(**snapshot_data), owner_id=current_user.id
     )
     return new_snapshot

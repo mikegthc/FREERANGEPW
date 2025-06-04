@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import and_, select
@@ -7,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
 from ..core.db.crud_base import BaseCRUD
+from ..core.utils.common import get_nested
 from ..models.seo import Brief, BriefSection, SectionTemplate
 from ..models.serp import BriefCompetitor
 from ..models.tenant import Tenant
@@ -234,10 +236,12 @@ class BriefCompetitorCRUD(BaseCRUD[BriefCompetitor, BriefCompetitorCreate, Brief
             competitor.latest_rank = rank
             competitor.latest_serp_check = datetime.now(UTC)
             competitor.last_seen = datetime.now(UTC)
+            existing_metadata = competitor.competitor_metadata or {}
+            rank_history: list[dict[str, Any]] = get_nested(existing_metadata, ["rank_history"], [])
             competitor.competitor_metadata = {
-                **(competitor.competitor_metadata or {}),
+                **existing_metadata,
                 "rank_history": [
-                    *((competitor.competitor_metadata or {}).get("rank_history", [])),
+                    *rank_history,
                     {"rank": rank, "date": datetime.now(UTC).isoformat()},
                 ],
             }
