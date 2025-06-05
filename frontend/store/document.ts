@@ -671,11 +671,6 @@ export const useDocumentStore = defineStore('documents', () => {
           addToPolling(document_id)
         }
 
-        toast({
-          title: 'Success',
-          description: 'Document processing has started',
-          duration: 3000
-        })
         return true
       }
       return false
@@ -724,11 +719,6 @@ export const useDocumentStore = defineStore('documents', () => {
           addToPolling(document_id)
         }
 
-        toast({
-          title: 'Success',
-          description: 'Document reprocessing has started',
-          duration: 3000
-        })
         return true
       }
       return false
