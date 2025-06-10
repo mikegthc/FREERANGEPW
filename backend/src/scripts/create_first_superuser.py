@@ -79,6 +79,21 @@ TENANT_CONFIGS = [
             "last_name": "Ireland",
         },
     },
+    {
+        "tenant": {
+            "name": "Allianz Switzerland",
+            "description": "Allianz Switzerland Operations",
+            "domain": "allianz.ch",
+        },
+        "admin": {
+            "email": "admin_ch@example.com",
+            "password": settings.ADMIN_PASSWORD,
+            "name": "Admin Switzerland",
+            "username": "admin_ch",
+            "first_name": "Admin",
+            "last_name": "Switzerland",
+        },
+    },
 ]
 
 
