@@ -3,6 +3,7 @@
 import asyncio
 import csv
 import io
+import re
 from collections.abc import Mapping
 from typing import Any, cast
 
@@ -277,7 +278,7 @@ class SemrushService:
                     continue
 
                 # Check for API error messages in the response
-                if "ERROR" in csv_data or "limit" in csv_data.lower() or "quota" in csv_data.lower():
+                if re.search(r"ERROR \d{2,5} ::", csv_data):
                     error_message = csv_data.strip()
                     logger.warning(f"SEMrush API returned error: {error_message}")
                     errors.append(error_message)
