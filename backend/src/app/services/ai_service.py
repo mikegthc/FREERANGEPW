@@ -329,6 +329,7 @@ class AIService:
                     self.client.chat.completions.create,
                     model=model,
                     messages=[{"role": "system", "content": system_prompt}],
+                    reasoning_effort="low",
                 )
             else:
                 response = await circuit.execute(
