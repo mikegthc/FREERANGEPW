@@ -13,7 +13,9 @@
           :aria-describedby="undefined"
           @update:model-value="onTenantFilterChange"
           :modelValue="tenantID"
-          v-if="documentStore.tenants.length > 1 || userCookie.is_superuser === true">
+          v-if="
+            documentStore.tenants.length > 1 || userCookie.is_superuser === true
+          ">
           <SelectTrigger class="min-w-64 bg-white">
             <SelectValue placeholder="Select the team" />
           </SelectTrigger>
@@ -705,17 +707,22 @@ onMounted(async () => {
   await documentStore.fetchTenants()
 
   // Set the default tenant ID
-  const defaultTenantId = documentStore.tenants.find((e) => e.selected === true)?.id ?? null
+  const defaultTenantId =
+    documentStore.tenants.find((e) => e.selected === true)?.id ?? null
   tenantID.value = defaultTenantId
-  
+
   // Update column visibility based on tenant count and superuser status
   columnVisibility.value = {
     ...columnVisibility.value,
-    tenant_id: documentStore.tenants.length > 1 || userCookie.is_superuser === true
+    tenant_id:
+      documentStore.tenants.length > 1 || userCookie.is_superuser === true
   }
-  
+
   // Apply the tenant filter if a default tenant is selected and user has multiple tenants
-  if (defaultTenantId && (documentStore.tenants.length > 1 || userCookie.is_superuser === true)) {
+  if (
+    defaultTenantId &&
+    (documentStore.tenants.length > 1 || userCookie.is_superuser === true)
+  ) {
     // Need to wait for table to be initialized
     nextTick(() => {
       if (table.value) {
@@ -787,7 +794,8 @@ onMounted(async () => {
 const sorting = ref<SortingState>([])
 // Initialize column visibility with tenant_id column hidden by default
 const columnVisibility = ref<VisibilityState>({
-  tenant_id: documentStore.tenants.length > 1 || userCookie.is_superuser === true
+  tenant_id:
+    documentStore.tenants.length > 1 || userCookie.is_superuser === true
 })
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})
@@ -900,8 +908,7 @@ const columns: ColumnDef<ApiDocument>[] = [
   },
   {
     accessorKey: 'tenant_id',
-    header: () =>
-      h('div', { class: 'text-left color-text-muted' }, 'Team'),
+    header: () => h('div', { class: 'text-left color-text-muted' }, 'Team'),
     cell: ({ row }: { row: TableRow }) => {
       const tenantId = row.getValue('tenant_id')
       return h(
@@ -1153,7 +1160,7 @@ const onTenantFilterChange = (value: string | number) => {
   console.log('Tenant filter changed to:', value)
   // Update the tenantID ref to maintain the selected value in the dropdown
   tenantID.value = value
-  
+
   // Convert string to number if needed, since tenant_id is stored as a number
   const numericValue = typeof value === 'string' ? parseInt(value) : value
   // Apply filter only if a valid tenant is selected (not '0')
@@ -1213,11 +1220,6 @@ const reprocessDocument = async (document_id: string) => {
       // Start polling if not already polling
       startPolling()
 
-      toast({
-        title: 'Processing Started',
-        description: 'Document reprocessing has been initiated'
-      })
-
       return true
     }
     return false
@@ -1260,11 +1262,6 @@ const documentCreated = async (document_id: string) => {
       console.log(
         `[DEBUG] Processing successfully triggered for document ${document_id}`
       )
-
-      toast({
-        title: 'Processing Started',
-        description: 'Document processing has been initiated'
-      })
     } else {
       console.error(
         `[DEBUG] Failed to trigger processing for document ${document_id}`
