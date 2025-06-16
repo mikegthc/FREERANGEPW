@@ -67,6 +67,7 @@ class TrackedPageCreate(TrackedPageBase):
 
 class BriefCreateAPI(BriefBase):
     """Schema for creating a new brief through the API."""
+
     title: str = Field(..., min_length=1, max_length=255)
     status: str = "draft"
     focus_keyword: Annotated[str, Field(min_length=1, max_length=100)]
@@ -74,7 +75,6 @@ class BriefCreateAPI(BriefBase):
     country: CountryEnum
     language: LanguageEnum
     url: HttpUrl
-
 
 
 class BriefCreateDB(BriefBase):
@@ -101,6 +101,7 @@ class TrackedPageUpdate(BaseModel):
 
 class BriefUpdate(BriefBase):
     """Schema for updating an existing brief."""
+
     ...
 
 
@@ -143,6 +144,12 @@ class BriefInDB(BriefBase, AuditableSchema):
     tracked_page_url: str | None = None
 
     model_config = {"from_attributes": True}
+
+    @field_validator("brief_metadata", mode="before")
+    @classmethod
+    def _none_to_empty_dict(cls, v: dict | None) -> dict:
+        """Convert None to an empty dictionary."""
+        return v if v is not None else {}
 
 
 # Extended response schemas with relationships
