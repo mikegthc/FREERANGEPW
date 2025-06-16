@@ -2,13 +2,12 @@ import hashlib
 import json
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlparse
 
 from arq import ArqRedis
-from arq.connections import Redis
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from loguru import logger
@@ -76,11 +75,11 @@ async def get_briefs(
     db: AsyncSession = Depends(get_db),
     default_tenant: Tenant = Depends(get_default_tenant),
     current_user: User = Depends(get_current_user),
-) -> list[dict[str, Any]]:
+) -> Sequence[Brief]:
     """Get all briefs for a tenant."""
     if current_user.is_superuser:
         stmt = (
-            select(Brief, User.name.label("created_by_name"))
+            select(Brief)
             .outerjoin(User, Brief.created_by_id == User.id)
             .where(Brief.is_deleted == False)
             .offset(skip)
@@ -88,7 +87,7 @@ async def get_briefs(
         )
     elif tenant_id:
         stmt = (
-            select(Brief, User.name.label("created_by_name"))
+            select(Brief)
             .outerjoin(User, Brief.created_by_id == User.id)
             .where(Brief.tenant_id == tenant_id, Brief.is_deleted == False)
             .offset(skip)
@@ -97,7 +96,7 @@ async def get_briefs(
     else:
         # Use all assigned tenants by default
         stmt = (
-            select(Brief, User.name.label("created_by_name"))
+            select(Brief)
             .outerjoin(User, Brief.created_by_id == User.id)
             .join(TenantUser, Brief.tenant_id == TenantUser.tenant_id)
             .where(TenantUser.user_id == current_user.id, TenantUser.is_deleted == False, Brief.is_deleted == False)
@@ -106,22 +105,7 @@ async def get_briefs(
         )
 
     result = await db.execute(stmt)
-    briefs = []
-
-    for brief_row, created_by_name in result:
-        # Get URL from first tracked page
-        tracked_page_url = await brief_row.get_url()
-
-        # Create response object with default empty dict for brief_metadata if None
-        brief_dict = {
-            **brief_row.__dict__,
-            "created_by_name": created_by_name,
-            "tracked_page_url": tracked_page_url,
-            "brief_metadata": brief_row.brief_metadata or {},
-        }
-        briefs.append(brief_dict)
-
-    return briefs
+    return result.scalars().all()
 
 
 @router.post("", response_model=BriefInDB, status_code=status.HTTP_201_CREATED)
@@ -182,13 +166,13 @@ async def create_brief(
 
 
 @router.get("/{brief_id}", response_model=BriefInDB)
-async def get_brief(brief_id: int, db: AsyncSession = Depends(get_db)) -> Brief:
+async def get_brief(brief_id: int, db: AsyncSession = Depends(get_db)) -> BriefInDB:
     """Get a specific brief by ID."""
     result = await db.execute(select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False))
     brief = result.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
-    return brief
+    return BriefInDB.model_validate(brief)
 
 
 @router.put("/{brief_id}", response_model=BriefInDB)

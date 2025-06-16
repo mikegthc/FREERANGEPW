@@ -72,7 +72,7 @@ class Brief(UserTrackedBase):
     # Relationships
     tenant: Mapped["Tenant"] = relationship("Tenant", back_populates="briefs")
     tracked_pages: Mapped[list["TrackedPage"]] = relationship(
-        "TrackedPage", back_populates="brief", cascade="all, delete-orphan"
+        "TrackedPage", back_populates="brief", cascade="all, delete-orphan", lazy="selectin"
     )
     sections: Mapped[list["BriefSection"]] = relationship("BriefSection", back_populates="brief")
     keywords: Mapped[list["BriefKeyword"]] = relationship("BriefKeyword", back_populates="brief")
@@ -92,6 +92,14 @@ class Brief(UserTrackedBase):
         tracked_pages: list[TrackedPage] = await self.awaitable_attrs.tracked_pages
         if tracked_pages:
             return tracked_pages[0].main_url
+        return None
+
+    @property
+    def tracked_page_url(self) -> str | None:
+        """Get the URL of the first tracked page."""
+        if self.tracked_pages:
+            # If tracked_pages is already loaded, return the first page's URL
+            return self.tracked_pages[0].main_url
         return None
 
     @property
