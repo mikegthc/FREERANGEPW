@@ -166,13 +166,13 @@ async def create_brief(
 
 
 @router.get("/{brief_id}", response_model=BriefInDB)
-async def get_brief(brief_id: int, db: AsyncSession = Depends(get_db)) -> BriefInDB:
+async def get_brief(brief_id: int, db: AsyncSession = Depends(get_db)) -> Brief:
     """Get a specific brief by ID."""
     result = await db.execute(select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False))
     brief = result.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
-    return BriefInDB.model_validate(brief)
+    return brief
 
 
 @router.put("/{brief_id}", response_model=BriefInDB)
