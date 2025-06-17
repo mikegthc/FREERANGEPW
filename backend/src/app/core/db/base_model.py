@@ -38,6 +38,11 @@ class UserTrackedBase(Base):
     def created_by(cls) -> Mapped["User"]:
         return relationship("User", foreign_keys=[cls.created_by_id], lazy="joined")  # type: ignore[list-item]
 
+    @property
+    def created_by_name(self) -> str | None:
+        """Return the name of the user who created this record."""
+        return self.created_by.name if self.created_by else None
+
     @declared_attr
     def updated_by(cls) -> Mapped["User"]:
         return relationship("User", foreign_keys=[cls.updated_by_id], lazy="joined")  # type: ignore[list-item]
