@@ -228,6 +228,7 @@ export const useDocumentStore = defineStore('documents', () => {
     try {
       const data = await $fetch('/api/documents', {
         method: 'GET',
+        query: { limit: 500 },
         headers: { 'Content-Type': 'application/json' }
       })
 
