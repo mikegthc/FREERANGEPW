@@ -18,7 +18,7 @@ from src.app.core.db.database import get_db
 from src.app.core.exceptions.http_exceptions import ForbiddenException
 from src.app.core.redis_pool import get_arq_redis
 from src.app.core.security import ALGORITHM, SECRET_KEY, TokenType, verify_token
-from src.app.crud import crud_users
+from src.app.crud import crud_tenant_users, crud_users
 from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
 from src.app.models.user import User
@@ -68,7 +68,7 @@ async def get_current_tenant_user(
     if not tenant_id:
         raise HTTPException(status_code=400, detail="Tenant ID is required")
 
-    tenant_user = await crud_users.get_tenant_user(db, user_id=current_user.id, tenant_id=tenant_id)
+    tenant_user = await crud_tenant_users.get_tenant_user(db, user_id=current_user.id, tenant_id=tenant_id)
     if not tenant_user:
         raise ForbiddenException("User does not have access to this tenant")
 
