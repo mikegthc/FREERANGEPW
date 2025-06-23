@@ -1,11 +1,12 @@
 """API dependencies."""
 
 from collections.abc import AsyncGenerator
-from typing import Annotated
+from typing import Annotated, cast
 
 from arq.connections import ArqRedis, RedisSettings
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
+from fastapi_limiter import default_identifier
 from jose import jwt
 from loguru import logger
 from pydantic import ValidationError
@@ -144,3 +145,16 @@ async def get_default_tenant(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
 
     return tenant
+
+
+async def ratelimit_identifier(
+    request: Request,
+) -> str:
+    try:
+        token = await reusable_oauth2(request)
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        token_data = TokenPayload(**payload)
+
+        return f"user:{token_data.sub}"
+    except (jwt.JWTError, ValidationError, HTTPException):
+        return cast(str, await default_identifier(request))

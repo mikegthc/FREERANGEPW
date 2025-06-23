@@ -4,10 +4,13 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from arq.connections import RedisSettings
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi_limiter import FastAPILimiter
+from fastapi_limiter.depends import RateLimiter
 from starlette.middleware.sessions import SessionMiddleware
 
+from src.app.api.dependencies import ratelimit_identifier
 from src.app.api.v1 import router as api_v1_router
 from src.app.api.v1.metrics import PrometheusMiddleware
 from src.app.core.admin import setup_admin
@@ -45,6 +48,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     # Get ARQ Redis client from our pool manager
     app.state.arq_redis = await get_arq_redis(redis_settings)
 
+    # Initialize FastAPI rate limiter with Redis connection
+    await FastAPILimiter.init(redis=app.state.arq_redis, identifier=ratelimit_identifier)
+
     # Other startup code...
 
     yield  # This is where the application runs
@@ -73,6 +79,7 @@ app = FastAPI(
     version=settings.VERSION,
     description=settings.DESCRIPTION,
     lifespan=lifespan,
+    dependencies=[Depends(RateLimiter(times=5000, minutes=1))],
 )
 
 # Set up CORS

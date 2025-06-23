@@ -15,6 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from fastapi_limiter.depends import RateLimiter
+
 from src.app.api.dependencies import get_arq_redis_pool, get_current_user, get_default_tenant
 from src.app.core.config import settings
 from src.app.core.db.database import get_db
@@ -111,7 +113,12 @@ async def get_briefs(
     return result.scalars().all()
 
 
-@router.post("", response_model=BriefInDB, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=BriefInDB,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(RateLimiter(times=15, seconds=60))],
+)
 async def create_brief(
     brief: BriefCreateAPI, db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
 ) -> Brief:
@@ -169,7 +176,11 @@ async def create_brief(
 
 
 @router.get("/{brief_id}", response_model=BriefInDB)
-async def get_brief(brief_id: int, db: AsyncSession = Depends(get_db)) -> Brief:
+async def get_brief(
+    brief_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Brief:
     """Get a specific brief by ID."""
     result = await db.execute(select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False))
     brief = result.scalar_one_or_none()
@@ -179,7 +190,12 @@ async def get_brief(brief_id: int, db: AsyncSession = Depends(get_db)) -> Brief:
 
 
 @router.put("/{brief_id}", response_model=BriefInDB)
-async def update_brief(brief_id: int, brief: BriefUpdate, db: AsyncSession = Depends(get_db)) -> Brief:
+async def update_brief(
+    brief_id: int,
+    brief: BriefUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Brief:
     """Update a specific brief."""
     result = await db.execute(select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False))
     db_brief = result.scalar_one_or_none()
@@ -196,7 +212,11 @@ async def update_brief(brief_id: int, brief: BriefUpdate, db: AsyncSession = Dep
 
 
 @router.delete("/{brief_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_brief(brief_id: int, db: AsyncSession = Depends(get_db)) -> None:
+async def delete_brief(
+    brief_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
     """Soft delete a brief."""
     result = await db.execute(select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False))
     db_brief = result.scalar_one_or_none()
