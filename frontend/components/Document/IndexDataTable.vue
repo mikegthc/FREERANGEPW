@@ -1246,7 +1246,6 @@ const reprocessDocument = async (document_id: string) => {
 const documentCreated = async (document_id: string, tennant_id?: string) => {
   console.log(`[DEBUG] Document created with ID: ${document_id}`)
 
-  console.log(tennant_id)
   // Change tenant filter state
   if (tennant_id != undefined && tennant_id != tenantID.value) {
     tenantID.value = '0'
