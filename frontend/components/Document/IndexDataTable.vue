@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div v-show="showTable">
     <div class="flex items-center justify-between py-4">
       <div class="flex gap-4">
         <Input
@@ -355,6 +355,11 @@ const pagination = ref<PaginationState>({
 })
 
 const userCookie = useCookie<User>('app_user')
+const tennantFilterCookie = useCookie<number>('tennant_filter', {
+  secure: true,
+  expires: new Date(Date.now() + 12 * 60 * 60 * 1000),
+  sameSite: 'strict'
+})
 
 const documentStore = useDocumentStore()
 const { toast } = useToast()
@@ -368,6 +373,9 @@ const processingDocumentIds = ref<Set<string>>(new Set())
 const documentStatuses = ref<Record<string, string>>({})
 const documentProgress = ref<Record<string, number>>({})
 const highestCompletedTasksCount = ref<Record<string, number>>({})
+
+const showTable = ref(false)
+
 const documentTasks = ref<
   Record<
     string,
@@ -703,12 +711,13 @@ const tenantID = ref('')
 
 // Initialize document statuses on mount
 onMounted(async () => {
-  await documentStore.fetchDocuments()
   await documentStore.fetchTenants()
 
   // Set the default tenant ID
   const defaultTenantId =
-    documentStore.tenants.find((e) => e.selected === true)?.id ?? null
+    documentStore.tenants.find((e) => tennantFilterCookie.value == e.id)?.id ??
+    documentStore.tenants.find((e) => e.selected === true)?.id ??
+    null
   tenantID.value = defaultTenantId
 
   // Update column visibility based on tenant count and superuser status
@@ -729,7 +738,10 @@ onMounted(async () => {
         console.log('Applying initial tenant filter:', defaultTenantId)
         applyCustomFilter([defaultTenantId], 'tenant_id')
       }
+      showTable.value = true
     })
+  } else {
+    showTable.value = true
   }
 
   // Initialize document statuses
@@ -1157,12 +1169,10 @@ const onGlobalFilterChange = (value: string | number) => {
 }
 
 const onTenantFilterChange = (value: string | number) => {
-  console.log('Tenant filter changed to:', value)
-  // Update the tenantID ref to maintain the selected value in the dropdown
   tenantID.value = value
-
   // Convert string to number if needed, since tenant_id is stored as a number
   const numericValue = typeof value === 'string' ? parseInt(value) : value
+  tennantFilterCookie.value = numericValue
   // Apply filter only if a valid tenant is selected (not '0')
   applyCustomFilter(value === '0' ? [] : [numericValue], 'tenant_id')
 }
