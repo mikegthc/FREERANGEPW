@@ -198,6 +198,14 @@ async def sync_user_permissions(db: AsyncSession, user: UserBase, permissions: l
     tenant_ids = []
 
     try:
+        # Normalize permissions to a list of strings
+        if not permissions:
+            permissions = []
+        elif isinstance(permissions, str):
+            permissions = [permissions]
+        elif not isinstance(permissions, list):
+            raise TypeError("Permissions must be a list of strings or a string.")
+
         # Add or update user roles for domains
         for permission in permissions:
             # Remove the prefix and separator "_" from the permission
