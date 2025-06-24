@@ -1,11 +1,12 @@
 """API dependencies."""
 
 from collections.abc import AsyncGenerator
-from typing import Annotated
+from typing import Annotated, cast
 
 from arq.connections import ArqRedis, RedisSettings
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
+from fastapi_limiter import default_identifier
 from jose import jwt
 from loguru import logger
 from pydantic import ValidationError
@@ -17,7 +18,7 @@ from src.app.core.db.database import get_db
 from src.app.core.exceptions.http_exceptions import ForbiddenException
 from src.app.core.redis_pool import get_arq_redis
 from src.app.core.security import ALGORITHM, SECRET_KEY, TokenType, verify_token
-from src.app.crud import crud_users
+from src.app.crud import crud_tenant_users, crud_users
 from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
 from src.app.models.user import User
@@ -67,7 +68,7 @@ async def get_current_tenant_user(
     if not tenant_id:
         raise HTTPException(status_code=400, detail="Tenant ID is required")
 
-    tenant_user = await crud_users.get_tenant_user(db, user_id=current_user.id, tenant_id=tenant_id)
+    tenant_user = await crud_tenant_users.get_tenant_user(db, user_id=current_user.id, tenant_id=tenant_id)
     if not tenant_user:
         raise ForbiddenException("User does not have access to this tenant")
 
@@ -144,3 +145,16 @@ async def get_default_tenant(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
 
     return tenant
+
+
+async def ratelimit_identifier(
+    request: Request,
+) -> str:
+    try:
+        token = await reusable_oauth2(request)
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        token_data = TokenPayload(**payload)
+
+        return f"user:{token_data.sub}"
+    except (jwt.JWTError, ValidationError, HTTPException):
+        return cast(str, await default_identifier(request))

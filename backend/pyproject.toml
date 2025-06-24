@@ -64,6 +64,7 @@ authlib = "^1.5.2"
 prometheus_client = "^0.19.0"
 google-ads = "26.0.0"
 nh3 = "^0.2.21"
+fastapi-limiter = "^0.1.6"
 
 [tool.poetry.group.dev.dependencies]
 mypy = "^1.16.0"

@@ -12,7 +12,7 @@ export default defineNuxtPlugin(() => {
         try {
             return await originalFetch(request, options);
         } catch (error) {
-            if (error?.response?.status === 401) {
+            if (error?.response?.status === 401 && request != '/api/login') {
                 navigateTo('/login');
                 toast({
                     description: `Your session is expired.`,

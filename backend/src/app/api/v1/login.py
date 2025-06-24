@@ -65,20 +65,18 @@ async def login(
             value=refresh_token,
             httponly=True,
             secure=True,  # Only send over HTTPS
-            samesite="Lax",  # Protects against CSRF
+            samesite="lax",  # Protects against CSRF
             max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,  # in seconds
             path="/",  # Allow cookie to be sent to all endpoints
         )
 
         # Create user info for response
         user_response = UserBase(
-            id=user.id,
             email=user.email,
             username=user.username,
             name=user.name,
             is_active=user.is_active,
             is_superuser=user.is_superuser,
-            role=user.role,
         )
 
         return Token(
@@ -88,8 +86,11 @@ async def login(
             expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,  # Convert to seconds
             user=user_response,
         )
+    except HTTPException as e:
+        logger.info(f"Error logging in user: {e.detail}")
+        raise e
     except Exception as e:
-        logger.error(f"Error logging an user: {e}")
+        logger.error(f"Unexpected error logging in user: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
@@ -136,20 +137,18 @@ async def login_access_token(
             value=refresh_token,
             httponly=True,
             secure=True,
-            samesite="Lax",
+            samesite="lax",
             max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
             path="/",
         )
 
         # Create user info for response
         user_response = UserBase(
-            id=user.id,
             email=user.email,
             username=user.username,
             name=user.name,
             is_active=user.is_active,
             is_superuser=user.is_superuser,
-            role=user.role,
         )
 
         return Token(
@@ -209,20 +208,18 @@ async def refresh_token(
             value=new_refresh_token,
             httponly=True,
             secure=True,
-            samesite="Lax",
+            samesite="lax",
             max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
             path="/",
         )
 
         # Create user info for response
         user_response = UserBase(
-            id=user.id,
             email=user.email,
             username=user.username,
             name=user.name,
             is_active=user.is_active,
             is_superuser=user.is_superuser,
-            role=user.role,
         )
 
         return Token(
