@@ -14,7 +14,8 @@
           @update:model-value="onTenantFilterChange"
           :modelValue="tenantID"
           v-if="
-            documentStore.tenants.length > 1 || userCookie.is_superuser === true
+            documentStore.tenants.length > 1 ||
+            (userCookie && userCookie.is_superuser === true)
           ">
           <SelectTrigger class="min-w-64 bg-white">
             <SelectValue placeholder="Select the team" />
@@ -724,7 +725,8 @@ onMounted(async () => {
   columnVisibility.value = {
     ...columnVisibility.value,
     tenant_id:
-      documentStore.tenants.length > 1 || userCookie.is_superuser === true
+      documentStore.tenants.length > 1 ||
+      (userCookie && userCookie.is_superuser === true)
   }
 
   // Apply the tenant filter if a default tenant is selected and user has multiple tenants
@@ -807,7 +809,8 @@ const sorting = ref<SortingState>([])
 // Initialize column visibility with tenant_id column hidden by default
 const columnVisibility = ref<VisibilityState>({
   tenant_id:
-    documentStore.tenants.length > 1 || userCookie.is_superuser === true
+    documentStore.tenants.length > 1 ||
+    (userCookie && userCookie.is_superuser === true)
 })
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})

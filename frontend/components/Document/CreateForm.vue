@@ -2,7 +2,10 @@
   <Dialog
     :open="isOpen"
     @update:open="toggleDialog"
-    v-if="userCookie.is_superuser || documentStore.tenants.length > 0">
+    v-if="
+      (userCookie && userCookie.is_superuser) ||
+      documentStore.tenants.length > 0
+    ">
     <DialogTrigger as-child>
       <Button type="button">Create Document</Button>
     </DialogTrigger>
@@ -151,7 +154,7 @@
           <FormField
             v-if="
               documentStore.tenants.length > 1 ||
-              userCookie.is_superuser === true
+              (userCookie && userCookie.is_superuser === true)
             "
             v-slot="{ componentField }"
             name="tenant_id">
