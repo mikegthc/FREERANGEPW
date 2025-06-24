@@ -356,11 +356,7 @@ const pagination = ref<PaginationState>({
 })
 
 const userCookie = useCookie<User>('app_user')
-const tennantFilterCookie = useCookie<number>('tennant_filter', {
-  secure: true,
-  expires: new Date(Date.now() + 12 * 60 * 60 * 1000),
-  sameSite: 'strict'
-})
+const tennantFilterCookie = useCookie<number>('tennant_filter')
 
 const documentStore = useDocumentStore()
 const { toast } = useToast()
@@ -716,9 +712,9 @@ onMounted(async () => {
 
   // Set the default tenant ID
   const defaultTenantId =
-    documentStore.tenants.find((e) => tennantFilterCookie.value == e.id)?.id ??
-    documentStore.tenants.find((e) => e.selected === true)?.id ??
-    null
+    tennantFilterCookie.value === 0
+      ? null
+      : documentStore.tenants.find((e) => e.selected === true)?.id ?? null
   tenantID.value = defaultTenantId
 
   // Update column visibility based on tenant count and superuser status
@@ -1247,8 +1243,15 @@ const reprocessDocument = async (document_id: string) => {
   }
 }
 
-const documentCreated = async (document_id: string) => {
+const documentCreated = async (document_id: string, tennant_id?: string) => {
   console.log(`[DEBUG] Document created with ID: ${document_id}`)
+
+  console.log(tennant_id)
+  // Change tenant filter state
+  if (tennant_id != undefined && tennant_id != tenantID.value) {
+    tenantID.value = '0'
+    onTenantFilterChange('0')
+  }
 
   // Initialize task information for the new document
   documentTasks.value[document_id] = {

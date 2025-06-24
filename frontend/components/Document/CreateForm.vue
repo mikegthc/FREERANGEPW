@@ -265,7 +265,7 @@ const onSubmit = form.handleSubmit(async (values) => {
 
       // Process the document automatically after creation
       await processDocument(data_id.toString())
-      emit('documentCreated', data_id.toString())
+      emit('documentCreated', data_id.toString(), values.tenant_id)
       toast({
         title: 'Page Added Successfully',
         description: 'The document has been created and processing has started.'
