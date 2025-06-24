@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div v-show="showTable">
     <div class="flex items-center justify-between py-4">
       <div class="flex gap-4">
         <Input
@@ -14,7 +14,8 @@
           @update:model-value="onTenantFilterChange"
           :modelValue="tenantID"
           v-if="
-            documentStore.tenants.length > 1 || userCookie.is_superuser === true
+            documentStore.tenants.length > 1 ||
+            (userCookie && userCookie.is_superuser === true)
           ">
           <SelectTrigger class="min-w-64 bg-white">
             <SelectValue placeholder="Select the team" />
@@ -355,6 +356,7 @@ const pagination = ref<PaginationState>({
 })
 
 const userCookie = useCookie<User>('app_user')
+const tennantFilterCookie = useCookie<number>('tennant_filter')
 
 const documentStore = useDocumentStore()
 const { toast } = useToast()
@@ -368,6 +370,9 @@ const processingDocumentIds = ref<Set<string>>(new Set())
 const documentStatuses = ref<Record<string, string>>({})
 const documentProgress = ref<Record<string, number>>({})
 const highestCompletedTasksCount = ref<Record<string, number>>({})
+
+const showTable = ref(false)
+
 const documentTasks = ref<
   Record<
     string,
@@ -703,19 +708,21 @@ const tenantID = ref('')
 
 // Initialize document statuses on mount
 onMounted(async () => {
-  await documentStore.fetchDocuments()
   await documentStore.fetchTenants()
 
   // Set the default tenant ID
   const defaultTenantId =
-    documentStore.tenants.find((e) => e.selected === true)?.id ?? null
+    tennantFilterCookie.value === 0
+      ? null
+      : documentStore.tenants.find((e) => e.selected === true)?.id ?? null
   tenantID.value = defaultTenantId
 
   // Update column visibility based on tenant count and superuser status
   columnVisibility.value = {
     ...columnVisibility.value,
     tenant_id:
-      documentStore.tenants.length > 1 || userCookie.is_superuser === true
+      documentStore.tenants.length > 1 ||
+      (userCookie && userCookie.is_superuser === true)
   }
 
   // Apply the tenant filter if a default tenant is selected and user has multiple tenants
@@ -729,7 +736,10 @@ onMounted(async () => {
         console.log('Applying initial tenant filter:', defaultTenantId)
         applyCustomFilter([defaultTenantId], 'tenant_id')
       }
+      showTable.value = true
     })
+  } else {
+    showTable.value = true
   }
 
   // Initialize document statuses
@@ -795,7 +805,8 @@ const sorting = ref<SortingState>([])
 // Initialize column visibility with tenant_id column hidden by default
 const columnVisibility = ref<VisibilityState>({
   tenant_id:
-    documentStore.tenants.length > 1 || userCookie.is_superuser === true
+    documentStore.tenants.length > 1 ||
+    (userCookie && userCookie.is_superuser === true)
 })
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})
@@ -1157,12 +1168,10 @@ const onGlobalFilterChange = (value: string | number) => {
 }
 
 const onTenantFilterChange = (value: string | number) => {
-  console.log('Tenant filter changed to:', value)
-  // Update the tenantID ref to maintain the selected value in the dropdown
   tenantID.value = value
-
   // Convert string to number if needed, since tenant_id is stored as a number
   const numericValue = typeof value === 'string' ? parseInt(value) : value
+  tennantFilterCookie.value = numericValue
   // Apply filter only if a valid tenant is selected (not '0')
   applyCustomFilter(value === '0' ? [] : [numericValue], 'tenant_id')
 }
@@ -1234,8 +1243,14 @@ const reprocessDocument = async (document_id: string) => {
   }
 }
 
-const documentCreated = async (document_id: string) => {
+const documentCreated = async (document_id: string, tennant_id?: string) => {
   console.log(`[DEBUG] Document created with ID: ${document_id}`)
+
+  // Change tenant filter state
+  if (tennant_id != undefined && tennant_id != tenantID.value) {
+    tenantID.value = '0'
+    onTenantFilterChange('0')
+  }
 
   // Initialize task information for the new document
   documentTasks.value[document_id] = {
