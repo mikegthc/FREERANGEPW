@@ -911,7 +911,8 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
                         stmt_cs = (
                             select(CompetitorSnapshot)
                             .where(
-                                CompetitorSnapshot.competitor_page_id == page.id, CompetitorSnapshot.is_deleted == False
+                                CompetitorSnapshot.competitor_page_id == c_page.id,
+                                CompetitorSnapshot.is_deleted == False,
                             )
                             .order_by(CompetitorSnapshot.created_at.desc())
                             .limit(1)
@@ -920,7 +921,7 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
                         c_snapshot = result_cs.scalar_one_or_none()
 
                         if not c_snapshot or not c_snapshot.raw_html:
-                            logger.warning(f"No valid snapshot found for competitor page {page.id}")
+                            logger.warning(f"No valid snapshot found for competitor page {c_page.id}")
                             continue
 
                     # Create a minimal context for analyze_snapshot
