@@ -29,6 +29,7 @@ class SerpApiRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=255)
     gl: str = Field(..., min_length=2, max_length=2)  # Country code
     hl: str = Field(..., min_length=2, max_length=5)  # Language code
+    location: str = Field(..., min_length=1, max_length=100)  # Location string
     google_domain: str = Field(..., pattern=r"^google\.(com\.[a-z]{2}|co\.[a-z]{2}|[a-z]{2,3})$")
     num_results: int = Field(default=5, ge=1, le=100)
 
@@ -56,12 +57,34 @@ class SerpApiRequest(BaseModel):
         else:
             return f"google.{country_code.lower()}"
 
+    @classmethod
+    def get_location(cls, country_code: str) -> str:
+        """Get the location string for a country code."""
+        location_ids = {
+            "DE": "Germany",
+            "CZ": "Czechia",
+            "AU": "Australia",
+            "CH": "Switzerland",
+            "FR": "France",
+            "US": "United States",
+            "UK": "United Kingdom",
+            "ES": "Spain",
+            "IT": "Italy",
+            "NL": "Netherlands",
+            "PL": "Poland",
+            "AT": "Austria",
+            "IE": "Ireland",
+        }
+        country_code = country_code.upper()
+        return location_ids.get(country_code, "Germany")
+
     def to_params(self) -> dict[str, Any]:
         """Convert to SERP API parameters."""
         return {
             "q": self.query,
             "gl": self.gl,
             "hl": self.hl,
+            "location": self.location,
             "api_key": settings.SERPAPI_KEY,
             "engine": "google",
             "google_domain": self.google_domain,

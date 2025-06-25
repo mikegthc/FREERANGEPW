@@ -70,6 +70,7 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                     gl=brief.country.value,
                     hl=brief.language.value,
                     google_domain=SerpApiRequest.get_google_domain(brief.country.value),
+                    location=SerpApiRequest.get_location(brief.country.value),
                 )
 
                 # Temporarily override the num_results to a higher value to find the tracked page
