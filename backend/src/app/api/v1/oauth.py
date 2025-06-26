@@ -176,7 +176,7 @@ async def auth_callback(
 
         # Set user cookie
         response.set_cookie(
-            key="app_user",
+            key="auth_user",
             value=urllib.parse.quote(user_response.model_dump_json()),
             httponly=True,
             secure=True,
