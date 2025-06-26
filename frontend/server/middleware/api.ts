@@ -17,14 +17,6 @@ export default defineEventHandler(async (event) => {
 
   // Debug logging
   const incomingHeaders = getRequestHeaders(event)
-  console.log('[DEBUG] API Middleware - Path:', event.path)
-  console.log('[DEBUG] API Middleware - Method:', event.method)
-  console.log('[DEBUG] API Middleware - Incoming Headers:', incomingHeaders)
-  console.log(
-    '[DEBUG] API Middleware - Incoming Auth:',
-    incomingHeaders.authorization || 'No Auth Header'
-  )
-
   // Map frontend routes to backend routes
   const routeMap = {
     // Documents = Briefs mapping
@@ -57,8 +49,7 @@ export default defineEventHandler(async (event) => {
       '/api/v1/seo/briefs/$1/recalculate_placements',
 
     // Auth routes
-    '/api/login': '/api/v1/login',
-    '/api/login/refresh-token': '/api/v1/login/refresh-token',
+
     '/api/logout': '/api/v1/logout',
 
     // OAuth routes
@@ -77,7 +68,7 @@ export default defineEventHandler(async (event) => {
     '/api/monitoring/tasks/active': '/api/v1/monitoring/tasks/active',
     '/api/monitoring/tasks/stuck': '/api/v1/monitoring/tasks/stuck',
     '/api/monitoring/tasks/(\\d+)/reset': '/api/v1/monitoring/tasks/$1/reset',
-    
+
     // Version endpoint
     '/api/version': '/api/v1/version'
   }

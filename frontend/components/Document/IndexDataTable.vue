@@ -254,7 +254,6 @@ import { useHead } from '#imports'
 import { navigateTo } from '#app'
 import CreateForm from '~/components/Document/CreateForm.vue'
 import Skeleton from '~/components/ui/skeleton/Skeleton.vue'
-import { onMounted, watch, onUnmounted } from 'vue'
 import { Avatar, AvatarFallback } from '~/components/ui/avatar'
 import { useApi } from '~/composables/useApi'
 import { Progress } from '@/components/ui/progress'
@@ -356,7 +355,7 @@ const pagination = ref<PaginationState>({
 })
 
 const userCookie = useCookie<User>('app_user')
-const tennantFilterCookie = useCookie<number>('tennant_filter')
+const TENANT_FILTER_KEY = 'tennant_filter'
 
 const documentStore = useDocumentStore()
 const { toast } = useToast()
@@ -710,11 +709,13 @@ const tenantID = ref('')
 onMounted(async () => {
   await documentStore.fetchTenants()
 
+  const tenantLSValue = getTenantFilter()
   // Set the default tenant ID
-  const defaultTenantId =
-    tennantFilterCookie.value === 0
-      ? null
-      : documentStore.tenants.find((e) => e.selected === true)?.id ?? null
+  let defaultTenantId =
+    documentStore.tenants.find((e) => e.selected === true)?.id ?? null
+  if (tenantLSValue != null) {
+    defaultTenantId = tenantLSValue === 0 ? null : tenantLSValue
+  }
   tenantID.value = defaultTenantId
 
   // Update column visibility based on tenant count and superuser status
@@ -1171,7 +1172,7 @@ const onTenantFilterChange = (value: string | number) => {
   tenantID.value = value
   // Convert string to number if needed, since tenant_id is stored as a number
   const numericValue = typeof value === 'string' ? parseInt(value) : value
-  tennantFilterCookie.value = numericValue
+  localStorage.setItem(TENANT_FILTER_KEY, String(numericValue))
   // Apply filter only if a valid tenant is selected (not '0')
   applyCustomFilter(value === '0' ? [] : [numericValue], 'tenant_id')
 }
@@ -1312,6 +1313,11 @@ const tableRowClicked = (row: Row<ApiDocument>) => {
 const getTenantName = (id: number) => {
   const tenant = documentStore.tenants.find((e) => e.id === id)
   return tenant ? tenant.name : '-'
+}
+
+const getTenantFilter = () => {
+  const val = localStorage.getItem(TENANT_FILTER_KEY)
+  return val !== null ? Number(val) : null
 }
 
 const tableRowClass = (row: Row<ApiDocument>) => {

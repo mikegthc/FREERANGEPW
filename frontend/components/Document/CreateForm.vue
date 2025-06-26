@@ -211,7 +211,6 @@ import { useDocumentStore } from '~/store/document'
 const runtimeConfig = useRuntimeConfig()
 
 const emit = defineEmits(['documentCreated'])
-const authToken = useCookie('auth_token')
 
 const documentStore = useDocumentStore()
 const { createDocument, processDocument } = documentStore
@@ -283,16 +282,20 @@ const onSubmit = form.handleSubmit(async (values) => {
   }
 })
 
-const toggleDialog = () => {
-  if (!authToken.value) {
+const toggleDialog = async () => {
+  form.setFieldValue('tenant_id', getDefaultTenantId())
+  isOpen.value = !isOpen.value
+
+  const check = await fetch('/api/auth/token-valid')
+  console.log(check.status)
+
+  if (check.status === 401) {
     toast({
       description: `Your session is expired.`,
       variant: 'destructive'
     })
-    return navigateTo('/login')
+    navigateTo('/login')
   }
-  form.setFieldValue('tenant_id', getDefaultTenantId())
-  isOpen.value = !isOpen.value
 }
 </script>
 
