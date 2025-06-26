@@ -15,7 +15,7 @@
           :modelValue="tenantID"
           v-if="
             documentStore.tenants.length > 1 ||
-            (userCookie && userCookie.is_superuser === true)
+            (userData && userData.is_superuser === true)
           ">
           <SelectTrigger class="min-w-64 bg-white">
             <SelectValue placeholder="Select the team" />
@@ -254,7 +254,6 @@ import { useHead } from '#imports'
 import { navigateTo } from '#app'
 import CreateForm from '~/components/Document/CreateForm.vue'
 import Skeleton from '~/components/ui/skeleton/Skeleton.vue'
-import { onMounted, watch, onUnmounted } from 'vue'
 import { Avatar, AvatarFallback } from '~/components/ui/avatar'
 import { useApi } from '~/composables/useApi'
 import { Progress } from '@/components/ui/progress'
@@ -355,8 +354,8 @@ const pagination = ref<PaginationState>({
   pageSize: 15
 })
 
-const userCookie = useCookie<User>('app_user')
-const tennantFilterCookie = useCookie<number>('tennant_filter')
+const { data: userData } = await useFetch('/api/user-data')
+const TENANT_FILTER_KEY = 'tennant_filter'
 
 const documentStore = useDocumentStore()
 const { toast } = useToast()
@@ -710,25 +709,27 @@ const tenantID = ref('')
 onMounted(async () => {
   await documentStore.fetchTenants()
 
+  const tenantLSValue = getTenantFilter()
   // Set the default tenant ID
-  const defaultTenantId =
-    tennantFilterCookie.value === 0
-      ? null
-      : documentStore.tenants.find((e) => e.selected === true)?.id ?? null
-  tenantID.value = defaultTenantId
+  let defaultTenantId =
+    documentStore.tenants.find((e) => e.selected === true)?.id ?? null
+  if (tenantLSValue != null) {
+    defaultTenantId = tenantLSValue === 0 ? null : tenantLSValue
+  }
+  tenantID.value = defaultTenantId ?? '0'
 
   // Update column visibility based on tenant count and superuser status
   columnVisibility.value = {
     ...columnVisibility.value,
     tenant_id:
       documentStore.tenants.length > 1 ||
-      (userCookie && userCookie.is_superuser === true)
+      (userData && userData.is_superuser === true)
   }
 
   // Apply the tenant filter if a default tenant is selected and user has multiple tenants
   if (
     defaultTenantId &&
-    (documentStore.tenants.length > 1 || userCookie.is_superuser === true)
+    (documentStore.tenants.length > 1 || userData.is_superuser === true)
   ) {
     // Need to wait for table to be initialized
     nextTick(() => {
@@ -806,7 +807,7 @@ const sorting = ref<SortingState>([])
 const columnVisibility = ref<VisibilityState>({
   tenant_id:
     documentStore.tenants.length > 1 ||
-    (userCookie && userCookie.is_superuser === true)
+    (userData && userData.is_superuser === true)
 })
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})
@@ -1171,7 +1172,7 @@ const onTenantFilterChange = (value: string | number) => {
   tenantID.value = value
   // Convert string to number if needed, since tenant_id is stored as a number
   const numericValue = typeof value === 'string' ? parseInt(value) : value
-  tennantFilterCookie.value = numericValue
+  localStorage.setItem(TENANT_FILTER_KEY, String(numericValue))
   // Apply filter only if a valid tenant is selected (not '0')
   applyCustomFilter(value === '0' ? [] : [numericValue], 'tenant_id')
 }
@@ -1312,6 +1313,11 @@ const tableRowClicked = (row: Row<ApiDocument>) => {
 const getTenantName = (id: number) => {
   const tenant = documentStore.tenants.find((e) => e.id === id)
   return tenant ? tenant.name : '-'
+}
+
+const getTenantFilter = () => {
+  const val = localStorage.getItem(TENANT_FILTER_KEY)
+  return val !== null ? Number(val) : null
 }
 
 const tableRowClass = (row: Row<ApiDocument>) => {

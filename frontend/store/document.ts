@@ -111,7 +111,6 @@ export const useDocumentStore = defineStore('documents', () => {
   const processingDocuments = ref<Set<string>>(new Set())
 
   const config = useRuntimeConfig()
-  const auth_token = useCookie('auth_token')
   const api = useApi()
 
   const tenants = ref<Tenant[]>([])
@@ -330,14 +329,11 @@ export const useDocumentStore = defineStore('documents', () => {
     isCreatingDocument.value = true
     try {
       console.log('[DEBUG] Sending POST request')
-      console.log(auth_token)
-      console.log(auth_token.value)
       const response = (await $fetch(`api/documents`, {
         method: 'POST',
         body: document,
         headers: {
-          'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + auth_token.value
+          'Content-Type': 'application/json'
         }
       })) as DocumentCreateResponse
 
@@ -767,11 +763,7 @@ export const useDocumentStore = defineStore('documents', () => {
   // Fetch tenants from API
   async function fetchTenants() {
     try {
-      const response = await fetch('/api/seo/tenant-users', {
-        headers: {
-          Authorization: `Bearer ${auth_token}`
-        }
-      })
+      const response = await fetch('/api/seo/tenant-users')
 
       if (!response.ok) {
         throw new Error('Failed to fetch tenants')

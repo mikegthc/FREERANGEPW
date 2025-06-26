@@ -4,11 +4,11 @@ export default defineNuxtPlugin((nuxtApp) => {
   // Initialize auth store from cookie on app startup
   const authStore = useAuthStore()
   const authCookie = useCookie('auth_token')
-  
+
   if (authCookie.value) {
     authStore.setAccessToken(authCookie.value)
   }
-  
+
   return {
     provide: {
       auth: {
@@ -29,26 +29,29 @@ export default defineNuxtPlugin((nuxtApp) => {
               expires: new Date(
                 Date.now() + 1000 * Number.parseInt(expires_in)
               ),
-              sameSite: 'strict'
+              sameSite: 'strict',
+              httpOnly: true
             })
             const refreshCookie = useCookie('refresh_token', {
               secure: true,
               expires: new Date(
                 Date.now() + 1000 * Number.parseInt(expires_in)
               ),
-              sameSite: 'strict'
+              sameSite: 'strict',
+              httpOnly: true
             })
-            const userCookie = useCookie('app_user', {
+            const userCookie = useCookie('auth_user', {
               secure: true,
               expires: new Date(
                 Date.now() + 1000 * Number.parseInt(expires_in)
               ),
-              sameSite: 'strict'
+              sameSite: 'strict',
+              httpOnly: true
             })
             authCookie.value = access_token
             refreshCookie.value = refresh_token
             userCookie.value = user
-            
+
             // Update auth store
             authStore.setAccessToken(access_token)
 
@@ -67,7 +70,6 @@ export default defineNuxtPlugin((nuxtApp) => {
               refresh_token: string
             }>(`/api/login/refresh-token`, {
               method: 'POST',
-              credentials: 'include', // important for cookies
               headers: {
                 'Content-Type': 'application/json'
               }
@@ -81,7 +83,8 @@ export default defineNuxtPlugin((nuxtApp) => {
               expires: new Date(
                 Date.now() + 1000 * Number.parseInt(expires_in)
               ),
-              sameSite: 'strict'
+              sameSite: 'strict',
+              httpOnly: true
             })
             authCookie.value = access_token
 
@@ -90,10 +93,11 @@ export default defineNuxtPlugin((nuxtApp) => {
               expires: new Date(
                 Date.now() + 1000 * Number.parseInt(expires_in)
               ),
-              sameSite: 'strict'
+              sameSite: 'strict',
+              httpOnly: true
             })
             refreshCookie.value = refresh_token
-            
+
             // Update auth store
             authStore.setAccessToken(access_token)
 
@@ -116,9 +120,9 @@ export default defineNuxtPlugin((nuxtApp) => {
             authCookie.value = null // Remove the cookie
             const refreshCookie = useCookie('refresh_token')
             refreshCookie.value = null // Remove the cookie
-            const userCookie = useCookie('app_user')
+            const userCookie = useCookie('auth_user')
             userCookie.value = null // Remove the cookie
-            
+
             // Clear auth store
             authStore.clearAuth()
           } catch (error) {

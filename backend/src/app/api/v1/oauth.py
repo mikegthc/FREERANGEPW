@@ -14,6 +14,7 @@ from ...core.db.database import get_db
 from ...core.security import create_access_token, create_refresh_token
 from ...crud import crud_tenant_users, crud_tenants, crud_users
 from ...models.enums import UserRole
+from ...models.user import User
 from ...schemas.user import UserBase
 
 # Initialize router
@@ -118,6 +119,11 @@ async def auth_callback(
             )
 
         user = await crud_users.get_by_oauth_sub(db, oauth_sub=sub)  # get final user data
+        if user is None:
+            raise OAuthError(
+                error="user_not_found",
+                description="User not found in database after OAuth authentication",
+            )
         logger.info(f"Successfully authenticated user {user.id} with email {user.email}")
 
         # Mock viewer permissions
@@ -143,7 +149,7 @@ async def auth_callback(
             value=refresh_token,
             httponly=True,
             secure=True,
-            samesite="Lax",
+            samesite="lax",
             max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
             path="/",
         )
@@ -154,29 +160,27 @@ async def auth_callback(
             value=access_token,
             httponly=True,
             secure=True,
-            samesite="Lax",
+            samesite="lax",
             max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             path="/",
         )
 
         # Create user info for response
         user_response = UserBase(
-            id=user.id,
             email=user.email,
             username=user.username,
             name=user.name,
             is_active=user.is_active,
             is_superuser=user.is_superuser,
-            role=user.role,
         )
 
         # Set user cookie
         response.set_cookie(
-            key="app_user",
+            key="auth_user",
             value=urllib.parse.quote(user_response.model_dump_json()),
             httponly=True,
             secure=True,
-            samesite="Lax",
+            samesite="lax",
             max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             path="/",
         )
@@ -194,7 +198,7 @@ async def auth_callback(
 
 
 # Sync user permissions from OAuth provider with database (format: "domain:role" e.g. "allianz.de:viewer", default role: viewer)
-async def sync_user_permissions(db: AsyncSession, user: UserBase, permissions: list[str]) -> None:
+async def sync_user_permissions(db: AsyncSession, user: User, permissions: list[str]) -> None:
     tenant_ids = []
 
     try:
@@ -219,17 +223,18 @@ async def sync_user_permissions(db: AsyncSession, user: UserBase, permissions: l
 
             # Split the permission into role and domain by first underscore
             role, domain = permission.lower().split("_", 1)
-            if domain:
-                # Reconstruct the domain name
-                domain = domain.replace("_", ".")
-                logger.info(f"Found permission with role '{role}' and domain '{domain}' for user {user.id}")
+            if not domain:
+                logger.warning(f"Permission '{permission}' does not contain a valid domain, skipping.")
+                continue
+            # Reconstruct the domain name
+            domain = domain.replace("_", ".")
+            logger.info(f"Found permission with role '{role}' and domain '{domain}' for user {user.id}")
 
-                tenant = await crud_tenants.get_by_domain(db, domain=domain)
-                tenant_ids.append(tenant.id)
-
-                if not tenant:
-                    logger.warning(f"Tenant with domain '{domain}' not found")
-                    continue
+            tenant = await crud_tenants.get_by_domain(db, domain=domain)
+            if not tenant:
+                logger.warning(f"Tenant with domain '{domain}' not found")
+                continue
+            tenant_ids.append(tenant.id)
 
             existing_tenant_user = await crud_tenant_users.get_tenant_user(db, user_id=user.id, tenant_id=tenant.id)
             logger.info(f"Checking for existing tenant-user association for user {user.id} and tenant {tenant.id}")

@@ -3,8 +3,7 @@
     :open="isOpen"
     @update:open="toggleDialog"
     v-if="
-      (userCookie && userCookie.is_superuser) ||
-      documentStore.tenants.length > 0
+      (userData && userData.is_superuser) || documentStore.tenants.length > 0
     ">
     <DialogTrigger as-child>
       <Button type="button">Create Document</Button>
@@ -154,7 +153,7 @@
           <FormField
             v-if="
               documentStore.tenants.length > 1 ||
-              (userCookie && userCookie.is_superuser === true)
+              (userData && userData.is_superuser === true)
             "
             v-slot="{ componentField }"
             name="tenant_id">
@@ -211,12 +210,11 @@ import { useDocumentStore } from '~/store/document'
 const runtimeConfig = useRuntimeConfig()
 
 const emit = defineEmits(['documentCreated'])
-const authToken = useCookie('auth_token')
 
 const documentStore = useDocumentStore()
 const { createDocument, processDocument } = documentStore
 
-const userCookie = useCookie<User>('app_user')
+const { data: userData } = await useFetch('/api/user-data')
 
 const url = `${runtimeConfig.backendUrl}/documents`
 
@@ -283,16 +281,20 @@ const onSubmit = form.handleSubmit(async (values) => {
   }
 })
 
-const toggleDialog = () => {
-  if (!authToken.value) {
+const toggleDialog = async () => {
+  form.setFieldValue('tenant_id', getDefaultTenantId())
+  isOpen.value = !isOpen.value
+
+  const check = await fetch('/api/auth/token-valid')
+  console.log(check.status)
+
+  if (check.status === 401) {
     toast({
       description: `Your session is expired.`,
       variant: 'destructive'
     })
-    return navigateTo('/login')
+    navigateTo('/login')
   }
-  form.setFieldValue('tenant_id', getDefaultTenantId())
-  isOpen.value = !isOpen.value
 }
 </script>
 
