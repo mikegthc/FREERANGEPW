@@ -716,7 +716,7 @@ onMounted(async () => {
   if (tenantLSValue != null) {
     defaultTenantId = tenantLSValue === 0 ? null : tenantLSValue
   }
-  tenantID.value = defaultTenantId
+  tenantID.value = defaultTenantId ?? '0'
 
   // Update column visibility based on tenant count and superuser status
   columnVisibility.value = {
