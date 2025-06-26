@@ -15,7 +15,7 @@
           :modelValue="tenantID"
           v-if="
             documentStore.tenants.length > 1 ||
-            (userCookie && userCookie.is_superuser === true)
+            (userData && userData.is_superuser === true)
           ">
           <SelectTrigger class="min-w-64 bg-white">
             <SelectValue placeholder="Select the team" />
@@ -354,7 +354,7 @@ const pagination = ref<PaginationState>({
   pageSize: 15
 })
 
-const userCookie = useCookie<User>('app_user')
+const { data: userData } = await useFetch('/api/user-data')
 const TENANT_FILTER_KEY = 'tennant_filter'
 
 const documentStore = useDocumentStore()
@@ -723,13 +723,13 @@ onMounted(async () => {
     ...columnVisibility.value,
     tenant_id:
       documentStore.tenants.length > 1 ||
-      (userCookie && userCookie.is_superuser === true)
+      (userData && userData.is_superuser === true)
   }
 
   // Apply the tenant filter if a default tenant is selected and user has multiple tenants
   if (
     defaultTenantId &&
-    (documentStore.tenants.length > 1 || userCookie.is_superuser === true)
+    (documentStore.tenants.length > 1 || userData.is_superuser === true)
   ) {
     // Need to wait for table to be initialized
     nextTick(() => {
@@ -807,7 +807,7 @@ const sorting = ref<SortingState>([])
 const columnVisibility = ref<VisibilityState>({
   tenant_id:
     documentStore.tenants.length > 1 ||
-    (userCookie && userCookie.is_superuser === true)
+    (userData && userData.is_superuser === true)
 })
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})

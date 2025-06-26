@@ -40,7 +40,7 @@ export default defineNuxtPlugin((nuxtApp) => {
               sameSite: 'strict',
               httpOnly: true
             })
-            const userCookie = useCookie('app_user', {
+            const userCookie = useCookie('auth_user', {
               secure: true,
               expires: new Date(
                 Date.now() + 1000 * Number.parseInt(expires_in)
@@ -120,7 +120,7 @@ export default defineNuxtPlugin((nuxtApp) => {
             authCookie.value = null // Remove the cookie
             const refreshCookie = useCookie('refresh_token')
             refreshCookie.value = null // Remove the cookie
-            const userCookie = useCookie('app_user')
+            const userCookie = useCookie('auth_user')
             userCookie.value = null // Remove the cookie
 
             // Clear auth store

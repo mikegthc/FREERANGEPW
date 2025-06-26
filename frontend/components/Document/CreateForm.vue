@@ -3,8 +3,7 @@
     :open="isOpen"
     @update:open="toggleDialog"
     v-if="
-      (userCookie && userCookie.is_superuser) ||
-      documentStore.tenants.length > 0
+      (userData && userData.is_superuser) || documentStore.tenants.length > 0
     ">
     <DialogTrigger as-child>
       <Button type="button">Create Document</Button>
@@ -154,7 +153,7 @@
           <FormField
             v-if="
               documentStore.tenants.length > 1 ||
-              (userCookie && userCookie.is_superuser === true)
+              (userData && userData.is_superuser === true)
             "
             v-slot="{ componentField }"
             name="tenant_id">
@@ -215,7 +214,7 @@ const emit = defineEmits(['documentCreated'])
 const documentStore = useDocumentStore()
 const { createDocument, processDocument } = documentStore
 
-const userCookie = useCookie<User>('app_user')
+const { data: userData } = await useFetch('/api/user-data')
 
 const url = `${runtimeConfig.backendUrl}/documents`
 
