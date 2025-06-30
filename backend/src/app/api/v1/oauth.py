@@ -212,7 +212,12 @@ async def sync_user_permissions(db: AsyncSession, user: User, permissions: list[
 
         # Add or update user roles for domains
         for permission in permissions:
-            # Remove the prefix and separator "_" from the permission
+            # Skip permission that do not start with the specified prefix
+            if not permission.startswith(settings.OAUTH_PERMISSION_PREFIX):
+                logger.warning(
+                    f"Skipping permission '{permission}' as it does not start with the required prefix '{settings.OAUTH_PERMISSION_PREFIX}'"
+                )
+                continue  # Remove the prefix and separator "_" from the permission
             permission = permission.replace(settings.OAUTH_PERMISSION_PREFIX + "_", "")
 
             if "_" not in permission:
