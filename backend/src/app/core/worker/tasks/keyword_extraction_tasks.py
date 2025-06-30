@@ -1994,45 +1994,45 @@ async def calculate_competitor_usage_and_gap(
         # Use optimized transaction pattern to reduce lock time
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
-            keywords = []
-            competitors = []
+            keywords = None
+            competitors = None
             tracked_snapshot = None
 
             async with session.begin():
                 # Get keywords
-                stmt = (
+                stmt_bk = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
                     .where(BriefKeyword.brief_id == brief_id)
                 )
-                result = await session.execute(stmt)
-                keywords = result.all()
+                result_bk = await session.execute(stmt_bk)
+                keywords = result_bk.all()
 
                 # Get competitor IDs
-                stmt = select(CompetitorPage.id).join(BriefCompetitor).where(BriefCompetitor.brief_id == brief_id)
-                result = await session.execute(stmt)
-                competitor_ids = result.scalars().all()
+                stmt_cp = select(CompetitorPage.id).join(BriefCompetitor).where(BriefCompetitor.brief_id == brief_id)
+                result_cp = await session.execute(stmt_cp)
+                competitor_ids = result_cp.scalars().all()
 
                 # Get competitor snapshots
-                stmt = (
+                stmt_cs = (
                     select(CompetitorSnapshot)
                     .where(CompetitorSnapshot.competitor_page_id.in_(competitor_ids))
                     .distinct(CompetitorSnapshot.competitor_page_id)
                     .order_by(CompetitorSnapshot.competitor_page_id, CompetitorSnapshot.scraped_at.desc())
                 )
-                result = await session.execute(stmt)
-                competitors = result.scalars().all()
+                result_cs = await session.execute(stmt_cs)
+                competitors = result_cs.scalars().all()
 
                 # Get tracked page snapshot - FIXED: Get only the most recent snapshot
-                stmt = (
+                stmt_ps = (
                     select(PageSnapshot)
                     .join(TrackedPage, PageSnapshot.tracked_page_id == TrackedPage.id)
                     .where(TrackedPage.brief_id == brief_id)
                     .order_by(PageSnapshot.scraped_at.desc())
                     .limit(1)
                 )
-                result = await session.execute(stmt)
-                tracked_snapshot = result.scalar_one_or_none()
+                result_ps = await session.execute(stmt_ps)
+                tracked_snapshot = result_ps.scalar_one_or_none()
                 # Commit happens here, releasing locks
 
             # Step 2: Validate data outside of transaction
