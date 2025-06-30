@@ -1,6 +1,7 @@
 """Firecrawl service for handling web scraping."""
 
 import asyncio
+import re
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import urlparse
@@ -377,6 +378,8 @@ class FirecrawlService:
             if not data.get("rawHtml"):
                 return {"success": False, "error": "Empty HTML content in response", "data": None}
 
+            pattern = r"[\u00ad\u200b\u200c\u200d\u2060]"
+            data["markdown"] = re.sub(pattern, "", data["markdown"])
             return {"success": True, "error": None, "data": data}
 
         except httpx.HTTPStatusError as e:
