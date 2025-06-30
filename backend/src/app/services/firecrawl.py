@@ -378,6 +378,7 @@ class FirecrawlService:
             if not data.get("rawHtml"):
                 return {"success": False, "error": "Empty HTML content in response", "data": None}
 
+            # Ensure markdown is cleaned up from zero-width characters
             pattern = r"[\u00ad\u200b\u200c\u200d\u2060]"
             data["markdown"] = re.sub(pattern, "", data["markdown"])
             return {"success": True, "error": None, "data": data}
