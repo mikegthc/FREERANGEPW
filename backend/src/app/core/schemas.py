@@ -1,8 +1,9 @@
 import uuid as uuid_pkg
 from datetime import UTC, datetime
+from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 
 class HealthCheck(BaseModel):
@@ -103,3 +104,25 @@ class PaginatedResponse(BaseModel):
         """Create a paginated response."""
         pages = (total + size - 1) // size if size > 0 else 0
         return cls(items=items, total=total, page=page, size=size, pages=pages)
+
+
+# -------------- errors --------------
+
+
+class ErrorCode(Enum):
+    """Enumeration for error types."""
+
+    SNAPSHOT_ERROR = "snapshot_error"
+
+
+class ErrorDetail(BaseModel):
+    """Error detail schema."""
+
+    code: ErrorCode  # e.g., "missing_field", "invalid_format"
+    message: str  # human-readable error
+
+
+class ErrorMixin:
+    """Mixin for error returning."""
+
+    errors: list[ErrorDetail] = Field(default_factory=list)

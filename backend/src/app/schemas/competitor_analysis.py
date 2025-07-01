@@ -2,6 +2,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from src.app.core.schemas import ErrorMixin
+
 
 class HeadingItem(BaseModel):
     """Schema for a heading item in the heading structure."""
@@ -11,7 +13,7 @@ class HeadingItem(BaseModel):
     position: int
 
 
-class Competitor(BaseModel):
+class Competitor(ErrorMixin, BaseModel):
     """Schema for competitor data."""
 
     internal_links: int
