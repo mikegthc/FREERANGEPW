@@ -1,3 +1,4 @@
+import re
 from typing import Any
 from urllib.parse import urlparse
 
@@ -7,6 +8,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from src.app.core.schemas import ErrorCode, ErrorDetail
 from src.app.core.utils.common import get_nested
 from src.app.models.seo import Brief, BriefSection, PerformanceMetrics, SnapshotHeading
 from src.app.models.tracked_page import TrackedPage
@@ -85,6 +87,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
         COALESCE(cs.content_analysis->'content_elements'->'images'->>'details', '') as images,
         cp.url,
         COALESCE(cs.content_analysis->'content_elements'->'tables'->>'details', '') as tables,
+        cs.error_message as snapshot_error_message,
         bc.is_primary as position,
         TRUE as domestic,
         (
@@ -884,6 +887,27 @@ async def get_competitor_analysis(document_id: int, db: AsyncSession) -> Competi
 
     # Retrieve competitor data from the database
     competitors = await get_competitors_by_document(document_id, db)
+
+    # Process competitors to format the error response
+    _HTTP_ERR_RE = re.compile(
+        r"^HTTP error (\d{3}): Client error '([^']+)' for url",  # captures code and text
+        re.IGNORECASE,
+    )
+    for competitor in competitors:
+        errors = []
+        if snapshot_error_message := competitor.get("snapshot_error_message"):
+            if err_msg := _HTTP_ERR_RE.match(snapshot_error_message):
+                _, status_text = err_msg.groups()
+                snapshot_error_message = (
+                    f"Scraping {competitor.get('url', 'the page')} failed with HTTP error '{status_text}'."
+                )
+            error = ErrorDetail(
+                code=ErrorCode.SNAPSHOT_ERROR,
+                message=snapshot_error_message,
+            )
+            errors.append(error)
+        if errors:
+            competitor["errors"] = errors
 
     competitor_models = [Competitor(**competitor) for competitor in competitors]
 

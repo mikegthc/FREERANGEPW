@@ -3,11 +3,13 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.app.core.db.database import async_session
 
 
 @asynccontextmanager
-async def get_db_session() -> AsyncIterator:
+async def get_db_session() -> AsyncIterator[AsyncSession]:
     """Get a fresh database session for each job."""
     async with async_session() as session:
         try:
