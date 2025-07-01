@@ -890,7 +890,7 @@ async def get_competitor_analysis(document_id: int, db: AsyncSession) -> Competi
 
     # Process competitors to format the error response
     _HTTP_ERR_RE = re.compile(
-        r"^HTTP error (\d{3}): Client error '([^']+)' for url",  # captures code and text
+        r"^HTTP error (\d{3}): (?:Client|Server) error '([^']+)' for url",  # captures code and text
         re.IGNORECASE,
     )
     for competitor in competitors:
