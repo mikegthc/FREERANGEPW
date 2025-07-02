@@ -72,7 +72,23 @@
               #{{ competitor.number }} {{ competitor.name }}
             </AccordionTrigger>
             <AccordionContent>
-              <Table>
+              <div v-if="competitor.errors && competitor.errors.length > 0">
+                <div
+                  class="m-12 py-6 px-8 color-bg-info-muted flex flex-col gap-6">
+                  <div
+                    class="flex gap-2 items-center"
+                    v-for="error in competitor.errors">
+                    <InfoIcon
+                      :strokeWidth="1"
+                      :size="24" />
+                    <div class="flex-1">
+                      <div class="text-lg font-semibold">{{ error.code }}</div>
+                      <div>{{ error.message }}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <Table v-else>
                 <TableBody>
                   <TableRow class="border-0">
                     <TableHead class="w-44">URL</TableHead>
