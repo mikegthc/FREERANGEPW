@@ -235,7 +235,7 @@
               <div v-if="competitor.errors && competitor.errors.length > 0">
                 <div class="my-12 gap-6 flex items-center">
                   <div
-                    class="flex mx-auto gap-2 items-center color-bg-info-muted py-6 px-8">
+                    class="flex mx-auto gap-2 items-center color-bg-info-muted py-6 px-8 text-base">
                     <InfoIcon
                       :strokeWidth="1"
                       :size="24" />
