@@ -82,7 +82,7 @@
                       :strokeWidth="1"
                       :size="24" />
                     <div class="flex-1">
-                      <div class="text-lg font-semibold">{{ error.code }}</div>
+                      <div class="font-semibold">{{ error.code }}</div>
                       <div>{{ error.message }}</div>
                     </div>
                   </div>
