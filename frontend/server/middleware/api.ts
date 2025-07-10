@@ -48,10 +48,6 @@ export default defineEventHandler(async (event) => {
     '/api/documents/(\\d+)/recalculate_placements':
       '/api/v1/seo/briefs/$1/recalculate_placements',
 
-    // Auth routes
-
-    '/api/logout': '/api/v1/logout',
-
     // OAuth routes
     '/api/auth/allianz': '/api/v1/auth/allianz',
     '/api/auth/callback': '/api/v1/auth/callback',

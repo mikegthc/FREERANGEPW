@@ -110,18 +110,10 @@ export default defineNuxtPlugin((nuxtApp) => {
 
         logout: async () => {
           try {
-            const config = useRuntimeConfig()
             // Call backend logout to blacklist tokens
-            await $fetch(`${config.backendUrl}/api/v1/logout`, {
-              method: 'POST',
-              credentials: 'include'
+            await $fetch<{ message: string }>('/api/logout', {
+              method: 'POST' as const
             })
-            const authCookie = useCookie('auth_token')
-            authCookie.value = null // Remove the cookie
-            const refreshCookie = useCookie('refresh_token')
-            refreshCookie.value = null // Remove the cookie
-            const userCookie = useCookie('auth_user')
-            userCookie.value = null // Remove the cookie
 
             // Clear auth store
             authStore.clearAuth()
@@ -129,8 +121,7 @@ export default defineNuxtPlugin((nuxtApp) => {
             console.error('Logout error:', error)
           } finally {
             // Clear local auth state regardless of API call success
-            const authToken = useCookie('auth_token')
-            authToken.value = null
+
             navigateTo('/login')
           }
         }
