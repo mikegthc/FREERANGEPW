@@ -10,12 +10,11 @@ from urllib.parse import urlparse
 from arq import ArqRedis
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi_limiter.depends import RateLimiter
 from loguru import logger
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-
-from fastapi_limiter.depends import RateLimiter
 
 from src.app.api.dependencies import get_arq_redis_pool, get_current_user, get_default_tenant
 from src.app.core.config import settings
@@ -47,6 +46,7 @@ from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
 from src.app.models.tracked_page import TrackedPage
 from src.app.models.user import User
+from src.app.schemas.brief import BriefListResponse, BriefResponse
 from src.app.schemas.keyword import BatchKeywordCreate, BriefKeywordCreate, BriefKeywordUpdate, KeywordCreate
 from src.app.schemas.seo import (
     BriefCompetitorAnalysis,
@@ -69,48 +69,44 @@ from src.app.schemas.seo import (
 router = APIRouter(tags=["briefs"])
 
 
-@router.get("", response_model=list[BriefInDB])
+@router.get("", response_model=BriefListResponse)
 async def get_briefs(
     tenant_id: int | None = None,
     skip: int = 0,
     limit: int = 100,
+    search: str | None = None,
     db: AsyncSession = Depends(get_db),
     default_tenant: Tenant = Depends(get_default_tenant),
     current_user: User = Depends(get_current_user),
-) -> Sequence[Brief]:
-    """Get all briefs for a tenant."""
-    if current_user.is_superuser:
-        stmt = (
-            select(Brief)
-            .outerjoin(User, Brief.created_by_id == User.id)
-            .where(Brief.is_deleted == False)
-            .order_by(Brief.created_at.desc())
-            .offset(skip)
-            .limit(limit)
-        )
-    elif tenant_id:
-        stmt = (
-            select(Brief)
-            .outerjoin(User, Brief.created_by_id == User.id)
-            .where(Brief.tenant_id == tenant_id, Brief.is_deleted == False)
-            .order_by(Brief.created_at.desc())
-            .offset(skip)
-            .limit(limit)
-        )
-    else:
-        # Use all assigned tenants by default
-        stmt = (
-            select(Brief)
-            .outerjoin(User, Brief.created_by_id == User.id)
-            .join(TenantUser, Brief.tenant_id == TenantUser.tenant_id)
-            .where(TenantUser.user_id == current_user.id, TenantUser.is_deleted == False, Brief.is_deleted == False)
-            .order_by(Brief.created_at.desc())
-            .offset(skip)
-            .limit(limit)
+) -> BriefListResponse:
+    base_q = select(Brief).outerjoin(User, Brief.created_by_id == User.id).where(Brief.is_deleted.is_(False))
+
+    if not current_user.is_superuser:
+        base_q = base_q.join(TenantUser, Brief.tenant_id == TenantUser.tenant_id).where(
+            TenantUser.user_id == current_user.id,
+            TenantUser.is_deleted.is_(False),
         )
 
-    result = await db.execute(stmt)
-    return result.scalars().all()
+    if tenant_id:
+        base_q = base_q.where(Brief.tenant_id == tenant_id)
+
+    if search:
+        search = search.strip()
+        if search:
+            base_q = base_q.outerjoin(TrackedPage, TrackedPage.brief_id == Brief.id).where(
+                Brief.title.ilike(f"%{search}%")
+                | Brief.description.ilike(f"%{search}%")
+                | Brief.focus_keyword.ilike(f"%{search}%")
+                | TrackedPage.main_url.ilike(f"%{search}%")
+            )
+
+    total_stmt = base_q.with_only_columns(func.count()).order_by(None)
+    total: int = (await db.scalar(total_stmt)) or 0
+
+    list_stmt = base_q.order_by(Brief.created_at.desc()).offset(skip).limit(limit)
+
+    items = [BriefResponse.model_validate(i) for i in (await db.execute(list_stmt)).scalars().all()]
+    return BriefListResponse(items=items, skip=skip, limit=limit, total=total)
 
 
 @router.post(

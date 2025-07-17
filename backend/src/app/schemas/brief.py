@@ -104,17 +104,14 @@ class BriefResponse(BaseModel):
     """Schema for brief response."""
 
     id: int
-    project_id: int
+    tenant_id: int
     title: str
     description: str | None = None
     status: str = "draft"  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
-    priority: int | None = None
-    assigned_to_id: int | None = None
     focus_keyword: str | None = None
+    assigned_to_id: int | None = None
     country: CountryEnum
     language: LanguageEnum
-    brief_metadata: dict[str, Any] | None = None
-    due_date: datetime | None = None
     is_deleted: bool = False
     created_at: datetime
     updated_at: datetime
@@ -131,10 +128,9 @@ class BriefListResponse(BaseModel):
     """Schema for list of briefs response."""
 
     items: list[BriefResponse]
+    skip: int
+    limit: int
     total: int
-    page: int
-    size: int
-    pages: int
 
     model_config = {"from_attributes": True}
 
@@ -144,9 +140,8 @@ class BriefSectionListResponse(BaseModel):
 
     items: list[BriefSectionResponse]
     total: int
-    page: int
-    size: int
-    pages: int
+    skip: int
+    limit: int
 
     model_config = {"from_attributes": True}
 
