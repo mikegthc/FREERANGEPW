@@ -267,7 +267,8 @@ async def sync_user_permissions(db: AsyncSession, user: User, permissions: list[
                 )
 
         # Update superuser role and set users.is_superuser and users.role
-        if settings.OAUTH_PERMISSION_PREFIX + "_" + settings.OAUTH_PERMISSION_SUPERUSER in permissions:
+        is_superuser = settings.OAUTH_PERMISSION_PREFIX + "_" + settings.OAUTH_PERMISSION_SUPERUSER in permissions
+        if is_superuser:
             await crud_users.update(db, db_obj=user, obj_in={"is_superuser": True, "role": UserRole.ADMIN})
             logger.info(f"Updated user {user.id} with is_superuser=True and role ADMIN")
         else:
@@ -287,6 +288,11 @@ async def sync_user_permissions(db: AsyncSession, user: User, permissions: list[
                 logger.info(
                     f"Removed permission for user {user.id} and tenant {tenant_user.tenant_id} for role '{tenant_user.role}'"
                 )
+        if not is_superuser and not tenant_ids:
+            raise OAuthError(
+                error="no_permissions",
+                description="User has no permissions assigned in OAuth provider",
+            )
     except Exception as e:
         logger.error(f"Error occurred during sync_user_permissions: {str(e)}")
         raise
