@@ -5,9 +5,30 @@
 </template>
 
 <script setup lang="ts">
+import { useToast } from '~/components/ui/toast'
+
+const { toast } = useToast()
 definePageMeta({
   layout: 'guest'
 })
-</script>
 
-<style scoped></style>
+const route = useRoute()
+
+onMounted(() => {
+  if (route.query.error) {
+    const errorMessage = getErrorMessage(route.query.error as string)
+    toast({
+      title: errorMessage,
+      variant: 'destructive'
+    })
+  }
+})
+
+function getErrorMessage(errorCode: string): string {
+  const errorMessages: Record<string, string> = {
+    no_permissions: "You don't have permissions to access this page",
+    user_not_found: 'User not found in database after OAuth authentication'
+  }
+  return errorMessages[errorCode] || 'An error occurred'
+}
+</script>
