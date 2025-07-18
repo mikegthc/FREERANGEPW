@@ -7,7 +7,6 @@
             class="min-w-64 max-w-md"
             placeholder="Search..."
             aria-label="Search documents"
-            :model-value="globalFilter"
             @update:model-value="onGlobalFilterChange" />
           <Select
             aria-description="Team of the brief"
@@ -27,7 +26,7 @@
                 <SelectItem
                   v-for="tenant in documentStore.tenants"
                   :key="tenant.id"
-                  :value="tenant.id">
+                  :value="tenant.id.toString()">
                   {{ tenant.name }}
                   ({{ tenant.domain }})
                 </SelectItem>
@@ -339,7 +338,7 @@ interface TableRow {
 }
 
 const { data: userData } = await useFetch('/api/user-data')
-const TENANT_FILTER_KEY = 'tennant_filter'
+const TENANT_FILTER_KEY = 'tenant_filter'
 
 const documentStore = useDocumentStore()
 const { toast } = useToast()
@@ -698,9 +697,8 @@ onMounted(async () => {
   if (tenantLSValue != null) {
     defaultTenantId = tenantLSValue === 0 ? null : tenantLSValue
   }
-  tenantID.value = defaultTenantId ? (defaultTenantId as string) : '0'
 
-  console.log(tenantID.value)
+  tenantID.value = defaultTenantId ? defaultTenantId.toString() : '0'
 
   if (tenantID.value == '0') {
     await documentStore.fetchDocuments()
@@ -1090,6 +1088,8 @@ const onTenantFilterChange = (value: string | number) => {
   } else {
     filters['tenant_id'] = value
   }
+  const numericValue = typeof value === 'string' ? parseInt(value) : value
+  localStorage.setItem(TENANT_FILTER_KEY, String(numericValue))
   documentStore.fetchDocuments({
     filters: filters
   })
@@ -1162,11 +1162,11 @@ const reprocessDocument = async (document_id: string) => {
   }
 }
 
-const documentCreated = async (document_id: string, tennant_id?: string) => {
+const documentCreated = async (document_id: string, tenant_id?: string) => {
   console.log(`[DEBUG] Document created with ID: ${document_id}`)
 
   // Change tenant filter state
-  if (tennant_id != undefined && tennant_id != tenantID.value) {
+  if (tenant_id != undefined && tenant_id != tenantID.value) {
     tenantID.value = '0'
     onTenantFilterChange('0')
   }

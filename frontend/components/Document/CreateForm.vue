@@ -172,7 +172,7 @@
                       <SelectItem
                         v-for="tenant in documentStore.tenants"
                         :key="tenant.id"
-                        :value="tenant.id">
+                        :value="tenant.id.toString()">
                         {{ tenant.name }} ({{ tenant.domain }})
                         {{ tenant.selected ? ' - default' : '' }}
                       </SelectItem>
@@ -223,7 +223,7 @@ const getDefaultTenantId = () => {
   const selectedTenant = documentStore.tenants.find(
     (tenant) => tenant.selected == true
   )
-  return selectedTenant ? selectedTenant.id : null
+  return selectedTenant ? selectedTenant.id.toString() : undefined
 }
 
 const formSchema = toTypedSchema(
@@ -234,7 +234,7 @@ const formSchema = toTypedSchema(
     page_type: z.enum(['product', 'advisory', 'blog']),
     country: z.enum(['DE', 'AU', 'CZ', 'IE', 'CH']),
     language: z.enum(['DE', 'EN', 'CS']),
-    tenant_id: z.union([z.number(), z.null()]).optional()
+    tenant_id: z.string().optional()
   })
 )
 

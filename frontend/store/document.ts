@@ -245,7 +245,6 @@ export const useDocumentStore = defineStore('documents', () => {
     isLoading.value = true
     const skip = pageIndex * pageSize
     const limit = pageSize
-    console.log(filters)
 
     documentFilterParameters.value = {
       limit,
