@@ -207,7 +207,6 @@ import { toTypedSchema } from '@vee-validate/zod'
 import * as z from 'zod'
 import { useForm } from 'vee-validate'
 import { useDocumentStore } from '~/store/document'
-const runtimeConfig = useRuntimeConfig()
 
 const emit = defineEmits(['documentCreated'])
 
@@ -215,8 +214,6 @@ const documentStore = useDocumentStore()
 const { createDocument, processDocument } = documentStore
 
 const { data: userData } = await useFetch('/api/user-data')
-
-const url = `${runtimeConfig.backendUrl}/documents`
 
 const isOpen = ref<boolean>(false)
 

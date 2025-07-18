@@ -104,6 +104,17 @@ export const useDocumentStore = defineStore('documents', () => {
   const { toast } = useToast()
 
   const documents = ref<Document[]>([])
+
+  const documentFilterParameters = ref({
+    skip: 0,
+    limit: 15,
+    filters: {}
+  })
+
+  const paginationStatus = ref({
+    total: 15
+  })
+
   const documentsFetched = ref(false)
   const isCreatingDocument = ref(false)
   const isLoading = ref(false)
@@ -222,24 +233,43 @@ export const useDocumentStore = defineStore('documents', () => {
     }
   }
 
-  const fetchDocuments = async () => {
+  const fetchDocuments = async ({
+    pageIndex = 0,
+    pageSize = 15,
+    filters = {}
+  }: {
+    pageIndex?: number
+    pageSize?: number
+    filters?: Record<string, any>
+  } = {}) => {
     isLoading.value = true
+    const skip = pageIndex * pageSize
+    const limit = pageSize
+    console.log(filters)
+
+    documentFilterParameters.value = {
+      limit,
+      skip,
+      filters
+    }
+
     try {
-      const data = await $fetch('/api/documents', {
+      const response = await $fetch('/api/documents', {
         method: 'GET',
-        query: { limit: 500 },
+        query: {
+          limit,
+          skip,
+          ...filters
+        },
         headers: { 'Content-Type': 'application/json' }
       })
 
-      if (Array.isArray(data)) {
-        // Sort documents by creation date (newest first)
-        const sortedData = [...data].sort((a, b) => {
-          const dateA = a.created_at ? new Date(a.created_at) : new Date(0)
-          const dateB = b.created_at ? new Date(b.created_at) : new Date(0)
-          return dateB.getTime() - dateA.getTime()
-        })
+      const docs = response.items
+      const total = response.total
+      paginationStatus.value.total = total
 
-        documents.value = sortedData.map((doc: any) => ({
+      if (Array.isArray(docs)) {
+        documents.value = docs.map((doc: any) => ({
           id: doc.id.toString(),
           title: doc.title,
           url: doc.url,
@@ -789,6 +819,8 @@ export const useDocumentStore = defineStore('documents', () => {
   return {
     documents,
     tenants,
+    paginationStatus,
+    documentFilterParameters,
     isLoading,
     documentsFetched,
     isCreatingDocument,

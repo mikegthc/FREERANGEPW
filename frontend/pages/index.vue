@@ -2,7 +2,7 @@
   <div class="container max-w-[96rem] h-screen">
     <div class="p-6">
       <div class="w-full">
-        <DocumentList />
+        <DocumentIndexDataTable />
       </div>
     </div>
   </div>

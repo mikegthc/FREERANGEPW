@@ -1,169 +1,174 @@
 <template>
-  <div v-show="showTable">
-    <div class="flex items-center justify-between py-4">
-      <div class="flex gap-4">
-        <Input
-          class="min-w-64 max-w-md"
-          placeholder="Search..."
-          aria-label="Search documents"
-          :model-value="globalFilter"
-          @update:model-value="onGlobalFilterChange" />
-        <Select
-          aria-description="Team of the brief"
-          :aria-describedby="undefined"
-          @update:model-value="onTenantFilterChange"
-          :modelValue="tenantID"
-          v-if="
-            documentStore.tenants.length > 1 ||
-            (userData && userData.is_superuser === true)
-          ">
-          <SelectTrigger class="min-w-64 bg-white">
-            <SelectValue placeholder="Select the team" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              <SelectItem value="0">Any team</SelectItem>
-              <SelectItem
-                v-for="tenant in documentStore.tenants"
-                :key="tenant.id"
-                :value="tenant.id">
-                {{ tenant.name }}
-                ({{ tenant.domain }})
-              </SelectItem>
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+  <div v-if="documentStore.documentsFetched">
+    <div>
+      <div class="flex items-center justify-between py-4">
+        <div class="flex gap-4">
+          <Input
+            class="min-w-64 max-w-md"
+            placeholder="Search..."
+            aria-label="Search documents"
+            :model-value="globalFilter"
+            @update:model-value="onGlobalFilterChange" />
+          <Select
+            aria-description="Team of the brief"
+            :aria-describedby="undefined"
+            @update:model-value="onTenantFilterChange"
+            :modelValue="tenantID"
+            v-if="
+              documentStore.tenants.length > 1 ||
+              (userData && userData.is_superuser === true)
+            ">
+            <SelectTrigger class="min-w-64 bg-white">
+              <SelectValue placeholder="Select the team" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="0">Any team</SelectItem>
+                <SelectItem
+                  v-for="tenant in documentStore.tenants"
+                  :key="tenant.id"
+                  :value="tenant.id">
+                  {{ tenant.name }}
+                  ({{ tenant.domain }})
+                </SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <CreateForm @document-created="documentCreated" />
       </div>
 
-      <CreateForm @document-created="documentCreated" />
-    </div>
-
-    <div class="rounded-md border">
-      <Table class="color-bg rounded-lg shadow-sm">
-        <TableHeader>
-          <TableRow
-            v-for="headerGroup in table.getHeaderGroups()"
-            :key="headerGroup.id"
-            class="h-14">
-            <TableHead
-              v-for="header in headerGroup.headers"
-              :key="header.id"
-              :data-pinned="header.column.getIsPinned()"
-              :class="
-                cn(
-                  {
-                    'sticky bg-background/95': header.column.getIsPinned()
-                  },
-                  header.column.getIsPinned() === 'left' ? 'left-0' : 'right-0'
-                )
-              ">
-              <FlexRender
-                v-if="!header.isPlaceholder"
-                :render="header.column.columnDef.header"
-                :props="header.getContext()" />
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          <TableRow v-if="documentStore.isCreatingDocument">
-            <TableCell :colspan="columns.length">
-              <div class="flex items-center space-x-4 p-4">
-                <Skeleton class="h-12 w-12" />
-                <div class="space-y-2 flex-1">
-                  <Skeleton class="h-4 w-[250px]" />
-                  <Skeleton class="h-4 w-[200px]" />
+      <div class="rounded-md border">
+        <Table class="color-bg rounded-lg shadow-sm">
+          <TableHeader>
+            <TableRow
+              v-for="headerGroup in table.getHeaderGroups()"
+              :key="headerGroup.id"
+              class="h-14">
+              <TableHead
+                v-for="header in headerGroup.headers"
+                :key="header.id"
+                :data-pinned="header.column.getIsPinned()"
+                :class="
+                  cn(
+                    {
+                      'sticky bg-background/95': header.column.getIsPinned()
+                    },
+                    header.column.getIsPinned() === 'left'
+                      ? 'left-0'
+                      : 'right-0'
+                  )
+                ">
+                <FlexRender
+                  v-if="!header.isPlaceholder"
+                  :render="header.column.columnDef.header"
+                  :props="header.getContext()" />
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-if="documentStore.isCreatingDocument">
+              <TableCell :colspan="columns.length">
+                <div class="flex items-center space-x-4 p-4">
+                  <Skeleton class="h-12 w-12" />
+                  <div class="space-y-2 flex-1">
+                    <Skeleton class="h-4 w-[250px]" />
+                    <Skeleton class="h-4 w-[200px]" />
+                  </div>
+                  <Skeleton class="h-8 w-[100px]" />
                 </div>
-                <Skeleton class="h-8 w-[100px]" />
-              </div>
-            </TableCell>
-          </TableRow>
+              </TableCell>
+            </TableRow>
 
-          <template v-if="table.getRowModel().rows?.length">
-            <template
-              v-for="row in table.getRowModel().rows"
-              :key="row.id">
-              <TableRow
-                :data-state="row.getIsSelected() && 'selected'"
-                class="h-14 hover:bg-muted/50"
-                :class="tableRowClass(row)"
-                @click="tableRowClicked(row)">
-                <template
-                  v-for="cell in row.getVisibleCells()"
-                  :key="cell.id">
-                  <TableCell
-                    :data-pinned="cell.column.getIsPinned()"
-                    :colspan="
-                      cell.column.id === 'title' &&
-                      row.original.status === 'processing'
-                        ? 3
-                        : 1
-                    "
-                    v-if="
-                      row.original.status === 'processing' &&
-                      (cell.column.id === 'tracked_page_url' ||
-                        cell.column.id === 'created_by_id')
-                        ? false
-                        : true
-                    "
-                    :class="
-                      cn(
-                        {
-                          'sticky bg-background/95': cell.column.getIsPinned()
-                        },
-                        cell.column.getIsPinned() === 'left'
-                          ? 'left-0'
-                          : 'right-0'
-                      )
-                    ">
-                    <FlexRender
-                      :render="cell.column.columnDef.cell"
-                      :props="cell.getContext()" />
+            <template v-if="table.getRowModel().rows?.length">
+              <template
+                v-for="row in table.getRowModel().rows"
+                :key="row.id">
+                <TableRow
+                  :data-state="row.getIsSelected() && 'selected'"
+                  class="h-14 hover:bg-muted/50"
+                  :class="tableRowClass(row)"
+                  @click="tableRowClicked(row)">
+                  <template
+                    v-for="cell in row.getVisibleCells()"
+                    :key="cell.id">
+                    <TableCell
+                      :data-pinned="cell.column.getIsPinned()"
+                      :colspan="
+                        cell.column.id === 'title' &&
+                        row.original.status === 'processing'
+                          ? 3
+                          : 1
+                      "
+                      v-if="
+                        row.original.status === 'processing' &&
+                        (cell.column.id === 'tracked_page_url' ||
+                          cell.column.id === 'created_by_id')
+                          ? false
+                          : true
+                      "
+                      :class="
+                        cn(
+                          {
+                            'sticky bg-background/95': cell.column.getIsPinned()
+                          },
+                          cell.column.getIsPinned() === 'left'
+                            ? 'left-0'
+                            : 'right-0'
+                        )
+                      ">
+                      <FlexRender
+                        :render="cell.column.columnDef.cell"
+                        :props="cell.getContext()" />
+                    </TableCell>
+                  </template>
+                </TableRow>
+                <TableRow v-if="row.getIsExpanded()">
+                  <TableCell :colspan="row.getAllCells().length">
+                    {{ JSON.stringify(row.original) }}
                   </TableCell>
-                </template>
-              </TableRow>
-              <TableRow v-if="row.getIsExpanded()">
-                <TableCell :colspan="row.getAllCells().length">
-                  {{ JSON.stringify(row.original) }}
-                </TableCell>
-              </TableRow>
+                </TableRow>
+              </template>
             </template>
-          </template>
 
-          <TableRow
-            v-if="
-              !table.getRowModel().rows?.length &&
-              !documentStore.isCreatingDocument
-            ">
-            <TableCell
-              :colspan="columns.length"
-              class="h-24 text-center">
-              No results.
-            </TableCell>
-          </TableRow>
-        </TableBody>
-      </Table>
-    </div>
-    <div class="flex items-center justify-end space-x-2 py-4">
-      <div class="space-x-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label="Previous page"
-          :disabled="!table.getCanPreviousPage()"
-          @click="table.previousPage()">
-          <LucideChevronLeft />
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label="Next page"
-          :disabled="!table.getCanNextPage()"
-          @click="table.nextPage()">
-          <LucideChevronRight />
-        </Button>
+            <TableRow
+              v-if="
+                !table.getRowModel().rows?.length &&
+                !documentStore.isCreatingDocument
+              ">
+              <TableCell
+                :colspan="columns.length"
+                class="h-24 text-center">
+                No results.
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
+      <div class="flex items-center justify-end space-x-2 py-4">
+        <div class="space-x-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Previous page"
+            :disabled="!table.getCanPreviousPage()"
+            @click="table.previousPage()">
+            <LucideChevronLeft />
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label="Next page"
+            :disabled="!table.getCanNextPage()"
+            @click="table.nextPage()">
+            <LucideChevronRight />
+          </Button>
+        </div>
       </div>
     </div>
   </div>
+  <DocumentIndexDataTableSkeleton v-else />
 
   <Dialog
     :open="!!documentToDelete"
@@ -208,36 +213,23 @@ import {
   type PaginationState,
   type TableOptions,
   type ColumnDef,
-  type Cell,
-  type Column,
-  type FilterFn,
   type Row
 } from '@tanstack/vue-table'
-import { Button } from '~/components/ui/button'
-import { Badge } from '~/components/ui/badge'
 import { cn, valueUpdater } from '~/lib/utils'
 import {
   LucideChevronLeft,
   LucideChevronRight,
   LucideMoreHorizontal,
   LucideTrash,
-  LucideFileText,
-  LucideNewspaper,
-  LucideShoppingBag,
-  LucideRotateCw,
   LucideCheckCircle2,
   LucideXCircle,
   LucideLoader2,
-  LucideCircle,
-  Loader2Icon
+  LucideCircle
 } from 'lucide-vue-next'
-import type { Document } from '~/types/document'
-import type { Table } from '@tanstack/vue-table'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '~/components/ui/dropdown-menu'
 import {
@@ -256,11 +248,10 @@ import CreateForm from '~/components/Document/CreateForm.vue'
 import Skeleton from '~/components/ui/skeleton/Skeleton.vue'
 import { Avatar, AvatarFallback } from '~/components/ui/avatar'
 import { useApi } from '~/composables/useApi'
-import { Progress } from '@/components/ui/progress'
-import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert'
 import DocumentIndexDataTableCellStatus from './IndexDataTable/Cell/Status.vue'
 import DocumentIndexDataTableCellTitle from './IndexDataTable/Cell/Title.vue'
 import DocumentIndexDataTableCellURL from './IndexDataTable/Cell/URL.vue'
+import Button from '../ui/button/Button.vue'
 
 const columnHelper = createColumnHelper<ApiDocument>()
 
@@ -347,13 +338,6 @@ interface TableRow {
   getValue: (key: string) => string | null
 }
 
-const columnFilters = ref<ColumnFiltersState>([])
-const globalFilter = ref<string>('')
-const pagination = ref<PaginationState>({
-  pageIndex: 0,
-  pageSize: 15
-})
-
 const { data: userData } = await useFetch('/api/user-data')
 const TENANT_FILTER_KEY = 'tennant_filter'
 
@@ -369,8 +353,6 @@ const processingDocumentIds = ref<Set<string>>(new Set())
 const documentStatuses = ref<Record<string, string>>({})
 const documentProgress = ref<Record<string, number>>({})
 const highestCompletedTasksCount = ref<Record<string, number>>({})
-
-const showTable = ref(false)
 
 const documentTasks = ref<
   Record<
@@ -716,7 +698,17 @@ onMounted(async () => {
   if (tenantLSValue != null) {
     defaultTenantId = tenantLSValue === 0 ? null : tenantLSValue
   }
-  tenantID.value = defaultTenantId ?? '0'
+  tenantID.value = defaultTenantId ? (defaultTenantId as string) : '0'
+
+  console.log(tenantID.value)
+
+  if (tenantID.value == '0') {
+    await documentStore.fetchDocuments()
+  } else {
+    await documentStore.fetchDocuments({
+      filters: { tenant_id: tenantID.value }
+    })
+  }
 
   // Update column visibility based on tenant count and superuser status
   columnVisibility.value = {
@@ -727,21 +719,6 @@ onMounted(async () => {
   }
 
   // Apply the tenant filter if a default tenant is selected and user has multiple tenants
-  if (
-    defaultTenantId &&
-    (documentStore.tenants.length > 1 || userData.is_superuser === true)
-  ) {
-    // Need to wait for table to be initialized
-    nextTick(() => {
-      if (table.value) {
-        console.log('Applying initial tenant filter:', defaultTenantId)
-        applyCustomFilter([defaultTenantId], 'tenant_id')
-      }
-      showTable.value = true
-    })
-  } else {
-    showTable.value = true
-  }
 
   // Initialize document statuses
   documentStore.documents.forEach((doc) => {
@@ -762,23 +739,6 @@ onMounted(async () => {
     let currentTask = ''
     let completedTasks = 0
     const totalTasks = 7 // Always use 7 as the fixed core task count
-
-    // If brief_metadata has task_chain data, use it to initialize tasks
-    if (doc.brief_metadata) {
-      // Use type casting to access potentially missing properties
-      const metadata = doc.brief_metadata as any
-      if (metadata.task_chain) {
-        const taskChain = metadata.task_chain
-        currentTask = taskChain.current_task || ''
-
-        // Count completed tasks
-        if (taskChain.tasks) {
-          completedTasks = Object.values(taskChain.tasks).filter(
-            (task: any) => task.completed
-          ).length
-        }
-      }
-    }
 
     // Initialize highest completed task count
     highestCompletedTasksCount.value[doc.id] = completedTasks
@@ -1074,66 +1034,36 @@ const columns: ColumnDef<ApiDocument>[] = [
   }
 ]
 
-const applyCustomFilter = (value: [], columnId: string) => {
-  const filters = [...table.value.getState().columnFilters]
-  const existingFilterIndex = filters.findIndex(
-    (filter) => filter.id === columnId
-  )
-
-  if (existingFilterIndex > -1) {
-    // Update existing filter
-    filters[existingFilterIndex].value = value
-  } else {
-    // Add new filter
-    filters.push({ id: columnId, value })
-  }
-  // Update table state with new filters
-  columnFilters.value = filters
-}
+const pagination = ref<PaginationState>({
+  pageIndex: 0,
+  pageSize: 15
+})
 
 const tableOptions: TableOptions<ApiDocument> = {
   get data() {
     return documentStore.documents
   },
   columns,
+  manualPagination: true,
+  pageCount: Math.ceil(
+    documentStore.paginationStatus.total / pagination.value.pageSize
+  ),
   getCoreRowModel: getCoreRowModel(),
-  getPaginationRowModel: getPaginationRowModel(),
-  getSortedRowModel: getSortedRowModel(),
-  getFilteredRowModel: getFilteredRowModel(),
-  getExpandedRowModel: getExpandedRowModel(),
-  onSortingChange: (updaterOrValue) => valueUpdater(updaterOrValue, sorting),
-  onColumnFiltersChange: (updaterOrValue) =>
-    valueUpdater(updaterOrValue, columnFilters),
-  onColumnVisibilityChange: (updaterOrValue) =>
-    valueUpdater(updaterOrValue, columnVisibility),
-  onRowSelectionChange: (updaterOrValue) =>
-    valueUpdater(updaterOrValue, rowSelection),
-  onExpandedChange: (updaterOrValue) => valueUpdater(updaterOrValue, expanded),
+
   onPaginationChange: (updater) => {
-    pagination.value =
+    const newPagination =
       typeof updater === 'function' ? updater(pagination.value) : updater
+    pagination.value = newPagination
+
+    documentStore.fetchDocuments({
+      pageIndex: newPagination.pageIndex,
+      pageSize: newPagination.pageSize
+    })
   },
+
   state: {
-    get sorting() {
-      return sorting.value
-    },
-    get columnFilters() {
-      return columnFilters.value
-    },
-    get columnVisibility() {
-      return columnVisibility.value
-    },
-    get rowSelection() {
-      return rowSelection.value
-    },
-    get expanded() {
-      return expanded.value
-    },
     get pagination() {
       return pagination.value
-    },
-    get globalFilter() {
-      return globalFilter.value
     }
   }
 }
@@ -1141,40 +1071,28 @@ const tableOptions: TableOptions<ApiDocument> = {
 const table = ref(useVueTable(tableOptions))
 
 const onGlobalFilterChange = (value: string | number) => {
-  if (typeof value === 'string') {
-    globalFilter.value = value
-
-    // Apply the filter to the table
-    if (value) {
-      const searchValue = value.toLowerCase()
-      // Filter the documents based on the search value
-      const filteredDocs = documentStore.documents.filter(
-        (doc) =>
-          doc.title.toLowerCase().includes(searchValue) ||
-          (doc.description &&
-            doc.description.toLowerCase().includes(searchValue)) ||
-          (doc.focus_keyword &&
-            doc.focus_keyword.toLowerCase().includes(searchValue)) ||
-          (doc.url && doc.url.toLowerCase().includes(searchValue)) ||
-          (doc.page_type && doc.page_type.toLowerCase().includes(searchValue))
-      )
-
-      // Update the table with filtered data
-      table.value.setGlobalFilter(value)
-    } else {
-      // Reset to show all documents
-      table.value.resetGlobalFilter()
-    }
+  const filters = documentStore.documentFilterParameters.filters
+  if (value === '') {
+    delete filters['search']
+  } else {
+    filters['search'] = value
   }
+  documentStore.fetchDocuments({
+    filters: filters
+  })
 }
 
 const onTenantFilterChange = (value: string | number) => {
   tenantID.value = value
-  // Convert string to number if needed, since tenant_id is stored as a number
-  const numericValue = typeof value === 'string' ? parseInt(value) : value
-  localStorage.setItem(TENANT_FILTER_KEY, String(numericValue))
-  // Apply filter only if a valid tenant is selected (not '0')
-  applyCustomFilter(value === '0' ? [] : [numericValue], 'tenant_id')
+  const filters = documentStore.documentFilterParameters.filters
+  if (value === '0') {
+    delete filters['tenant_id']
+  } else {
+    filters['tenant_id'] = value
+  }
+  documentStore.fetchDocuments({
+    filters: filters
+  })
 }
 
 const confirmDelete = async () => {
