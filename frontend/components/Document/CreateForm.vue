@@ -172,7 +172,7 @@
                       <SelectItem
                         v-for="tenant in documentStore.tenants"
                         :key="tenant.id"
-                        :value="tenant.id">
+                        :value="tenant.id.toString()">
                         {{ tenant.name }} ({{ tenant.domain }})
                         {{ tenant.selected ? ' - default' : '' }}
                       </SelectItem>
@@ -207,7 +207,6 @@ import { toTypedSchema } from '@vee-validate/zod'
 import * as z from 'zod'
 import { useForm } from 'vee-validate'
 import { useDocumentStore } from '~/store/document'
-const runtimeConfig = useRuntimeConfig()
 
 const emit = defineEmits(['documentCreated'])
 
@@ -215,8 +214,6 @@ const documentStore = useDocumentStore()
 const { createDocument, processDocument } = documentStore
 
 const { data: userData } = await useFetch('/api/user-data')
-
-const url = `${runtimeConfig.backendUrl}/documents`
 
 const isOpen = ref<boolean>(false)
 
@@ -226,7 +223,7 @@ const getDefaultTenantId = () => {
   const selectedTenant = documentStore.tenants.find(
     (tenant) => tenant.selected == true
   )
-  return selectedTenant ? selectedTenant.id : null
+  return selectedTenant ? selectedTenant.id.toString() : undefined
 }
 
 const formSchema = toTypedSchema(
@@ -237,7 +234,7 @@ const formSchema = toTypedSchema(
     page_type: z.enum(['product', 'advisory', 'blog']),
     country: z.enum(['DE', 'AU', 'CZ', 'IE', 'CH']),
     language: z.enum(['DE', 'EN', 'CS']),
-    tenant_id: z.union([z.number(), z.null()]).optional()
+    tenant_id: z.string().optional()
   })
 )
 
