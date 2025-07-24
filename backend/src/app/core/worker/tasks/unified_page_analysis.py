@@ -7,13 +7,16 @@ from typing import Any, Protocol, TypeAlias, Union, cast
 from urllib.parse import urljoin, urlparse
 
 import extruct
+import lexorank
 from arq.worker import Worker
 from bs4 import BeautifulSoup, Tag
 from bs4.element import AttributeValueList
 from loguru import logger
+from mistletoe import Document
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from thefuzz import fuzz
 
 from src.app.core.utils.common import get_nested
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
@@ -21,7 +24,7 @@ from src.app.core.utils.redis_helpers import safe_hgetall, safe_hmset, update_ta
 from src.app.core.utils.task_helpers import execute_task_with_progress, update_brief_metadata
 from src.app.core.worker.db import async_session
 from src.app.core.worker.utils import get_tracked_pages
-from src.app.models.seo import PageSnapshot, SnapshotHeading
+from src.app.models.seo import PageContent, PageSnapshot, SnapshotHeading
 from src.app.models.serp import BriefCompetitor, CompetitorHeading, CompetitorPage, CompetitorSnapshot
 
 
@@ -891,6 +894,9 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
                             },
                         }
 
+                    # Generate page content from markdown
+                    await generate_page_content(snapshot.id)
+
                     # Update progress
                     processed_pages += 1
                     progress = int((processed_pages / total_pages) * 100) if total_pages > 0 else 0
@@ -1592,3 +1598,57 @@ async def mark_snapshot_analysis_failed(snapshot_id: int, is_competitor: bool, e
     except Exception as e:
         logger.error(f"Failed to update error status for snapshot {snapshot_id}: {str(e)}")
         # We can't do much if this fails
+
+
+def _grab_source_chunk(lines: Sequence[str], start_idx: int | None, next_start_idx: int | None) -> str:
+    end_idx = (next_start_idx or len(lines)) - 1
+    return "\n".join(lines[start_idx : end_idx + 1]).rstrip()
+
+
+async def generate_page_content(snapshot_id: int) -> list[PageContent]:
+    async with optimized_transaction_pattern() as session:
+        snapshot = await session.get(PageSnapshot, snapshot_id)
+        if not snapshot:
+            logger.warning(f"Snapshot {snapshot_id} not found for conversion to PageContent")
+            return []
+        md_text = snapshot.content
+        faqs = get_nested(
+            snapshot.content_analysis or {},
+            ["content_elements", "faqs", "items"],
+            default=cast(list[dict[str, Any]], []),
+        )
+        # --------------------- render markdown → token list -------------------
+        doc = Document(md_text)
+        lines = md_text.splitlines()
+
+        flat = []
+        faq_q_first = faqs[0]["question"].strip()
+        faq_a_last = faqs[-1]["answer"].strip()
+        is_faq_section = False
+        rank = lexorank.middle(lexorank.Bucket.BUCEKT_0)
+        for i, tok in enumerate(doc.children):
+            start = tok.line_number - 1
+            next_start = doc.children[i + 1].line_number - 1 if i + 1 < len(doc.children) else None
+            content = _grab_source_chunk(lines, start, next_start)
+
+            if fuzz.token_sort_ratio(faq_q_first, content) > 97:
+                is_faq_section = True
+
+            flat.append(
+                PageContent(
+                    snapshot_id=snapshot_id,
+                    type="FAQ" if is_faq_section else tok.__class__.__name__,
+                    level=None if is_faq_section else getattr(tok, "level", None),
+                    position=str(rank),
+                    content=content,
+                )
+            )
+
+            if is_faq_section and fuzz.token_sort_ratio(faq_a_last, content) > 70:
+                is_faq_section = False
+            rank = rank.next()
+        session.add_all(flat)
+        await session.commit()
+        logger.info(f"Converted snapshot {snapshot_id} to {len(flat)} PageContent records")
+
+    return flat

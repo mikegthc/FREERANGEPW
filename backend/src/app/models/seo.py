@@ -276,6 +276,7 @@ class PageSnapshot(Base):
     # Relationships
     tracked_page: Mapped["TrackedPage"] = relationship("TrackedPage", back_populates="snapshots")
     headings: Mapped[list["SnapshotHeading"]] = relationship("SnapshotHeading", back_populates="snapshot")
+    page_content: Mapped[list["PageContent"]] = relationship("PageContent", back_populates="snapshot")
 
     @property
     def faq_count(self) -> int | None:
@@ -306,6 +307,22 @@ class PageSnapshot(Base):
     def cta_count(self) -> int | None:
         """Get CTA count from content analysis."""
         return get_nested(self.content_analysis or {}, ["content_elements", "ctas", "count"])
+
+
+class PageContent(Base):
+    """Content of a page snapshot."""
+
+    __tablename__ = "page_content"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    snapshot_id: Mapped[int] = mapped_column(ForeignKey("page_snapshot.id"), index=True)
+    type: Mapped[str] = mapped_column(String(50), nullable=False)
+    level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    position: Mapped[str] = mapped_column(String(50), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+
+    # Relationships
+    snapshot: Mapped[PageSnapshot] = relationship("PageSnapshot", back_populates="page_content")
 
 
 class SnapshotHeading(Base):

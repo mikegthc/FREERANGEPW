@@ -75,23 +75,22 @@ def _insert_missing_separators(md: str) -> str:
 # ============================================================================
 # 3. Headings
 # ============================================================================
-_SETEXT_TOP_RE = re.compile(r"^\s*(=+|-+)\s*$", re.MULTILINE)
+_SETEXT_TOP_RE = re.compile(r"^\s*(?:={3,}|-{3,})\s*$")  # ≥3 chars
 
 
 def _fix_headings(md: str) -> str:
     lines, fixed, i = md.splitlines(), [], 0
-
     while i < len(lines):
         line = lines[i]
 
-        # ATX: ensure single space *only when missing*
+        # ATX: add missing space after hash-run (but leave '## ' alone)
         if line.lstrip().startswith("#"):
             line = re.sub(r"^(#+)([^\s#])", r"\1 \2", line)
             fixed.append(line)
             i += 1
             continue
 
-        # Setext → ATX (unchanged logic)
+        # Setext → ATX  (only if underline has ≥3 chars now)
         if i > 0 and _SETEXT_TOP_RE.fullmatch(line) and not lines[i - 1].lstrip().startswith("#"):
             level = 1 if line.strip()[0] == "=" else 2
             fixed[-1] = f"{'#' * level} {lines[i - 1].strip()}"
@@ -100,43 +99,73 @@ def _fix_headings(md: str) -> str:
 
         fixed.append(line)
         i += 1
-
     return "\n".join(fixed)
 
 
 # ============================================================================
 # 4. Lists
 # ============================================================================
-_HR_RE = re.compile(r"^\s*(?:[*-_]\s*){3,}$")
+_HR_RE = re.compile(r"^\s*(?:[*-_]\s*){3,}$")  # real <hr>, ≥3 chars
+_BULLET_RE = re.compile(r"^([ \t]*)([*+-])\s+(.*)")
+_BULLET_MARKER_ONLY_RE = re.compile(r"^([ \t]*)([*+-])\s*$")
 
 
 def _normalise_bullets(md: str) -> str:
-    """Standardise bullet marker to '-' and drop blank lines *inside* list, but leave horizontal rules (*** ---
-    ___) untouched."""
-    out, lines, in_list = [], md.splitlines(), False
+    """• Unify bullet marker to ‘-’ • Merge “marker on own line + text on next line” into one • Skip blanks
+    *inside* a list • Leave horizontal rules (*** --- ___) untouched • **Ensure one blank line after the list
+    ends**"""
+    out: list[str] = []
+    lines = md.splitlines()
+    i, in_list = 0, False
 
-    for idx, line in enumerate(lines):
-        # ---------- 1) TRUE HORIZONTAL RULE?  ------------------------------
+    while i < len(lines):
+        line = lines[i]
+
+        # 1) Horizontal rule – keep verbatim, break list if any
         if _HR_RE.fullmatch(line):
-            in_list = False  # break any running list
-            out.append(line)  # keep it verbatim
+            if in_list and out and out[-1].strip():
+                out.append("")  # blank line after list
+            in_list = False
+            out.append(line)
+            i += 1
             continue
 
-        # ---------- 2) BULLET ITEM?  ---------------------------------------
-        m = re.match(r"^([ \t]*)([*+-])\s+(.*)", line)
+        # 2) Bullet with inline text   “- text …”
+        m = _BULLET_RE.match(line)
         if m:
-            indent, content = m.group(1), m.group(3)
-            out.append(f"{indent}- {content}")  # unify bullet to '-'
+            out.append(f"{m.group(1)}- {m.group(3)}")  # standardise to '-'
             in_list = True
+            i += 1
             continue
 
-        # ---------- 3) BLANK INSIDE LIST?  ---------------------------------
-        if in_list and not line.strip():
-            nxt = lines[idx + 1] if idx + 1 < len(lines) else ""
-            if re.match(r"^[ \t]*([*+-]|\d+\.)\s+", nxt):
-                continue  # skip blank within list item group
+        # 3) Bullet marker *alone* on a line
+        m = _BULLET_MARKER_ONLY_RE.match(line)
+        if m:
+            indent = m.group(1)
+            # grab next non-blank line as the bullet content
+            j = i + 1
+            while j < len(lines) and not lines[j].strip():
+                j += 1
+            if j < len(lines):
+                out.append(f"{indent}- {lines[j].strip()}")
+                in_list = True
+                i = j + 1
+                # swallow following blank lines inside the list group
+                while i < len(lines) and not lines[i].strip():
+                    i += 1
+                continue
 
-        in_list = False
+        # 4) Any other line
+        if in_list:
+            # end of list – ensure exactly one blank line before non-list block
+            if out and out[-1].strip():
+                out.append("")
+            in_list = False
         out.append(line)
+        i += 1
+
+    # final file: if still “inside” list, make sure it ends with a newline
+    if in_list and out and out[-1].strip():
+        out.append("")
 
     return "\n".join(out)
