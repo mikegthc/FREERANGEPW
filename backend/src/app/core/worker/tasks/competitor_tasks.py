@@ -22,6 +22,7 @@ from sqlalchemy.orm import joinedload
 
 from src.app.core.utils.common import get_nested
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
+from src.app.core.utils.markdown import normalise_markdown
 from src.app.core.utils.redis_helpers import safe_hgetall, safe_hmset
 from src.app.core.utils.task_helpers import execute_batch_tasks_with_progress
 from src.app.core.worker.constants import RETRY_DELAY, WAIT_TIMEOUT, queue_name
@@ -130,11 +131,14 @@ async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int
                     data = response.get("data", {})
                     raw_html = data.get("rawHtml", "")
                     markdown = data.get("markdown", "")
+                    if markdown:
+                        # Normalize markdown content
+                        markdown = normalise_markdown(markdown)
 
                     if not raw_html:
                         error_msg = "Empty HTML content in response"
                         logger.error(f"❌ {error_msg} for {competitor_page.url}")
-                        raise Retry(f"Empty content from {competitor_page.url}")
+                        raise Retry(defer=RETRY_DELAY)
 
                     logger.info(f"Successfully scraped page {competitor_page.url}")
 
@@ -172,10 +176,10 @@ async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int
 
                 except (httpx.ReadTimeout, httpx.ConnectTimeout) as e:
                     logger.warning(f"⚠️ Timeout scraping [url={competitor_page.url}]: {str(e)}")
-                    raise Retry(f"Timeout scraping {competitor_page.url}")
+                    raise Retry(defer=RETRY_DELAY)
                 except httpx.NetworkError as e:
                     logger.warning(f"⚠️ Network error scraping [url={competitor_page.url}]: {str(e)}")
-                    raise Retry(f"Network error scraping {competitor_page.url}")
+                    raise Retry(defer=RETRY_DELAY)
                 except Exception as e:
                     logger.exception(f"❌ Scraping failed [url={competitor_page.url}]: {str(e)}")
                     raise
@@ -184,7 +188,7 @@ async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int
         logger.warning(
             f"⚠️ Retryable error in competitor page scrape [competitor_page_id={competitor_page_id}]: {str(e)}"
         )
-        raise Retry(str(e))
+        raise Retry(defer=RETRY_DELAY)
     except Exception as e:
         logger.exception(f"❌ Error in competitor page scrape [competitor_page_id={competitor_page_id}]: {str(e)}")
         raise
@@ -203,17 +207,19 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
         async with get_db_session() as session:
             async with session.begin():
                 # Get the snapshot
-                result = await session.execute(select(CompetitorSnapshot).where(CompetitorSnapshot.id == snapshot_id))
-                snapshot = result.scalar_one_or_none()
+                result_cs = await session.execute(
+                    select(CompetitorSnapshot).where(CompetitorSnapshot.id == snapshot_id)
+                )
+                snapshot = result_cs.scalar_one_or_none()
 
                 if not snapshot:
                     raise ValueError(f"Snapshot {snapshot_id} not found")
 
                 # Get the competitor page for the URL
-                result = await session.execute(
+                result_cp = await session.execute(
                     select(CompetitorPage).where(CompetitorPage.id == snapshot.competitor_page_id)
                 )
-                competitor_page = result.scalar_one_or_none()
+                competitor_page = result_cp.scalar_one_or_none()
 
                 if not competitor_page:
                     raise ValueError(f"Competitor page not found for snapshot {snapshot_id}")
@@ -602,7 +608,7 @@ async def process_competitors_for_graph(redis: ArqRedis, brief_id: int, force: b
                 if job is None:
                     logger.info(f"Job {job_id} already exists, retrieving")
                     # Wait for job with timeout and proper error handling
-                    job_result = await redis.get_job_result(job_id, timeout=1)
+                    job_result = await redis._get_job_result(job_id.encode())
 
                     if job_result is not None:
                         # Job has completed previously
@@ -636,6 +642,13 @@ async def process_competitors_for_graph(redis: ArqRedis, brief_id: int, force: b
                             "snapshot_id": snapshot_id,
                             "message": job_result,
                             "already_processed": True,
+                        }
+                    else:
+                        logger.warning(f"Job {job_id} exists but has no result, processing it now")
+                        return {
+                            "status": "error",
+                            "message": "Job exists but has no result",
+                            "competitor_id": competitor.id,
                         }
                 else:
                     # Wait for job with timeout and proper error handling

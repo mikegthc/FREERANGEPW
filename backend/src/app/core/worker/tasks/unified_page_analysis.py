@@ -3,7 +3,7 @@ import json
 import re
 from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import UTC, datetime
-from typing import Any, Protocol, Union, cast
+from typing import Any, Protocol, TypeAlias, Union, cast
 from urllib.parse import urljoin, urlparse
 
 import extruct
@@ -13,6 +13,7 @@ from bs4.element import AttributeValueList
 from loguru import logger
 from redis.asyncio import Redis
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.utils.common import get_nested
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
@@ -589,7 +590,18 @@ class ContentAnalyzer:
                 results["by_type"][st].append({"source": source_type, "properties": properties})
 
 
-def clean_for_serialization(obj, max_depth=5, current_depth=0):
+Serializable: TypeAlias = Union[
+    str,
+    int,
+    float,
+    bool,
+    None,
+    dict[str, "Serializable"],
+    list["Serializable"],
+]
+
+
+def clean_for_serialization(obj: Any, max_depth: int = 5, current_depth: int = 0) -> Serializable:
     """Clean an object to make it serializable, handling BeautifulSoup and other complex types.
 
     Args:
@@ -626,7 +638,9 @@ def clean_for_serialization(obj, max_depth=5, current_depth=0):
     return obj
 
 
-async def get_snapshot_info(session, snapshot_id: int) -> tuple[Any, bool]:
+async def get_snapshot_info(
+    session: AsyncSession, snapshot_id: int
+) -> tuple[PageSnapshot | CompetitorSnapshot | None, bool]:
     """Get a snapshot by ID and determine if it's a competitor or tracked page snapshot.
 
     Args:
@@ -636,6 +650,7 @@ async def get_snapshot_info(session, snapshot_id: int) -> tuple[Any, bool]:
     Returns:
         tuple[Any, bool]: (snapshot, is_competitor)
     """
+    snapshot: PageSnapshot | CompetitorSnapshot | None
     # Try to get PageSnapshot first
     snapshot = await session.get(PageSnapshot, snapshot_id)
     is_competitor = False
@@ -648,7 +663,7 @@ async def get_snapshot_info(session, snapshot_id: int) -> tuple[Any, bool]:
     return snapshot, is_competitor
 
 
-async def process_unified_content_analysis_for_graph(*args, **kwargs) -> dict[str, Any]:
+async def process_unified_content_analysis_for_graph(*args: Any, **kwargs: Any) -> dict[str, Any]:
     """Process content analysis as part of the graph-based brief processing. Handles both tracked pages and
     competitor pages in a unified way.
 

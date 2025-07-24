@@ -13,6 +13,46 @@ from src.app.core.config import settings
 
 FIRECRAWL_API_URL = "https://api.firecrawl.dev/v1/scrape"
 
+EXCLUDED_TAGS = [
+    # ─── Pop‑ups & overlays ──────────────────────────────────────────────
+    "#popup",
+    ".popup",
+    "#c-popup",
+    ".c-popup",
+    # ─── Social / share dividers ─────────────────────────────────────────
+    ".social-divider",
+    "#social-divider",
+    ".c-social-divider",
+    "#c-social-divider",
+    ".share",
+    "#share",
+    ".social-share",
+    "#social-share",
+    # ─── In‑product helpers / chatbots ───────────────────────────────────
+    ".user-assistant",
+    "#user-assistant",
+    ".c-user-assistant",
+    "#c-user-assistant",
+    ".chatbot",
+    "#chatbot",
+    # ─── Cookie / GDPR / subscription banners ───────────────────────────
+    ".cookie-banner",
+    "#cookie-banner",
+    ".cookie-consent",
+    "#cookie-consent",
+    ".gdpr",
+    "#gdpr",
+    ".subscribe",
+    "#subscribe",
+    ".newsletter",
+    "#newsletter",
+    # ─── Comment sections ───────────────────────────────────────────────
+    ".comments",
+    "#comments",
+    ".comment-section",
+    "#comment-section",
+]
+
 
 class FirecrawlService:
     """Service for handling Firecrawl operations."""
@@ -129,6 +169,7 @@ class FirecrawlService:
                 "url": url,
                 "formats": ["markdown", "html", "rawHtml"],
                 "onlyMainContent": True,
+                "excludeTags": EXCLUDED_TAGS,
                 "waitFor": 5000,
                 "blockAds": True,
                 "timeout": 15000,  # 15 seconds
@@ -321,6 +362,7 @@ class FirecrawlService:
                     "url": url,
                     "formats": ["markdown", "html", "rawHtml"],
                     "onlyMainContent": True,
+                    "excludeTags": EXCLUDED_TAGS,
                     "waitFor": 5000,
                     "blockAds": True,
                     "timeout": 15000,  # 15 seconds

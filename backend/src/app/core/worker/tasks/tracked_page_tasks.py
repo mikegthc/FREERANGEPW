@@ -20,6 +20,7 @@ from sqlalchemy.orm import selectinload
 from src.app.core.config import settings
 from src.app.core.utils.common import get_nested
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
+from src.app.core.utils.markdown import normalise_markdown
 from src.app.core.worker.constants import WAIT_TIMEOUT, queue_name
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.utils import (
@@ -159,13 +160,17 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = F
 
                 # Create successful snapshot
                 try:
+                    markdown_content = data.get("markdown", "")
+                    if markdown_content:
+                        # Normalize markdown content
+                        markdown_content = normalise_markdown(markdown_content)
                     snapshot = PageSnapshot(
                         tracked_page_id=tracked_page_id,
                         url=tracked_page.main_url,
                         title=get_nested(data, ["metadata", "title"], tracked_page.title or ""),
-                        content=data.get("markdown", ""),
+                        content=markdown_content,
                         raw_html=data.get("rawHtml", ""),
-                        markdown_content=data.get("markdown", ""),
+                        markdown_content=markdown_content,
                         content_hash=str(hash(data.get("rawHtml", ""))),
                         status="completed",
                         error_message=None,
