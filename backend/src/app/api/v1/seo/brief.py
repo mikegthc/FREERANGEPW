@@ -138,7 +138,7 @@ async def create_brief(
             )  # to be sure: limit to 1
             result = await db.execute(stmt)
             tenant_user = result.scalar_one_or_none()
-            tenant_id = tenant_user.tenant_id
+            tenant_id = tenant_user.tenant_id if tenant_user else None
         else:
             # Get the single associated tenant from user
             stmt = (
@@ -146,7 +146,7 @@ async def create_brief(
             )  # to be sure: limit to 1
             result = await db.execute(stmt)
             tenant_user = result.scalar_one_or_none()
-            tenant_id = tenant_user.tenant_id
+            tenant_id = tenant_user.tenant_id if tenant_user else None
 
         # Raise an error if user is not associated with any tenant
         if not tenant_id:

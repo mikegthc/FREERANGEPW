@@ -123,7 +123,6 @@ class BriefResponse(BaseModel):
     model_config = {"from_attributes": True}
 
 
-# List Response Schemas
 class BriefListResponse(BaseModel):
     """Schema for list of briefs response."""
 

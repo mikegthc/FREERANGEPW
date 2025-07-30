@@ -8,10 +8,12 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy import (
     Enum as SQLAlchemyEnum,
@@ -21,7 +23,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.db.base_model import Base, UserTrackedBase
 from ..core.utils.common import get_nested
-from .enums import CountryEnum, LanguageEnum
+from .enums import CountryEnum, DocumentType, LanguageEnum
 
 if TYPE_CHECKING:
     from .serp import BriefCompetitor, CompetitorPage, SerpQuery
@@ -30,14 +32,37 @@ if TYPE_CHECKING:
     from .user import User
 
 
-class Brief(UserTrackedBase):
+class Document(UserTrackedBase):
+    """Everything that behaves like a document lives here."""
+
+    __tablename__ = "documents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    type: Mapped[DocumentType] = mapped_column(
+        SQLAlchemyEnum(DocumentType, name="document_type", postgresql_enum=True),
+        nullable=False,
+    )  # polymorphic discriminator
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+
+    __mapper_args__ = {
+        "polymorphic_on": type,
+        "with_polymorphic": "*",  # lets you query Document and get all subclasses
+    }
+
+
+class Brief(Document):
     """SEO Brief model."""
 
     __tablename__ = "brief"
     __allow_unmapped__ = True  # Allow non-mapped attributes
+    __mapper_args__ = {"polymorphic_identity": DocumentType.BRIEF}
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+        autoincrement=False,
+    )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(
@@ -82,6 +107,12 @@ class Brief(UserTrackedBase):
     )
     competitors: Mapped[list["BriefCompetitor"]] = relationship(
         "BriefCompetitor", back_populates="brief", cascade="all, delete-orphan"
+    )
+    content_optimizations: Mapped[list["ContentOptimization"]] = relationship(
+        "ContentOptimization",
+        back_populates="brief",
+        foreign_keys="[ContentOptimization.brief_id]",  # ← disambiguate the reverse side
+        primaryjoin="ContentOptimization.brief_id == Brief.id",
     )
 
     # Non-mapped attributes
@@ -188,6 +219,80 @@ class Brief(UserTrackedBase):
         return self.__str__()
 
 
+class ContentOptimization(Document):
+    """Content optimization model."""
+
+    __tablename__ = "content_optimization"
+    __mapper_args__ = {"polymorphic_identity": DocumentType.CONTENT_OPTIMIZATION}
+
+    id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+        autoincrement=False,
+    )
+    brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True, nullable=True)
+    page_snapshot_id: Mapped[int] = mapped_column(ForeignKey("page_snapshot.id"), index=True)
+    status: Mapped[str] = mapped_column(String(30), default="draft")
+
+    # Relationships
+    brief: Mapped[Brief | None] = relationship(
+        "Brief",
+        back_populates="content_optimizations",
+        foreign_keys=[brief_id],
+        primaryjoin="ContentOptimization.brief_id == Brief.id",
+        lazy="selectin",
+    )
+    page_snapshot: Mapped["PageSnapshot"] = relationship("PageSnapshot", back_populates="content_optimizations")
+
+    @property
+    def focus_keyword(self) -> str | None:
+        """Get the focus keyword from the associated brief."""
+        if self.brief:
+            return self.brief.focus_keyword
+        return None
+
+    @property
+    def description(self) -> str | None:
+        """Get the description from the associated brief."""
+        if self.brief:
+            return self.brief.description
+        return None
+
+    @property
+    def tracked_page_url(self) -> str | None:
+        """Get the URL of the tracked page associated with this content optimization."""
+        if self.brief and self.brief.tracked_pages:
+            return self.brief.tracked_pages[0].main_url
+        elif self.page_snapshot and self.page_snapshot.tracked_page:
+            # TODO: This part might be problematic
+            return self.page_snapshot.tracked_page.main_url
+        return None
+
+    @property
+    def title(self) -> str:
+        """Get the title from the associated brief or page snapshot."""
+        if self.brief:
+            return self.brief.title
+        elif self.page_snapshot:
+            return self.page_snapshot.title
+        return "Untitled Content Optimization"
+
+    @property
+    def country(self) -> str | None:
+        """Get the country code from the associated brief."""
+        if self.brief:
+            return self.brief.country
+        return None
+
+    @property
+    def language(self) -> str | None:
+        """Get the language code from the associated brief."""
+        if self.brief:
+            return self.brief.language
+        return None
+
+
 class BriefSection(Base):
     """Section within a SEO Brief."""
 
@@ -277,6 +382,9 @@ class PageSnapshot(Base):
     tracked_page: Mapped["TrackedPage"] = relationship("TrackedPage", back_populates="snapshots")
     headings: Mapped[list["SnapshotHeading"]] = relationship("SnapshotHeading", back_populates="snapshot")
     page_content: Mapped[list["PageContent"]] = relationship("PageContent", back_populates="snapshot")
+    content_optimizations: Mapped[list["ContentOptimization"]] = relationship(
+        "ContentOptimization", back_populates="page_snapshot", foreign_keys="[ContentOptimization.page_snapshot_id]"
+    )
 
     @property
     def faq_count(self) -> int | None:
@@ -313,6 +421,15 @@ class PageContent(Base):
     """Content of a page snapshot."""
 
     __tablename__ = "page_content"
+    __table_args__ = (
+        Index(
+            "uix_page_content_snapshot_position_deleted",
+            "snapshot_id",
+            "position",
+            unique=True,
+            postgresql_where=text("is_deleted = false"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     snapshot_id: Mapped[int] = mapped_column(ForeignKey("page_snapshot.id"), index=True)

@@ -37,6 +37,14 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(op.f("ix_page_content_snapshot_id"), "page_content", ["snapshot_id"], unique=False)
+    op.create_index(
+        "uix_page_content_snapshot_position_deleted",
+        "page_content",
+        ["snapshot_id", "position"],
+        unique=True,
+        postgresql_where=sa.text("is_deleted = false"),
+    )
+
     # ### end Alembic commands ###
 
 

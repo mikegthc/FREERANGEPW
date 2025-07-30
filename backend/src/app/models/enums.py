@@ -1,6 +1,7 @@
 from enum import Enum
 from typing import Any, Self
 
+
 class CaseInsensitiveEnum(str, Enum):
     @classmethod
     def _missing_(cls, value: Any) -> Self | None:
@@ -73,6 +74,13 @@ class LanguageEnum(CaseInsensitiveEnum):
     IT = "it"  # Italian
     NL = "nl"  # Dutch
     PL = "pl"  # Polish
+
+
+class DocumentType(str, Enum):
+    """Document types for SEO content."""
+
+    BRIEF = "brief"
+    CONTENT_OPTIMIZATION = "content_optimization"
 
 
 __all__ = ["UserRole", "TenantRole", "PageType", "PageStatus", "CountryEnum", "LanguageEnum"]

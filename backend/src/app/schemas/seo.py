@@ -1,9 +1,9 @@
 from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any
-import nh3
 
-from pydantic import BaseModel, Field, HttpUrl, field_validator, AfterValidator
+import nh3
+from pydantic import AfterValidator, BaseModel, Field, HttpUrl, field_validator
 
 from ..core.schemas import AuditableSchema
 from ..models.enums import CountryEnum, LanguageEnum, PageStatus, PageType

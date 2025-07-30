@@ -1,6 +1,8 @@
 from collections.abc import Hashable, Mapping, Sequence
 from typing import Any, TypeVar, cast, overload
 
+import lexorank
+
 T = TypeVar("T")
 K = TypeVar("K", bound=Hashable)
 
@@ -36,3 +38,18 @@ def get_nested(
         else:
             return default
     return cast(T | None, current)
+
+
+def get_lexorank(prev_rank: str | None = None, next_rank: str | None = None) -> str:
+    """Get a lexorank between two existing ranks."""
+    if prev_rank is None and next_rank is None:
+        return str(lexorank.middle(lexorank.Bucket.BUCEKT_0).next())
+    if prev_rank is None and next_rank:
+        return str(lexorank.parse(next_rank).prev())
+    if next_rank is None and prev_rank:
+        return str(lexorank.parse(prev_rank).next())
+    prev_obj = lexorank.parse(prev_rank)  # type: ignore[arg-type]
+    next_obj = lexorank.parse(next_rank)  # type: ignore[arg-type]
+    if prev_obj >= next_obj:
+        raise ValueError("prev_rank must be less than next_rank.")
+    return str(lexorank.between(prev_obj, next_obj))

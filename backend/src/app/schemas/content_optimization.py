@@ -1,0 +1,127 @@
+from datetime import datetime
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel
+
+from src.app.core.schemas import PositionSchema
+from src.app.models.enums import CountryEnum, LanguageEnum
+from src.app.schemas.validators import clean_html
+
+
+# Base Schemas
+class ContentOptimizationBase(BaseModel):
+    """Base schema for brief sections."""
+
+    brief_id: int | None = None
+    tenant_id: int | None = None
+    page_snapshot_id: int | None = None
+    status: str | None = None
+    created_by_id: int | None = None
+    updated_by_id: int | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class ContentOptimizationCreate(ContentOptimizationBase):
+    """Schema for creating a content optimization."""
+
+    brief_id: int
+
+    model_config = {"extra": "allow"}
+
+
+class ContentOptimizationUpdate(ContentOptimizationBase):
+    """Schema for updating a content optimization."""
+
+    ...
+
+
+class ContentOptimizationResponse(BaseModel):
+    """Schema for content optimization response."""
+
+    id: int
+    brief_id: int | None = None
+    tenant_id: int
+    page_snapshot_id: int | None = None
+    title: str
+    description: str | None = None
+    status: str = "draft"  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
+    focus_keyword: str | None = None
+    country: CountryEnum
+    language: LanguageEnum
+
+    created_at: datetime
+    updated_at: datetime
+    created_by_id: int
+    updated_by_id: int | None = None
+    created_by_name: str | None = None
+    tracked_page_url: str | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class ContentOptimizationInDB(ContentOptimizationBase):
+    """Schema for brief data from database."""
+
+    id: int
+    created_at: datetime
+    updated_at: datetime | None = None
+    created_by_id: int
+    updated_by_id: int | None = None
+    is_deleted: bool = False
+
+    model_config = {"from_attributes": True}
+
+
+# List Response Schemas
+class ContentOptimizationListResponse(BaseModel):
+    """Schema for list of briefs response."""
+
+    items: list[ContentOptimizationResponse]
+    skip: int
+    limit: int
+    total: int
+
+    model_config = {"from_attributes": True}
+
+
+class PageContentBase(BaseModel):
+    """Base schema for page content."""
+
+    position: str | None = None
+    type: str | None = None
+    level: int | None = None
+    content: Annotated[str | None, AfterValidator(clean_html)] = None
+
+
+class PageContentUpdate(PositionSchema, PageContentBase):
+    """Schema for updating page content."""
+
+    position: str | None = None
+    type: str | None = None
+    level: int | None = None
+    content: Annotated[str | None, AfterValidator(clean_html)] = None
+
+
+class PageContentCreate(PositionSchema, PageContentBase):
+    """Schema for updating page content."""
+
+    content_optimization_id: int | None = None
+    position: str | None = None
+    type: str
+    level: int | None = None
+    content: Annotated[str, AfterValidator(clean_html)]
+
+    model_config = {"extra": "allow"}
+
+
+class PageContentResponse(PageContentBase):
+    """Schema for page content."""
+
+    id: int
+    position: str
+    type: str
+    level: int | None = None
+    content: Annotated[str, AfterValidator(clean_html)]
+    created_at: datetime
+    updated_at: datetime | None = None

@@ -1,0 +1,151 @@
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.app.core.db.crud_base import BaseCRUD
+from src.app.core.utils.common import get_lexorank
+from src.app.models.seo import ContentOptimization, PageContent, PageSnapshot
+from src.app.models.tenant import Tenant
+from src.app.models.tracked_page import TrackedPage
+from src.app.schemas.content_optimization import (
+    ContentOptimizationCreate,
+    ContentOptimizationUpdate,
+    PageContentCreate,
+    PageContentUpdate,
+)
+
+
+class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationCreate, ContentOptimizationUpdate]):
+    """CRUD for brief model."""
+
+    async def create(self, db: AsyncSession, *, obj_in: ContentOptimizationCreate) -> ContentOptimization:
+        """Create a new brief."""
+        # Verify tenant exists
+        if not obj_in.tenant_id:
+            raise HTTPException(status_code=400, detail="tenant_id is required")
+
+        tenant_query = select(Tenant).where(Tenant.id == obj_in.tenant_id)
+        tenant = (await db.execute(tenant_query)).scalar_one_or_none()
+        if not tenant:
+            raise HTTPException(status_code=404, detail="Tenant not found")
+
+        obj_data = obj_in.model_dump()
+
+        # Create brief without URL
+        db_obj = self.model(**obj_data)
+
+        # Set created_at with timezone
+        now = datetime.now(UTC)
+        db_obj.created_at = now
+        db_obj.updated_at = now
+
+        # Set created_by_id if not provided
+        if not db_obj.created_by_id:
+            raise HTTPException(status_code=400, detail="created_by_id is required")
+
+        stmt_psidx = (
+            select(PageSnapshot.id)
+            .join(PageSnapshot.tracked_page)
+            .where(TrackedPage.brief_id == db_obj.brief_id)
+            .order_by(PageSnapshot.created_at.desc())
+            .limit(1)
+        )
+
+        if (page_snapshot_id := (await db.execute(stmt_psidx)).scalar_one_or_none()) is None:
+            raise HTTPException(status_code=404, detail="No page snapshot found for the tracked page")
+
+        db_obj.page_snapshot_id = page_snapshot_id
+
+        # Add to session and flush to get ID
+        db.add(db_obj)
+        await db.commit()
+        return db_obj
+
+    async def get_by_tenant(
+        self, db: AsyncSession, *, tenant_id: int, skip: int = 0, limit: int = 100
+    ) -> Sequence[ContentOptimization]:
+        """Get briefs by tenant."""
+        query = (
+            select(self.model)
+            .where(self.model.tenant_id == tenant_id, self.model.is_deleted.is_(False))
+            .offset(skip)
+            .limit(limit)
+        )
+        result = await db.execute(query)
+        return result.scalars().all()
+
+    async def get_multi_by_owner(
+        self, db: AsyncSession, *, owner_id: int, skip: int = 0, limit: int = 100
+    ) -> Sequence[ContentOptimization]:
+        """Get briefs by owner ID."""
+        query = select(self.model).filter(self.model.created_by_id == owner_id).offset(skip).limit(limit)
+        result = await db.execute(query)
+        return result.scalars().all()
+
+
+class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate]):
+    """CRUD for page content model."""
+
+    async def create(self, db: AsyncSession, *, obj_in: PageContentCreate) -> PageContent:
+        """Create a new page content."""
+        obj_data = obj_in.model_dump(exclude_unset=True)
+        content_optimization_id = obj_data.get("content_optimization_id")
+
+        result_co = await db.execute(
+            select(ContentOptimization).where(
+                ContentOptimization.id == content_optimization_id, ContentOptimization.is_deleted.is_(False)
+            )
+        )
+        if not (content_optimization := result_co.scalar_one_or_none()):
+            raise HTTPException(status_code=404, detail="ContentOptimization not found")
+        obj_data["snapshot_id"] = content_optimization.page_snapshot_id
+
+        prev_rank = obj_data.get("prev_position")
+        next_rank = obj_data.get("next_position")
+        new_rank = get_lexorank(prev_rank, next_rank)
+        obj_data["position"] = new_rank
+        obj_data.pop("prev_position", None)
+        obj_data.pop("next_position", None)
+        obj_data.pop("content_optimization_id", None)
+        db_obj = self.model(**obj_data)
+        db.add(db_obj)
+        await db.commit()
+        await db.refresh(db_obj)
+        return db_obj
+
+    async def update(
+        self, db: AsyncSession, *, db_obj: PageContent, obj_in: PageContentUpdate | dict[str, Any]
+    ) -> PageContent:
+        """Update an existing section block."""
+        if isinstance(obj_in, PageContentUpdate):
+            obj_in = obj_in.model_dump(exclude_unset=True)
+
+        prev_rank = obj_in.get("prev_position")
+        next_rank = obj_in.get("next_position")
+
+        if prev_rank or next_rank:
+            new_rank = get_lexorank(prev_rank, next_rank)
+            obj_in["position"] = new_rank
+
+        return await super().update(db=db, db_obj=db_obj, obj_in=obj_in)
+
+    async def get_by_snapshot(
+        self, db: AsyncSession, *, snapshot_id: int, skip: int = 0, limit: int = 100
+    ) -> Sequence[PageContent]:
+        """Get brief sections by brief ID."""
+        query = (
+            select(self.model)
+            .where(self.model.snapshot_id == snapshot_id, self.model.is_deleted.is_(False))
+            .offset(skip)
+            .limit(limit)
+        )
+        result = await db.execute(query)
+        return result.scalars().all()
+
+
+crud_content_optimization = ContentOptimizationCRUD(ContentOptimization)
+crud_page_content = PageContentCRUD(PageContent)

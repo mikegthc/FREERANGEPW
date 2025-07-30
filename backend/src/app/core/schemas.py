@@ -3,7 +3,8 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field, field_serializer
+import lexorank
+from pydantic import BaseModel, Field, field_serializer, model_validator
 
 
 class HealthCheck(BaseModel):
@@ -104,6 +105,24 @@ class PaginatedResponse(BaseModel):
         """Create a paginated response."""
         pages = (total + size - 1) // size if size > 0 else 0
         return cls(items=items, total=total, page=page, size=size, pages=pages)
+
+
+class PositionSchema(BaseModel):
+    """Base schema for position data."""
+
+    prev_position: str | None = None
+    next_position: str | None = None
+
+    @model_validator(mode="after")
+    def _check_rank_order(cls, model: "PositionSchema") -> "PositionSchema":
+        """Ensure that prev_position is less than next_position if both are provided."""
+        if model.prev_position is not None and model.next_position is not None:
+            prev = lexorank.parse(model.prev_position)
+            nxt = lexorank.parse(model.next_position)
+            if prev >= nxt:
+                # pydantic converts ValueError into a ValidationError for you
+                raise ValueError("prev_position must be less than next_position.")
+        return model
 
 
 # -------------- errors --------------
