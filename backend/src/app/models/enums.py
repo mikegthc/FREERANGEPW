@@ -1,6 +1,7 @@
 from enum import Enum
 from typing import Any, Self
 
+
 class CaseInsensitiveEnum(str, Enum):
     @classmethod
     def _missing_(cls, value: Any) -> Self | None:
@@ -57,6 +58,24 @@ class CountryEnum(CaseInsensitiveEnum):
     PL = "PL"  # Poland
     AT = "AT"  # Austria
     IE = "IE"  # Ireland
+
+    def alpha3(self) -> str:
+        """Return the three-letter country code."""
+        return {
+            "DE": "DEU",
+            "CZ": "CZE",
+            "AU": "AUS",
+            "CH": "CHE",
+            "FR": "FRA",
+            "US": "USA",
+            "UK": "GBR",
+            "ES": "ESP",
+            "IT": "ITA",
+            "NL": "NLD",
+            "PL": "POL",
+            "AT": "AUT",
+            "IE": "IRL",
+        }[self.value.upper()]
 
 
 class LanguageEnum(CaseInsensitiveEnum):

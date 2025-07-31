@@ -81,7 +81,8 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
                             "expression": tracked_page.main_url,
                             "operator": "CONTAINS",  # Changed from EQUALS to CONTAINS for better matching
                         },
-                        {"dimension": "QUERY", "expression": brief.focus_keyword, "operator": "CONTAINS"},
+                        {"dimension": "QUERY", "expression": brief.focus_keyword, "operator": "EQUALS"},
+                        {"dimension": "COUNTRY", "expression": brief.country.alpha3(), "operator": "EQUALS"},
                     ]
                 }
             ],
