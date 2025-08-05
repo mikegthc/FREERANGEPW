@@ -12,7 +12,7 @@ from src.app.core.schemas import ErrorCode, ErrorDetail
 from src.app.core.utils.common import get_nested
 from src.app.models.seo import Brief, BriefSection, PerformanceMetrics, SnapshotHeading
 from src.app.models.tracked_page import TrackedPage
-from src.app.schemas.competitor_analysis import Competitor, CompetitorAnalysisResponse
+from src.app.schemas.competitor_analysis import Competitor, CompetitorAnalysisCRUDResponse
 
 
 async def get_document_by_id(document_id: int, db: AsyncSession) -> dict[str, Any] | None:
@@ -850,7 +850,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
     return sorted(competitors, key=lambda x: x["number"])
 
 
-async def get_competitor_analysis(document_id: int, db: AsyncSession) -> CompetitorAnalysisResponse:
+async def get_competitor_analysis(document_id: int, db: AsyncSession) -> CompetitorAnalysisCRUDResponse:
     """Get competitor analysis for a document.
 
     Args:
@@ -912,7 +912,7 @@ async def get_competitor_analysis(document_id: int, db: AsyncSession) -> Competi
     competitor_models = [Competitor(**competitor) for competitor in competitors]
 
     # Return response
-    return CompetitorAnalysisResponse(display=display, section_text=section_text, competitors=competitor_models)
+    return CompetitorAnalysisCRUDResponse(display=display, section_text=section_text, competitors=competitor_models)
 
 
 async def get_snapshot_analysis(brief_id: int, db: AsyncSession) -> dict:

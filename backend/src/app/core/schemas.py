@@ -141,6 +141,14 @@ class ErrorDetail(BaseModel):
     message: str  # human-readable error
 
 
+class HeadingItem(BaseModel):
+    """Schema for heading item."""
+    
+    level: int = Field(..., ge=1, le=6)  # h1 to h6
+    text: str = Field(..., min_length=1)
+    position: int = Field(..., ge=0)  # Order in document
+
+
 class ErrorMixin:
     """Mixin for error returning."""
 

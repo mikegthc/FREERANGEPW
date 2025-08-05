@@ -37,6 +37,20 @@ from .serp import (
     SerpSearchResponse,
     SerpSearchStatus,
 )
+from .competitor_analysis import (
+    Competitor,
+    CompetitorAnalysisBase,
+    CompetitorAnalysisCRUDResponse,
+    CompetitorAnalysisCreate,
+    CompetitorAnalysisResponse,
+    CompetitorAnalysisUpdate,
+)
+from .keyword_analysis import (
+    KeywordAnalysisBase,
+    KeywordAnalysisCreate,
+    KeywordAnalysisResponse,
+    KeywordAnalysisUpdate,
+)
 from .user import (
     UserBase,
     UserCreate,
@@ -86,4 +100,16 @@ __all__ = [
     "SerpSearchResponse",
     "CompetitorSnapshotCreate",
     "CompetitorSnapshotResponse",
+    # KeywordAnalysis schemas
+    "KeywordAnalysisBase",
+    "KeywordAnalysisCreate",
+    "KeywordAnalysisUpdate",
+    "KeywordAnalysisResponse",
+    # CompetitorAnalysis schemas
+    "Competitor",
+    "CompetitorAnalysisBase",
+    "CompetitorAnalysisCRUDResponse",
+    "CompetitorAnalysisCreate",
+    "CompetitorAnalysisUpdate",
+    "CompetitorAnalysisResponse",
 ]

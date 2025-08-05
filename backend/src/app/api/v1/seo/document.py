@@ -8,12 +8,18 @@ from sqlalchemy.orm import aliased, with_polymorphic
 from src.app.api.dependencies import get_current_user, get_default_tenant
 from src.app.core.db.database import get_db
 from src.app.models.enums import DocumentType
-from src.app.models.seo import Brief, ContentOptimization, Document
+from src.app.models.seo import Brief, CompetitorAnalysis, ContentOptimization, Document, KeywordAnalysis
 from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
 from src.app.models.tracked_page import TrackedPage
 from src.app.models.user import User
-from src.app.schemas.document import BriefDocumentResponse, ContentOptimizationDocumentResponse, DocumentListResponse
+from src.app.schemas.document import (
+    BriefDocumentResponse,
+    CompetitorAnalysisDocumentResponse,
+    ContentOptimizationDocumentResponse,
+    DocumentListResponse,
+    KeywordAnalysisDocumentResponse,
+)
 
 router = APIRouter(tags=["documents"])
 
@@ -29,11 +35,13 @@ async def get_documents(
     default_tenant: Tenant = Depends(get_default_tenant),
     current_user: User = Depends(get_current_user),
 ) -> DocumentListResponse:
-    # 1️⃣ polymorphic selectable: rows become Brief or ContentOptimization objects
-    Doc = with_polymorphic(Document, [Brief, ContentOptimization])
+    # 1️⃣ polymorphic selectable: rows become Brief, ContentOptimization, KeywordAnalysis, or CompetitorAnalysis objects
+    Doc = with_polymorphic(Document, [Brief, ContentOptimization, KeywordAnalysis, CompetitorAnalysis])
 
-    # 2️⃣ optional alias for the parent Brief of every CO (used only in search)
+    # 2️⃣ optional aliases for the parent Brief of every analysis type (used in search)
     BriefForCO = aliased(Brief)
+    BriefForKA = aliased(Brief) 
+    BriefForCA = aliased(Brief)
 
     base_q = (
         select(Doc)
@@ -44,6 +52,22 @@ async def get_documents(
             and_(
                 Doc.type == DocumentType.CONTENT_OPTIMIZATION,
                 ContentOptimization.brief_id == BriefForCO.id,
+            ),
+        )
+        # Join the parent brief for KeywordAnalysis rows
+        .outerjoin(
+            BriefForKA,
+            and_(
+                Doc.type == DocumentType.KEYWORD_ANALYSIS,
+                KeywordAnalysis.brief_id == BriefForKA.id,
+            ),
+        )
+        # Join the parent brief for CompetitorAnalysis rows
+        .outerjoin(
+            BriefForCA,
+            and_(
+                Doc.type == DocumentType.COMPETITOR_ANALYSIS,
+                CompetitorAnalysis.brief_id == BriefForCA.id,
             ),
         )
         # Every document (of any kind) must *itself* be not‑deleted
@@ -71,27 +95,57 @@ async def get_documents(
     if search := (search or "").strip():
         like = f"%{search}%"
 
-        base_q = base_q.outerjoin(TrackedPage, TrackedPage.brief_id == BriefForCO.id).where(
-            or_(
-                # match directly on Brief rows
-                and_(
-                    Doc.type == DocumentType.BRIEF,
-                    or_(
-                        Doc.title.ilike(like),
-                        Doc.description.ilike(like),
-                        Doc.focus_keyword.ilike(like),
+        # Add TrackedPage joins for all analysis types
+        TrackedPageForCO = aliased(TrackedPage)
+        TrackedPageForKA = aliased(TrackedPage)
+        TrackedPageForCA = aliased(TrackedPage)
+        
+        base_q = (base_q
+            .outerjoin(TrackedPageForCO, TrackedPageForCO.brief_id == BriefForCO.id)
+            .outerjoin(TrackedPageForKA, TrackedPageForKA.brief_id == BriefForKA.id)
+            .outerjoin(TrackedPageForCA, TrackedPageForCA.brief_id == BriefForCA.id)
+            .where(
+                or_(
+                    # match directly on Brief rows
+                    and_(
+                        Doc.type == DocumentType.BRIEF,
+                        or_(
+                            Doc.title.ilike(like),
+                            Doc.description.ilike(like),
+                            Doc.focus_keyword.ilike(like),
+                        ),
                     ),
-                ),
-                # match on the *parent* brief when the row is a CO
-                and_(
-                    Doc.type == DocumentType.CONTENT_OPTIMIZATION,
-                    or_(
-                        BriefForCO.title.ilike(like),
-                        BriefForCO.description.ilike(like),
-                        BriefForCO.focus_keyword.ilike(like),
-                        TrackedPage.main_url.ilike(like),
+                    # match on ContentOptimization rows (and parent brief's TrackedPage)
+                    and_(
+                        Doc.type == DocumentType.CONTENT_OPTIMIZATION,
+                        or_(
+                            Doc.title.ilike(like),
+                            Doc.description.ilike(like),
+                            Doc.focus_keyword.ilike(like),
+                            TrackedPageForCO.main_url.ilike(like),
+                        ),
                     ),
-                ),
+                    # match on KeywordAnalysis rows (and parent brief's TrackedPage)
+                    and_(
+                        Doc.type == DocumentType.KEYWORD_ANALYSIS,
+                        or_(
+                            Doc.title.ilike(like),
+                            Doc.description.ilike(like),
+                            Doc.focus_keyword.ilike(like),
+                            TrackedPageForKA.main_url.ilike(like),
+                        ),
+                    ),
+                    # match on CompetitorAnalysis rows (and parent brief's TrackedPage)
+                    and_(
+                        Doc.type == DocumentType.COMPETITOR_ANALYSIS,
+                        or_(
+                            Doc.title.ilike(like),
+                            Doc.description.ilike(like),
+                            Doc.focus_keyword.ilike(like),
+                            TrackedPageForCA.main_url.ilike(like),
+                        ),
+                    ),
+                )
             )
         )
 
@@ -103,12 +157,19 @@ async def get_documents(
     results = (await db.scalars(list_stmt)).all()
 
     # 7️⃣  polymorphic response encoding
-    items = [
-        BriefDocumentResponse.model_validate(obj)
-        if isinstance(obj, Brief)
-        else ContentOptimizationDocumentResponse.model_validate(obj)
-        for obj in results
-    ]
+    items = []
+    for obj in results:
+        if isinstance(obj, Brief):
+            items.append(BriefDocumentResponse.model_validate(obj))
+        elif isinstance(obj, ContentOptimization):
+            items.append(ContentOptimizationDocumentResponse.model_validate(obj))
+        elif isinstance(obj, KeywordAnalysis):
+            items.append(KeywordAnalysisDocumentResponse.model_validate(obj))
+        elif isinstance(obj, CompetitorAnalysis):
+            items.append(CompetitorAnalysisDocumentResponse.model_validate(obj))
+        else:
+            # This should not happen with proper polymorphic setup
+            raise ValueError(f"Unknown document type: {type(obj)}")
 
     return DocumentListResponse(items=items, skip=skip, limit=limit, total=total)
 

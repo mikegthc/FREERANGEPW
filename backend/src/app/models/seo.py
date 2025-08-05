@@ -43,6 +43,12 @@ class Document(UserTrackedBase):
         nullable=False,
     )  # polymorphic discriminator
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    
+    # Shared fields across all document types
+    title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="draft")
+    focus_keyword: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     __mapper_args__ = {
         "polymorphic_on": type,
@@ -63,14 +69,8 @@ class Brief(Document):
         index=True,
         autoincrement=False,
     )
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    description: Mapped[str] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(
-        String(30), default="draft"
-    )  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
     priority: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1 (highest) to 5 (lowest)
     due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    focus_keyword: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     # Processing timestamps
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -113,6 +113,16 @@ class Brief(Document):
         back_populates="brief",
         foreign_keys="[ContentOptimization.brief_id]",  # ← disambiguate the reverse side
         primaryjoin="ContentOptimization.brief_id == Brief.id",
+    )
+    keyword_analyses: Mapped[list["KeywordAnalysis"]] = relationship(
+        "KeywordAnalysis",
+        back_populates="brief",
+        foreign_keys="[KeywordAnalysis.brief_id]",
+    )
+    competitor_analyses: Mapped[list["CompetitorAnalysis"]] = relationship(
+        "CompetitorAnalysis",
+        back_populates="brief",
+        foreign_keys="[CompetitorAnalysis.brief_id]",
     )
 
     # Non-mapped attributes
@@ -233,7 +243,6 @@ class ContentOptimization(Document):
     )
     brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True, nullable=True)
     page_snapshot_id: Mapped[int] = mapped_column(ForeignKey("page_snapshot.id"), index=True)
-    status: Mapped[str] = mapped_column(String(30), default="draft")
 
     # Relationships
     brief: Mapped[Brief | None] = relationship(
@@ -246,20 +255,6 @@ class ContentOptimization(Document):
     page_snapshot: Mapped["PageSnapshot"] = relationship("PageSnapshot", back_populates="content_optimizations")
 
     @property
-    def focus_keyword(self) -> str | None:
-        """Get the focus keyword from the associated brief."""
-        if self.brief:
-            return self.brief.focus_keyword
-        return None
-
-    @property
-    def description(self) -> str | None:
-        """Get the description from the associated brief."""
-        if self.brief:
-            return self.brief.description
-        return None
-
-    @property
     def tracked_page_url(self) -> str | None:
         """Get the URL of the tracked page associated with this content optimization."""
         if self.brief and self.brief.tracked_pages:
@@ -268,15 +263,6 @@ class ContentOptimization(Document):
             # TODO: This part might be problematic
             return self.page_snapshot.tracked_page.main_url
         return None
-
-    @property
-    def title(self) -> str:
-        """Get the title from the associated brief or page snapshot."""
-        if self.brief:
-            return self.brief.title
-        elif self.page_snapshot:
-            return self.page_snapshot.title
-        return "Untitled Content Optimization"
 
     @property
     def country(self) -> str | None:
@@ -580,6 +566,110 @@ class SectionTemplate(Base):
 
     def __str__(self) -> str:
         return f"{self.section_type} ({self.id})"
+
+    def __repr__(self) -> str:
+        return self.__str__()
+
+
+class KeywordAnalysis(Document):
+    """Keyword analysis model."""
+
+    __tablename__ = "keyword_analysis"
+    __mapper_args__ = {"polymorphic_identity": DocumentType.KEYWORD_ANALYSIS}
+
+    id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+        autoincrement=False,
+    )
+    brief_id: Mapped[int | None] = mapped_column(ForeignKey("brief.id"), index=True, nullable=True)
+    
+    # Analysis metadata
+    analysis_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
+    # Relationships
+    brief: Mapped[Brief | None] = relationship(
+        "Brief",
+        foreign_keys=[brief_id],
+        lazy="selectin",
+    )
+
+    @property
+    def tracked_page_url(self) -> str | None:
+        """Get the URL of the tracked page associated with this keyword analysis."""
+        if self.brief and self.brief.tracked_pages:
+            return self.brief.tracked_pages[0].main_url
+        return None
+
+    @property
+    def country(self) -> str | None:
+        """Get the country code from the associated brief."""
+        if self.brief:
+            return self.brief.country
+        return None
+
+    @property
+    def language(self) -> str | None:
+        """Get the language code from the associated brief."""
+        if self.brief:
+            return self.brief.language
+        return None
+
+    def __str__(self) -> str:
+        return f"Keyword Analysis: {self.title} ({self.id})"
+
+    def __repr__(self) -> str:
+        return self.__str__()
+
+
+class CompetitorAnalysis(Document):
+    """Competitor analysis model."""
+
+    __tablename__ = "competitor_analysis"
+    __mapper_args__ = {"polymorphic_identity": DocumentType.COMPETITOR_ANALYSIS}
+
+    id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+        autoincrement=False,
+    )
+    brief_id: Mapped[int | None] = mapped_column(ForeignKey("brief.id"), index=True, nullable=True)
+    
+    # Analysis metadata
+    analysis_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+
+    # Relationships
+    brief: Mapped[Brief | None] = relationship(
+        "Brief",
+        foreign_keys=[brief_id],
+        lazy="selectin",
+    )
+
+    @property
+    def tracked_page_url(self) -> str | None:
+        """Get the URL of the tracked page associated with this competitor analysis."""
+        if self.brief and self.brief.tracked_pages:
+            return self.brief.tracked_pages[0].main_url
+        return None
+
+    @property
+    def country(self) -> str | None:
+        """Get the country code from the associated brief."""
+        if self.brief:
+            return self.brief.country
+        return None
+
+    @property
+    def language(self) -> str | None:
+        """Get the language code from the associated brief."""
+        if self.brief:
+            return self.brief.language
+        return None
+
+    def __str__(self) -> str:
+        return f"Competitor Analysis: {self.title} ({self.id})"
 
     def __repr__(self) -> str:
         return self.__str__()
