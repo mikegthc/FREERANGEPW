@@ -17,10 +17,53 @@ configure_aws() {
 }
 
 # Function to generate database name
+#generate_db_name() {
+#    local branch_name="${BITBUCKET_BRANCH//\//_}"
+#    local db_name="db_${branch_name}_${BITBUCKET_BUILD_NUMBER}"
+#    echo "${db_name//-/_}"
+#}
+
+# Function to generate database name
 generate_db_name() {
-    local branch_name="${BITBUCKET_BRANCH//\//_}"
-    local db_name="db_${branch_name}_${BITBUCKET_BUILD_NUMBER}"
-    echo "${db_name//-/_}"
+    local branch="${BITBUCKET_BRANCH}"
+    local build_number="${BITBUCKET_BUILD_NUMBER}"
+
+    if [[ -z "$branch" || -z "$build_number" ]]; then
+        echo "Usage: generate_database_name <branch> <build_number>" >&2
+        return 1
+    fi
+
+    local MAX_LEN=32
+    local HASH_LEN=6
+
+    local name_part="${branch##*/}"
+    local normalized_underscore
+    normalized_underscore=$(echo "$name_part" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/_/g')
+
+    local hash
+    hash=$(echo -n "$branch" | sha1sum | cut -c1-"$HASH_LEN")
+
+    local db_suffix="_${hash}_${build_number}"
+
+    local is_valid_short_name() {
+        [[ "$1" =~ ^[a-z0-9_]+$ ]] && [[ ${#1} -le $MAX_LEN ]]
+    }
+
+    local database_name
+
+    if is_valid_short_name "$normalized_underscore" && [[ $(( ${#normalized_underscore} + ${#db_suffix} )) -le $MAX_LEN ]]; then
+        database_name="${normalized_underscore}${db_suffix}"
+    else
+        local prefix_len_db=$((MAX_LEN - ${#db_suffix}))
+        if [[ $prefix_len_db -le 0 ]]; then
+        database_name="${db_suffix:1:$MAX_LEN}"
+        else
+        local db_prefix="${normalized_underscore:0:$prefix_len_db}"
+        database_name="${db_prefix}${db_suffix}"
+        fi
+    fi
+
+    echo "$database_name"
 }
 
 # Function to fetch secrets from AWS Secrets Manager
@@ -32,7 +75,7 @@ fetch_secrets() {
         echo "Error fetching secrets from AWS Secrets Manager"
         return 1
     fi
-    echo "$secrets"
+    # echo "$secrets"
 }
 
 # Function to create database environment file
@@ -90,6 +133,8 @@ main() {
 
     # Generate database name
     DB_NAME=$(generate_db_name)
+
+    echo "Generated POSTGRES_DB: $DB_NAME"
 
     # Fetch secrets from AWS Secrets Manager
     SECRETS=$(fetch_secrets "${APP_ENV}/backend")

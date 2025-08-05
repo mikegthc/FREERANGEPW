@@ -35,14 +35,15 @@ configure_aws() {
 # Function to generate service names
 generate_service_names() {
     echo "Generating service names..."
-    export SERVICE_PREFIX=${BITBUCKET_BRANCH//\//-}
-    export BACKEND_SERVICE="backend-${SERVICE_PREFIX//_/-}"
-    export FRONTEND_SERVICE="frontend-${SERVICE_PREFIX//_/-}"
+
+    export DATABASE_NAME="$DATABASE_NAME"
+    export BACKEND_SERVICE="$BACKEND_NAME"
+    export FRONTEND_SERVICE="$FRONTEND_NAME"
     export IMAGE_TAG=${BITBUCKET_BUILD_NUMBER:-latest}
 
     # Create environment file
     {
-        echo SERVICE_PREFIX="${SERVICE_PREFIX}"
+        echo DATABASE_NAME="${DATABASE_NAME}"
         echo BACKEND_SERVICE="${BACKEND_SERVICE}"
         echo FRONTEND_SERVICE="${FRONTEND_SERVICE}"
         echo IMAGE_TAG="${IMAGE_TAG}"
@@ -85,9 +86,7 @@ setup_backend_env() {
         echo "PROJECT_NAME=AI Marketing Suite"
         echo "SERVER_HOST=https://${BACKEND_SERVICE}.${BASE_DOMAIN}"
         # Additional env variables
-        POSTGRES_DB="db_${BITBUCKET_BRANCH//\//_}_${BITBUCKET_BUILD_NUMBER}"
-        POSTGRES_DB="${POSTGRES_DB//-/_}"
-        echo "POSTGRES_DB=${POSTGRES_DB}"
+        echo "POSTGRES_DB=${DATABASE_NAME}"
         
         # Add Redis configuration
         echo "REDIS_CACHE_HOST=localhost"
@@ -193,6 +192,7 @@ show_environment_summary() {
     echo "Build Number: $BITBUCKET_BUILD_NUMBER"
     echo "Backend Service: $BACKEND_SERVICE"
     echo "Frontend Service: $FRONTEND_SERVICE"
+    echo "Database Name: $DATABASE_NAME"
     echo "Backend URL: https://${BACKEND_SERVICE}.${BASE_DOMAIN}"
     echo "Frontend URL: https://${FRONTEND_SERVICE}.${BASE_DOMAIN}"
     echo "-------------------------"
