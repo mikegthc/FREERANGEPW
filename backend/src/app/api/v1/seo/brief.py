@@ -4,7 +4,7 @@ import time
 import uuid
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlparse
 
 from arq import ArqRedis
@@ -75,6 +75,7 @@ async def get_briefs(
     skip: int = 0,
     limit: int = 100,
     search: str | None = None,
+    status: Literal["completed", "draft"] | None = None,
     db: AsyncSession = Depends(get_db),
     default_tenant: Tenant = Depends(get_default_tenant),
     current_user: User = Depends(get_current_user),
@@ -89,6 +90,9 @@ async def get_briefs(
 
     if tenant_id:
         base_q = base_q.where(Brief.tenant_id == tenant_id)
+
+    if status is not None:
+        base_q = base_q.where(Brief.status == status)
 
     if search:
         search = search.strip()
