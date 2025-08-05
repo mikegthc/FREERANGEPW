@@ -65,7 +65,8 @@ fetch_secrets() {
         echo "Error fetching secrets from AWS Secrets Manager"
         return 1
     fi
-    # echo "$secrets"
+    
+    echo "$secrets"
 }
 
 # Function to create database environment file
@@ -74,7 +75,7 @@ create_db_env_file() {
     local db_name="$2"
     local env_file="$3"
 
-    echo "$secrets"
+    #echo "$secrets"
 
     echo "Creating database environment file..."
     
