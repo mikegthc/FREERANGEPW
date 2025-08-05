@@ -192,6 +192,11 @@ pipelines:
               create_listener_rules
               update_task_definitions
               update_services
+      - step:
+          name: Health Check & Share URLs
+          script:
+            - while IFS='' read -r line || [[ -n "$line" ]]; do export $line; done < resource-names
+            - bash docker/scripts/check-health.sh
   custom:
     create-superuser:
       - step:
