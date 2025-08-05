@@ -150,8 +150,16 @@ pipelines:
               create_database
               verify_database_connection
       - step:
+          name: Generate Resources Names
+          image: amazon/aws-cli
+          script:
+            - bash docker/scripts/generate-resource-names.sh "$BITBUCKET_BRANCH" "$BITBUCKET_BUILD_NUMBER"
+          artifacts:
+            - resource-names
+      - step:
           name: Create Subdomains
           script:
+            - while IFS='' read -r line || [[ -n "$line" ]]; do export $line; done < resource-names
             - bash docker/scripts/infra-setup.sh
             - |
               source docker/scripts/route53-operations.sh
@@ -162,6 +170,7 @@ pipelines:
           services:
             - docker
           script:
+            - while IFS='' read -r line || [[ -n "$line" ]]; do export $line; done < resource-names
             - bash docker/scripts/infra-setup.sh
             - |
               source docker/scripts/ecr-operations.sh
@@ -175,6 +184,7 @@ pipelines:
           script:
             - yum install -y jq
             - yum install -y gettext
+            - while IFS='' read -r line || [[ -n "$line" ]]; do export $line; done < resource-names
             - bash docker/scripts/infra-setup.sh
             - |
               source docker/scripts/ecs-operations.sh
