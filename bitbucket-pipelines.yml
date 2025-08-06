@@ -8,6 +8,63 @@ definitions:
     docker:
       memory: 3072
 
+  steps:
+    - step: &deploy
+        name: Deploy
+        script:
+          - bash docker/scripts/generate-env.sh
+          - cp docker/.env backend
+          - cp docker/.env frontend
+
+          - git fetch --tags
+          - VERSION=$(git describe --tags --abbrev=0)
+          - echo "${VERSION:1}" > backend/src/version.txt
+
+          - pipe: atlassian/ssh-run:0.8.0
+            variables:
+              SSH_USER: $USER # Replace with your SSH user
+              MODE: "command"
+              SERVER: $HOST
+              COMMAND: 'sudo find $REMOTE_PATH -type d -name "__pycache__" -exec rm -rf {} +'
+
+          - pipe: atlassian/rsync-deploy:0.8.1
+            variables:
+              USER: $USER
+              SERVER: $HOST
+              REMOTE_PATH: $REMOTE_PATH
+              LOCAL_PATH: .
+              EXTRA_ARGS: >
+                --exclude=.env.example
+                --exclude=.gitignore
+                --exclude=bitbucket-pipelines.yml
+                --exclude=docker/nginx/
+                --exclude=docker/nginx-proxy/
+                --exclude=docker/postgres-data/
+                --exclude=docker/redis-data/
+                --exclude=docker/portainer_data/
+                --exclude=.git/
+                --exclude=.bitbucket/
+                --exclude=docs/
+                --exclude='*/__pycache__/*'
+                --ignore-errors
+
+          - pipe: atlassian/ssh-run:0.8.0 # Use SSH for remote execution
+            variables:
+              SSH_USER: $USER
+              MODE: "script"
+              SERVER: $HOST
+              COMMAND: "docker/scripts/deploy.sh"
+              ENV_VARS: >-
+                REMOTE_PATH=${REMOTE_PATH}
+                WORKERS=${WORKERS}
+
+          - pipe: atlassian/ssh-run:0.8.0
+            variables:
+              SSH_USER: $USER
+              MODE: "command"
+              SERVER: $HOST
+              COMMAND: "docker exec -it backend python -m src.scripts.init_section_templates"
+
 pipelines:
   branches:
     develop:
@@ -182,6 +239,13 @@ pipelines:
               create_listener_rules
               update_task_definitions
               update_services
+    suite-dev:
+      - stage:
+          name: Allianz SEO Modular Dev
+          deployment: suite-dev
+          steps:
+            - step:
+                <<: *deploy
   custom:
     create-superuser:
       - step:
