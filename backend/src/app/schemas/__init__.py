@@ -40,7 +40,7 @@ from .serp import (
 from .competitor_analysis import (
     Competitor,
     CompetitorAnalysisBase,
-    CompetitorAnalysisCRUDResponse,
+    CompetitorAnalysisInBrief,
     CompetitorAnalysisCreate,
     CompetitorAnalysisResponse,
     CompetitorAnalysisUpdate,
@@ -103,13 +103,13 @@ __all__ = [
     # KeywordAnalysis schemas
     "KeywordAnalysisBase",
     "KeywordAnalysisCreate",
-    "KeywordAnalysisUpdate",
     "KeywordAnalysisResponse",
+    "KeywordAnalysisUpdate",
     # CompetitorAnalysis schemas
     "Competitor",
     "CompetitorAnalysisBase",
-    "CompetitorAnalysisCRUDResponse",
+    "CompetitorAnalysisInBrief",
     "CompetitorAnalysisCreate",
-    "CompetitorAnalysisUpdate",
     "CompetitorAnalysisResponse",
+    "CompetitorAnalysisUpdate",
 ]

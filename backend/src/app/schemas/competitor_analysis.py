@@ -44,7 +44,6 @@ class Competitor(ErrorMixin, BaseModel):
 class CompetitorAnalysisBase(BaseModel):
     """Base schema for competitor analysis."""
 
-    brief_id: int | None = None
     tenant_id: int | None = None
     title: str | None = None
     description: str | None = None
@@ -60,7 +59,6 @@ class CompetitorAnalysisBase(BaseModel):
 class CompetitorAnalysisCreate(CompetitorAnalysisBase):
     """Schema for creating a competitor analysis."""
 
-    brief_id: int | None = None
     title: str
     tenant_id: int
 
@@ -77,15 +75,11 @@ class CompetitorAnalysisResponse(DocumentResponseBase):
     """Schema for competitor analysis response - for Document API."""
 
     # CompetitorAnalysis-specific fields
-    brief_id: int | None = None
     analysis_metadata: dict[str, Any] | None = None
-    country: CountryEnum | None = None
-    language: LanguageEnum | None = None
-    tracked_page_url: str | None = None
 
 
-class CompetitorAnalysisCRUDResponse(BaseModel):
-    """Schema for CRUD competitor analysis response - for get_competitors_by_document."""
+class CompetitorAnalysisInBrief(BaseModel):
+    """Schema for competitor analysis when used within brief context - for get_competitors_by_document."""
 
     display: bool
     section_text: str | None = None

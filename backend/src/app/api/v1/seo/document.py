@@ -38,10 +38,8 @@ async def get_documents(
     # 1️⃣ polymorphic selectable: rows become Brief, ContentOptimization, KeywordAnalysis, or CompetitorAnalysis objects
     Doc = with_polymorphic(Document, [Brief, ContentOptimization, KeywordAnalysis, CompetitorAnalysis])
 
-    # 2️⃣ optional aliases for the parent Brief of every analysis type (used in search)
+    # 2️⃣ alias for the parent Brief of content optimization (used in search)
     BriefForCO = aliased(Brief)
-    BriefForKA = aliased(Brief) 
-    BriefForCA = aliased(Brief)
 
     base_q = (
         select(Doc)
@@ -52,22 +50,6 @@ async def get_documents(
             and_(
                 Doc.type == DocumentType.CONTENT_OPTIMIZATION,
                 ContentOptimization.brief_id == BriefForCO.id,
-            ),
-        )
-        # Join the parent brief for KeywordAnalysis rows
-        .outerjoin(
-            BriefForKA,
-            and_(
-                Doc.type == DocumentType.KEYWORD_ANALYSIS,
-                KeywordAnalysis.brief_id == BriefForKA.id,
-            ),
-        )
-        # Join the parent brief for CompetitorAnalysis rows
-        .outerjoin(
-            BriefForCA,
-            and_(
-                Doc.type == DocumentType.COMPETITOR_ANALYSIS,
-                CompetitorAnalysis.brief_id == BriefForCA.id,
             ),
         )
         # Every document (of any kind) must *itself* be not‑deleted
@@ -95,15 +77,11 @@ async def get_documents(
     if search := (search or "").strip():
         like = f"%{search}%"
 
-        # Add TrackedPage joins for all analysis types
+        # Add TrackedPage join for ContentOptimization only
         TrackedPageForCO = aliased(TrackedPage)
-        TrackedPageForKA = aliased(TrackedPage)
-        TrackedPageForCA = aliased(TrackedPage)
         
         base_q = (base_q
             .outerjoin(TrackedPageForCO, TrackedPageForCO.brief_id == BriefForCO.id)
-            .outerjoin(TrackedPageForKA, TrackedPageForKA.brief_id == BriefForKA.id)
-            .outerjoin(TrackedPageForCA, TrackedPageForCA.brief_id == BriefForCA.id)
             .where(
                 or_(
                     # match directly on Brief rows
@@ -125,24 +103,22 @@ async def get_documents(
                             TrackedPageForCO.main_url.ilike(like),
                         ),
                     ),
-                    # match on KeywordAnalysis rows (and parent brief's TrackedPage)
+                    # match on standalone KeywordAnalysis rows
                     and_(
                         Doc.type == DocumentType.KEYWORD_ANALYSIS,
                         or_(
                             Doc.title.ilike(like),
                             Doc.description.ilike(like),
                             Doc.focus_keyword.ilike(like),
-                            TrackedPageForKA.main_url.ilike(like),
                         ),
                     ),
-                    # match on CompetitorAnalysis rows (and parent brief's TrackedPage)
+                    # match on standalone CompetitorAnalysis rows
                     and_(
                         Doc.type == DocumentType.COMPETITOR_ANALYSIS,
                         or_(
                             Doc.title.ilike(like),
                             Doc.description.ilike(like),
                             Doc.focus_keyword.ilike(like),
-                            TrackedPageForCA.main_url.ilike(like),
                         ),
                     ),
                 )
