@@ -1068,7 +1068,7 @@ const tableOptions: TableOptions<ApiDocument> = {
   }
 }
 
-const table = useVueTable(tableOptions)
+const table = ref(useVueTable(tableOptions))
 
 const onGlobalFilterChange = (value: string | number) => {
   const filters = documentStore.documentFilterParameters.filters
