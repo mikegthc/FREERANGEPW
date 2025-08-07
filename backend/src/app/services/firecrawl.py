@@ -131,7 +131,7 @@ class FirecrawlService:
                 "onlyMainContent": True,
                 "waitFor": 5000,
                 "blockAds": True,
-                "timeout": 15000,  # 15 seconds
+                "timeout": 30000,  # 30 seconds
                 "proxy": "basic",  # Default proxy type
             }
 
@@ -323,7 +323,7 @@ class FirecrawlService:
                     "onlyMainContent": True,
                     "waitFor": 5000,
                     "blockAds": True,
-                    "timeout": 15000,  # 15 seconds
+                    "timeout": 30000,  # 30 seconds
                     "proxy": "stealth",  # Use stealth proxy instead of basic
                 }
 
@@ -336,7 +336,7 @@ class FirecrawlService:
                             FIRECRAWL_API_URL,
                             headers=self.headers,
                             json=request_data,
-                            timeout=21.0,  # Give slightly more time than the scrape timeout
+                            timeout=35.0,  # Give slightly more time than the scrape timeout
                         )
                         response.raise_for_status()
                         result = response.json()
