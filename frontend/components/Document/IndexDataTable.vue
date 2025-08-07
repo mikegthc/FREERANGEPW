@@ -1043,9 +1043,11 @@ const tableOptions: TableOptions<ApiDocument> = {
   },
   columns,
   manualPagination: true,
-  pageCount: Math.ceil(
-    documentStore.paginationStatus.total / pagination.value.pageSize
-  ),
+  get pageCount() {
+    return Math.ceil(
+      documentStore.paginationStatus.total / pagination.value.pageSize
+    )
+  },
   getCoreRowModel: getCoreRowModel(),
 
   onPaginationChange: (updater) => {
@@ -1066,7 +1068,7 @@ const tableOptions: TableOptions<ApiDocument> = {
   }
 }
 
-const table = ref(useVueTable(tableOptions))
+const table = useVueTable(tableOptions)
 
 const onGlobalFilterChange = (value: string | number) => {
   const filters = documentStore.documentFilterParameters.filters
@@ -1093,6 +1095,7 @@ const onTenantFilterChange = (value: string | number) => {
   documentStore.fetchDocuments({
     filters: filters
   })
+  pagination.value.pageIndex = 0
 }
 
 const confirmDelete = async () => {
