@@ -27,6 +27,7 @@ from src.app.schemas.content_optimization import (
     PageContentCreate,
     PageContentResponse,
     PageContentUpdate,
+    PageMetadataResponse,
 )
 
 router = APIRouter(tags=["content_optimization"])
@@ -190,6 +191,32 @@ async def delete_content_optimization(
         raise HTTPException(status_code=404, detail="Content optimization not found")
     logger.info(f"Deleted content optimization with ID {content_optimization_id}")
     return
+
+
+@router.get("/{content_optimization_id}/metadata", response_model=PageMetadataResponse)
+async def get_content_optimization_metadata(
+    content_optimization_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PageMetadataResponse:
+    """Get the metadata of given content optimization by ID."""
+
+    if (db_content_optimization := await crud_content_optimization.get(db, id=content_optimization_id)) is None:
+        raise HTTPException(status_code=404, detail="Content optimization not found")
+
+    if (db_page_snapshot := db_content_optimization.page_snapshot) is None:
+        raise HTTPException(status_code=404, detail="Page snapshot not found for this content optimization")
+
+    metadata = db_page_snapshot.page_metadata
+
+    # Maybe move this to a new db field and update it when the page snapshot is created
+    title = metadata.get("title") or metadata.get("ogTitle") or metadata.get("og:title") or ""
+    description = metadata.get("description") or metadata.get("ogDescription") or metadata.get("og:description") or ""
+
+    return PageMetadataResponse(
+        title=title,
+        description=description,
+    )
 
 
 @router.get("/{content_optimization_id}/page_contents", response_model=list[PageContentResponse])

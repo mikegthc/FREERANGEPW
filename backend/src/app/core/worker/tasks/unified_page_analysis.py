@@ -16,6 +16,7 @@ from mistletoe import Document
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload  # or joinedload
 from thefuzz import fuzz
 
 from src.app.core.utils.common import get_nested
@@ -1607,7 +1608,9 @@ def _grab_source_chunk(lines: Sequence[str], start_idx: int | None, next_start_i
 
 async def generate_page_content(snapshot_id: int) -> list[PageContent]:
     async with optimized_transaction_pattern() as session:
-        snapshot = await session.get(PageSnapshot, snapshot_id)
+        snapshot = await session.scalar(
+            select(PageSnapshot).options(selectinload(PageSnapshot.headings)).where(PageSnapshot.id == snapshot_id)
+        )
         if not snapshot:
             logger.warning(f"Snapshot {snapshot_id} not found for conversion to PageContent")
             return []
@@ -1617,6 +1620,7 @@ async def generate_page_content(snapshot_id: int) -> list[PageContent]:
             ["content_elements", "faqs", "items"],
             default=cast(list[dict[str, Any]], []),
         )
+        headings = snapshot.headings
         # --------------------- render markdown → token list -------------------
         doc = Document(md_text)
         lines = md_text.splitlines()
@@ -1634,6 +1638,14 @@ async def generate_page_content(snapshot_id: int) -> list[PageContent]:
             if fuzz.token_sort_ratio(faq_q_first, content) > 97:
                 is_faq_section = True
 
+            target = None
+            if not is_faq_section and tok.__class__.__name__ == "Heading":
+                matched_headings = [h for h in headings if h.level == getattr(tok, "level", None)]
+                heading_scores = [(h, fuzz.token_sort_ratio(h.text, content)) for h in matched_headings]
+                heading_scores.sort(key=lambda x: x[1], reverse=True)
+                if heading_scores and heading_scores[0][1] > 90:
+                    target = heading_scores[0][0]
+
             flat.append(
                 PageContent(
                     snapshot_id=snapshot_id,
@@ -1641,6 +1653,7 @@ async def generate_page_content(snapshot_id: int) -> list[PageContent]:
                     level=None if is_faq_section else getattr(tok, "level", None),
                     position=str(rank),
                     content=content,
+                    target=target,
                 )
             )
 

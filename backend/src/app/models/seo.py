@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -20,6 +21,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy_utils import generic_relationship
 
 from ..core.db.base_model import Base, UserTrackedBase
 from ..core.utils.common import get_nested
@@ -429,6 +431,10 @@ class PageContent(Base):
             unique=True,
             postgresql_where=text("is_deleted = false"),
         ),
+        CheckConstraint(
+            "(target_type IS NULL AND target_id IS NULL) OR (target_type IS NOT NULL AND target_id IS NOT NULL)",
+            name="ck_page_content_target_pair",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -438,8 +444,12 @@ class PageContent(Base):
     position: Mapped[str] = mapped_column(String(50), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
 
+    target_type = mapped_column(String(50), nullable=True)
+    target_id = mapped_column(Integer, nullable=True)
+
     # Relationships
     snapshot: Mapped[PageSnapshot] = relationship("PageSnapshot", back_populates="page_content")
+    target = generic_relationship(target_type, target_id)
 
 
 class SnapshotHeading(Base):

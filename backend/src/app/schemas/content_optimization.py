@@ -125,3 +125,25 @@ class PageContentResponse(PageContentBase):
     content: Annotated[str, AfterValidator(clean_html)]
     created_at: datetime
     updated_at: datetime | None = None
+
+
+class PageMetadataBase(BaseModel):
+    title: str | None = None
+    description: str | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class PageMetadataUpdate(PageMetadataBase):
+    """Schema for updating page metadata."""
+
+    ...
+
+
+class PageMetadataResponse(PageMetadataBase):
+    """Schema for page metadata response."""
+
+    title: str
+    description: str
+
+    model_config = {"from_attributes": True}
