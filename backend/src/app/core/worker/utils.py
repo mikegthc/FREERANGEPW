@@ -15,8 +15,9 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.app.core.redis_pool import get_redis_client_from_config
 from src.app.core.utils.redis_helpers import check_key_type, get_arq_job_status
-from src.app.core.worker.constants import WAIT_TIMEOUT
+from src.app.core.worker.constants import WAIT_TIMEOUT, queue_name
 from src.app.core.worker.db import get_db_session
 from src.app.models.serp import CompetitorSnapshot
 from src.app.models.tracked_page import TrackedPage
@@ -618,3 +619,45 @@ async def diagnose_redis_key(redis: Redis, key: str, logger_instance: Logger | N
         log.error(error_msg)
         diagnostics["issues"].append(error_msg)
         return diagnostics
+
+
+async def queue_task(task_name: str, task_args: list[Any], priority: int = 1, job_id: str | None = None) -> str:
+    """
+    Queue a task in the ARQ worker system.
+    
+    Args:
+        task_name: Name of the task function to execute
+        task_args: List of arguments to pass to the task
+        priority: Task priority (1 is highest)
+        job_id: Optional custom job ID
+        
+    Returns:
+        Job ID string
+    """
+    logger.info(f"Queueing task {task_name} with args {task_args}")
+    
+    try:
+        # Get ARQ Redis client
+        redis = await get_redis_client_from_config()
+        
+        # Generate job ID if not provided
+        if not job_id:
+            job_id = get_deterministic_job_id(task_name, task_args[0] if task_args else 0)
+        
+        # Enqueue the job
+        job = await redis.enqueue_job(
+            task_name,
+            *task_args,
+            _queue_name=queue_name,
+            _job_id=job_id,
+        )
+        
+        if job and job.job_id:
+            logger.info(f"Successfully queued task {task_name} with job ID: {job.job_id}")
+            return str(job.job_id)
+        else:
+            raise RuntimeError(f"Failed to enqueue task {task_name} - got None result")
+            
+    except Exception as e:
+        logger.error(f"Error queueing task {task_name}: {str(e)}")
+        raise

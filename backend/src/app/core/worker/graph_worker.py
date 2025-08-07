@@ -17,7 +17,11 @@ from src.app.core.worker.tasks.competitor_tasks import (
     competitor_page_scrape,
     generate_competitor_ai_insights,
 )
-from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph
+from src.app.core.worker.tasks.graph_orchestrator import (
+    process_brief_with_graph,
+    process_keyword_analysis_with_graph,
+    process_competitor_analysis_with_graph,
+)
 from src.app.core.worker.tasks.insights_tasks import process_keyword_placement_for_graph
 from src.app.core.worker.tasks.keyword_extraction_tasks import (
     calculate_competitor_usage_and_gap,
@@ -46,8 +50,10 @@ class GraphWorkerSettings:
     """Settings for the graph-based ARQ worker."""
 
     functions = [
-        # Graph-based orchestrator
+        # Graph-based orchestrators
         process_brief_with_graph,
+        process_keyword_analysis_with_graph,
+        process_competitor_analysis_with_graph,
         # Individual task functions
         attach_missing_sections,
         tracked_page_scrape,

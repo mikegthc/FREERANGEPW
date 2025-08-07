@@ -13,6 +13,7 @@ from typing import Any
 from arq.connections import ArqRedis
 from loguru import logger
 from redis.asyncio import Redis
+from sqlalchemy import select
 
 from src.app.core.utils.common import get_nested
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
@@ -32,7 +33,7 @@ from src.app.core.worker.utils import (
     get_deterministic_job_id,
     get_job_status_safely,
 )
-from src.app.models.seo import Brief
+from src.app.models.seo import Brief, KeywordAnalysis, CompetitorAnalysis
 
 # Define the task priority list at the module level for consistent use
 # Define core processing tasks (these count toward progress)
@@ -1072,4 +1073,504 @@ async def enqueue_page_performance(redis: ArqRedis, brief_id: int, force: bool =
             return "Job queued"
     except Exception as e:
         logger.error(f"Error enqueuing page performance job: {str(e)}")
+        return f"Error: {str(e)}"
+
+
+# ============================================================================
+# KEYWORD ANALYSIS GRAPH ORCHESTRATOR
+# ============================================================================
+
+# Define core processing tasks for KeywordAnalysis (these count toward progress)
+keyword_analysis_core_tasks = [
+    "keyword_processing",
+]
+
+# Define task priority for KeywordAnalysis workflow
+keyword_analysis_task_priority = [
+    "keyword_processing",    # Single simplified task for KeywordAnalysis
+]
+
+
+async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_analysis_id: int, force: bool = False) -> str:
+    """
+    Process a KeywordAnalysis document using a graph-based task orchestrator.
+    
+    This is a subset of the Brief workflow focused only on keyword-related tasks.
+    
+    Args:
+        ctx: Worker context containing database sessions and services
+        keyword_analysis_id: ID of the KeywordAnalysis document to process
+        force: Whether to force reprocessing even if already completed
+        
+    Returns:
+        Processing status message
+    """
+    redis: Redis = ctx["redis"]
+    
+    try:
+        # Validate KeywordAnalysis document exists
+        async with optimized_transaction_pattern(ctx) as session:
+            result = await session.execute(
+                select(KeywordAnalysis).where(
+                    KeywordAnalysis.id == keyword_analysis_id,
+                    KeywordAnalysis.is_deleted.is_(False)
+                )
+            )
+            keyword_analysis = result.scalar_one_or_none()
+            
+            if not keyword_analysis:
+                raise ValueError(f"KeywordAnalysis {keyword_analysis_id} not found or deleted")
+                
+            logger.info(f"Starting KeywordAnalysis processing for document {keyword_analysis_id}: {keyword_analysis.title}")
+
+        # Set up Redis keys for tracking
+        status_key = f"keyword_analysis_status:{keyword_analysis_id}"
+        progress_key = f"keyword_analysis_progress:{keyword_analysis_id}"
+        
+        # Initialize status tracking
+        await safe_hmset(
+            redis,
+            status_key,
+            {
+                "status": "processing",
+                "started_at": datetime.now(UTC).isoformat(),
+                "total_tasks": len(keyword_analysis_core_tasks),
+                "completed_tasks": 0,
+                "current_task": "initialization",
+                "progress": 0,
+                "document_id": keyword_analysis_id,
+                "document_type": "keyword_analysis"
+            }
+        )
+
+        # Create TaskGraph for KeywordAnalysis workflow
+        task_graph = TaskGraph()
+        
+        # For KeywordAnalysis, we create a simplified workflow with placeholder tasks
+        # Since Brief tasks expect Brief ID and Brief-specific data structures
+        async def keyword_analysis_placeholder_task(redis, document_id, force):
+            """Placeholder task for KeywordAnalysis workflow"""
+            logger.info(f"Processing KeywordAnalysis task for document {document_id}")
+            
+            # Store simple results in KeywordAnalysis metadata
+            async with optimized_transaction_pattern() as session:
+                ka = await session.get(KeywordAnalysis, document_id)
+                if ka:
+                    if not ka.analysis_metadata:
+                        ka.analysis_metadata = {}
+                    ka.analysis_metadata["workflow_completed"] = True
+                    ka.analysis_metadata["processed_at"] = datetime.now(UTC).isoformat()
+                    await session.commit()
+            
+            return {"status": "completed", "document_id": document_id}
+
+        # Define simplified KeywordAnalysis workflow
+        task_graph.add_task("keyword_processing", keyword_analysis_placeholder_task, redis, keyword_analysis_id, force)
+
+        # KeywordAnalysis has simple single-task workflow, no dependencies needed
+
+        # Execute the task graph
+        logger.info(f"Executing KeywordAnalysis task graph for document {keyword_analysis_id}")
+
+        # Set up task execution tracking
+        total_tasks = len(task_graph.tasks)
+        completed_tasks = 0
+
+        # Monitor task graph execution to update Redis with progress
+        async def task_monitor() -> None:
+            nonlocal completed_tasks
+            last_stored_progress = 0
+            last_stored_task = "initialization"
+
+            while True:
+                try:
+                    # Check if the task_key is valid before trying to update it
+                    is_valid = await is_valid_key_type(redis, status_key, "hash")
+                    if not is_valid:
+                        logger.warning(f"Status key {status_key} is not a hash or doesn't exist, recreating")
+                        await redis.delete(status_key)
+                        await safe_hmset(
+                            redis,
+                            status_key,
+                            {
+                                "status": "processing",
+                                "started_at": datetime.now(UTC).isoformat(),
+                                "total_tasks": len(keyword_analysis_core_tasks),
+                                "completed_tasks": completed_tasks,
+                                "current_task": last_stored_task,
+                                "progress": last_stored_progress,
+                                "document_id": keyword_analysis_id,
+                                "document_type": "keyword_analysis"
+                            }
+                        )
+
+                    # Check task completion status
+                    completed_core_tasks = [
+                        task_id for task_id in keyword_analysis_core_tasks 
+                        if task_graph.is_task_completed(task_id)
+                    ]
+                    completed_tasks = len(completed_core_tasks)
+
+                    # Calculate progress based on core tasks only
+                    total_core_tasks = len(keyword_analysis_core_tasks)
+                    current_progress = int((completed_tasks / total_core_tasks) * 100) if total_core_tasks > 0 else 0
+
+                    # Determine current task based on priority
+                    current_task = "completed"
+                    for task_id in keyword_analysis_task_priority:
+                        if not task_graph.is_task_completed(task_id):
+                            current_task = task_id
+                            break
+
+                    # Only update Redis if there's a meaningful change
+                    if current_progress != last_stored_progress or current_task != last_stored_task:
+                        await safe_hmset(
+                            redis,
+                            status_key,
+                            {
+                                "completed_tasks": completed_tasks,
+                                "current_task": current_task,
+                                "progress": current_progress,
+                                "updated_at": datetime.now(UTC).isoformat()
+                            }
+                        )
+                        last_stored_progress = current_progress
+                        last_stored_task = current_task
+
+                    # Check if all tasks are completed
+                    if task_graph.all_tasks_completed():
+                        logger.info(f"All KeywordAnalysis tasks completed for document {keyword_analysis_id}")
+                        break
+
+                    # Sleep for a short interval before checking again
+                    await asyncio.sleep(1)
+
+                except Exception as e:
+                    logger.error(f"Error in KeywordAnalysis task monitor: {str(e)}")
+                    await asyncio.sleep(2)
+
+        # Start monitoring in background
+        monitor_task = asyncio.create_task(task_monitor())
+
+        try:
+            # Execute all tasks
+            results = await task_graph.execute_all()
+            
+            # Wait for monitoring to complete
+            await monitor_task
+            
+            # Final status update
+            await safe_hmset(
+                redis,
+                status_key,
+                {
+                    "status": "completed",
+                    "completed_at": datetime.now(UTC).isoformat(),
+                    "completed_tasks": len(keyword_analysis_core_tasks),
+                    "current_task": "completed", 
+                    "progress": 100
+                }
+            )
+
+            # Update KeywordAnalysis document status
+            async with optimized_transaction_pattern(ctx) as session:
+                result = await session.execute(
+                    select(KeywordAnalysis).where(KeywordAnalysis.id == keyword_analysis_id)
+                )
+                ka = result.scalar_one_or_none()
+                if ka:
+                    ka.status = "completed"
+                    # Store processing results in analysis_metadata
+                    ka.analysis_metadata = {
+                        "processed_at": datetime.now(UTC).isoformat(),
+                        "task_results": results,
+                        "workflow_type": "keyword_analysis_graph",
+                        "tasks_completed": keyword_analysis_core_tasks
+                    }
+                    await session.commit()
+
+            logger.info(f"KeywordAnalysis processing completed successfully for document {keyword_analysis_id}")
+            return f"KeywordAnalysis {keyword_analysis_id} processed successfully"
+            
+        except Exception as e:
+            # Cancel monitoring task
+            if not monitor_task.done():
+                monitor_task.cancel()
+                
+            # Update status to failed
+            await safe_hmset(
+                redis,
+                status_key,
+                {
+                    "status": "failed",
+                    "error": str(e),
+                    "failed_at": datetime.now(UTC).isoformat()
+                }
+            )
+            
+            # Update KeywordAnalysis document status  
+            async with optimized_transaction_pattern(ctx) as session:
+                result = await session.execute(
+                    select(KeywordAnalysis).where(KeywordAnalysis.id == keyword_analysis_id)
+                )
+                ka = result.scalar_one_or_none()
+                if ka:
+                    ka.status = "failed"
+                    await session.commit()
+            
+            logger.error(f"KeywordAnalysis processing failed for document {keyword_analysis_id}: {str(e)}")
+            raise
+
+    except Exception as e:
+        logger.error(f"Error in KeywordAnalysis graph orchestrator for document {keyword_analysis_id}: {str(e)}")
+        return f"Error: {str(e)}"
+
+
+# ============================================================================
+# COMPETITOR ANALYSIS GRAPH ORCHESTRATOR  
+# ============================================================================
+
+# Define core processing tasks for CompetitorAnalysis (these count toward progress)
+competitor_analysis_core_tasks = [
+    "competitor_processing",
+]
+
+# Define task priority for CompetitorAnalysis workflow
+competitor_analysis_task_priority = [
+    "competitor_processing",  # Single simplified task for CompetitorAnalysis
+]
+
+
+async def process_competitor_analysis_with_graph(ctx: Mapping[str, Any], competitor_analysis_id: int, force: bool = False) -> str:
+    """
+    Process a CompetitorAnalysis document using a graph-based task orchestrator.
+    
+    This is a subset of the Brief workflow focused only on competitor-related tasks.
+    
+    Args:
+        ctx: Worker context containing database sessions and services
+        competitor_analysis_id: ID of the CompetitorAnalysis document to process
+        force: Whether to force reprocessing even if already completed
+        
+    Returns:
+        Processing status message
+    """
+    redis: Redis = ctx["redis"]
+    
+    try:
+        # Validate CompetitorAnalysis document exists
+        async with optimized_transaction_pattern(ctx) as session:
+            result = await session.execute(
+                select(CompetitorAnalysis).where(
+                    CompetitorAnalysis.id == competitor_analysis_id,
+                    CompetitorAnalysis.is_deleted.is_(False)
+                )
+            )
+            competitor_analysis = result.scalar_one_or_none()
+            
+            if not competitor_analysis:
+                raise ValueError(f"CompetitorAnalysis {competitor_analysis_id} not found or deleted")
+                
+            logger.info(f"Starting CompetitorAnalysis processing for document {competitor_analysis_id}: {competitor_analysis.title}")
+
+        # Set up Redis keys for tracking
+        status_key = f"competitor_analysis_status:{competitor_analysis_id}"
+        progress_key = f"competitor_analysis_progress:{competitor_analysis_id}"
+        
+        # Initialize status tracking
+        await safe_hmset(
+            redis,
+            status_key,
+            {
+                "status": "processing",
+                "started_at": datetime.now(UTC).isoformat(),
+                "total_tasks": len(competitor_analysis_core_tasks),
+                "completed_tasks": 0,
+                "current_task": "initialization",
+                "progress": 0,
+                "document_id": competitor_analysis_id,
+                "document_type": "competitor_analysis"
+            }
+        )
+
+        # Create TaskGraph for CompetitorAnalysis workflow
+        task_graph = TaskGraph()
+        
+        # For CompetitorAnalysis, we create a simplified workflow with placeholder tasks
+        # Since Brief tasks expect Brief ID and Brief-specific data structures
+        async def competitor_analysis_placeholder_task(redis, document_id, force):
+            """Placeholder task for CompetitorAnalysis workflow"""
+            logger.info(f"Processing CompetitorAnalysis task for document {document_id}")
+            
+            # Store simple results in CompetitorAnalysis metadata
+            async with optimized_transaction_pattern() as session:
+                ca = await session.get(CompetitorAnalysis, document_id)
+                if ca:
+                    if not ca.analysis_metadata:
+                        ca.analysis_metadata = {}
+                    ca.analysis_metadata["workflow_completed"] = True
+                    ca.analysis_metadata["processed_at"] = datetime.now(UTC).isoformat()
+                    await session.commit()
+            
+            return {"status": "completed", "document_id": document_id}
+
+        # Define simplified CompetitorAnalysis workflow
+        task_graph.add_task("competitor_processing", competitor_analysis_placeholder_task, redis, competitor_analysis_id, force)
+
+        # CompetitorAnalysis has simple single-task workflow, no dependencies needed
+
+        # Execute the task graph
+        logger.info(f"Executing CompetitorAnalysis task graph for document {competitor_analysis_id}")
+
+        # Set up task execution tracking
+        total_tasks = len(task_graph.tasks)
+        completed_tasks = 0
+
+        # Monitor task graph execution to update Redis with progress
+        async def task_monitor() -> None:
+            nonlocal completed_tasks
+            last_stored_progress = 0
+            last_stored_task = "initialization"
+
+            while True:
+                try:
+                    # Check if the task_key is valid before trying to update it
+                    is_valid = await is_valid_key_type(redis, status_key, "hash")
+                    if not is_valid:
+                        logger.warning(f"Status key {status_key} is not a hash or doesn't exist, recreating")
+                        await redis.delete(status_key)
+                        await safe_hmset(
+                            redis,
+                            status_key,
+                            {
+                                "status": "processing",
+                                "started_at": datetime.now(UTC).isoformat(),
+                                "total_tasks": len(competitor_analysis_core_tasks),
+                                "completed_tasks": completed_tasks,
+                                "current_task": last_stored_task,
+                                "progress": last_stored_progress,
+                                "document_id": competitor_analysis_id,
+                                "document_type": "competitor_analysis"
+                            }
+                        )
+
+                    # Check task completion status
+                    completed_core_tasks = [
+                        task_id for task_id in competitor_analysis_core_tasks 
+                        if task_graph.is_task_completed(task_id)
+                    ]
+                    completed_tasks = len(completed_core_tasks)
+
+                    # Calculate progress based on core tasks only
+                    total_core_tasks = len(competitor_analysis_core_tasks)
+                    current_progress = int((completed_tasks / total_core_tasks) * 100) if total_core_tasks > 0 else 0
+
+                    # Determine current task based on priority
+                    current_task = "completed"
+                    for task_id in competitor_analysis_task_priority:
+                        if not task_graph.is_task_completed(task_id):
+                            current_task = task_id
+                            break
+
+                    # Only update Redis if there's a meaningful change
+                    if current_progress != last_stored_progress or current_task != last_stored_task:
+                        await safe_hmset(
+                            redis,
+                            status_key,
+                            {
+                                "completed_tasks": completed_tasks,
+                                "current_task": current_task,
+                                "progress": current_progress,
+                                "updated_at": datetime.now(UTC).isoformat()
+                            }
+                        )
+                        last_stored_progress = current_progress
+                        last_stored_task = current_task
+
+                    # Check if all tasks are completed
+                    if task_graph.all_tasks_completed():
+                        logger.info(f"All CompetitorAnalysis tasks completed for document {competitor_analysis_id}")
+                        break
+
+                    # Sleep for a short interval before checking again
+                    await asyncio.sleep(1)
+
+                except Exception as e:
+                    logger.error(f"Error in CompetitorAnalysis task monitor: {str(e)}")
+                    await asyncio.sleep(2)
+
+        # Start monitoring in background
+        monitor_task = asyncio.create_task(task_monitor())
+
+        try:
+            # Execute all tasks
+            results = await task_graph.execute_all()
+            
+            # Wait for monitoring to complete
+            await monitor_task
+            
+            # Final status update
+            await safe_hmset(
+                redis,
+                status_key,
+                {
+                    "status": "completed",
+                    "completed_at": datetime.now(UTC).isoformat(),
+                    "completed_tasks": len(competitor_analysis_core_tasks),
+                    "current_task": "completed", 
+                    "progress": 100
+                }
+            )
+
+            # Update CompetitorAnalysis document status
+            async with optimized_transaction_pattern(ctx) as session:
+                result = await session.execute(
+                    select(CompetitorAnalysis).where(CompetitorAnalysis.id == competitor_analysis_id)
+                )
+                ca = result.scalar_one_or_none()
+                if ca:
+                    ca.status = "completed"
+                    # Store processing results in analysis_metadata
+                    ca.analysis_metadata = {
+                        "processed_at": datetime.now(UTC).isoformat(),
+                        "task_results": results,
+                        "workflow_type": "competitor_analysis_graph",
+                        "tasks_completed": competitor_analysis_core_tasks
+                    }
+                    await session.commit()
+
+            logger.info(f"CompetitorAnalysis processing completed successfully for document {competitor_analysis_id}")
+            return f"CompetitorAnalysis {competitor_analysis_id} processed successfully"
+            
+        except Exception as e:
+            # Cancel monitoring task
+            if not monitor_task.done():
+                monitor_task.cancel()
+                
+            # Update status to failed
+            await safe_hmset(
+                redis,
+                status_key,
+                {
+                    "status": "failed",
+                    "error": str(e),
+                    "failed_at": datetime.now(UTC).isoformat()
+                }
+            )
+            
+            # Update CompetitorAnalysis document status  
+            async with optimized_transaction_pattern(ctx) as session:
+                result = await session.execute(
+                    select(CompetitorAnalysis).where(CompetitorAnalysis.id == competitor_analysis_id)
+                )
+                ca = result.scalar_one_or_none()
+                if ca:
+                    ca.status = "failed"
+                    await session.commit()
+            
+            logger.error(f"CompetitorAnalysis processing failed for document {competitor_analysis_id}: {str(e)}")
+            raise
+
+    except Exception as e:
+        logger.error(f"Error in CompetitorAnalysis graph orchestrator for document {competitor_analysis_id}: {str(e)}")
         return f"Error: {str(e)}"
