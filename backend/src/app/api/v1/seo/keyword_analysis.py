@@ -1,5 +1,5 @@
 """KeywordAnalysis API endpoints."""
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -30,7 +30,7 @@ async def create_keyword_analysis(
 ) -> KeywordAnalysisResponse:
     """Create a new KeywordAnalysis document."""
     try:
-        async with optimized_transaction_pattern(db) as session:
+        async with optimized_transaction_pattern() as session:
             # Create KeywordAnalysis document
             ka = KeywordAnalysis(
                 tenant_id=keyword_analysis_data.tenant_id,
@@ -66,7 +66,7 @@ async def get_keyword_analysis(
     current_user: User = Depends(get_current_user),
 ) -> KeywordAnalysisResponse:
     """Get a KeywordAnalysis document by ID."""
-    async with optimized_transaction_pattern(db) as session:
+    async with optimized_transaction_pattern() as session:
         result = await session.execute(
             select(KeywordAnalysis).where(
                 KeywordAnalysis.id == keyword_analysis_id,
@@ -93,7 +93,7 @@ async def update_keyword_analysis(
 ) -> KeywordAnalysisResponse:
     """Update a KeywordAnalysis document."""
     try:
-        async with optimized_transaction_pattern(db) as session:
+        async with optimized_transaction_pattern() as session:
             result = await session.execute(
                 select(KeywordAnalysis).where(
                     KeywordAnalysis.id == keyword_analysis_id,
@@ -136,7 +136,7 @@ async def process_keyword_analysis(
 ) -> dict[str, str]:
     """Start processing a KeywordAnalysis document."""
     # Verify the KeywordAnalysis exists
-    async with optimized_transaction_pattern(db) as session:
+    async with optimized_transaction_pattern() as session:
         result = await session.execute(
             select(KeywordAnalysis).where(
                 KeywordAnalysis.id == keyword_analysis_id,
@@ -170,6 +170,69 @@ async def process_keyword_analysis(
             detail=f"Error starting KeywordAnalysis processing: {str(e)}"
         )
 
+
+@router.get("/{keyword_analysis_id}/processing-status", response_model=dict[str, object])
+async def get_keyword_analysis_processing_status(
+    keyword_analysis_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    """Get processing status for a KeywordAnalysis document from Redis."""
+    # Validate document
+    async with optimized_transaction_pattern(db) as session:
+        result = await session.execute(
+            select(KeywordAnalysis).where(
+                KeywordAnalysis.id == keyword_analysis_id,
+                KeywordAnalysis.is_deleted.is_(False)
+            )
+        )
+        ka = result.scalar_one_or_none()
+        if not ka:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="KeywordAnalysis not found")
+
+    redis = request.app.state.arq_redis
+    context_id = f"keyword_analysis_{keyword_analysis_id}"
+    graph_key = f"task_graph:{context_id}"
+
+    try:
+        # Read graph metadata
+        graph_data = await redis.hgetall(graph_key)
+        graph_data = {
+            (k.decode() if isinstance(k, bytes) else k): (v.decode() if isinstance(v, bytes) else v)
+            for k, v in graph_data.items()
+        }
+
+        # Read task statuses
+        task_pattern = f"task:{context_id}:*"
+        task_keys = await redis.keys(task_pattern)
+        tasks: dict[str, dict[str, object]] = {}
+        for key in task_keys:
+            k = key.decode() if isinstance(key, bytes) else key
+            name = k.split(":")[-1]
+            data = await redis.hgetall(key)
+            data = {
+                (dk.decode() if isinstance(dk, bytes) else dk): (dv.decode() if isinstance(dv, bytes) else dv)
+                for dk, dv in data.items()
+            }
+            tasks[name] = data
+
+        # Compute progress
+        completed = sum(1 for t in tasks.values() if t.get("status") == "completed")
+        total = max(len(tasks), int(graph_data.get("task_count", 0)) or 0)
+        progress = int(completed / total * 100) if total else 0
+
+        return {
+            "document_id": keyword_analysis_id,
+            "document_type": "keyword_analysis",
+            "status": graph_data.get("status", "unknown"),
+            "progress": progress,
+            "tasks": tasks,
+            "start_time": graph_data.get("start_time"),
+            "end_time": graph_data.get("end_time"),
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to read processing status: {str(e)}")
 
 @router.delete("/{keyword_analysis_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_keyword_analysis(
