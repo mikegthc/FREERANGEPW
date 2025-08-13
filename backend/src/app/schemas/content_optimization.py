@@ -123,6 +123,8 @@ class PageContentResponse(PageContentBase):
     type: str
     level: int | None = None
     content: Annotated[str, AfterValidator(clean_html)]
+    target_type: str | None = None
+    target_id: int | None = None
     created_at: datetime
     updated_at: datetime | None = None
 
