@@ -5,6 +5,7 @@ from .crud_users import crud_users
 from .keyword import keyword_crud
 from .seo import crud_tenants
 from .tracked_page import crud_tracked_pages
+from .document_analysis import crud_competitor_analyses, crud_keyword_analyses
 
 __all__ = [
     "crud_users",
@@ -17,4 +18,6 @@ __all__ = [
     "crud_page_content",
     "crud_tracked_pages",
     "keyword_crud",
+    "crud_competitor_analyses",
+    "crud_keyword_analyses",
 ]

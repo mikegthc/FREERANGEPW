@@ -534,8 +534,107 @@ async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int)
         return f"Error in generate_competitor_insights: {str(e)}"
 
 
-async def process_competitors_for_graph(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
-    """Process competitors for a brief using graph-based approach.
+async def process_competitors_for_graph(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
+    """Process competitors for any document type using graph-based approach.
+    
+    Works with Brief, KeywordAnalysis, and CompetitorAnalysis documents.
+
+    Args:
+        redis: Redis client
+        document_id: ID of the document (Brief, KeywordAnalysis, or CompetitorAnalysis)
+        force: If True, will force reprocessing even if already done
+
+    Returns:
+        dict[str, Any]: Results for each competitor
+    """
+    # Generic wrapper - determine document type and route accordingly
+    from src.app.core.worker.tasks.document_tasks_generic import get_document_context
+    from src.app.models.enums import DocumentType
+    
+    try:
+        doc_context = await get_document_context(document_id)
+        doc_type = doc_context["document_type"]
+        logger.info(f"Processing competitors for {doc_type.value} document {document_id}")
+    except Exception as e:
+        logger.error(f"Failed to get document context for {document_id}: {e}")
+        return {"status": "error", "message": f"Document {document_id} not found or invalid"}
+
+    if doc_type == DocumentType.BRIEF:
+        # For Brief documents, use the original implementation
+        return await process_competitors_for_graph_brief(redis, document_id, force)
+    
+    elif doc_type == DocumentType.COMPETITOR_ANALYSIS:
+        # For CompetitorAnalysis documents, use focus_keyword based scraping
+        return await process_competitors_for_competitor_analysis(redis, document_id, force, doc_context)
+        
+    elif doc_type == DocumentType.KEYWORD_ANALYSIS:
+        # For KeywordAnalysis documents, competitor scraping is not applicable
+        logger.info(f"Competitor scraping not applicable for KeywordAnalysis {document_id}")
+        return {"status": "skipped", "message": "Competitor scraping not applicable for KeywordAnalysis"}
+        
+    else:
+        return {"status": "error", "message": f"Unsupported document type: {doc_type}"}
+
+
+async def process_competitors_for_competitor_analysis(redis: ArqRedis, document_id: int, force: bool, doc_context: dict) -> dict[str, Any]:
+    """Process competitors for CompetitorAnalysis documents.
+    
+    For CompetitorAnalysis, we might scrape competitors found in SERP results or use focus_keyword
+    to find relevant competitors.
+    """
+    try:
+        logger.info(f"Processing competitors for CompetitorAnalysis {document_id}")
+        
+        focus_keyword = doc_context.get("focus_keyword")
+        if not focus_keyword:
+            logger.warning(f"No focus keyword found for CompetitorAnalysis {document_id}")
+            return {"status": "skipped", "message": "No focus keyword for competitor discovery"}
+        
+        # For now, implement a basic version that stores metadata
+        # In the future, this could extract competitors from SERP results or other sources
+        from src.app.models.seo import CompetitorAnalysis
+        from datetime import UTC, datetime
+        
+        async with optimized_transaction_pattern() as session:
+            ca = await session.get(CompetitorAnalysis, document_id)
+            if ca:
+                if not ca.analysis_metadata:
+                    ca.analysis_metadata = {}
+                
+                # Check if we have SERP results to extract competitors from
+                serp_data = ca.analysis_metadata.get("serp_search", {})
+                serp_results = serp_data.get("results", []) if isinstance(serp_data, dict) else []
+                
+                competitor_urls = []
+                if isinstance(serp_results, list):
+                    # Extract URLs from SERP results as potential competitors
+                    for result in serp_results[:5]:  # Top 5 results
+                        if isinstance(result, dict) and "url" in result:
+                            competitor_urls.append(result["url"])
+                
+                ca.analysis_metadata["competitor_scraping"] = {
+                    "focus_keyword": focus_keyword,
+                    "discovered_competitors": competitor_urls,
+                    "scraping_method": "serp_based",
+                    "completed_at": str(datetime.now(UTC)),
+                    "note": "Future enhancement: implement actual competitor scraping"
+                }
+                await session.commit()
+        
+        logger.info(f"Completed competitor processing for CompetitorAnalysis {document_id}")
+        return {
+            "status": "completed", 
+            "discovered_competitors": len(competitor_urls),
+            "focus_keyword": focus_keyword
+        }
+        
+    except Exception as e:
+        logger.error(f"Error in competitor processing for CompetitorAnalysis {document_id}: {e}")
+        return {"status": "error", "message": str(e)}
+
+
+async def process_competitors_for_graph_brief(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
+    """Process competitors for a brief using graph-based approach (original implementation).
 
     Args:
         redis: Redis client

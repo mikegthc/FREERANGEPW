@@ -19,11 +19,11 @@ from src.app.core.utils.common import get_nested
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import (
     check_key_type,
-    is_valid_key_type,
     safe_hmset,
     safe_hset,
     update_task_status,
 )
+from src.app.core.worker.utils import is_valid_key_type
 from src.app.core.utils.task_graph import TaskGraph
 
 # Import our common task helpers
@@ -371,6 +371,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
             while True:
                 try:
                     # Check if the task_key is valid before trying to update it
+
                     is_valid = await is_valid_key_type(redis, status_key, "hash")
                     if not is_valid:
                         # If key doesn't exist or is wrong type, recreate it
@@ -1157,7 +1158,8 @@ async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_an
         task_graph = TaskGraph(f"keyword_analysis_{keyword_analysis_id}")
 
         # Define KeywordAnalysis workflow using generic tasks
-        task_graph.add_task("keyword_extraction", process_keyword_extraction_generic, redis, keyword_analysis_id, force)
+        from src.app.core.worker.tasks.keyword_extraction_tasks import process_keyword_extraction_for_graph
+        task_graph.add_task("keyword_extraction", process_keyword_extraction_for_graph, redis, keyword_analysis_id, force)
         task_graph.add_task("semrush_data", process_semrush_data_generic, redis, keyword_analysis_id, force)
         task_graph.add_task("ai_insights", process_ai_insights_generic, redis, keyword_analysis_id, force)
 
@@ -1181,6 +1183,7 @@ async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_an
             while True:
                 try:
                     # Check if the task_key is valid before trying to update it
+
                     is_valid = await is_valid_key_type(redis, status_key, "hash")
                     if not is_valid:
                         logger.warning(f"Status key {status_key} is not a hash or doesn't exist, recreating")
@@ -1403,7 +1406,8 @@ async def process_competitor_analysis_with_graph(ctx: Mapping[str, Any], competi
 
         # Define CompetitorAnalysis workflow using generic tasks
         task_graph.add_task("serp_search", process_serp_search_generic, redis, competitor_analysis_id, force)
-        task_graph.add_task("competitor_scraping", process_competitor_scraping_generic, redis, competitor_analysis_id, force)
+        from src.app.core.worker.tasks.competitor_tasks import process_competitors_for_graph
+        task_graph.add_task("competitor_scraping", process_competitors_for_graph, redis, competitor_analysis_id, force)
         task_graph.add_task("ai_insights", process_ai_insights_generic, redis, competitor_analysis_id, force)
 
         # Dependencies
@@ -1426,6 +1430,7 @@ async def process_competitor_analysis_with_graph(ctx: Mapping[str, Any], competi
             while True:
                 try:
                     # Check if the task_key is valid before trying to update it
+
                     is_valid = await is_valid_key_type(redis, status_key, "hash")
                     if not is_valid:
                         logger.warning(f"Status key {status_key} is not a hash or doesn't exist, recreating")

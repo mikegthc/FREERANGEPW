@@ -987,10 +987,58 @@ async def store_keywords_in_database(
 
 
 # Graph-compatible workflow functions
-async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
+async def process_keyword_extraction_for_graph(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
+    """Process keyword extraction for any document type using graph-based approach with progress tracking.
+
+    This is the main entry point for the graph-based orchestrator. Works with Brief, KeywordAnalysis, 
+    and CompetitorAnalysis documents.
+
+    Args:
+        redis: Redis client
+        document_id: ID of the document (Brief, KeywordAnalysis, or CompetitorAnalysis)
+        force: If True, will force reprocessing of all steps even if data already exists
+
+    Returns:
+        dict[str, Any]: Results of the keyword extraction process
+    """
+    # Generic wrapper - determine document type and route accordingly
+    from src.app.core.worker.tasks.document_tasks_generic import get_document_context
+    from src.app.models.enums import DocumentType
+    
+    try:
+        doc_context = await get_document_context(document_id)
+        doc_type = doc_context["document_type"]
+        logger.info(f"Processing keyword extraction for {doc_type.value} document {document_id}")
+    except Exception as e:
+        logger.error(f"Failed to get document context for {document_id}: {e}")
+        raise ValueError(f"Document {document_id} not found or invalid")
+
+    if doc_type == DocumentType.BRIEF:
+        # For Brief documents, use the original implementation
+        return await process_keyword_extraction_for_graph_brief(redis, document_id, force)
+    
+    elif doc_type == DocumentType.KEYWORD_ANALYSIS:
+        # For KeywordAnalysis documents, use simplified implementation
+        from src.app.core.worker.tasks.keyword_extraction import _process_keyword_analysis_extraction
+        from src.app.core.worker.tasks.document_tasks_generic import build_task_key
+        task_key = build_task_key(doc_type, document_id, "keyword_extraction")
+        return await _process_keyword_analysis_extraction(redis, document_id, force, task_key, doc_context)
+        
+    elif doc_type == DocumentType.COMPETITOR_ANALYSIS:
+        # For CompetitorAnalysis documents, use simplified implementation
+        from src.app.core.worker.tasks.keyword_extraction import _process_competitor_analysis_extraction
+        from src.app.core.worker.tasks.document_tasks_generic import build_task_key
+        task_key = build_task_key(doc_type, document_id, "keyword_extraction")
+        return await _process_competitor_analysis_extraction(redis, document_id, force, task_key, doc_context)
+        
+    else:
+        raise ValueError(f"Unsupported document type: {doc_type}")
+
+
+async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
     """Process keyword extraction for a brief using graph-based approach with progress tracking.
 
-    This is the main entry point for the graph-based orchestrator.
+    This contains the original Brief-specific implementation.
 
     Args:
         redis: Redis client

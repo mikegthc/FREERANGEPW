@@ -264,10 +264,7 @@ async def process_brief(
     """
     try:
         # Verify brief exists and user has access
-        stmt = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-        result = await db.execute(stmt)
-        brief = result.scalar_one_or_none()
-
+        brief = await crud_briefs.get(db=db, id=brief_id)
         if not brief:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Brief {brief_id} not found")
 
@@ -1577,10 +1574,7 @@ async def get_brief_processing_status(
 
     try:
         # Verify brief exists and user has access
-        stmt_b = select(Brief).where(Brief.id == brief_id, Brief.is_deleted == False)
-        result_b = await db.execute(stmt_b)
-        brief = result_b.scalar_one_or_none()
-
+        brief = await crud_briefs.get(db=db, id=brief_id)
         if not brief:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Brief {brief_id} not found")
 
