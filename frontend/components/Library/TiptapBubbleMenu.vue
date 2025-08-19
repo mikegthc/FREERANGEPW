@@ -3,7 +3,8 @@
     v-if="editor"
     :editor="editor"
     plugin-key="oneBubble"
-    :tippy-options="tippyOpts"
+    :options="floatingOpts"
+    :key="showSecondMenu ? 'second' : 'first'"
     :should-show="({ state }) => !state.selection.empty">
     <!-- Panel 1 (top) -->
     <div
@@ -200,47 +201,55 @@ const showSecondMenu = ref(false)
 const editorWidth = ref(0)
 const editorLeft = ref(0)
 
-const getEditorRect = () => {
+const calcEditorRect = () => {
   const dom = editor.view.dom as HTMLElement
-  const rect = dom.getBoundingClientRect()
-  editorWidth.value = rect.width
-  editorLeft.value = rect.left
-  return rect
+  const { width, left } = dom.getBoundingClientRect()
+  editorWidth.value = width
+  editorLeft.value = left
 }
 
-// tippy options
-const tippyOpts = computed(() => ({
-  placement: showSecondMenu.value ? 'bottom' : 'top',
-  offset: [0, 10],
+// floating options
+const floatingOpts = computed(() => ({
+  placement: showSecondMenu.value ? 'bottom-start' : 'top',
+  middleware: [
+    // ensure no flipping unless explicitly needed
+    { name: 'flip', options: { fallbackPlacements: [] } },
+    { name: 'offset', options: { mainAxis: 10 } }
+  ],
   getReferenceClientRect: showSecondMenu.value
     ? () => {
-        const selection = window.getSelection()
-        if (selection && selection.rangeCount > 0) {
-          const rangeRect = selection.getRangeAt(0).getBoundingClientRect()
-          // Return a rect at the bottom of the selection
+        const sel = window.getSelection()
+        if (sel?.rangeCount) {
+          const rect = sel.getRangeAt(0).getBoundingClientRect()
           return {
-            top: rangeRect.bottom,
-            bottom: rangeRect.bottom,
-            left: rangeRect.left,
-            right: rangeRect.right,
-            width: rangeRect.width,
-            height: rangeRect.height
+            top: rect.bottom,
+            bottom: rect.bottom,
+            left: rect.left,
+            right: rect.right,
+            width: rect.width,
+            height: rect.height
           }
         }
-        return getEditorRect() // fallback
+        calcEditorRect()
+        return {
+          top: 0,
+          bottom: 0,
+          left: editorLeft.value,
+          right: editorLeft.value + editorWidth.value,
+          width: editorWidth.value,
+          height: 0
+        }
       }
-    : undefined,
-  popperOptions: {
-    modifiers: [{ name: 'flip', options: { fallbackPlacements: [] } }]
-  }
+    : undefined
 }))
 
-watch(showSecondMenu, () => {
-  const plugin = editor.view.pluginViews.find((p: any) => p.update && p.tippy)
-  if (plugin?.tippy) {
-    plugin.tippy.setProps(tippyOpts.value)
-    plugin.tippy.popperInstance?.update()
-  }
+watch(showSecondMenu, async () => {
+  // ensure editorWidth & editorLeft are accurate
+  await nextTick()
+  calcEditorRect()
+  // force Floating UI to recalc position
+  const plugin = editor.view.pluginViews.find((p: any) => p.update && p.element)
+  plugin?.update(editor.view, null)
 })
 
 const openSecondMenu = () => {
