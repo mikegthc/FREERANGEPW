@@ -1042,7 +1042,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
             logger.info("Focus keyword not added to the keyword tables, adding")
 
             # Create db_keyword in a separate transaction
-            db_keyword = None
+            db_keyword_id = None
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt = (
@@ -1055,18 +1055,19 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                             is_deleted=False,
                         )
                         .on_conflict_do_nothing(constraint="uq_keyword_text_language")
+                        .returning(Keyword.id)
                     )
-                    await session.execute(stmt)
+                    db_keyword_id = (await session.execute(stmt)).scalar_one_or_none()
                     await session.commit()
 
             # Create brief-keyword association in a separate transaction
-            if db_keyword:
+            if db_keyword_id:
                 async with optimized_transaction_pattern() as session:
                     async with session.begin():
                         # Create brief keyword association
                         focus_keyword = BriefKeyword(
                             brief_id=brief_id,
-                            keyword_id=db_keyword.id,
+                            keyword_id=db_keyword_id,
                             is_primary=True,
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC),
@@ -1455,11 +1456,11 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.intent.isnot(None)
+                        BriefKeyword.brief_id == brief_id, BriefKeyword.intent.is_(None)
                     )
                     result_ic = await session.execute(stmt_ic)
                     intent_count = result_ic.scalar_one()
-                    should_get_intents = intent_count == 0
+                    should_get_intents = intent_count > 0
 
         if should_get_intents:
             intents_job_id = get_deterministic_job_id("get_keyword_intents", brief_id)
@@ -1899,7 +1900,7 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
                 )
                 result_se = await session.execute(stmt_se)
                 snippets = result_se.all()
-                content = "\n".join([snippet[0] + "\n" + snippet[1] for snippet in snippets])
+                content = "\n".join("\n".join(part for part in snippet if part is not None) for snippet in snippets)
 
             # Extract keywords from the brief keywords
             if has_extracted_keywords and not force:
@@ -2982,22 +2983,37 @@ async def get_keyword_data_from_semrush(
                                 logger.warning(f"Unexpected KD type: {type(kd).__name__}, value: {kd}")
                                 kd = 0
 
+                            intents: str | None = keyword_data.get("intents", None) or None
+                            if intents is not None:
+                                # Semrush to internal
+                                intent_map = {
+                                    "0": "2",  # Commercial
+                                    "2": "1",  # Informational
+                                    "1": "0",  # Navigational
+                                    "3": "3",  # Transactional"
+                                }
+                                intents = "".join(intent_map.get(ch, ch) for ch in intents)
+
                             # Debug logging
-                            logger.debug(f"Parsed values for '{keyword_text}': volume={volume}, kd={kd}")
+                            logger.debug(
+                                f"Parsed values for '{keyword_text}': volume={volume}, kd={kd}, intents={intents}"
+                            )
 
                             # Update each matching brief_keyword
                             for brief_keyword in brief_keywords:
                                 # Track original values for logging
                                 original_bk_volume = brief_keyword.volume
                                 original_bk_kd = brief_keyword.kd
+                                original_bk_intent = brief_keyword.intent
 
                                 # Update the brief_keyword
                                 brief_keyword.volume = volume
                                 brief_keyword.kd = kd
+                                brief_keyword.intent = intents or original_bk_intent
 
                                 # Debug info about the update
                                 logger.debug(
-                                    f"Updating BriefKeyword {brief_keyword.id}: volume {original_bk_volume} -> {volume}, kd {original_bk_kd} -> {kd}"
+                                    f"Updating BriefKeyword {brief_keyword.id}: volume {original_bk_volume} -> {volume}, kd {original_bk_kd} -> {kd}, intents {original_bk_intent} -> {brief_keyword.intent}"
                                 )
 
                                 try:
@@ -3007,13 +3023,15 @@ async def get_keyword_data_from_semrush(
                                     if keyword:
                                         original_k_volume = keyword.volume
                                         original_k_kd = keyword.kd
+                                        original_k_intent = keyword.intent
 
                                         keyword.volume = volume
                                         keyword.kd = kd
+                                        keyword.intent = intents or original_k_intent
                                         session.add(keyword)
 
                                         logger.debug(
-                                            f"Updated Keyword record {keyword_id}: volume {original_k_volume} -> {volume}, kd {original_k_kd} -> {kd}"
+                                            f"Updated Keyword record {keyword_id}: volume {original_k_volume} -> {volume}, kd {original_k_kd} -> {kd}, intents {original_k_intent} -> {keyword.intent}"
                                         )
                                     else:
                                         logger.warning(f"Keyword {keyword_id} not found when updating SEMrush data")
@@ -3391,12 +3409,12 @@ async def get_keyword_intents(
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.intent.isnot(None)
+                        BriefKeyword.brief_id == brief_id, BriefKeyword.intent.is_(None)
                     )
                     result_ic = await session.execute(stmt_ic)
                     intent_count = result_ic.scalar_one()
 
-                    if intent_count > 0:
+                    if intent_count == 0:
                         logger.info(
                             f"Keywords already have intents for brief {brief_id}, skipping (use force=True to override)"
                         )
