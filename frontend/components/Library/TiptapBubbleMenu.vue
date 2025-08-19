@@ -11,7 +11,7 @@
       v-if="!showSecondMenu"
       class="flex h-10 p-0.5 items-center rounded bg-white shadow-md">
       <button
-        class="flex p-2 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
+        class="flex flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
         @click="openSecondMenu">
         <LucideSparkles
           :size="16"
