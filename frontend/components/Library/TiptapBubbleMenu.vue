@@ -8,24 +8,93 @@
     <!-- Panel 1 (top) -->
     <div
       v-if="!showSecondMenu"
-      class="bg-white shadow-lg border rounded-lg p-2 flex gap-2">
+      class="flex h-10 p-0.5 items-center rounded bg-white shadow-md">
       <button
-        :class="{ 'font-bold text-blue-600': editor.isActive('bold') }"
-        @click="editor.chain().focus().toggleBold().run()">
-        Bold
-      </button>
-
-      <button
-        :class="{ 'italic text-blue-600': editor.isActive('italic') }"
-        @click="editor.chain().focus().toggleItalic().run()">
-        Italic
-      </button>
-
-      <button
-        class="text-gray-600"
+        class="flex p-2 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
         @click="openSecondMenu">
-        More ▾
+        <LucideSparkles
+          :size="16"
+          :stroke-width="1" />
+        Ask AI
       </button>
+      <button
+        class="flex p-2 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
+        @click="editor.chain().focus().setParagraph().run()">
+        Test
+      </button>
+      <!-- P-h Selector -->
+      <Select
+        v-model="phSelectCurrentType"
+        @update:model-value="applyPHSelect()">
+        <SelectTrigger>
+          <SelectValue placeholder="Select heading" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="p">Text</SelectItem>
+          <SelectItem value="h1">Heading 1</SelectItem>
+          <SelectItem value="h2">Heading 2</SelectItem>
+          <SelectItem value="h3">Heading 3</SelectItem>
+          <SelectItem value="h4">Heading 4</SelectItem>
+        </SelectContent>
+      </Select>
+
+      <!-- Toggles -->
+
+      <Toggle
+        v-model="isSelectionBold"
+        @click="editor.chain().focus().toggleBold().run()">
+        <LucideBold
+          :size="16"
+          :stroke-width="2" />
+      </Toggle>
+
+      <Toggle
+        v-model="isSelectionItalic"
+        @click="editor.chain().focus().toggleItalic().run()">
+        <LucideItalic
+          :size="16"
+          :stroke-width="2" />
+      </Toggle>
+
+      <Toggle
+        v-model="isSelectionUnderline"
+        @click="editor.chain().focus().toggleUnderline().run()">
+        <LucideUnderline
+          :size="16"
+          :stroke-width="2" />
+      </Toggle>
+
+      <Toggle
+        v-model="isSelectionList"
+        @click="editor.chain().focus().toggleItalic().run()">
+        <LucideList
+          :size="16"
+          :stroke-width="2" />
+      </Toggle>
+
+      <Toggle
+        v-model="isSelectionOrderedList"
+        @click="editor.chain().focus().toggleOrderedList().run()">
+        <LucideListOrdered
+          :size="16"
+          :stroke-width="2" />
+      </Toggle>
+
+      <Toggle
+        v-model="isSelectionOrderedList"
+        @click="editor.chain().focus().toggleOrderedList().run()">
+        <LucideListOrdered
+          :size="16"
+          :stroke-width="2" />
+      </Toggle>
+
+      <Toggle
+        :pressed="isSelectionLink"
+        @click="isSelectionLink ? unsetLink() : setLink()">
+        <LucideLink
+          :size="16"
+          :stroke-width="2" />
+      </Toggle>
     </div>
 
     <!-- Panel 2 (bottom) -->
@@ -61,9 +130,72 @@
 
 <script lang="ts" setup>
 import { ref } from 'vue'
-import { Editor, EditorContent, BubbleMenu, posToDOMRect } from '@tiptap/vue-3'
+import { Editor, EditorContent, posToDOMRect } from '@tiptap/vue-3'
+import { BubbleMenu } from '@tiptap/vue-3/menus'
+import {
+  LucideBold,
+  LucideItalic,
+  LucideLink,
+  LucideList,
+  LucideListOrdered,
+  LucideSparkles,
+  LucideUnderline
+} from 'lucide-vue-next'
 
 const { editor } = defineProps<{ editor: Editor }>()
+
+/* P-H Select */
+const phSelectCurrentType = ref('p')
+const isSelectionBold = ref(false)
+const isSelectionItalic = ref(false)
+const isSelectionUnderline = ref(false)
+const isSelectionList = ref(false)
+const isSelectionOrderedList = ref(false)
+const isSelectionLink = ref(false)
+
+const applyPHSelect = () => {
+  if (!editor) return
+  if (phSelectCurrentType.value === 'p') {
+    editor.chain().focus().setParagraph().run()
+  } else {
+    const level = parseInt(phSelectCurrentType.value.replace('h', ''))
+    editor.chain().focus().toggleHeading({ level }).run()
+  }
+}
+
+watch(
+  () => editor?.state.selection,
+  () => {
+    if (!editor) return
+    const { $from, $to } = editor.state.selection
+    if ($from.sameParent($to)) {
+      const node = $from.node($from.depth)
+      phSelectCurrentType.value =
+        node.type.name === 'heading' ? `h${node.attrs.level}` : 'p'
+    }
+
+    isSelectionBold.value = editor.isActive('bold')
+    isSelectionItalic.value = editor.isActive('italic')
+    isSelectionUnderline.value = editor.isActive('underline')
+
+    isSelectionList.value = editor.isActive('bulletList')
+    isSelectionOrderedList.value = editor.isActive('orderedList')
+    isSelectionLink.value = editor.isActive('link')
+  }
+)
+
+const setLink = () => {
+  const url = prompt('Enter URL')
+  if (url) {
+    editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run()
+  }
+}
+
+const unsetLink = () => {
+  editor.chain().focus().extendMarkRange('link').unsetLink().run()
+}
+
+/*ASK AI*/
 const showSecondMenu = ref(false)
 const editorWidth = ref(0)
 const editorLeft = ref(0)

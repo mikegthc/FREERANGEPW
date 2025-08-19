@@ -18,10 +18,12 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
-import { Editor, EditorContent, BubbleMenu } from '@tiptap/vue-3'
+import { Editor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
+import { Underline } from '@tiptap/extension-underline'
 
 import { toHTML, toMarkdown } from '~/utils/markdown'
+import Link from '@tiptap/extension-link'
 
 interface Props {
   modelValue: string
@@ -56,7 +58,9 @@ onMounted(() => {
         heading: {
           levels: [1, 2, 3]
         }
-      })
+      }),
+      Underline,
+      Link
       // Add other extensions here
     ],
     onUpdate: () => {
