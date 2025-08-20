@@ -1,5 +1,6 @@
 """CRUD operations for Keyword model."""
 
+import asyncio
 from collections.abc import Sequence
 from typing import Any
 
@@ -116,8 +117,38 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
+    async def _format_keywords_for_frontend(
+        self,
+        db: "AsyncSession",
+        *,
+        brief_id: int,
+        rows: Sequence[tuple[BriefKeyword, str]],
+    ) -> list[dict[str, Any]]:
+        """Turn (BriefKeyword, keyword_text) rows into the frontend shape."""
+        primary_keyword = await self.get_brief_primary_keyword(db, brief_id=brief_id)
+        primary_intent = getattr(primary_keyword, "intent", None)
+
+        async def _format_one(brief_kw: BriefKeyword, kw_text: str) -> dict[str, Any]:
+            return {
+                "keyword": kw_text,
+                "volume": brief_kw.volume,
+                "id": brief_kw.id,
+                "kd": brief_kw.kd,
+                "intents": await numerical_intent_to_letters(brief_kw.intent),
+                "values": await usage_to_single_vector(brief_kw),
+                "gap": await has_gap(brief_kw),
+                "suggested": brief_kw.suggested,
+                "ai_suggested": brief_kw.ai_suggested,
+                "score": brief_kw.score,
+                "cosine_similarity": brief_kw.cosine_similarity,
+                "intent_score": await get_intent_score(brief_kw, primary_intent),
+            }
+
+        tasks = [_format_one(brief_kw, kw_text) for brief_kw, kw_text in rows]
+        return await asyncio.gather(*tasks)
+
     async def get_by_brief_for_frontend(
-        self, db: AsyncSession, *, brief_id: int, skip: int = 0, limit: int = 100
+        self, db: AsyncSession, *, brief_id: int, skip: int = 0, limit: int | None = 100
     ) -> list[dict[str, Any]]:
         """Get keywords for a brief with formatting for frontend."""
         query = (
@@ -131,26 +162,10 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
             .limit(limit)
         )
         result = await db.execute(query)
-        keywords = result.all()
-        primary_keyword = await self.get_brief_primary_keyword(db, brief_id=brief_id)
-        data = [
-            {
-                "keyword": kw_text,
-                "volume": brief_kw.volume,
-                "id": brief_kw.id,
-                "kd": brief_kw.kd,
-                "intents": await numerical_intent_to_letters(brief_kw.intent),
-                "values": await usage_to_single_vector(brief_kw),
-                "gap": await has_gap(brief_kw),
-                "suggested": brief_kw.suggested,
-                "ai_suggested": brief_kw.ai_suggested,
-                "score": brief_kw.score,
-                "cosine_similarity": brief_kw.cosine_similarity,
-                "intent_score": await get_intent_score(brief_kw, getattr(primary_keyword, "intent", None)),
-            }
-            for brief_kw, kw_text in keywords
-        ]
-        return data
+        rows = result.tuples().all()
+        return await self._format_keywords_for_frontend(
+            db, brief_id=brief_id, rows=rows
+        )
 
     async def get_by_brief_and_id_for_frontend(
         self, db: AsyncSession, *, brief_id: int, brief_keyword_ids: Sequence[int]
@@ -159,33 +174,19 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
             select(self.model, Keyword.keyword_text)
             .join(Keyword, self.model.keyword_id == Keyword.id)
             .where(
-                self.model.brief_id == brief_id, self.model.id.in_(brief_keyword_ids), self.model.is_deleted.is_(False)
+                self.model.brief_id == brief_id,
+                self.model.id.in_(brief_keyword_ids),
+                self.model.is_deleted.is_(False),
             )
         )
-        result = await db.execute(query)
-        keywords = result.all()
-        primary_keyword = await self.get_brief_primary_keyword(db, brief_id=brief_id)
-        data = [
-            {
-                "keyword": kw_text,
-                "volume": brief_kw.volume,
-                "id": brief_kw.id,
-                "kd": brief_kw.kd,
-                "intents": await numerical_intent_to_letters(brief_kw.intent),
-                "values": await usage_to_single_vector(brief_kw),
-                "gap": await has_gap(brief_kw),
-                "suggested": brief_kw.suggested,
-                "ai_suggested": brief_kw.ai_suggested,
-                "score": brief_kw.score,
-                "cosine_similarity": brief_kw.cosine_similarity,
-                "intent_score": await get_intent_score(brief_kw, primary_keyword.intent),
-            }
-            for brief_kw, kw_text in keywords
-        ]
-        return data
+        result = await db.execute(query.execution_options(populate_existing=True))
+        rows = result.tuples().all()
+        return await self._format_keywords_for_frontend(
+            db, brief_id=brief_id, rows=rows
+        )
 
 
-async def numerical_intent_to_letters(intent: str | Sequence[str]) -> list[str]:
+async def numerical_intent_to_letters(intent: str | Sequence[str] | None) -> list[str]:
     numerical_to_letter_mapping = {"0": "I", "1": "N", "2": "C", "3": "T"}
     if not intent:
         return []
@@ -195,9 +196,11 @@ async def numerical_intent_to_letters(intent: str | Sequence[str]) -> list[str]:
 async def usage_to_single_vector(brief_keyword: BriefKeyword) -> list[int]:
     if brief_keyword.competitor_usage:
         try:
-            return brief_keyword.competitor_usage["competitor_usage"] + [
-                brief_keyword.competitor_usage["domestic_usage"]
+            competitor_usage: list[int] = brief_keyword.competitor_usage[
+                "competitor_usage"
             ]
+            domestic_usage: int = brief_keyword.competitor_usage["domestic_usage"]
+            return competitor_usage + [domestic_usage]
         except:
             return []
     else:
@@ -212,7 +215,9 @@ async def has_gap(brief_keyword: BriefKeyword) -> bool:
     return False
 
 
-async def get_intent_score(brief_keyword: BriefKeyword, primary_intents: str | Sequence[str]) -> int:
+async def get_intent_score(
+    brief_keyword: BriefKeyword, primary_intents: str | Sequence[str] | None
+) -> int:
     if not brief_keyword.intent:
         return 0
     if not primary_intents:
