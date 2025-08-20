@@ -18,26 +18,44 @@
           :stroke-width="1" />
         Ask AI
       </button>
-      <button
-        class="flex p-2 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
-        @click="editor.chain().focus().setParagraph().run()">
-        Test
-      </button>
+
       <!-- P-h Selector -->
-      <Select
-        v-model="phSelectCurrentType"
-        @update:model-value="applyPHSelect()">
-        <SelectTrigger>
-          <SelectValue placeholder="Select heading" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="p">Text</SelectItem>
-          <SelectItem value="h1">Heading 1</SelectItem>
-          <SelectItem value="h2">Heading 2</SelectItem>
-          <SelectItem value="h3">Heading 3</SelectItem>
-          <SelectItem value="h4">Heading 4</SelectItem>
-        </SelectContent>
-      </Select>
+
+      <Popover v-model:open="phSelectOpen">
+        <PopoverTrigger>
+          <button
+            class="flex flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded hover:opacity-80">
+            <template v-if="phSelectedItem">
+              {{ phSelectedItem?.label }}
+            </template>
+            <template v-else>Text</template>
+            <LucideChevronDown
+              :size="16"
+              :stroke-width="1" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent class="p-0 w-auto">
+          <Command>
+            <CommandList>
+              <CommandGroup>
+                <CommandItem
+                  v-for="item in phItems"
+                  :key="item.value"
+                  :value="item.value"
+                  @select="applyPHSelect(item.value)"
+                  class="gap-3">
+                  <component
+                    :is="item.icon"
+                    :size="16"
+                    :stroke-width="2"
+                    class="text-blue-600" />
+                  {{ item.label }}
+                </CommandItem>
+              </CommandGroup>
+            </CommandList>
+          </Command>
+        </PopoverContent>
+      </Popover>
 
       <!-- Toggles -->
 
@@ -135,17 +153,64 @@ import { Editor, EditorContent, posToDOMRect } from '@tiptap/vue-3'
 import { BubbleMenu } from '@tiptap/vue-3/menus'
 import {
   LucideBold,
+  LucideChevronDown,
+  LucideHeading1,
+  LucideHeading2,
+  LucideHeading3,
+  LucideHeading4,
   LucideItalic,
   LucideLink,
   LucideList,
   LucideListOrdered,
   LucideSparkles,
-  LucideUnderline
+  LucideText,
+  LucideUnderline,
+  type LucideIcon
 } from 'lucide-vue-next'
+
+interface PHItem {
+  value: string
+  label: string
+  icon: LucideIcon
+}
 
 const { editor } = defineProps<{ editor: Editor }>()
 
 /* P-H Select */
+
+const phItems: PHItem[] = [
+  {
+    value: 'p',
+    label: 'Text',
+    icon: LucideText
+  },
+  {
+    value: 'h1',
+    label: 'Heading 1',
+    icon: LucideHeading1
+  },
+  {
+    value: 'h2',
+    label: 'Heading 2',
+    icon: LucideHeading2
+  },
+  {
+    value: 'h3',
+    label: 'Heading 3',
+    icon: LucideHeading3
+  },
+  {
+    value: 'h4',
+    label: 'Heading 4',
+    icon: LucideHeading4
+  }
+]
+
+const phSelectOpen = ref(false)
+const phSelectedItem = computed(() =>
+  phItems.find((e) => e.value === phSelectCurrentType.value)
+)
+
 const phSelectCurrentType = ref('p')
 const isSelectionBold = ref(false)
 const isSelectionItalic = ref(false)
@@ -154,12 +219,14 @@ const isSelectionList = ref(false)
 const isSelectionOrderedList = ref(false)
 const isSelectionLink = ref(false)
 
-const applyPHSelect = () => {
+const applyPHSelect = (value: string) => {
   if (!editor) return
-  if (phSelectCurrentType.value === 'p') {
+  phSelectCurrentType.value = value
+  phSelectOpen.value = false
+  if (value === 'p') {
     editor.chain().focus().setParagraph().run()
   } else {
-    const level = parseInt(phSelectCurrentType.value.replace('h', ''))
+    const level = parseInt(value.replace('h', ''))
     editor.chain().focus().toggleHeading({ level }).run()
   }
 }
