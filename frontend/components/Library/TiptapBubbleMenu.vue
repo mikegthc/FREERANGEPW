@@ -119,30 +119,8 @@
     <!-- Panel 2 (bottom) -->
     <div
       v-else
-      class="bg-white shadow-lg border rounded-lg p-2 flex gap-2">
-      <button
-        @click="
-          () => {
-            editor.chain().focus().setParagraph().run()
-            closeSecondMenu()
-          }
-        ">
-        Paragraph
-      </button>
-      <button
-        @click="
-          () => {
-            editor.chain().focus().toggleHeading({ level: 2 }).run()
-            closeSecondMenu()
-          }
-        ">
-        H2
-      </button>
-      <button
-        class="text-red-500"
-        @click="closeSecondMenu()">
-        ⬅ Back
-      </button>
+      class="">
+      <AIBubbleMenu :replaceText="replaceText" />
     </div>
   </BubbleMenu>
 </template>
@@ -331,4 +309,8 @@ editor.on('selectionUpdate', ({ editor }) => {
     showSecondMenu.value = false
   }
 })
+
+const replaceText = (text: string) => {
+  console.log(text)
+}
 </script>
