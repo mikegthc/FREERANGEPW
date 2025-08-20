@@ -59,6 +59,24 @@ class CountryEnum(CaseInsensitiveEnum):
     AT = "AT"  # Austria
     IE = "IE"  # Ireland
 
+    def alpha3(self) -> str:
+        """Return the three-letter country code."""
+        return {
+            "DE": "DEU",
+            "CZ": "CZE",
+            "AU": "AUS",
+            "CH": "CHE",
+            "FR": "FRA",
+            "US": "USA",
+            "UK": "GBR",
+            "ES": "ESP",
+            "IT": "ITA",
+            "NL": "NLD",
+            "PL": "POL",
+            "AT": "AUT",
+            "IE": "IRL",
+        }[self.value.upper()]
+
 
 class LanguageEnum(CaseInsensitiveEnum):
     """Two-letter language codes for SERPAPI.

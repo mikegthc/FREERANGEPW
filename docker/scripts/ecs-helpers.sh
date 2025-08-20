@@ -45,6 +45,10 @@ create_backend_target_group() {
             --vpc-id ${VPC_ID} \
             --target-type ip \
             --health-check-path "/api/v1/health" \
+            --health-check-interval-seconds 30 \
+            --health-check-timeout-seconds 10 \
+            --healthy-threshold-count 2 \
+            --unhealthy-threshold-count 5 \
             --query 'TargetGroups[0].TargetGroupArn' \
             --output text)
     else

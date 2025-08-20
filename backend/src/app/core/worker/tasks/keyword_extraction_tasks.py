@@ -20,6 +20,7 @@ from loguru import logger
 from sqlalchemy import Table, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.config import settings
 from src.app.core.utils.circuit_breaker import CircuitBreaker
@@ -909,7 +910,7 @@ async def store_keywords_in_database(
                 for keyword_text in keywords:
                     try:
                         # Create or find keyword
-                        stmt = (
+                        stmt_k_id = (
                             pg_insert(Keyword)
                             .values(
                                 keyword_text=keyword_text,
@@ -918,24 +919,27 @@ async def store_keywords_in_database(
                                 updated_at=datetime.now(UTC),
                                 is_deleted=False,
                             )
-                            .on_conflict_do_nothing(constraint="uq_keyword_text_language")
+                            .on_conflict_do_nothing(
+                                constraint="uq_keyword_text_language"
+                            )
                             .returning(Keyword.id)
                         )
-                        result = await keyword_session.execute(stmt)
-                        keyword_id = result.scalar_one_or_none()
+                        result_k_id = await keyword_session.execute(stmt_k_id)
+                        keyword_id = result_k_id.scalar_one_or_none()
 
                         # If keyword already exists, get its ID
                         if keyword_id is None:
-                            stmt_k = select(Keyword.id).where(
-                                Keyword.keyword_text == keyword_text, Keyword.language == language
+                            stmt_k_id = select(Keyword.id).where(
+                                Keyword.keyword_text == keyword_text,
+                                Keyword.language == language,
                             )
-                            result_k = await keyword_session.execute(stmt_k)
-                            keyword_id = result_k.scalar_one()
+                            result_k_id = await keyword_session.execute(stmt_k_id)
+                            keyword_id = result_k_id.scalar_one()
 
                         # Create brief-keyword association
                         if keyword_id:
                             # Create brief-keyword link
-                            stmt = (
+                            stmt_bk = (
                                 pg_insert(BriefKeyword)
                                 .values(
                                     brief_id=brief_id,
@@ -950,11 +954,11 @@ async def store_keywords_in_database(
                                 )
                                 .on_conflict_do_nothing(constraint="uq_brief_keyword")
                             )
-                            await keyword_session.execute(stmt)
+                            await keyword_session.execute(stmt_bk)
 
                             # Create competitor association if needed
                             if source == "competitor" and snapshot:
-                                stmt = (
+                                stmt_csk = (
                                     pg_insert(CompetitorSnapshotKeyword)
                                     .values(
                                         competitor_snapshot_id=snapshot.id,
@@ -964,9 +968,11 @@ async def store_keywords_in_database(
                                         coverage_score=0.0,
                                         is_deleted=False,
                                     )
-                                    .on_conflict_do_nothing(constraint="uq_competitor_snapshot_keyword")
+                                    .on_conflict_do_nothing(
+                                        constraint="uq_competitor_snapshot_keyword"
+                                    )
                                 )
-                                await keyword_session.execute(stmt)
+                                await keyword_session.execute(stmt_csk)
 
                             processed_keywords += 1
                     except Exception as keyword_error:
@@ -1042,7 +1048,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
             logger.info("Focus keyword not added to the keyword tables, adding")
 
             # Create db_keyword in a separate transaction
-            db_keyword = None
+            db_keyword_id = None
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt = (
@@ -1055,18 +1061,19 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                             is_deleted=False,
                         )
                         .on_conflict_do_nothing(constraint="uq_keyword_text_language")
+                        .returning(Keyword.id)
                     )
-                    await session.execute(stmt)
+                    db_keyword_id = (await session.execute(stmt)).scalar_one_or_none()
                     await session.commit()
 
             # Create brief-keyword association in a separate transaction
-            if db_keyword:
+            if db_keyword_id:
                 async with optimized_transaction_pattern() as session:
                     async with session.begin():
                         # Create brief keyword association
                         focus_keyword = BriefKeyword(
                             brief_id=brief_id,
-                            keyword_id=db_keyword.id,
+                            keyword_id=db_keyword_id,
                             is_primary=True,
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC),
@@ -1102,7 +1109,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
         )
 
         # Step 3: Extract keywords from tracked pages
-        tracked_page_jobs: list[Job | dict[str, str] | None] = []
+        tracked_page_jobs: list[Job | dict[str, str]] = []
         if tracked_pages:
             # Simpler implementation since we typically have just 1 tracked page
             for tracked_page in tracked_pages:
@@ -1300,7 +1307,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
         )
 
         # Step 6: Wait for extraction jobs
-        actual_jobs = [job for job in all_jobs if not isinstance(job, dict)]
+        actual_jobs = [job for job in all_jobs if isinstance(job, Job)]
 
         if actual_jobs:
             try:
@@ -1455,11 +1462,11 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.intent.isnot(None)
+                        BriefKeyword.brief_id == brief_id, BriefKeyword.intent.is_(None)
                     )
                     result_ic = await session.execute(stmt_ic)
                     intent_count = result_ic.scalar_one()
-                    should_get_intents = intent_count == 0
+                    should_get_intents = intent_count > 0
 
         if should_get_intents:
             intents_job_id = get_deterministic_job_id("get_keyword_intents", brief_id)
@@ -1651,7 +1658,7 @@ async def extract_keywords_from_snapshot(
         async with optimized_transaction_pattern() as session:
             # Get the snapshot and brief data
             brief = None
-            snapshot = None
+            snapshot: CompetitorSnapshot | PageSnapshot | None
             has_existing_keywords = False
 
             # Step 1: Query data with a short transaction
@@ -1663,8 +1670,8 @@ async def extract_keywords_from_snapshot(
                         raise ValueError(f"CompetitorSnapshot with id {snapshot_id} not found")
                     stmt_ch = select(CompetitorHeading).where(CompetitorHeading.competitor_snapshot_id == snapshot_id)
                     result_ch = await session.execute(stmt_ch)
-                    headers = result_ch.scalars().all()
-                    content = "\n".join([header.text for header in headers])
+                    headers_ch = result_ch.scalars().all()
+                    content = "\n".join([header.text for header in headers_ch])
                     metadata = snapshot.page_metadata.get("metadata", {})
                     if metadata:
                         title = metadata.get("title") or metadata.get("ogTitle") or metadata.get("og:title")
@@ -1680,8 +1687,10 @@ async def extract_keywords_from_snapshot(
                         raise ValueError(f"PageSnapshot with id {snapshot_id} not found")
                     stmt_sh = select(SnapshotHeading).where(SnapshotHeading.snapshot_id == snapshot_id)
                     result_sh = await session.execute(stmt_sh)
-                    headers = result_sh.scalars().all()
-                    content = "Headers:\n" + "\n".join([header.text for header in headers])
+                    headers_sh = result_sh.scalars().all()
+                    content = "Headers:\n" + "\n".join(
+                        [header.text for header in headers_sh]
+                    )
                     metadata = snapshot.page_metadata.get("metadata", {})
                     if metadata:
                         title = metadata.get("title") or metadata.get("ogTitle") or metadata.get("og:title")
@@ -1899,7 +1908,7 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
                 )
                 result_se = await session.execute(stmt_se)
                 snippets = result_se.all()
-                content = "\n".join([snippet[0] + "\n" + snippet[1] for snippet in snippets])
+                content = "\n".join("\n".join(part for part in snippet if part is not None) for snippet in snippets)
 
             # Extract keywords from the brief keywords
             if has_extracted_keywords and not force:
@@ -2482,6 +2491,72 @@ async def score_keywords(
         return {"status": "error", "message": error_msg}
 
 
+async def get_keywords_to_process(
+    session: AsyncSession,
+    brief_id: int,
+    keyword_ids: Sequence[int] | None = None,
+    *,
+    is_brief_keyword: bool = False,
+    only_without_intent: bool = False,
+    log_context: str | None = None,
+) -> tuple[Brief, Sequence[tuple[BriefKeyword, str]]]:
+    """Fetch (BriefKeyword, Keyword.keyword_text) rows for a given brief.
+
+    Arguments:
+        session: Async SQLAlchemy session.
+        brief_id: ID of the brief whose keywords will be fetched.
+        keyword_ids: Optional list of IDs to filter by.
+        is_brief_keyword: If True, `keyword_ids` are BriefKeyword.id values.
+                          If False, `keyword_ids` are Keyword.id values.
+        include_deleted: If True, does not filter out BriefKeyword.is_deleted == False.
+        only_without_intent: If True, filters BriefKeyword.intent IS NULL.
+        require_focus_keyword: If True, raises if brief.focus_keyword is missing.
+        log_context: Optional label added to the info log line.
+
+    Returns:
+        (brief, keywords) where:
+          - brief is the Brief ORM instance
+          - keywords is a list of tuples: (BriefKeyword, keyword_text)
+    """
+    async with session.begin():
+        # 1) Brief
+        brief = await session.get(Brief, brief_id)
+        if not brief:
+            raise ValueError(f"Brief {brief_id} not found")
+
+        # 2) Base query
+        query = (
+            select(BriefKeyword, Keyword.keyword_text)
+            .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
+            .where(BriefKeyword.brief_id == brief_id)
+        )
+
+        query = query.where(BriefKeyword.is_deleted.is_(False))
+
+        if only_without_intent:
+            query = query.where(BriefKeyword.intent.is_(None))
+
+        # 3) Optional filtering by IDs
+        if keyword_ids:
+            if is_brief_keyword:
+                query = query.where(BriefKeyword.id.in_(keyword_ids))
+            else:
+                query = query.where(BriefKeyword.keyword_id.in_(keyword_ids))
+
+        # 4) Execute
+        result = await session.execute(query)
+        keywords_to_process = result.tuples().all()
+
+        if log_context:
+            logger.info(
+                "Found %d keywords to process for %s",
+                len(keywords_to_process),
+                log_context,
+            )
+
+        return brief, keywords_to_process
+
+
 async def get_keyword_embeddings(
     ctx: MutableMapping[str, Any], brief_id: int, force: bool = False, keyword_ids: list[int] | None = None
 ) -> dict[str, Any]:
@@ -2551,47 +2626,18 @@ async def get_keyword_embeddings(
 
         # Use optimized transaction pattern
         async with optimized_transaction_pattern() as session:
+            brief: Brief | None
             # Step 1: Query data with a short transaction
-            brief = None
-            focus_keyword = None
-            keywords_to_process = []
+            brief, keywords_to_process = await get_keywords_to_process(
+                session,
+                brief_id,
+                keyword_ids=keyword_ids,
+                is_brief_keyword=True,  # ids are BriefKeyword.id
+                log_context="embeddings",
+            )
 
-            async with session.begin():
-                # Get the brief
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    raise ValueError(f"Brief {brief_id} not found")
-
-                # Get focus keyword
-                focus_keyword = brief.focus_keyword
-                if not focus_keyword:
-                    raise ValueError(f"No focus keyword found for brief {brief_id}")
-
-                # Get keywords to process
-                query = (
-                    select(BriefKeyword, Keyword.keyword_text)
-                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == brief_id)
-                )
-
-                # Filter by keyword_ids if provided
-                if keyword_ids:
-                    broad_query = query
-                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
-                    result = await session.execute(query)
-                    keywords_to_process = result.all()
-                    if not keywords_to_process:
-                        logger.info(
-                            f"No keywords found for brief {brief_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id"
-                        )
-                        query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
-                        result = await session.execute(query)
-                        keywords_to_process = result.all()
-                else:
-                    result = await session.execute(query)
-                    keywords_to_process = result.all()
-
-                logger.info(f"Found {len(keywords_to_process)} keywords to process for embeddings")
+            if (focus_keyword := brief.focus_keyword) is None:
+                raise ValueError(f"No focus keyword found for brief {brief_id}")
 
             # Update progress to 10%
             if redis:
@@ -2679,8 +2725,7 @@ async def get_keyword_embeddings(
 
             # Update brief metadata
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if brief:
+                if (brief := await session.get(Brief, brief_id)) is not None:
                     brief.brief_metadata = {
                         **(brief.brief_metadata or {}),
                         "embeddings_completed_at": datetime.now(UTC).isoformat(),
@@ -2721,7 +2766,10 @@ async def get_keyword_embeddings(
 
 
 async def get_keyword_data_from_semrush(
-    ctx: Mapping[str, Any], brief_id: int, force: bool = False, keyword_ids: list[int] = None
+    ctx: Mapping[str, Any],
+    brief_id: int,
+    force: bool = False,
+    keyword_ids: list[int] | None = None,
 ) -> dict[str, Any]:
     """Get keyword data from SEMrush API for difficulty and volume.
 
@@ -2813,41 +2861,13 @@ async def get_keyword_data_from_semrush(
         # Use optimized transaction pattern to reduce lock time
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
-            brief = None
-            keywords_to_process = []
-
-            async with session.begin():
-                # Get the brief
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    raise ValueError(f"Brief {brief_id} not found")
-
-                # Get keywords to process
-                query = (
-                    select(BriefKeyword, Keyword.keyword_text)
-                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == brief_id, BriefKeyword.is_deleted == False)
-                )
-
-                # Filter by keyword_ids if provided
-                if keyword_ids:
-                    broad_query = query
-                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
-                    result = await session.execute(query)
-                    keywords_to_process = result.all()
-                    if not keywords_to_process:
-                        logger.info(
-                            f"No keywords found for brief {brief_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id"
-                        )
-                        query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
-                        result = await session.execute(query)
-                        keywords_to_process = result.all()
-                else:
-                    result = await session.execute(query)
-                    keywords_to_process = result.all()
-
-                logger.info(f"Found {len(keywords_to_process)} keywords to process for SEMrush data")
-
+            brief, keywords_to_process = await get_keywords_to_process(
+                session,
+                brief_id,
+                keyword_ids,
+                is_brief_keyword=True,
+                log_context="SEMrush data",
+            )
             # Update progress to 10%
             if redis:
                 await update_task_status(
@@ -2982,22 +3002,37 @@ async def get_keyword_data_from_semrush(
                                 logger.warning(f"Unexpected KD type: {type(kd).__name__}, value: {kd}")
                                 kd = 0
 
+                            intents: str | None = keyword_data.get("intents", None) or None
+                            if intents is not None:
+                                # Semrush to internal
+                                intent_map = {
+                                    "0": "2",  # Commercial
+                                    "2": "1",  # Informational
+                                    "1": "0",  # Navigational
+                                    "3": "3",  # Transactional"
+                                }
+                                intents = "".join(intent_map.get(ch, ch) for ch in intents)
+
                             # Debug logging
-                            logger.debug(f"Parsed values for '{keyword_text}': volume={volume}, kd={kd}")
+                            logger.debug(
+                                f"Parsed values for '{keyword_text}': volume={volume}, kd={kd}, intents={intents}"
+                            )
 
                             # Update each matching brief_keyword
                             for brief_keyword in brief_keywords:
                                 # Track original values for logging
                                 original_bk_volume = brief_keyword.volume
                                 original_bk_kd = brief_keyword.kd
+                                original_bk_intent = brief_keyword.intent
 
                                 # Update the brief_keyword
                                 brief_keyword.volume = volume
                                 brief_keyword.kd = kd
+                                brief_keyword.intent = intents or original_bk_intent
 
                                 # Debug info about the update
                                 logger.debug(
-                                    f"Updating BriefKeyword {brief_keyword.id}: volume {original_bk_volume} -> {volume}, kd {original_bk_kd} -> {kd}"
+                                    f"Updating BriefKeyword {brief_keyword.id}: volume {original_bk_volume} -> {volume}, kd {original_bk_kd} -> {kd}, intents {original_bk_intent} -> {brief_keyword.intent}"
                                 )
 
                                 try:
@@ -3007,13 +3042,15 @@ async def get_keyword_data_from_semrush(
                                     if keyword:
                                         original_k_volume = keyword.volume
                                         original_k_kd = keyword.kd
+                                        original_k_intent = keyword.intent
 
                                         keyword.volume = volume
                                         keyword.kd = kd
+                                        keyword.intent = intents or original_k_intent
                                         session.add(keyword)
 
                                         logger.debug(
-                                            f"Updated Keyword record {keyword_id}: volume {original_k_volume} -> {volume}, kd {original_k_kd} -> {kd}"
+                                            f"Updated Keyword record {keyword_id}: volume {original_k_volume} -> {volume}, kd {original_k_kd} -> {kd}, intents {original_k_intent} -> {keyword.intent}"
                                         )
                                     else:
                                         logger.warning(f"Keyword {keyword_id} not found when updating SEMrush data")
@@ -3391,12 +3428,12 @@ async def get_keyword_intents(
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.intent.isnot(None)
+                        BriefKeyword.brief_id == brief_id, BriefKeyword.intent.is_(None)
                     )
                     result_ic = await session.execute(stmt_ic)
                     intent_count = result_ic.scalar_one()
 
-                    if intent_count > 0:
+                    if intent_count == 0:
                         logger.info(
                             f"Keywords already have intents for brief {brief_id}, skipping (use force=True to override)"
                         )
@@ -3417,43 +3454,14 @@ async def get_keyword_intents(
         # Use optimized transaction pattern
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
-            brief = None
-            keywords_to_process = []
-
-            async with session.begin():
-                # Get the brief
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    raise ValueError(f"Brief {brief_id} not found")
-
-                # Get keywords to process
-                query = (
-                    select(BriefKeyword, Keyword.keyword_text)
-                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(
-                        BriefKeyword.brief_id == brief_id,
-                        BriefKeyword.intent.is_(None),  # Only process keywords without intent
-                    )
-                )
-
-                # Filter by keyword_ids if provided
-                if keyword_ids:
-                    broad_query = query
-                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
-                    result = await session.execute(query)
-                    keywords_to_process = result.all()
-                    if not keywords_to_process:
-                        logger.info(
-                            f"No keywords found for brief {brief_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id"
-                        )
-                        query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
-                        result = await session.execute(query)
-                        keywords_to_process = result.all()
-                else:
-                    result = await session.execute(query)
-                    keywords_to_process = result.all()
-
-                logger.info(f"Found {len(keywords_to_process)} keywords to process for intent classification")
+            brief, keywords_to_process = await get_keywords_to_process(
+                session,
+                brief_id,
+                keyword_ids=keyword_ids,
+                is_brief_keyword=True,
+                only_without_intent=True,
+                log_context="intent classification",
+            )
 
             # Update progress to 10%
             if redis:
@@ -3641,6 +3649,9 @@ async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: 
                 if not brief:
                     raise ValueError(f"Brief with id {brief_id} not found")
 
+                if (focus_keyword := brief.focus_keyword) is None:
+                    raise ValueError(f"No focus keyword found for brief {brief_id}")
+
                 # Get SERP service
                 service = ctx.get("serp_service")
                 if not service:
@@ -3648,7 +3659,7 @@ async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: 
 
             # Step 2: Make API call outside transaction
             request = SerpApiKeywordRequest(
-                query=brief.focus_keyword,
+                query=focus_keyword,
                 gl=brief.country.value,
                 hl=brief.language.value,
                 google_domain="google.com",

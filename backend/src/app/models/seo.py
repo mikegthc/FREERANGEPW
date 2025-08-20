@@ -480,6 +480,7 @@ class Keyword(Base):
     volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kd: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Keyword Difficulty
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    intent: Mapped[str | None] = mapped_column(String(100), nullable=True)
     suggested: Mapped[bool] = mapped_column(default=False)
     ai_suggested: Mapped[bool] = mapped_column(default=False)
     competitor_usage: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
