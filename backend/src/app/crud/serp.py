@@ -6,9 +6,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, joinedload
 
-from app.models.project import Project
-from app.models.serp import SerpEntry, SerpQuery
-from app.schemas.serp import (
+from src.app.models.project import Project
+from src.app.models.serp import SerpEntry, SerpQuery
+from src.app.schemas.serp import (
     SerpEntryCreate,
     SerpEntryUpdate,
     SerpQueryCreate,

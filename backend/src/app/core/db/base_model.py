@@ -15,7 +15,7 @@ class Base(AsyncAttrs, DeclarativeBase):
     """Base class for all SQLAlchemy models."""
 
     # Common columns for all models
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True, sort_order=-1)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
@@ -36,7 +36,7 @@ class UserTrackedBase(Base):
     # Relationships
     @declared_attr
     def created_by(cls) -> Mapped["User"]:
-        return relationship("User", foreign_keys=[cls.created_by_id], lazy="joined")  # type: ignore[list-item]
+        return relationship("User", foreign_keys=[cls.created_by_id], lazy="selectin")  # type: ignore[list-item]
 
     @property
     def created_by_name(self) -> str | None:
@@ -45,4 +45,4 @@ class UserTrackedBase(Base):
 
     @declared_attr
     def updated_by(cls) -> Mapped["User"]:
-        return relationship("User", foreign_keys=[cls.updated_by_id], lazy="joined")  # type: ignore[list-item]
+        return relationship("User", foreign_keys=[cls.updated_by_id], lazy="selectin")  # type: ignore[list-item]

@@ -3,13 +3,14 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy import Boolean, DateTime, String
 from sqlalchemy import Enum as SQLEnum
-from sqlalchemy.ext.associationproxy import association_proxy
+from sqlalchemy.ext.associationproxy import AssociationProxy, association_proxy
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.db.base_model import Base
 
 if TYPE_CHECKING:
     from .seo import Brief
+    from .tenant import Tenant
     from .tenant_user import TenantUser
 from .enums import UserRole
 
@@ -41,7 +42,7 @@ class User(Base):
 
     # Relationships
     tenant_users: Mapped[list["TenantUser"]] = relationship("TenantUser", back_populates="user")
-    tenants = association_proxy("tenant_users", "tenant")
+    tenants: AssociationProxy[list["Tenant"]] = association_proxy("tenant_users", "tenant")
 
     assigned_briefs: Mapped[list["Brief"]] = relationship(
         "app.models.seo.Brief", foreign_keys="app.models.seo.Brief.assigned_to_id", back_populates="assigned_to"

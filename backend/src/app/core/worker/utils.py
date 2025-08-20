@@ -76,7 +76,7 @@ def get_job_timeouts(job_type: str) -> tuple[float, float]:
     return timeouts.get(job_type, (default_job_timeout, default_http_timeout))
 
 
-async def get_tracked_pages(brief_id: int) -> list[TrackedPage]:
+async def get_tracked_pages(brief_id: int) -> Sequence[TrackedPage]:
     """Get all active tracked pages for a brief.
 
     Args:
@@ -94,7 +94,7 @@ async def get_tracked_pages(brief_id: int) -> list[TrackedPage]:
             .order_by(TrackedPage.created_at.desc())
         )
         result = await session.execute(stmt)
-        tracked_pages: list[TrackedPage] = result.scalars().all()
+        tracked_pages: Sequence[TrackedPage] = result.scalars().all()
 
         logger.info(f"Found {len(tracked_pages)} tracked pages for brief {brief_id}")
         return tracked_pages
@@ -166,7 +166,7 @@ async def batch_process_with_semaphore(
     batch_size: int = 10,
     max_concurrency: int = 5,
     delay_between_batches: float = 0.5,
-) -> list[R | BaseException]:
+) -> list[R]:
     """Process a list of items in batches with concurrency control.
 
     Args:
@@ -204,7 +204,7 @@ async def batch_process_with_semaphore(
 
         # Filter and add results
         for result in results:
-            if isinstance(result, Exception):
+            if isinstance(result, BaseException):
                 logger.error(f"Exception in batch processing: {str(result)}")
             elif result is not None:
                 batch_results.append(result)
