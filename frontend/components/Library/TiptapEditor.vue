@@ -7,12 +7,6 @@
       :editor="editor"
       v-if="editor"></LibraryTiptapBubbleMenu>
     <EditorContent :editor="editor" />
-    <div
-      v-if="showMarkdownPreview"
-      class="markdown-preview">
-      <h3>Markdown Preview</h3>
-      <pre>{{ markdownContent }}</pre>
-    </div>
   </div>
 </template>
 
@@ -24,69 +18,26 @@ import { Underline } from '@tiptap/extension-underline'
 
 import { toHTML, toMarkdown } from '~/utils/markdown'
 import Link from '@tiptap/extension-link'
+import type { ContentBlock } from '~/types/content'
 
 interface Props {
-  modelValue: string
-  showMarkdownPreview?: boolean
+  content: ContentBlock[]
 }
 
-interface Emits {
-  (e: 'update:modelValue', value: string): void
-}
-
-const props = withDefaults(defineProps<Props>(), {
-  modelValue: '',
-  showMarkdownPreview: false
-})
-
-const emit = defineEmits<Emits>()
+const props = defineProps<Props>()
 
 const editor = ref<Editor | null>(null)
 const isReady = ref(false)
 
-const markdownContent = computed(() => {
-  if (!editor.value || !isReady.value) return ''
-  return toMarkdown(editor.value.getHTML())
-})
-
 // Initialize editor
 onMounted(() => {
+  const tiptapDoc = convertJsonToTiptap(props.content)
+
   editor.value = new Editor({
-    content: toHTML(props.modelValue),
-    extensions: [
-      StarterKit.configure({
-        heading: {
-          levels: [1, 2, 3]
-        }
-      }),
-      Underline,
-      Link
-      // Add other extensions here
-    ],
-    onUpdate: () => {
-      if (editor.value) {
-        const markdown = toMarkdown(editor.value.getHTML())
-        emit('update:modelValue', markdown)
-      }
-    },
-    onCreate: () => {
-      isReady.value = true
-    }
+    extensions: [StarterKit],
+    content: tiptapDoc
   })
 })
-
-// Watch for external modelValue changes
-watch(
-  () => props.modelValue,
-  (newValue) => {
-    if (!editor.value || !isReady.value) return
-
-    const currentMarkdown = toMarkdown(editor.value.getHTML())
-    if (newValue !== currentMarkdown) {
-      editor.value.commands.setContent(toHTML(newValue), false)
-    }
-  }
-)
 
 // Cleanup
 onBeforeUnmount(() => {
