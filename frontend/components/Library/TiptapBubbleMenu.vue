@@ -322,14 +322,8 @@ const getSelectedNode = () => {
   const { $from } = selection // $from is a ResolvedPos
 
   // Walk up the node tree until we reach a top-level block node
-  for (let depth = $from.depth; depth > 0; depth--) {
-    const node = $from.node(depth)
-    // Check if it's a block node (paragraph, heading, blockquote, etc.)
-    if (node.isBlock) {
-      console.log('nod', node)
-      return node
-    }
-  }
+  console.log($from.node(1))
+  return $from.node(1)
 
   console.log('state', state.doc)
   // fallback: return the root doc node

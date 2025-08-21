@@ -1,5 +1,7 @@
-import { schema } from 'prosemirror-markdown'
-import { defaultMarkdownParser } from 'prosemirror-markdown'
+import {
+  schema as markdownSchema,
+  defaultMarkdownParser
+} from 'prosemirror-markdown'
 import { Node as ProseMirrorNode, type Attrs } from 'prosemirror-model'
 import { customSchema } from '~/components/Library/TiptapExtensions/CustomSchema'
 import type { ContentBlock } from '~/types/content'
@@ -15,7 +17,7 @@ function normalizeType(type: string): string {
     case 'list_item':
       return 'listItem'
     case 'paragraph':
-      return 'customParagraph'
+      return 'paragraph'
     case 'heading':
       return 'heading'
     case 'text':
@@ -58,17 +60,19 @@ function normalizeNode(node: any): any {
 
 // Convert a single JSON block (Paragraph, Heading, List) into Tiptap node(s)
 function convertBlock(block: ContentBlock) {
+  // Parse the markdown content as before
   const parsed = defaultMarkdownParser.parse(block.content || '')
 
-  let nodes: ProseMirrorNode[] = []
+  // Create the children nodes from the parsed content
+  const childNodes: ProseMirrorNode[] = []
   parsed.content.forEach((node) => {
-    let attrs: Attrs = { ...(node.attrs || {}), id: block.id }
-
+    // Add the level attribute if it's a heading
+    let attrs: Attrs = { ...(node.attrs || {}) }
     if (block.type === 'Heading' && block.level) {
       attrs = { ...attrs, level: block.level }
     }
 
-    nodes.push(
+    childNodes.push(
       ProseMirrorNode.fromJSON(customSchema, {
         ...node.toJSON(),
         attrs
@@ -76,7 +80,13 @@ function convertBlock(block: ContentBlock) {
     )
   })
 
-  return nodes
+  // Create the parent wrapper node (customBlock) with the ID
+  const wrapperNode = customSchema.nodes.customBlock.create(
+    { id: block.id },
+    childNodes
+  )
+
+  return wrapperNode
 }
 
 // Convert whole JSON array
@@ -84,11 +94,12 @@ export function convertJsonToTiptap(jsonArray: ContentBlock[]) {
   const docContent: any[] = []
 
   jsonArray.forEach((block) => {
-    const nodes = convertBlock(block)
-    nodes.forEach((n) => {
-      const jsonNode = n.toJSON()
-      docContent.push(normalizeNode(jsonNode))
-    })
+    // Convert each block to a single customBlock node
+    const wrappedNode = convertBlock(block)
+    const jsonNode = wrappedNode.toJSON()
+
+    // Normalize and push the single wrapped node
+    docContent.push(normalizeNode(jsonNode))
   })
 
   return {
