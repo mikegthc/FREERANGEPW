@@ -19,6 +19,7 @@ import { Underline } from '@tiptap/extension-underline'
 import { toHTML, toMarkdown } from '~/utils/markdown'
 import Link from '@tiptap/extension-link'
 import type { ContentBlock } from '~/types/content'
+import { CustomParagraph } from './TiptapExtensions/CustomExtensions'
 
 interface Props {
   content: ContentBlock[]
@@ -34,7 +35,7 @@ onMounted(() => {
   const tiptapDoc = convertJsonToTiptap(props.content)
 
   editor.value = new Editor({
-    extensions: [StarterKit],
+    extensions: [StarterKit, CustomParagraph],
     content: tiptapDoc
   })
 })

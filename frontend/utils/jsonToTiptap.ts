@@ -1,6 +1,7 @@
 import { schema } from 'prosemirror-markdown'
 import { defaultMarkdownParser } from 'prosemirror-markdown'
 import { Node as ProseMirrorNode, type Attrs } from 'prosemirror-model'
+import { customSchema } from '~/components/Library/TiptapExtensions/CustomSchema'
 import type { ContentBlock } from '~/types/content'
 
 // normalize prosemirror node + mark names to tiptap naming
@@ -14,7 +15,7 @@ function normalizeType(type: string): string {
     case 'list_item':
       return 'listItem'
     case 'paragraph':
-      return 'paragraph'
+      return 'customParagraph'
     case 'heading':
       return 'heading'
     case 'text':
@@ -68,7 +69,7 @@ function convertBlock(block: ContentBlock) {
     }
 
     nodes.push(
-      ProseMirrorNode.fromJSON(schema, {
+      ProseMirrorNode.fromJSON(customSchema, {
         ...node.toJSON(),
         attrs
       })
