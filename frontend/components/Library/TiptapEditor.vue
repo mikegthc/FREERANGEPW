@@ -2,11 +2,11 @@
   <div class="editor-container">
     <LibraryTiptapMenu
       v-if="editor"
-      :editor="editor" />
+      :editor="editor as Editor" />
     <LibraryTiptapBubbleMenu
-      :editor="editor"
+      :editor="editor as Editor"
       v-if="editor"></LibraryTiptapBubbleMenu>
-    <EditorContent :editor="editor" />
+    <EditorContent :editor="editor as Editor" />
   </div>
 </template>
 

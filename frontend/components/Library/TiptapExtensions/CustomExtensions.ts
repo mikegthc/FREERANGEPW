@@ -3,6 +3,14 @@ import { Plugin, PluginKey } from 'prosemirror-state'
 import { keymap } from 'prosemirror-keymap'
 import { Extension, type Command } from '@tiptap/core'
 
+declare module '@tiptap/core' {
+  interface Commands<ReturnType> {
+    preventCustomBlockDelete: {
+      deleteCustomBlock: () => ReturnType
+    }
+  }
+}
+
 export const CustomBlock = Node.create({
   name: 'customBlock',
   content: 'block+', // Can contain any block-level node
