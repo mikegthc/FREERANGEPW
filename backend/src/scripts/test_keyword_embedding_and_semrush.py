@@ -35,12 +35,12 @@ ADMIN_PASSWORD = settings.ADMIN_PASSWORD
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    handlers=[logging.StreamHandler(), logging.FileHandler("test_keyword_extraction.log")],
+    handlers=[logging.StreamHandler()],
 )
 logger = logging.getLogger(__name__)
 
 
-async def login(client: httpx.AsyncClient) -> dict:
+async def login(client: httpx.AsyncClient) -> dict[str, Any]:
     """Login as admin user and get the authentication token."""
     login_data = {"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}
 
@@ -52,7 +52,7 @@ async def login(client: httpx.AsyncClient) -> dict:
             logger.error(f"Response: {response.text}")
             response.raise_for_status()
 
-        token_data = response.json()
+        token_data: dict[str, Any] = response.json()
         logger.info("✅ Login successful!")
 
         return token_data
@@ -84,7 +84,7 @@ async def process_keyword_extraction(
 
         process_response = await client.post(process_url, headers=headers, params=params)
         process_response.raise_for_status()
-        result = process_response.json()
+        result: dict[str, Any] = process_response.json()
 
         logger.info(f"✅ API call successful: {result}")
         return result

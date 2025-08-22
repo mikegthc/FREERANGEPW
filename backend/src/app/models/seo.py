@@ -13,9 +13,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
-from sqlalchemy import (
-    Enum as SQLAlchemyEnum,
-)
+from sqlalchemy import Enum as SQLAlchemyEnum
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -223,6 +221,7 @@ class PageSnapshot(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64))  # SHA-256
     raw_html: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cleaned_html: Mapped[str | None] = mapped_column(Text, nullable=True)
     page_metadata: Mapped[dict[str, Any]] = mapped_column(JSONB)
     scraped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

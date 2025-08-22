@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, joinedload
 
+from src.app.core.db.crud_base import BaseCRUD
 from src.app.models.project import Project
 from src.app.models.serp import SerpEntry, SerpQuery
 from src.app.schemas.serp import (
@@ -14,7 +15,6 @@ from src.app.schemas.serp import (
     SerpQueryCreate,
     SerpQueryUpdate,
 )
-from src.app.core.db.crud_base import BaseCRUD
 
 
 class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
@@ -90,8 +90,12 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
             "competitor_analysis": competitor_analysis,
         }
 
-    def get_by_brief(self, db: Session, brief_id: int) -> list[SerpQuery]:
-        return db.query(self.model).filter(self.model.brief_id == brief_id).all()
+    async def get_by_brief(
+        self, db: AsyncSession, brief_id: int
+    ) -> Sequence[SerpQuery]:
+        query = select(self.model).filter(self.model.brief_id == brief_id)
+        result = await db.execute(query)
+        return result.scalars().all()
 
     async def get_by_keyword(
         self, db: AsyncSession, *, keyword_id: int, skip: int = 0, limit: int = 100

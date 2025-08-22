@@ -162,22 +162,29 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = F
                     snapshot = PageSnapshot(
                         tracked_page_id=tracked_page_id,
                         url=tracked_page.main_url,
-                        title=get_nested(data, ["metadata", "title"], tracked_page.title or ""),
+                        title=get_nested(
+                            data, ["metadata", "title"], tracked_page.title or ""
+                        ),
                         content=data.get("markdown", ""),
                         raw_html=data.get("rawHtml", ""),
+                        cleaned_html=data.get("html", ""),
                         markdown_content=data.get("markdown", ""),
-                        content_hash=str(hash(data.get("rawHtml", ""))),
+                        content_hash=str(hash(data.get("html", ""))),
                         status="completed",
                         error_message=None,
-                        page_metadata={
-                            "links": data.get("links", []),
-                            "warnings": data.get("warning"),
-                            "llm_extraction": data.get("llm_extraction"),
-                            "screenshot": data.get("screenshot"),
-                            "additional_screenshots": get_nested(data, ["actions", "screenshots"], []),
-                        }
-                        if data
-                        else {},  # Ensure page_metadata is never null
+                        page_metadata=(
+                            {
+                                "links": data.get("links", []),
+                                "warnings": data.get("warning"),
+                                "llm_extraction": data.get("llm_extraction"),
+                                "screenshot": data.get("screenshot"),
+                                "additional_screenshots": get_nested(
+                                    data, ["actions", "screenshots"], []
+                                ),
+                            }
+                            if data
+                            else {}
+                        ),  # Ensure page_metadata is never null
                         scraped_at=now,
                         created_at=now,
                         updated_at=now,

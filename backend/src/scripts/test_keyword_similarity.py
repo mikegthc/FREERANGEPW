@@ -14,6 +14,7 @@ import logging
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import tabulate
 
@@ -22,7 +23,7 @@ src_dir = str(Path(__file__).parent.parent)
 sys.path.insert(0, src_dir)
 
 from arq.connections import RedisSettings, create_pool
-from httpx import AsyncClient, HTTPError
+from httpx import AsyncClient, HTTPStatusError
 from sqlalchemy import desc, func, select
 
 from src.app.core.config import settings
@@ -35,7 +36,7 @@ from src.app.models.seo import Brief, BriefKeyword, Keyword
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    handlers=[logging.StreamHandler(), logging.FileHandler("test_keyword_similarity.log")],
+    handlers=[logging.StreamHandler()],
 )
 logger = logging.getLogger(__name__)
 
@@ -80,7 +81,7 @@ class TestStats:
             logger.info("No errors occurred")
 
 
-async def login(client: AsyncClient) -> dict:
+async def login(client: AsyncClient) -> dict[str, Any]:
     """Login as admin user."""
     login_data = {"email": settings.ADMIN_EMAIL, "password": settings.ADMIN_PASSWORD}
 
@@ -92,7 +93,7 @@ async def login(client: AsyncClient) -> dict:
             logger.error(f"Response: {response.text}")
             response.raise_for_status()
 
-        token_data = response.json()
+        token_data: dict[str, Any] = response.json()
         logger.info("✅ Login successful!")
 
         return token_data
@@ -132,7 +133,7 @@ async def process_full_keyword_extraction(client: AsyncClient, token: dict, brie
             result = response.json()
             logger.info(f"Task graph API result: {result}")
             return result
-        except HTTPError as he:
+        except HTTPStatusError as he:
             if he.response.status_code == 404:
                 logger.warning("Task graph endpoint not found, trying alternative methods...")
             else:
@@ -149,7 +150,7 @@ async def process_full_keyword_extraction(client: AsyncClient, token: dict, brie
             result = response.json()
             logger.info(f"Process endpoint API result: {result}")
             return result
-        except HTTPError as he:
+        except HTTPStatusError as he:
             if he.response.status_code not in [200, 202]:
                 logger.warning(
                     f"Process endpoint failed with status {he.response.status_code}, trying direct ARQ job..."
@@ -214,7 +215,7 @@ async def process_keywords_embeddings(client: AsyncClient, token: dict, brief_id
             result = response.json()
             logger.info(f"Embeddings API result: {result}")
             return result
-        except HTTPError as he:
+        except HTTPStatusError as he:
             if he.response.status_code == 404:
                 logger.warning("Embeddings endpoint not found, trying task graph...")
             else:
@@ -231,7 +232,7 @@ async def process_keywords_embeddings(client: AsyncClient, token: dict, brief_id
             result = response.json()
             logger.info(f"Task graph API result: {result}")
             return result
-        except HTTPError as he:
+        except HTTPStatusError as he:
             if he.response.status_code == 404:
                 logger.warning("Task graph endpoint not found, trying direct ARQ job...")
             else:
@@ -242,13 +243,24 @@ async def process_keywords_embeddings(client: AsyncClient, token: dict, brief_id
             RedisSettings(
                 host=settings.REDIS_QUEUE_HOST,
                 port=settings.REDIS_QUEUE_PORT,
-                username=settings.REDIS_QUEUE_USERNAME
-                if hasattr(settings, "REDIS_QUEUE_USERNAME") and settings.REDIS_QUEUE_USERNAME
-                else None,
-                password=settings.REDIS_QUEUE_PASSWORD
-                if hasattr(settings, "REDIS_QUEUE_PASSWORD") and settings.REDIS_QUEUE_PASSWORD
-                else None,
-                ssl=settings.REDIS_QUEUE_SSL_ENABLED,
+                username=(
+                    settings.REDIS_QUEUE_USERNAME
+                    if hasattr(settings, "REDIS_QUEUE_USERNAME")
+                    and settings.REDIS_QUEUE_USERNAME
+                    else None
+                ),
+                password=(
+                    settings.REDIS_QUEUE_PASSWORD
+                    if hasattr(settings, "REDIS_QUEUE_PASSWORD")
+                    and settings.REDIS_QUEUE_PASSWORD
+                    else None
+                ),
+                ssl=(
+                    settings.REDIS_QUEUE_SSL_ENABLED
+                    if hasattr(settings, "REDIS_QUEUE_SSL_ENABLED")
+                    and settings.REDIS_QUEUE_SSL_ENABLED
+                    else False
+                ),
                 database=settings.REDIS_DB,
             )
         )
@@ -483,13 +495,16 @@ async def analyze_keyword_similarity(brief_id: int, stats: TestStats, limit: int
                 return
 
             # Get similarity statistics
-            stmt = select(
+            stmt_sim = select(
                 func.avg(BriefKeyword.cosine_similarity),
                 func.min(BriefKeyword.cosine_similarity),
                 func.max(BriefKeyword.cosine_similarity),
-            ).where(BriefKeyword.brief_id == brief_id, BriefKeyword.cosine_similarity.isnot(None))
-            result = await session.execute(stmt)
-            avg_sim, min_sim, max_sim = result.one()
+            ).where(
+                BriefKeyword.brief_id == brief_id,
+                BriefKeyword.cosine_similarity.isnot(None),
+            )
+            result_sim = await session.execute(stmt_sim)
+            avg_sim, min_sim, max_sim = result_sim.one()
 
             stats.average_similarity = avg_sim
             stats.lowest_similarity = min_sim
@@ -503,26 +518,40 @@ async def analyze_keyword_similarity(brief_id: int, stats: TestStats, limit: int
             logger.info(f"  Maximum similarity: {max_sim:.4f}")
 
             # Get top keywords by similarity
-            stmt = (
-                select(Keyword.keyword_text, BriefKeyword.cosine_similarity, BriefKeyword.source)
+            stmt_tk = (
+                select(
+                    Keyword.keyword_text,
+                    BriefKeyword.cosine_similarity,
+                    BriefKeyword.source,
+                )
                 .join(BriefKeyword, BriefKeyword.keyword_id == Keyword.id)
-                .where(BriefKeyword.brief_id == brief_id, BriefKeyword.cosine_similarity.isnot(None))
+                .where(
+                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.cosine_similarity.isnot(None),
+                )
                 .order_by(desc(BriefKeyword.cosine_similarity))
                 .limit(limit // 2)  # Get half from top
             )
-            result = await session.execute(stmt)
-            top_keywords = result.all()
+            result_tk = await session.execute(stmt_tk)
+            top_keywords = result_tk.all()
 
             # Get bottom keywords by similarity
-            stmt = (
-                select(Keyword.keyword_text, BriefKeyword.cosine_similarity, BriefKeyword.source)
+            stmt_bk = (
+                select(
+                    Keyword.keyword_text,
+                    BriefKeyword.cosine_similarity,
+                    BriefKeyword.source,
+                )
                 .join(BriefKeyword, BriefKeyword.keyword_id == Keyword.id)
-                .where(BriefKeyword.brief_id == brief_id, BriefKeyword.cosine_similarity.isnot(None))
+                .where(
+                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.cosine_similarity.isnot(None),
+                )
                 .order_by(BriefKeyword.cosine_similarity)
                 .limit(limit // 2)  # Get half from bottom
             )
-            result = await session.execute(stmt)
-            bottom_keywords = result.all()
+            result_bk = await session.execute(stmt_bk)
+            bottom_keywords = result_bk.all()
 
             # Display results
             logger.info(f"\nTop {len(top_keywords)} keywords by similarity:")
