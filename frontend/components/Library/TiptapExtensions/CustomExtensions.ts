@@ -1,8 +1,7 @@
-import { Node } from '@tiptap/core'
+import { Node, type RawCommands } from '@tiptap/core'
 import { Plugin, PluginKey } from 'prosemirror-state'
 import { keymap } from 'prosemirror-keymap'
-
-import { Extension } from '@tiptap/core'
+import { Extension, type Command } from '@tiptap/core'
 
 export const CustomBlock = Node.create({
   name: 'customBlock',
@@ -38,6 +37,32 @@ export const CustomBlock = Node.create({
 
 export const PreventRootBlockDelete = Extension.create({
   name: 'preventRootBlockDelete',
+
+  addCommands(): Partial<any> {
+    return {
+      deleteCustomBlock:
+        (): Command =>
+        ({ state, dispatch }) => {
+          const { selection, tr } = state
+          const { $from } = selection
+
+          // Find the closest CustomBlock node
+          for (let d = $from.depth; d > 0; d--) {
+            const node = $from.node(d)
+            if (node.type.name === 'customBlock') {
+              const pos = $from.before(d)
+              if (dispatch) {
+                tr.delete(pos, pos + node.nodeSize)
+                dispatch(tr)
+              }
+              return true
+            }
+          }
+
+          return false
+        }
+    }
+  },
 
   addProseMirrorPlugins() {
     return [

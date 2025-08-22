@@ -317,6 +317,8 @@ const replaceText = (text: string) => {
 }
 
 const getSelectedNode = () => {
+  editor.chain().focus().deleteCustomBlock().run()
+  return
   const { state } = editor
   const { selection } = state
   const { $from } = selection // $from is a ResolvedPos
