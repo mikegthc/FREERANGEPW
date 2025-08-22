@@ -150,9 +150,11 @@ export const PreventRootBlockDelete = Extension.create({
               const toBlock = $to.node($to.depth - 1)
 
               if (
-                fromBlock.type.name === 'customBlock' ||
-                toBlock.type.name === 'customBlock'
+                fromBlock !== toBlock &&
+                (fromBlock.type.name === 'customBlock' ||
+                  toBlock.type.name === 'customBlock')
               ) {
+                console.log('paste error')
                 return true
               }
             }
