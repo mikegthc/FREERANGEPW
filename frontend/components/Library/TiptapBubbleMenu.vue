@@ -2,9 +2,7 @@
   <BubbleMenu
     v-if="editor"
     :editor="editor"
-    plugin-key="oneBubble"
     :options="floatingOpts"
-    :key="showSecondMenu ? 'second' : 'first'"
     :should-show="({ state }) => !state.selection.empty">
     <!-- Panel 1 (top) -->
     <div
@@ -206,7 +204,7 @@ const applyPHSelect = (value: string) => {
   if (value === 'p') {
     editor.chain().focus().setParagraph().run()
   } else {
-    const level = parseInt(value.replace('h', '')) as 1 | 2 | 3 | 4 | 5 | 6
+    const level = parseInt(value.replace('h', ''))
     editor.chain().focus().toggleHeading({ level }).run()
   }
 }
@@ -257,9 +255,7 @@ const calcEditorRect = () => {
 
 // floating options
 const floatingOpts = computed(() => ({
-  placement: showSecondMenu.value
-    ? ('bottom-start' as const)
-    : ('top' as const),
+  placement: showSecondMenu.value ? 'bottom-start' : 'top',
   middleware: [
     // ensure no flipping unless explicitly needed
     { name: 'flip', options: { fallbackPlacements: [] } },
@@ -296,8 +292,9 @@ watch(showSecondMenu, async () => {
   // ensure editorWidth & editorLeft are accurate
   await nextTick()
   calcEditorRect()
-  // force Floating UI to recalc position by dispatching a fake transaction
-  editor.view.dispatch(editor.state.tr.setMeta('recalc-bubble-menu', true))
+  // force Floating UI to recalc position
+  const plugin = editor.view.pluginViews.find((p: any) => p.update && p.element)
+  plugin?.update(editor.view, null)
 })
 
 const openSecondMenu = () => {

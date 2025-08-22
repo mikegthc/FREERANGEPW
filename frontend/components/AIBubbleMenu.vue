@@ -137,12 +137,6 @@ import {
 
 const inputRef = ref<HTMLInputElement>()
 
-onMounted(() => {
-  setTimeout(() => {
-    inputRef.value?.focus()
-  }, 500)
-})
-
 const openMenu = ref<{ [key: string]: boolean }>({})
 const closeTimers = ref<{ [key: string]: number }>({})
 
