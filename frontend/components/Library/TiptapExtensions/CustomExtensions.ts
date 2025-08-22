@@ -9,6 +9,9 @@ export const CustomBlock = Node.create({
     return {
       id: {
         default: null
+      },
+      position: {
+        default: null
       }
     }
   },

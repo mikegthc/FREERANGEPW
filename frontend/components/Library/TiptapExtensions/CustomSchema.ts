@@ -7,7 +7,8 @@ export const customSchema = new Schema({
       content: 'block+',
       group: 'block',
       attrs: {
-        id: { default: null }
+        id: { default: null },
+        position: { default: null }
       },
       parseDOM: [{ tag: 'div[data-block-id]' }],
       toDOM: (node) => ['div', { 'data-block-id': node.attrs.id }, 0]
