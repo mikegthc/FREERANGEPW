@@ -42,12 +42,12 @@ WAIT_TIMEOUT = 600  # 10 minutes for extended SEMrush processing time
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    handlers=[logging.StreamHandler(), logging.FileHandler("test_semrush_data.log")],
+    handlers=[logging.StreamHandler()],
 )
 logger = logging.getLogger(__name__)
 
 
-async def login(client: httpx.AsyncClient) -> dict:
+async def login(client: httpx.AsyncClient) -> dict[str, Any]:
     """Login as admin user and get the authentication token."""
     login_data = {"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}
 
@@ -59,7 +59,7 @@ async def login(client: httpx.AsyncClient) -> dict:
             logger.error(f"Response: {response.text}")
             response.raise_for_status()
 
-        token_data = response.json()
+        token_data: dict[str, Any] = response.json()
         logger.info("✅ Login successful!")
 
         return token_data
@@ -90,7 +90,7 @@ async def process_semrush_data_api(
 
         process_response = await client.post(process_url, headers=headers, params=params, timeout=request_timeout)
         process_response.raise_for_status()
-        result = process_response.json()
+        result: dict[str, Any] = process_response.json()
 
         logger.info(f"✅ API call successful: {result}")
         return result
@@ -118,7 +118,7 @@ async def get_task_status(client: httpx.AsyncClient, token: dict, task_id: str) 
 
         status_response = await client.get(status_url, headers=headers)
         status_response.raise_for_status()
-        status = status_response.json()
+        status: dict[str, Any] = status_response.json()
 
         return status
     except Exception as e:
@@ -165,9 +165,11 @@ async def verify_keyword_data(brief_id: int) -> None:
             return
 
         # Get all brief keywords
-        stmt = select(BriefKeyword).where(BriefKeyword.brief_id == brief_id, BriefKeyword.is_deleted == False)
-        result = await session.execute(stmt)
-        brief_keywords = result.scalars().all()
+        stmt_bk = select(BriefKeyword).where(
+            BriefKeyword.brief_id == brief_id, BriefKeyword.is_deleted == False
+        )
+        result_bk = await session.execute(stmt_bk)
+        brief_keywords = result_bk.scalars().all()
 
         if not brief_keywords:
             logger.error(f"No keywords found for brief {brief_id}")
@@ -175,9 +177,11 @@ async def verify_keyword_data(brief_id: int) -> None:
 
         # Get the corresponding keywords
         keyword_ids = [bk.keyword_id for bk in brief_keywords]
-        stmt = select(Keyword).where(Keyword.id.in_(keyword_ids), Keyword.is_deleted == False)
-        result = await session.execute(stmt)
-        keywords = {k.id: k for k in result.scalars().all()}
+        stmt_k = select(Keyword).where(
+            Keyword.id.in_(keyword_ids), Keyword.is_deleted == False
+        )
+        result_k = await session.execute(stmt_k)
+        keywords = {k.id: k for k in result_k.scalars().all()}
 
         # Build a table for display
         table_data = []
@@ -235,9 +239,11 @@ async def fix_keyword_data(brief_id: int) -> None:
     async with async_session() as session:
         async with session.begin():
             # Get all brief keywords
-            stmt = select(BriefKeyword).where(BriefKeyword.brief_id == brief_id, BriefKeyword.is_deleted == False)
-            result = await session.execute(stmt)
-            brief_keywords = result.scalars().all()
+            stmt_bk = select(BriefKeyword).where(
+                BriefKeyword.brief_id == brief_id, BriefKeyword.is_deleted == False
+            )
+            result_bk = await session.execute(stmt_bk)
+            brief_keywords = result_bk.scalars().all()
 
             if not brief_keywords:
                 logger.error(f"No keywords found for brief {brief_id}")
@@ -245,9 +251,11 @@ async def fix_keyword_data(brief_id: int) -> None:
 
             # Get the corresponding keywords
             keyword_ids = [bk.keyword_id for bk in brief_keywords]
-            stmt = select(Keyword).where(Keyword.id.in_(keyword_ids), Keyword.is_deleted == False)
-            result = await session.execute(stmt)
-            keywords = {k.id: k for k in result.scalars().all()}
+            stmt_k = select(Keyword).where(
+                Keyword.id.in_(keyword_ids), Keyword.is_deleted == False
+            )
+            result_k = await session.execute(stmt_k)
+            keywords = {k.id: k for k in result_k.scalars().all()}
 
             # Update each brief keyword
             updated_count = 0
@@ -296,7 +304,7 @@ async def enqueue_direct_semrush_job(
 
         response = await client.post(worker_url, headers=headers, json=job_data)
         response.raise_for_status()
-        result = response.json()
+        result: dict[str, Any] = response.json()
 
         logger.info(f"✅ Job enqueued: {result}")
         return result

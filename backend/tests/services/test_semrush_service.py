@@ -27,7 +27,7 @@ async def test_get_related_keywords(semrush_service):
 @pytest.mark.asyncio
 async def test_get_keyword_data(semrush_service):
     request = SemrushKeywordDataRequest(
-        keywords=["etf kosten beispiele", "etf sparplan rechner mit prognose"], database="de"
+        keywords=["lkw versicherung", "lkw versicherung vergleich"], database="de"
     )
     response = await semrush_service.get_keyword_data(request)
     assert response.data

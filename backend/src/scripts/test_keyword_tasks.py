@@ -16,6 +16,10 @@ import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
+
+from arq import ArqRedis
+from arq.jobs import Job
 
 # Add src directory to Python path
 src_dir = str(Path(__file__).parent.parent)
@@ -23,20 +27,21 @@ sys.path.insert(0, src_dir)
 
 import httpx
 from arq.connections import RedisSettings, create_pool
-from httpx import AsyncClient, HTTPError
+from httpx import AsyncClient, HTTPStatusError
 from sqlalchemy import desc, select
 
 from src.app.core.config import settings
 from src.app.core.db.database import async_session
 from src.app.core.utils.redis_helpers import safe_hgetall
 from src.app.core.worker.constants import queue_name
-from src.app.models.seo import Brief, BriefKeyword, Keyword, PageSnapshot, TrackedPage
+from src.app.models.seo import Brief, BriefKeyword, Keyword, PageSnapshot
+from src.app.models.tracked_page import TrackedPage
 
 # Enhanced logging
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    handlers=[logging.StreamHandler(), logging.FileHandler("test_keyword_tasks.log")],
+    handlers=[logging.StreamHandler()],
 )
 logger = logging.getLogger(__name__)
 
@@ -94,7 +99,7 @@ class TestStats:
             logger.info("No errors occurred")
 
 
-async def login(client: AsyncClient) -> dict:
+async def login(client: AsyncClient) -> dict[str, Any]:
     """Login as admin user."""
     login_data = {"email": settings.ADMIN_EMAIL, "password": settings.ADMIN_PASSWORD}
 
@@ -106,7 +111,7 @@ async def login(client: AsyncClient) -> dict:
             logger.error(f"Response: {response.text}")
             response.raise_for_status()
 
-        token_data = response.json()
+        token_data: dict[str, Any] = response.json()
         logger.info("✅ Login successful!")
 
         return token_data
@@ -116,11 +121,12 @@ async def login(client: AsyncClient) -> dict:
         raise
 
 
-async def get_current_user_info(client: AsyncClient, token: dict) -> dict:
+async def get_current_user_info(client: AsyncClient, token: dict) -> dict[str, Any]:
     """Get current user info including default tenant."""
     response = await client.get("/users/me", headers={"Authorization": f"Bearer {token['access_token']}"})
     response.raise_for_status()
-    return response.json()
+    resp: dict[str, Any] = response.json()
+    return resp
 
 
 async def get_tenant_id(client: AsyncClient, token: dict, country_code="US") -> int:
@@ -141,13 +147,17 @@ async def get_tenant_id(client: AsyncClient, token: dict, country_code="US") -> 
         if not target_tenant:
             raise ValueError("No tenants found. Please run create_first_superuser.py first to setup test data.")
 
-        return target_tenant["id"]
+        target_tenant_id: int = target_tenant["id"]
+
+        return target_tenant_id
     except Exception as e:
         logger.error(f"Failed to get tenant: {str(e)}")
         raise
 
 
-async def create_brief(client: AsyncClient, token: dict, brief_data: dict) -> dict:
+async def create_brief(
+    client: AsyncClient, token: dict[str, Any], brief_data: dict[str, Any]
+) -> dict[str, Any]:
     """Create a new SEO brief."""
     try:
         # Get tenant ID
@@ -167,7 +177,7 @@ async def create_brief(client: AsyncClient, token: dict, brief_data: dict) -> di
             "/seo/briefs", headers={"Authorization": f"Bearer {token['access_token']}"}, json=doc_data
         )
         response.raise_for_status()
-        brief = response.json()
+        brief: dict[str, Any] = response.json()
         logger.info(f"Created brief: {brief['title']} (ID: {brief['id']})")
         return brief
 
@@ -228,7 +238,9 @@ async def check_worker_health() -> bool:
         return False
 
 
-async def submit_direct_keyword_extraction(redis, brief_id: int) -> dict:
+async def submit_direct_keyword_extraction(
+    redis: ArqRedis, brief_id: int
+) -> Job | None:
     """Submit keyword extraction task directly via ARQ."""
     logger.info(f"Submitting keyword extraction for brief {brief_id} directly to ARQ")
 
@@ -243,7 +255,9 @@ async def submit_direct_keyword_extraction(redis, brief_id: int) -> dict:
         raise
 
 
-async def submit_api_keyword_extraction(client: AsyncClient, token: dict, brief_id: int) -> dict:
+async def submit_api_keyword_extraction(
+    client: AsyncClient, token: dict[str, Any], brief_id: int
+) -> dict[str, Any]:
     """Submit keyword extraction task via API."""
     logger.info(f"Submitting keyword extraction for brief {brief_id} via API")
 
@@ -257,7 +271,7 @@ async def submit_api_keyword_extraction(client: AsyncClient, token: dict, brief_
             logger.error(f"Response: {response.text}")
             response.raise_for_status()
 
-        result = response.json()
+        result: dict[str, Any] = response.json()
         logger.info(f"API result: {result}")
         return result
     except Exception as e:
@@ -333,9 +347,9 @@ async def check_keyword_extraction_results(brief_id: int, stats: TestStats):
     try:
         async with async_session() as session:
             # Query for keywords
-            stmt = select(BriefKeyword).where(BriefKeyword.brief_id == brief_id)
-            result = await session.execute(stmt)
-            brief_keywords = result.scalars().all()
+            stmt_bk = select(BriefKeyword).where(BriefKeyword.brief_id == brief_id)
+            result_bk = await session.execute(stmt_bk)
+            brief_keywords = result_bk.scalars().all()
 
             if not brief_keywords:
                 logger.warning(f"No keywords found for brief {brief_id}")
@@ -362,9 +376,9 @@ async def check_keyword_extraction_results(brief_id: int, stats: TestStats):
 
             for i, bk in enumerate(sample_keywords, 1):
                 # Get the keyword text
-                stmt = select(Keyword).where(Keyword.id == bk.keyword_id)
-                result = await session.execute(stmt)
-                keyword = result.scalar_one_or_none()
+                stmt_k = select(Keyword).where(Keyword.id == bk.keyword_id)
+                result_k = await session.execute(stmt_k)
+                keyword = result_k.scalar_one_or_none()
 
                 if keyword:
                     logger.info(f"  {i}. '{keyword.keyword_text}' - Score: {bk.score}, Source: {bk.source}")
@@ -384,9 +398,9 @@ async def check_and_test_tracked_page(client: AsyncClient, token: dict, brief_id
 
         async with async_session() as session:
             # Get tracked pages
-            stmt = select(TrackedPage).where(TrackedPage.brief_id == brief_id)
-            result = await session.execute(stmt)
-            tracked_pages = result.scalars().all()
+            stmt_tp = select(TrackedPage).where(TrackedPage.brief_id == brief_id)
+            result_tp = await session.execute(stmt_tp)
+            tracked_pages = result_tp.scalars().all()
 
             if not tracked_pages:
                 logger.info(f"No tracked pages found for brief {brief_id}")
@@ -396,14 +410,14 @@ async def check_and_test_tracked_page(client: AsyncClient, token: dict, brief_id
 
             # Get the most recent page snapshot
             for tracked_page in tracked_pages:
-                stmt = (
+                stmt_ps = (
                     select(PageSnapshot)
                     .where(PageSnapshot.tracked_page_id == tracked_page.id)
                     .order_by(desc(PageSnapshot.scraped_at))
                     .limit(1)
                 )
-                result = await session.execute(stmt)
-                snapshot = result.scalar_one_or_none()
+                result_ps = await session.execute(stmt_ps)
+                snapshot = result_ps.scalar_one_or_none()
 
                 if snapshot:
                     logger.info(f"Found snapshot for tracked page {tracked_page.id}: {snapshot.id}")
@@ -600,7 +614,7 @@ async def test_graph_execution(client: AsyncClient, token: dict, brief_id: int):
             result = response.json()
             logger.info(f"Graph execution API result: {result}")
             return result
-        except HTTPError as he:
+        except HTTPStatusError as he:
             if he.response.status_code == 404:
                 logger.warning("Graph endpoint not found, trying process endpoint with graph parameter...")
             else:

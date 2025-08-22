@@ -113,6 +113,7 @@ class CompetitorSnapshot(Base):
     competitor_page_id: Mapped[int] = mapped_column(Integer, ForeignKey("competitor_pages.id"), nullable=False)
     scraped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     raw_html: Mapped[str] = mapped_column(Text, nullable=False)
+    cleaned_html: Mapped[str] = mapped_column(Text, nullable=False)
     markdown_content: Mapped[str] = mapped_column(Text, nullable=True)
     page_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     content_hash: Mapped[str] = mapped_column(String, nullable=False)
@@ -120,7 +121,6 @@ class CompetitorSnapshot(Base):
     error_message: Mapped[str] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Analysis data in JSON format
     content_analysis: Mapped[dict[str, Any] | None] = mapped_column(
@@ -244,7 +244,6 @@ class CompetitorSnapshotKeyword(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
     )
-    is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
 
     # Relationships
     competitor_snapshot: Mapped[CompetitorSnapshot] = relationship(

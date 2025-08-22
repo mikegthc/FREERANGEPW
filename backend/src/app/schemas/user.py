@@ -21,7 +21,8 @@ class UserCreate(UserBase):
 
 class UserCreateInternal(UserBase):
     """Schema for creating a new user internally."""
-
+    first_name: str | None = None
+    last_name: str | None = None
     hashed_password: str
 
 
@@ -31,6 +32,8 @@ class UserUpdate(BaseModel):
     email: EmailStr | None = None
     username: str | None = None
     name: str | None = None
+    first_name: str | None = None
+    last_name: str | None = None
     password: str | None = None
     is_active: bool | None = None
     is_superuser: bool | None = None
