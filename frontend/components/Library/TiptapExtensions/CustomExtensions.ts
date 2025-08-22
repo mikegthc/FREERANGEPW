@@ -1,5 +1,6 @@
-import { mergeAttributes, Node } from '@tiptap/core'
+import { Node } from '@tiptap/core'
 import { Plugin, PluginKey } from 'prosemirror-state'
+import { keymap } from 'prosemirror-keymap'
 
 import { Extension } from '@tiptap/core'
 
@@ -48,6 +49,26 @@ export const PreventRootBlockDelete = Extension.create({
             const { selection } = state
             const { $from, $to } = selection
 
+            // --- Block typing over multiple customBlock ---
+            if (selection && !selection.empty) {
+              const fromBlock = $from.node($from.depth - 1)
+              const toBlock = $to.node($to.depth - 1)
+
+              if (
+                fromBlock !== toBlock &&
+                (fromBlock.type.name === 'customBlock' ||
+                  toBlock.type.name === 'customBlock')
+              ) {
+                if (
+                  event.key.length === 1 || // normal character
+                  event.key === 'Enter' ||
+                  event.key === 'Tab'
+                ) {
+                  return true
+                }
+              }
+            }
+
             if (event.key !== 'Backspace' && event.key !== 'Delete') {
               return false
             }
@@ -56,11 +77,12 @@ export const PreventRootBlockDelete = Extension.create({
               const fromBlock = $from.node($from.depth - 1)
               const toBlock = $to.node($to.depth - 1)
 
-              // If selection starts and ends inside CustomBlock(s) → block deletion
+              // CASE 1: selection spans across text
               if (
                 fromBlock.type.name === 'customBlock' ||
                 toBlock.type.name === 'customBlock'
               ) {
+                console.log('error message for delete (CASE 1)')
                 return true
               }
               return false
@@ -68,7 +90,7 @@ export const PreventRootBlockDelete = Extension.create({
 
             // CASE 2: single cursor position inside CustomBlock
             const parentBlock = $from.node($from.depth - 1)
-            if (parentBlock.type.name !== 'CustomBlock') {
+            if (parentBlock.type.name !== 'customBlock') {
               return false
             }
 
@@ -79,11 +101,52 @@ export const PreventRootBlockDelete = Extension.create({
               $from.parentOffset === $from.parent.nodeSize - 2
 
             if (atStart || atEnd) {
+              console.log('error message for delete (case2)')
               return true
             }
 
             return false
+          },
+          handlePaste(view, event) {
+            const { state } = view
+            const { selection } = state
+            const { $from, $to } = selection
+
+            if (!selection.empty) {
+              const fromBlock = $from.node($from.depth - 1)
+              const toBlock = $to.node($to.depth - 1)
+
+              if (
+                fromBlock.type.name === 'customBlock' ||
+                toBlock.type.name === 'customBlock'
+              ) {
+                return true
+              }
+            }
+            return false
           }
+        }
+      }),
+
+      keymap({
+        'Mod-x': (state, dispatch, view) => {
+          console.log('modx')
+          const { selection } = state
+          const { $from, $to } = selection
+
+          if (!selection.empty) {
+            const fromBlock = $from.node($from.depth - 1)
+            const toBlock = $to.node($to.depth - 1)
+
+            if (
+              fromBlock.type.name === 'customBlock' ||
+              toBlock.type.name === 'customBlock'
+            ) {
+              console.log('error message for cut')
+              return true
+            }
+          }
+          return false
         }
       })
     ]
