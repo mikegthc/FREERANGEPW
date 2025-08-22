@@ -4,8 +4,10 @@
 import asyncio
 import logging
 import sys
+from collections.abc import Awaitable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any, cast
 
 # Add src directory to Python path
 src_dir = str(Path(__file__).parent.parent)
@@ -27,7 +29,7 @@ from src.app.models.serp import CompetitorSnapshot, SerpEntry, SerpQuery
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-    handlers=[logging.StreamHandler(), logging.FileHandler("test_happy_path.log")],
+    handlers=[logging.StreamHandler()],
 )
 logger = logging.getLogger(__name__)
 
@@ -154,7 +156,7 @@ async def login(client: AsyncClient) -> dict:
             logger.error(f"Response: {response.text}")
             response.raise_for_status()
 
-        token_data = response.json()
+        token_data: dict[str, Any] = response.json()
         logger.info("✅ Login successful!")
         logger.info(f"User details: {json.dumps(token_data['user'], indent=2)}")
 
@@ -165,14 +167,17 @@ async def login(client: AsyncClient) -> dict:
         raise
 
 
-async def get_current_user_info(client: AsyncClient, token: dict) -> dict:
+async def get_current_user_info(
+    client: AsyncClient, token: dict[str, Any]
+) -> dict[str, Any]:
     """Get current user info including default tenant."""
     response = await client.get("/users/me", headers={"Authorization": f"Bearer {token['access_token']}"})
     response.raise_for_status()
-    return response.json()
+    user_info: dict[str, Any] = response.json()
+    return user_info
 
 
-async def get_german_tenant_id(client: AsyncClient, token: dict) -> int:
+async def get_german_tenant_id(client: AsyncClient, token: dict[str, Any]) -> int:
     """Get the German tenant ID."""
     try:
         # Get all tenants
@@ -184,14 +189,16 @@ async def get_german_tenant_id(client: AsyncClient, token: dict) -> int:
         german_tenant = next((t for t in tenants if t["domain"] == "allianz.de"), None)
         if not german_tenant:
             raise ValueError("German tenant (allianz.de) not found. Please run create_first_superuser.py first.")
-
-        return german_tenant["id"]
+        german_tenant_id: int = german_tenant["id"]
+        return german_tenant_id
     except Exception as e:
         logger.error(f"Failed to get German tenant: {str(e)}")
         raise
 
 
-async def create_brief(client: AsyncClient, token: dict, brief_data: dict) -> dict:
+async def create_brief(
+    client: AsyncClient, token: dict[str, Any], brief_data: dict[str, Any]
+) -> dict[str, Any]:
     """Create a new SEO brief."""
     try:
         # Get German tenant ID
@@ -213,7 +220,7 @@ async def create_brief(client: AsyncClient, token: dict, brief_data: dict) -> di
             json=doc_data,
         )
         response.raise_for_status()
-        brief = response.json()
+        brief: dict[str, Any] = response.json()
         logger.info(f"Created brief: {brief['title']} (ID: {brief['id']})")
         return brief
 
@@ -264,19 +271,32 @@ async def wait_for_queue_completion(timeout: int = 60) -> bool:
         RedisSettings(
             host=settings.REDIS_QUEUE_HOST,
             port=settings.REDIS_QUEUE_PORT,
-            username=settings.REDIS_QUEUE_USERNAME
-            if hasattr(settings, "REDIS_QUEUE_USERNAME") and settings.REDIS_QUEUE_USERNAME
-            else None,
-            password=settings.REDIS_QUEUE_PASSWORD
-            if hasattr(settings, "REDIS_QUEUE_PASSWORD") and settings.REDIS_QUEUE_PASSWORD
-            else None,
-            ssl=settings.REDIS_QUEUE_SSL_ENABLED,
+            username=(
+                settings.REDIS_QUEUE_USERNAME
+                if hasattr(settings, "REDIS_QUEUE_USERNAME")
+                and settings.REDIS_QUEUE_USERNAME
+                else None
+            ),
+            password=(
+                settings.REDIS_QUEUE_PASSWORD
+                if hasattr(settings, "REDIS_QUEUE_PASSWORD")
+                and settings.REDIS_QUEUE_PASSWORD
+                else None
+            ),
+            ssl=(
+                settings.REDIS_QUEUE_SSL_ENABLED
+                if hasattr(settings, "REDIS_QUEUE_SSL_ENABLED")
+                and settings.REDIS_QUEUE_SSL_ENABLED
+                else False
+            ),
         )
     )
 
     start_time = asyncio.get_event_loop().time()
     while (asyncio.get_event_loop().time() - start_time) < timeout:
-        queue_size = await redis.llen("arq:queue:default")  # Use the default queue name
+        queue_size = await cast(
+            Awaitable[int], redis.llen("arq:queue:default")
+        )  # Use the default queue name
         if queue_size == 0:
             await redis.aclose()
             return True
@@ -290,30 +310,51 @@ async def wait_for_serp_results(brief_id: int, stats: TestStats, timeout: int = 
     """Wait for SERP results to be available in the database."""
     async with async_session() as session:
         # First check if brief has failed
-        brief = await session.get(Brief, brief_id)
-        if brief and brief.status == "failed":
-            logger.warning(f"Brief {brief_id} failed: {brief.brief_metadata.get('error', 'Unknown error')}")
+        if (brief := await session.get(Brief, brief_id)) is None:
+            logger.warning(f"Brief {brief_id} not found")
+            stats.errors_caught += 1
+            return False, []
+        if (brief_metadata := brief.brief_metadata) is None:
+            logger.warning(f"Brief {brief_id} has no metadata")
+            stats.errors_caught += 1
+            return False, []
+        if brief.status == "failed":
+            logger.warning(
+                f"Brief {brief_id} failed: {brief_metadata.get('error', 'Unknown error')}"
+            )
             stats.errors_caught += 1
             return False, []
 
         start_time = asyncio.get_event_loop().time()
         while (asyncio.get_event_loop().time() - start_time) < timeout:
             # Check brief status first
-            brief = await session.get(Brief, brief_id)
-            if brief and brief.status == "failed":
-                logger.warning(f"Brief {brief_id} failed: {brief.brief_metadata.get('error', 'Unknown error')}")
+            if (brief := await session.get(Brief, brief_id)) is None:
+                logger.warning(f"Brief {brief_id} not found")
+                stats.errors_caught += 1
+                return False, []
+            if (brief_metadata := brief.brief_metadata) is None:
+                logger.warning(f"Brief {brief_id} has no metadata")
+                stats.errors_caught += 1
+                return False, []
+
+            if brief.status == "failed":
+                logger.warning(
+                    f"Brief {brief_id} failed: {brief_metadata.get('error', 'Unknown error')}"
+                )
                 stats.errors_caught += 1
                 return False, []
 
             # Check if we have SERP entries for this brief
-            stmt = select(SerpQuery).where(SerpQuery.brief_id == brief_id)
-            result = await session.execute(stmt)
-            serp_query = result.scalar_one_or_none()
+            stmt_sq = select(SerpQuery).where(SerpQuery.brief_id == brief_id)
+            result_sq = await session.execute(stmt_sq)
+            serp_query = result_sq.scalar_one_or_none()
 
             if serp_query:
-                stmt = select(SerpEntry).where(SerpEntry.serp_query_id == serp_query.id)
-                result = await session.execute(stmt)
-                entries = result.scalars().all()
+                stmt_se = select(SerpEntry).where(
+                    SerpEntry.serp_query_id == serp_query.id
+                )
+                result_se = await session.execute(stmt_se)
+                entries = result_se.scalars().all()
                 if entries:
                     logger.info(f"Found {len(entries)} SERP entries for brief {brief_id}")
                     stats.serp_queries_completed += 1
@@ -400,14 +441,22 @@ async def process_brief(client: AsyncClient, token: dict, brief_id: int, stats: 
             f"/seo/briefs/{brief_id}/process", headers={"Authorization": f"Bearer {token['access_token']}"}
         )
         response.raise_for_status()
-        result = response.json()
+        result: dict[str, Any] = response.json()
 
         if stats:
             # Check brief status immediately after process call
             async with async_session() as session:
-                brief = await session.get(Brief, brief_id)
-                if brief and brief.status == "failed":
-                    error_msg = brief.brief_metadata.get("error", "Unknown error")
+                if (brief := await session.get(Brief, brief_id)) is None:
+                    logger.warning(f"Brief {brief_id} not found")
+                    stats.errors_caught += 1
+                    return result
+                if (brief_metadata := brief.brief_metadata) is None:
+                    logger.warning(f"Brief {brief_id} metadata not found")
+                    stats.errors_caught += 1
+                    return result
+
+                if brief.status == "failed":
+                    error_msg = brief_metadata.get("error", "Unknown error")
                     logger.error(f"Brief {brief_id} failed immediately: {error_msg}")
                     stats.errors_caught += 1
                     return result
@@ -415,9 +464,16 @@ async def process_brief(client: AsyncClient, token: dict, brief_id: int, stats: 
                 # Wait for brief status to be updated if not failed immediately
                 start_time = asyncio.get_event_loop().time()
                 while (asyncio.get_event_loop().time() - start_time) < 60:  # Increased timeout to 60 seconds
-                    brief = await session.get(Brief, brief_id)
-                    if brief and brief.status == "failed":
-                        error_msg = brief.brief_metadata.get("error", "Unknown error")
+                    if (brief := await session.get(Brief, brief_id)) is None:
+                        logger.warning(f"Brief {brief_id} not found")
+                        stats.errors_caught += 1
+                        return result
+                    if (brief_metadata := brief.brief_metadata) is None:
+                        logger.warning(f"Brief {brief_id} metadata not found")
+                        stats.errors_caught += 1
+                        return result
+                    if brief.status == "failed":
+                        error_msg = brief_metadata.get("error", "Unknown error")
                         logger.error(f"Brief {brief_id} failed: {error_msg}")
                         stats.errors_caught += 1
                         return result
@@ -432,9 +488,9 @@ async def process_brief(client: AsyncClient, token: dict, brief_id: int, stats: 
                         return result
 
                     # Check if we have any SERP queries in progress
-                    stmt = select(SerpQuery).where(SerpQuery.brief_id == brief_id)
-                    result = await session.execute(stmt)
-                    serp_query = result.scalar_one_or_none()
+                    stmt_sq = select(SerpQuery).where(SerpQuery.brief_id == brief_id)
+                    result_sq = await session.execute(stmt_sq)
+                    serp_query = result_sq.scalar_one_or_none()
                     if serp_query:
                         logger.info(f"SERP query in progress for brief {brief_id}")
 

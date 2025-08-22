@@ -1,7 +1,7 @@
 import asyncio
 import json
 import re
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Iterable, Mapping, MutableMapping, Sequence
 from datetime import UTC, datetime
 from typing import Any, Protocol, TypeAlias, Union, cast
 from urllib.parse import urljoin, urlparse
@@ -10,7 +10,7 @@ import extruct
 import lexorank
 from arq.worker import Worker
 from bs4 import BeautifulSoup, Tag
-from bs4.element import AttributeValueList
+from bs4.element import AttributeValueList, PageElement
 from loguru import logger
 from mistletoe import Document
 from redis.asyncio import Redis
@@ -65,12 +65,14 @@ class ContentAnalyzer:
         "Service": ["serviceType", "provider", "areaServed", "hasOfferCatalog"],
     }
 
-    def __init__(self, html_content: str, url: str):
+    def __init__(self, raw_html_content: str, cleaned_html_content: str, url: str):
         """Initialize the analyzer with HTML content and URL."""
-        self.soup = BeautifulSoup(html_content, "html.parser")
+        self.raw_soup = BeautifulSoup(raw_html_content, "html.parser")
+        self.cleaned_soup = BeautifulSoup(cleaned_html_content, "html.parser")
         self.url = url
-        self.html_content = html_content
-        self.base_url = get_base_url(url, html_content)
+        self.raw_html_content = raw_html_content
+        self.cleaned_html_content = cleaned_html_content
+        self.base_url = get_base_url(url, raw_html_content)
 
     def analyze_faqs(self) -> dict:
         """Extract and analyze FAQ sections.
@@ -101,8 +103,12 @@ class ContentAnalyzer:
         faqs = []
 
         # Look for schema.org FAQ markup
-        faq_schema = self.soup.find_all("script", type="application/ld+json")
+        faq_schema = cast(
+            Iterable[Tag], self.raw_soup.find_all("script", type="application/ld+json")
+        )
         for script in faq_schema:
+            if not isinstance(script, Tag) or script.string is None:
+                continue
             try:
                 data = json.loads(script.string)
                 if isinstance(data, dict):
@@ -140,8 +146,13 @@ class ContentAnalyzer:
                 continue
 
         # Look for common FAQ patterns in HTML
-        faq_sections = self.soup.find_all(
-            ["div", "section"], class_=lambda x: x and any(term in x.lower() for term in ["faq", "q&a", "questions"])
+        faq_sections = cast(
+            Iterable[Tag],
+            self.raw_soup.find_all(
+                ["div", "section"],
+                class_=lambda x: x
+                and any(term in x.lower() for term in ["faq", "q&a", "questions"]),
+            ),
         )
 
         for section in faq_sections:
@@ -183,7 +194,7 @@ class ContentAnalyzer:
             dict containing visual elements analysis
         """
         # Image analysis
-        images = [e for e in self.soup.find_all("img") if isinstance(e, Tag)]
+        images = [e for e in self.cleaned_soup.find_all("img") if isinstance(e, Tag)]
         image_data = [
             {
                 "src": img.get("src", ""),
@@ -202,7 +213,7 @@ class ContentAnalyzer:
         ]
 
         # Table analysis
-        tables = [e for e in self.soup.find_all("table") if isinstance(e, Tag)]
+        tables = [e for e in self.cleaned_soup.find_all("table") if isinstance(e, Tag)]
         table_data = []
         for table in tables:
             rows = [e for e in table.find_all("tr") if isinstance(e, Tag)]
@@ -226,14 +237,17 @@ class ContentAnalyzer:
                 )
 
         # Link analysis
-        links = self.soup.find_all("a", href=True)
+        links = cast(Iterable[Tag], self.cleaned_soup.find_all("a", href=True))
         internal_links = []
         external_links = []
-        base_domain = re.search(r"https?://[^/]+", self.url)
-        base_domain = base_domain.group(0) if base_domain else self.url
+        base_domain_re = re.search(r"https?://[^/]+", self.url)
+        base_domain = base_domain_re.group(0) if base_domain_re else self.url
 
         for link in links:
-            href = link.get("href", "")
+            if not (href := link.get("href", "")):
+                continue
+            if not isinstance(href, str):
+                href = href[0]
             if href.startswith(("http", "https")):
                 if base_domain in href:
                     internal_links.append(
@@ -251,7 +265,7 @@ class ContentAnalyzer:
                             "text": link.get_text(strip=True),
                             "title": link.get("title", ""),
                             "has_image": bool(link.find("img")),
-                            "is_nofollow": "nofollow" in (link.get("rel", []) or []),
+                            "is_nofollow": "nofollow" in (link.get("rel", None) or []),
                         }
                     )
             elif href.startswith("/"):
@@ -266,10 +280,14 @@ class ContentAnalyzer:
 
         # Media elements
         media_elements = {
-            "video": len(self.soup.find_all(["video", 'iframe[src*="youtube"], iframe[src*="vimeo"]'])),
-            "audio": len(self.soup.find_all("audio")),
-            "iframe": len(self.soup.find_all("iframe")),
-            "svg": len(self.soup.find_all("svg")),
+            "video": len(
+                self.raw_soup.find_all(
+                    ["video", 'iframe[src*="youtube"], iframe[src*="vimeo"]']
+                )
+            ),
+            "audio": len(self.raw_soup.find_all("audio")),
+            "iframe": len(self.raw_soup.find_all("iframe")),
+            "svg": len(self.raw_soup.find_all("svg")),
         }
 
         return {
@@ -306,7 +324,7 @@ class ContentAnalyzer:
             list of CTAs with position and context info
         """
         cta_elements = []
-        total_elements = len(self.soup.find_all())
+        total_elements = len(self.cleaned_soup.find_all())
 
         # Common CTA text patterns
         cta_text_patterns = [
@@ -338,11 +356,13 @@ class ContentAnalyzer:
             """Check if any class matches CTA patterns."""
             if not classes:
                 return False
-            classes = " ".join(classes).lower()
-            return any(pattern in classes for pattern in cta_class_patterns)
+            classes_str = " ".join(classes).lower()
+            return any(pattern in classes_str for pattern in cta_class_patterns)
 
         # Find potential CTAs
-        for elem in self.soup.find_all(["a", "button", "input"]):
+        for elem in cast(
+            Iterable[Tag], self.cleaned_soup.find_all(["a", "button", "input"])
+        ):
             # Skip hidden elements
             if elem.get("type") == "hidden":
                 continue
@@ -400,7 +420,7 @@ class ContentAnalyzer:
 
         return sorted(cta_elements, key=lambda x: x["position"])
 
-    def _get_section_name(self, elem) -> str:
+    def _get_section_name(self, elem: PageElement) -> str:
         """Get the name/identifier of the section containing the element."""
         for parent in elem.parents:
             # Check for section identifiers
@@ -425,7 +445,7 @@ class ContentAnalyzer:
             try:
                 # First try using the high-level extract function
                 data = extruct.extract(
-                    self.html_content,
+                    self.raw_html_content,
                     base_url=self.base_url,
                     syntaxes=["json-ld", "microdata", "rdfa", "opengraph"],
                     uniform=True,
@@ -437,7 +457,7 @@ class ContentAnalyzer:
                     from extruct.jsonld import JsonLdExtractor
 
                     json_ld_extractor = JsonLdExtractor()
-                    json_ld_data = json_ld_extractor.extract(self.html_content)
+                    json_ld_data = json_ld_extractor.extract(self.raw_html_content)
 
                     # If this worked, add it to our data structure
                     if json_ld_data:
@@ -445,7 +465,10 @@ class ContentAnalyzer:
                 except Exception:
                     # Manual extraction as a last resort
                     json_ld_data = []
-                    json_ld_scripts = self.soup.find_all("script", type="application/ld+json")
+                    json_ld_scripts = cast(
+                        Iterable[Tag],
+                        self.raw_soup.find_all("script", type="application/ld+json"),
+                    )
 
                     for script in json_ld_scripts:
                         try:
@@ -505,7 +528,12 @@ class ContentAnalyzer:
 
             # Process Open Graph tags
             og_dict = {}
-            og_meta_tags = self.soup.find_all("meta", property=lambda x: x and x.startswith("og:"))
+            og_meta_tags = cast(
+                Iterable[Tag],
+                self.raw_soup.find_all(
+                    "meta", property=lambda x: x and x.startswith("og:")
+                ),
+            )
             if og_meta_tags:
                 for tag in og_meta_tags:
                     prop = tag.get("property", "")
@@ -656,7 +684,9 @@ async def get_snapshot_info(
     """
     snapshot: PageSnapshot | CompetitorSnapshot | None
     # Try to get PageSnapshot first
-    snapshot = await session.get(PageSnapshot, snapshot_id)
+    snapshot: PageSnapshot | CompetitorSnapshot | None = await session.get(
+        PageSnapshot, snapshot_id
+    )
     is_competitor = False
 
     # If not found, try CompetitorSnapshot
@@ -667,7 +697,9 @@ async def get_snapshot_info(
     return snapshot, is_competitor
 
 
-async def process_unified_content_analysis_for_graph(*args: Any, **kwargs: Any) -> dict[str, Any]:
+async def process_unified_content_analysis_for_graph(
+    *args: dict[str, Any] | int, **kwargs: Redis | int | bool
+) -> dict[str, Any]:
     """Process content analysis as part of the graph-based brief processing. Handles both tracked pages and
     competitor pages in a unified way.
 
@@ -696,7 +728,7 @@ async def process_unified_content_analysis_for_graph(*args: Any, **kwargs: Any) 
         force = False
 
         # Simple extraction from kwargs first (most explicit)
-        if "redis" in kwargs:
+        if "redis" in kwargs and isinstance(kwargs["redis"], Redis):
             redis = kwargs["redis"]
             logger.info("Found Redis in kwargs")
 
@@ -704,7 +736,7 @@ async def process_unified_content_analysis_for_graph(*args: Any, **kwargs: Any) 
             brief_id = kwargs["brief_id"]
             logger.info(f"Found brief_id in kwargs: {brief_id}")
 
-        if "force" in kwargs:
+        if "force" in kwargs and isinstance(kwargs["force"], bool):
             force = kwargs["force"]
             logger.info(f"Found force in kwargs: {force}")
 
@@ -1112,7 +1144,11 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
 
 
 async def analyze_page_content(
-    html_content: str, url: str, snapshot_id: int, page_type: str = "tracked_page"
+    html_content: str,
+    cleaned_html_content: str,
+    url: str,
+    snapshot_id: int,
+    page_type: str = "tracked_page",
 ) -> dict[str, Any]:
     """Analyze page content and extract structured information.
 
@@ -1129,7 +1165,7 @@ async def analyze_page_content(
 
     try:
         # Create analyzer instance
-        analyzer = ContentAnalyzer(html_content, url)
+        analyzer = ContentAnalyzer(html_content, cleaned_html_content, url)
 
         # Run analyses with timeouts to prevent hanging on malformed content
         try:
@@ -1185,33 +1221,53 @@ async def analyze_page_content(
             faq_analysis = {"count": 0, "faqs": [], "has_schema_markup": False, "sources": {"schema": 0, "html": 0}}
 
         # Calculate word count and text/HTML ratio
-        text_content = analyzer.soup.get_text(strip=True)
+        text_content = analyzer.cleaned_soup.get_text(strip=True)
         word_count = len(text_content.split())
-        text_html_ratio = len(text_content) / len(html_content) if html_content else None
+        text_html_ratio = (
+            len(text_content) / len(cleaned_html_content)
+            if cleaned_html_content
+            else None
+        )
 
         # Count headings
-        heading_counts = {f"h{i}_count": len(analyzer.soup.find_all(f"h{i}")) for i in range(1, 7)}
+        heading_counts = {
+            f"h{i}_count": len(analyzer.cleaned_soup.find_all(f"h{i}"))
+            for i in range(1, 7)
+        }
 
         # Extract meta tags
+        meta_description = analyzer.raw_soup.find("meta", {"name": "description"})
+        meta_robots = analyzer.raw_soup.find("meta", {"name": "robots"})
+        canonical_url = analyzer.raw_soup.find("link", {"rel": "canonical"})
         meta_tags = {
-            "title": analyzer.soup.title.string if analyzer.soup.title else None,
-            "description": analyzer.soup.find("meta", {"name": "description"})["content"]
-            if analyzer.soup.find("meta", {"name": "description"})
-            else None,
-            "robots": analyzer.soup.find("meta", {"name": "robots"})["content"]
-            if analyzer.soup.find("meta", {"name": "robots"})
-            else None,
-            "canonical": analyzer.soup.find("link", {"rel": "canonical"})["href"]
-            if analyzer.soup.find("link", {"rel": "canonical"})
-            else None,
+            "title": (
+                analyzer.raw_soup.title.string if analyzer.raw_soup.title else None
+            ),
+            "description": (
+                meta_description["content"]
+                if isinstance(meta_description, Tag)
+                else None
+            ),
+            "robots": (
+                meta_robots["content"] if isinstance(meta_robots, Tag) else None
+            ),
+            "canonical": (
+                canonical_url["href"] if isinstance(canonical_url, Tag) else None
+            ),
         }
 
         # Count resources
         resource_counts = {
-            "scripts": len(analyzer.soup.find_all("script")),
-            "stylesheets": len(analyzer.soup.find_all("link", {"rel": "stylesheet"})),
-            "images": len(analyzer.soup.find_all("img")),
-            "fonts": len(analyzer.soup.find_all("link", {"rel": ["preload", "stylesheet"], "as": "font"})),
+            "scripts": len(analyzer.raw_soup.find_all("script")),
+            "stylesheets": len(
+                analyzer.raw_soup.find_all("link", {"rel": "stylesheet"})
+            ),
+            "images": len(analyzer.cleaned_soup.find_all("img")),
+            "fonts": len(
+                analyzer.raw_soup.find_all(
+                    "link", {"rel": ["preload", "stylesheet"], "as": "font"}
+                )
+            ),
         }
 
         # Store all analysis data in the structured format
@@ -1284,6 +1340,7 @@ async def analyze_snapshot(ctx: Worker | dict[str, Any], snapshot_id: int) -> st
 
     # Initialize variables we'll need
     raw_html = None
+    cleaned_html = None
     url = None
     is_competitor = False
     snapshot_type = None
@@ -1301,6 +1358,7 @@ async def analyze_snapshot(ctx: Worker | dict[str, Any], snapshot_id: int) -> st
 
         # Extract the returned data
         raw_html = fetch_result["raw_html"]
+        cleaned_html = fetch_result["cleaned_html"]
         url = fetch_result["url"]
         is_competitor = fetch_result["is_competitor"]
         snapshot_type = "competitor_page" if is_competitor else "tracked_page"
@@ -1312,10 +1370,12 @@ async def analyze_snapshot(ctx: Worker | dict[str, Any], snapshot_id: int) -> st
     # Step 2: Analyze content without any session
     try:
         # Analyze content
-        analysis_results = await analyze_page_content(raw_html, url, snapshot_id, snapshot_type)
+        analysis_results = await analyze_page_content(
+            raw_html, cleaned_html, url, snapshot_id, snapshot_type
+        )
 
         # Parse HTML for headings
-        soup = BeautifulSoup(raw_html, "html.parser")
+        soup = BeautifulSoup(cleaned_html, "html.parser")
         position = 0
         for tag in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
             # Skip empty headings
@@ -1411,7 +1471,7 @@ async def fetch_snapshot_data(snapshot_id: int) -> dict[str, Any] | str:
                 if not snapshot:
                     return f"Error: Snapshot {snapshot_id} not found"
 
-                if not snapshot.raw_html:
+                if not snapshot.raw_html or not snapshot.cleaned_html:
                     return f"Error: No HTML content found in snapshot {snapshot_id}"
 
                 # Get the URL based on the snapshot type
@@ -1433,7 +1493,12 @@ async def fetch_snapshot_data(snapshot_id: int) -> dict[str, Any] | str:
 
                 # Create a completely detached copy of the data we need
                 # This ensures no references to the session remain
-                result = {"raw_html": snapshot.raw_html, "url": url, "is_competitor": is_competitor}
+                result = {
+                    "raw_html": snapshot.raw_html,
+                    "cleaned_html": snapshot.cleaned_html,
+                    "url": url,
+                    "is_competitor": is_competitor,
+                }
 
                 # Explicitly remove references to database objects
                 del snapshot
@@ -1503,6 +1568,7 @@ async def update_snapshot_with_analysis(
                 if not existing_headings:
                     # Create heading records
                     for heading_data in headings_data:
+                        heading: CompetitorHeading | SnapshotHeading
                         if is_competitor:
                             heading = CompetitorHeading(
                                 competitor_snapshot_id=snapshot_id,
@@ -1574,6 +1640,7 @@ async def mark_snapshot_analysis_failed(snapshot_id: int, is_competitor: bool, e
             # Begin transaction
             async with session.begin():
                 # Get the snapshot
+                snapshot: CompetitorSnapshot | PageSnapshot | None
                 if is_competitor:
                     snapshot = await session.get(CompetitorSnapshot, snapshot_id)
                 else:
