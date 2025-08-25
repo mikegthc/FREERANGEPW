@@ -112,8 +112,9 @@ export const PreventRootBlockDelete = Extension.create({
 
               // CASE 1: selection spans across text
               if (
-                fromBlock.type.name === 'customBlock' ||
-                toBlock.type.name === 'customBlock'
+                fromBlock !== toBlock &&
+                (fromBlock.type.name === 'customBlock' ||
+                  toBlock.type.name === 'customBlock')
               ) {
                 console.log('error message for delete (CASE 1)')
                 return true
