@@ -82,7 +82,12 @@ function convertBlock(block: ContentBlock) {
 
   // Create the parent wrapper node (customBlock) with the ID
   const wrapperNode = customSchema.nodes.customBlock.create(
-    { id: block.id, position: block.position },
+    {
+      id: block.id,
+      position: block.position,
+      level: block.level,
+      type: block.type
+    },
     childNodes
   )
 

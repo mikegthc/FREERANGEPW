@@ -23,22 +23,35 @@ export const CustomBlock = Node.create({
       },
       position: {
         default: null
+      },
+      type: {
+        default: null
+      },
+      level: {
+        default: null
       }
     }
   },
 
   parseHTML() {
-    return [{ tag: 'div[data-block-id]' }] // Using a data attribute is a good practice
+    return [{ tag: 'div[data-block-id]' }]
   },
 
   renderHTML({ HTMLAttributes }) {
+    console.log(HTMLAttributes)
     return [
       'div',
       {
         ...HTMLAttributes,
-        'data-block-id': HTMLAttributes.id
+        'data-block-id': HTMLAttributes.id,
+        class: 'relative pl-12'
       },
-      0
+      ['div', {}, 0],
+      [
+        'div',
+        { class: 'absolute left-0 top-2 text-zinc-500 text-sm' },
+        tagnameMapper(HTMLAttributes)
+      ]
     ]
   }
 })

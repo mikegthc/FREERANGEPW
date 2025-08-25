@@ -30,8 +30,6 @@
             class="text-purple-600" />
           Rewrite
         </button>
-
-        <!-- Parent Item 1 -->
         <div
           class="relative group"
           @mouseenter="open('item1')"
@@ -44,7 +42,7 @@
             Rewrite & include keywords
             <LucideChevronRight
               :size="16"
-              class="" />
+              class="ml-auto" />
           </div>
 
           <!-- Flyout -->
@@ -54,7 +52,7 @@
               class="w-[17rem] rounded-md bg-white shadow-md">
               <ul class="p-2">
                 <li
-                  class="flex items-center gap-2 px-2 rounded hover:bg-slate-100 items-start">
+                  class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
                   <Checkbox id="terms1" />
                   <label
                     for="terms1"
@@ -63,7 +61,7 @@
                   </label>
                 </li>
                 <li
-                  class="flex items-center gap-2 px-2 rounded hover:bg-slate-100 items-start">
+                  class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
                   <Checkbox id="terms2" />
                   <label
                     for="terms2"
@@ -72,7 +70,7 @@
                   </label>
                 </li>
                 <li
-                  class="flex items-center gap-2 px-2 rounded hover:bg-slate-100 items-start">
+                  class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
                   <Checkbox id="terms3" />
                   <label
                     for="terms3"
@@ -116,6 +114,15 @@
           Fix spelling & grammer
         </button>
       </nav>
+
+      <div class="text-zinc-500 text-xs p-2">Use AI to do more</div>
+
+      <button class="flex p-1.5 items-center gap-2 self-stretch">
+        <LucidePlay
+          :size="16"
+          class="text-purple-600" />
+        Continue writing...
+      </button>
     </aside>
   </div>
 </template>
@@ -130,6 +137,7 @@ import {
   LucideChevronRight,
   LucideEqual,
   LucideMenu,
+  LucidePlay,
   LucideRefreshCcw,
   LucideRefreshCcwDot,
   LucideSparkles

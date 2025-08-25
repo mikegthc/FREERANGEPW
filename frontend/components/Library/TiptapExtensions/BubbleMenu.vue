@@ -120,7 +120,7 @@
     <div
       v-else
       class="">
-      <AIBubbleMenu :replaceText="replaceText" />
+      <LibraryTiptapExtensionsAIBubbleMenu :replaceText="replaceText" />
     </div>
   </BubbleMenu>
 </template>
@@ -255,7 +255,7 @@ const calcEditorRect = () => {
 
 // floating options
 const floatingOpts = computed(() => ({
-  placement: showSecondMenu.value ? 'bottom-start' : 'top',
+  placement: 'bottom-start',
   middleware: [
     // ensure no flipping unless explicitly needed
     { name: 'flip', options: { fallbackPlacements: [] } },
