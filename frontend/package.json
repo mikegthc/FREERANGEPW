@@ -26,6 +26,7 @@
     "@vueuse/core": "^12.8.2",
     "chart.js": "^4.4.6",
     "chartjs-plugin-datalabels": "^2.2.0",
+    "lodash-es": "^4.17.21",
     "lucide-vue-next": "^0.469.0",
     "markdown-it-underline": "^1.0.1",
     "marked": "^15.0.6",
@@ -45,6 +46,7 @@
   "devDependencies": {
     "@nuxtjs/tailwindcss": "^6.12.2",
     "@tailwindcss/typography": "^0.5.15",
+    "@types/lodash-es": "^4.17.12",
     "@types/turndown": "^5.0.5",
     "chalk": "^5.4.1",
     "class-variance-authority": "^0.7.1",

@@ -43,14 +43,9 @@ export const CustomBlock = Node.create({
       {
         ...HTMLAttributes,
         'data-block-id': HTMLAttributes.id,
-        class: 'relative pl-12'
+        class: 'customBlock relative pl-12'
       },
-      ['div', {}, 0],
-      [
-        'div',
-        { class: 'absolute left-0 top-2 text-zinc-500 text-sm' },
-        tagnameMapper(HTMLAttributes)
-      ]
+      0
     ]
   }
 })
