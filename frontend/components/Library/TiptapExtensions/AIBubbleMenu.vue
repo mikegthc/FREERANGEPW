@@ -52,35 +52,26 @@
               class="w-[17rem] rounded-md bg-white shadow-md">
               <ul class="p-2">
                 <li
+                  v-for="item in checkboxItems"
+                  :key="item.id"
                   class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
-                  <Checkbox id="terms1" />
+                  <Checkbox
+                    :id="`checkbox_${item.id}`"
+                    :checked="selectedCheckboxes.includes(item.id.toString())"
+                    @update:checked="
+                      (val) => toggleCheckbox(item.id.toString(), val)
+                    " />
                   <label
-                    for="terms1"
+                    :for="`checkbox_${item.id}`"
                     class="flex items-center h-8 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                    kfz versicherung e auto
-                  </label>
-                </li>
-                <li
-                  class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
-                  <Checkbox id="terms2" />
-                  <label
-                    for="terms2"
-                    class="flex items-center h-8 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                    e auto versicherung kosten
-                  </label>
-                </li>
-                <li
-                  class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
-                  <Checkbox id="terms3" />
-                  <label
-                    for="terms3"
-                    class="flex items-center h-8 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                    elektroauto-ver­sicherung
+                    {{ item.label }}
                   </label>
                 </li>
               </ul>
               <hr />
-              <div class="p-2">
+              <div
+                class="p-2"
+                v-show="selectedCheckboxes.length > 0">
                 <button
                   class="flex items-center justify-between h-11 py-2 px-4 shadow rounded-md text-white bg-purple-600 w-full">
                   Rewrite with selected keywords
@@ -147,6 +138,23 @@ const inputRef = ref<HTMLInputElement>()
 
 const openMenu = ref<{ [key: string]: boolean }>({})
 const closeTimers = ref<{ [key: string]: number }>({})
+
+const checkboxItems = [
+  { label: 'kfz versicherung e auto', id: 1 },
+  { label: 'e auto versicherung kosten', id: 2 },
+  { label: 'elektroauto-ver­sicherung', id: 3 }
+]
+const selectedCheckboxes = ref<string[]>([])
+
+function toggleCheckbox(id: string, checked: boolean) {
+  if (checked) {
+    if (!selectedCheckboxes.value.includes(id)) {
+      selectedCheckboxes.value.push(id)
+    }
+  } else {
+    selectedCheckboxes.value = selectedCheckboxes.value.filter((x) => x !== id)
+  }
+}
 
 function open(key: string) {
   openMenu.value[key] = true

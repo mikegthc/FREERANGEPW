@@ -38,7 +38,6 @@ export const CustomBlock = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    console.log(HTMLAttributes)
     return [
       'div',
       {
