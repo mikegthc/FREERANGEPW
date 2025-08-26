@@ -127,8 +127,8 @@ onMounted(() => {
 // Cleanup
 onBeforeUnmount(() => {
   if (editor.value) editor.value.destroy()
-  window.removeEventListener('resize', updateElementPositions)
-  window.removeEventListener('scroll', updateElementPositions, true)
+  window.removeEventListener('resize', updateElementPositionsThrottled)
+  window.removeEventListener('scroll', updateElementPositionsThrottled, true)
 })
 </script>
 

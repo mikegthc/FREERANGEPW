@@ -1,5 +1,5 @@
 import { Node, type RawCommands } from '@tiptap/core'
-import { Plugin, PluginKey } from 'prosemirror-state'
+import { Plugin, PluginKey, TextSelection } from 'prosemirror-state'
 import { keymap } from 'prosemirror-keymap'
 import { Extension, type Command } from '@tiptap/core'
 
@@ -85,7 +85,7 @@ export const PreventRootBlockDelete = Extension.create({
         key: new PluginKey('preventRootBlockDelete'),
         props: {
           handleKeyDown(view, event) {
-            const { state } = view
+            const { state, dispatch } = view
             const { selection } = state
             const { $from, $to } = selection
 
@@ -105,6 +105,29 @@ export const PreventRootBlockDelete = Extension.create({
                   event.key === 'Tab'
                 ) {
                   return true
+                }
+              }
+            }
+
+            if (event.key === 'Enter') {
+              const parentBlock = $from.node($from.depth - 1)
+              if (parentBlock.type.name === 'customBlock') {
+                const atEnd = $from.parentOffset === $from.parent.content.size
+                if (atEnd) {
+                  event.preventDefault() // ← stop default Enter behavior
+
+                  const posAfter = $from.after($from.depth - 1)
+                  const tr = state.tr.insert(
+                    posAfter,
+                    state.schema.nodes.customBlock.create({ id: 333 })
+                  )
+
+                  // Move cursor into the new block
+                  const newPos = posAfter + 1
+                  tr.setSelection(TextSelection.create(tr.doc, newPos))
+
+                  dispatch(tr.scrollIntoView())
+                  return false
                 }
               }
             }
