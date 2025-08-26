@@ -1,5 +1,5 @@
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -8,7 +8,7 @@ from ..core.db.base_model import Base
 from ..core.utils.common import get_nested
 
 if TYPE_CHECKING:
-    from .seo import Brief, Keyword
+    from .seo import Brief, Document, Keyword
 
 
 class SerpQuery(Base):
@@ -17,6 +17,7 @@ class SerpQuery(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     brief_id: Mapped[int] = mapped_column(Integer, ForeignKey("brief.id"), nullable=False)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True, nullable=True)
     query: Mapped[str] = mapped_column(String, nullable=False)
     location: Mapped[str] = mapped_column(String, nullable=False)
     language: Mapped[str] = mapped_column(String, nullable=False)
@@ -24,6 +25,7 @@ class SerpQuery(Base):
 
     # Relationships
     brief: Mapped["Brief"] = relationship("Brief", back_populates="serp_queries", foreign_keys=[brief_id])
+    document: Mapped["Document"] = relationship("Document", foreign_keys=[document_id])
     serp_entries: Mapped[list["SerpEntry"]] = relationship(
         "SerpEntry", back_populates="serp_query", cascade="all, delete-orphan"
     )
@@ -58,6 +60,7 @@ class BriefCompetitor(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), nullable=False)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True, nullable=True)
     competitor_page_id: Mapped[int] = mapped_column(ForeignKey("competitor_pages.id"), nullable=False)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
     source: Mapped[str] = mapped_column(String(20), default="serp")  # 'serp', 'manual', 'suggested'
@@ -80,7 +83,8 @@ class BriefCompetitor(Base):
     )
 
     # Relationships
-    brief: Mapped["Brief"] = relationship("Brief", back_populates="competitors")
+    brief: Mapped["Brief"] = relationship("Brief", back_populates="competitors", foreign_keys=[brief_id])
+    document: Mapped["Document"] = relationship("Document", foreign_keys=[document_id])
     competitor_page: Mapped["CompetitorPage"] = relationship("CompetitorPage", back_populates="briefs")
 
 

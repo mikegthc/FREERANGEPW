@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from sqlalchemy import JSON, Boolean, ForeignKey, String
 from sqlalchemy import Enum as SQLAlchemyEnum
@@ -8,7 +8,7 @@ from ..core.db.base_model import Base
 from .enums import LanguageEnum, PageStatus, PageType
 
 if TYPE_CHECKING:
-    from .seo import Brief, PageSnapshot, PerformanceMetrics, Placement
+    from .seo import Brief, Document, PageSnapshot, PerformanceMetrics, Placement
     from .tenant import Tenant
 
 
@@ -18,6 +18,7 @@ class TrackedPage(Base):
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
     brief_id: Mapped[int | None] = mapped_column(ForeignKey("brief.id", ondelete="SET NULL"), nullable=True)
+    document_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id", ondelete="SET NULL"), nullable=True)
     main_url: Mapped[str] = mapped_column(String(255), nullable=False)
     language: Mapped[LanguageEnum] = mapped_column(SQLAlchemyEnum(LanguageEnum, postgresql_enum=True), nullable=False)
     page_type: Mapped[PageType] = mapped_column(SQLAlchemyEnum(PageType, postgresql_enum=True), nullable=False)
@@ -37,7 +38,8 @@ class TrackedPage(Base):
 
     # Relationships
     tenant: Mapped["Tenant"] = relationship("app.models.tenant.Tenant", back_populates="tracked_pages")
-    brief: Mapped["Brief"] = relationship("app.models.seo.Brief", back_populates="tracked_pages")
+    brief: Mapped["Brief"] = relationship("app.models.seo.Brief", back_populates="tracked_pages", foreign_keys=[brief_id])
+    document: Mapped["Document"] = relationship("app.models.seo.Document", foreign_keys=[document_id])
     snapshots: Mapped[list["PageSnapshot"]] = relationship(
         "app.models.seo.PageSnapshot", back_populates="tracked_page", cascade="all, delete-orphan"
     )

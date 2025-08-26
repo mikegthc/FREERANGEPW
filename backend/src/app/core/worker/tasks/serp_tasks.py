@@ -259,21 +259,21 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
         raise
 
 
-async def process_serp_search_for_graph(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
-    """Process SERP search for a brief using graph-based approach.
+async def process_serp_search_for_graph(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
+    """Process SERP search for a document using graph-based approach.
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        document_id: ID of the document
         force: If True, will force reprocessing even if already done
 
     Returns:
         Dict[str, Any]: SERP search results
     """
-    logger.info(f"Processing SERP search for brief {brief_id} with force={force}")
+    logger.info(f"Processing SERP search for document {document_id} with force={force}")
 
     # Generate a deterministic job ID
-    job_id = get_deterministic_job_id("serp_search", brief_id)
+    job_id = get_deterministic_job_id("serp_search", document_id)
 
     # Enqueue job with circuit breaker protection
     try:
@@ -293,19 +293,19 @@ async def process_serp_search_for_graph(redis: ArqRedis, brief_id: int, force: b
 
         job = await redis.enqueue_job(
             "serp_api_search",
-            brief_id,
+            document_id,
             force=force,  # Pass force parameter to the job
             _queue_name=queue_name,
             _job_id=job_id,
         )
 
         if job is None:
-            logger.info(f"SERP search job for brief {brief_id} already in queue or running")
-            return {"status": "job_already_in_queue", "brief_id": brief_id}
+            logger.info(f"SERP search job for document {document_id} already in queue or running")
+            return {"status": "job_already_in_queue", "document_id": document_id}
 
         # Wait for job with timeout
         result: dict[str, Any] = await wait_for_job_with_timeout(
-            job, WAIT_TIMEOUT, {"status": "timeout", "brief_id": brief_id}
+            job, WAIT_TIMEOUT, {"status": "timeout", "document_id": document_id}
         )
 
         # Update brief metadata with SERP search status
@@ -313,9 +313,9 @@ async def process_serp_search_for_graph(redis: ArqRedis, brief_id: int, force: b
             async with optimized_transaction_pattern() as session:
                 # Step 1: Query brief with short transaction
                 async with session.begin():
-                    brief = await session.get(Brief, brief_id)
+                    brief = await session.get(Brief, document_id)
                     if not brief:
-                        logger.error(f"Brief {brief_id} not found when updating SERP status")
+                        logger.error(f"Brief {document_id} not found when updating SERP status")
                         return result
 
                 # Step 2: Prepare metadata (without holding locks)
@@ -345,7 +345,7 @@ async def process_serp_search_for_graph(redis: ArqRedis, brief_id: int, force: b
 
                 # Step 3: Update with new transaction
                 async with session.begin():
-                    brief = await session.get(Brief, brief_id)
+                    brief = await session.get(Brief, document_id)
                     if brief:
                         brief.brief_metadata = metadata
         except Exception as e:
@@ -354,5 +354,5 @@ async def process_serp_search_for_graph(redis: ArqRedis, brief_id: int, force: b
         return result
 
     except Exception as e:
-        logger.error(f"Error in SERP search for brief {brief_id}: {str(e)}")
-        return {"status": "error", "message": str(e), "brief_id": brief_id}
+        logger.error(f"Error in SERP search for document {document_id}: {str(e)}")
+        return {"status": "error", "message": str(e), "document_id": document_id}

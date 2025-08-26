@@ -306,12 +306,12 @@ class KeywordPlacementRequest(BaseModel):
 
 
 async def fetch_keyword_and_heading_data(
-    brief_id: int,
+    document_id: int,
 ) -> tuple[list[tuple[str, int]], list[tuple[str, int]], int | None]:
     """Fetch keyword and heading data for a brief with optimized transaction handling.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the brief
 
     Returns:
         Tuple containing:
@@ -329,7 +329,7 @@ async def fetch_keyword_and_heading_data(
             result_bk = await db.execute(
                 select(BriefKeyword)
                 .where(
-                    BriefKeyword.brief_id == brief_id, BriefKeyword.suggested == True, BriefKeyword.is_deleted == False
+                    BriefKeyword.document_id == document_id, BriefKeyword.suggested == True, BriefKeyword.is_deleted == False
                 )
                 .join(Keyword)
                 .order_by(Keyword.volume.desc().nullslast())
@@ -338,7 +338,7 @@ async def fetch_keyword_and_heading_data(
 
             # Get tracked pages
             result_tp = await db.execute(
-                select(TrackedPage).where(TrackedPage.brief_id == brief_id, TrackedPage.is_deleted == False)
+                select(TrackedPage).where(TrackedPage.document_id == document_id, TrackedPage.is_deleted == False)
             )
             tracked_pages = result_tp.scalars().all()
 
@@ -387,18 +387,18 @@ async def fetch_keyword_and_heading_data(
 
 
 async def get_keyword_suggestions(
-    brief_id: int, ctx_or_redis: Mapping[str, Any] | Redis | None = None
+    document_id: int, ctx_or_redis: Mapping[str, Any] | Redis | None = None
 ) -> list[dict[str, Any]]:
     """Get keyword placement suggestions for a brief.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the brief
         ctx_or_redis: Optional worker context or Redis client
 
     Returns:
         list of keyword placement suggestions
     """
-    logger.info(f"Getting keyword placement suggestions for brief {brief_id}")
+    logger.info(f"Getting keyword placement suggestions for brief {document_id}")
 
     # Extract worker context if available
     worker_ctx = None
@@ -406,14 +406,14 @@ async def get_keyword_suggestions(
         worker_ctx = ctx_or_redis
 
     # Use our helper function to get keyword and heading data
-    keyword_data, heading_data, tracked_page_id = await fetch_keyword_and_heading_data(brief_id)
+    keyword_data, heading_data, tracked_page_id = await fetch_keyword_and_heading_data(document_id)
 
     if not keyword_data:
-        logger.warning(f"No keywords found for brief {brief_id}")
+        logger.warning(f"No keywords found for brief {document_id}")
         return []
 
     if not heading_data:
-        logger.warning(f"No headings found for brief {brief_id}")
+        logger.warning(f"No headings found for brief {document_id}")
         return []
 
     # Get AI suggestions using the AIService
@@ -422,7 +422,7 @@ async def get_keyword_suggestions(
         suggestions = await analyzer.analyze_keyword_placements(keyword_data, heading_data)
 
         if not suggestions:
-            logger.warning(f"No keyword placement suggestions generated for brief {brief_id}")
+            logger.warning(f"No keyword placement suggestions generated for brief {document_id}")
             return []
 
         return suggestions
@@ -432,17 +432,17 @@ async def get_keyword_suggestions(
         return []
 
 
-async def create_placements(brief_id: int, suggestions: list[dict[str, Any]] | None = None) -> int:
+async def create_placements(document_id: int, suggestions: list[dict[str, Any]] | None = None) -> int:
     """Create placement records from AI suggestions.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the brief
         suggestions: list of keyword placement suggestions (if None, will be fetched)
 
     Returns:
         Number of placements created
     """
-    logger.info(f"Creating placements for brief {brief_id}")
+    logger.info(f"Creating placements for brief {document_id}")
 
     # Set up circuit breakers
     db_circuit = CircuitBreaker("db-placements-create")
@@ -450,19 +450,19 @@ async def create_placements(brief_id: int, suggestions: list[dict[str, Any]] | N
     # If suggestions were not passed, fetch them
     if suggestions is None:
         try:
-            logger.info(f"No suggestions provided to create_placements, fetching them for brief {brief_id}")
-            suggestions = await get_keyword_suggestions(brief_id)
+            logger.info(f"No suggestions provided to create_placements, fetching them for brief {document_id}")
+            suggestions = await get_keyword_suggestions(document_id)
         except Exception as e:
             logger.error(f"Error fetching keyword suggestions: {str(e)}")
             return 0
 
     if not suggestions:
-        logger.warning(f"No suggestions available for creating placements for brief {brief_id}")
+        logger.warning(f"No suggestions available for creating placements for brief {document_id}")
         return 0
 
     # Create placements with circuit breaker protection
     try:
-        return await db_circuit.execute(_create_placements_internal, brief_id, suggestions)
+        return await db_circuit.execute(_create_placements_internal, document_id, suggestions)
     except Exception as e:
         error_type = type(e).__name__
         logger.error(f"Error creating placements: {error_type}: {str(e)}")
@@ -474,11 +474,11 @@ async def create_placements(brief_id: int, suggestions: list[dict[str, Any]] | N
         return 0
 
 
-async def _create_placements_internal(brief_id: int, suggestions: list[dict[str, Any]]) -> int:
+async def _create_placements_internal(document_id: int, suggestions: list[dict[str, Any]]) -> int:
     """Internal function to create placement records with optimized transaction pattern.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the brief
         suggestions: list of keyword placement suggestions
 
     Returns:
@@ -490,12 +490,12 @@ async def _create_placements_internal(brief_id: int, suggestions: list[dict[str,
         # Step 1: Get tracked pages with a single transaction
         async with db.begin():
             result = await db.execute(
-                select(TrackedPage).where(TrackedPage.brief_id == brief_id, TrackedPage.is_deleted == False)
+                select(TrackedPage).where(TrackedPage.document_id == document_id, TrackedPage.is_deleted == False)
             )
             tracked_pages = result.scalars().all()
 
             if not tracked_pages:
-                logger.warning(f"No tracked pages found for brief {brief_id}")
+                logger.warning(f"No tracked pages found for brief {document_id}")
                 return 0
 
             tracked_page = tracked_pages[0]
@@ -576,25 +576,25 @@ async def _create_placements_internal(brief_id: int, suggestions: list[dict[str,
                     # Re-raise to be caught by circuit breaker
                     raise
 
-    logger.info(f"Successfully created {placements_created} placements for brief {brief_id}")
+    logger.info(f"Successfully created {placements_created} placements for brief {document_id}")
     return placements_created
 
 
 async def process_keyword_placement_for_graph(
-    ctx_or_redis: Mapping[str, Any] | Redis | None, brief_id: int, force: bool = False
+    ctx_or_redis: Mapping[str, Any] | Redis | None, document_id: int, force: bool = False
 ) -> dict[str, Any]:
     """Process keyword placements for a brief using graph-based approach. This function is used by the graph
     orchestrator for integrated brief processing.
 
     Args:
         ctx_or_redis: Either a worker context dictionary or a Redis client
-        brief_id: ID of the brief
+        document_id: ID of the brief
         force: Whether to force reprocessing of placements
 
     Returns:
         dict[str, Any]: Results of the keyword placement process
     """
-    logger.info(f"Processing keyword placements for brief {brief_id} (force={force})")
+    logger.info(f"Processing keyword placements for brief {document_id} (force={force})")
 
     # Extract Redis client from context if needed
     redis = ctx_or_redis
@@ -603,16 +603,16 @@ async def process_keyword_placement_for_graph(
 
     assert isinstance(redis, Redis), "Redis client not found in context"
     # Define the task key for consistent tracking
-    task_key = f"task:brief_{brief_id}:keyword_placement"
+    task_key = f"task:brief_{document_id}:keyword_placement"
 
     # Use the standardized task execution pattern with progress tracking
     return await execute_task_with_progress(
         redis=redis,
         task_key=task_key,
         task_name="keyword_placement",
-        brief_id=brief_id,
+        document_id=document_id,
         task_function=_process_keyword_placement_core,
-        function_args=[redis, brief_id, force],
+        function_args=[redis, document_id, force],
         timeout=600,  # 10 minutes timeout
         progress_update_interval=5,
         should_update_metadata=True,
@@ -620,12 +620,12 @@ async def process_keyword_placement_for_graph(
     )
 
 
-async def _process_keyword_placement_core(redis: Redis, brief_id: int, force: bool = False) -> dict[str, Any]:
+async def _process_keyword_placement_core(redis: Redis, document_id: int, force: bool = False) -> dict[str, Any]:
     """Core implementation of keyword placement processing wrapped by the progress tracker.
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        document_id: ID of the brief
         force: Whether to force reprocessing of placements
 
     Returns:
@@ -634,34 +634,34 @@ async def _process_keyword_placement_core(redis: Redis, brief_id: int, force: bo
     # Skip dependency check if force=True (for explicit recalculation API calls)
     if not force:
         # Check prerequisite task completion (keyword_extraction) first
-        extraction_key = f"task:brief_{brief_id}:keyword_extraction"
+        extraction_key = f"task:brief_{document_id}:keyword_extraction"
         extraction_status: dict[str, Any] = await get_task_status_safely(redis, extraction_key, {})
 
         if not extraction_status or extraction_status.get("status") != "completed":
-            error_msg = f"Keyword extraction not completed for brief {brief_id}, status: {extraction_status}"
+            error_msg = f"Keyword extraction not completed for brief {document_id}, status: {extraction_status}"
             logger.warning(error_msg)
 
             return {
                 "status": "dependency_not_met",
                 "message": "Keyword extraction must be completed first",
-                "brief_id": brief_id,
+                "document_id": document_id,
             }
     else:
-        logger.info(f"Force flag enabled, skipping prerequisite check for brief {brief_id}")
+        logger.info(f"Force flag enabled, skipping prerequisite check for brief {document_id}")
 
     # Create task graph for keyword placement with a unique context ID
-    task_graph = TaskGraph(f"keyword_placement_{brief_id}")
+    task_graph = TaskGraph(f"keyword_placement_{document_id}")
 
     # Add tasks to the graph with clear naming
-    task_graph.add_task("check_existing_placements", check_existing_placements, brief_id, force)
-    task_graph.add_task("get_keyword_suggestions", get_keyword_suggestions, brief_id, redis)
+    task_graph.add_task("check_existing_placements", check_existing_placements, document_id, force)
+    task_graph.add_task("get_keyword_suggestions", get_keyword_suggestions, document_id, redis)
 
     # Define a wrapper function to use the results from get_keyword_suggestions
     async def create_placements_with_suggestions() -> int:
         # This will only be called after get_keyword_suggestions completes
         # task_graph.results will contain the results of completed tasks
         suggestions = task_graph.results.get("get_keyword_suggestions")
-        return await create_placements(brief_id, suggestions)
+        return await create_placements(document_id, suggestions)
 
     task_graph.add_task("create_placements", create_placements_with_suggestions)
 
@@ -678,7 +678,7 @@ async def _process_keyword_placement_core(redis: Redis, brief_id: int, force: bo
             # Skip processing - placements already exist and force is False
             return {
                 "status": "skipped",
-                "message": f"Placements already exist for brief {brief_id}",
+                "message": f"Placements already exist for brief {document_id}",
                 "placements_created": 0,
             }
 
@@ -698,7 +698,7 @@ async def _process_keyword_placement_core(redis: Redis, brief_id: int, force: bo
 
         return {
             "status": status,
-            "message": f"Created {placements_created} placements for brief {brief_id}",
+            "message": f"Created {placements_created} placements for brief {document_id}",
             "placements_created": placements_created,
             "tasks_completed": len([t for t in results if not isinstance(results[t], Exception)]),
             "total_tasks": len(task_graph.tasks),
@@ -716,20 +716,20 @@ async def _process_keyword_placement_core(redis: Redis, brief_id: int, force: bo
 
 
 async def analyze_and_create_keyword_placements_core(
-    ctx_or_redis: Mapping[str, Any] | Redis, brief_id: int, force: bool = False
+    ctx_or_redis: Mapping[str, Any] | Redis, document_id: int, force: bool = False
 ) -> dict[str, Any]:
     """Core implementation for keyword placement analysis. This function is used by both the direct ARQ task and
     wrapper functions.
 
     Args:
         ctx_or_redis: Either a worker context dictionary or a Redis client
-        brief_id: ID of the brief
+        document_id: ID of the brief
         force: Whether to force reprocessing of placements
 
     Returns:
         dict[str, Any]: Results of the analysis and placement creation
     """
-    logger.info(f"Running core keyword placement analysis for brief {brief_id} (force={force})")
+    logger.info(f"Running core keyword placement analysis for brief {document_id} (force={force})")
 
     # Extract Redis client from context if needed
     redis = ctx_or_redis
@@ -738,16 +738,16 @@ async def analyze_and_create_keyword_placements_core(
     assert isinstance(redis, Redis), "Redis client not found in context"
 
     # Define the task key for consistent tracking
-    task_key = f"task:brief_{brief_id}:keyword_placement_core"
+    task_key = f"task:brief_{document_id}:keyword_placement_core"
 
     # Use the standardized task execution pattern
     return await execute_task_with_progress(
         redis=redis,
         task_key=task_key,
         task_name="keyword_placement_core",
-        brief_id=brief_id,
+        document_id=document_id,
         task_function=_run_keyword_placement_graph,
-        function_args=[redis, brief_id, force],
+        function_args=[redis, document_id, force],
         timeout=600,  # 10 minutes timeout
         progress_update_interval=5,
         should_update_metadata=False,
@@ -755,13 +755,13 @@ async def analyze_and_create_keyword_placements_core(
 
 
 async def _run_keyword_placement_graph(
-    ctx_or_redis: Mapping[str, Any] | Redis, brief_id: int, force: bool = False
+    ctx_or_redis: Mapping[str, Any] | Redis, document_id: int, force: bool = False
 ) -> dict[str, Any]:
     """Run the keyword placement task graph.
 
     Args:
         ctx_or_redis: Either a worker context dictionary or a Redis client
-        brief_id: ID of the brief
+        document_id: ID of the brief
         force: Whether to force reprocessing of placements
 
     Returns:
@@ -776,36 +776,36 @@ async def _run_keyword_placement_graph(
     # Skip dependency check if force=True (for explicit recalculation API calls)
     if not force:
         # Check prerequisite task completion (keyword_extraction)
-        extraction_key = f"task:brief_{brief_id}:keyword_extraction"
+        extraction_key = f"task:brief_{document_id}:keyword_extraction"
         extraction_status: dict[str, Any] = await get_task_status_safely(redis, extraction_key, {})
 
         if not extraction_status or extraction_status.get("status") != "completed":
-            error_msg = f"Keyword extraction not completed for brief {brief_id}, status: {extraction_status}"
+            error_msg = f"Keyword extraction not completed for brief {document_id}, status: {extraction_status}"
             logger.warning(error_msg)
 
             return {
                 "status": "dependency_not_met",
                 "message": "Keyword extraction must be completed first",
-                "brief_id": brief_id,
+                "document_id": document_id,
             }
     else:
         logger.info(
-            f"Force flag enabled, skipping prerequisite check in _run_keyword_placement_graph for brief {brief_id}"
+            f"Force flag enabled, skipping prerequisite check in _run_keyword_placement_graph for brief {document_id}"
         )
 
     # Create a dedicated task graph for this operation
-    task_graph = TaskGraph(f"keyword_placement_core_{brief_id}")
+    task_graph = TaskGraph(f"keyword_placement_core_{document_id}")
 
     # Add tasks to the graph
-    task_graph.add_task("check_existing_placements", check_existing_placements, brief_id, force)
-    task_graph.add_task("get_keyword_suggestions", get_keyword_suggestions, brief_id, redis)
+    task_graph.add_task("check_existing_placements", check_existing_placements, document_id, force)
+    task_graph.add_task("get_keyword_suggestions", get_keyword_suggestions, document_id, redis)
 
     # Define a wrapper function to use the results from get_keyword_suggestions
     async def create_placements_with_suggestions() -> int:
         # This will only be called after get_keyword_suggestions completes
         # task_graph.results will contain the results of completed tasks
         suggestions = task_graph.results.get("get_keyword_suggestions")
-        return await create_placements(brief_id, suggestions)
+        return await create_placements(document_id, suggestions)
 
     task_graph.add_task("create_placements", create_placements_with_suggestions)
 
@@ -820,10 +820,10 @@ async def _run_keyword_placement_graph(
         # Process results
         if "check_existing_placements" not in results or results["check_existing_placements"] is False:
             # Skip processing - placements already exist and force is False
-            logger.info(f"Skipping keyword placement for brief {brief_id} - placements already exist and force=False")
+            logger.info(f"Skipping keyword placement for brief {document_id} - placements already exist and force=False")
             return {
                 "status": "skipped",
-                "message": f"Placements already exist for brief {brief_id}",
+                "message": f"Placements already exist for brief {document_id}",
                 "placements_created": 0,
             }
 
@@ -845,7 +845,7 @@ async def _run_keyword_placement_graph(
         # Return detailed results
         return {
             "status": status,
-            "message": f"Created {placements_created} placements for brief {brief_id}",
+            "message": f"Created {placements_created} placements for brief {document_id}",
             "placements_created": placements_created,
             "tasks_completed": len([t for t in results if not isinstance(results[t], Exception)]),
             "total_tasks": len(task_graph.tasks),
@@ -865,24 +865,24 @@ async def _run_keyword_placement_graph(
 # Task Functions for the TaskGraph
 
 
-async def check_existing_placements(brief_id: int, force: bool = False) -> bool:
+async def check_existing_placements(document_id: int, force: bool = False) -> bool:
     """Check if placements already exist for a brief.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the brief
         force: If True, will delete existing placements
 
     Returns:
         bool: True if processing should continue, False if it should be skipped
     """
-    logger.info(f"Checking existing placements for brief {brief_id}, force={force}")
+    logger.info(f"Checking existing placements for brief {document_id}, force={force}")
 
     # Set up circuit breaker for database operations
     db_circuit = CircuitBreaker("db-placements-check")
 
     try:
         # Use circuit breaker to protect against database failures
-        return await db_circuit.execute(_check_existing_placements_internal, brief_id, force)
+        return await db_circuit.execute(_check_existing_placements_internal, document_id, force)
     except Exception as e:
         error_type = type(e).__name__
         logger.error(f"Error checking existing placements: {error_type}: {str(e)}")
@@ -896,11 +896,11 @@ async def check_existing_placements(brief_id: int, force: bool = False) -> bool:
         return True
 
 
-async def _check_existing_placements_internal(brief_id: int, force: bool = False) -> bool:
+async def _check_existing_placements_internal(document_id: int, force: bool = False) -> bool:
     """Internal function to check existing placements with optimized transaction pattern.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the brief
         force: If True, will delete existing placements
 
     Returns:
@@ -912,7 +912,7 @@ async def _check_existing_placements_internal(brief_id: int, force: bool = False
             result = await db.execute(
                 select(Placement)
                 .join(TrackedPage, Placement.tracked_page_id == TrackedPage.id)
-                .where(TrackedPage.brief_id == brief_id)
+                .where(TrackedPage.document_id == document_id)
             )
             existing_placements = result.scalars().all()
 
@@ -922,12 +922,12 @@ async def _check_existing_placements_internal(brief_id: int, force: bool = False
 
         if not force:
             # Placements exist and force is False - skip processing
-            logger.info(f"Placements already exist for brief {brief_id}, skipping (use force=True to override)")
+            logger.info(f"Placements already exist for brief {document_id}, skipping (use force=True to override)")
             return False
 
         # Placements exist and force is True - delete them
         logger.info(
-            f"Force recalculation requested - removing {len(existing_placements)} existing placements for brief {brief_id}"
+            f"Force recalculation requested - removing {len(existing_placements)} existing placements for brief {document_id}"
         )
 
         # Perform deletion in batches to reduce lock contention
@@ -951,20 +951,20 @@ async def _check_existing_placements_internal(brief_id: int, force: bool = False
 
 
 async def process_ai_insights_for_graph(
-    ctx_or_redis: Mapping[str, Any] | Redis, brief_id: int, force: bool = False
+    ctx_or_redis: Mapping[str, Any] | Redis, document_id: int, force: bool = False
 ) -> dict[str, Any]:
-    """Process all AI insights for a brief using graph-based approach. Uses TaskGraph for better dependency
+    """Process all AI insights for a document using graph-based approach. Uses TaskGraph for better dependency
     management and concurrency control.
 
     Args:
         ctx_or_redis: Either a worker context dictionary or a Redis client
-        brief_id: ID of the brief
+        document_id: ID of the document
         force: If True, force reprocessing even if already completed
 
     Returns:
         dict[str, Any]: Results for all AI insights
     """
-    logger.info(f"Processing AI insights for brief {brief_id} with force={force}")
+    logger.info(f"Processing AI insights for document {document_id} with force={force}")
 
     # Extract Redis client from context if needed
     redis = ctx_or_redis
@@ -973,16 +973,16 @@ async def process_ai_insights_for_graph(
     assert isinstance(redis, Redis), "Redis client not found in context"
 
     # Define the task key for consistent tracking
-    task_key = f"task:brief_{brief_id}:ai_insights"
+    task_key = f"task:document_{document_id}:ai_insights"
 
     # Use the standardized task execution pattern with progress tracking
     return await execute_task_with_progress(
         redis=redis,
         task_key=task_key,
         task_name="ai_insights",
-        brief_id=brief_id,
+        document_id=document_id,
         task_function=_process_ai_insights_core,
-        function_args=[redis, brief_id, force],  # Pass force parameter to core function
+        function_args=[redis, document_id, force],  # Pass force parameter to core function
         timeout=900,  # 15 minutes timeout
         progress_update_interval=5,
         should_update_metadata=True,
@@ -990,13 +990,13 @@ async def process_ai_insights_for_graph(
 
 
 async def _process_ai_insights_core(
-    ctx_or_redis: Mapping[str, Any] | Redis, brief_id: int, force: bool = False
+    ctx_or_redis: Mapping[str, Any] | Redis, document_id: int, force: bool = False
 ) -> dict[str, Any]:
     """Core implementation of AI insights processing wrapped by the progress tracker.
 
     Args:
         ctx_or_redis: Either a worker context dictionary or a Redis client
-        brief_id: ID of the brief
+        document_id: ID of the document
         force: If True, force reprocessing even if already completed
 
     Returns:
@@ -1009,13 +1009,13 @@ async def _process_ai_insights_core(
     assert isinstance(redis, Redis), "Redis client not found in context"
 
     # Create task graph with a clear, unique context ID
-    task_graph = TaskGraph(f"ai_insights_{brief_id}")
+    task_graph = TaskGraph(f"ai_insights_{document_id}")
 
     # Add tasks to the graph
-    task_graph.add_task("tracked_page_insights", process_tracked_page_insights_core, redis, brief_id)
-    task_graph.add_task("competitor_insights", process_competitor_insights_core, redis, brief_id)
-    task_graph.add_task("performance_insights", process_performance_insights_core, redis, brief_id)
-    task_graph.add_task("update_metadata", update_ai_insights_metadata, brief_id)
+    task_graph.add_task("tracked_page_insights", process_tracked_page_insights_core, redis, document_id)
+    task_graph.add_task("competitor_insights", process_competitor_insights_core, redis, document_id)
+    task_graph.add_task("performance_insights", process_performance_insights_core, redis, document_id)
+    task_graph.add_task("update_metadata", update_ai_insights_metadata, document_id)
 
     # Define dependencies
     task_graph.add_dependency("update_metadata", "tracked_page_insights")
@@ -1058,27 +1058,27 @@ async def _process_ai_insights_core(
         return {"status": "failed", "message": f"Error processing AI insights: {str(e)}", "error": str(e)}
 
 
-async def process_tracked_page_insights_core(redis: ArqRedis, brief_id: int) -> dict[str, Any]:
+async def process_tracked_page_insights_core(redis: ArqRedis, document_id: int) -> dict[str, Any]:
     """Core implementation for processing tracked page insights.
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        document_id: ID of the document
 
     Returns:
         dict[str, Any]: Results of tracked page insights
     """
-    logger.info(f"Processing tracked page insights for brief {brief_id}")
+    logger.info(f"Processing tracked page insights for document {document_id}")
 
     # Get tracked pages using optimized DB pattern and circuit breaker
     circuit_breaker = CircuitBreaker("db-tracked-page-insights")
 
     try:
-        tracked_pages = await circuit_breaker.execute(_get_tracked_pages, brief_id)
+        tracked_pages = await circuit_breaker.execute(_get_tracked_pages, document_id)
 
         if not tracked_pages:
-            logger.warning(f"No tracked pages found for brief {brief_id}")
-            return {"status": "no_tracked_pages", "brief_id": brief_id}
+            logger.warning(f"No tracked pages found for document {document_id}")
+            return {"status": "no_tracked_pages", "document_id": document_id}
 
         # Define how to process an individual tracked page
         async def process_page(tracked_page: TrackedPage) -> Any:
@@ -1088,7 +1088,7 @@ async def process_tracked_page_insights_core(redis: ArqRedis, brief_id: int) -> 
             # Execute the ARQ job with progress tracking
             return await execute_arq_job_with_progress(
                 redis=redis,
-                brief_id=brief_id,
+                document_id=document_id,
                 task_name=f"tracked_page_insights_{tracked_page.id}",
                 job_func_name="generate_tracked_page_ai_insights",
                 job_args={"tracked_page_id": tracked_page.id},
@@ -1098,7 +1098,7 @@ async def process_tracked_page_insights_core(redis: ArqRedis, brief_id: int) -> 
         # Process all tracked pages using batch helper with concurrency control
         results = await execute_batch_tasks_with_progress(
             redis=redis,
-            brief_id=brief_id,
+            document_id=document_id,
             task_name="tracked_page_insights",
             items=tracked_pages,
             process_item_func=process_page,
@@ -1141,43 +1141,43 @@ async def process_tracked_page_insights_core(redis: ArqRedis, brief_id: int) -> 
         return {"status": "error", "message": str(e)}
 
 
-async def _get_tracked_pages(brief_id: int) -> Sequence[TrackedPage]:
-    """Get tracked pages for a brief using optimized transaction pattern.
+async def _get_tracked_pages(document_id: int) -> Sequence[TrackedPage]:
+    """Get tracked pages for a document using optimized transaction pattern.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the document
 
     Returns:
         list[TrackedPage]: list of tracked pages
     """
     async with optimized_transaction_pattern() as session:
         async with session.begin():
-            stmt = select(TrackedPage).where(TrackedPage.brief_id == brief_id, TrackedPage.is_deleted == False)
+            stmt = select(TrackedPage).where(TrackedPage.document_id == document_id, TrackedPage.is_deleted == False)
             result = await session.execute(stmt)
             return result.scalars().all()
 
 
-async def process_competitor_insights_core(redis: ArqRedis, brief_id: int) -> dict[str, Any]:
+async def process_competitor_insights_core(redis: ArqRedis, document_id: int) -> dict[str, Any]:
     """Core implementation for processing competitor insights.
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        document_id: ID of the document
 
     Returns:
         dict[str, Any]: Results of competitor insights
     """
-    logger.info(f"Processing competitor insights for brief {brief_id}")
+    logger.info(f"Processing competitor insights for document {document_id}")
 
     # Get competitors using optimized DB pattern and circuit breaker
     circuit_breaker = CircuitBreaker("db-competitor-insights")
 
     try:
-        competitors = await circuit_breaker.execute(_get_competitors, brief_id)
+        competitors = await circuit_breaker.execute(_get_competitors, document_id)
 
         if not competitors:
-            logger.warning(f"No competitors found for brief {brief_id}")
-            return {"status": "no_competitors", "brief_id": brief_id}
+            logger.warning(f"No competitors found for brief {document_id}")
+            return {"status": "no_competitors", "document_id": document_id}
 
         # Define how to process an individual competitor
         async def process_competitor(competitor: BriefCompetitor) -> Any:
@@ -1187,7 +1187,7 @@ async def process_competitor_insights_core(redis: ArqRedis, brief_id: int) -> di
             # Execute the ARQ job with progress tracking
             return await execute_arq_job_with_progress(
                 redis=redis,
-                brief_id=brief_id,
+                document_id=document_id,
                 task_name=f"competitor_insights_{competitor.id}",
                 job_func_name="generate_competitor_ai_insights",
                 job_args={"brief_competitor_id": competitor.id},
@@ -1197,7 +1197,7 @@ async def process_competitor_insights_core(redis: ArqRedis, brief_id: int) -> di
         # Process all competitors using batch helper with concurrency control
         results = await execute_batch_tasks_with_progress(
             redis=redis,
-            brief_id=brief_id,
+            document_id=document_id,
             task_name="competitor_insights",
             items=competitors,
             process_item_func=process_competitor,
@@ -1240,11 +1240,11 @@ async def process_competitor_insights_core(redis: ArqRedis, brief_id: int) -> di
         return {"status": "error", "message": str(e)}
 
 
-async def _get_competitors(brief_id: int) -> Sequence[BriefCompetitor]:
+async def _get_competitors(document_id: int) -> Sequence[BriefCompetitor]:
     """Get competitors for a brief using optimized transaction pattern.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the brief
 
     Returns:
         list[BriefCompetitor]: list of competitors
@@ -1252,33 +1252,33 @@ async def _get_competitors(brief_id: int) -> Sequence[BriefCompetitor]:
     async with optimized_transaction_pattern() as session:
         async with session.begin():
             stmt = select(BriefCompetitor).where(
-                BriefCompetitor.brief_id == brief_id, BriefCompetitor.is_deleted == False
+                BriefCompetitor.document_id == document_id, BriefCompetitor.is_deleted == False
             )
             result = await session.execute(stmt)
             return result.scalars().all()
 
 
-async def process_performance_insights_core(redis: ArqRedis, brief_id: int) -> dict[str, Any]:
+async def process_performance_insights_core(redis: ArqRedis, document_id: int) -> dict[str, Any]:
     """Core implementation for processing performance insights.
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        document_id: ID of the brief
 
     Returns:
         dict[str, Any]: Results of performance insights
     """
-    logger.info(f"Processing performance insights for brief {brief_id}")
+    logger.info(f"Processing performance insights for brief {document_id}")
 
     # Get performance metrics using optimized DB pattern and circuit breaker
     circuit_breaker = CircuitBreaker("db-performance-insights")
 
     try:
-        metrics = await circuit_breaker.execute(_get_performance_metrics, brief_id)
+        metrics = await circuit_breaker.execute(_get_performance_metrics, document_id)
 
         if not metrics:
-            logger.warning(f"No performance metrics found for brief {brief_id}")
-            return {"status": "no_metrics", "brief_id": brief_id}
+            logger.warning(f"No performance metrics found for brief {document_id}")
+            return {"status": "no_metrics", "document_id": document_id}
 
         # Generate deterministic job ID
         job_id = get_deterministic_job_id("performance_insights", metrics.id)
@@ -1286,7 +1286,7 @@ async def process_performance_insights_core(redis: ArqRedis, brief_id: int) -> d
         # Execute the ARQ job with progress tracking
         result = await execute_arq_job_with_progress(
             redis=redis,
-            brief_id=brief_id,
+            document_id=document_id,
             task_name=f"performance_insights_{metrics.id}",
             job_func_name="generate_performance_metrics_insights",
             job_args={"metrics_id": metrics.id},
@@ -1305,11 +1305,11 @@ async def process_performance_insights_core(redis: ArqRedis, brief_id: int) -> d
         return {"status": "error", "message": str(e)}
 
 
-async def _get_performance_metrics(brief_id: int) -> PerformanceMetrics | None:
+async def _get_performance_metrics(document_id: int) -> PerformanceMetrics | None:
     """Get latest performance metrics for a brief using optimized transaction pattern.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the brief
 
     Returns:
         Optional[PerformanceMetrics]: Latest performance metrics or None if not found
@@ -1319,7 +1319,7 @@ async def _get_performance_metrics(brief_id: int) -> PerformanceMetrics | None:
             stmt = (
                 select(PerformanceMetrics)
                 .join(TrackedPage)
-                .where(TrackedPage.brief_id == brief_id)
+                .where(TrackedPage.document_id == document_id)
                 .order_by(PerformanceMetrics.date.desc())
                 .limit(1)
             )
@@ -1328,7 +1328,7 @@ async def _get_performance_metrics(brief_id: int) -> PerformanceMetrics | None:
 
 
 async def update_ai_insights_metadata(
-    brief_id: int,
+    document_id: int,
     tracked_page_insights: dict[str, Any] | None = None,
     competitor_insights: dict[str, Any] | None = None,
     performance_insights: dict[str, Any] | None = None,
@@ -1336,7 +1336,7 @@ async def update_ai_insights_metadata(
     """Update brief metadata with AI insights information.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the brief
         tracked_page_insights: Results of tracked page insights
         competitor_insights: Results of competitor insights
         performance_insights: Results of performance insights
@@ -1344,7 +1344,7 @@ async def update_ai_insights_metadata(
     Returns:
         dict[str, Any]: Updated metadata
     """
-    logger.info(f"Updating AI insights metadata for brief {brief_id}")
+    logger.info(f"Updating AI insights metadata for brief {document_id}")
 
     # Default empty values if not provided
     tracked_page_insights = tracked_page_insights or {}
@@ -1356,7 +1356,7 @@ async def update_ai_insights_metadata(
 
     try:
         return await circuit_breaker.execute(
-            _update_brief_metadata, brief_id, tracked_page_insights, competitor_insights, performance_insights
+            _update_brief_metadata, document_id, tracked_page_insights, competitor_insights, performance_insights
         )
     except Exception as e:
         error_type = type(e).__name__
@@ -1369,7 +1369,7 @@ async def update_ai_insights_metadata(
 
 
 async def _update_brief_metadata(
-    brief_id: int,
+    document_id: int,
     tracked_page_insights: dict[str, Any],
     competitor_insights: dict[str, Any],
     performance_insights: dict[str, Any],
@@ -1377,7 +1377,7 @@ async def _update_brief_metadata(
     """Update brief metadata with AI insights information using optimized transaction pattern.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the brief
         tracked_page_insights: Results of tracked page insights
         competitor_insights: Results of competitor insights
         performance_insights: Results of performance insights
@@ -1388,10 +1388,10 @@ async def _update_brief_metadata(
     async with optimized_transaction_pattern() as session:
         # Step 1: Query with short transaction
         async with session.begin():
-            brief = await session.get(Brief, brief_id)
+            brief = await session.get(Brief, document_id)
             if not brief:
-                logger.error(f"Brief {brief_id} not found when updating insights")
-                return {"status": "error", "message": f"Brief {brief_id} not found"}
+                logger.error(f"Brief {document_id} not found when updating insights")
+                return {"status": "error", "message": f"Brief {document_id} not found"}
 
         # Step 2: Prepare metadata
         existing_metadata = brief.brief_metadata or {}
@@ -1418,35 +1418,35 @@ async def _update_brief_metadata(
 
         # Step 3: Update with new transaction
         async with session.begin():
-            brief = await session.get(Brief, brief_id)
+            brief = await session.get(Brief, document_id)
             if not brief:
-                logger.error(f"Brief {brief_id} not found when updating insights metadata")
-                return {"status": "error", "message": f"Brief {brief_id} not found"}
+                logger.error(f"Brief {document_id} not found when updating insights metadata")
+                return {"status": "error", "message": f"Brief {document_id} not found"}
 
             brief.brief_metadata = metadata
 
         return {"status": "success", "insights_summary": insights_summary}
 
 
-async def get_keyword_placements(brief_id: int, db: AsyncSession) -> list[dict[str, Any]]:
+async def get_keyword_placements(document_id: int, db: AsyncSession) -> list[dict[str, Any]]:
     """Get keyword placement suggestions for a brief.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the brief
         db: Database session
 
     Returns:
         list of keyword placement suggestions
     """
     # Get keyword and heading data
-    keyword_data, heading_data, _ = await fetch_keyword_and_heading_data(brief_id)
+    keyword_data, heading_data, _ = await fetch_keyword_and_heading_data(document_id)
 
     if not keyword_data:
-        logger.warning(f"No keywords found for brief {brief_id}")
+        logger.warning(f"No keywords found for brief {document_id}")
         return []
 
     if not heading_data:
-        logger.warning(f"No headings found for brief {brief_id}")
+        logger.warning(f"No headings found for brief {document_id}")
         return []
 
     # Get AI suggestions

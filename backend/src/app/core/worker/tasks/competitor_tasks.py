@@ -633,29 +633,29 @@ async def process_competitors_for_competitor_analysis(redis: ArqRedis, document_
         return {"status": "error", "message": str(e)}
 
 
-async def process_competitors_for_graph_brief(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
+async def process_competitors_for_graph_brief(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
     """Process competitors for a brief using graph-based approach (original implementation).
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        document_id: ID of the document (Brief)
         force: If True, will force reprocessing even if already done
 
     Returns:
         dict[str, Any]: Results for each competitor
     """
-    logger.info(f"Processing competitors for brief {brief_id} with force={force}")
+    logger.info(f"Processing competitors for document {document_id} with force={force}")
 
     # Get competitors using optimized DB pattern
     try:
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
             async with session.begin():
-                stmt_cp = select(CompetitorPage).join(BriefCompetitor).where(BriefCompetitor.brief_id == brief_id)
+                stmt_cp = select(CompetitorPage).join(BriefCompetitor).where(BriefCompetitor.brief_id == document_id)
                 result_cp = await session.execute(stmt_cp)
                 competitors = result_cp.scalars().all()
     except Exception as e:
-        logger.error(f"Error querying competitors for brief {brief_id}: {str(e)}")
+        logger.error(f"Error querying competitors for document {document_id}: {str(e)}")
         return {"status": "error", "message": f"Database error: {str(e)}"}
 
     # Use our new batch processing helper
@@ -672,7 +672,7 @@ async def process_competitors_for_graph_brief(redis: ArqRedis, brief_id: int, fo
                     return {"status": "skipped", "message": "Already processed", "competitor_id": competitor.id}
 
                 # Generate a deterministic job ID
-                job_id = get_deterministic_job_id(f"competitor_{competitor.id}", brief_id)
+                job_id = get_deterministic_job_id(f"competitor_{competitor.id}", document_id)
 
                 # If force is true, check and delete existing job first
                 if force:
@@ -809,7 +809,7 @@ async def process_competitors_for_graph_brief(redis: ArqRedis, brief_id: int, fo
     # Use our new batch processing helper
     return await execute_batch_tasks_with_progress(
         redis=redis,
-        brief_id=brief_id,
+        brief_id=document_id,
         task_name="competitor_scraping",
         items=competitors,
         process_item_func=process_single_competitor,
@@ -818,19 +818,19 @@ async def process_competitors_for_graph_brief(redis: ArqRedis, brief_id: int, fo
     )
 
 
-async def scrape_competitor(ctx: Mapping[str, Any], brief_id: int, competitor_id: int) -> str:
+async def scrape_competitor(ctx: Mapping[str, Any], document_id: int, competitor_id: int) -> str:
     """Scrape a competitor page and store the results. This is a wrapper around competitor_page_scrape that uses
     the new naming convention.
 
     Args:
         ctx: ARQ worker context
-        brief_id: ID of the brief
+        document_id: ID of the document
         competitor_id: ID of the competitor to scrape
 
     Returns:
         str: Result message
     """
-    logger.info(f"Scraping competitor {competitor_id} for brief {brief_id}")
+    logger.info(f"Scraping competitor {competitor_id} for document {document_id}")
 
     # Just delegate to the existing function
     return await competitor_page_scrape(ctx, competitor_id)

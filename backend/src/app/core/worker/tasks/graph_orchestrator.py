@@ -71,24 +71,24 @@ task_priority = [
 background_tasks = ["attach_sections", "page_performance"]
 
 
-async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
+async def prepare_for_reprocessing(redis: Redis, document_id: int) -> int:
     """Clear all job results associated with a brief before reprocessing.
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief to prepare for reprocessing
+        document_id: ID of the brief to prepare for reprocessing
 
     Returns:
         int: Number of job results cleared
     """
-    logger.info(f"Preparing brief {brief_id} for reprocessing by clearing previous job results")
+    logger.info(f"Preparing brief {document_id} for reprocessing by clearing previous job results")
 
     try:
         # Clear all job-related keys for better cleanup
         keys_to_clear = []
 
         # Get all job IDs associated with this brief
-        job_prefix = f"brief_{brief_id}"
+        job_prefix = f"brief_{document_id}"
         result_keys = await redis.keys(f"arq:result:*{job_prefix}*")
         keys_to_clear.extend(result_keys)
 
@@ -111,23 +111,23 @@ async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
 
         # Clear any task status keys
         status_keys = [
-            f"brief:{brief_id}:task_chain",  # Legacy key
-            f"brief:{brief_id}:task_graph",  # New key format
-            f"brief_processing_status:{brief_id}",  # Alternative key
-            f"task_graph:brief_{brief_id}",  # Graph metadata key
-            f"brief_processing_results:{brief_id}",  # Results key
-            f"brief_processing_errors:{brief_id}",  # Errors key
+            f"brief:{document_id}:task_chain",  # Legacy key
+            f"brief:{document_id}:task_graph",  # New key format
+            f"brief_processing_status:{document_id}",  # Alternative key
+            f"task_graph:brief_{document_id}",  # Graph metadata key
+            f"brief_processing_results:{document_id}",  # Results key
+            f"brief_processing_errors:{document_id}",  # Errors key
         ]
 
         # Find more variations using pattern matching
-        for pattern in [f"brief:{brief_id}:*", f"brief_*:{brief_id}:*", f"*:{brief_id}:task_*"]:
+        for pattern in [f"brief:{document_id}:*", f"brief_*:{document_id}:*", f"*:{document_id}:task_*"]:
             pattern_keys = await redis.keys(pattern)
             for key in pattern_keys:
                 key_str = key.decode("utf-8") if isinstance(key, bytes) else key
                 status_keys.append(key_str)
 
-        # Explicitly clear ALL task:brief_ keys with this brief_id
-        task_pattern = f"task:brief_{brief_id}:*"
+        # Explicitly clear ALL task:brief_ keys with this document_id
+        task_pattern = f"task:brief_{document_id}:*"
         task_keys = await redis.keys(task_pattern)
         logger.info(f"Found {len(task_keys)} task keys matching {task_pattern}")
 
@@ -137,7 +137,7 @@ async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
             status_keys.append(key_str)
 
         # Log all the status keys we're going to delete
-        logger.debug(f"Will delete these status keys for brief {brief_id}: {status_keys}")
+        logger.debug(f"Will delete these status keys for brief {document_id}: {status_keys}")
 
         # Delete all status keys
         for key in status_keys:
@@ -150,7 +150,7 @@ async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
 
         # Add all regular task job IDs
         for task_type in task_types:
-            task_job_id = get_deterministic_job_id(task_type, brief_id)
+            task_job_id = get_deterministic_job_id(task_type, document_id)
             task_key = f"arq:result:{task_job_id}"
             keys_to_clear.append(task_key)
 
@@ -159,14 +159,14 @@ async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
             keys_to_clear.append(job_key)
 
             # Clear any specific error keys
-            error_key = f"{task_type}_error:{brief_id}"
+            error_key = f"{task_type}_error:{document_id}"
             keys_to_clear.append(error_key)
 
         # Remove duplicates
         keys_to_clear = list(set(keys_to_clear))
 
         if keys_to_clear:
-            logger.info(f"Clearing {len(keys_to_clear)} job results for brief {brief_id}")
+            logger.info(f"Clearing {len(keys_to_clear)} job results for brief {document_id}")
             # Delete keys in batches to avoid blocking Redis for too long
             batch_size = 50
             cleared_count = 0
@@ -181,47 +181,47 @@ async def prepare_for_reprocessing(redis: Redis, brief_id: int) -> int:
                     except Exception as e:
                         logger.error(f"Error deleting batch of keys: {str(e)}")
 
-            logger.info(f"Successfully cleared {cleared_count} keys for brief {brief_id}")
+            logger.info(f"Successfully cleared {cleared_count} keys for brief {document_id}")
             return cleared_count
         else:
-            logger.info(f"No job results found for brief {brief_id}")
+            logger.info(f"No job results found for brief {document_id}")
             return 0
     except Exception as e:
         logger.error(f"Error in prepare_for_reprocessing: {str(e)}")
         return 0
 
 
-async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> str:
+async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, force: bool = False) -> str:
     """Process a brief using the graph-based approach.
 
     Args:
         ctx: ARQ worker context
-        brief_id: ID of the brief to process
+        document_id: ID of the brief to process
         force: If True, will force reprocessing of all steps even if data already exists
 
     Returns:
         str: Result message
     """
-    logger.info(f"🚀 Starting brief processing with graph [brief_id={brief_id}, force={force}]")
+    logger.info(f"🚀 Starting brief processing with graph [document_id={document_id}, force={force}]")
 
     # Get Redis connection from context
     redis = ctx.get("redis")
     if not redis:
-        logger.error(f"Redis connection not found in context [brief_id={brief_id}]")
+        logger.error(f"Redis connection not found in context [document_id={document_id}]")
         return "Error: Redis connection not found"
 
     # Initialize progress tracker
-    job_id = ctx.get("job_id", f"brief_graph_{brief_id}")
+    job_id = ctx.get("job_id", f"brief_graph_{document_id}")
     job_progress = JobProgress(redis)
 
     try:
         # Clear any previous job results for this brief
-        cleared_jobs = await prepare_for_reprocessing(redis, brief_id)
-        logger.info(f"Cleared {cleared_jobs} previous job results for brief {brief_id}")
+        cleared_jobs = await prepare_for_reprocessing(redis, document_id)
+        logger.info(f"Cleared {cleared_jobs} previous job results for brief {document_id}")
 
         # Set up initial progress state directly in Redis for frontend
         # Create the Redis key using task_graph naming convention
-        status_key = f"brief:{brief_id}:task_graph"
+        status_key = f"brief:{document_id}:task_graph"
 
         # Initialize the task statuses and progress information
         now = datetime.now(UTC).isoformat()
@@ -263,16 +263,16 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
             step="started",
             status="in_progress",
             message="Starting brief processing with graph",
-            details={"brief_id": brief_id, "progress": 0},
+            details={"document_id": document_id, "progress": 0},
         )
 
         # Initialize brief status using optimized DB patterns
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
+                brief = await session.get(Brief, document_id)
                 if not brief:
-                    raise ValueError(f"Brief {brief_id} not found")
+                    raise ValueError(f"Brief {document_id} not found")
                 # Commit happens here, releasing locks
 
             # Step 2: Prepare data (without holding locks)
@@ -306,15 +306,15 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
             # Step 3: Update database with a new transaction
             async with session.begin():
                 # Refresh the brief in case it was modified by another transaction
-                brief = await session.get(Brief, brief_id)
+                brief = await session.get(Brief, document_id)
                 if not brief:
-                    raise ValueError(f"Brief {brief_id} not found")
+                    raise ValueError(f"Brief {document_id} not found")
 
                 brief.status = "processing"
                 brief.brief_metadata = metadata
 
         # Create task graph
-        task_graph = TaskGraph(f"brief_{brief_id}")
+        task_graph = TaskGraph(f"brief_{document_id}")
 
         # Import task processors
         from src.app.core.worker.tasks.competitor_tasks import process_competitors_for_graph
@@ -331,18 +331,18 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
         from src.app.core.worker.tasks.unified_page_analysis import process_unified_content_analysis_for_graph
 
         # Define background tasks (non-blocking)
-        task_graph.add_task("attach_sections", enqueue_attach_sections, redis, brief_id, force)
-        task_graph.add_task("page_performance", enqueue_page_performance, redis, brief_id, force)
+        task_graph.add_task("attach_sections", enqueue_attach_sections, redis, document_id, force)
+        task_graph.add_task("page_performance", enqueue_page_performance, redis, document_id, force)
 
         # Define core processing tasks
-        task_graph.add_task("tracked_pages", process_tracked_pages_for_graph, redis, brief_id, force)
-        task_graph.add_task("serp_search", process_serp_search_for_graph, redis, brief_id, force)
-        task_graph.add_task("competitor_scraping", process_competitors_for_graph, redis, brief_id, force)
-        task_graph.add_task("content_analysis", process_unified_content_analysis_for_graph, redis, brief_id, force)
-        task_graph.add_task("keyword_extraction", process_keyword_extraction_for_graph, redis, brief_id, force)
-        task_graph.add_task("semrush_data", process_semrush_data_for_graph, redis, brief_id, force)
-        task_graph.add_task("keyword_placement", process_keyword_placement_for_graph, redis, brief_id, force)
-        task_graph.add_task("ai_insights", process_ai_insights_for_graph, redis, brief_id, force)
+        task_graph.add_task("tracked_pages", process_tracked_pages_for_graph, redis, document_id, force)
+        task_graph.add_task("serp_search", process_serp_search_for_graph, redis, document_id, force)
+        task_graph.add_task("competitor_scraping", process_competitors_for_graph, redis, document_id, force)
+        task_graph.add_task("content_analysis", process_unified_content_analysis_for_graph, redis, document_id, force)
+        task_graph.add_task("keyword_extraction", process_keyword_extraction_for_graph, redis, document_id, force)
+        task_graph.add_task("semrush_data", process_semrush_data_for_graph, redis, document_id, force)
+        task_graph.add_task("keyword_placement", process_keyword_placement_for_graph, redis, document_id, force)
+        task_graph.add_task("ai_insights", process_ai_insights_for_graph, redis, document_id, force)
 
         # Define dependencies
         task_graph.add_dependency("competitor_scraping", "serp_search")
@@ -355,7 +355,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
         task_graph.add_dependency("ai_insights", "content_analysis")
 
         # Execute the task graph
-        logger.info(f"Executing task graph for brief {brief_id}")
+        logger.info(f"Executing task graph for brief {document_id}")
 
         # Set up task execution tracking
         total_tasks = len(task_graph.tasks)
@@ -392,7 +392,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
                                 "tasks": json.dumps(initial_tasks),
                                 "started_at": str(datetime.now(UTC).timestamp()),
                                 "updated_at": str(datetime.now(UTC).timestamp()),
-                                "brief_id": str(brief_id),
+                                "document_id": str(document_id),
                             },
                             expire_seconds=86400,  # 24 hour TTL
                         )
@@ -538,7 +538,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
                         step="processing" if progress < 100 else "completed",
                         status="in_progress" if progress < 100 else "completed",
                         message=f"Processing {current_task or 'tasks'}" if progress < 100 else "Processing completed",
-                        details={"brief_id": brief_id, "progress": progress, "current_task": current_task},
+                        details={"document_id": document_id, "progress": progress, "current_task": current_task},
                     )
 
                     # Check if progress has changed significantly (>10% or new task) and update brief metadata
@@ -550,9 +550,9 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
                             async with optimized_transaction_pattern() as session:
                                 # Step 1: Query data with a short transaction
                                 async with session.begin():
-                                    brief = await session.get(Brief, brief_id)
+                                    brief = await session.get(Brief, document_id)
                                     if not brief:
-                                        logger.error(f"Brief {brief_id} not found when updating progress")
+                                        logger.error(f"Brief {document_id} not found when updating progress")
                                         continue
 
                                 # Step 2: Prepare data
@@ -589,7 +589,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
 
                                 # Step 3: Update with a new transaction
                                 async with session.begin():
-                                    brief = await session.get(Brief, brief_id)
+                                    brief = await session.get(Brief, document_id)
                                     if brief:
                                         brief.brief_metadata = metadata
 
@@ -598,7 +598,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
                                 last_stored_task = current_task if current_task else last_stored_task
 
                                 logger.info(
-                                    f"Updated brief {brief_id} metadata with progress {progress}% for task {current_task}"
+                                    f"Updated brief {document_id} metadata with progress {progress}% for task {current_task}"
                                 )
                         except Exception as e:
                             logger.error(f"Error updating brief metadata with progress: {str(e)}")
@@ -722,9 +722,9 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
 
             # Step 1: Query with a short transaction
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
+                brief = await session.get(Brief, document_id)
                 if not brief:
-                    raise ValueError(f"Brief {brief_id} not found")
+                    raise ValueError(f"Brief {document_id} not found")
                 # Commit happens here, releasing locks
 
             # Step 2: Prepare metadata (without holding locks)
@@ -777,9 +777,9 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
             # Step 3: Update with a new transaction
             async with session.begin():
                 # Refresh the brief in case it was modified
-                brief = await session.get(Brief, brief_id)
+                brief = await session.get(Brief, document_id)
                 if not brief:
-                    raise ValueError(f"Brief {brief_id} not found")
+                    raise ValueError(f"Brief {document_id} not found")
 
                 brief.status = status
                 brief.brief_metadata = metadata
@@ -792,7 +792,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
             status="completed",
             message=f"Brief processing completed with status: {status}",
             details={
-                "brief_id": brief_id,
+                "document_id": document_id,
                 "errors": errors if errors else [],
                 "completed_at": datetime.now(UTC).isoformat(),
                 "progress": 100,  # Mark as 100% complete
@@ -804,9 +804,9 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
             async with optimized_transaction_pattern() as session:
                 # Query in a short transaction
                 async with session.begin():
-                    brief = await session.get(Brief, brief_id)
+                    brief = await session.get(Brief, document_id)
                     if not brief:
-                        logger.error(f"Brief {brief_id} not found when marking as completed")
+                        logger.error(f"Brief {document_id} not found when marking as completed")
                 # Prepare metadata
                 existing_metadata = {}
                 if brief and brief.brief_metadata and isinstance(brief.brief_metadata, dict):
@@ -821,7 +821,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
 
                 # Update with a new transaction
                 async with session.begin():
-                    updated_brief = await session.get(Brief, brief_id)
+                    updated_brief = await session.get(Brief, document_id)
                     if updated_brief:
                         updated_brief.brief_metadata = metadata
         except Exception as update_error:
@@ -844,12 +844,12 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
             step="completed",
             status="completed",
             message="All processing completed",
-            details={"brief_id": brief_id, "progress": 100},
+            details={"document_id": document_id, "progress": 100},
         )
 
         # Store results in Redis with expiration
         try:
-            results_key = f"brief_processing_results:{brief_id}"
+            results_key = f"brief_processing_results:{document_id}"
             # Clear existing results to avoid type errors
             if await redis.exists(results_key):
                 await redis.delete(results_key)
@@ -889,13 +889,13 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
         # Log detailed task counts
         logger.debug(f"Final task calculation: {final_completed_core_tasks}/{total_core_tasks} core tasks completed")
 
-        return f"Successfully processed brief {brief_id} with {final_completed_core_tasks}/{total_core_tasks} core tasks completed"
+        return f"Successfully processed brief {document_id} with {final_completed_core_tasks}/{total_core_tasks} core tasks completed"
 
     except Exception as e:
         logger.error(f"Error in task graph execution: {str(e)}")
 
         # Update Redis status to failed - use task_graph naming
-        status_key = f"brief:{brief_id}:task_graph"
+        status_key = f"brief:{document_id}:task_graph"
         now = str(datetime.now(UTC).timestamp())
 
         # Use our helper function for safer Redis operations
@@ -913,7 +913,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
 
         # Store error details safely
         try:
-            errors_key = f"brief_processing_errors:{brief_id}"
+            errors_key = f"brief_processing_errors:{document_id}"
             # Use check_key_type to verify the key type before operations
             is_string, _ = await check_key_type(
                 redis=redis, key=errors_key, expected_type="string", delete_if_wrong_type=True
@@ -930,9 +930,9 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
             async with optimized_transaction_pattern() as session:
                 # Query in a short transaction
                 async with session.begin():
-                    brief = await session.get(Brief, brief_id)
+                    brief = await session.get(Brief, document_id)
                     if not brief:
-                        logger.error(f"Brief {brief_id} not found when updating error status")
+                        logger.error(f"Brief {document_id} not found when updating error status")
 
                 # Prepare metadata
                 existing_metadata = {}
@@ -949,7 +949,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
                 # Update with a new transaction
                 if brief:
                     async with session.begin():
-                        updated_brief = await session.get(Brief, brief_id)
+                        updated_brief = await session.get(Brief, document_id)
                         if updated_brief:
                             updated_brief.brief_metadata = metadata
         except Exception as metadata_error:
@@ -961,35 +961,35 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], brief_id: int, force:
             step="error",
             status="failed",
             message=f"Processing failed: {str(e)}",
-            details={"brief_id": brief_id, "error": str(e)},
+            details={"document_id": document_id, "error": str(e)},
         )
 
-        return f"Failed to process brief {brief_id}: {str(e)}"
+        return f"Failed to process brief {document_id}: {str(e)}"
 
 
 # Task functions
 
 
-async def enqueue_attach_sections(redis: ArqRedis, brief_id: int, force: bool = False) -> str:
+async def enqueue_attach_sections(redis: ArqRedis, document_id: int, force: bool = False) -> str:
     """Enqueue a job to attach missing sections to a brief without waiting for completion.
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        document_id: ID of the brief
         force: Whether to force the job to run even if it's already queued or running
 
     Returns:
         str: Result message
     """
-    logger.info(f"Enqueuing section attachment job for brief {brief_id} with force={force}")
+    logger.info(f"Enqueuing section attachment job for brief {document_id} with force={force}")
 
     # Generate a deterministic job ID
-    job_id = get_deterministic_job_id("attach_sections", brief_id)
+    job_id = get_deterministic_job_id("attach_sections", document_id)
 
     # Check if job is already running using our safer method
     job_status = await get_job_status_safely(job_id, redis, default_status="unknown")
     if job_status in ["queued", "in_progress", "started"] and not force:
-        logger.info(f"Section attachment job for brief {brief_id} already running with status: {job_status}")
+        logger.info(f"Section attachment job for brief {document_id} already running with status: {job_status}")
         return f"Job already in queue with status: {job_status}"
 
     # If force is true, check and delete existing job first
@@ -1010,43 +1010,43 @@ async def enqueue_attach_sections(redis: ArqRedis, brief_id: int, force: bool = 
     try:
         job = await redis.enqueue_job(
             "attach_missing_sections",
-            brief_id,
+            document_id,
             force=force,  # Pass force parameter to the job
             _queue_name=queue_name,
             _job_id=job_id,
         )
 
         if job is None:
-            logger.info(f"Section attachment job for brief {brief_id} already in queue or running")
+            logger.info(f"Section attachment job for brief {document_id} already in queue or running")
             return "Job already in queue"
         else:
-            logger.info(f"Queued section attachment job for brief {brief_id}")
+            logger.info(f"Queued section attachment job for brief {document_id}")
             return "Job queued"
     except Exception as e:
         logger.error(f"Error enqueuing section attachment job: {str(e)}")
         return f"Error: {str(e)}"
 
 
-async def enqueue_page_performance(redis: ArqRedis, brief_id: int, force: bool = False) -> str:
+async def enqueue_page_performance(redis: ArqRedis, document_id: int, force: bool = False) -> str:
     """Enqueue a job to fetch page performance metrics without waiting for completion.
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        document_id: ID of the brief
         force: Whether to force the job to run even if it's already queued or running
 
     Returns:
         str: Result message
     """
-    logger.info(f"Enqueuing page performance job for brief {brief_id} with force={force}")
+    logger.info(f"Enqueuing page performance job for brief {document_id} with force={force}")
 
     # Generate a deterministic job ID
-    job_id = get_deterministic_job_id("page_performance", brief_id)
+    job_id = get_deterministic_job_id("page_performance", document_id)
 
     # Check if job is already running using our safer method
     job_status = await get_job_status_safely(job_id, redis, default_status="unknown")
     if job_status in ["queued", "in_progress", "started"] and not force:
-        logger.info(f"Page performance job for brief {brief_id} already running with status: {job_status}")
+        logger.info(f"Page performance job for brief {document_id} already running with status: {job_status}")
         return f"Job already in queue with status: {job_status}"
 
     # If force is true, check and delete existing job first
@@ -1067,17 +1067,17 @@ async def enqueue_page_performance(redis: ArqRedis, brief_id: int, force: bool =
     try:
         job = await redis.enqueue_job(
             "fetch_page_performance",
-            brief_id,
+            document_id,
             force_refresh=force,  # Map our force parameter to force_refresh, which is what fetch_page_performance expects
             _queue_name=queue_name,
             _job_id=job_id,
         )
 
         if job is None:
-            logger.info(f"Page performance job for brief {brief_id} already in queue or running")
+            logger.info(f"Page performance job for brief {document_id} already in queue or running")
             return "Job already in queue"
         else:
-            logger.info(f"Queued page performance job for brief {brief_id}")
+            logger.info(f"Queued page performance job for brief {document_id}")
             return "Job queued"
     except Exception as e:
         logger.error(f"Error enqueuing page performance job: {str(e)}")

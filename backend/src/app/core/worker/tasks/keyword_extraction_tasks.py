@@ -820,13 +820,13 @@ async def extract_keywords_from_content(
 
 # Storage and processing functions
 async def store_keywords_in_database(
-    keywords: list[str], brief_id: int, snapshot_id: int, source: str, language: str
+    keywords: list[str], document_id: int, snapshot_id: int, source: str, language: str
 ) -> int:
     """Store keywords in the database with optimized transaction patterns.
 
     Args:
         keywords: List of keywords to store
-        brief_id: ID of the brief
+        document_id: ID of the document
         snapshot_id: ID of the snapshot
         source: Source of the keywords (tracked_page or competitor)
         language: Language of the keywords
@@ -865,7 +865,7 @@ async def store_keywords_in_database(
                 keyword_ids = await batch_insert_keywords(
                     db=keyword_session,
                     keywords=keywords,
-                    brief_id=brief_id,
+                    brief_id=document_id,
                     language=language,
                     source=source,
                     ai_suggested=False,
@@ -938,7 +938,7 @@ async def store_keywords_in_database(
                             stmt = (
                                 pg_insert(BriefKeyword)
                                 .values(
-                                    brief_id=brief_id,
+                                    brief_id=document_id,
                                     keyword_id=keyword_id,
                                     source=source,
                                     is_primary=False,
@@ -1025,33 +1025,31 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, document_id: int
         return await _process_keyword_analysis_extraction(redis, document_id, force, task_key, doc_context)
         
     elif doc_type == DocumentType.COMPETITOR_ANALYSIS:
-        # For CompetitorAnalysis documents, use simplified implementation
-        from src.app.core.worker.tasks.keyword_extraction import _process_competitor_analysis_extraction
-        from src.app.core.worker.tasks.document_tasks_generic import build_task_key
-        task_key = build_task_key(doc_type, document_id, "keyword_extraction")
-        return await _process_competitor_analysis_extraction(redis, document_id, force, task_key, doc_context)
+        # For CompetitorAnalysis documents, skip processing as per code review comment
+        logger.info(f"Skipping keyword extraction for CompetitorAnalysis {document_id} - not applicable")
+        return {"status": "skipped", "reason": "Keyword extraction not applicable for competitor analysis"}
         
     else:
         raise ValueError(f"Unsupported document type: {doc_type}")
 
 
-async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
+async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
     """Process keyword extraction for a brief using graph-based approach with progress tracking.
 
     This contains the original Brief-specific implementation.
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        document_id: ID of the document (Brief)
         force: If True, will force reprocessing of all steps even if data already exists
 
     Returns:
         dict[str, Any]: Results of the keyword extraction process
     """
-    logger.info(f"Processing keyword extraction for brief {brief_id} with force={force}")
+    logger.info(f"Processing keyword extraction for document {document_id} with force={force}")
 
     # Initialize task status tracking
-    task_key = f"task:brief_{brief_id}:keyword_extraction"
+    task_key = f"task:document_{document_id}:keyword_extraction"
 
     # Initialize task status using utility function from utils.py
     await update_task_status(
@@ -1067,15 +1065,15 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
         async with optimized_transaction_pattern() as session:
             async with session.begin():
                 # Get brief data
-                brief = await session.get(Brief, brief_id)
+                brief = await session.get(Brief, document_id)
                 if not brief:
-                    raise ValueError(f"Brief {brief_id} not found")
+                    raise ValueError(f"Brief {document_id} not found")
                 if not brief.focus_keyword:
-                    raise ValueError(f"No focus keyword found for brief {brief_id}")
+                    raise ValueError(f"No focus keyword found for brief {document_id}")
 
                 # Check for primary keyword
                 stmt_bk = select(BriefKeyword).where(
-                    BriefKeyword.brief_id == brief_id, BriefKeyword.is_primary.is_(True)
+                    BriefKeyword.brief_id == document_id, BriefKeyword.is_primary.is_(True)
                 )
                 result_bk = await session.execute(stmt_bk)
                 focus_keyword = result_bk.scalar_one_or_none()
@@ -1113,7 +1111,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
                     async with session.begin():
                         # Create brief keyword association
                         focus_keyword = BriefKeyword(
-                            brief_id=brief_id,
+                            brief_id=document_id,
                             keyword_id=db_keyword.id,
                             is_primary=True,
                             created_at=datetime.now(UTC),
@@ -1130,13 +1128,13 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
 
         # Step 2: Get tracked pages and competitors efficiently
         # Using optimized utility function from worker.utils
-        tracked_pages = await get_tracked_pages(brief_id)
+        tracked_pages = await get_tracked_pages(document_id)
 
         # Get competitors with optimized transaction
         competitors: Sequence[CompetitorPage] = []
         async with optimized_transaction_pattern() as session:
             async with session.begin():
-                stmt_cp = select(CompetitorPage).join(BriefCompetitor).where(BriefCompetitor.brief_id == brief_id)
+                stmt_cp = select(CompetitorPage).join(BriefCompetitor).where(BriefCompetitor.brief_id == document_id)
                 result_cp = await session.execute(stmt_cp)
                 competitors = result_cp.scalars().all()
 
@@ -1168,7 +1166,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
                         if snapshot:
                             # Generate deterministic job ID
                             job_id = get_deterministic_job_id(
-                                "extract_keywords_from_snapshot_", snapshot.id, f"brief_{brief_id}"
+                                "extract_keywords_from_snapshot_", snapshot.id, f"document_{document_id}"
                             )
 
                             # Check if job is already running
@@ -1184,7 +1182,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
                             job = await redis.enqueue_job(
                                 "extract_keywords_from_snapshot",
                                 snapshot.id,
-                                brief_id,
+                                document_id,
                                 source="tracked_page",
                                 force=force,
                                 _queue_name=queue_name,
@@ -1224,7 +1222,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
                         if snapshot:
                             # Generate deterministic job ID
                             job_id = get_deterministic_job_id(
-                                "extract_keywords_from_snapshot_", snapshot.id, f"brief_{brief_id}"
+                                "extract_keywords_from_snapshot_", snapshot.id, f"document_{document_id}"
                             )
 
                             # Check if job is already running
@@ -1239,7 +1237,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
                             job = await redis.enqueue_job(
                                 "extract_keywords_from_snapshot",
                                 snapshot.id,
-                                brief_id,
+                                document_id,
                                 source="competitor",
                                 force=force,
                                 _queue_name=queue_name,
@@ -1267,7 +1265,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
             competitor_jobs = [job for job in competitor_results if job is not None]
 
         # Step 4.5: Extract keywords from Snippets
-        snippet_job_id = get_deterministic_job_id("extract_keywords_from_snippets", brief_id)
+        snippet_job_id = get_deterministic_job_id("extract_keywords_from_snippets", document_id)
         job_status = await get_job_status_safely(snippet_job_id, redis)
 
         if job_status in ["queued", "in_progress"]:
@@ -1275,12 +1273,12 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
             snippet_job = {"job_id": snippet_job_id, "status": job_status}
         else:
             snippet_job = await redis.enqueue_job(
-                "extract_keywords_from_snippets", brief_id, force=force, _queue_name=queue_name, _job_id=snippet_job_id
+                "extract_keywords_from_snippets", document_id, force=force, _queue_name=queue_name, _job_id=snippet_job_id
             )
             logger.info("Queued job for extracting keywords from snippets")
 
         # Step 5: Queue SEMrush related keywords
-        semrush_job_id = get_deterministic_job_id("related_keywords_semrush", brief_id)
+        semrush_job_id = get_deterministic_job_id("related_keywords_semrush", document_id)
         job_status = await get_job_status_safely(semrush_job_id, redis)
 
         if job_status in ["queued", "in_progress"]:
@@ -1288,7 +1286,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
             semrush_job = {"job_id": semrush_job_id, "status": job_status}
         else:
             semrush_job = await redis.enqueue_job(
-                "get_related_keywords_semrush", brief_id, force=force, _queue_name=queue_name, _job_id=semrush_job_id
+                "get_related_keywords_semrush", document_id, force=force, _queue_name=queue_name, _job_id=semrush_job_id
             )
             logger.info("Queued job for getting related keywords from SEMrush")
 
@@ -1300,7 +1298,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
             all_jobs.append(semrush_job)
 
         # Step 5.5: Get Google Ads keywords
-        google_ads_job_id = get_deterministic_job_id("related_keywords_google_ads", brief_id)
+        google_ads_job_id = get_deterministic_job_id("related_keywords_google_ads", document_id)
         job_status = await get_job_status_safely(google_ads_job_id, redis)
 
         if job_status in ["queued", "in_progress"]:
@@ -1308,7 +1306,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
             google_ads_job = {"job_id": google_ads_job_id, "status": job_status}
         else:
             google_ads_job = await redis.enqueue_job(
-                "get_google_ads_keywords", brief_id, force=force, _queue_name=queue_name, _job_id=google_ads_job_id
+                "get_google_ads_keywords", document_id, force=force, _queue_name=queue_name, _job_id=google_ads_job_id
             )
             logger.info("Queued job for getting related keywords from Google Ads")
             if google_ads_job:
@@ -1317,7 +1315,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
                 logger.warning("Failed to queue Google Ads related keywords job")
 
         # Step 5.6: Get Google Autocomplete Keywords
-        google_autocomplete_job_id = get_deterministic_job_id("get_google_autocomplete_suggestions", brief_id)
+        google_autocomplete_job_id = get_deterministic_job_id("get_google_autocomplete_suggestions", document_id)
         job_status = await get_job_status_safely(google_autocomplete_job_id, redis)
 
         if job_status in ["queued", "in_progress"]:
@@ -1326,7 +1324,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
         else:
             google_autocomplete_job = await redis.enqueue_job(
                 "get_google_autocomplete_suggestions",
-                brief_id,
+                document_id,
                 force=force,
                 _queue_name=queue_name,
                 _job_id=google_autocomplete_job_id,
@@ -1384,14 +1382,14 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
         )
 
         # Step 7: Calculate competitor usage and gap
-        gap_job_id = get_deterministic_job_id("gap_calculation", brief_id)
+        gap_job_id = get_deterministic_job_id("gap_calculation", document_id)
         job_status = await get_job_status_safely(gap_job_id, redis)
 
         if job_status in ["queued", "in_progress"]:
             logger.info(f"Gap calculation job already running with status: {job_status}")
         else:
             gap_job = await redis.enqueue_job(
-                "calculate_competitor_usage_and_gap", brief_id, force=force, _queue_name=queue_name, _job_id=gap_job_id
+                "calculate_competitor_usage_and_gap", document_id, force=force, _queue_name=queue_name, _job_id=gap_job_id
             )
 
             if gap_job:
@@ -1419,7 +1417,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
                         select(func.count(Keyword.id))
                         .join(BriefKeyword)
                         .where(
-                            BriefKeyword.brief_id == brief_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
+                            BriefKeyword.brief_id == document_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
                         )
                     )
                     result_sc = await session.execute(stmt_sc)
@@ -1427,21 +1425,21 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
                     should_get_semrush = semrush_count == 0
 
         if should_get_semrush:
-            semrush_data_job_id = get_deterministic_job_id("get_keyword_data_from_semrush", brief_id)
+            semrush_data_job_id = get_deterministic_job_id("get_keyword_data_from_semrush", document_id)
             job_status = await get_job_status_safely(semrush_data_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
-                logger.info(f"Enqueuing SEMrush data job for brief {brief_id}")
+                logger.info(f"Enqueuing SEMrush data job for document {document_id}")
                 job = await redis.enqueue_job(
                     "get_keyword_data_from_semrush",
-                    brief_id,
+                    document_id,
                     force=force,
                     _queue_name=queue_name,
                     _job_id=semrush_data_job_id,
                 )
 
                 if job:
-                    logger.info(f"Waiting for SEMrush data for brief {brief_id}")
+                    logger.info(f"Waiting for SEMrush data for document {document_id}")
                     try:
                         # Wait with increased timeout
                         result = await wait_for_job_with_timeout(
@@ -1450,17 +1448,17 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
                             default_value={"status": "timeout"},
                         )
                         if result and isinstance(result, dict) and result.get("status") == "success":
-                            logger.info(f"SEMrush data successfully fetched for brief {brief_id}")
+                            logger.info(f"SEMrush data successfully fetched for document {document_id}")
                         else:
                             logger.warning(f"SEMrush data task completed with result: {result}")
                     except Exception as e:
                         logger.error(f"Error waiting for SEMrush data job: {str(e)}")
                 else:
-                    logger.info(f"SEMrush data job already queued for brief {brief_id}")
+                    logger.info(f"SEMrush data job already queued for document {document_id}")
             else:
                 logger.info(f"SEMrush data job already running with status: {job_status}")
         else:
-            logger.info(f"Skipping SEMrush data for brief {brief_id} (already exists)")
+            logger.info(f"Skipping SEMrush data for document {document_id} (already exists)")
 
         # Step 9: Process final tasks in parallel
         final_tasks = []
@@ -1471,14 +1469,14 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ec = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.cosine_similarity.isnot(None)
+                        BriefKeyword.brief_id == document_id, BriefKeyword.cosine_similarity.isnot(None)
                     )
                     result_ec = await session.execute(stmt_ec)
                     embedded_count = result_ec.scalar_one()
                     should_embed = embedded_count == 0
 
         if should_embed:
-            embeddings_job_id = get_deterministic_job_id("get_keyword_embeddings", brief_id)
+            embeddings_job_id = get_deterministic_job_id("get_keyword_embeddings", document_id)
             job_status = await get_job_status_safely(embeddings_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
@@ -1486,7 +1484,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
                 async def calculate_embeddings() -> Any:
                     job = await redis.enqueue_job(
                         "get_keyword_embeddings",
-                        brief_id,
+                        document_id,
                         force=force,
                         _queue_name=queue_name,
                         _job_id=embeddings_job_id,
@@ -1503,14 +1501,14 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.intent.isnot(None)
+                        BriefKeyword.brief_id == document_id, BriefKeyword.intent.isnot(None)
                     )
                     result_ic = await session.execute(stmt_ic)
                     intent_count = result_ic.scalar_one()
                     should_get_intents = intent_count == 0
 
         if should_get_intents:
-            intents_job_id = get_deterministic_job_id("get_keyword_intents", brief_id)
+            intents_job_id = get_deterministic_job_id("get_keyword_intents", document_id)
             job_status = await get_job_status_safely(intents_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
@@ -1536,22 +1534,22 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_sc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.score.isnot(None)
+                        BriefKeyword.brief_id == document_id, BriefKeyword.score.isnot(None)
                     )
                     result_sc = await session.execute(stmt_sc)
                     scored_count = result_sc.scalar_one()
                     should_score = scored_count == 0
 
         if should_score:
-            scoring_job_id = get_deterministic_job_id("score_keywords", brief_id)
+            scoring_job_id = get_deterministic_job_id("score_keywords", document_id)
             job_status = await get_job_status_safely(scoring_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
                 job = await redis.enqueue_job(
-                    "score_keywords", brief_id, force=force, _queue_name=queue_name, _job_id=scoring_job_id
+                    "score_keywords", document_id, force=force, _queue_name=queue_name, _job_id=scoring_job_id
                 )
                 if job:
-                    logger.info(f"Waiting for keyword scoring for brief {brief_id}")
+                    logger.info(f"Waiting for keyword scoring for document {document_id}")
                     try:
                         result = await wait_for_job_with_timeout(job, timeout=180, default_value={"status": "timeout"})
                         if result and isinstance(result, dict) and result.get("status") == "success":
@@ -1577,7 +1575,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, brief_id: 
         try:
             # Use update_brief_metadata utility from task_helpers
             await update_brief_metadata(
-                brief_id,
+                document_id,
                 {
                     "keyword_extraction_completed_at": datetime.now(UTC).isoformat(),
                     "keyword_extraction_status": "completed",
@@ -1754,7 +1752,7 @@ async def extract_keywords_from_snapshot(
                     else:
                         stmt = (
                             select(BriefKeyword)
-                            .where(BriefKeyword.brief_id == brief_id, BriefKeyword.source == source)
+                            .where(BriefKeyword.brief_id == document_id, BriefKeyword.source == source)
                             .limit(1)
                         )
 
@@ -1850,7 +1848,7 @@ async def extract_keywords_from_snapshot(
             try:
                 processed_keywords = await store_keywords_in_database(
                     keywords=keywords,
-                    brief_id=brief_id,
+                    brief_id=document_id,
                     snapshot_id=snapshot_id,
                     source=source,
                     language=brief.language.value.lower(),
@@ -1934,7 +1932,7 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
                     raise ValueError(f"Brief with id {brief_id} not found")
 
                 stmt_bk = select(BriefKeyword).where(
-                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.brief_id == document_id,
                     BriefKeyword.source == "snippets",
                     BriefKeyword.is_deleted == False,
                 )
@@ -1982,7 +1980,7 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
                 keywords_ids = await batch_insert_keywords(
                     db=session,
                     keywords=keywords,
-                    brief_id=brief_id,
+                    brief_id=document_id,
                     source="snippets",
                     language=brief.language.value.lower(),
                 )
@@ -2032,7 +2030,7 @@ async def calculate_competitor_usage_and_gap(
                 async with session.begin():
                     # Check if data already exists
                     stmt_gc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.competitor_usage.isnot(None)
+                        BriefKeyword.brief_id == document_id, BriefKeyword.competitor_usage.isnot(None)
                     )
                     result_gc = await session.execute(stmt_gc)
                     gap_count = result_gc.scalar_one()
@@ -2055,7 +2053,7 @@ async def calculate_competitor_usage_and_gap(
                 stmt_bk = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == brief_id)
+                    .where(BriefKeyword.brief_id == document_id)
                 )
                 result_bk = await session.execute(stmt_bk)
                 keywords = result_bk.all()
@@ -2256,7 +2254,7 @@ async def score_keywords(
             if not force:
                 async with session.begin():
                     stmt_sc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.score.isnot(None)
+                        BriefKeyword.brief_id == document_id, BriefKeyword.score.isnot(None)
                     )
                     result_sc = await session.execute(stmt_sc)
                     scored_count = result_sc.scalar_one()
@@ -2292,7 +2290,7 @@ async def score_keywords(
 
                 # Get primary keyword intent
                 stmt_bk = select(BriefKeyword).where(
-                    BriefKeyword.brief_id == brief_id, BriefKeyword.is_primary.is_(True)
+                    BriefKeyword.brief_id == document_id, BriefKeyword.is_primary.is_(True)
                 )
                 result_bk = await session.execute(stmt_bk)
                 primary_keyword = result_bk.scalar_one_or_none()
@@ -2306,7 +2304,7 @@ async def score_keywords(
                 stmt_bkt = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == brief_id)
+                    .where(BriefKeyword.brief_id == document_id)
                 )
 
                 result_bkt = await session.execute(stmt_bkt)
@@ -2423,7 +2421,7 @@ async def score_keywords(
             async with session.begin():
                 stmt_up = (
                     update(BriefKeyword)
-                    .where(BriefKeyword.brief_id == brief_id, BriefKeyword.ai_suggested.is_(True))
+                    .where(BriefKeyword.brief_id == document_id, BriefKeyword.ai_suggested.is_(True))
                     .values(suggested=False, ai_suggested=False)
                 )
                 await session.execute(stmt_up)
@@ -2451,7 +2449,7 @@ async def score_keywords(
             async with session.begin():
                 stmt_bk = (
                     select(BriefKeyword)
-                    .where(BriefKeyword.brief_id == brief_id)
+                    .where(BriefKeyword.brief_id == document_id)
                     .order_by(BriefKeyword.score.desc())
                     .limit(suggestion_count)
                 )
@@ -2571,7 +2569,7 @@ async def get_keyword_embeddings(
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ec = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.cosine_similarity.isnot(None)
+                        BriefKeyword.brief_id == document_id, BriefKeyword.cosine_similarity.isnot(None)
                     )
                     result_ec = await session.execute(stmt_ec)
                     embedded_count = result_ec.scalar_one()
@@ -2619,7 +2617,7 @@ async def get_keyword_embeddings(
                 query = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == brief_id)
+                    .where(BriefKeyword.brief_id == document_id)
                 )
 
                 # Filter by keyword_ids if provided
@@ -2814,7 +2812,7 @@ async def get_keyword_data_from_semrush(
                 async with session.begin():
                     # Check BriefKeyword table specifically for volume and kd
                     stmt_bkc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.brief_id == document_id,
                         or_(BriefKeyword.volume.isnot(None), BriefKeyword.kd.isnot(None)),
                     )
                     result_bkc = await session.execute(stmt_bkc)
@@ -2825,7 +2823,7 @@ async def get_keyword_data_from_semrush(
                         select(func.count(Keyword.id))
                         .join(BriefKeyword)
                         .where(
-                            BriefKeyword.brief_id == brief_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
+                            BriefKeyword.brief_id == document_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
                         )
                     )
                     result_kc = await session.execute(stmt_kc)
@@ -2874,7 +2872,7 @@ async def get_keyword_data_from_semrush(
                 query = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == brief_id, BriefKeyword.is_deleted == False)
+                    .where(BriefKeyword.brief_id == document_id, BriefKeyword.is_deleted == False)
                 )
 
                 # Filter by keyword_ids if provided
@@ -3131,7 +3129,7 @@ async def get_keyword_data_from_semrush(
             async with session.begin():
                 # Check BriefKeyword table
                 stmt_bkc = select(func.count(BriefKeyword.id)).where(
-                    BriefKeyword.brief_id == brief_id, BriefKeyword.volume.isnot(None), BriefKeyword.kd.isnot(None)
+                    BriefKeyword.brief_id == document_id, BriefKeyword.volume.isnot(None), BriefKeyword.kd.isnot(None)
                 )
                 result_bkc = await session.execute(stmt_bkc)
                 final_brief_keyword_count = result_bkc.scalar_one()
@@ -3140,7 +3138,7 @@ async def get_keyword_data_from_semrush(
                 stmt_kc = (
                     select(func.count(Keyword.id))
                     .join(BriefKeyword)
-                    .where(BriefKeyword.brief_id == brief_id, Keyword.volume.isnot(None), Keyword.kd.isnot(None))
+                    .where(BriefKeyword.brief_id == document_id, Keyword.volume.isnot(None), Keyword.kd.isnot(None))
                 )
                 result_kc = await session.execute(stmt_kc)
                 final_keyword_count = result_kc.scalar_one()
@@ -3244,7 +3242,7 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
             if not force:
                 async with session.begin():
                     stmt_ec = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.source == "semrush"
+                        BriefKeyword.brief_id == document_id, BriefKeyword.source == "semrush"
                     )
                     result_ec = await session.execute(stmt_ec)
                     existing_count = result_ec.scalar_one()
@@ -3352,7 +3350,7 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
                     batch_ids = await batch_insert_keywords(
                         db=session,
                         keywords=keyword_texts,
-                        brief_id=brief_id,
+                        brief_id=document_id,
                         language=brief.language.value.lower(),
                         source="semrush",
                         ai_suggested=False,
@@ -3370,7 +3368,7 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
                         batch = keyword_ids[i : i + batch_size]
                         await session.execute(
                             update(BriefKeyword)
-                            .where(BriefKeyword.brief_id == brief_id, BriefKeyword.keyword_id.in_(batch))
+                            .where(BriefKeyword.brief_id == document_id, BriefKeyword.keyword_id.in_(batch))
                             .values(source="semrush", updated_at=datetime.now(UTC))
                         )
 
@@ -3439,7 +3437,7 @@ async def get_keyword_intents(
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.intent.isnot(None)
+                        BriefKeyword.brief_id == document_id, BriefKeyword.intent.isnot(None)
                     )
                     result_ic = await session.execute(stmt_ic)
                     intent_count = result_ic.scalar_one()
@@ -3479,7 +3477,7 @@ async def get_keyword_intents(
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
                     .where(
-                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.brief_id == document_id,
                         BriefKeyword.intent.is_(None),  # Only process keywords without intent
                     )
                 )
@@ -3671,7 +3669,7 @@ async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: 
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_sc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.source == "google_autocomplete"
+                        BriefKeyword.brief_id == document_id, BriefKeyword.source == "google_autocomplete"
                     )
                     result_sc = await session.execute(stmt_sc)
                     suggestion_count = result_sc.scalar_one()
@@ -3724,7 +3722,7 @@ async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: 
                     keyword_ids = await batch_insert_keywords(
                         db=session,
                         keywords=keywords_to_store,
-                        brief_id=brief_id,
+                        brief_id=document_id,
                         language=brief.language.value.lower(),
                         source="google_autocomplete",
                         ai_suggested=False,
@@ -3785,7 +3783,7 @@ async def get_google_ads_keywords(ctx: Mapping[str, Any], brief_id: int, force: 
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_sc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.source == "google_ads"
+                        BriefKeyword.brief_id == document_id, BriefKeyword.source == "google_ads"
                     )
                     result_sc = await session.execute(stmt_sc)
                     suggestion_count = result_sc.scalar_one()
@@ -3839,7 +3837,7 @@ async def get_google_ads_keywords(ctx: Mapping[str, Any], brief_id: int, force: 
                     keyword_ids = await batch_insert_keywords(
                         db=session,
                         keywords=keywords_to_store,
-                        brief_id=brief_id,
+                        brief_id=document_id,
                         language=brief.language.value.lower(),
                         source="google_ads",
                         ai_suggested=False,
@@ -3901,7 +3899,7 @@ async def generate_keywords_from_seed(
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_aic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.source == "ai_generated"
+                        BriefKeyword.brief_id == document_id, BriefKeyword.source == "ai_generated"
                     )
                     result_aic = await session.execute(stmt_aic)
                     generated_count = result_aic.scalar_one()
@@ -3944,7 +3942,7 @@ async def generate_keywords_from_seed(
                 stmt_bkt = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == brief_id, BriefKeyword.id == seed_keyword_id)
+                    .where(BriefKeyword.brief_id == document_id, BriefKeyword.id == seed_keyword_id)
                 )
                 result_bkt = await session.execute(stmt_bkt)
                 row = result_bkt.one_or_none()
@@ -4036,7 +4034,7 @@ async def generate_keywords_from_seed(
                     stmt_bkt = (
                         select(BriefKeyword, Keyword.keyword_text)
                         .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                        .where(BriefKeyword.brief_id == brief_id, BriefKeyword.keyword_id.in_(keyword_ids))
+                        .where(BriefKeyword.brief_id == document_id, BriefKeyword.keyword_id.in_(keyword_ids))
                     )
                     result_bkt = await session.execute(stmt_bkt)
                     keyword_rows = result_bkt.all()
@@ -4135,10 +4133,10 @@ async def populate_keyword_data(ctx: Mapping[str, Any], brief_id: int, keyword_i
             job_status = await get_job_status_safely(semrush_data_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
-                logger.info(f"Enqueuing SEMrush data job for brief {brief_id}")
+                logger.info(f"Enqueuing SEMrush data job for document {document_id}")
                 job = await redis.enqueue_job(
                     "get_keyword_data_from_semrush",
-                    brief_id,
+                    document_id,
                     force=True,
                     keyword_ids=keyword_ids,
                     _queue_name=queue_name,
@@ -4161,7 +4159,7 @@ async def populate_keyword_data(ctx: Mapping[str, Any], brief_id: int, keyword_i
                 logger.info(f"Enqueuing intent job for brief {brief_id}")
                 job = await redis.enqueue_job(
                     "get_keyword_intents",
-                    brief_id,
+                    document_id,
                     force=True,
                     keyword_ids=keyword_ids,
                     _queue_name=queue_name,
@@ -4184,7 +4182,7 @@ async def populate_keyword_data(ctx: Mapping[str, Any], brief_id: int, keyword_i
                 logger.info(f"Enqueuing embedding job for brief {brief_id}")
                 job = await redis.enqueue_job(
                     "get_keyword_embeddings",
-                    brief_id,
+                    document_id,
                     force=True,
                     keyword_ids=keyword_ids,
                     _queue_name=queue_name,
@@ -4207,7 +4205,7 @@ async def populate_keyword_data(ctx: Mapping[str, Any], brief_id: int, keyword_i
                 logger.info(f"Enqueuing competitor usage count job for brief {brief_id}")
                 job = await redis.enqueue_job(
                     "calculate_competitor_usage_and_gap",
-                    brief_id,
+                    document_id,
                     force=True,
                     _queue_name=queue_name,
                     _job_id=competitor_usage_count_job_id,
@@ -4245,15 +4243,15 @@ async def populate_keyword_data(ctx: Mapping[str, Any], brief_id: int, keyword_i
                     logger.error(f"Error waiting for manual data jobs: {str(e)}")
 
             try:
-                scoring_job_id = get_deterministic_job_id("score_keywords", brief_id, "manual_addition")
+                scoring_job_id = get_deterministic_job_id("score_keywords", document_id, "manual_addition")
                 job_status = await get_job_status_safely(scoring_job_id, redis)
 
                 if job_status not in ["queued", "in_progress"]:
                     job = await redis.enqueue_job(
-                        "score_keywords", brief_id, force=True, _queue_name=queue_name, _job_id=scoring_job_id
+                        "score_keywords", document_id, force=True, _queue_name=queue_name, _job_id=scoring_job_id
                     )
                     if job:
-                        logger.info(f"Waiting for keyword scoring for brief {brief_id}")
+                        logger.info(f"Waiting for keyword scoring for document {document_id}")
                         try:
                             result = await wait_for_job_with_timeout(
                                 job, timeout=180, default_value={"status": "timeout"}

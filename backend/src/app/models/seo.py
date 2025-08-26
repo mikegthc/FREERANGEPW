@@ -1,7 +1,7 @@
 """SEO models."""
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from sqlalchemy import (
     Boolean,
@@ -243,6 +243,7 @@ class ContentOptimization(Document):
         primaryjoin="ContentOptimization.brief_id == Brief.id",
         lazy="selectin",
     )
+
     page_snapshot: Mapped["PageSnapshot"] = relationship("PageSnapshot", back_populates="content_optimizations")
 
     @property
@@ -257,14 +258,14 @@ class ContentOptimization(Document):
 
     @property
     def country(self) -> str | None:
-        """Get the country code from the associated brief."""
+        """Get the country code from the associated document."""
         if self.brief:
             return self.brief.country
         return None
 
     @property
     def language(self) -> str | None:
-        """Get the language code from the associated brief."""
+        """Get the language code from the associated document."""
         if self.brief:
             return self.brief.language
         return None
@@ -283,13 +284,15 @@ class BriefSection(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True, nullable=True)
     name: Mapped[str] = mapped_column(String(100))  # e.g., "overview", "performance", etc.
     content: Mapped[str] = mapped_column(Text)
     display: Mapped[bool] = mapped_column(default=True)
     template_id: Mapped[int | None] = mapped_column(ForeignKey("section_templates.id"), nullable=True)
 
     # Relationships
-    brief: Mapped[Brief] = relationship("Brief", back_populates="sections")
+    brief: Mapped[Brief] = relationship("Brief", back_populates="sections", foreign_keys=[brief_id])
+    document: Mapped[Document | None] = relationship("Document", foreign_keys=[document_id])
     template: Mapped["SectionTemplate"] = relationship("SectionTemplate", back_populates="sections")
 
 
@@ -464,6 +467,7 @@ class BriefKeyword(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True, nullable=True)
     keyword_id: Mapped[int] = mapped_column(ForeignKey("keyword.id"), index=True)
     volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kd: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Keyword Difficulty
@@ -479,7 +483,8 @@ class BriefKeyword(Base):
     )  # e.g., "semrush", "tracked_page", "competitor"
 
     # Relationships
-    brief: Mapped[Brief] = relationship("Brief", back_populates="keywords")
+    brief: Mapped[Brief] = relationship("Brief", back_populates="keywords", foreign_keys=[brief_id])
+    document: Mapped[Document | None] = relationship("Document", foreign_keys=[document_id])
     keyword: Mapped[Keyword] = relationship("Keyword", back_populates="brief_keywords")
     placements: Mapped[list["Placement"]] = relationship("Placement", back_populates="brief_keyword")
 

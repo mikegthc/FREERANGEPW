@@ -70,9 +70,9 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = F
                 # Get brief country and language if available
                 country = None
                 language = None
-                if tracked_page.brief_id:
+                if tracked_page.document_id:
                     # Get the associated brief to access country and language
-                    brief_result = await session.execute(select(Brief).where(Brief.id == tracked_page.brief_id))
+                    brief_result = await session.execute(select(Brief).where(Brief.id == tracked_page.document_id))
                     brief = brief_result.scalar_one_or_none()
                     if brief:
                         # Use country and language objects directly
@@ -402,36 +402,36 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
         return f"Error in generate_tracked_page_ai_insights: {str(e)}"
 
 
-async def process_tracked_pages_for_graph(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
+async def process_tracked_pages_for_graph(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
     """Process tracked pages for a brief using graph-based approach.
 
     Args:
         redis: ArqRedis client
-        brief_id: ID of the brief
+        document_id: ID of the brief
         force: If True, will force reprocessing even if already done
 
     Returns:
         dict[str, Any]: Results for each tracked page
     """
-    logger.info(f"Processing tracked pages for brief {brief_id} with force={force}")
+    logger.info(f"Processing tracked pages for brief {document_id} with force={force}")
 
     # Get tracked pages using optimized DB access
     async with optimized_transaction_pattern() as session:
         # Query with short transaction
         async with session.begin():
-            stmt_tp = select(TrackedPage).where(TrackedPage.brief_id == brief_id)
+            stmt_tp = select(TrackedPage).where(TrackedPage.document_id == document_id)
             result_tp = await session.execute(stmt_tp)
             tracked_pages = result_tp.scalars().all()
 
     if not tracked_pages:
-        logger.warning(f"No tracked pages found for brief {brief_id}")
-        return {"status": "no_tracked_pages", "brief_id": brief_id}
+        logger.warning(f"No tracked pages found for brief {document_id}")
+        return {"status": "no_tracked_pages", "document_id": document_id}
 
     # Process each tracked page
     results = {}
     for tracked_page in tracked_pages:
         # Generate a deterministic job ID
-        job_id = get_deterministic_job_id("tracked_page", tracked_page.id, f"brief_{brief_id}")
+        job_id = get_deterministic_job_id("tracked_page", tracked_page.id, f"brief_{document_id}")
 
         # If force is true, check and delete existing job first
         if force:
@@ -498,9 +498,9 @@ async def process_tracked_pages_for_graph(redis: ArqRedis, brief_id: int, force:
         async with optimized_transaction_pattern() as session:
             # Step 1: Query with short transaction
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
+                brief = await session.get(Brief, document_id)
                 if not brief:
-                    logger.error(f"Brief {brief_id} not found when updating tracked page status")
+                    logger.error(f"Brief {document_id} not found when updating tracked page status")
 
             if brief:
                 # Step 2: Prepare data - Handle case where brief_metadata might be a string
@@ -530,7 +530,7 @@ async def process_tracked_pages_for_graph(redis: ArqRedis, brief_id: int, force:
                 # Step 3: Update with new transaction
                 async with session.begin():
                     # Refresh the brief
-                    brief = await session.get(Brief, brief_id)
+                    brief = await session.get(Brief, document_id)
                     if brief:
                         brief.brief_metadata = metadata
     except Exception as e:
