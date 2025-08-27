@@ -6,11 +6,11 @@
     :should-show="({ state }) => !state.selection.empty">
     <!-- Panel 1 (top) -->
     <div
-      v-if="!showSecondMenu"
+      v-if="activeMenu === 1"
       class="flex h-10 p-0.5 items-center rounded bg-white shadow-md">
       <button
         class="flex flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
-        @click="openSecondMenu">
+        @click="activeMenu = 2">
         <LucideSparkles
           :size="16"
           :stroke-width="1" />
@@ -118,9 +118,17 @@
 
     <!-- Panel 2 (bottom) -->
     <div
-      v-else
+      v-else-if="activeMenu === 2"
       class="">
-      <LibraryTiptapExtensionsAIBubbleMenu :replaceText="replaceText" />
+      <LibraryTiptapExtensionsAIBubbleMenu @submit="activeMenu = 3" />
+    </div>
+
+    <div
+      v-else-if="activeMenu === 3"
+      class="">
+      <LibraryTiptapExtensionsAIResultBubbleMenu
+        @replace="replaceText"
+        @discard="activeMenu = 1" />
     </div>
   </BubbleMenu>
 </template>
@@ -242,7 +250,7 @@ const unsetLink = () => {
 }
 
 /*ASK AI*/
-const showSecondMenu = ref(false)
+const activeMenu = ref(1)
 const editorWidth = ref(0)
 const editorLeft = ref(0)
 
@@ -261,34 +269,35 @@ const floatingOpts = computed(() => ({
     { name: 'flip', options: { fallbackPlacements: [] } },
     { name: 'offset', options: { mainAxis: 10 } }
   ],
-  getReferenceClientRect: showSecondMenu.value
-    ? () => {
-        const sel = window.getSelection()
-        if (sel?.rangeCount) {
-          const rect = sel.getRangeAt(0).getBoundingClientRect()
+  getReferenceClientRect:
+    activeMenu.value === 2
+      ? () => {
+          const sel = window.getSelection()
+          if (sel?.rangeCount) {
+            const rect = sel.getRangeAt(0).getBoundingClientRect()
+            return {
+              top: rect.bottom,
+              bottom: rect.bottom,
+              left: rect.left,
+              right: rect.right,
+              width: rect.width,
+              height: rect.height
+            }
+          }
+          calcEditorRect()
           return {
-            top: rect.bottom,
-            bottom: rect.bottom,
-            left: rect.left,
-            right: rect.right,
-            width: rect.width,
-            height: rect.height
+            top: 0,
+            bottom: 0,
+            left: editorLeft.value,
+            right: editorLeft.value + editorWidth.value,
+            width: editorWidth.value,
+            height: 0
           }
         }
-        calcEditorRect()
-        return {
-          top: 0,
-          bottom: 0,
-          left: editorLeft.value,
-          right: editorLeft.value + editorWidth.value,
-          width: editorWidth.value,
-          height: 0
-        }
-      }
-    : undefined
+      : undefined
 }))
 
-watch(showSecondMenu, async () => {
+watch(activeMenu, async () => {
   // ensure editorWidth & editorLeft are accurate
   await nextTick()
   calcEditorRect()
@@ -297,22 +306,11 @@ watch(showSecondMenu, async () => {
   plugin?.update(editor.view, null)
 })
 
-const openSecondMenu = () => {
-  showSecondMenu.value = true
-}
-const closeSecondMenu = () => {
-  showSecondMenu.value = false
-}
-
 editor.on('selectionUpdate', ({ editor }) => {
   if (editor.state.selection.empty) {
-    showSecondMenu.value = false
+    activeMenu.value = 1
   }
 })
-
-const replaceText = (text: string) => {
-  console.log(text)
-}
 
 const getSelectedNode = () => {
   editor.chain().focus().deleteCustomBlock().run()
@@ -328,5 +326,28 @@ const getSelectedNode = () => {
   console.log('state', state.doc)
   // fallback: return the root doc node
   return state.doc
+}
+
+const replaceText = (newText: string) => {
+  const { state, view } = editor
+  const { selection, schema, tr } = state
+  const { $from } = selection
+
+  // Find the nearest customBlock parent
+  const customBlockPos =
+    $from.blockRange()?.parent?.type.name === 'customBlock'
+      ? $from.before()
+      : $from.path.findIndex(
+          (_, idx) => $from.node(idx).type.name === 'customBlock'
+        )
+
+  if (customBlockPos === -1) return false
+
+  // Replace whatever is selected inside that customBlock
+  const textNode = schema.text(newText)
+  tr.replaceSelectionWith(textNode)
+
+  view.dispatch(tr)
+  return true
 }
 </script>

@@ -8,11 +8,13 @@
         class="shrink-0 w-4 h-4 text-purple-600" />
       <Input
         placeholder="Ask AI to edit or generate..."
-        class="text-sm h-4 border-none outline-none shadow-none focus:border-none focus:outline-none focus-visible:ring-0"
-        ref="inputRef" />
+        class="text-sm h-7 p-0 border-none outline-none shadow-none focus:border-none focus:outline-none focus-visible:ring-0"
+        ref="inputRef"
+        v-model="promptInput" />
       <Button
         class="flex shrink-0 w-7 h-7 justify-center items-center p-0 rounded-full bg-violet-800"
-        :variant="'default'">
+        :variant="'default'"
+        @click="inputSubmit()">
         <LucideArrowUp
           :size="16"
           :stroke-width="2"
@@ -146,7 +148,7 @@ const checkboxItems = [
 ]
 const selectedCheckboxes = ref<string[]>([])
 
-function toggleCheckbox(id: string, checked: boolean) {
+const toggleCheckbox = (id: string, checked: boolean) => {
   if (checked) {
     if (!selectedCheckboxes.value.includes(id)) {
       selectedCheckboxes.value.push(id)
@@ -156,14 +158,23 @@ function toggleCheckbox(id: string, checked: boolean) {
   }
 }
 
-function open(key: string) {
+const open = (key: string) => {
   openMenu.value[key] = true
 }
 
-function close(key: string, delay = 300) {
+const close = (key: string, delay = 300) => {
   closeTimers.value[key] = window.setTimeout(() => {
     openMenu.value[key] = false
     delete closeTimers.value[key]
   }, delay)
+}
+
+const promptInput = defineModel<string>({ default: '' })
+const emit = defineEmits<{
+  (e: 'submit', value: string): void
+}>()
+
+const inputSubmit = () => {
+  emit('submit', promptInput.value)
 }
 </script>
