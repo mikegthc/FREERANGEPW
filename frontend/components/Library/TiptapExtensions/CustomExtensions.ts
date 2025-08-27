@@ -2,6 +2,9 @@ import { Node, type RawCommands } from '@tiptap/core'
 import { Plugin, PluginKey, TextSelection } from 'prosemirror-state'
 import { keymap } from 'prosemirror-keymap'
 import { Extension, type Command } from '@tiptap/core'
+import debounce from 'lodash-es/throttle'
+import { defaultMarkdownSerializer } from 'prosemirror-markdown'
+import { customMarkdownSerializer } from './CustomMarkdownSerializer'
 
 declare module '@tiptap/core' {
   interface Commands<ReturnType> {
@@ -47,6 +50,29 @@ export const CustomBlock = Node.create({
       },
       0
     ]
+  },
+  addNodeView() {
+    return ({ node }) => {
+      const sendToBackend = debounce(
+        async (markdown: string, firstChildTag?: string) => {
+          console.log(markdown, firstChildTag)
+        },
+        600
+      )
+
+      return {
+        update: (updatedNode) => {
+          if (updatedNode.type.name === this.name) {
+            // 🆕 ProseMirror node → Markdown
+            const markdown = customMarkdownSerializer.serialize(updatedNode)
+
+            const firstChildTag = updatedNode.content?.content?.[0]?.type
+            sendToBackend(markdown, firstChildTag)
+          }
+          return true
+        }
+      }
+    }
   }
 })
 
