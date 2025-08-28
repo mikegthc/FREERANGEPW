@@ -6,13 +6,13 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.seo import PerformanceMetrics
-from app.models.tracked_page import TrackedPage
-from app.schemas.metrics import (
+from src.app.core.db.crud_base import BaseCRUD
+from src.app.models.seo import PerformanceMetrics
+from src.app.models.tracked_page import TrackedPage
+from src.app.schemas.metrics import (
     PerformanceMetricsCreate,
     PerformanceMetricsUpdate,
 )
-from src.app.core.db.crud_base import BaseCRUD
 
 
 class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCreate, PerformanceMetricsUpdate]):
@@ -239,4 +239,4 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
         return "; ".join(insights) if insights else None
 
 
-metrics = PerformanceMetricsCRUD(PerformanceMetrics)
+crud_metrics = PerformanceMetricsCRUD(PerformanceMetrics)

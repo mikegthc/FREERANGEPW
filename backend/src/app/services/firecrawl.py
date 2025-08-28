@@ -11,7 +11,7 @@ from loguru import logger
 
 from src.app.core.config import settings
 
-FIRECRAWL_API_URL = "https://api.firecrawl.dev/v1/scrape"
+FIRECRAWL_API_URL = "https://api.firecrawl.dev/v2/scrape"
 
 EXCLUDED_TAGS = [
     # ─── Pop‑ups & overlays ──────────────────────────────────────────────
@@ -51,6 +51,12 @@ EXCLUDED_TAGS = [
     "#comments",
     ".comment-section",
     "#comment-section",
+    # ─── Iframe sections ────────────────────────────────────────────────
+    "iframe",
+    ".iframe",
+    "#iframe",
+    ".c-iframe",
+    "#c-iframe",
 ]
 
 
@@ -172,7 +178,7 @@ class FirecrawlService:
                 "excludeTags": EXCLUDED_TAGS,
                 "waitFor": 5000,
                 "blockAds": True,
-                "timeout": 15000,  # 15 seconds
+                "timeout": 30000,  # 30 seconds
                 "proxy": "basic",  # Default proxy type
             }
 
@@ -246,7 +252,7 @@ class FirecrawlService:
                     FIRECRAWL_API_URL,
                     headers=self.headers,
                     json=request_data,
-                    timeout=35.0,  # Give slightly more time than the scrape timeout
+                    timeout=45.0,  # Give slightly more time than the scrape timeout
                 )
 
                 # Log the status code for debugging
@@ -365,7 +371,7 @@ class FirecrawlService:
                     "excludeTags": EXCLUDED_TAGS,
                     "waitFor": 5000,
                     "blockAds": True,
-                    "timeout": 15000,  # 15 seconds
+                    "timeout": 30000,  # 30 seconds
                     "proxy": "stealth",  # Use stealth proxy instead of basic
                 }
 
@@ -378,7 +384,7 @@ class FirecrawlService:
                             FIRECRAWL_API_URL,
                             headers=self.headers,
                             json=request_data,
-                            timeout=21.0,  # Give slightly more time than the scrape timeout
+                            timeout=35.0,  # Give slightly more time than the scrape timeout
                         )
                         response.raise_for_status()
                         result = response.json()

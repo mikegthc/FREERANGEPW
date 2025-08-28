@@ -17,10 +17,43 @@ configure_aws() {
 }
 
 # Function to generate database name
+#generate_db_name() {
+#    local branch_name="${BITBUCKET_BRANCH//\//_}"
+#    local db_name="db_${branch_name}_${BITBUCKET_BUILD_NUMBER}"
+#    echo "${db_name//-/_}"
+#}
+
+# Function to generate database name
 generate_db_name() {
-    local branch_name="${BITBUCKET_BRANCH//\//_}"
-    local db_name="db_${branch_name}_${BITBUCKET_BUILD_NUMBER}"
-    echo "${db_name//-/_}"
+    local branch="${BITBUCKET_BRANCH}"
+    local build_number="${BITBUCKET_BUILD_NUMBER}"
+
+    MAX_LEN=32
+    HASH_LEN=6
+    FRONTEND_TAG="-fe"
+    BACKEND_TAG="-be"
+
+    # Extract final part of branch name
+    name_part="${branch##*/}"
+
+    # Normalize names
+    normalized=$(echo "$name_part" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g')
+    normalized_db=$(echo "$name_part" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/_/g')
+
+    # Generate stable hash from branch name
+    hash=$(echo -n "$branch" | sha1sum | cut -c1-$HASH_LEN)
+
+    # Format: prefix_hash_build
+    db_suffix="_${hash}_${build_number}"
+    prefix_len_db=$((MAX_LEN - ${#db_suffix}))
+    if [ "$prefix_len_db" -le 0 ]; then
+        database_name="${db_suffix:1:$MAX_LEN}"  # trim underscore
+    else
+        db_prefix="${normalized_db:0:$prefix_len_db}"
+        database_name="${db_prefix}${db_suffix}"
+    fi
+
+    echo "$database_name"
 }
 
 # Function to fetch secrets from AWS Secrets Manager
@@ -32,6 +65,7 @@ fetch_secrets() {
         echo "Error fetching secrets from AWS Secrets Manager"
         return 1
     fi
+    
     echo "$secrets"
 }
 
@@ -41,7 +75,7 @@ create_db_env_file() {
     local db_name="$2"
     local env_file="$3"
 
-    echo "$secrets"
+    #echo "$secrets"
 
     echo "Creating database environment file..."
     
@@ -90,6 +124,8 @@ main() {
 
     # Generate database name
     DB_NAME=$(generate_db_name)
+
+    echo "Generated POSTGRES_DB: $DB_NAME"
 
     # Fetch secrets from AWS Secrets Manager
     SECRETS=$(fetch_secrets "${APP_ENV}/backend")

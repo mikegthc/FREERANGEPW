@@ -116,11 +116,15 @@ async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int
                             competitor_page_id=competitor_page_id,
                             scraped_at=now,
                             raw_html="",
+                            cleaned_html="",
                             markdown_content="",
                             content_hash="",
                             status="failed",
                             error_message=error_msg,
-                            page_metadata={"error": error_msg, "scraped_at": now.isoformat()},
+                            page_metadata={
+                                "error": error_msg,
+                                "scraped_at": now.isoformat(),
+                            },
                             created_at=now,
                             updated_at=now,
                         )
@@ -130,12 +134,13 @@ async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int
 
                     data = response.get("data", {})
                     raw_html = data.get("rawHtml", "")
+                    cleaned_html = data.get("html", "")
                     markdown = data.get("markdown", "")
                     if markdown:
                         # Normalize markdown content
                         markdown = normalise_markdown(markdown)
 
-                    if not raw_html:
+                    if not raw_html or not cleaned_html:
                         error_msg = "Empty HTML content in response"
                         logger.error(f"❌ {error_msg} for {competitor_page.url}")
                         raise Retry(defer=RETRY_DELAY)
@@ -147,8 +152,9 @@ async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int
                         competitor_page_id=competitor_page_id,
                         scraped_at=now,
                         raw_html=raw_html,
+                        cleaned_html=cleaned_html,
                         markdown_content=markdown,
-                        content_hash=str(hash(raw_html)),
+                        content_hash=str(hash(cleaned_html)),
                         status="completed",
                         error_message=None,
                         page_metadata={
@@ -156,7 +162,9 @@ async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int
                             "warnings": data.get("warning"),
                             "llm_extraction": data.get("llm_extraction"),
                             "screenshot": data.get("screenshot"),
-                            "additional_screenshots": get_nested(data, ["actions", "screenshots"], []),
+                            "additional_screenshots": get_nested(
+                                data, ["actions", "screenshots"], []
+                            ),
                             "metadata": data.get("metadata", {}),
                             "scraped_at": now.isoformat(),
                         },
@@ -226,7 +234,9 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
 
                 try:
                     # Create analyzer instance
-                    analyzer = ContentAnalyzer(snapshot.raw_html, competitor_page.url)
+                    analyzer = ContentAnalyzer(
+                        snapshot.raw_html, snapshot.cleaned_html, competitor_page.url
+                    )
 
                     # Run analyses
                     structured_data = analyzer.analyze_structured_data()
@@ -235,33 +245,60 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
                     faq_analysis = analyzer.analyze_faqs()
 
                     # Calculate word count and text/HTML ratio
-                    text_content = analyzer.soup.get_text(strip=True)
+                    text_content = analyzer.cleaned_soup.get_text(strip=True)
                     word_count = len(text_content.split())
-                    text_html_ratio = len(text_content) / len(snapshot.raw_html) if snapshot.raw_html else None
+                    text_html_ratio = (
+                        len(text_content) / len(snapshot.cleaned_html)
+                        if snapshot.cleaned_html
+                        else None
+                    )
 
                     # Count headings
-                    heading_counts = {f"h{i}_count": len(analyzer.soup.find_all(f"h{i}")) for i in range(1, 7)}
+                    heading_counts = {
+                        f"h{i}_count": len(analyzer.cleaned_soup.find_all(f"h{i}"))
+                        for i in range(1, 7)
+                    }
 
                     # Extract meta tags
                     meta_tags = {
-                        "title": analyzer.soup.title.string if analyzer.soup.title else None,
-                        "description": analyzer.soup.find("meta", {"name": "description"})["content"]
-                        if analyzer.soup.find("meta", {"name": "description"})
-                        else None,
-                        "robots": analyzer.soup.find("meta", {"name": "robots"})["content"]
-                        if analyzer.soup.find("meta", {"name": "robots"})
-                        else None,
-                        "canonical": analyzer.soup.find("link", {"rel": "canonical"})["href"]
-                        if analyzer.soup.find("link", {"rel": "canonical"})
-                        else None,
+                        "title": (
+                            analyzer.raw_soup.title.string
+                            if analyzer.raw_soup.title
+                            else None
+                        ),
+                        "description": (
+                            analyzer.raw_soup.find("meta", {"name": "description"})[
+                                "content"
+                            ]
+                            if analyzer.raw_soup.find("meta", {"name": "description"})
+                            else None
+                        ),
+                        "robots": (
+                            analyzer.raw_soup.find("meta", {"name": "robots"})[
+                                "content"
+                            ]
+                            if analyzer.raw_soup.find("meta", {"name": "robots"})
+                            else None
+                        ),
+                        "canonical": (
+                            analyzer.raw_soup.find("link", {"rel": "canonical"})["href"]
+                            if analyzer.raw_soup.find("link", {"rel": "canonical"})
+                            else None
+                        ),
                     }
 
                     # Count resources
                     resource_counts = {
-                        "scripts": len(analyzer.soup.find_all("script")),
-                        "stylesheets": len(analyzer.soup.find_all("link", {"rel": "stylesheet"})),
-                        "images": len(analyzer.soup.find_all("img")),
-                        "fonts": len(analyzer.soup.find_all("link", {"rel": ["preload", "stylesheet"], "as": "font"})),
+                        "scripts": len(analyzer.raw_soup.find_all("script")),
+                        "stylesheets": len(
+                            analyzer.raw_soup.find_all("link", {"rel": "stylesheet"})
+                        ),
+                        "images": len(analyzer.cleaned_soup.find_all("img")),
+                        "fonts": len(
+                            analyzer.raw_soup.find_all(
+                                "link", {"rel": ["preload", "stylesheet"], "as": "font"}
+                            )
+                        ),
                     }
 
                     # Store all analysis data in the new structured format
@@ -269,48 +306,91 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
                         "version": "1.0",
                         "analyzed_at": datetime.now(UTC).isoformat(),
                         "structured_data": {
-                            "schemas_found": get_nested(structured_data, ["schemas_found"], []),
+                            "schemas_found": get_nested(
+                                structured_data, ["schemas_found"], []
+                            ),
                             "by_type": get_nested(structured_data, ["by_type"], {}),
                             "counts": get_nested(
-                                structured_data, ["counts"], {"json_ld": 0, "microdata": 0, "rdfa": 0, "opengraph": 0}
+                                structured_data,
+                                ["counts"],
+                                {
+                                    "json_ld": 0,
+                                    "microdata": 0,
+                                    "rdfa": 0,
+                                    "opengraph": 0,
+                                },
                             ),
                             "summary": get_nested(
                                 structured_data,
                                 ["summary"],
-                                {"total_schemas": 0, "schema_types": [], "implementation_counts": {}},
+                                {
+                                    "total_schemas": 0,
+                                    "schema_types": [],
+                                    "implementation_counts": {},
+                                },
                             ),
                         },
                         "content_elements": {
                             "faqs": {
                                 "count": get_nested(faq_analysis, ["count"], 0),
                                 "items": get_nested(faq_analysis, ["faqs"], []),
-                                "has_schema_markup": get_nested(faq_analysis, ["has_schema_markup"], False),
+                                "has_schema_markup": get_nested(
+                                    faq_analysis, ["has_schema_markup"], False
+                                ),
                             },
                             "images": {
-                                "count": get_nested(visual_elements, ["images", "count"], 0),
-                                "with_alt": get_nested(visual_elements, ["images", "with_alt"], 0),
-                                "details": get_nested(visual_elements, ["images", "details"], []),
+                                "count": get_nested(
+                                    visual_elements, ["images", "count"], 0
+                                ),
+                                "with_alt": get_nested(
+                                    visual_elements, ["images", "with_alt"], 0
+                                ),
+                                "details": get_nested(
+                                    visual_elements, ["images", "details"], []
+                                ),
                             },
                             "tables": {
-                                "count": get_nested(visual_elements, ["tables", "count"], 0),
+                                "count": get_nested(
+                                    visual_elements, ["tables", "count"], 0
+                                ),
                                 "with_headers": sum(
                                     1
                                     for t in get_nested(
-                                        visual_elements, ["tables", "details"], cast(list[dict[str, Any]], [])
+                                        visual_elements,
+                                        ["tables", "details"],
+                                        cast(list[dict[str, Any]], []),
                                     )
                                     if t.get("has_header", False)
                                 ),
-                                "details": get_nested(visual_elements, ["tables", "details"], []),
+                                "details": get_nested(
+                                    visual_elements, ["tables", "details"], []
+                                ),
                             },
                             "links": {
-                                "internal_count": get_nested(visual_elements, ["links", "internal_count"], 0),
-                                "external_count": get_nested(visual_elements, ["links", "external_count"], 0),
-                                "internal_links": get_nested(visual_elements, ["links", "internal_links"], []),
-                                "external_links": get_nested(visual_elements, ["links", "external_links"], []),
+                                "internal_count": get_nested(
+                                    visual_elements, ["links", "internal_count"], 0
+                                ),
+                                "external_count": get_nested(
+                                    visual_elements, ["links", "external_count"], 0
+                                ),
+                                "internal_links": get_nested(
+                                    visual_elements, ["links", "internal_links"], []
+                                ),
+                                "external_links": get_nested(
+                                    visual_elements, ["links", "external_links"], []
+                                ),
                             },
                             "ctas": {
-                                "count": len(cta_positions) if isinstance(cta_positions, list) else 0,
-                                "items": cta_positions if isinstance(cta_positions, list) else [],
+                                "count": (
+                                    len(cta_positions)
+                                    if isinstance(cta_positions, list)
+                                    else 0
+                                ),
+                                "items": (
+                                    cta_positions
+                                    if isinstance(cta_positions, list)
+                                    else []
+                                ),
                                 "by_section": {},  # Group CTAs by section if needed
                             },
                         },
@@ -323,7 +403,11 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
                         },
                         "performance_metrics": {
                             "load_time": None,  # Would need real browser data
-                            "page_size": len(snapshot.raw_html) if snapshot.raw_html else 0,
+                            "page_size": (
+                                len(snapshot.cleaned_html)
+                                if snapshot.cleaned_html
+                                else 0
+                            ),
                             "resource_counts": resource_counts,
                         },
                     }
@@ -370,13 +454,30 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
                             "structured_data": {
                                 "schemas_found": [],
                                 "by_type": {},
-                                "counts": {"json_ld": 0, "microdata": 0, "rdfa": 0, "opengraph": 0},
-                                "summary": {"total_schemas": 0, "schema_types": [], "implementation_counts": {}},
+                                "counts": {
+                                    "json_ld": 0,
+                                    "microdata": 0,
+                                    "rdfa": 0,
+                                    "opengraph": 0,
+                                },
+                                "summary": {
+                                    "total_schemas": 0,
+                                    "schema_types": [],
+                                    "implementation_counts": {},
+                                },
                             },
                             "content_elements": {
-                                "faqs": {"count": 0, "items": [], "has_schema_markup": False},
+                                "faqs": {
+                                    "count": 0,
+                                    "items": [],
+                                    "has_schema_markup": False,
+                                },
                                 "images": {"count": 0, "with_alt": 0, "details": []},
-                                "tables": {"count": 0, "with_headers": 0, "details": []},
+                                "tables": {
+                                    "count": 0,
+                                    "with_headers": 0,
+                                    "details": [],
+                                },
                                 "links": {
                                     "internal_count": 0,
                                     "external_count": 0,
@@ -397,12 +498,26 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
                                     "h6_count": 0,
                                 },
                                 "keyword_density": {},
-                                "meta_tags": {"title": None, "description": None, "robots": None, "canonical": None},
+                                "meta_tags": {
+                                    "title": None,
+                                    "description": None,
+                                    "robots": None,
+                                    "canonical": None,
+                                },
                             },
                             "performance_metrics": {
                                 "load_time": None,
-                                "page_size": len(snapshot.raw_html) if snapshot.raw_html else 0,
-                                "resource_counts": {"scripts": 0, "stylesheets": 0, "images": 0, "fonts": 0},
+                                "page_size": (
+                                    len(snapshot.cleaned_html)
+                                    if snapshot.cleaned_html
+                                    else 0
+                                ),
+                                "resource_counts": {
+                                    "scripts": 0,
+                                    "stylesheets": 0,
+                                    "images": 0,
+                                    "fonts": 0,
+                                },
                             },
                         }
                     except Exception as inner_e:

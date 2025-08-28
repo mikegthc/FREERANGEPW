@@ -525,4 +525,9 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_competitor_pages_url"), table_name="competitor_pages")
     op.drop_index(op.f("ix_competitor_pages_domain"), table_name="competitor_pages")
     op.drop_table("competitor_pages")
+    op.execute("DROP TYPE languageenum;")
+    op.execute("DROP TYPE userrole;")
+    op.execute("DROP TYPE countryenum;")
+    op.execute("DROP TYPE pagetype;")
+    op.execute("DROP TYPE pagestatus;")
     # ### end Alembic commands ###

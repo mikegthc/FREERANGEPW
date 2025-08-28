@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -15,11 +16,10 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy import (
-    Enum as SQLAlchemyEnum,
-)
+from sqlalchemy import Enum as SQLAlchemyEnum
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy_utils import generic_relationship
 
 from ..core.db.base_model import Base, UserTrackedBase
 from ..core.utils.common import get_nested
@@ -308,6 +308,7 @@ class PageSnapshot(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64))  # SHA-256
     raw_html: Mapped[str | None] = mapped_column(Text, nullable=True)
+    cleaned_html: Mapped[str | None] = mapped_column(Text, nullable=True)
     page_metadata: Mapped[dict[str, Any]] = mapped_column(JSONB)
     scraped_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
@@ -409,6 +410,10 @@ class PageContent(Base):
             unique=True,
             postgresql_where=text("is_deleted = false"),
         ),
+        CheckConstraint(
+            "(target_type IS NULL AND target_id IS NULL) OR (target_type IS NOT NULL AND target_id IS NOT NULL)",
+            name="ck_page_content_target_pair",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -418,8 +423,12 @@ class PageContent(Base):
     position: Mapped[str] = mapped_column(String(50), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
 
+    target_type = mapped_column(String(50), nullable=True)
+    target_id = mapped_column(Integer, nullable=True)
+
     # Relationships
     snapshot: Mapped[PageSnapshot] = relationship("PageSnapshot", back_populates="page_content")
+    target = generic_relationship(target_type, target_id)
 
 
 class SnapshotHeading(Base):
@@ -450,6 +459,7 @@ class Keyword(Base):
     volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kd: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Keyword Difficulty
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    intent: Mapped[str | None] = mapped_column(String(100), nullable=True)
     suggested: Mapped[bool] = mapped_column(default=False)
     ai_suggested: Mapped[bool] = mapped_column(default=False)
     competitor_usage: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)

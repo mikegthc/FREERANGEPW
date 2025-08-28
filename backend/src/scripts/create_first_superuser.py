@@ -165,8 +165,6 @@ async def create_admin_user(db, admin_data: dict, is_superuser: bool = False):
                 hashed_password=get_password_hash(admin_data["password"]),
                 is_active=True,
                 is_superuser=is_superuser,
-                created_at=now,
-                updated_at=now,
             )
             user = await crud_users.create_superuser(db=db, obj_in=user_in)
         else:

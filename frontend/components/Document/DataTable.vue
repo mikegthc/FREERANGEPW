@@ -629,7 +629,7 @@ competitors.forEach((item: Competitor, index: number) => {
   )
 })
 
-const sorting = ref<SortingState>([{ id: 'score', desc: true }])
+const sorting = ref<SortingState>([{ id: 'score', desc: true }, {id: 'cosine_similarity', desc: true}]) 
 const columnFilters = ref<ColumnFiltersState>([])
 const columnVisibility = ref<VisibilityState>({
   keyword: advancedMode ? false : true
@@ -785,7 +785,7 @@ const suggestionChanged = (suggestion: KeywordData, status: boolean) => {
 
 const refreshTable = () => {
   tableKey.value++
-  sorting.value = [{ id: 'score', desc: true }] // Sort by "score" in descending order
+  sorting.value = [{ id: 'score', desc: true }, {id: 'cosine_similarity', desc: true}] // Sort by "score, similarity" in descending order
   loading.value = false
 }
 

@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from arq.worker import Worker
+from googleapiclient.discovery import Resource as GoogleResource
 from loguru import logger
 from sqlalchemy import func, select
 
@@ -26,6 +27,63 @@ from src.app.services.google_service import GoogleService
 
 # Initialize Google Service
 google_service = GoogleService()
+
+
+def resolve_gsc_site_url(gsc_service: GoogleResource, main_url: str, explicit_site_url: str | None = None) -> str:
+    """Return a siteUrl string that exists in GSC *and* the caller has permission for.
+
+    Prefers explicit site_url, then domain property, then URL-prefix. Raises RuntimeError with a helpful message if
+    nothing matches.
+    """
+    from urllib.parse import urlparse
+
+    # 1) Build candidates
+    parsed = urlparse(main_url)
+    if not parsed.netloc:
+        raise ValueError(f"main_url is not a valid URL: {main_url}")
+
+    domain = parsed.netloc
+    # Normalize URL-prefix candidates (GSC requires trailing slash)
+    https_prefix = f"https://{domain}/"
+    http_prefix = f"http://{domain}/"
+    domain_prop = f"sc-domain:{domain}"
+
+    # If an explicit site_url was provided, trust it first
+    candidates: list[str] = []
+    if explicit_site_url:
+        # Ensure URL-prefix has trailing slash
+        if explicit_site_url.startswith(("http://", "https://")) and not explicit_site_url.endswith("/"):
+            explicit_site_url = explicit_site_url + "/"
+        candidates.append(explicit_site_url)
+
+    # Then domain property, then URL-prefixes (https first)
+    for c in (domain_prop, https_prefix, http_prefix):
+        if c not in candidates:
+            candidates.append(c)
+
+    # 2) Fetch properties the caller can access
+    sites = gsc_service.sites().list().execute().get("siteEntry", [])
+    # Build a quick lookup of permitted properties
+    permitted = {
+        s["siteUrl"]: s.get("permissionLevel", "")  # e.g., siteOwner, siteFullUser, siteRestrictedUser
+        for s in sites
+        if s.get("permissionLevel") and s["permissionLevel"] != "siteUnverifiedUser"
+    }
+
+    # 3) Pick the first candidate that is actually permitted
+    for cand in candidates:
+        if cand in permitted:
+            return cand
+
+    # 4) If none matched, construct a helpful error
+    available = ", ".join(f"{u} ({lvl})" for u, lvl in permitted.items()) or "none"
+    raise RuntimeError(
+        "No permitted GSC property found for this caller.\n"
+        f"Tried: {candidates}\n"
+        f"Caller has: {available}\n"
+        "Fix: add this caller (user/service account) to the correct property in GSC, "
+        "or query one of the available properties above."
+    )
 
 
 async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dict[str, Any]]:
@@ -55,16 +113,11 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
         if hasattr(tracked_page, "domain"):
             site_url = tracked_page.domain
 
-        if not site_url:
-            # Extract domain from main_url if not set explicitly
-            from urllib.parse import urlparse
-
-            parsed_url = urlparse(tracked_page.main_url)
-            site_url = parsed_url.netloc
-
-        # or http:// or https:// for URL-prefix properties
-        if not site_url.startswith(("http://", "https://", "sc-domain:")):
-            site_url = f"sc-domain:{site_url}"
+        site_url = resolve_gsc_site_url(
+            gsc_service=gsc_result,
+            main_url=tracked_page.main_url,
+            explicit_site_url=site_url,
+        )
 
         logger.info(f"Querying GSC for site: {site_url}, keyword: {brief.focus_keyword}")
 
@@ -81,7 +134,8 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
                             "expression": tracked_page.main_url,
                             "operator": "CONTAINS",  # Changed from EQUALS to CONTAINS for better matching
                         },
-                        {"dimension": "QUERY", "expression": brief.focus_keyword, "operator": "CONTAINS"},
+                        {"dimension": "QUERY", "expression": brief.focus_keyword, "operator": "EQUALS"},
+                        {"dimension": "COUNTRY", "expression": brief.country.alpha3(), "operator": "EQUALS"},
                     ]
                 }
             ],

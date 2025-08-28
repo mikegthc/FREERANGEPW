@@ -6,6 +6,7 @@ This script populates the database with predefined section templates that will b
 import asyncio
 import sys
 from pathlib import Path
+from typing import TypedDict
 
 # Add the parent directory to sys.path to allow imports from src
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
@@ -199,8 +200,15 @@ Obecnie na pozycji **{{current_rank}}** w **{{country}}** dla słowa kluczowego 
     "performance": """Ta sekcja zawiera przegląd metryk wydajności strony, w tym ruchu, pozycji i zaangażowania. Identyfikuje trendy i możliwości poprawy na podstawie danych historycznych.""",
 }
 
+
+class TemplateData(TypedDict):
+    section_type: str
+    default_text: str
+    language: LanguageEnum
+
+
 # Create templates for all languages
-DEFAULT_TEMPLATES = []
+DEFAULT_TEMPLATES: list[TemplateData] = []
 
 # Map language enum to template texts
 LANGUAGE_TEMPLATES = {
