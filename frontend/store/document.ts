@@ -92,10 +92,29 @@ interface BriefMetadata {
   task_chain?: TaskChainState
 }
 
+interface Tenant {
+  id: number
+  description: string
+  domain: string
+  name: string
+  selected: boolean
+}
+
 export const useDocumentStore = defineStore('documents', () => {
   const { toast } = useToast()
 
   const documents = ref<Document[]>([])
+
+  const documentFilterParameters = ref({
+    skip: 0,
+    limit: 15,
+    filters: {}
+  })
+
+  const paginationStatus = ref({
+    total: 15
+  })
+
   const documentsFetched = ref(false)
   const isCreatingDocument = ref(false)
   const isLoading = ref(false)
@@ -103,8 +122,9 @@ export const useDocumentStore = defineStore('documents', () => {
   const processingDocuments = ref<Set<string>>(new Set())
 
   const config = useRuntimeConfig()
-  const auth_token = useCookie('auth_token')
   const api = useApi()
+
+  const tenants = ref<Tenant[]>([])
 
   // Start polling for document updates
   const startPolling = () => {
@@ -213,23 +233,42 @@ export const useDocumentStore = defineStore('documents', () => {
     }
   }
 
-  const fetchDocuments = async () => {
+  const fetchDocuments = async ({
+    pageIndex = 0,
+    pageSize = 15,
+    filters = {}
+  }: {
+    pageIndex?: number
+    pageSize?: number
+    filters?: Record<string, any>
+  } = {}) => {
     isLoading.value = true
+    const skip = pageIndex * pageSize
+    const limit = pageSize
+
+    documentFilterParameters.value = {
+      limit,
+      skip,
+      filters
+    }
+
     try {
-      const data = await $fetch('/api/documents', {
+      const response = await $fetch('/api/documents', {
         method: 'GET',
+        query: {
+          limit,
+          skip,
+          ...filters
+        },
         headers: { 'Content-Type': 'application/json' }
       })
 
-      if (Array.isArray(data)) {
-        // Sort documents by creation date (newest first)
-        const sortedData = [...data].sort((a, b) => {
-          const dateA = a.created_at ? new Date(a.created_at) : new Date(0)
-          const dateB = b.created_at ? new Date(b.created_at) : new Date(0)
-          return dateB.getTime() - dateA.getTime()
-        })
+      const docs = response.items
+      const total = response.total
+      paginationStatus.value.total = total
 
-        documents.value = sortedData.map((doc: any) => ({
+      if (Array.isArray(docs)) {
+        documents.value = docs.map((doc: any) => ({
           id: doc.id.toString(),
           title: doc.title,
           url: doc.url,
@@ -319,14 +358,11 @@ export const useDocumentStore = defineStore('documents', () => {
     isCreatingDocument.value = true
     try {
       console.log('[DEBUG] Sending POST request')
-      console.log(auth_token)
-      console.log(auth_token.value)
       const response = (await $fetch(`api/documents`, {
         method: 'POST',
         body: document,
         headers: {
-          'Content-Type': 'application/json',
-          Authorization: 'Bearer ' + auth_token.value
+          'Content-Type': 'application/json'
         }
       })) as DocumentCreateResponse
 
@@ -646,6 +682,7 @@ export const useDocumentStore = defineStore('documents', () => {
   }
 
   const processDocument = async (document_id: string) => {
+    console.log(`[DEBUG] Starting document processing for ID: ${document_id}`)
     try {
       const response = await api.processDocument(document_id)
 
@@ -660,11 +697,6 @@ export const useDocumentStore = defineStore('documents', () => {
           addToPolling(document_id)
         }
 
-        toast({
-          title: 'Success',
-          description: 'Document processing has started',
-          duration: 3000
-        })
         return true
       }
       return false
@@ -713,11 +745,6 @@ export const useDocumentStore = defineStore('documents', () => {
           addToPolling(document_id)
         }
 
-        toast({
-          title: 'Success',
-          description: 'Document reprocessing has started',
-          duration: 3000
-        })
         return true
       }
       return false
@@ -762,6 +789,27 @@ export const useDocumentStore = defineStore('documents', () => {
     }
   }
 
+  // Fetch tenants from API
+  async function fetchTenants() {
+    try {
+      const response = await fetch('/api/seo/tenant-users')
+
+      if (!response.ok) {
+        throw new Error('Failed to fetch tenants')
+      }
+
+      const data = await response.json()
+      tenants.value = data
+    } catch (error) {
+      console.error('Error fetching tenants:', error)
+      toast({
+        title: 'Error',
+        description: 'Failed to load tenant data',
+        variant: 'destructive'
+      })
+    }
+  }
+
   // Cleanup on component unmount
   onUnmounted(() => {
     stopPolling()
@@ -769,6 +817,9 @@ export const useDocumentStore = defineStore('documents', () => {
 
   return {
     documents,
+    tenants,
+    paginationStatus,
+    documentFilterParameters,
     isLoading,
     documentsFetched,
     isCreatingDocument,
@@ -790,6 +841,7 @@ export const useDocumentStore = defineStore('documents', () => {
     getDocumentSEOStructure,
     updateScoring,
     processingDocuments,
-    getProcessingStatus
+    getProcessingStatus,
+    fetchTenants
   }
 })

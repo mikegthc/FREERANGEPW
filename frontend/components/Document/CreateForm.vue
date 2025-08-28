@@ -1,7 +1,10 @@
 <template>
   <Dialog
     :open="isOpen"
-    @update:open="toggleDialog">
+    @update:open="toggleDialog"
+    v-if="
+      (userData && userData.is_superuser) || documentStore.tenants.length > 0
+    ">
     <DialogTrigger as-child>
       <Button type="button">Create Document</Button>
     </DialogTrigger>
@@ -146,6 +149,40 @@
               </FormItem>
             </FormField>
           </div>
+          <!-- Tenant Selection (only for superusers or users assigned to multiple tenants) -->
+          <FormField
+            v-if="
+              documentStore.tenants.length > 1 ||
+              (userData && userData.is_superuser === true)
+            "
+            v-slot="{ componentField }"
+            name="tenant_id">
+            <FormItem>
+              <FormLabel>Team</FormLabel>
+              <FormControl>
+                <Select
+                  v-bind="componentField"
+                  aria-description="Team of the brief"
+                  :aria-describedby="undefined">
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select the team" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem
+                        v-for="tenant in documentStore.tenants"
+                        :key="tenant.id"
+                        :value="tenant.id.toString()">
+                        {{ tenant.name }} ({{ tenant.domain }})
+                        {{ tenant.selected ? ' - default' : '' }}
+                      </SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          </FormField>
         </div>
         <DialogFooter>
           <Button type="submit">
@@ -156,6 +193,11 @@
       </form>
     </DialogContent>
   </Dialog>
+  <p
+    class="text-sm text-gray-500"
+    v-else>
+    Missing permission: you are not assigned to any team.
+  </p>
 </template>
 
 <script setup lang="ts">
@@ -165,19 +207,24 @@ import { toTypedSchema } from '@vee-validate/zod'
 import * as z from 'zod'
 import { useForm } from 'vee-validate'
 import { useDocumentStore } from '~/store/document'
-const runtimeConfig = useRuntimeConfig()
 
 const emit = defineEmits(['documentCreated'])
-const authToken = useCookie('auth_token')
 
 const documentStore = useDocumentStore()
 const { createDocument, processDocument } = documentStore
 
-const url = `${runtimeConfig.public.API_URL}/documents`
+const { data: userData } = await useFetch('/api/user-data')
 
 const isOpen = ref<boolean>(false)
 
 const { toast } = useToast()
+
+const getDefaultTenantId = () => {
+  const selectedTenant = documentStore.tenants.find(
+    (tenant) => tenant.selected == true
+  )
+  return selectedTenant ? selectedTenant.id.toString() : undefined
+}
 
 const formSchema = toTypedSchema(
   z.object({
@@ -186,15 +233,20 @@ const formSchema = toTypedSchema(
     title: z.string().optional(),
     page_type: z.enum(['product', 'advisory', 'blog']),
     country: z.enum(['DE', 'AU', 'CZ', 'IE', 'CH']),
-    language: z.enum(['DE', 'EN', 'CS'])
+    language: z.enum(['DE', 'EN', 'CS']),
+    tenant_id: z.string().optional()
   })
 )
 
 const form = useForm({
-  validationSchema: formSchema
+  validationSchema: formSchema,
+  initialValues: {
+    tenant_id: getDefaultTenantId()
+  }
 })
 
 const onSubmit = form.handleSubmit(async (values) => {
+  console.log('Form submit with values:', values)
   isOpen.value = false
   try {
     if (!values.title) {
@@ -205,11 +257,10 @@ const onSubmit = form.handleSubmit(async (values) => {
       console.log(
         `[DEBUG] Document created with ID: ${data_id}, emitting event`
       )
-      
+
       // Process the document automatically after creation
       await processDocument(data_id.toString())
-      
-      emit('documentCreated', data_id.toString())
+      emit('documentCreated', data_id.toString(), values.tenant_id)
       toast({
         title: 'Page Added Successfully',
         description: 'The document has been created and processing has started.'
@@ -227,15 +278,20 @@ const onSubmit = form.handleSubmit(async (values) => {
   }
 })
 
-const toggleDialog = () => {
-  if (!authToken.value) {
+const toggleDialog = async () => {
+  form.setFieldValue('tenant_id', getDefaultTenantId())
+  isOpen.value = !isOpen.value
+
+  const check = await fetch('/api/auth/token-valid')
+  console.log(check.status)
+
+  if (check.status === 401) {
     toast({
       description: `Your session is expired.`,
       variant: 'destructive'
     })
-    return navigateTo('/login')
+    navigateTo('/login')
   }
-  isOpen.value = !isOpen.value
 }
 </script>
 

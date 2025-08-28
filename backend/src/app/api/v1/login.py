@@ -1,14 +1,14 @@
 from datetime import timedelta
-from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response, Cookie, Body
+from fastapi import APIRouter, Body, Cookie, Depends, HTTPException, Response, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy.ext.asyncio import AsyncSession
+from loguru import logger
 from pydantic import BaseModel
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...core.config import settings
 from ...core.db.database import get_db
-from ...core.security import create_access_token, create_refresh_token, verify_token, TokenType
+from ...core.security import TokenType, create_access_token, create_refresh_token, verify_token
 from ...crud import crud_users
 from ...schemas.token import Token
 from ...schemas.user import UserBase
@@ -16,6 +16,7 @@ from ...schemas.user import UserBase
 
 class LoginRequest(BaseModel):
     """Login request body."""
+
     email: str
     password: str
 
@@ -23,17 +24,22 @@ class LoginRequest(BaseModel):
 router = APIRouter()
 
 
-@router.post("/", response_model=Token)
+@router.post("", response_model=Token)
 async def login(
     response: Response,
     db: AsyncSession = Depends(get_db),
     login_data: LoginRequest = Body(...),
 ) -> Token:
     """Login endpoint that accepts JSON data."""
-    try:
-        user = await crud_users.authenticate(
-            db, email=login_data.email, password=login_data.password
+    # Check if environment is production and disable direct login
+    if settings.ENVIRONMENT.lower() == "production":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Direct login is disabled in production. Please use OAuth login.",
         )
+
+    try:
+        user = await crud_users.authenticate(db, email=login_data.email, password=login_data.password)
         if not user:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -48,11 +54,11 @@ async def login(
 
         access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
         refresh_token_expires = timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
-        
+
         # Create tokens
         access_token = create_access_token(user.id, expires_delta=access_token_expires)
         refresh_token = create_refresh_token(user.id, expires_delta=refresh_token_expires)
-        
+
         # Set refresh token in HTTP-only cookie
         response.set_cookie(
             key="refresh_token",
@@ -66,13 +72,11 @@ async def login(
 
         # Create user info for response
         user_response = UserBase(
-            id=user.id,
             email=user.email,
             username=user.username,
             name=user.name,
             is_active=user.is_active,
             is_superuser=user.is_superuser,
-            role=user.role,
         )
 
         return Token(
@@ -82,10 +86,13 @@ async def login(
             expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,  # Convert to seconds
             user=user_response,
         )
+    except HTTPException as e:
+        logger.info(f"Error logging in user: {e.detail}")
+        raise e
     except Exception as e:
+        logger.error(f"Unexpected error logging in user: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e),
         )
 
 
@@ -96,10 +103,15 @@ async def login_access_token(
     form_data: OAuth2PasswordRequestForm = Depends(),
 ) -> Token:
     """OAuth2 compatible token login, get an access token for future requests."""
-    try:
-        user = await crud_users.authenticate(
-            db, email=form_data.username, password=form_data.password
+    # Check if environment is production and disable direct login
+    if settings.ENVIRONMENT.lower() == "production":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Direct login is disabled in production. Please use SSO login.",
         )
+
+    try:
+        user = await crud_users.authenticate(db, email=form_data.username, password=form_data.password)
         if not user:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -114,11 +126,11 @@ async def login_access_token(
 
         access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
         refresh_token_expires = timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
-        
+
         # Create tokens
         access_token = create_access_token(user.id, expires_delta=access_token_expires)
         refresh_token = create_refresh_token(user.id, expires_delta=refresh_token_expires)
-        
+
         # Set refresh token in HTTP-only cookie
         response.set_cookie(
             key="refresh_token",
@@ -132,13 +144,11 @@ async def login_access_token(
 
         # Create user info for response
         user_response = UserBase(
-            id=user.id,
             email=user.email,
             username=user.username,
             name=user.name,
             is_active=user.is_active,
             is_superuser=user.is_superuser,
-            role=user.role,
         )
 
         return Token(
@@ -149,9 +159,9 @@ async def login_access_token(
             user=user_response,
         )
     except Exception as e:
+        logger.error(f"Error logging with access token: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e),
         )
 
 
@@ -188,10 +198,10 @@ async def refresh_token(
         # Create new tokens
         access_token_expires = timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
         refresh_token_expires = timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
-        
+
         access_token = create_access_token(user.id, expires_delta=access_token_expires)
         new_refresh_token = create_refresh_token(user.id, expires_delta=refresh_token_expires)
-        
+
         # Set new refresh token cookie
         response.set_cookie(
             key="refresh_token",
@@ -200,18 +210,16 @@ async def refresh_token(
             secure=True,
             samesite="lax",
             max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60,
-            path="/",  # Allow cookie to be sent to all endpoints
+            path="/",
         )
 
         # Create user info for response
         user_response = UserBase(
-            id=user.id,
             email=user.email,
             username=user.username,
             name=user.name,
             is_active=user.is_active,
             is_superuser=user.is_superuser,
-            role=user.role,
         )
 
         return Token(
@@ -222,7 +230,7 @@ async def refresh_token(
             user=user_response,
         )
     except Exception as e:
+        logger.error(f"Error refreshing login token: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=str(e),
         )

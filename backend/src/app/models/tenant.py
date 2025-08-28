@@ -1,24 +1,44 @@
-from sqlalchemy import Column, Integer, String, Text, Boolean
-from sqlalchemy.orm import relationship
+from typing import TYPE_CHECKING
+
+from sqlalchemy import Text
+from sqlalchemy.ext.associationproxy import association_proxy
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from ..core.db.base_model import Base
+
+if TYPE_CHECKING:
+    from .seo import Brief
+    from .tenant_user import TenantUser
+    from .tracked_page import TrackedPage
 
 # Remove existing 'tenants' table if already registered to avoid redefinition errors
 if "tenants" in Base.metadata.tables:
     del Base.metadata.tables["tenants"]
+
 
 class Tenant(Base):
     """Tenant model."""
 
     __tablename__ = "tenants"
 
-    id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, nullable=False)
-    description = Column(Text, nullable=True)
-    domain = Column(String, nullable=True)
-    is_deleted = Column(Boolean, default=False)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    domain: Mapped[str | None] = mapped_column(nullable=True)
 
     # Relationships
-    tenant_users = relationship("TenantUser", back_populates="tenant", cascade="all, delete-orphan")
-    briefs = relationship("Brief", back_populates="tenant", cascade="all, delete-orphan")
-    tracked_pages = relationship("TrackedPage", back_populates="tenant", cascade="all, delete-orphan")
+    tenant_users: Mapped[list["TenantUser"]] = relationship(
+        "TenantUser", back_populates="tenant", cascade="all, delete-orphan"
+    )
+    users = association_proxy("tenant_users", "user")
+
+    briefs: Mapped[list["Brief"]] = relationship("Brief", back_populates="tenant", cascade="all, delete-orphan")
+    tracked_pages: Mapped[list["TrackedPage"]] = relationship(
+        "TrackedPage", back_populates="tenant", cascade="all, delete-orphan"
+    )
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.id})"
+
+    def __repr__(self) -> str:
+        return self.__str__()

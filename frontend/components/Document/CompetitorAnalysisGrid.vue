@@ -29,7 +29,6 @@ const colCount = props.competitors.length
 const gridWidthControlArray = ref([...Array(colCount).keys()].map(() => true))
 
 const gridTemplateCoulumnStyle = computed(() => {
-  console.log('computed run')
   return gridWidthControlArray.value
     .map((e) => (e ? '360px' : '50px'))
     .join(' ')

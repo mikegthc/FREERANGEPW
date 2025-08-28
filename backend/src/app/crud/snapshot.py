@@ -1,12 +1,12 @@
-from typing import List, Optional, Dict, Any, Tuple
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
+from app.models.seo import PageSnapshot, SnapshotHeading
 from app.models.tracked_page import TrackedPage
-from app.models.snapshot import PageSnapshot, SnapshotHeading
 from app.schemas.snapshot import (
     PageSnapshotCreate,
     PageSnapshotUpdate,
@@ -19,9 +19,7 @@ from src.app.core.db.crud_base import BaseCRUD
 class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUpdate]):
     """CRUD operations for PageSnapshot model."""
 
-    async def create_with_owner(
-        self, db: AsyncSession, *, obj_in: PageSnapshotCreate, owner_id: int
-    ) -> PageSnapshot:
+    async def create_with_owner(self, db: AsyncSession, *, obj_in: PageSnapshotCreate, owner_id: int) -> PageSnapshot:
         """Create a new page snapshot with owner."""
         # Validate tracked page if provided
         if obj_in.tracked_page_id:
@@ -30,11 +28,11 @@ class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
                 raise HTTPException(status_code=404, detail="Tracked page not found")
 
         obj_in_data = obj_in.model_dump()
-        
+
         # Ensure page_metadata is never null
-        if obj_in_data.get('page_metadata') is None:
-            obj_in_data['page_metadata'] = {}
-            
+        if obj_in_data.get("page_metadata") is None:
+            obj_in_data["page_metadata"] = {}
+
         db_obj = self.model(**obj_in_data, created_by_id=owner_id)
         db.add(db_obj)
         await db.commit()
@@ -42,31 +40,16 @@ class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
         return db_obj
 
     async def get_by_tracked_page(
-        self,
-        db: AsyncSession,
-        *,
-        tracked_page_id: int,
-        skip: int = 0,
-        limit: int = 100
-    ) -> List[PageSnapshot]:
+        self, db: AsyncSession, *, tracked_page_id: int, skip: int = 0, limit: int = 100
+    ) -> Sequence[PageSnapshot]:
         """Get snapshots by tracked page ID."""
-        query = (
-            select(self.model)
-            .filter(self.model.tracked_page_id == tracked_page_id)
-            .offset(skip)
-            .limit(limit)
-        )
+        query = select(self.model).filter(self.model.tracked_page_id == tracked_page_id).offset(skip).limit(limit)
         result = await db.execute(query)
         return result.scalars().all()
 
     async def get_by_url(
-        self,
-        db: AsyncSession,
-        *,
-        url: str,
-        skip: int = 0,
-        limit: int = 100
-    ) -> List[PageSnapshot]:
+        self, db: AsyncSession, *, url: str, skip: int = 0, limit: int = 100
+    ) -> Sequence[PageSnapshot]:
         """Get snapshots by URL."""
         query = (
             select(self.model)
@@ -78,12 +61,7 @@ class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def get_latest_by_tracked_page(
-        self,
-        db: AsyncSession,
-        *,
-        tracked_page_id: int
-    ) -> Optional[PageSnapshot]:
+    async def get_latest_by_tracked_page(self, db: AsyncSession, *, tracked_page_id: int) -> PageSnapshot | None:
         """Get latest snapshot by tracked page ID."""
         query = (
             select(self.model)
@@ -96,7 +74,7 @@ class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
 
     async def compare_snapshots(
         self, db: AsyncSession, *, base_id: int, compare_id: int
-    ) -> Tuple[PageSnapshot, PageSnapshot, Dict[str, Any]]:
+    ) -> tuple[PageSnapshot, PageSnapshot, dict[str, Any]]:
         """Compare two snapshots and return differences."""
         base = await self.get(db, id=base_id)
         compare = await self.get(db, id=compare_id)
@@ -113,33 +91,30 @@ class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
 
         return base, compare, diff
 
-    def _compare_content(self, base: PageSnapshot, compare: PageSnapshot) -> Dict[str, Any]:
+    def _compare_content(self, base: PageSnapshot, compare: PageSnapshot) -> dict[str, Any]:
         """Compare content between two snapshots."""
         # Implement content comparison logic
         return {}
 
-    def _compare_page_metadata(self, base: PageSnapshot, compare: PageSnapshot) -> Dict[str, Any]:
+    def _compare_page_metadata(self, base: PageSnapshot, compare: PageSnapshot) -> dict[str, Any]:
         """Compare page_metadata between two snapshots."""
         # Implement page_metadata comparison logic
         base_meta = base.page_metadata or {}
         compare_meta = compare.page_metadata or {}
-        
+
         changes = {}
         all_keys = set(base_meta.keys()) | set(compare_meta.keys())
-        
+
         for key in all_keys:
             base_value = base_meta.get(key)
             compare_value = compare_meta.get(key)
-            
+
             if base_value != compare_value:
-                changes[key] = {
-                    "old": base_value,
-                    "new": compare_value
-                }
-        
+                changes[key] = {"old": base_value, "new": compare_value}
+
         return changes
 
-    def _compare_headings(self, base: PageSnapshot, compare: PageSnapshot) -> Dict[str, Any]:
+    def _compare_headings(self, base: PageSnapshot, compare: PageSnapshot) -> dict[str, Any]:
         """Compare headings between two snapshots."""
         # Implement heading comparison logic
         return {}
@@ -165,13 +140,8 @@ class SnapshotHeadingCRUD(BaseCRUD[SnapshotHeading, SnapshotHeadingCreate, Snaps
         return db_obj
 
     async def get_by_snapshot(
-        self,
-        db: AsyncSession,
-        *,
-        snapshot_id: int,
-        skip: int = 0,
-        limit: int = 100
-    ) -> List[SnapshotHeading]:
+        self, db: AsyncSession, *, snapshot_id: int, skip: int = 0, limit: int = 100
+    ) -> Sequence[SnapshotHeading]:
         """Get headings by snapshot ID."""
         query = (
             select(self.model)
@@ -184,12 +154,8 @@ class SnapshotHeadingCRUD(BaseCRUD[SnapshotHeading, SnapshotHeadingCreate, Snaps
         return result.scalars().all()
 
     async def reorder_headings(
-        self,
-        db: AsyncSession,
-        *,
-        snapshot_id: int,
-        heading_orders: List[Dict[str, int]]
-    ) -> List[SnapshotHeading]:
+        self, db: AsyncSession, *, snapshot_id: int, heading_orders: Sequence[Mapping[str, int]]
+    ) -> list[SnapshotHeading]:
         """Update heading positions in batch."""
         headings = await self.get_by_snapshot(db, snapshot_id=snapshot_id)
         heading_map = {h.id: h for h in headings}
@@ -204,5 +170,5 @@ class SnapshotHeadingCRUD(BaseCRUD[SnapshotHeading, SnapshotHeadingCreate, Snaps
         return list(heading_map.values())
 
 
-snapshot = PageSnapshotCRUD(PageSnapshot)
-snapshot_heading = SnapshotHeadingCRUD(SnapshotHeading) 
+crud_snapshots = PageSnapshotCRUD(PageSnapshot)
+crud_snapshot_headings = SnapshotHeadingCRUD(SnapshotHeading)

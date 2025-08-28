@@ -1,14 +1,28 @@
 from enum import Enum
+from typing import Any, Self
+
+
+class CaseInsensitiveEnum(str, Enum):
+    @classmethod
+    def _missing_(cls, value: Any) -> Self | None:
+        value = value.lower()
+        for member in cls:
+            if member.lower() == value:
+                return member
+        return None
+
 
 class UserRole(Enum):
     ADMIN = "admin"
     EDITOR = "editor"
     VIEWER = "viewer"
 
+
 class TenantRole(Enum):
     ADMIN = "admin"
     MEMBER = "member"
     VIEWER = "viewer"
+
 
 class PageType(Enum):
     PRODUCT = "PRODUCT"
@@ -17,17 +31,20 @@ class PageType(Enum):
     CATEGORY = "CATEGORY"
     BLOG = "BLOG"
 
+
 class PageStatus(Enum):
     ACTIVE = "ACTIVE"
     INACTIVE = "INACTIVE"
     ARCHIVED = "ARCHIVED"
     DRAFT = "DRAFT"
 
-class CountryEnum(Enum):
-    """
-    Two-letter country codes for SERPAPI.
+
+class CountryEnum(CaseInsensitiveEnum):
+    """Two-letter country codes for SERPAPI.
+
     Reference: https://serpapi.com/google-countries
     """
+
     DE = "DE"  # Germany
     CZ = "CZ"  # Czech Republic
     AU = "AU"  # Australia
@@ -42,11 +59,31 @@ class CountryEnum(Enum):
     AT = "AT"  # Austria
     IE = "IE"  # Ireland
 
-class LanguageEnum(Enum):
-    """
-    Two-letter language codes for SERPAPI.
+    def alpha3(self) -> str:
+        """Return the three-letter country code."""
+        return {
+            "DE": "DEU",
+            "CZ": "CZE",
+            "AU": "AUS",
+            "CH": "CHE",
+            "FR": "FRA",
+            "US": "USA",
+            "UK": "GBR",
+            "ES": "ESP",
+            "IT": "ITA",
+            "NL": "NLD",
+            "PL": "POL",
+            "AT": "AUT",
+            "IE": "IRL",
+        }[self.value.upper()]
+
+
+class LanguageEnum(CaseInsensitiveEnum):
+    """Two-letter language codes for SERPAPI.
+
     Reference: https://serpapi.com/google-languages
     """
+
     DE = "de"  # German
     CS = "cs"  # Czech
     EN = "en"  # English
@@ -55,5 +92,13 @@ class LanguageEnum(Enum):
     IT = "it"  # Italian
     NL = "nl"  # Dutch
     PL = "pl"  # Polish
+
+
+class DocumentType(str, Enum):
+    """Document types for SEO content."""
+
+    BRIEF = "brief"
+    CONTENT_OPTIMIZATION = "content_optimization"
+
 
 __all__ = ["UserRole", "TenantRole", "PageType", "PageStatus", "CountryEnum", "LanguageEnum"]

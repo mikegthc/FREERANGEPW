@@ -1,27 +1,27 @@
 [tool.poetry]
-name = "fastapi-boilerplate"
-version = "0.1.0"
-description = "A fully Async FastAPI boilerplate using SQLAlchemy and Pydantic 2"
-authors = ["Igor Magalhaes <igor.magalhaes.r@gmail.com>"]
-license = "MIT"
+name = "allianz-seo-brief"
+version = "3.3.2"
+description = "Human in the loop AI SEO Briefing Generator"
+authors = ["Engin Al <e.al.r@digital-loop.com>"]
+license = "Proprietary"
 readme = "README.md"
 packages = [{ include = "src" }]
 
 [tool.poetry.dependencies]
-python = "^3.12"
+python = ">=3.13,<3.14"
 python-dotenv = "^1.0.1"
-pydantic = { extras = ["email"], version = "^2.10.6" }
+pydantic = { extras = ["email"], version = "^2.11.5" }
 fastapi = "^0.115.8"
-uvicorn = "^0.34.0"
+uvicorn = "^0.34.3"
 uvloop = "^0.21.0"
 httptools = "^0.6.4"
 uuid = "^1.30"
 alembic = "^1.14.1"
 asyncpg = "^0.30.0"
 SQLAlchemy-Utils = "^0.41.2"
-python-jose = {extras = ["cryptography"], version = "^3.4.0"}
+python-jose = { extras = ["cryptography"], version = "^3.5.0" }
 SQLAlchemy = "^2.0.38"
-pytest = "^8.3.4"
+pytest = "^8.4.0"
 python-multipart = "^0.0.20"
 greenlet = "^3.1.1"
 httpx = "^0.28.1"
@@ -29,23 +29,23 @@ pydantic-settings = "^2.8.0"
 redis = "^5.2.1"
 arq = "^0.26.3"
 gunicorn = "^23.0.0"
-passlib = {extras = ["bcrypt"], version = "^1.7.4"}
+passlib = { extras = ["bcrypt"], version = "^1.7.4" }
 faker = "^36.1.1"
 psycopg2-binary = "^2.9.10"
-pytest-mock = "^3.14.0"
+pytest-mock = "^3.14.1"
 pytest-asyncio = "^0.25.3"
 ruff = "^0.9.7"
 black = "^25.1.0"
 pre-commit = "^4.1.0"
 sqladmin = "^0.20.1"
 itsdangerous = "^2.2.0"
-requests = "^2.32.3"
+requests = "^2.32.4"
 charset-normalizer = "^3.4.1"
 urllib3 = "^2.3.0"
 google-search-results = "^2.4.2"
 firecrawl-py = "^1.12.0"
 watchfiles = "^1.0.4"
-openai = "^1.64.0"
+openai = "^1.86.0"
 psutil = "^7.0.0"
 langfuse = "^2.59.4"
 bs4 = "^0.0.2"
@@ -61,6 +61,16 @@ google-auth-oauthlib = "^1.2.1"
 tabulate = "^0.9.0"
 oauthlib = "^3.2.2"
 authlib = "^1.5.2"
+prometheus_client = "^0.19.0"
+google-ads = "26.0.0"
+nh3 = "^0.2.21"
+fastapi-limiter = "^0.1.6"
+lexorank-py = "^0.1.1"
+thefuzz = "^0.22.1"
+mistletoe = "^1.4.0"
+
+[tool.poetry.group.dev.dependencies]
+mypy = "^1.16.0"
 
 [build-system]
 requires = ["poetry-core"]

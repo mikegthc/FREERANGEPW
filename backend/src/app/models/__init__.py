@@ -1,23 +1,20 @@
-from .user import User
+from .seo import (
+    Brief,
+    BriefKeyword,
+    BriefSection,
+    Document,
+    Keyword,
+    PageContent,
+    PageSnapshot,
+    PerformanceMetrics,
+    Placement,
+    SnapshotHeading,
+)
+from .serp import CompetitorPage, CompetitorSnapshot, SerpEntry, SerpQuery
 from .tenant import Tenant
 from .tenant_user import TenantUser
 from .tracked_page import TrackedPage
-from .seo import (
-    Brief,
-    BriefSection,
-    PageSnapshot,
-    SnapshotHeading,
-    Keyword,
-    BriefKeyword,
-    Placement,
-    PerformanceMetrics
-)
-from .serp import (
-    SerpQuery,
-    SerpEntry,
-    CompetitorPage,
-    CompetitorSnapshot
-)
+from .user import User
 
 __all__ = [
     "User",
@@ -25,8 +22,10 @@ __all__ = [
     "TenantUser",
     "TrackedPage",
     "Brief",
+    "Document",
     "BriefSection",
     "PageSnapshot",
+    "PageContent",
     "SnapshotHeading",
     "Keyword",
     "BriefKeyword",
@@ -35,5 +34,5 @@ __all__ = [
     "SerpQuery",
     "SerpEntry",
     "CompetitorPage",
-    "CompetitorSnapshot"
+    "CompetitorSnapshot",
 ]

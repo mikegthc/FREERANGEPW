@@ -5,15 +5,16 @@ This module provides a unified approach to analyzing both tracked pages and comp
 ## Overview
 
 The `unified_page_analysis.py` module merges and streamlines functionality that was previously separated in:
+
 - `content_analyzer_tasks.py`
 - `page_analysis_tasks.py`
 
 ## Key Benefits
 
 1. **Eliminates Code Duplication**: Both tracked pages and competitor pages use the same underlying HTML analysis logic.
-2. **Consistent Analysis**: Ensures that all pages are analyzed using the exact same methods and metrics.
-3. **Simplified Maintenance**: Having a single module to maintain reduces the chances of implementation differences.
-4. **Combined Functionality**: Combines heading extraction and content analysis into a single workflow.
+1. **Consistent Analysis**: Ensures that all pages are analyzed using the exact same methods and metrics.
+1. **Simplified Maintenance**: Having a single module to maintain reduces the chances of implementation differences.
+1. **Combined Functionality**: Combines heading extraction and content analysis into a single workflow.
 
 ## Key Functions
 
@@ -27,11 +28,12 @@ The `unified_page_analysis.py` module merges and streamlines functionality that 
 The implementation follows a layered approach:
 
 1. `process_unified_content_analysis_for_graph` - Entry point called by the orchestrator
-2. `analyze_content_for_brief` - Processes multiple pages for a brief, calling `analyze_snapshot` for each page
-3. `analyze_snapshot` - Unified function that handles both content analysis and heading extraction for a single page
-4. `analyze_page_content` - Low-level function that performs the actual content analysis logic
+1. `analyze_content_for_brief` - Processes multiple pages for a brief, calling `analyze_snapshot` for each page
+1. `analyze_snapshot` - Unified function that handles both content analysis and heading extraction for a single page
+1. `analyze_page_content` - Low-level function that performs the actual content analysis logic
 
 This hierarchical structure ensures:
+
 - Proper progress tracking at the brief level
 - Unified handling of both tracked pages and competitor pages
 - Single transaction per page for both content analysis and heading extraction
@@ -62,4 +64,4 @@ The graph orchestrator uses this unified module instead of separate functions, s
 
 ```python
 task_graph.add_task("content_analysis", process_unified_content_analysis_for_graph, redis, brief_id)
-``` 
+```

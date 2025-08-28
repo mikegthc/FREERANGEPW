@@ -27,6 +27,7 @@
     "chart.js": "^4.4.6",
     "chartjs-plugin-datalabels": "^2.2.0",
     "lodash-es": "^4.17.21",
+    "dompurify": "^3.2.6",
     "lucide-vue-next": "^0.469.0",
     "markdown-it-underline": "^1.0.1",
     "marked": "^15.0.6",

@@ -32,11 +32,6 @@ else
     exit 1  # Exit with error status
 fi
 
-ls -al
-cat .env
-cat ../backend/.env
-cat ../frontend/.env
-
 docker build -t backend:latest ../backend
 docker build -t frontend:latest ../frontend
 

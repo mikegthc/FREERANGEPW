@@ -1,24 +1,26 @@
 """TrackedPage schemas."""
-from typing import Optional, Dict, Any
-from enum import Enum
-from pydantic import BaseModel, Field
-from datetime import datetime
 
-from src.app.models.enums import PageType, PageStatus, LanguageEnum
+from datetime import datetime
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+from src.app.models.enums import LanguageEnum, PageStatus, PageType
 from src.app.schemas.base import BaseSchema
 
 
 class TrackedPageBase(BaseModel):
     """Base schema for tracked page."""
+
     tenant_id: int
     main_url: str = Field(..., min_length=1, max_length=255)
     language: str | LanguageEnum
     page_type: str | PageType
     status: str | PageStatus = PageStatus.ACTIVE
-    kpi_data: Optional[Dict] = None
-    brief_id: Optional[int] = None
-    title: Optional[str] = None
-    description: Optional[str] = None
+    kpi_data: dict | None = None
+    brief_id: int | None = None
+    title: str | None = None
+    description: str | None = None
 
     @property
     def language_value(self) -> str:
@@ -41,44 +43,51 @@ class TrackedPageBase(BaseModel):
 
 class TrackedPageCreate(TrackedPageBase):
     """Schema for creating a tracked page."""
+
     pass
 
 
 class TrackedPageUpdate(TrackedPageBase):
     """Schema for updating a tracked page."""
-    tenant_id: Optional[int] = None
-    main_url: Optional[str] = None
-    language: Optional[LanguageEnum] = None
-    page_type: Optional[PageType] = None
-    status: Optional[PageStatus] = None
-    brief_id: Optional[int] = None
+
+    tenant_id: int | None = None
+    main_url: str | None = None
+    language: LanguageEnum | None = None
+    page_type: PageType | None = None
+    status: PageStatus | None = None
+    brief_id: int | None = None
 
 
 class TrackedPageOut(BaseSchema, TrackedPageBase):
     """Schema for reading a tracked page."""
+
     id: int
-    ai_insights: Optional[Dict[str, Any]] = None
+    ai_insights: dict[str, Any] | None = None
 
 
 class TrackedPageResponse(TrackedPageOut):
     """Schema for tracked page response."""
+
     pass
 
 
 class PageSnapshotBase(BaseModel):
     """Base schema for page snapshot."""
+
     scraped_at: datetime
     raw_html: str
-    page_metadata: Optional[Dict] = None
+    page_metadata: dict | None = None
     content_hash: str
 
 
 class PageSnapshotCreate(PageSnapshotBase):
     """Schema for creating a page snapshot."""
+
     pass
 
 
 class PageSnapshotOut(BaseSchema, PageSnapshotBase):
     """Schema for reading a page snapshot."""
+
     id: int
     tracked_page_id: int

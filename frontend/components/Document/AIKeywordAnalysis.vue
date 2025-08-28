@@ -46,8 +46,10 @@
                 :mode="'advanced'"
                 :show_similarity="true"
                 :scoring="scoring"
+                :loading="advancedLoading"
                 @suggestion-status-change="suggetionChanged"
-                @scoreValuesSave="scoreValuesSave" />
+                @scoreValuesSave="scoreValuesSave"
+                @newKeywordsAdded="newKeywordsAdded" />
             </div>
           </div>
         </SheetContent>
@@ -245,10 +247,11 @@ const showAlert = ref(false)
 
 const previewState = ref(false)
 
+const tableDataChanged = ref(false)
+
 watch(
   props,
   async (newProps, oldProps) => {
-    console.log(newProps.data, oldProps.data)
     if (newProps.data && newProps.data?.display != undefined) {
       previewState.value =
         newProps.data.display ||
@@ -295,6 +298,7 @@ const selectedSuggestions = computed<KeywordData[]>(() => {
 })
 
 const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
+  tableDataChanged.value = true
   showAlert.value = true
   keywordSuggestions.value = keywordSuggestions.value.map((item) => {
     if (suggestion.keyword == item.keyword) {
@@ -305,9 +309,20 @@ const suggetionChanged = (suggestion: KeywordData, status: boolean) => {
 }
 
 const scoreValuesSave = async (scoreConstants) => {
+  tableDataChanged.value = true
   try {
     // Then try to save to the backend
     await updateScoring(document_id, scoreConstants)
+    scoring.value = {
+      ...scoring.value,
+      weights: [
+        (scoreConstants.intent / 100).toFixed(2),
+        (scoreConstants.volume / 100).toFixed(2),
+        (scoreConstants.gap / 100).toFixed(2),
+        (scoreConstants.similarity / 100).toFixed(2),
+        (scoreConstants.difficulty / 100).toFixed(2)
+      ]
+    }
 
     // Show success toast
     toast({
@@ -408,18 +423,47 @@ const recalculate = async () => {
 }
 
 const loadingTable = ref(false)
+const advancedLoading = ref(true)
 const sheetOpen = (openState: boolean) => {
   if (openState === false) {
-    loadingTable.value = true
+    if (tableDataChanged.value === true) {
+      setTimeout(() => {
+        loadingTable.value = true
+        keywordSuggestionsTemp.value = []
+        advancedLoading.value = false
+      }, 0)
 
-    // Fake loading state
-    setTimeout(() => {
-      loadingTable.value = false
-    }, 2000) // 3000 milliseconds = 3 seconds
+      // Fake loading state
+      setTimeout(() => {
+        loadingTable.value = false
+      }, 2000) // 3000 milliseconds = 3 seconds
+    }
   } else {
-    keywordSuggestionsTemp.value = JSON.parse(
-      JSON.stringify(keywordSuggestions.value)
-    )
+    advancedLoading.value = true
+    setTimeout(() => {
+      tableDataChanged.value = false
+
+      keywordSuggestionsTemp.value = JSON.parse(
+        JSON.stringify(keywordSuggestions.value)
+      )
+      advancedLoading.value = false
+    }, 0)
   }
+}
+
+const newKeywordsAdded = (keywords: KeywordData[]) => {
+  tableDataChanged.value = true
+  keywords.forEach((keyword) => {
+    const index = keywordSuggestions.value.findIndex(
+      (item) => item.id === keyword.id
+    )
+    if (index !== -1) {
+      // Replace the existing item reactively
+      keywordSuggestions.value.splice(index, 1, keyword)
+    } else {
+      // Add new item to the beginning
+      keywordSuggestions.value.unshift(keyword)
+    }
+  })
 }
 </script>

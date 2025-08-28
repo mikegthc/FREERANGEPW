@@ -1,64 +1,47 @@
-import asyncio
-from urllib.parse import urlparse
-from datetime import datetime, UTC, timedelta
-from typing import Optional, Dict, Any, List
 import json
-import httpx
-from bs4 import BeautifulSoup
-from loguru import logger
-import re
-from src.app.models.enums import LanguageEnum
-import uvloop
-from arq.worker import Worker, Retry
-from arq.connections import RedisSettings, create_pool
-from serpapi import GoogleSearch
-from sqlalchemy import select, insert, case, and_, or_
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.exc import SQLAlchemyError
-from pydantic import BaseModel, Field, field_validator
-from sqlalchemy.dialects.postgresql import insert as pg_insert
-import numpy as np
-from src.app.core.config import settings
-from src.app.core.db.database import async_session
-from src.app.models.seo import Brief, BriefSection, Keyword, TrackedPage, PageSnapshot, SnapshotHeading, BriefKeyword, SectionTemplate, Placement
-from src.app.utils import extract_domain
-from src.app.models.serp import (
-    CompetitorHeading,
-    CompetitorPage,
-    CompetitorSnapshot,
-    CompetitorSnapshotKeyword,
-    SerpQuery,
-    SerpEntry,
-    BriefCompetitor
-)
-from firecrawl import FirecrawlApp
-from src.app.services.firecrawl import FirecrawlService
-from src.app.services.ai_service import AIService, KeywordExtractionRequest, KeywordGenerationRequest, KeywordEmbeddingRequest, ContentAnalysisRequest, KeywordIntentRequest
-from src.app.services.serp_service import SerpService, SerpApiRequest, SerpApiKeywordRequest, SerpApiKeywordResponse
-from src.app.services.semrush_service import SemrushService, SemrushKeywordRequest, SemrushKeywordResponse, SemrushKeywordDataRequest
-from src.app.core.worker.tasks.unified_page_analysis import ContentAnalyzer
-from src.app.core.worker.db import get_db_session
-from src.app.core.worker.progress import JobProgress
-from src.app.core.worker.utils import get_deterministic_job_id, get_job_timeouts, get_tracked_pages, wait_for_job_with_timeout
-from src.app.core.worker.exceptions import NetworkError, DatabaseError, ValidationError
-from src.app.core.worker.constants import RETRY_DELAY, queue_name, WAIT_TIMEOUT
-from redis.asyncio import Redis
-from src.app.core.utils.db_optimization import optimized_transaction_pattern
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from typing import Any
 
-async def serp_api_search(ctx, brief_id, force: bool = False):
-    """
-    Search for SERP results for a brief.
-    
+from arq.connections import ArqRedis
+from arq.worker import Retry
+from loguru import logger
+from sqlalchemy import select
+
+from src.app.core.utils.db_optimization import optimized_transaction_pattern
+from src.app.core.worker.constants import RETRY_DELAY, WAIT_TIMEOUT, queue_name
+from src.app.core.worker.db import get_db_session
+from src.app.core.worker.exceptions import ValidationError
+from src.app.core.worker.utils import (
+    get_deterministic_job_id,
+    wait_for_job_with_timeout,
+)
+from src.app.models.seo import (
+    Brief,
+)
+from src.app.models.serp import (
+    CompetitorPage,
+    SerpEntry,
+    SerpQuery,
+)
+from src.app.models.tracked_page import TrackedPage
+from src.app.services.serp_service import SerpApiRequest, SerpService
+from src.app.utils import extract_domain
+
+
+async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> str:
+    """Search for SERP results for a brief.
+
     Args:
         ctx: ARQ worker context
         brief_id: ID of the brief to search for
         force: If True, force reprocessing even if already done
-        
+
     Returns:
         str: Result message
     """
     logger.info(f"Searching SERP API for brief {brief_id} with force={force}")
-    
+
     try:
         async with get_db_session() as session:
             async with session.begin():  # Create a transaction context
@@ -75,7 +58,7 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
                     validation_errors.append("country is not set")
                 if not brief.language:
                     validation_errors.append("language is not set")
-                
+
                 if validation_errors:
                     error_msg = f"Brief {brief_id} validation failed: {', '.join(validation_errors)}"
                     logger.warning(error_msg)
@@ -86,7 +69,8 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
                     query=brief.focus_keyword,
                     gl=brief.country.value,
                     hl=brief.language.value,
-                    google_domain=SerpApiRequest.get_google_domain(brief.country.value)
+                    google_domain=SerpApiRequest.get_google_domain(brief.country.value),
+                    location=SerpApiRequest.get_location(brief.country.value),
                 )
 
                 # Temporarily override the num_results to a higher value to find the tracked page
@@ -95,14 +79,15 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
                 serp_request_dict["num"] = 50  # Increase to 50 to have a better chance of finding the tracked page
 
                 # Get the tracked page URL if available
-                tracked_page_query = select(TrackedPage).where(
-                    TrackedPage.brief_id == brief_id,
-                    TrackedPage.is_deleted == False
-                ).limit(1)
+                tracked_page_query = (
+                    select(TrackedPage)
+                    .where(TrackedPage.brief_id == brief_id, TrackedPage.is_deleted == False)
+                    .limit(1)
+                )
                 tracked_page_result = await session.execute(tracked_page_query)
                 tracked_page = tracked_page_result.scalar_one_or_none()
                 tracked_page_url = tracked_page.main_url if tracked_page else None
-                
+
                 # Use SERP service for API call
                 serp_service = SerpService(worker_ctx=ctx)
                 try:
@@ -110,7 +95,7 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
                     # Pass the modified request dictionary with increased num_results
                     response = await serp_service.search(serp_request_dict)
                     await serp_service.close()
-                    
+
                     if response.error:
                         error_msg = f"SERPAPI error: {response.error}"
                         logger.error(error_msg)
@@ -140,7 +125,7 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
                                 tracked_page_position = i
                                 logger.info(f"Found tracked page {tracked_page_url} at position {i} in SERP results")
                                 break
-                        
+
                         if tracked_page_position is None:
                             logger.info(f"Tracked page {tracked_page_url} not found in the top 50 SERP results")
                             tracked_page_position = 51
@@ -148,11 +133,10 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
                         logger.error(f"tracked page url not found for brief {brief_id}")
                     # Create records
                     logger.info(f"Found {len(organic_results)} organic results for brief {brief_id}")
-                    
-                    # Only process the top 5 results as competitors
-                    top_organic_results = organic_results[:5]
-                    logger.info(f"Processing top 5 results as competitors")
-                    
+
+                    # process top 30 results for their snippets
+                    top_organic_results = organic_results[:30]
+
                     # Create SERP query record
                     serp_query = SerpQuery(
                         brief_id=brief_id,
@@ -161,7 +145,7 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
                         language=brief.language.value,
                         device="desktop",
                         created_at=datetime.now(UTC),
-                        updated_at=datetime.now(UTC)
+                        updated_at=datetime.now(UTC),
                     )
                     session.add(serp_query)
                     await session.flush()
@@ -169,8 +153,10 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
 
                     entries_created = 0
                     competitors_created = []  # Track competitors that were created
-                    
-                    for i, result in enumerate(top_organic_results, start=1):
+
+                    # only process top 5 results as competitors
+                    logger.info("Processing top 5 results as competitors")
+                    for i, result in enumerate(top_organic_results[:5], start=1):
                         competitor_url = result.get("link")
                         if not competitor_url:
                             logger.warning(f"Missing URL in result {i} for brief {brief_id}")
@@ -186,7 +172,9 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
 
                         if competitors:
                             if len(competitors) > 1:
-                                logger.warning(f"Found {len(competitors)} entries for URL {competitor_url}. Using most recent.")
+                                logger.warning(
+                                    f"Found {len(competitors)} entries for URL {competitor_url}. Using most recent."
+                                )
                             competitor = competitors[0]
                         else:
                             competitor = CompetitorPage(
@@ -196,41 +184,47 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
                                 page_metadata={
                                     "title": result.get("title", ""),
                                     "snippet": result.get("snippet", ""),
-                                    "position": i
+                                    "position": i,
                                 },
                                 created_at=datetime.now(UTC),
-                                updated_at=datetime.now(UTC)
+                                updated_at=datetime.now(UTC),
                             )
                             session.add(competitor)
                             await session.flush()
                             logger.info(f"Created new competitor page record for {competitor_url}")
-                        
+
                         # Add to created competitors list
                         competitors_created.append(competitor.id)
 
                         # Create BriefCompetitor relationship directly
                         await brief.add_competitor(
                             competitor_page=competitor,
-                            is_primary=(i <= 5),  # Top 5 results are primary competitors
-                            source="serp"
+                            is_primary=(
+                                i <= min(tracked_page_position, 5)
+                            ),  # Top 5 results higher than main url are primary competitors
+                            source="serp",
                         )
 
                         # Update competitor rank
                         await brief.update_competitor_rank(competitor.id, i)
 
+                    # Create SERP entries for top organic results
+                    for i, result in enumerate(top_organic_results, start=1):
+                        result_url = result.get("link")
                         # Create SERP entry for historical tracking
                         serp_entry = SerpEntry(
                             serp_query_id=serp_query.id,
-                            url=competitor_url,
-                            domain=extract_domain(competitor_url),
+                            url=result_url,
+                            domain=extract_domain(result_url),
                             rank=i,
                             snippet=result.get("snippet") or None,
+                            title=result.get("title") or None,
                             created_at=datetime.now(UTC),
-                            updated_at=datetime.now(UTC)
+                            updated_at=datetime.now(UTC),
                         )
                         session.add(serp_entry)
                         entries_created += 1
-                        logger.info(f"Created SERP entry for URL {competitor_url} at rank {i}")
+                        logger.info(f"Created SERP entry for URL {result_url} at rank {i}")
 
                     # Update brief status to completed after SERP processing
                     brief.brief_metadata = {
@@ -240,17 +234,17 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
                         "processing_time": (datetime.now(UTC) - brief.created_at).total_seconds(),
                         "tracked_page_rank": tracked_page_position,  # Store the tracked page's position
                         "tracked_page_url": tracked_page_url,  # Store the tracked page URL for reference
-                        "serp_date": datetime.now(UTC).isoformat()  # Store the date of the SERP search
+                        "serp_date": datetime.now(UTC).isoformat(),  # Store the date of the SERP search
                     }
 
                     await session.commit()
-                    
+
                     # REMOVED: No longer queue competitor page scraping jobs here
                     # Let process_brief handle all job orchestration
-                    
+
                     logger.info(f"Successfully created {entries_created} SERP entries for brief {brief_id}")
                     return f"SERP search completed for Brief ID: {brief_id}. Created {entries_created} entries."
-                    
+
                 except Exception as e:
                     await serp_service.close()
                     if isinstance(e, Retry):
@@ -264,23 +258,23 @@ async def serp_api_search(ctx, brief_id, force: bool = False):
         logger.error(f"Error in SERP search for Brief ID {brief_id}: {str(e)}")
         raise
 
-async def process_serp_search_for_graph(redis: Redis, brief_id: int, force: bool = False) -> Dict[str, Any]:
-    """
-    Process SERP search for a brief using graph-based approach.
-    
+
+async def process_serp_search_for_graph(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
+    """Process SERP search for a brief using graph-based approach.
+
     Args:
         redis: Redis client
         brief_id: ID of the brief
         force: If True, will force reprocessing even if already done
-        
+
     Returns:
         Dict[str, Any]: SERP search results
     """
     logger.info(f"Processing SERP search for brief {brief_id} with force={force}")
-    
+
     # Generate a deterministic job ID
     job_id = get_deterministic_job_id("serp_search", brief_id)
-    
+
     # Enqueue job with circuit breaker protection
     try:
         # If force is true, check and delete existing job first
@@ -290,29 +284,30 @@ async def process_serp_search_for_graph(redis: Redis, brief_id: int, force: bool
             if result_exists:
                 logger.info(f"Force parameter used - removing existing job result for {job_id}")
                 await redis.delete(f"arq:result:{job_id}")
-            
+
             # Check if job is in progress
             job_exists = await redis.exists(f"arq:job:{job_id}")
             if job_exists:
                 logger.info(f"Force parameter used - removing existing job for {job_id}")
                 await redis.delete(f"arq:job:{job_id}")
-        
+
         job = await redis.enqueue_job(
             "serp_api_search",
             brief_id,
             force=force,  # Pass force parameter to the job
             _queue_name=queue_name,
-            _job_id=job_id
+            _job_id=job_id,
         )
-        
+
         if job is None:
             logger.info(f"SERP search job for brief {brief_id} already in queue or running")
             return {"status": "job_already_in_queue", "brief_id": brief_id}
-        
+
         # Wait for job with timeout
-        result = await wait_for_job_with_timeout(job, WAIT_TIMEOUT, 
-                                                {"status": "timeout", "brief_id": brief_id})
-        
+        result: dict[str, Any] = await wait_for_job_with_timeout(
+            job, WAIT_TIMEOUT, {"status": "timeout", "brief_id": brief_id}
+        )
+
         # Update brief metadata with SERP search status
         try:
             async with optimized_transaction_pattern() as session:
@@ -322,7 +317,7 @@ async def process_serp_search_for_graph(redis: Redis, brief_id: int, force: bool
                     if not brief:
                         logger.error(f"Brief {brief_id} not found when updating SERP status")
                         return result
-                
+
                 # Step 2: Prepare metadata (without holding locks)
                 existing_metadata = {}
                 if brief.brief_metadata:
@@ -336,16 +331,18 @@ async def process_serp_search_for_graph(redis: Redis, brief_id: int, force: bool
                             logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
                     else:
                         logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
-                
+
                 metadata = {
                     **existing_metadata,
                     "serp_search_completed_at": datetime.now(UTC).isoformat(),
-                    "serp_search_results": result if isinstance(result, dict) else {"status": "error", "message": str(result)}
+                    "serp_search_results": result
+                    if isinstance(result, dict)
+                    else {"status": "error", "message": str(result)},
                 }
-                
+
                 if isinstance(result, dict) and "competitor_count" in result:
                     metadata["serp_search_competitor_count"] = result["competitor_count"]
-                
+
                 # Step 3: Update with new transaction
                 async with session.begin():
                     brief = await session.get(Brief, brief_id)
@@ -353,11 +350,9 @@ async def process_serp_search_for_graph(redis: Redis, brief_id: int, force: bool
                         brief.brief_metadata = metadata
         except Exception as e:
             logger.error(f"Error updating brief metadata for SERP search: {str(e)}")
-        
+
         return result
-        
+
     except Exception as e:
         logger.error(f"Error in SERP search for brief {brief_id}: {str(e)}")
         return {"status": "error", "message": str(e), "brief_id": brief_id}
-
-

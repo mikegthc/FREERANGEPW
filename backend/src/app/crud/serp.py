@@ -1,27 +1,26 @@
-from typing import List, Optional, Dict, Any
+from collections.abc import Sequence
+from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select, func
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload, Session
+from sqlalchemy.orm import Session, joinedload
 
-from app.models.project import Project
-from app.models.serp import SerpQuery, SerpEntry
-from app.schemas.serp import (
-    SerpQueryCreate,
-    SerpQueryUpdate,
+from src.app.core.db.crud_base import BaseCRUD
+from src.app.models.project import Project
+from src.app.models.serp import SerpEntry, SerpQuery
+from src.app.schemas.serp import (
     SerpEntryCreate,
     SerpEntryUpdate,
+    SerpQueryCreate,
+    SerpQueryUpdate,
 )
-from src.app.core.db.crud_base import BaseCRUD
 
 
 class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
     """CRUD operations for SerpQuery model."""
 
-    async def create_with_owner(
-        self, db: AsyncSession, *, obj_in: SerpQueryCreate, owner_id: int
-    ) -> SerpQuery:
+    async def create_with_owner(self, db: AsyncSession, *, obj_in: SerpQueryCreate, owner_id: int) -> SerpQuery:
         """Create a new SERP query with owner."""
         # Check if project exists
         project = await db.get(Project, obj_in.project_id)
@@ -36,13 +35,8 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
         return db_obj
 
     async def get_by_project(
-        self,
-        db: AsyncSession,
-        *,
-        project_id: int,
-        skip: int = 0,
-        limit: int = 100
-    ) -> List[SerpQuery]:
+        self, db: AsyncSession, *, project_id: int, skip: int = 0, limit: int = 100
+    ) -> Sequence[SerpQuery]:
         """Get SERP queries by project ID."""
         query = (
             select(self.model)
@@ -56,13 +50,8 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
         return result.unique().scalars().all()
 
     async def get_by_query_text(
-        self,
-        db: AsyncSession,
-        *,
-        query_text: str,
-        skip: int = 0,
-        limit: int = 100
-    ) -> List[SerpQuery]:
+        self, db: AsyncSession, *, query_text: str, skip: int = 0, limit: int = 100
+    ) -> Sequence[SerpQuery]:
         """Get SERP queries by query text."""
         query = (
             select(self.model)
@@ -80,19 +69,19 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
         db: AsyncSession,
         *,
         query_text: str,
-        timeframe: str = "1m"  # 1d, 1w, 1m, 3m, 6m, 1y
-    ) -> Dict[str, Any]:
+        timeframe: str = "1m",  # 1d, 1w, 1m, 3m, 6m, 1y
+    ) -> dict[str, Any]:
         """Get historical SERP data for a query."""
         # Implement timeframe filtering logic
         queries = await self.get_by_query_text(db, query_text=query_text)
-        
+
         # Process historical data
-        data_points = []
-        trends = {}
-        competitor_analysis = {}
-        
+        data_points: list = []
+        trends: dict = {}
+        competitor_analysis: dict = {}
+
         # Implement data processing logic
-        
+
         return {
             "query": query_text,
             "timeframe": timeframe,
@@ -101,33 +90,22 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
             "competitor_analysis": competitor_analysis,
         }
 
-    def get_by_brief(self, db: Session, brief_id: int) -> List[SerpQuery]:
-        return db.query(self.model).filter(self.model.brief_id == brief_id).all()
-
-    async def get_by_keyword(
-        self,
-        db: AsyncSession,
-        *,
-        keyword_id: int,
-        skip: int = 0,
-        limit: int = 100
-    ) -> List[SerpQuery]:
-        """Get SERP queries by keyword ID."""
-        query = (
-            select(self.model)
-            .filter(self.model.keyword_id == keyword_id)
-            .offset(skip)
-            .limit(limit)
-        )
+    async def get_by_brief(
+        self, db: AsyncSession, brief_id: int
+    ) -> Sequence[SerpQuery]:
+        query = select(self.model).filter(self.model.brief_id == brief_id)
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def get_latest_by_keyword(
-        self,
-        db: AsyncSession,
-        *,
-        keyword_id: int
-    ) -> Optional[SerpQuery]:
+    async def get_by_keyword(
+        self, db: AsyncSession, *, keyword_id: int, skip: int = 0, limit: int = 100
+    ) -> Sequence[SerpQuery]:
+        """Get SERP queries by keyword ID."""
+        query = select(self.model).filter(self.model.keyword_id == keyword_id).offset(skip).limit(limit)
+        result = await db.execute(query)
+        return result.scalars().all()
+
+    async def get_latest_by_keyword(self, db: AsyncSession, *, keyword_id: int) -> SerpQuery | None:
         """Get latest SERP query by keyword ID."""
         query = (
             select(self.model)
@@ -142,9 +120,7 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
 class SerpEntryCRUD(BaseCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
     """CRUD operations for SerpEntry model."""
 
-    async def create_with_owner(
-        self, db: AsyncSession, *, obj_in: SerpEntryCreate, owner_id: int
-    ) -> SerpEntry:
+    async def create_with_owner(self, db: AsyncSession, *, obj_in: SerpEntryCreate, owner_id: int) -> SerpEntry:
         """Create a new SERP entry with owner."""
         # Check if query exists
         query = await db.get(SerpQuery, obj_in.serp_query_id)
@@ -159,57 +135,32 @@ class SerpEntryCRUD(BaseCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
         return db_obj
 
     async def get_by_query(
-        self,
-        db: AsyncSession,
-        *,
-        query_id: int,
-        skip: int = 0,
-        limit: int = 100
-    ) -> List[SerpEntry]:
+        self, db: AsyncSession, *, query_id: int, skip: int = 0, limit: int = 100
+    ) -> Sequence[SerpEntry]:
         """Get SERP entries by query ID."""
-        query = (
-            select(self.model)
-            .filter(self.model.query_id == query_id)
-            .offset(skip)
-            .limit(limit)
-        )
+        query = select(self.model).filter(self.model.query_id == query_id).offset(skip).limit(limit)
         result = await db.execute(query)
         return result.scalars().all()
 
     async def get_by_domain(
-        self,
-        db: AsyncSession,
-        *,
-        domain: str,
-        skip: int = 0,
-        limit: int = 100
-    ) -> List[SerpEntry]:
+        self, db: AsyncSession, *, domain: str, skip: int = 0, limit: int = 100
+    ) -> Sequence[SerpEntry]:
         """Get SERP entries by domain."""
         query = (
-            select(self.model)
-            .filter(self.model.domain == domain)
-            .order_by(self.model.rank)
-            .offset(skip)
-            .limit(limit)
+            select(self.model).filter(self.model.domain == domain).order_by(self.model.rank).offset(skip).limit(limit)
         )
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def get_competitor_analysis(
-        self, db: AsyncSession, *, domain: str
-    ) -> Dict[str, Any]:
+    async def get_competitor_analysis(self, db: AsyncSession, *, domain: str) -> dict[str, Any]:
         """Get competitor analysis for a domain."""
         # Get all entries for the domain
         entries = await self.get_by_domain(db, domain=domain)
-        
+
         # Calculate metrics
         total_rankings = len(entries)
-        average_position = (
-            sum(entry.rank for entry in entries) / total_rankings
-            if total_rankings > 0
-            else 0
-        )
-        
+        average_position = sum(entry.rank for entry in entries) / total_rankings if total_rankings > 0 else 0
+
         # Calculate ranking distribution
         ranking_distribution = {
             "1-3": sum(1 for e in entries if 1 <= e.rank <= 3),
@@ -217,10 +168,10 @@ class SerpEntryCRUD(BaseCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
             "11-20": sum(1 for e in entries if 11 <= e.rank <= 20),
             "21+": sum(1 for e in entries if e.rank > 20),
         }
-        
+
         # Get trending keywords (implement logic)
-        trending_keywords = []
-        
+        trending_keywords: list = []
+
         return {
             "domain": domain,
             "total_rankings": total_rankings,
@@ -230,11 +181,11 @@ class SerpEntryCRUD(BaseCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
             "trending_keywords": trending_keywords,
         }
 
-    def _calculate_visibility_score(self, entries: List[SerpEntry]) -> float:
+    def _calculate_visibility_score(self, entries: Sequence[SerpEntry]) -> float:
         """Calculate visibility score based on rankings."""
         if not entries:
             return 0.0
-            
+
         # Implement visibility score calculation logic
         # Example: weighted average of rankings
         weights = {
@@ -249,14 +200,14 @@ class SerpEntryCRUD(BaseCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
             9: 0.2,
             10: 0.1,
         }
-        
+
         score = 0.0
         for entry in entries:
             if entry.rank <= 10:
                 score += weights.get(entry.rank, 0)
-                
+
         return score / len(entries)
 
 
 serp_query = SerpQueryCRUD(SerpQuery)
-serp_entry = SerpEntryCRUD(SerpEntry) 
+serp_entry = SerpEntryCRUD(SerpEntry)

@@ -23,7 +23,7 @@
               <div class="flex gap-2 w-full">
                 <Checkbox
                   :id="`kws${index}`"
-                  @update:checked="handleChange($event, kws)" />
+                  @update:modelValue="handleChange($event, kws)" />
                 <label :for="`kws${index}`">{{ kws.keyword }}</label>
                 <label
                   :for="`kws${index}`"
@@ -61,6 +61,7 @@ watch(isComboOpen, async (newState, oldState) => {
 })
 
 const handleChange = async (state: boolean, keywordData: KeywordData) => {
+  console.log('change')
   if (state) {
     const body = {
       heading_id: props.headingId,

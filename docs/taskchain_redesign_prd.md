@@ -331,7 +331,9 @@ from loguru import logger
 redis_settings = RedisSettings(
     host=app_settings.REDIS_QUEUE_HOST,
     port=app_settings.REDIS_QUEUE_PORT,
-    password=app_settings.REDIS_PASSWORD if hasattr(app_settings, 'REDIS_PASSWORD') and app_settings.REDIS_PASSWORD else None,
+    username=app_settings.REDIS_QUEUE_USERNAME if hasattr(app_settings, 'REDIS_QUEUE_USERNAME') and app_settings.REDIS_QUEUE_USERNAME else None,
+    password=app_settings.REDIS_QUEUE_PASSWORD if hasattr(app_settings 'REDIS_QUEUE_PASSWORD') and app_settings.REDIS_QUEUE_PASSWORD else None,
+    ssl=app_settings.REDIS_QUEUE_SSL_ENABLED,
     database=app_settings.REDIS_DB,
     max_connections=500,  # Increased from 100 to 500
     conn_timeout=5,

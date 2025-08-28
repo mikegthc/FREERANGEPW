@@ -94,46 +94,48 @@
                       {{ competitor.title || 'No title available' }}
                     </TableCell>
                   </TableRow>
-                  <TableRow class="border-0">
-                    <TableHead class="w-44">Meta Description</TableHead>
-                    <TableCell>
-                      {{
-                        competitor.meta_description ||
-                        'No meta description available'
-                      }}
-                    </TableCell>
-                  </TableRow>
-                  <TableRow class="border-0">
-                    <TableHead class="w-44 align-top">
-                      Headings Structure
-                    </TableHead>
-                    <TableCell>
-                      <div class="heading-structure">
-                        <div
-                          v-if="
-                            Array.isArray(competitor.heading_structure) &&
-                            competitor.heading_structure.length > 0
-                          ">
+                  <template
+                    v-if="!competitor.errors || competitor.errors.length === 0">
+                    <TableRow class="border-0">
+                      <TableHead class="w-44">Meta Description</TableHead>
+                      <TableCell>
+                        {{
+                          competitor.meta_description ||
+                          'No meta description available'
+                        }}
+                      </TableCell>
+                    </TableRow>
+                    <TableRow class="border-0">
+                      <TableHead class="w-44 align-top">
+                        Headings Structure
+                      </TableHead>
+                      <TableCell>
+                        <div class="heading-structure">
                           <div
-                            v-for="(
-                              heading, index
-                            ) in competitor.heading_structure"
-                            :key="index"
-                            class="heading-item"
-                            :class="`h${(heading as Heading).level}`">
-                            <span class="heading-tag">
-                              H{{ (heading as Heading).level }}
-                            </span>
-                            <span class="heading-text">
-                              {{ (heading as Heading).text }}
-                            </span>
+                            v-if="
+                              Array.isArray(competitor.heading_structure) &&
+                              competitor.heading_structure.length > 0
+                            ">
+                            <div
+                              v-for="(
+                                heading, index
+                              ) in competitor.heading_structure"
+                              :key="index"
+                              class="heading-item"
+                              :class="`h${(heading as Heading).level}`">
+                              <span class="heading-tag">
+                                H{{ (heading as Heading).level }}
+                              </span>
+                              <span class="heading-text">
+                                {{ (heading as Heading).text }}
+                              </span>
+                            </div>
                           </div>
+                          <div v-else>No headings found</div>
                         </div>
-                        <div v-else>No headings found</div>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                  <!-- <TableRow class="border-0">
+                      </TableCell>
+                    </TableRow>
+                    <!-- <TableRow class="border-0">
                     <TableHead class="w-44">FAQs</TableHead>
                     <TableCell>
                       <VueShowdown :markdown="competitor.faqs" />
@@ -145,82 +147,107 @@
                       <VueShowdown :markdown="competitor.cta_position" />
                     </TableCell>
                   </TableRow> -->
-                  <TableRow class="border-0">
-                    <TableHead class="w-44">Word Count</TableHead>
-                    <TableCell>{{ competitor.word_count }}</TableCell>
-                  </TableRow>
-                  <TableRow class="border-0">
-                    <TableHead class="w-44">Images</TableHead>
-                    <TableCell>
-                      {{ competitor.image_count || 0 }} image{{
-                        competitor.image_count !== 1 ? 's' : ''
-                      }}
-                    </TableCell>
-                  </TableRow>
-                </TableBody>
-                <TableRow class="border-0">
-                  <TableHead class="w-44">Tables</TableHead>
-                  <TableCell>
-                    {{ competitor.table_count || 0 }} table{{
-                      competitor.table_count !== 1 ? 's' : ''
-                    }}
-                  </TableCell>
-                </TableRow>
-                <!-- <TableRow class="border-0">
+                    <TableRow class="border-0">
+                      <TableHead class="w-44">Word Count</TableHead>
+                      <TableCell>{{ competitor.word_count }}</TableCell>
+                    </TableRow>
+                    <TableRow class="border-0">
+                      <TableHead class="w-44">Images</TableHead>
+                      <TableCell>
+                        {{ competitor.image_count || 0 }} image{{
+                          competitor.image_count !== 1 ? 's' : ''
+                        }}
+                      </TableCell>
+                    </TableRow>
+
+                    <TableRow class="border-0">
+                      <TableHead class="w-44">Tables</TableHead>
+                      <TableCell>
+                        {{ competitor.table_count || 0 }} table{{
+                          competitor.table_count !== 1 ? 's' : ''
+                        }}
+                      </TableCell>
+                    </TableRow>
+                    <!-- <TableRow class="border-0">
                   <TableHead class="w-44">FAQs</TableHead>
                   <TableCell>
                     {{ competitor.faq_count || 0 }} FAQ{{ competitor.faq_count !== 1 ? 's' : '' }}
                   </TableCell>
                 </TableRow> -->
-                <TableRow class="border-0">
-                  <TableHead class="w-44">Internal Links</TableHead>
-                  <TableCell>{{ competitor.internal_links || 0 }}</TableCell>
-                </TableRow>
-                <TableRow class="border-0">
-                  <TableHead class="w-44">External Links</TableHead>
-                  <TableCell>{{ competitor.external_links || 0 }}</TableCell>
-                </TableRow>
-                <TableRow class="border-0">
-                  <TableHead class="w-44">Key Findings</TableHead>
-                  <TableCell>
-                    <div
-                      class="flex items-center mb-2"
-                      v-if="competitor.ai_insights">
-                      <Badge
-                        variant="secondary"
-                        class="mr-2">
-                        AI
-                      </Badge>
-                      <span class="text-sm text-muted-foreground">
-                        AI-generated insights
-                      </span>
-                    </div>
-                    <!-- Display AI insights directly from the bridge table -->
-                    <div v-if="competitor.ai_insights">
-                      <VueShowdown
-                        v-if="
-                          typeof competitor.ai_insights === 'object' &&
-                          competitor.ai_insights !== null &&
-                          competitor.ai_insights.summary
-                        "
-                        :markdown="competitor.ai_insights.summary"
-                        class="markdown-content" />
-                      <VueShowdown
-                        v-else-if="typeof competitor.ai_insights === 'string'"
-                        :markdown="competitor.ai_insights"
-                        class="markdown-content" />
-                    </div>
-                    <!-- Fallback to key_findings if no AI insights -->
-                    <VueShowdown
-                      v-else
-                      :markdown="
-                        formatMarkdownContent(
-                          competitor.key_findings || 'No key findings available'
-                        )
-                      " />
-                  </TableCell>
-                </TableRow>
+                    <TableRow class="border-0">
+                      <TableHead class="w-44">Internal Links</TableHead>
+                      <TableCell>
+                        {{ competitor.internal_links || 0 }}
+                      </TableCell>
+                    </TableRow>
+                    <TableRow class="border-0">
+                      <TableHead class="w-44">External Links</TableHead>
+                      <TableCell>
+                        {{ competitor.external_links || 0 }}
+                      </TableCell>
+                    </TableRow>
+                    <TableRow class="border-0">
+                      <TableHead class="w-44">Key Findings</TableHead>
+                      <TableCell>
+                        <div
+                          class="flex items-center mb-2"
+                          v-if="competitor.ai_insights">
+                          <Badge
+                            variant="secondary"
+                            class="mr-2">
+                            AI
+                          </Badge>
+                          <span class="text-sm text-muted-foreground">
+                            AI-generated insights
+                          </span>
+                        </div>
+                        <!-- Display AI insights directly from the bridge table -->
+                        <div v-if="competitor.ai_insights">
+                          <VueShowdown
+                            v-if="
+                              typeof competitor.ai_insights === 'object' &&
+                              competitor.ai_insights !== null &&
+                              competitor.ai_insights.summary
+                            "
+                            :markdown="competitor.ai_insights.summary"
+                            class="markdown-content" />
+                          <VueShowdown
+                            v-else-if="
+                              typeof competitor.ai_insights === 'string'
+                            "
+                            :markdown="competitor.ai_insights"
+                            class="markdown-content" />
+                        </div>
+                        <!-- Fallback to key_findings if no AI insights -->
+                        <VueShowdown
+                          v-else
+                          :markdown="
+                            formatMarkdownContent(
+                              competitor.key_findings ||
+                                'No key findings available'
+                            )
+                          " />
+                      </TableCell>
+                    </TableRow>
+                  </template>
+                </TableBody>
               </Table>
+              <div v-if="competitor.errors && competitor.errors.length > 0">
+                <div class="my-12 gap-6 flex items-center">
+                  <div
+                    class="flex mx-auto gap-2 items-center color-bg-info-muted py-6 px-8 text-base">
+                    <InfoIcon
+                      :strokeWidth="1"
+                      :size="24" />
+                    <div class="flex-1">
+                      <div>
+                        Unable to retrieve data due to an issue on the
+                        competitor's website.
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </AccordionContent>
           </AccordionItem>
         </Accordion>

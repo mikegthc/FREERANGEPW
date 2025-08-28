@@ -1,12 +1,13 @@
 from datetime import datetime
-from typing import Dict, List, Optional, Any
+from typing import Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 
 # Base Schemas
 class SnapshotHeadingBase(BaseModel):
     """Base schema for snapshot headings."""
+
     level: int = Field(..., ge=1, le=6)  # h1 to h6
     text: str = Field(..., min_length=1)
     position: int = Field(..., ge=0)  # Order in document
@@ -14,134 +15,115 @@ class SnapshotHeadingBase(BaseModel):
 
 class PageSnapshotBase(BaseModel):
     """Base schema for page snapshots."""
-    tracked_page_id: Optional[int] = None
+
+    tracked_page_id: int | None = None
     url: str = Field(..., min_length=1, max_length=2048)
     content_hash: str = Field(..., min_length=64, max_length=64)  # SHA-256
-    raw_html: Optional[str] = None
-    page_metadata: Dict[str, Any] = Field(default_factory=dict)
+    raw_html: str | None = None
+    page_metadata: dict[str, Any] = Field(default_factory=dict)
     scraped_at: datetime
 
 
 # Create Schemas
 class SnapshotHeadingCreate(SnapshotHeadingBase):
     """Schema for creating a snapshot heading."""
+
     snapshot_id: int
 
 
 class PageSnapshotCreate(PageSnapshotBase):
     """Schema for creating a page snapshot."""
-    tracked_page_id: Optional[int] = None
-    raw_html: Optional[str] = None
-    page_metadata: Dict[str, Any] = Field(default_factory=dict)
+
+    tracked_page_id: int | None = None
+    raw_html: str | None = None
+    page_metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 # Update Schemas
 class SnapshotHeadingUpdate(BaseModel):
     """Schema for updating a snapshot heading."""
-    level: Optional[int] = Field(None, ge=1, le=6)
-    text: Optional[str] = Field(None, min_length=1)
-    position: Optional[int] = Field(None, ge=0)
+
+    level: int | None = Field(None, ge=1, le=6)
+    text: str | None = Field(None, min_length=1)
+    position: int | None = Field(None, ge=0)
 
 
 class PageSnapshotUpdate(BaseModel):
     """Schema for updating a page snapshot."""
-    tracked_page_id: Optional[int] = None
-    url: Optional[str] = Field(None, min_length=1, max_length=2048)
-    metadata: Optional[Dict[str, Any]] = None
+
+    tracked_page_id: int | None = None
+    url: str | None = Field(None, min_length=1, max_length=2048)
+    metadata: dict[str, Any] | None = None
 
 
 # Response Schemas
 class SnapshotHeadingResponse(SnapshotHeadingBase):
     """Schema for snapshot heading responses."""
+
     id: int
     snapshot_id: int
     created_at: datetime
     updated_at: datetime
-    created_by_id: Optional[int]
-    updated_by_id: Optional[int]
+    created_by_id: int | None
+    updated_by_id: int | None
 
-    model_config = {
-
-
-        "from_attributes": True
-
-
-    }
+    model_config = {"from_attributes": True}
 
 
 class PageSnapshotResponse(PageSnapshotBase):
     """Schema for page snapshot responses."""
+
     id: int
     created_at: datetime
     updated_at: datetime
-    created_by_id: Optional[int]
-    updated_by_id: Optional[int]
-    headings: List[SnapshotHeadingResponse] = []
+    created_by_id: int | None
+    updated_by_id: int | None
+    headings: list[SnapshotHeadingResponse] = []
 
-    model_config = {
-
-
-        "from_attributes": True
-
-
-    }
+    model_config = {"from_attributes": True}
 
 
 # List Response Schemas
 class SnapshotHeadingListResponse(BaseModel):
     """Schema for list of snapshot headings response."""
-    items: List[SnapshotHeadingResponse]
+
+    items: list[SnapshotHeadingResponse]
     total: int
     page: int
     size: int
     pages: int
 
-    model_config = {
-
-
-        "from_attributes": True
-
-
-    }
+    model_config = {"from_attributes": True}
 
 
 class PageSnapshotListResponse(BaseModel):
     """Schema for list of page snapshots response."""
-    items: List[PageSnapshotResponse]
+
+    items: list[PageSnapshotResponse]
     total: int
     page: int
     size: int
     pages: int
 
-    model_config = {
-
-
-        "from_attributes": True
-
-
-    }
+    model_config = {"from_attributes": True}
 
 
 # Additional Response Schemas
 class PageSnapshotComparisonResponse(BaseModel):
     """Schema for comparing two snapshots."""
+
     base_snapshot: PageSnapshotResponse
     compare_snapshot: PageSnapshotResponse
-    content_diff: Dict[str, Any]
-    metadata_diff: Dict[str, Any]
-    heading_changes: Dict[str, Any]
+    content_diff: dict[str, Any]
+    metadata_diff: dict[str, Any]
+    heading_changes: dict[str, Any]
 
-    model_config = {
-
-
-        "from_attributes": True
-
-
-    }
+    model_config = {"from_attributes": True}
 
 
 class SnapshotDiff(BaseModel):
     """Schema for snapshot comparison results."""
+
     content_diff: str
-    page_metadata_diff: Dict[str, Any]
-    heading_changes: List[HeadingChange] 
+    page_metadata_diff: dict[str, Any]
+    heading_changes: dict[str, Any]

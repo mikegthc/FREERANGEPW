@@ -13,16 +13,10 @@
 
 <script setup lang="ts">
 const { $auth } = useNuxtApp()
-const userCookie = useCookie<User>('app_user')
 
-const userInitials = ref('')
+const { data: userData } = await useFetch('/api/user-data')
 
-onMounted(() => {
-  userInitials.value =
-    userCookie.value && userCookie.value.name
-      ? getInitials(userCookie.value.name)
-      : ''
-})
+const userInitials = getInitials(userData.value.name)
 
 const logout = () => {
   try {

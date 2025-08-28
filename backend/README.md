@@ -46,7 +46,7 @@
 - [`Docker Compose`](https://docs.docker.com/compose/) With a single command, create and start all the services from your configuration.
 - [`NGINX`](https://nginx.org/en/) High-performance low resource consumption web server used for Reverse Proxy and Load Balancing.
 
-> \[!TIP\] 
+> [!TIP]
 > If you want the `SQLModel` version instead, head to [SQLModel-boilerplate](https://github.com/igorbenav/SQLModel-boilerplate).
 
 ## 1. Features
@@ -102,7 +102,7 @@
    1. [JWT Authentication](#512-jwt-authentication)
    1. [Running](#513-running)
    1. [Create Application](#514-create-application)
-   2. [Opting Out of Services](#515-opting-out-of-services)
+   1. [Opting Out of Services](#515-opting-out-of-services)
 1. [Running in Production](#6-running-in-production)
    1. [Uvicorn Workers with Gunicorn](#61-uvicorn-workers-with-gunicorn)
    1. [Running With NGINX](#62-running-with-nginx)
@@ -114,7 +114,7 @@
 1. [License](#10-license)
 1. [Contact](#11-contact)
 
-______________________________________________________________________
+---
 
 ## 3. Prerequisites
 
@@ -132,14 +132,14 @@ Then clone your created repository (I'm using the base for the example)
 git clone https://github.com/igormagalhaesr/FastAPI-boilerplate
 ```
 
-> \[!TIP\]
+> [!TIP]
 > If you are in a hurry, you may use one of the following templates (containing a `.env`, `docker-compose.yml` and `Dockerfile`):
 
 - [Running locally with uvicorn](https://gist.github.com/igorbenav/48ad745120c3f77817e094f3a609111a)
 - [Runing in staging with gunicorn managing uvicorn workers](https://gist.github.com/igorbenav/d0518d4f6bdfb426d4036090f74905ee)
 - [Running in production with NGINX](https://gist.github.com/igorbenav/232c3b73339d6ca74e2bf179a5ef48a1)
 
-> \[!WARNING\]
+> [!WARNING]
 > Do not forget to place `docker-compose.yml` and `Dockerfile` in the `root` folder, while `.env` should be in the `src` folder.
 
 ### 3.1 Environment Variables (.env)
@@ -225,6 +225,9 @@ For redis caching:
 
 ```
 # ------------- redis cache-------------
+REDIS_CACHE_USERNAME="your_username"
+REDIS_CACHE_PASSWORD="your_password"
+REDIS_CACHE_SSL_ENABLED=true
 REDIS_CACHE_HOST="your_host" # default "localhost", if using docker compose you should use "redis"
 REDIS_CACHE_PORT=6379 # default "6379", if using docker compose you should use "6379"
 ```
@@ -242,9 +245,12 @@ For ARQ Job Queues:
 # ------------- redis queue -------------
 REDIS_QUEUE_HOST="your_host" # default "localhost", if using docker compose you should use "redis"
 REDIS_QUEUE_PORT=6379 # default "6379", if using docker compose you should use "6379"
+REDIS_QUEUE_USERNAME="your_username"
+REDIS_QUEUE_PASSWORD="your_password"
+REDIS_QUEUE_SSL_ENABLED=true
 ```
 
-> \[!WARNING\]
+> [!WARNING]
 > You may use the same redis for both caching and queue while developing, but the recommendation is using two separate containers for production.
 
 To create the first tier:
@@ -336,7 +342,7 @@ Ensuring it ran without any problem.
 
 #### 4.2.2. Running PostgreSQL With Docker
 
-> \[!NOTE\]
+> [!NOTE]
 > If you already have a PostgreSQL running, you may skip this step.
 
 Install docker if you don't have it yet, then run:
@@ -369,7 +375,7 @@ docker run -d \
 
 #### 4.2.3. Running redis With Docker
 
-> \[!NOTE\]
+> [!NOTE]
 > If you already have a redis running, you may skip this step.
 
 Install docker if you don't have it yet, then run:
@@ -421,21 +427,25 @@ poetry run arq src.app.core.worker.settings.WorkerSettings --watch ./src --verbo
 The following utility scripts are available in the `src/scripts` directory:
 
 #### Database Management
+
 - `cleanup_database.py`: Cleans up the database by removing soft-deleted records permanently
 - `reset_db.py`: Resets the database to a clean state by dropping and recreating all tables
 - `check_db.py`: Performs a health check on the database and its connections
 
 #### User Management
+
 - `create_first_superuser.py`: Creates the initial superuser account using environment variables
 - `test_auth.py`: Tests authentication flow and JWT token functionality
 - `test_auth_flow.py`: End-to-end testing of the authentication system
 
 #### Content Management
+
 - `check_brief.py`: Utility to check and validate brief data
 - `check_brief_sections.py`: Validates and checks the structure of brief sections
 - `check_snapshots.py`: Verifies the integrity of competitor page snapshots
 
 #### Integration Tests
+
 - `test_frontend_integration.py`: Tests integration with the frontend
 - `test_happy_path.py`: Tests the main user journey through the application
 - `test_happy_path_business.py`: Tests business logic user journeys
@@ -445,13 +455,14 @@ The following utility scripts are available in the `src/scripts` directory:
 - `test_firecrawl.py`: Tests web crawling functionality
 
 #### Worker Management
+
 - `run_worker.py`: Alternative script to run the ARQ worker (prefer using the arq command directly)
 
 ### 4.3 Creating the first superuser
 
 #### 4.3.1 Docker Compose
 
-> \[!WARNING\]
+> [!WARNING]
 > Make sure DB and tables are created before running create_superuser (db should be running and the api should run at least once before)
 
 If you are using docker compose, you should uncomment this part of the docker-compose.yml:
@@ -516,15 +527,15 @@ poetry run python -m src.scripts.create_first_superuser
 
 ### 4.3.3 Creating the first tier
 
-> \[!WARNING\]
+> [!WARNING]
 > Make sure DB and tables are created before running create_tier (db should be running and the api should run at least once before)
 
 To create the first tier it's similar, you just replace `create_superuser` for `create_tier` service or `create_first_superuser` to `create_first_tier` for scripts. If using `docker compose`, do not forget to uncomment the `create_tier` service in `docker-compose.yml`.
 
 ### 4.4 Database Migrations
 
-> \[!WARNING\]
-> To create the tables if you did not create the endpoints, ensure that you import the models in src/app/models/__init__.py. This step is crucial to create the new tables.
+> [!WARNING]
+> To create the tables if you did not create the endpoints, ensure that you import the models in src/app/models/**init**.py. This step is crucial to create the new tables.
 
 If you are using the db in docker, you need to change this in `docker-compose.yml` to run migrations:
 
@@ -703,8 +714,8 @@ Note that this table is used to blacklist the `JWT` tokens (it's how you log a u
 
 Inside `app/models`, create a new `entity.py` for each new entity (replacing entity with the name) and define the attributes according to [SQLAlchemy 2.0 standards](https://docs.sqlalchemy.org/en/20/orm/mapping_styles.html#orm-mapping-styles):
 
-> \[!WARNING\]
-> Note that since it inherits from `Base`, the new model is mapped as a python `dataclass`, so optional attributes (arguments with a default value) should be defined after required  attributes.
+> [!WARNING]
+> Note that since it inherits from `Base`, the new model is mapped as a python `dataclass`, so optional attributes (arguments with a default value) should be defined after required attributes.
 
 ```python
 from sqlalchemy import String, DateTime
@@ -771,8 +782,8 @@ class EntityDelete(BaseModel):
 
 ### 5.5 Alembic Migrations
 
-> \[!WARNING\]
-> To create the tables if you did not create the endpoints, ensure that you import the models in src/app/models/__init__.py. This step is crucial to create the new models.
+> [!WARNING]
+> To create the tables if you did not create the endpoints, ensure that you import the models in src/app/models/**init**.py. This step is crucial to create the new models.
 
 Then, while in the `src` folder, run Alembic migrations:
 
@@ -829,7 +840,7 @@ To get a list of objects with the attributes, you should use the get_multi:
 user = await crud_users.get_multi(db=db, offset=3, limit=100, name="User Userson")
 ```
 
-> \[!WARNING\]
+> [!WARNING]
 > Note that get_multi returns a python `dict`.
 
 Which will return a python dict with the following structure:
@@ -1128,7 +1139,7 @@ The `cache` decorator allows you to cache the results of FastAPI endpoint functi
 
 Caching the response of an endpoint is really simple, just apply the `cache` decorator to the endpoint function.
 
-> \[!WARNING\]
+> [!WARNING]
 > Note that you should always pass request as a variable to your endpoint function if you plan to use the cache decorator.
 
 ```python
@@ -1222,7 +1233,7 @@ async def patch_post(
     ...
 ```
 
-> \[!WARNING\]
+> [!WARNING]
 > Note that adding `to_invalidate_extra` will not work for **GET** requests.
 
 #### Invalidate Extra By Pattern
@@ -1276,9 +1287,9 @@ async def patch_post(
     ...
 ```
 
-Now it will invalidate all caches with a key that matches the pattern `"{username}_posts:*", which will work for the paginated responses.
+Now it will invalidate all caches with a key that matches the pattern \`"{username}\_posts:\*", which will work for the paginated responses.
 
-> \[!CAUTION\]
+> [!CAUTION]
 > Using `pattern_to_invalidate_extra` can be resource-intensive on large datasets. Use it judiciously and consider the potential impact on Redis performance. Be cautious with patterns that could match a large number of keys, as deleting many keys simultaneously may impact the performance of the Redis server.
 
 #### Client-side Caching
@@ -1307,6 +1318,7 @@ Then add the function to the `WorkerSettings` class `functions` variable in `app
 ```python
 from .functions import sample_background_task
 from .your_module import sample_complex_background_task
+
 
 class WorkerSettings:
     functions = [sample_background_task, sample_complex_background_task]
@@ -1339,7 +1351,7 @@ If you are using `docker compose`, the worker is already running.
 If you are doing it from scratch, run while in the `root` folder:
 
 ```sh
-poetry run arq src.app.core.worker.settings.WorkerSettings
+poetry run python -m src.scripts.run_graph_worker
 ```
 
 #### Database session with background tasks
@@ -1351,6 +1363,7 @@ To do this, you can add the database session to the `ctx` object in the `startup
 ```python
 from arq.worker import Worker
 from ...core.db.database import async_get_db
+
 
 async def startup(ctx: Worker) -> None:
     ctx["db"] = await anext(async_get_db())
@@ -1367,10 +1380,11 @@ This will allow you to have the async database session always available in any b
 ```python
 from arq.worker import Worker
 
+
 async def your_background_function(
     ctx: Worker,
     post_id: int,
-    ...
+    # other args...
 ) -> Any:
     db = ctx["db"]
     post = crud_posts.get(db=db, schema_to_select=PostRead, id=post_id)
@@ -1418,7 +1432,7 @@ And a `pro` tier:
 
 Then I'll associate a `rate_limit` for the path `api/v1/tasks/task` for each of them, I'll associate a `rate limit` for the path `api/v1/tasks/task`.
 
-> \[!WARNING\]
+> [!WARNING]
 > Do not forget to add `api/v1/...` or any other prefix to the beggining of your path. For the structure of the boilerplate, `api/v1/<rest_of_the_path>`
 
 1 request every hour (3600 seconds) for the free tier:
@@ -1485,13 +1499,13 @@ curl -X POST 'http://127.0.0.1:8000/api/v1/tasks/task?message=test' \
 -H 'Authorization: Bearer <your-token-here>'
 ```
 
-> \[!TIP\]
+> [!TIP]
 > Since the `rate_limiter_dependency` dependency uses the `get_optional_user` dependency instead of `get_current_user`, it will not require authentication to be used, but will behave accordingly if the user is authenticated (and token is passed in header). If you want to ensure authentication, also use `get_current_user` if you need.
 
 To change a user's tier, you may just use the `PATCH api/v1/user/{username}/tier` endpoint.
 Note that for flexibility (since this is a boilerplate), it's not necessary to previously inform a tier_id to create a user, but you probably should set every user to a certain tier (let's say `free`) once they are created.
 
-> \[!WARNING\]
+> [!WARNING]
 > If a user does not have a `tier` or the tier does not have a defined `rate limit` for the path and the token is still passed to the request, the default `limit` and `period` will be used, this will be saved in `app/logs`.
 
 ### 5.12 JWT Authentication
@@ -1518,6 +1532,7 @@ response.set_cookie(
     secure=True,  # Ensure cookie is sent over HTTPS only
     samesite="Lax",  # Default to Lax for reasonable balance between security and usability
     max_age=number_of_seconds,  # Set a max age for the cookie
+    path="/",  # Allow cookie to be sent to all endpoints
 )
 ...
 ```
@@ -1560,6 +1575,7 @@ And for the worker:
 ```sh
 poetry run arq src.app.core.worker.settings.WorkerSettings
 ```
+
 ### 5.14 Create Application
 
 If you want to stop tables from being created every time you run the api, you should disable this here:
@@ -1600,6 +1616,7 @@ env_path = os.path.join(current_file_dir, "..", "..", ".env")
 config = Config(env_path)
 ...
 
+
 class Settings(
     AppSettings,
     PostgresSettings,
@@ -1638,7 +1655,7 @@ class Settings(
 Then comment or remove the services you do not want from `docker-compose.yml`. Here, I removed `redis` and `worker` services:
 
 ```yml
-version: '3.8'
+version: "3.8"
 
 services:
   web:
@@ -1731,7 +1748,7 @@ Should be changed to:
 CMD ["gunicorn", "app.main:app", "-w", "4", "-k", "uvicorn.workers.UvicornWorker". "-b", "0.0.0.0:8000"]
 ```
 
-> \[!CAUTION\]
+> [!CAUTION]
 > Do not forget to set the `ENVIRONMENT` in `.env` to `production` unless you want the API docs to be public.
 
 ### 6.2 Running with NGINX
@@ -1869,7 +1886,7 @@ server {
 
 And finally, on your browser: `http://localhost/docs`.
 
-> \[!WARNING\]
+> [!WARNING]
 > Note that we are using `fastapi1:8000` and `fastapi2:8000` as examples, you should replace it with the actual name of your service and the port it's running on.
 
 ## 7. Testing
@@ -1884,7 +1901,7 @@ Finally create your tests (you may want to copy the structure in test_user.py)
 
 Now, to run:
 
-### 7.1  Docker Compose
+### 7.1 Docker Compose
 
 First you need to uncomment the following part in the `docker-compose.yml` file:
 
@@ -1934,7 +1951,7 @@ It will automatically run the tests, but if you want to run again later:
 docker-compose run --rm pytest
 ```
 
-### 7.2  From Scratch
+### 7.2 From Scratch
 
 While in the `root` folder, run:
 

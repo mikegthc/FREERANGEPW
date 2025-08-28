@@ -1,18 +1,18 @@
-from typing import List, Optional, Dict, Any
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
+from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select, func
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import joinedload
 
-from app.models.tracked_page import TrackedPage
-from app.models.metrics import PerformanceMetrics
-from app.schemas.metrics import (
+from src.app.core.db.crud_base import BaseCRUD
+from src.app.models.seo import PerformanceMetrics
+from src.app.models.tracked_page import TrackedPage
+from src.app.schemas.metrics import (
     PerformanceMetricsCreate,
     PerformanceMetricsUpdate,
 )
-from src.app.core.db.crud_base import BaseCRUD
 
 
 class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCreate, PerformanceMetricsUpdate]):
@@ -35,29 +35,14 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
         return db_obj
 
     async def get_by_tracked_page(
-        self,
-        db: AsyncSession,
-        *,
-        tracked_page_id: int,
-        skip: int = 0,
-        limit: int = 100
-    ) -> List[PerformanceMetrics]:
+        self, db: AsyncSession, *, tracked_page_id: int, skip: int = 0, limit: int = 100
+    ) -> Sequence[PerformanceMetrics]:
         """Get metrics by tracked page ID."""
-        query = (
-            select(self.model)
-            .filter(self.model.tracked_page_id == tracked_page_id)
-            .offset(skip)
-            .limit(limit)
-        )
+        query = select(self.model).filter(self.model.tracked_page_id == tracked_page_id).offset(skip).limit(limit)
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def get_latest_by_tracked_page(
-        self,
-        db: AsyncSession,
-        *,
-        tracked_page_id: int
-    ) -> Optional[PerformanceMetrics]:
+    async def get_latest_by_tracked_page(self, db: AsyncSession, *, tracked_page_id: int) -> PerformanceMetrics | None:
         """Get latest metrics by tracked page ID."""
         query = (
             select(self.model)
@@ -69,13 +54,8 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
         return result.scalar_one_or_none()
 
     async def get_by_timeframe(
-        self,
-        db: AsyncSession,
-        *,
-        tracked_page_id: int,
-        start_date: datetime,
-        end_date: datetime
-    ) -> List[PerformanceMetrics]:
+        self, db: AsyncSession, *, tracked_page_id: int, start_date: datetime, end_date: datetime
+    ) -> Sequence[PerformanceMetrics]:
         """Get metrics within a timeframe."""
         query = (
             select(self.model)
@@ -94,8 +74,8 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
         db: AsyncSession,
         *,
         tracked_page_id: int,
-        timeframe: str = "1m"  # 1d, 1w, 1m, 3m, 6m, 1y
-    ) -> Dict[str, Any]:
+        timeframe: str = "1m",  # 1d, 1w, 1m, 3m, 6m, 1y
+    ) -> dict[str, Any]:
         """Get aggregated metrics for a timeframe."""
         # Calculate date range based on timeframe
         end_date = datetime.utcnow()
@@ -138,7 +118,7 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
         base_end: datetime,
         compare_start: datetime,
         compare_end: datetime,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Compare metrics between two timeframes."""
         # Get metrics for both timeframes
         base_metrics = await self.get_by_timeframe(
@@ -174,11 +154,13 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
 
                     # Check if change is significant (e.g., > 10%)
                     if abs(pct_change) > 10:
-                        significant_changes.append({
-                            "metric": metric,
-                            "change": pct_change,
-                            "significance": "high" if abs(pct_change) > 20 else "medium"
-                        })
+                        significant_changes.append(
+                            {
+                                "metric": metric,
+                                "change": pct_change,
+                                "significance": "high" if abs(pct_change) > 20 else "medium",
+                            }
+                        )
 
         return {
             "base_timeframe": {
@@ -196,7 +178,7 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
 
     def _get_start_date(self, end_date: datetime, timeframe: str) -> datetime:
         """Calculate start date based on timeframe."""
-        timeframe_map = {
+        timeframe_map: dict[str, timedelta] = {
             "1d": timedelta(days=1),
             "1w": timedelta(weeks=1),
             "1m": timedelta(days=30),
@@ -204,9 +186,11 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
             "6m": timedelta(days=180),
             "1y": timedelta(days=365),
         }
-        return end_date - timeframe_map.get(timeframe, timeframe_map["1m"])
+        delta: timedelta = timeframe_map.get(timeframe) or timeframe_map["1m"]
 
-    def _aggregate_metrics(self, metrics_list: List[Dict[str, Any]]) -> Dict[str, Any]:
+        return end_date - delta
+
+    def _aggregate_metrics(self, metrics_list: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         """Aggregate metrics from multiple records."""
         if not metrics_list:
             return {}
@@ -219,16 +203,14 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
 
         return aggregated
 
-    def _calculate_trends(
-        self, metrics: List[PerformanceMetrics]
-    ) -> Dict[str, Any]:
+    def _calculate_trends(self, metrics: Sequence[PerformanceMetrics]) -> dict[str, Any]:
         """Calculate trends from metrics."""
         if not metrics:
             return {}
 
         trends = {}
         sorted_metrics = sorted(metrics, key=lambda x: x.timeframe_start)
-        
+
         # Calculate trends for each metric
         for metric in sorted_metrics[0].metrics.keys():
             values = [m.metrics[metric] for m in sorted_metrics if metric in m.metrics]
@@ -241,9 +223,7 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
 
         return trends
 
-    def _generate_insights(
-        self, aggregated: Dict[str, Any], trends: Dict[str, Any]
-    ) -> Optional[str]:
+    def _generate_insights(self, aggregated: Mapping[str, Any], trends: Mapping[str, Any]) -> str | None:
         """Generate insights from aggregated metrics and trends."""
         insights = []
 
@@ -259,4 +239,4 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
         return "; ".join(insights) if insights else None
 
 
-metrics = PerformanceMetricsCRUD(PerformanceMetrics) 
+crud_metrics = PerformanceMetricsCRUD(PerformanceMetrics)

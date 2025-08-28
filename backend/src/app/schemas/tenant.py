@@ -1,30 +1,29 @@
 from datetime import datetime
-from typing import Optional, List
+
 from pydantic import BaseModel, Field
+
 
 class TenantBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     domain: str = Field(..., min_length=1, max_length=255)
-    description: Optional[str] = None
+    description: str | None = None
+
 
 class TenantCreate(TenantBase):
     pass
 
+
 class TenantUpdate(TenantBase):
-    name: Optional[str] = Field(None, min_length=1, max_length=255)
-    domain: Optional[str] = Field(None, min_length=1, max_length=255)
-    description: Optional[str] = None
+    name: str | None = Field(None, min_length=1, max_length=255)
+    domain: str | None = Field(None, min_length=1, max_length=255)
+    description: str | None = None
+
 
 class TenantOut(TenantBase):
     id: int
     created_at: datetime
-    updated_at: Optional[datetime] = None
+    updated_at: datetime | None = None
     is_deleted: bool = False
+    selected: bool = False
 
-    model_config = {
-
-
-        "from_attributes": True
-
-
-    }
+    model_config = {"from_attributes": True}

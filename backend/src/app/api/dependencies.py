@@ -1,41 +1,36 @@
 """API dependencies."""
-from typing import Annotated, AsyncGenerator
 
-from fastapi import Depends, HTTPException, status, Request
+from collections.abc import AsyncGenerator
+from typing import Annotated, cast
+
+from arq.connections import ArqRedis, RedisSettings
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
+from fastapi_limiter import default_identifier
 from jose import jwt
 from loguru import logger
 from pydantic import ValidationError
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from arq.connections import Redis, RedisSettings
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.config import settings
-from src.app.core.security import ALGORITHM, TokenType, verify_token, SECRET_KEY
 from src.app.core.db.database import get_db
 from src.app.core.exceptions.http_exceptions import ForbiddenException
 from src.app.core.redis_pool import get_arq_redis
-from src.app.crud import crud_users
-from src.app.models.user import User
+from src.app.core.security import ALGORITHM, SECRET_KEY, TokenType, verify_token
+from src.app.crud import crud_tenant_users, crud_users
 from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
+from src.app.models.user import User
 from src.app.schemas.token import TokenPayload
 
-reusable_oauth2 = OAuth2PasswordBearer(
-    tokenUrl=f"{settings.API_V1_STR}/auth/login/access-token"
-)
+reusable_oauth2 = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login/access-token")
 
-async def get_current_user(
-    db: AsyncSession = Depends(get_db),
-    token: str = Depends(reusable_oauth2)
-) -> User:
-    """
-    Get the current user based on the JWT token.
-    """
+
+async def get_current_user(db: AsyncSession = Depends(get_db), token: str = Depends(reusable_oauth2)) -> User:
+    """Get the current user based on the JWT token."""
     try:
-        payload = jwt.decode(
-            token, SECRET_KEY, algorithms=[ALGORITHM]
-        )
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         token_data = TokenPayload(**payload)
     except (jwt.JWTError, ValidationError) as e:
         logger.error(f"Error decoding token: {str(e)}")
@@ -43,7 +38,7 @@ async def get_current_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Could not validate credentials",
         )
-    
+
     user = await crud_users.get(db, id=token_data.sub)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
@@ -51,65 +46,61 @@ async def get_current_user(
         raise HTTPException(status_code=400, detail="Inactive user")
     return user
 
-async def get_current_active_user(
-    current_user: Annotated[User, Depends(get_current_user)]
-) -> User:
-    """
-    Get the current active user.
-    """
+
+async def get_current_active_user(current_user: Annotated[User, Depends(get_current_user)]) -> User:
+    """Get the current active user."""
     if not current_user.is_active:
         raise HTTPException(status_code=400, detail="Inactive user")
     return current_user
 
-async def get_current_active_superuser(
-    current_user: Annotated[User, Depends(get_current_user)]
-) -> User:
-    """
-    Get the current active superuser.
-    """
+
+async def get_current_active_superuser(current_user: Annotated[User, Depends(get_current_user)]) -> User:
+    """Get the current active superuser."""
     if not current_user.is_superuser:
-        raise HTTPException(
-            status_code=400, detail="The user doesn't have enough privileges"
-        )
+        raise HTTPException(status_code=400, detail="The user doesn't have enough privileges")
     return current_user
 
+
 async def get_current_tenant_user(
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-    tenant_id: int = None
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user), tenant_id: int | None = None
 ) -> TenantUser:
-    """
-    Get the current tenant user.
-    """
+    """Get the current tenant user."""
     if not tenant_id:
-        raise HTTPException(
-            status_code=400,
-            detail="Tenant ID is required"
-        )
-    
-    tenant_user = await crud_users.get_tenant_user(db, user_id=current_user.id, tenant_id=tenant_id)
+        raise HTTPException(status_code=400, detail="Tenant ID is required")
+
+    tenant_user = await crud_tenant_users.get_tenant_user(db, user_id=current_user.id, tenant_id=tenant_id)
     if not tenant_user:
         raise ForbiddenException("User does not have access to this tenant")
-    
+
     return tenant_user
 
-async def get_arq_redis_pool() -> AsyncGenerator[Redis, None]:
-    """
-    Get a Redis connection from the pool for ARQ.
+
+async def get_arq_redis_pool() -> AsyncGenerator[ArqRedis]:
+    """Get a Redis connection from the pool for ARQ.
+
     This is a dependency that can be used in FastAPI endpoints.
     """
     redis_settings = RedisSettings(
         host=settings.REDIS_QUEUE_HOST,
         port=settings.REDIS_QUEUE_PORT,
-        password=settings.REDIS_PASSWORD if hasattr(settings, 'REDIS_PASSWORD') and settings.REDIS_PASSWORD else None,
-        database=settings.REDIS_DB
+        username=settings.REDIS_QUEUE_USERNAME
+        if hasattr(settings, "REDIS_QUEUE_USERNAME") and settings.REDIS_QUEUE_USERNAME
+        else None,
+        password=settings.REDIS_QUEUE_PASSWORD
+        if hasattr(settings, "REDIS_QUEUE_PASSWORD") and settings.REDIS_QUEUE_PASSWORD
+        else None,
+        ssl=settings.REDIS_QUEUE_SSL_ENABLED
+        if hasattr(settings, "REDIS_QUEUE_SSL_ENABLED") and settings.REDIS_QUEUE_SSL_ENABLED
+        else False,
+        database=settings.REDIS_DB,
     )
-    
+
     redis = await get_arq_redis(redis_settings)
     try:
         yield redis
     finally:
         await redis.close()
+
 
 async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db)) -> User | None:
     """Get current user from token if available."""
@@ -130,36 +121,40 @@ async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db)
     except Exception:
         return None
 
+
 async def get_default_tenant(
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-) -> Tenant:
-    """
-    Get the default tenant for the current user.
-    """
+    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
+) -> Tenant | None:
+    """Get the default tenant for the current user."""
+    if current_user.is_superuser:
+        return None
     # Get tenant_user relationship
-    stmt = select(TenantUser).where(
-        TenantUser.user_id == current_user.id,
-        TenantUser.is_deleted == False
-    ).limit(1)
-    result = await db.execute(stmt)
-    tenant_user = result.scalar_one_or_none()
-    
+    stmt_tu = select(TenantUser).where(TenantUser.user_id == current_user.id, TenantUser.is_deleted == False).limit(1)
+    result_tu = await db.execute(stmt_tu)
+    tenant_user = result_tu.scalar_one_or_none()
+
     if not tenant_user:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="User is not associated with any tenant"
-        )
-    
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User is not associated with any tenant")
+
     # Get tenant
     stmt = select(Tenant).where(Tenant.id == tenant_user.tenant_id)
     result = await db.execute(stmt)
     tenant = result.scalar_one_or_none()
-    
+
     if not tenant:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Tenant not found"
-        )
-    
-    return tenant 
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
+
+    return tenant
+
+
+async def ratelimit_identifier(
+    request: Request,
+) -> str:
+    try:
+        token = await reusable_oauth2(request)
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        token_data = TokenPayload(**payload)
+
+        return f"user:{token_data.sub}"
+    except (jwt.JWTError, ValidationError, HTTPException):
+        return cast(str, await default_identifier(request))

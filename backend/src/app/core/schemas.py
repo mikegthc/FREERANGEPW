@@ -1,8 +1,10 @@
 import uuid as uuid_pkg
 from datetime import UTC, datetime
-from typing import Any, Optional, List
+from enum import Enum
+from typing import Any
 
-from pydantic import BaseModel, Field, field_serializer
+import lexorank
+from pydantic import BaseModel, Field, field_serializer, model_validator
 
 
 class HealthCheck(BaseModel):
@@ -18,7 +20,7 @@ class UUIDSchema(BaseModel):
 
 class TimestampSchema(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC).replace(tzinfo=None))
-    updated_at: datetime = Field(default=None)
+    updated_at: datetime | None = Field(default=None)
 
     @field_serializer("created_at")
     def serialize_dt(self, created_at: datetime | None, _info: Any) -> str | None:
@@ -56,14 +58,14 @@ class TokenData(BaseModel):
     """Token data schema."""
 
     user_id: str
-    exp: Optional[datetime] = None
-    type: Optional[str] = None
+    exp: datetime | None = None
+    type: str | None = None
 
 
 class TokenPayload(BaseModel):
     """Token payload schema."""
 
-    sub: Optional[int] = None
+    sub: int | None = None
     exp: datetime
     type: str
 
@@ -76,17 +78,17 @@ class Msg(BaseModel):
 
 class AuditableSchema(TimestampSchema, PersistentDeletion):
     """Base schema for auditable entities."""
+
     id: int | None = None
-    
-    model_config = {
-        "from_attributes": True
-    }
+
+    model_config = {"from_attributes": True}
 
 
 # -------------- pagination --------------
 class PaginatedResponse(BaseModel):
     """Base schema for paginated responses."""
-    items: List[Any]
+
+    items: list[Any]
     total: int
     page: int
     size: int
@@ -95,17 +97,51 @@ class PaginatedResponse(BaseModel):
     @classmethod
     def create(
         cls,
-        items: List[Any],
+        items: list[Any],
         total: int,
         page: int,
         size: int,
     ) -> "PaginatedResponse":
         """Create a paginated response."""
         pages = (total + size - 1) // size if size > 0 else 0
-        return cls(
-            items=items,
-            total=total,
-            page=page,
-            size=size,
-            pages=pages
-        )
+        return cls(items=items, total=total, page=page, size=size, pages=pages)
+
+
+class PositionSchema(BaseModel):
+    """Base schema for position data."""
+
+    prev_position: str | None = None
+    next_position: str | None = None
+
+    @model_validator(mode="after")
+    def _check_rank_order(cls, model: "PositionSchema") -> "PositionSchema":
+        """Ensure that prev_position is less than next_position if both are provided."""
+        if model.prev_position is not None and model.next_position is not None:
+            prev = lexorank.parse(model.prev_position)
+            nxt = lexorank.parse(model.next_position)
+            if prev >= nxt:
+                # pydantic converts ValueError into a ValidationError for you
+                raise ValueError("prev_position must be less than next_position.")
+        return model
+
+
+# -------------- errors --------------
+
+
+class ErrorCode(Enum):
+    """Enumeration for error types."""
+
+    SNAPSHOT_ERROR = "snapshot_error"
+
+
+class ErrorDetail(BaseModel):
+    """Error detail schema."""
+
+    code: ErrorCode  # e.g., "missing_field", "invalid_format"
+    message: str  # human-readable error
+
+
+class ErrorMixin:
+    """Mixin for error returning."""
+
+    errors: list[ErrorDetail] = Field(default_factory=list)

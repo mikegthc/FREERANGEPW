@@ -1,27 +1,32 @@
-import asyncio
-from logging.config import fileConfig
 import os
 import sys
+from logging.config import fileConfig
 
 # Add the src directory to the Python path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
-from sqlalchemy.ext.asyncio import AsyncEngine
-from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import async_engine_from_config
-
 from alembic import context
+from sqlalchemy import engine_from_config, pool
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.core.config import settings
+from app.core.db.base_model import Base  # noqa
+from app.models.seo import (  # noqa
+    Brief,
+    BriefKeyword,
+    BriefSection,
+    Keyword,
+    PageSnapshot,
+    PerformanceMetrics,
+    Placement,
+    SnapshotHeading,
+)
+from app.models.serp import CompetitorPage, CompetitorSnapshot, SerpEntry, SerpQuery  # noqa
+from app.models.tenant import Tenant  # noqa
+from app.models.tenant_user import TenantUser  # noqa
 
 # Import all models here
 from app.models.user import User  # noqa
-from app.models.tenant import Tenant  # noqa
-from app.models.tenant_user import TenantUser  # noqa
-from app.models.seo import Brief, BriefSection, PageSnapshot, SnapshotHeading, Keyword, BriefKeyword, Placement, PerformanceMetrics  # noqa
-from app.models.serp import SerpQuery, SerpEntry, CompetitorPage, CompetitorSnapshot  # noqa
-from app.core.db.base_model import Base  # noqa
-from app.core.config import settings
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
@@ -72,9 +77,7 @@ def do_run_migrations(connection):
 async def run_async_migrations():
     """Run migrations in 'online' mode.
 
-    In this scenario we need to create an Engine
-    and associate a connection with the context.
-
+    In this scenario we need to create an Engine and associate a connection with the context.
     """
 
     connectable = AsyncEngine(
@@ -94,9 +97,7 @@ async def run_async_migrations():
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode.
 
-    In this scenario we need to create an Engine
-    and associate a connection with the context.
-
+    In this scenario we need to create an Engine and associate a connection with the context.
     """
 
     from asyncio import get_event_loop

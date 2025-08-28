@@ -35,8 +35,8 @@
               <div class="flex gap-2 w-full">
                 <Checkbox
                   :id="`command_${index}`"
-                  @update:checked="handleChange($event, item)"
-                  :checked="selectedOptions.includes(item.value)" />
+                  @update:modelValue="handleChange($event, item)"
+                  :modelValue="selectedOptions.includes(item.value)" />
                 <label :for="`command_${index}`">{{ item.label }}</label>
               </div>
             </CommandItem>
