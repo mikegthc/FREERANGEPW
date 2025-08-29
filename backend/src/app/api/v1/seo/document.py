@@ -1,6 +1,9 @@
+import asyncio
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, with_polymorphic
@@ -128,3 +131,39 @@ async def delete_document(
     db_document.is_deleted = True
     await db.commit()
     return
+
+
+@router.get("/stream_test")
+async def test_streaming(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    async def event_generator():
+        # optional: initial event
+        yield f"event: start\ndata: {json.dumps({'status': "start", 'user': getattr(current_user, 'id', None)})}\n\n"
+
+        # simulate doing work and streaming progress
+        for i in range(1, 11):
+            await asyncio.sleep(0.5)  # simulate async work
+            payload = {
+                "step": i,
+                "step_square": i**2,
+                "message": f"Processing chunk {i}/5",
+            }
+            # each SSE message must end with a blank line
+            yield f"data: {json.dumps(payload)}\n\n"
+
+        # optional: end event
+        yield f"event: end\ndata: {json.dumps({'status': 'finished'})}\n\n"
+
+    # media_type MUST be text/event-stream for SSE
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            # If you run behind nginx, this disables buffering so messages flush immediately:
+            "X-Accel-Buffering": "no",
+        },
+    )
