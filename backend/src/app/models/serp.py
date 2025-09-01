@@ -16,19 +16,26 @@ class SerpQuery(Base):
     __table_args__ = {"extend_existing": True}
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    brief_id: Mapped[int] = mapped_column(Integer, ForeignKey("brief.id"), nullable=False)
-    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True, nullable=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True, nullable=False)
     query: Mapped[str] = mapped_column(String, nullable=False)
     location: Mapped[str] = mapped_column(String, nullable=False)
     language: Mapped[str] = mapped_column(String, nullable=False)
     device: Mapped[str] = mapped_column(String, nullable=False)
 
     # Relationships
-    brief: Mapped["Brief"] = relationship("Brief", back_populates="serp_queries", foreign_keys=[brief_id])
     document: Mapped["Document"] = relationship("Document", foreign_keys=[document_id])
     serp_entries: Mapped[list["SerpEntry"]] = relationship(
         "SerpEntry", back_populates="serp_query", cascade="all, delete-orphan"
     )
+    
+    # Convenience property to access brief when document is a Brief
+    @property
+    def brief(self) -> "Brief | None":
+        """Get the brief if the document is of type Brief.""" 
+        from .seo import DocumentType
+        if hasattr(self.document, '__mapper_args__') and self.document.__mapper_args__.get('polymorphic_identity') == DocumentType.BRIEF:
+            return self.document
+        return None
 
 
 class SerpEntry(Base):
@@ -50,17 +57,16 @@ class SerpEntry(Base):
 
 
 class BriefCompetitor(Base):
-    """Model for tracking competitors associated with briefs."""
+    """Model for tracking competitors associated with documents (briefs)."""
 
     __tablename__ = "brief_competitors"
     __table_args__ = (
-        UniqueConstraint("brief_id", "competitor_page_id", name="uq_brief_competitor"),
+        UniqueConstraint("document_id", "competitor_page_id", name="uq_document_competitor"),
         {"extend_existing": True},
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), nullable=False)
-    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True, nullable=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True, nullable=False)
     competitor_page_id: Mapped[int] = mapped_column(ForeignKey("competitor_pages.id"), nullable=False)
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
     source: Mapped[str] = mapped_column(String(20), default="serp")  # 'serp', 'manual', 'suggested'
@@ -74,7 +80,7 @@ class BriefCompetitor(Base):
     latest_serp_check: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     competitor_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
-    # AI-generated insights about this competitor in relation to the brief
+    # AI-generated insights about this competitor in relation to the document
     ai_insights: Mapped[dict[str, Any] | None] = mapped_column(
         JSON,
         nullable=True,
@@ -83,9 +89,17 @@ class BriefCompetitor(Base):
     )
 
     # Relationships
-    brief: Mapped["Brief"] = relationship("Brief", back_populates="competitors", foreign_keys=[brief_id])
     document: Mapped["Document"] = relationship("Document", foreign_keys=[document_id])
     competitor_page: Mapped["CompetitorPage"] = relationship("CompetitorPage", back_populates="briefs")
+    
+    # Convenience property to access brief when document is a Brief
+    @property
+    def brief(self) -> "Brief | None":
+        """Get the brief if the document is of type Brief."""
+        from .seo import DocumentType
+        if hasattr(self.document, '__mapper_args__') and self.document.__mapper_args__.get('polymorphic_identity') == DocumentType.BRIEF:
+            return self.document
+        return None
 
 
 class CompetitorPage(Base):

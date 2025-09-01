@@ -866,7 +866,7 @@ async def store_keywords_in_database(
                 keyword_ids = await batch_insert_keywords(
                     db=keyword_session,
                     keywords=keywords,
-                    brief_id=document_id,
+                    document_id=document_id,
                     language=language,
                     source=source,
                     ai_suggested=False,
@@ -942,7 +942,7 @@ async def store_keywords_in_database(
                             stmt_bk = (
                                 pg_insert(BriefKeyword)
                                 .values(
-                                    brief_id=document_id,
+                                    document_id=document_id,
                                     keyword_id=keyword_id,
                                     source=source,
                                     is_primary=False,
@@ -1079,7 +1079,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
 
                 # Check for primary keyword
                 stmt_bk = select(BriefKeyword).where(
-                    BriefKeyword.brief_id == document_id, BriefKeyword.is_primary.is_(True)
+                    BriefKeyword.document_id == document_id, BriefKeyword.is_primary.is_(True)
                 )
                 result_bk = await session.execute(stmt_bk)
                 focus_keyword = result_bk.scalar_one_or_none()
@@ -1118,8 +1118,8 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
                     async with session.begin():
                         # Create brief keyword association
                         focus_keyword = BriefKeyword(
-                            brief_id=document_id,
-                            keyword_id=db_keyword.id,
+                            document_id=document_id,
+                            keyword_id=db_keyword_id,
                             is_primary=True,
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC),
@@ -1141,7 +1141,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
         competitors: Sequence[CompetitorPage] = []
         async with optimized_transaction_pattern() as session:
             async with session.begin():
-                stmt_cp = select(CompetitorPage).join(BriefCompetitor).where(BriefCompetitor.brief_id == document_id)
+                stmt_cp = select(CompetitorPage).join(BriefCompetitor).where(BriefCompetitor.document_id == document_id)
                 result_cp = await session.execute(stmt_cp)
                 competitors = result_cp.scalars().all()
 
@@ -1424,7 +1424,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
                         select(func.count(Keyword.id))
                         .join(BriefKeyword)
                         .where(
-                            BriefKeyword.brief_id == document_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
+                            BriefKeyword.document_id == document_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
                         )
                     )
                     result_sc = await session.execute(stmt_sc)
@@ -1476,7 +1476,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ec = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == document_id, BriefKeyword.cosine_similarity.isnot(None)
+                        BriefKeyword.document_id == document_id, BriefKeyword.cosine_similarity.isnot(None)
                     )
                     result_ec = await session.execute(stmt_ec)
                     embedded_count = result_ec.scalar_one()
@@ -1508,7 +1508,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == document_id, BriefKeyword.intent.isnot(None)
+                        BriefKeyword.document_id == document_id, BriefKeyword.intent.isnot(None)
                     )
                     result_ic = await session.execute(stmt_ic)
                     intent_count = result_ic.scalar_one()
@@ -1541,7 +1541,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_sc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == document_id, BriefKeyword.score.isnot(None)
+                        BriefKeyword.document_id == document_id, BriefKeyword.score.isnot(None)
                     )
                     result_sc = await session.execute(stmt_sc)
                     scored_count = result_sc.scalar_one()
@@ -1629,7 +1629,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
 
 
 # Main entry point used by legacy code
-async def extract_keywords(ctx: Mapping[str, Any], brief_id: int, force: bool = False, **kwargs: Any) -> dict[str, Any]:
+async def extract_keywords(ctx: Mapping[str, Any], document_id: int, force: bool = False, **kwargs: Any) -> dict[str, Any]:
     """Legacy entry point that now redirects to the graph-based implementation.
 
     This function has been replaced by process_keyword_extraction_for_graph and should not be
@@ -1637,7 +1637,7 @@ async def extract_keywords(ctx: Mapping[str, Any], brief_id: int, force: bool = 
 
     Args:
         ctx: Worker context
-        brief_id: Brief ID
+        document_id: Document ID (formerly brief_id)
         force: If True, will force reprocessing of all steps even if data already exists
         **kwargs: Additional keyword arguments, including _ctx which may be passed by ARQ
 
@@ -1645,31 +1645,31 @@ async def extract_keywords(ctx: Mapping[str, Any], brief_id: int, force: bool = 
         dict: Result of keyword extraction
     """
     logger.info(
-        f"Legacy extract_keywords function called for brief {brief_id}, delegating to graph-based implementation with force={force}"
+        f"Legacy extract_keywords function called for document {document_id}, delegating to graph-based implementation with force={force}"
     )
 
     # Delegate to the graph-based implementation
     redis = ctx["redis"]
-    return await process_keyword_extraction_for_graph(redis, brief_id, force=force)
+    return await process_keyword_extraction_for_graph(redis, document_id, force=force)
 
 
 # Worker-compatible entry point for snapshot processing
 async def extract_keywords_from_snapshot(
-    ctx: dict[str, Any], snapshot_id: int, brief_id: int, source: str = "tracked_page", force: bool = False
+    ctx: dict[str, Any], snapshot_id: int, document_id: int, source: str = "tracked_page", force: bool = False
 ) -> str:
     """Extract keywords from a snapshot with optimized progress tracking.
 
     Args:
         ctx: Worker context
         snapshot_id: ID of the snapshot
-        brief_id: ID of the brief
+        document_id: ID of the document (formerly brief_id)
         source: Source of the keywords ('tracked_page' or 'competitor')
         force: If True, will force reprocessing even if keywords already exist
 
     Returns:
         str: Result message
     """
-    log = logger.bind(snapshot_id=snapshot_id, brief_id=brief_id, source=source)
+    log = logger.bind(snapshot_id=snapshot_id, document_id=document_id, source=source)
     log.info("Starting keyword extraction")
 
     # Create Redis client and task key for status tracking
@@ -1697,7 +1697,7 @@ async def extract_keywords_from_snapshot(
                 status="running",
                 progress=0,
                 task_name="keyword_extraction",
-                metadata={"brief_id": str(brief_id), "source": source},
+                metadata={"document_id": str(document_id), "source": source},
             )
 
         # Process the snapshot with optimized transaction patterns
@@ -1761,7 +1761,7 @@ async def extract_keywords_from_snapshot(
                     else:
                         stmt = (
                             select(BriefKeyword)
-                            .where(BriefKeyword.brief_id == document_id, BriefKeyword.source == source)
+                            .where(BriefKeyword.document_id == document_id, BriefKeyword.source == source)
                             .limit(1)
                         )
 
@@ -1857,7 +1857,7 @@ async def extract_keywords_from_snapshot(
             try:
                 processed_keywords = await store_keywords_in_database(
                     keywords=keywords,
-                    brief_id=document_id,
+                    document_id=document_id,
                     snapshot_id=snapshot_id,
                     source=source,
                     language=brief.language.value.lower(),
@@ -1915,7 +1915,7 @@ async def extract_keywords_from_snapshot(
         raise Exception(f"Failed to extract keywords: {str(e)}")
 
 
-async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> dict[str, Any]:
+async def extract_keywords_from_snippets(ctx: Mapping[str, Any], document_id: int, force: bool = False) -> dict[str, Any]:
     """Extract keywords from SERP snippets with optimized progress tracking.
 
     Args:
@@ -1941,7 +1941,7 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
                     raise ValueError(f"Brief with id {brief_id} not found")
 
                 stmt_bk = select(BriefKeyword).where(
-                    BriefKeyword.brief_id == document_id,
+                    BriefKeyword.document_id == document_id,
                     BriefKeyword.source == "snippets",
                     BriefKeyword.is_deleted == False,
                 )
@@ -1950,7 +1950,7 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
                 has_extracted_keywords = result_bk.scalar_one_or_none() is not None
 
                 stmt_se = (
-                    select(SerpEntry.snippet, SerpEntry.title).join(SerpQuery).where(SerpQuery.brief_id == brief_id)
+                    select(SerpEntry.snippet, SerpEntry.title).join(SerpQuery).where(SerpQuery.document_id == brief_id)
                 )
                 result_se = await session.execute(stmt_se)
                 snippets = result_se.all()
@@ -1989,7 +1989,7 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
                 keywords_ids = await batch_insert_keywords(
                     db=session,
                     keywords=keywords,
-                    brief_id=document_id,
+                    document_id=document_id,
                     source="snippets",
                     language=brief.language.value.lower(),
                 )
@@ -2039,7 +2039,7 @@ async def calculate_competitor_usage_and_gap(
                 async with session.begin():
                     # Check if data already exists
                     stmt_gc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == document_id, BriefKeyword.competitor_usage.isnot(None)
+                        BriefKeyword.document_id == document_id, BriefKeyword.competitor_usage.isnot(None)
                     )
                     result_gc = await session.execute(stmt_gc)
                     gap_count = result_gc.scalar_one()
@@ -2062,13 +2062,13 @@ async def calculate_competitor_usage_and_gap(
                 stmt_bk = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == document_id)
+                    .where(BriefKeyword.document_id == document_id)
                 )
                 result_bk = await session.execute(stmt_bk)
                 keywords = result_bk.all()
 
                 # Get competitor IDs
-                stmt_cp = select(CompetitorPage.id).join(BriefCompetitor).where(BriefCompetitor.brief_id == brief_id)
+                stmt_cp = select(CompetitorPage.id).join(BriefCompetitor).where(BriefCompetitor.document_id == brief_id)
                 result_cp = await session.execute(stmt_cp)
                 competitor_ids = result_cp.scalars().all()
 
@@ -2086,7 +2086,7 @@ async def calculate_competitor_usage_and_gap(
                 stmt_ps = (
                     select(PageSnapshot)
                     .join(TrackedPage, PageSnapshot.tracked_page_id == TrackedPage.id)
-                    .where(TrackedPage.brief_id == brief_id)
+                    .where(TrackedPage.document_id == brief_id)
                     .order_by(PageSnapshot.scraped_at.desc())
                     .limit(1)
                 )
@@ -2263,7 +2263,7 @@ async def score_keywords(
             if not force:
                 async with session.begin():
                     stmt_sc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == document_id, BriefKeyword.score.isnot(None)
+                        BriefKeyword.document_id == document_id, BriefKeyword.score.isnot(None)
                     )
                     result_sc = await session.execute(stmt_sc)
                     scored_count = result_sc.scalar_one()
@@ -2299,7 +2299,7 @@ async def score_keywords(
 
                 # Get primary keyword intent
                 stmt_bk = select(BriefKeyword).where(
-                    BriefKeyword.brief_id == document_id, BriefKeyword.is_primary.is_(True)
+                    BriefKeyword.document_id == document_id, BriefKeyword.is_primary.is_(True)
                 )
                 result_bk = await session.execute(stmt_bk)
                 primary_keyword = result_bk.scalar_one_or_none()
@@ -2313,7 +2313,7 @@ async def score_keywords(
                 stmt_bkt = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == document_id)
+                    .where(BriefKeyword.document_id == document_id)
                 )
 
                 result_bkt = await session.execute(stmt_bkt)
@@ -2430,7 +2430,7 @@ async def score_keywords(
             async with session.begin():
                 stmt_up = (
                     update(BriefKeyword)
-                    .where(BriefKeyword.brief_id == document_id, BriefKeyword.ai_suggested.is_(True))
+                    .where(BriefKeyword.document_id == document_id, BriefKeyword.ai_suggested.is_(True))
                     .values(suggested=False, ai_suggested=False)
                 )
                 await session.execute(stmt_up)
@@ -2458,7 +2458,7 @@ async def score_keywords(
             async with session.begin():
                 stmt_bk = (
                     select(BriefKeyword)
-                    .where(BriefKeyword.brief_id == document_id)
+                    .where(BriefKeyword.document_id == document_id)
                     .order_by(BriefKeyword.score.desc())
                     .limit(suggestion_count)
                 )
@@ -2574,7 +2574,7 @@ async def get_keywords_to_process(
         query = (
             select(BriefKeyword, Keyword.keyword_text)
             .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-            .where(BriefKeyword.brief_id == brief_id)
+            .where(BriefKeyword.document_id == brief_id)
         )
 
         query = query.where(BriefKeyword.is_deleted.is_(False))
@@ -2644,7 +2644,7 @@ async def get_keyword_embeddings(
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ec = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == document_id, BriefKeyword.cosine_similarity.isnot(None)
+                        BriefKeyword.document_id == document_id, BriefKeyword.cosine_similarity.isnot(None)
                     )
                     result_ec = await session.execute(stmt_ec)
                     embedded_count = result_ec.scalar_one()
@@ -2689,7 +2689,7 @@ async def get_keyword_embeddings(
                 query = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == document_id)
+                    .where(BriefKeyword.document_id == document_id)
                 )
 
                 # Filter by keyword_ids if provided
@@ -2886,7 +2886,7 @@ async def get_keyword_data_from_semrush(
                 async with session.begin():
                     # Check BriefKeyword table specifically for volume and kd
                     stmt_bkc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == document_id,
+                        BriefKeyword.document_id == document_id,
                         or_(BriefKeyword.volume.isnot(None), BriefKeyword.kd.isnot(None)),
                     )
                     result_bkc = await session.execute(stmt_bkc)
@@ -2897,7 +2897,7 @@ async def get_keyword_data_from_semrush(
                         select(func.count(Keyword.id))
                         .join(BriefKeyword)
                         .where(
-                            BriefKeyword.brief_id == document_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
+                            BriefKeyword.document_id == document_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
                         )
                     )
                     result_kc = await session.execute(stmt_kc)
@@ -2953,7 +2953,7 @@ async def get_keyword_data_from_semrush(
                 query = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == document_id, BriefKeyword.is_deleted == False)
+                    .where(BriefKeyword.document_id == document_id, BriefKeyword.is_deleted == False)
                 )
 
                 # Filter by keyword_ids if provided
@@ -3227,7 +3227,7 @@ async def get_keyword_data_from_semrush(
             async with session.begin():
                 # Check BriefKeyword table
                 stmt_bkc = select(func.count(BriefKeyword.id)).where(
-                    BriefKeyword.brief_id == document_id, BriefKeyword.volume.isnot(None), BriefKeyword.kd.isnot(None)
+                    BriefKeyword.document_id == document_id, BriefKeyword.volume.isnot(None), BriefKeyword.kd.isnot(None)
                 )
                 result_bkc = await session.execute(stmt_bkc)
                 final_brief_keyword_count = result_bkc.scalar_one()
@@ -3236,7 +3236,7 @@ async def get_keyword_data_from_semrush(
                 stmt_kc = (
                     select(func.count(Keyword.id))
                     .join(BriefKeyword)
-                    .where(BriefKeyword.brief_id == document_id, Keyword.volume.isnot(None), Keyword.kd.isnot(None))
+                    .where(BriefKeyword.document_id == document_id, Keyword.volume.isnot(None), Keyword.kd.isnot(None))
                 )
                 result_kc = await session.execute(stmt_kc)
                 final_keyword_count = result_kc.scalar_one()
@@ -3340,7 +3340,7 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
             if not force:
                 async with session.begin():
                     stmt_ec = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == document_id, BriefKeyword.source == "semrush"
+                        BriefKeyword.document_id == document_id, BriefKeyword.source == "semrush"
                     )
                     result_ec = await session.execute(stmt_ec)
                     existing_count = result_ec.scalar_one()
@@ -3448,7 +3448,7 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
                     batch_ids = await batch_insert_keywords(
                         db=session,
                         keywords=keyword_texts,
-                        brief_id=document_id,
+                        document_id=document_id,
                         language=brief.language.value.lower(),
                         source="semrush",
                         ai_suggested=False,
@@ -3466,7 +3466,7 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
                         batch = keyword_ids[i : i + batch_size]
                         await session.execute(
                             update(BriefKeyword)
-                            .where(BriefKeyword.brief_id == document_id, BriefKeyword.keyword_id.in_(batch))
+                            .where(BriefKeyword.document_id == document_id, BriefKeyword.keyword_id.in_(batch))
                             .values(source="semrush", updated_at=datetime.now(UTC))
                         )
 
@@ -3535,7 +3535,7 @@ async def get_keyword_intents(
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == document_id, BriefKeyword.intent.isnot(None)
+                        BriefKeyword.document_id == document_id, BriefKeyword.intent.isnot(None)
                     )
                     result_ic = await session.execute(stmt_ic)
                     intent_count = result_ic.scalar_one()
@@ -3583,7 +3583,7 @@ async def get_keyword_intents(
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
                     .where(
-                        BriefKeyword.brief_id == document_id,
+                        BriefKeyword.document_id == document_id,
                         BriefKeyword.intent.is_(None),  # Only process keywords without intent
                     )
                 )
@@ -3775,7 +3775,7 @@ async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: 
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_sc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == document_id, BriefKeyword.source == "google_autocomplete"
+                        BriefKeyword.document_id == document_id, BriefKeyword.source == "google_autocomplete"
                     )
                     result_sc = await session.execute(stmt_sc)
                     suggestion_count = result_sc.scalar_one()
@@ -3831,7 +3831,7 @@ async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: 
                     keyword_ids = await batch_insert_keywords(
                         db=session,
                         keywords=keywords_to_store,
-                        brief_id=document_id,
+                        document_id=document_id,
                         language=brief.language.value.lower(),
                         source="google_autocomplete",
                         ai_suggested=False,
@@ -3892,7 +3892,7 @@ async def get_google_ads_keywords(ctx: Mapping[str, Any], brief_id: int, force: 
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_sc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == document_id, BriefKeyword.source == "google_ads"
+                        BriefKeyword.document_id == document_id, BriefKeyword.source == "google_ads"
                     )
                     result_sc = await session.execute(stmt_sc)
                     suggestion_count = result_sc.scalar_one()
@@ -3946,7 +3946,7 @@ async def get_google_ads_keywords(ctx: Mapping[str, Any], brief_id: int, force: 
                     keyword_ids = await batch_insert_keywords(
                         db=session,
                         keywords=keywords_to_store,
-                        brief_id=document_id,
+                        document_id=document_id,
                         language=brief.language.value.lower(),
                         source="google_ads",
                         ai_suggested=False,
@@ -4008,7 +4008,7 @@ async def generate_keywords_from_seed(
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_aic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == document_id, BriefKeyword.source == "ai_generated"
+                        BriefKeyword.document_id == document_id, BriefKeyword.source == "ai_generated"
                     )
                     result_aic = await session.execute(stmt_aic)
                     generated_count = result_aic.scalar_one()
@@ -4051,7 +4051,7 @@ async def generate_keywords_from_seed(
                 stmt_bkt = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == document_id, BriefKeyword.id == seed_keyword_id)
+                    .where(BriefKeyword.document_id == document_id, BriefKeyword.id == seed_keyword_id)
                 )
                 result_bkt = await session.execute(stmt_bkt)
                 row = result_bkt.one_or_none()
@@ -4143,7 +4143,7 @@ async def generate_keywords_from_seed(
                     stmt_bkt = (
                         select(BriefKeyword, Keyword.keyword_text)
                         .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                        .where(BriefKeyword.brief_id == document_id, BriefKeyword.keyword_id.in_(keyword_ids))
+                        .where(BriefKeyword.document_id == document_id, BriefKeyword.keyword_id.in_(keyword_ids))
                     )
                     result_bkt = await session.execute(stmt_bkt)
                     keyword_rows = result_bkt.all()

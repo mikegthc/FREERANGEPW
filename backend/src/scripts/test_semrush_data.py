@@ -166,7 +166,7 @@ async def verify_keyword_data(brief_id: int) -> None:
 
         # Get all brief keywords
         stmt_bk = select(BriefKeyword).where(
-            BriefKeyword.brief_id == brief_id, BriefKeyword.is_deleted == False
+            BriefKeyword.document_id == brief_id, BriefKeyword.is_deleted == False
         )
         result_bk = await session.execute(stmt_bk)
         brief_keywords = result_bk.scalars().all()
@@ -240,7 +240,7 @@ async def fix_keyword_data(brief_id: int) -> None:
         async with session.begin():
             # Get all brief keywords
             stmt_bk = select(BriefKeyword).where(
-                BriefKeyword.brief_id == brief_id, BriefKeyword.is_deleted == False
+                BriefKeyword.document_id == brief_id, BriefKeyword.is_deleted == False
             )
             result_bk = await session.execute(stmt_bk)
             brief_keywords = result_bk.scalars().all()

@@ -70,38 +70,38 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         return result.scalar_one()
 
     async def get_by_brief(
-        self, db: AsyncSession, *, brief_id: int, skip: int = 0, limit: int = 100
+        self, db: AsyncSession, *, document_id: int, skip: int = 0, limit: int = 100
     ) -> Sequence[BriefKeyword]:
         """Get keywords for a brief."""
         query = (
             select(self.model)
             .options(selectinload(self.model.keyword))
-            .where(self.model.brief_id == brief_id, self.model.is_deleted.is_(False))
+            .where(self.model.document_id == document_id, self.model.is_deleted.is_(False))
             .offset(skip)
             .limit(limit)
         )
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def get_brief_primary_keyword(self, db: AsyncSession, *, brief_id: int) -> BriefKeyword | None:
+    async def get_brief_primary_keyword(self, db: AsyncSession, *, document_id: int) -> BriefKeyword | None:
         """Get primary keyword for a brief."""
         query = (
             select(self.model)
             .options(selectinload(self.model.keyword))
-            .where(self.model.brief_id == brief_id, self.model.is_deleted.is_(False), self.model.is_primary.is_(True))
+            .where(self.model.document_id == document_id, self.model.is_deleted.is_(False), self.model.is_primary.is_(True))
         )
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
     async def get_by_brief_and_keyword(
-        self, db: AsyncSession, *, brief_id: int, keyword_id: int
+        self, db: AsyncSession, *, document_id: int, keyword_id: int
     ) -> BriefKeyword | None:
-        """Get brief keyword by brief and keyword IDs."""
+        """Get brief keyword by document and keyword IDs."""
         query = (
             select(self.model)
             .options(selectinload(self.model.keyword))
             .where(
-                self.model.brief_id == brief_id, self.model.keyword_id == keyword_id, self.model.is_deleted.is_(False)
+                self.model.document_id == document_id, self.model.keyword_id == keyword_id, self.model.is_deleted.is_(False)
             )
         )
         result = await db.execute(query)
@@ -121,11 +121,11 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         self,
         db: "AsyncSession",
         *,
-        brief_id: int,
+        document_id: int,
         rows: Sequence[tuple[BriefKeyword, str]],
     ) -> list[dict[str, Any]]:
         """Turn (BriefKeyword, keyword_text) rows into the frontend shape."""
-        primary_keyword = await self.get_brief_primary_keyword(db, brief_id=brief_id)
+        primary_keyword = await self.get_brief_primary_keyword(db, document_id=document_id)
         primary_intent = getattr(primary_keyword, "intent", None)
 
         async def _format_one(brief_kw: BriefKeyword, kw_text: str) -> dict[str, Any]:
@@ -148,14 +148,14 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         return await asyncio.gather(*tasks)
 
     async def get_by_brief_for_frontend(
-        self, db: AsyncSession, *, brief_id: int, skip: int = 0, limit: int | None = 100
+        self, db: AsyncSession, *, document_id: int, skip: int = 0, limit: int | None = 100
     ) -> list[dict[str, Any]]:
         """Get keywords for a brief with formatting for frontend."""
         query = (
             select(self.model, Keyword.keyword_text)
             .join(Keyword, self.model.keyword_id == Keyword.id)
             .where(
-                self.model.brief_id == brief_id,
+                self.model.document_id == document_id,
             )
             .order_by(BriefKeyword.score.desc().nulls_last())
             .offset(skip)
@@ -164,17 +164,17 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         result = await db.execute(query)
         rows = result.tuples().all()
         return await self._format_keywords_for_frontend(
-            db, brief_id=brief_id, rows=rows
+            db, document_id=document_id, rows=rows
         )
 
     async def get_by_brief_and_id_for_frontend(
-        self, db: AsyncSession, *, brief_id: int, brief_keyword_ids: Sequence[int]
+        self, db: AsyncSession, *, document_id: int, brief_keyword_ids: Sequence[int]
     ) -> list[dict[str, Any]]:
         query = (
             select(self.model, Keyword.keyword_text)
             .join(Keyword, self.model.keyword_id == Keyword.id)
             .where(
-                self.model.brief_id == brief_id,
+                self.model.document_id == document_id,
                 self.model.id.in_(brief_keyword_ids),
                 self.model.is_deleted.is_(False),
             )
@@ -182,7 +182,7 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         result = await db.execute(query.execution_options(populate_existing=True))
         rows = result.tuples().all()
         return await self._format_keywords_for_frontend(
-            db, brief_id=brief_id, rows=rows
+            db, document_id=document_id, rows=rows
         )
 
 

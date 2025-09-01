@@ -97,7 +97,7 @@ async def get_briefs(
     if search:
         search = search.strip()
         if search:
-            base_q = base_q.outerjoin(TrackedPage, TrackedPage.brief_id == Brief.id).where(
+            base_q = base_q.outerjoin(TrackedPage, TrackedPage.document_id == Brief.id).where(
                 Brief.title.ilike(f"%{search}%")
                 | Brief.description.ilike(f"%{search}%")
                 | Brief.focus_keyword.ilike(f"%{search}%")
@@ -395,7 +395,7 @@ async def update_brief_metadata_endpoint(
                 redis=arq_redis,
                 task_key=scoring_job_id,
                 task_name="score_keywords",
-                brief_id=brief_id,
+                document_id=brief_id,
                 task_function=score_keywords,
                 function_args=[{"redis": arq_redis}, brief_id, True],
                 timeout=600,
@@ -424,7 +424,7 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) 
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Get section data
-    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "overview")
+    stmt_bs = select(BriefSection).where(BriefSection.document_id == brief_id, BriefSection.name == "overview")
     result_bs = await db.execute(stmt_bs)
     section = result_bs.scalar_one_or_none()
 
@@ -519,7 +519,7 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) 
 
         # Create and save the section
         section = BriefSection(
-            brief_id=brief_id,
+            document_id=brief_id,
             name="overview",
             content=content,
             display=True,
@@ -599,14 +599,14 @@ async def get_brief_performance(brief_id: int, db: AsyncSession = Depends(get_db
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Get section data
-    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "performance")
+    stmt_bs = select(BriefSection).where(BriefSection.document_id == brief_id, BriefSection.name == "performance")
     result_bs = await db.execute(stmt_bs)
     section = result_bs.scalar_one_or_none()
 
     # Get tracked page for this brief
     tracked_page_result = await db.execute(
         select(TrackedPage)
-        .where(TrackedPage.brief_id == brief_id)
+        .where(TrackedPage.document_id == brief_id)
         .where(TrackedPage.is_deleted == False)  # noqa: E712
         .limit(1)
     )
@@ -822,7 +822,7 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     except:
         domestic_name = "Allianz"
     # Get section data
-    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "keyword_analysis")
+    stmt_bs = select(BriefSection).where(BriefSection.document_id == brief_id, BriefSection.name == "keyword_analysis")
     result_bs = await db.execute(stmt_bs)
     section = result_bs.scalar_one_or_none()
 
@@ -918,10 +918,10 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
             )
 
         keyword_placement_suggestions = list(grouped_placements.values())
-    brief_keywords = await brief_keyword_crud.get_by_brief_for_frontend(db, brief_id=brief_id, skip=0, limit=None)
+    brief_keywords = await brief_keyword_crud.get_by_brief_for_frontend(db, document_id=brief_id, skip=0, limit=None)
     if not brief_keywords:
         logger.warning(f"No brief keywords found for brief {brief_id}")
-    competitors = await crud_brief_competitors.get_primary_competitors(db, brief_id=brief_id)
+    competitors = await crud_brief_competitors.get_primary_competitors(db, document_id=brief_id)
     if not competitors:
         logger.warning(f"No competitors found for brief {brief_id}")
 
@@ -1024,12 +1024,12 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Get section data
-    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "seo_structure")
+    stmt_bs = select(BriefSection).where(BriefSection.document_id == brief_id, BriefSection.name == "seo_structure")
     result_bs = await db.execute(stmt_bs)
     section = result_bs.scalar_one_or_none()
 
     # Get the tracked page associated with this brief
-    stmt_tp = select(TrackedPage).where(TrackedPage.brief_id == brief_id, TrackedPage.is_deleted == False)
+    stmt_tp = select(TrackedPage).where(TrackedPage.document_id == brief_id, TrackedPage.is_deleted == False)
     result_tp = await db.execute(stmt_tp)
     tracked_page = result_tp.scalar_one_or_none()
 
@@ -1280,7 +1280,7 @@ async def get_brief_content_analysis(brief_id: int, db: AsyncSession = Depends(g
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Get section data
-    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == "content_analysis")
+    stmt_bs = select(BriefSection).where(BriefSection.document_id == brief_id, BriefSection.name == "content_analysis")
     result_bs = await db.execute(stmt_bs)
     section = result_bs.scalar_one_or_none()
 
@@ -1311,12 +1311,12 @@ async def update_section_text(
         raise HTTPException(status_code=422, detail="Section text cannot be empty")
 
     # Get or create section
-    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == update.section)
+    stmt_bs = select(BriefSection).where(BriefSection.document_id == brief_id, BriefSection.name == update.section)
     result_bs = await db.execute(stmt_bs)
     section = result_bs.scalar_one_or_none()
 
     if not section:
-        section = BriefSection(brief_id=brief_id, name=update.section, content=update.text, display=True)
+        section = BriefSection(document_id=brief_id, name=update.section, content=update.text, display=True)
         db.add(section)
     else:
         section.content = update.text
@@ -1339,12 +1339,12 @@ async def update_section_display(
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Get or create section
-    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == update.section)
+    stmt_bs = select(BriefSection).where(BriefSection.document_id == brief_id, BriefSection.name == update.section)
     result_bs = await db.execute(stmt_bs)
     section = result_bs.scalar_one_or_none()
 
     if not section:
-        section = BriefSection(brief_id=brief_id, name=update.section, content="", display=update.status)
+        section = BriefSection(document_id=brief_id, name=update.section, content="", display=update.status)
         db.add(section)
     else:
         section.display = update.status
@@ -1371,7 +1371,7 @@ async def update_section_heading(
         raise HTTPException(status_code=422, detail="Section heading cannot be empty")
 
     # Get or create section
-    stmt_bs = select(BriefSection).where(BriefSection.brief_id == brief_id, BriefSection.name == update.section)
+    stmt_bs = select(BriefSection).where(BriefSection.document_id == brief_id, BriefSection.name == update.section)
     result_bs = await db.execute(stmt_bs)
     section = result_bs.scalar_one_or_none()
 
@@ -1389,7 +1389,7 @@ async def update_section_heading(
         content = template.default_text if template else ""
 
         section = BriefSection(
-            brief_id=brief_id,
+            document_id=brief_id,
             name=update.section,
             content=content,
             display=True,
@@ -1507,7 +1507,7 @@ async def recalculate_placements(
         raise HTTPException(status_code=404, detail="Brief not found")
 
     # Check if brief has keywords
-    stmt_bk = select(BriefKeyword).where(BriefKeyword.brief_id == brief_id, BriefKeyword.is_deleted == False)
+    stmt_bk = select(BriefKeyword).where(BriefKeyword.document_id == brief_id, BriefKeyword.is_deleted == False)
     result_bk = await db.execute(stmt_bk)
     keywords = result_bk.scalars().all()
     if not keywords:
@@ -1866,7 +1866,7 @@ async def refresh_brief_performance(
 
     # Get tracked pages to validate that we have at least one
     tracked_pages_result = await db.execute(
-        select(TrackedPage).where(TrackedPage.brief_id == brief_id).where(TrackedPage.is_deleted == False)  # noqa: E712
+        select(TrackedPage).where(TrackedPage.document_id == brief_id).where(TrackedPage.is_deleted == False)  # noqa: E712
     )
     tracked_pages = tracked_pages_result.scalars().all()
 
@@ -2084,7 +2084,7 @@ async def create_brief_keyword(
                 )
             logger.debug(f"keyword id: {keyword_obj.id}")
             brief_keyword_obj = await brief_keyword_crud.get_by_brief_and_keyword(
-                db=db, brief_id=brief_id, keyword_id=keyword_obj.id
+                db=db, document_id=brief_id, keyword_id=keyword_obj.id
             )
             if brief_keyword_obj:
                 logger.debug(f"Brief keyword found, id: {brief_keyword_obj.id}")
@@ -2098,7 +2098,7 @@ async def create_brief_keyword(
                 brief_keyword_obj = await brief_keyword_crud.create(
                     db=db,
                     obj_in=BriefKeywordCreate(
-                        brief_id=brief_id, keyword_id=keyword_obj.id, language=language, suggested=True
+                        document_id=brief_id, keyword_id=keyword_obj.id, language=language, suggested=True
                     ),
                 )
                 logger.debug(f"Created brief keyword {keyword}")
@@ -2117,7 +2117,7 @@ async def create_brief_keyword(
                 redis=arq_redis,
                 task_key=populate_data_job_id,
                 task_name="populate_keyword_data",
-                brief_id=brief_id,
+                document_id=brief_id,
                 task_function=populate_keyword_data,
                 function_args=[{"redis": arq_redis}, brief_id, brief_keyword_ids],
                 timeout=600,
@@ -2131,7 +2131,7 @@ async def create_brief_keyword(
         raise HTTPException(status_code=500)
 
     keywords = await brief_keyword_crud.get_by_brief_and_id_for_frontend(
-        db, brief_id=brief_id, brief_keyword_ids=brief_keyword_ids + skipped_brief_keyword_ids
+        db, document_id=brief_id, brief_keyword_ids=brief_keyword_ids + skipped_brief_keyword_ids
     )
 
     return keywords

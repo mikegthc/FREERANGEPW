@@ -77,21 +77,21 @@ def get_job_timeouts(job_type: str) -> tuple[float, float]:
     return timeouts.get(job_type, (default_job_timeout, default_http_timeout))
 
 
-async def get_tracked_pages(brief_id: int) -> Sequence[TrackedPage]:
-    """Get all active tracked pages for a brief.
+async def get_tracked_pages(document_id: int) -> Sequence[TrackedPage]:
+    """Get all active tracked pages for a document.
 
     Args:
-        brief_id: ID of the brief to get tracked pages for
+        document_id: ID of the document to get tracked pages for
 
     Returns:
         list of TrackedPage objects
     """
-    logger.info(f"Fetching tracked pages for brief {brief_id}")
+    logger.info(f"Fetching tracked pages for document {document_id}")
 
     async with get_db_session() as session:
         stmt = (
             select(TrackedPage)
-            .where(TrackedPage.brief_id == brief_id, TrackedPage.is_deleted == False)
+            .where(TrackedPage.document_id == document_id, TrackedPage.is_deleted == False)
             .order_by(TrackedPage.created_at.desc())
         )
         result = await session.execute(stmt)
@@ -222,7 +222,7 @@ async def batch_process_with_semaphore(
 async def batch_insert_keywords(
     db: AsyncSession,
     keywords: list[str],
-    brief_id: int,
+    document_id: int,
     language: str,
     source: str = "extraction",
     ai_suggested: bool = False,
@@ -232,7 +232,7 @@ async def batch_insert_keywords(
     Args:
         db: Database session
         keywords: List of keyword strings
-        brief_id: Brief ID to associate keywords with
+        document_id: Document ID to associate keywords with
         language: Language code for keywords
         source: Source of the keywords (e.g., "extraction", "user", "competitor")
         ai_suggested: Whether the keywords were suggested by AI
@@ -290,7 +290,7 @@ async def batch_insert_keywords(
         # Create brief-keyword associations in bulk
         brief_keyword_values = [
             {
-                "brief_id": brief_id,
+                "document_id": document_id,
                 "keyword_id": keyword_map[kw],
                 "created_at": now,
                 "updated_at": now,
@@ -313,7 +313,7 @@ async def batch_insert_keywords(
                     batch = brief_keyword_values[i : i + batch_size]
                     brief_keyword_stmt = pg_insert(BriefKeyword).values(batch)
                     brief_keyword_stmt = brief_keyword_stmt.on_conflict_do_update(
-                        constraint="uq_brief_keyword",
+                        constraint="uq_document_keyword",
                         set_={"updated_at": now, "ai_suggested": ai_suggested, "source": source},
                     )
                     await db.execute(brief_keyword_stmt)

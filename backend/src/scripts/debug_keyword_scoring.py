@@ -50,7 +50,7 @@ async def debug_keyword_scoring(brief_id: int, limit: int = 10):
             stmt = (
                 select(BriefKeyword, Keyword.keyword_text)
                 .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                .where(BriefKeyword.brief_id == brief_id)
+                .where(BriefKeyword.document_id == brief_id)
                 .order_by(BriefKeyword.score.desc())
                 .limit(limit)
             )
@@ -61,7 +61,7 @@ async def debug_keyword_scoring(brief_id: int, limit: int = 10):
             stmt = (
                 select(BriefKeyword, Keyword.keyword_text)
                 .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                .where(BriefKeyword.brief_id == brief_id)
+                .where(BriefKeyword.document_id == brief_id)
                 .limit(1000)
             )
             result = await session.execute(stmt)

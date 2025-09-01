@@ -18,7 +18,7 @@ from sqlalchemy import (
 )
 from sqlalchemy import Enum as SQLAlchemyEnum
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, mapped_column, relationship, foreign
 from sqlalchemy_utils import generic_relationship
 
 from ..core.db.base_model import Base, UserTrackedBase
@@ -97,22 +97,34 @@ class Brief(Document):
     # Relationships
     tenant: Mapped["Tenant"] = relationship("Tenant", back_populates="briefs")
     tracked_pages: Mapped[list["TrackedPage"]] = relationship(
-        "TrackedPage", back_populates="brief", cascade="all, delete-orphan", lazy="selectin"
+        "TrackedPage", 
+        primaryjoin="and_(foreign(TrackedPage.document_id) == Brief.id)",
+        cascade="all, delete-orphan", 
+        lazy="selectin"
     )
-    sections: Mapped[list["BriefSection"]] = relationship("BriefSection", back_populates="brief")
-    keywords: Mapped[list["BriefKeyword"]] = relationship("BriefKeyword", back_populates="brief")
+    sections: Mapped[list["BriefSection"]] = relationship(
+        "BriefSection", 
+        primaryjoin="foreign(BriefSection.document_id) == Brief.id"
+    )
+    keywords: Mapped[list["BriefKeyword"]] = relationship(
+        "BriefKeyword", 
+        primaryjoin="foreign(BriefKeyword.document_id) == Brief.id"
+    )
     assigned_to: Mapped["User"] = relationship("User", back_populates="assigned_briefs", foreign_keys=[assigned_to_id])
     serp_queries: Mapped[list["SerpQuery"]] = relationship(
-        "SerpQuery", back_populates="brief", cascade="all, delete-orphan"
+        "SerpQuery", 
+        primaryjoin="foreign(SerpQuery.document_id) == Brief.id",
+        cascade="all, delete-orphan"
     )
     competitors: Mapped[list["BriefCompetitor"]] = relationship(
-        "BriefCompetitor", back_populates="brief", cascade="all, delete-orphan"
+        "BriefCompetitor", 
+        primaryjoin="foreign(BriefCompetitor.document_id) == Brief.id",
+        cascade="all, delete-orphan"
     )
     content_optimizations: Mapped[list["ContentOptimization"]] = relationship(
         "ContentOptimization",
         back_populates="brief",
-        foreign_keys="[ContentOptimization.brief_id]",  # ← disambiguate the reverse side
-        primaryjoin="ContentOptimization.brief_id == Brief.id",
+        foreign_keys="[ContentOptimization.brief_id]",
     )
 
 
@@ -232,19 +244,19 @@ class ContentOptimization(Document):
         index=True,
         autoincrement=False,
     )
-    brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True, nullable=True)
+    brief_id: Mapped[int | None] = mapped_column(ForeignKey("brief.id"), index=True, nullable=True)
     page_snapshot_id: Mapped[int] = mapped_column(ForeignKey("page_snapshot.id"), index=True)
 
     # Relationships
-    brief: Mapped[Brief | None] = relationship(
+    brief: Mapped["Brief | None"] = relationship(
         "Brief",
-        back_populates="content_optimizations",
         foreign_keys=[brief_id],
-        primaryjoin="ContentOptimization.brief_id == Brief.id",
         lazy="selectin",
     )
 
     page_snapshot: Mapped["PageSnapshot"] = relationship("PageSnapshot", back_populates="content_optimizations")
+
+
 
     @property
     def tracked_page_url(self) -> str | None:
@@ -283,17 +295,23 @@ class BriefSection(Base):
         return self.__str__()
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
-    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True, nullable=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True, nullable=False)
     name: Mapped[str] = mapped_column(String(100))  # e.g., "overview", "performance", etc.
     content: Mapped[str] = mapped_column(Text)
     display: Mapped[bool] = mapped_column(default=True)
     template_id: Mapped[int | None] = mapped_column(ForeignKey("section_templates.id"), nullable=True)
 
     # Relationships
-    brief: Mapped[Brief] = relationship("Brief", back_populates="sections", foreign_keys=[brief_id])
-    document: Mapped[Document | None] = relationship("Document", foreign_keys=[document_id])
+    document: Mapped[Document] = relationship("Document", foreign_keys=[document_id])
     template: Mapped["SectionTemplate"] = relationship("SectionTemplate", back_populates="sections")
+    
+    # Convenience property to access brief when document is a Brief
+    @property
+    def brief(self) -> "Brief | None":
+        """Get the brief if the document is of type Brief."""
+        if hasattr(self.document, '__mapper_args__') and self.document.__mapper_args__.get('polymorphic_identity') == DocumentType.BRIEF:
+            return self.document
+        return None
 
 
 class PageSnapshot(Base):
@@ -470,14 +488,13 @@ class Keyword(Base):
 
 
 class BriefKeyword(Base):
-    """Keywords associated with a brief."""
+    """Keywords associated with a document (brief)."""
 
     __tablename__ = "brief_keyword"
-    __table_args__ = (UniqueConstraint("brief_id", "keyword_id", name="uq_brief_keyword"),)
+    __table_args__ = (UniqueConstraint("document_id", "keyword_id", name="uq_document_keyword"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
-    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True, nullable=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True, nullable=False)
     keyword_id: Mapped[int] = mapped_column(ForeignKey("keyword.id"), index=True)
     volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kd: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Keyword Difficulty
@@ -493,10 +510,17 @@ class BriefKeyword(Base):
     )  # e.g., "semrush", "tracked_page", "competitor"
 
     # Relationships
-    brief: Mapped[Brief] = relationship("Brief", back_populates="keywords", foreign_keys=[brief_id])
-    document: Mapped[Document | None] = relationship("Document", foreign_keys=[document_id])
+    document: Mapped[Document] = relationship("Document", foreign_keys=[document_id])
     keyword: Mapped[Keyword] = relationship("Keyword", back_populates="brief_keywords")
     placements: Mapped[list["Placement"]] = relationship("Placement", back_populates="brief_keyword")
+    
+    # Convenience property to access brief when document is a Brief
+    @property
+    def brief(self) -> "Brief | None":
+        """Get the brief if the document is of type Brief."""
+        if hasattr(self.document, '__mapper_args__') and self.document.__mapper_args__.get('polymorphic_identity') == DocumentType.BRIEF:
+            return self.document
+        return None
 
 
 class Placement(Base):

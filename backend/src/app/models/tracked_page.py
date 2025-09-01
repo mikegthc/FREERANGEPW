@@ -17,7 +17,6 @@ class TrackedPage(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False)
-    brief_id: Mapped[int | None] = mapped_column(ForeignKey("brief.id", ondelete="SET NULL"), nullable=True)
     document_id: Mapped[int | None] = mapped_column(ForeignKey("documents.id", ondelete="SET NULL"), nullable=True)
     main_url: Mapped[str] = mapped_column(String(255), nullable=False)
     language: Mapped[LanguageEnum] = mapped_column(SQLAlchemyEnum(LanguageEnum, postgresql_enum=True), nullable=False)
@@ -38,7 +37,6 @@ class TrackedPage(Base):
 
     # Relationships
     tenant: Mapped["Tenant"] = relationship("app.models.tenant.Tenant", back_populates="tracked_pages")
-    brief: Mapped["Brief"] = relationship("app.models.seo.Brief", back_populates="tracked_pages", foreign_keys=[brief_id])
     document: Mapped["Document"] = relationship("app.models.seo.Document", foreign_keys=[document_id])
     snapshots: Mapped[list["PageSnapshot"]] = relationship(
         "app.models.seo.PageSnapshot", back_populates="tracked_page", cascade="all, delete-orphan"
@@ -53,3 +51,13 @@ class TrackedPage(Base):
 
     def __repr__(self) -> str:
         return self.__str__()
+    
+    # Convenience property to access brief when document is a Brief
+    @property
+    def brief(self) -> "Brief | None":
+        """Get the brief if the document is of type Brief."""
+        from .enums import PageStatus, PageType
+        from .seo import DocumentType
+        if self.document and hasattr(self.document, '__mapper_args__') and self.document.__mapper_args__.get('polymorphic_identity') == DocumentType.BRIEF:
+            return self.document
+        return None
