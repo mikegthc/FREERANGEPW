@@ -41,3 +41,43 @@ class KeywordAnalysisResponse(DocumentResponseBase):
 
     # KeywordAnalysis-specific fields
     analysis_metadata: dict[str, Any] | None = None
+
+
+# Competitor Selection Schemas
+class CompetitorInfo(BaseModel):
+    """Schema for competitor information from SERP results."""
+    
+    id: int
+    url: str
+    domain: str
+    title: str | None = None
+    snippet: str | None = None
+    rank: int
+    
+    model_config = {"from_attributes": True}
+
+
+class CompetitorSelectionResponse(BaseModel):
+    """Schema for competitor selection response."""
+    
+    focus_keyword: str
+    competitors: list[CompetitorInfo]
+    total_found: int
+    
+    model_config = {"from_attributes": True}
+
+
+class CompetitorSelectionRequest(BaseModel):
+    """Schema for competitor selection request."""
+    
+    selected_competitor_ids: list[int]
+    
+    model_config = {"from_attributes": True}
+
+
+class ProcessWithCompetitorsRequest(BaseModel):
+    """Schema for processing keyword analysis with selected competitors."""
+    
+    selected_competitor_ids: list[int] | None = None  # If None, will fetch and return competitors for selection
+    
+    model_config = {"from_attributes": True}
