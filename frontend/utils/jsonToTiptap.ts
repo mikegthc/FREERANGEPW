@@ -107,8 +107,6 @@ export function convertJsonToTiptap(jsonArray: ContentBlock[]) {
   jsonArray.forEach((block) => {
     // Convert each block to a single customBlock node
     if (['Heading', 'Paragraph', 'List'].includes(block.type)) {
-      console.log(block.id)
-
       const wrappedNode = convertBlock(block)
       const jsonNode = wrappedNode.toJSON()
 

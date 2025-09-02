@@ -35,5 +35,3 @@ export const customMarkdownSerializer = new MarkdownSerializer(
     }
   }
 )
-
-console.log(customMarkdownSerializer)

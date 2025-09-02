@@ -39,7 +39,6 @@ onMounted(async () => {
     }
 
     const response = await getContentDocumentPageContents(contentDocumentID)
-    console.log('[DEBUG] Page Contents Response:', response)
     contentData.value = response
   } catch (error) {
     console.error('[DEBUG] Error loading document:', error)
