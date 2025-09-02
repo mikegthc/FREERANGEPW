@@ -38,6 +38,10 @@ function normalizeType(type: string): string {
 
 // deep-normalize a node tree (nodes + marks)
 function normalizeNode(node: any): any {
+  if (node.type === 'image') {
+    return null // skip images
+  }
+
   const normalized: any = {
     ...node,
     type: normalizeType(node.type)
@@ -47,7 +51,9 @@ function normalizeNode(node: any): any {
     normalized.attrs = { ...node.attrs }
   }
   if (node.content) {
-    normalized.content = node.content.map((child: any) => normalizeNode(child))
+    normalized.content = node.content
+      .map((child: any) => normalizeNode(child))
+      .filter((child: any) => child !== null) // remove skipped images
   }
   if (node.marks) {
     normalized.marks = node.marks.map((mark: any) => ({
@@ -60,13 +66,14 @@ function normalizeNode(node: any): any {
 
 // Convert a single JSON block (Paragraph, Heading, List) into Tiptap node(s)
 function convertBlock(block: ContentBlock) {
-  // Parse the markdown content as before
   const parsed = defaultMarkdownParser.parse(block.content || '')
 
-  // Create the children nodes from the parsed content
   const childNodes: ProseMirrorNode[] = []
   parsed.content.forEach((node) => {
-    // Add the level attribute if it's a heading
+    if (node.type.name === 'image') {
+      return // skip images
+    }
+
     let attrs: Attrs = { ...(node.attrs || {}) }
     if (block.type === 'Heading' && block.level) {
       attrs = { ...attrs, level: block.level }
@@ -80,7 +87,6 @@ function convertBlock(block: ContentBlock) {
     )
   })
 
-  // Create the parent wrapper node (customBlock) with the ID
   const wrapperNode = customSchema.nodes.customBlock.create(
     {
       id: block.id,
@@ -100,11 +106,15 @@ export function convertJsonToTiptap(jsonArray: ContentBlock[]) {
 
   jsonArray.forEach((block) => {
     // Convert each block to a single customBlock node
-    const wrappedNode = convertBlock(block)
-    const jsonNode = wrappedNode.toJSON()
+    if (['Heading', 'Paragraph', 'List'].includes(block.type)) {
+      console.log(block.id)
 
-    // Normalize and push the single wrapped node
-    docContent.push(normalizeNode(jsonNode))
+      const wrappedNode = convertBlock(block)
+      const jsonNode = wrappedNode.toJSON()
+
+      // Normalize and push the single wrapped node
+      docContent.push(normalizeNode(jsonNode))
+    }
   })
 
   return {
