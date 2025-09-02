@@ -614,6 +614,18 @@ class KeywordAnalysis(Document):
         autoincrement=False,
     )
     
+    # SERPAPI search context - optional for standalone analysis
+    country: Mapped[CountryEnum | None] = mapped_column(
+        SQLAlchemyEnum(CountryEnum, postgresql_enum=True),
+        nullable=True,
+        comment="Two-letter country code for SERPAPI search (e.g., DE, CZ, AU)",
+    )
+    language: Mapped[LanguageEnum | None] = mapped_column(
+        SQLAlchemyEnum(LanguageEnum, postgresql_enum=True),
+        nullable=True,
+        comment="Two-letter language code for SERPAPI search (e.g., de, cs, en)",
+    )
+    
     # Analysis metadata
     analysis_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
@@ -635,6 +647,18 @@ class CompetitorAnalysis(Document):
         primary_key=True,
         index=True,
         autoincrement=False,
+    )
+    
+    # SERPAPI search context - optional for standalone analysis
+    country: Mapped[CountryEnum | None] = mapped_column(
+        SQLAlchemyEnum(CountryEnum, postgresql_enum=True),
+        nullable=True,
+        comment="Two-letter country code for SERPAPI search (e.g., DE, CZ, AU)",
+    )
+    language: Mapped[LanguageEnum | None] = mapped_column(
+        SQLAlchemyEnum(LanguageEnum, postgresql_enum=True),
+        nullable=True,
+        comment="Two-letter language code for SERPAPI search (e.g., de, cs, en)",
     )
     
     # Analysis metadata

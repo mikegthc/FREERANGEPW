@@ -21,6 +21,8 @@ class DocumentContext(TypedDict, total=False):
     focus_keyword: str | None
     title: str | None
     tenant_id: int | None
+    country: Any | None  # CountryEnum
+    language: Any | None  # LanguageEnum
 
 
 async def get_document_context(document_id: int) -> DocumentContext:
@@ -39,6 +41,8 @@ async def get_document_context(document_id: int) -> DocumentContext:
             "focus_keyword": getattr(base, "focus_keyword", None),
             "title": getattr(base, "title", None),
             "tenant_id": getattr(base, "tenant_id", None),
+            "country": getattr(base, "country", None),
+            "language": getattr(base, "language", None),
         }
         return ctx
 
@@ -134,27 +138,83 @@ async def process_serp_search_generic(
 
         if doc_type == DocumentType.COMPETITOR_ANALYSIS:
             focus_keyword = ctx.get("focus_keyword")
+            country = ctx.get("country")  
+            language = ctx.get("language")
+            
             if not focus_keyword:
                 await safe_hmset(redis, task_key, {"status": "skipped", "reason": "no_focus_keyword"})
                 return {"status": "skipped", "reason": "no_focus_keyword"}
 
-            async with optimized_transaction_pattern() as session:
-                ca = await session.get(CompetitorAnalysis, document_id)
-                if ca:
-                    if not ca.analysis_metadata:
-                        ca.analysis_metadata = {}
-                    ca.analysis_metadata.setdefault("serp_search", {})
-                    ca.analysis_metadata["serp_search"].update(
-                        {
+            try:
+                # Use actual SERP search for CompetitorAnalysis
+                from src.app.services.serp_service import SerpService
+                from src.app.core.config import settings
+                
+                serp_service = SerpService(mock=settings.MOCK_API)
+                
+                # Perform SERP search with proper country/language
+                from src.app.services.serp_service import SerpApiRequest
+                
+                country_code = country.value if country else "US"
+                language_code = language.value if language else "en"
+                
+                search_request = SerpApiRequest(
+                    query=focus_keyword,
+                    gl=country_code.upper(),
+                    hl=language_code.lower(),
+                    location=SerpApiRequest.get_location(country_code),
+                    google_domain=SerpApiRequest.get_google_domain(country_code),
+                    num_results=10  # Get top 10 results for competitor analysis
+                )
+                
+                logger.info(f"Performing SERP search for CompetitorAnalysis {document_id} with query: {focus_keyword}")
+                serp_response = await serp_service.search(search_request)
+                
+                # Extract organic results
+                organic_results = serp_response.organic_results if serp_response else []
+                
+                # Store results in metadata
+                async with optimized_transaction_pattern() as session:
+                    ca = await session.get(CompetitorAnalysis, document_id)
+                    if ca:
+                        if not ca.analysis_metadata:
+                            ca.analysis_metadata = {}
+                        
+                        ca.analysis_metadata["serp_search"] = {
                             "query": focus_keyword,
-                            "results": [],  # minimal placeholder
+                            "country": country.value if country else "us",
+                            "language": language.value if language else "en",
+                            "results": organic_results[:10],  # Store top 10 results
+                            "total_results": len(organic_results),
                             "completed_at": datetime.now(UTC).isoformat(),
                         }
-                    )
-                    await session.commit()
+                        await session.commit()
 
-            await safe_hmset(redis, task_key, {"status": "completed"})
-            return {"status": "completed", "query": focus_keyword}
+                await safe_hmset(redis, task_key, {"status": "completed"})
+                return {
+                    "status": "completed", 
+                    "query": focus_keyword,
+                    "results_count": len(organic_results)
+                }
+                
+            except Exception as e:
+                logger.error(f"Error in SERP search for CompetitorAnalysis {document_id}: {e}")
+                # Fallback to minimal metadata storage
+                async with optimized_transaction_pattern() as session:
+                    ca = await session.get(CompetitorAnalysis, document_id)
+                    if ca:
+                        if not ca.analysis_metadata:
+                            ca.analysis_metadata = {}
+                        ca.analysis_metadata["serp_search"] = {
+                            "query": focus_keyword,
+                            "results": [],  # Empty results due to error
+                            "error": str(e),
+                            "completed_at": datetime.now(UTC).isoformat(),
+                        }
+                        await session.commit()
+
+                await safe_hmset(redis, task_key, {"status": "completed_with_errors", "error": str(e)})
+                return {"status": "completed_with_errors", "query": focus_keyword, "error": str(e)}
 
         # KeywordAnalysis için default skip
         await safe_hmset(redis, task_key, {"status": "skipped", "reason": "not_required"})

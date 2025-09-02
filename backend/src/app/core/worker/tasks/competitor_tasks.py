@@ -12,6 +12,7 @@ import asyncio
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, cast
+from urllib.parse import urlparse
 
 import httpx
 from arq.connections import ArqRedis
@@ -37,6 +38,15 @@ from src.app.models.seo import Brief
 from src.app.models.serp import BriefCompetitor, CompetitorPage, CompetitorSnapshot
 from src.app.services.ai_service import AIService, CompetitorInsightRequest
 from src.app.services.firecrawl import FirecrawlService
+
+
+def _extract_domain(url: str) -> str:
+    """Extract domain from URL."""
+    try:
+        parsed = urlparse(url)
+        return parsed.netloc or url
+    except Exception:
+        return url
 
 
 async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int, force: bool = False) -> str:
@@ -720,19 +730,38 @@ async def process_competitors_for_competitor_analysis(redis: ArqRedis, document_
                 serp_data = ca.analysis_metadata.get("serp_search", {})
                 serp_results = serp_data.get("results", []) if isinstance(serp_data, dict) else []
                 
+                # Configuration for competitor analysis without domestic page link
+                MAX_COMPETITORS_WITHOUT_DOMESTIC = 5  # Predefined number as mentioned in requirements
+                
                 competitor_urls = []
+                competitor_data = []
+                
                 if isinstance(serp_results, list):
                     # Extract URLs from SERP results as potential competitors
-                    for result in serp_results[:5]:  # Top 5 results
-                        if isinstance(result, dict) and "url" in result:
-                            competitor_urls.append(result["url"])
+                    # Take top 5 results since there's no domestic page to limit by
+                    for i, result in enumerate(serp_results[:MAX_COMPETITORS_WITHOUT_DOMESTIC]):
+                        if isinstance(result, dict):
+                            url = result.get("link") or result.get("url")
+                            if url:
+                                competitor_urls.append(url)
+                                competitor_data.append({
+                                    "position": i + 1,
+                                    "url": url,
+                                    "title": result.get("title", ""),
+                                    "snippet": result.get("snippet", ""),
+                                    "domain": _extract_domain(url),
+                                    "domestic": False,  # None of these are domestic since no domestic page link
+                                })
                 
                 ca.analysis_metadata["competitor_scraping"] = {
                     "focus_keyword": focus_keyword,
                     "discovered_competitors": competitor_urls,
-                    "scraping_method": "serp_based",
+                    "competitor_data": competitor_data,
+                    "max_competitors": MAX_COMPETITORS_WITHOUT_DOMESTIC,
+                    "scraping_method": "serp_based_without_domestic",
+                    "has_domestic_page": False,
                     "completed_at": str(datetime.now(UTC)),
-                    "note": "Future enhancement: implement actual competitor scraping"
+                    "note": f"Using predefined limit of {MAX_COMPETITORS_WITHOUT_DOMESTIC} competitors since no domestic page link available"
                 }
                 await session.commit()
         

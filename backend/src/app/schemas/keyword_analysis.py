@@ -2,6 +2,7 @@ from typing import Any
 
 from pydantic import BaseModel
 
+from src.app.models.enums import CountryEnum, LanguageEnum
 from src.app.schemas.document_base import DocumentResponseBase
 
 
@@ -14,6 +15,8 @@ class KeywordAnalysisBase(BaseModel):
     description: str | None = None
     status: str | None = None
     focus_keyword: str | None = None
+    country: CountryEnum | None = None
+    language: LanguageEnum | None = None
     analysis_metadata: dict[str, Any] | None = None
     created_by_id: int | None = None
     updated_by_id: int | None = None

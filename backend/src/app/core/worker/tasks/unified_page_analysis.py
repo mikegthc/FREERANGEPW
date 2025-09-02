@@ -790,17 +790,39 @@ async def process_unified_content_analysis_for_graph(
             redis = await get_redis_client_from_config()
 
         # Execute the content analysis task with progress tracking
-        logger.info(f"Calling analyze_content_for_brief with document_id={document_id}, force={force}")
-        return await execute_task_with_progress(
-            redis=redis,
-            task_key=f"task:brief_{document_id}:content_analysis",
-            task_name="content_analysis",
-            document_id=document_id,
-            task_function=analyze_content_for_brief,
-            function_args=[document_id, redis, force],  # Pass force parameter to the task function
-            timeout=1800,  # 30 minutes timeout
-            should_update_metadata=False,
-        )
+        # Generic wrapper - determine document type and route accordingly
+        from src.app.core.worker.tasks.document_tasks_generic import get_document_context
+        from src.app.models.enums import DocumentType
+        
+        try:
+            doc_context = await get_document_context(document_id)
+            doc_type = doc_context["document_type"]
+            logger.info(f"Processing content analysis for {doc_type.value} document {document_id}")
+        except Exception as e:
+            logger.error(f"Failed to get document context for {document_id}: {e}")
+            return {"status": "error", "message": f"Document {document_id} not found or invalid"}
+
+        if doc_type == DocumentType.BRIEF:
+            # For Brief documents, use the original implementation
+            logger.info(f"Calling analyze_content_for_brief with document_id={document_id}, force={force}")
+            return await execute_task_with_progress(
+                redis=redis,
+                task_key=f"task:brief_{document_id}:content_analysis",
+                task_name="content_analysis",
+                document_id=document_id,
+                task_function=analyze_content_for_brief,
+                function_args=[document_id, redis, force],  # Pass force parameter to the task function
+                timeout=1800,  # 30 minutes timeout
+                should_update_metadata=False,
+            )
+        
+        elif doc_type in [DocumentType.KEYWORD_ANALYSIS, DocumentType.COMPETITOR_ANALYSIS]:
+            # For analysis documents, content analysis is not applicable (no tracked/competitor pages to analyze)
+            logger.info(f"Content analysis not applicable for {doc_type.value} {document_id}")
+            return {"status": "skipped", "message": f"Content analysis not applicable for {doc_type.value}"}
+            
+        else:
+            return {"status": "error", "message": f"Unsupported document type: {doc_type}"}
 
     except Exception as e:
         logger.error(f"Error in process_unified_content_analysis_for_graph: {str(e)}", exc_info=True)

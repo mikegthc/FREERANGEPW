@@ -171,9 +171,9 @@ async def process_keyword_analysis_with_competitors(
             from src.app.services.serp_service import SerpApiRequest, SerpService
             from src.app.utils import extract_domain
             
-            # KeywordAnalysis doesn't have country/language fields, use defaults
-            country = 'us'  # Default to US
-            language = 'en'  # Default to English
+            # Use KeywordAnalysis country/language fields or defaults
+            country = ka.country.value if ka.country else 'us'  # Default to US
+            language = ka.language.value if ka.language else 'en'  # Default to English
             
             # Create SERP request
             serp_request = SerpApiRequest(
@@ -188,7 +188,7 @@ async def process_keyword_analysis_with_competitors(
             serp_service = SerpService(worker_ctx={})
             try:
                 logger.info(f"Fetching SERP results for keyword analysis {keyword_analysis_id} with query: {ka.focus_keyword}")
-                response = await serp_service.search(serp_request.to_params())
+                response = await serp_service.search(serp_request)
                 await serp_service.close()
                 
                 if response.error:

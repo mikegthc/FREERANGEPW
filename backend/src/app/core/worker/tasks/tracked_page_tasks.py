@@ -410,6 +410,42 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
 
 
 async def process_tracked_pages_for_graph(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
+    """Process tracked pages for any document type using graph-based approach.
+
+    Args:
+        redis: ArqRedis client
+        document_id: ID of the document (Brief, KeywordAnalysis, or CompetitorAnalysis)
+        force: If True, will force reprocessing even if already done
+
+    Returns:
+        dict[str, Any]: Results for each tracked page
+    """
+    # Generic wrapper - determine document type and route accordingly
+    from src.app.core.worker.tasks.document_tasks_generic import get_document_context
+    from src.app.models.enums import DocumentType
+    
+    try:
+        doc_context = await get_document_context(document_id)
+        doc_type = doc_context["document_type"]
+        logger.info(f"Processing tracked pages for {doc_type.value} document {document_id}")
+    except Exception as e:
+        logger.error(f"Failed to get document context for {document_id}: {e}")
+        return {"status": "error", "message": f"Document {document_id} not found or invalid"}
+
+    if doc_type == DocumentType.BRIEF:
+        # For Brief documents, use the original implementation
+        return await process_tracked_pages_for_graph_brief(redis, document_id, force)
+    
+    elif doc_type in [DocumentType.KEYWORD_ANALYSIS, DocumentType.COMPETITOR_ANALYSIS]:
+        # For analysis documents, tracked pages are not applicable
+        logger.info(f"Tracked pages not applicable for {doc_type.value} {document_id}")
+        return {"status": "skipped", "message": f"Tracked pages not applicable for {doc_type.value}"}
+        
+    else:
+        return {"status": "error", "message": f"Unsupported document type: {doc_type}"}
+
+
+async def process_tracked_pages_for_graph_brief(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
     """Process tracked pages for a brief using graph-based approach.
 
     Args:
