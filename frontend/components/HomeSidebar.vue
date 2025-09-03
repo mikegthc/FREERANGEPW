@@ -49,6 +49,10 @@
 <script setup lang="ts">
 import { LucideFileChartColumn, LucideFileEdit } from 'lucide-vue-next'
 
+const props = defineProps<{
+  activePage: string | undefined
+}>()
+
 /* Logo */
 const runtimeConfig = useRuntimeConfig()
 const environment = runtimeConfig.public.environment
@@ -74,11 +78,8 @@ const logoText = computed(() => {
 })
 
 /*Active page */
-
-const route = useRoute()
-
 const activePage = computed(() => {
-  return route.query.page === 'content_optimizer'
+  return props.activePage === 'content_optimizer'
     ? 'content_optimizer'
     : 'seo_brief'
 })
