@@ -3,6 +3,7 @@
     <HomeSidebar />
 
     <div class="flex flex-col items-start flex-1 self-stretch h-screen">
+      <HomeHeader />
       <div class="p-6">
         <div class="w-full">
           <DocumentIndexDataTable />

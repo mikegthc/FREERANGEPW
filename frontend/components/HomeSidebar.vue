@@ -3,38 +3,38 @@
     class="flex flex-col w-64 h-screen justify-between items-start border-r border-zinc-200 bg-zinc-50 text-sm">
     <!-- LOGO -->
     <div class="p-4 self-stretch">
-      <NuxtLink
-        to="/"
+      <a
+        href="/"
         class="flex flex-start items-center gap-3">
         <img
           class="h-9"
           :src="alternativeLogoImageUrl"
           :alt="altText" />
         <span class="font-semibold">{{ logoText }}</span>
-      </NuxtLink>
+      </a>
     </div>
 
     <!-- NAVS -->
     <div class="flex flex-col items-start flex-1 self-stretch pt-2">
       <nav class="flex flex-col items-start gap-1 self-stretch p-4 pb-4">
-        <NuxtLink
-          to="#test"
+        <a
+          href="/"
           class="flex py-2 px-3 items-center self-stretch gap-2 rounded-md hover:bg-zinc-100"
           :class="{ 'bg-zinc-100': activePage === 'seo_brief' }">
           <LucideFileChartColumn
             :size="16"
             class="shrink-0" />
           SEO Briefs
-        </NuxtLink>
-        <NuxtLink
-          to="#test"
+        </a>
+        <a
+          href="/?page=content_optimizer"
           class="flex py-2 px-3 items-center self-stretch gap-2 rounded-md hover:bg-zinc-100"
           :class="{ 'bg-zinc-100': activePage === 'content_optimizer' }">
           <LucideFileEdit
             :size="16"
             class="shrink-0" />
           Content Optimizer
-        </NuxtLink>
+        </a>
       </nav>
     </div>
 
