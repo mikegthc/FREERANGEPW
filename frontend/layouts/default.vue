@@ -1,10 +1,8 @@
 <template>
   <div class="color-bg-subtle min-h-screen">
-    <AppHeader class="print:hidden" />
-    <article class="color-bg-subtle mt-14 print:bg-white">
+    <article class="print:bg-white">
       <slot />
     </article>
-    <Footer/>
   </div>
   <Toaster />
 </template>

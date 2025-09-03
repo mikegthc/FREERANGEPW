@@ -1,8 +1,12 @@
 <template>
-  <div class="container max-w-[96rem] h-screen">
-    <div class="p-6">
-      <div class="w-full">
-        <DocumentIndexDataTable />
+  <div class="flex items-start flex-1 self-stretch bg-white">
+    <HomeSidebar />
+
+    <div class="flex flex-col items-start flex-1 self-stretch h-screen">
+      <div class="p-6">
+        <div class="w-full">
+          <DocumentIndexDataTable />
+        </div>
       </div>
     </div>
   </div>

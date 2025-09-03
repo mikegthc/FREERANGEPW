@@ -1,17 +1,22 @@
 <template>
   <DropdownMenu>
-    <DropdownMenuTrigger>
+    <DropdownMenuTrigger
+      class="flex items-center justify-between self-stretch gap-2 color-text-muted py-2 px-4">
       <Avatar class="color-text-muted">
         <AvatarFallback>{{ userInitials }}</AvatarFallback>
       </Avatar>
+      <span class="line-clamp-1">{{ userData?.name }}</span>
+      <LucideEllipsisVertical :size="16" />
     </DropdownMenuTrigger>
-    <DropdownMenuContent>
+    <DropdownMenuContent class="w-60">
       <DropdownMenuItem @click="logout">Logout</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
 </template>
 
 <script setup lang="ts">
+import { LucideEllipsisVertical } from 'lucide-vue-next'
+
 const { $auth } = useNuxtApp()
 
 const { data: userData } = await useFetch('/api/user-data')
