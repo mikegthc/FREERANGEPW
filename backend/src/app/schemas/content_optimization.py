@@ -4,7 +4,7 @@ from typing import Annotated
 from pydantic import AfterValidator, BaseModel
 
 from src.app.core.schemas import PositionSchema
-from src.app.models.enums import CountryEnum, LanguageEnum
+from src.app.models.enums import CountryEnum, LanguageEnum, RewriteOperation
 from src.app.schemas.validators import clean_html
 
 
@@ -149,3 +149,11 @@ class PageMetadataResponse(PageMetadataBase):
     description: str
 
     model_config = {"from_attributes": True}
+
+
+class RewriteRequest(BaseModel):
+    selection: str
+    operation: RewriteOperation
+    keywords: list[str] | None = None
+    prompt: str | None = None
+    response_id: str | None = None

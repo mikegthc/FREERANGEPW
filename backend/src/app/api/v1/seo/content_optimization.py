@@ -1,13 +1,16 @@
-from collections.abc import Sequence
+from collections.abc import AsyncIterator, Sequence
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import StreamingResponse
 from fastapi_limiter.depends import RateLimiter
+from jinja2 import Template
 from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.api.dependencies import get_current_user, get_default_tenant
+from src.app.core.config import settings
 from src.app.core.db.database import get_db
 from src.app.crud import crud_content_optimization, crud_page_content
 from src.app.models.seo import (
@@ -28,7 +31,9 @@ from src.app.schemas.content_optimization import (
     PageContentResponse,
     PageContentUpdate,
     PageMetadataResponse,
+    RewriteRequest,
 )
+from src.app.services.ai_service import AIService
 
 router = APIRouter(tags=["content_optimization"])
 
@@ -317,3 +322,129 @@ async def delete_page_content(
         raise HTTPException(status_code=404, detail="PageContent not found")
     logger.info(f"Deleted page content with ID {page_content_id} for content optimization {content_optimization_id}")
     return
+
+
+@router.post("/{content_optimization_id}/page_contents/{page_content_id}/rewrite")
+async def rewrite(
+    rewrite_request: RewriteRequest,
+    content_optimization_id: int,
+    page_content_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> StreamingResponse:
+    if (db_page_content := await crud_page_content.get(db, id=page_content_id)) is None:
+        raise HTTPException(status_code=404, detail="PageContent not found")
+
+    above_page_content, below_page_content = await crud_page_content.get_above_below(
+        db, db_obj=db_page_content
+    )
+    # however you build your async client
+    ai_service = AIService(api_key=settings.OPENAI_API_KEY)
+
+    instructions = """You are a precise document editor. Modify only the necessary text to satisfy the operation.
+- Never ask the user for more information; operate only on the provided inputs.
+- If the selection is not found in any section, return the current section unchanged.
+- Keep facts consistent; preserve formatting, numbers, links, and citations.
+"""
+
+    user_template = """# OPERATION
+{{ operation }}
+
+# OUTPUT_MODE
+{{ output_mode }}
+
+# CONSTRAINTS
+{% if keywords %}keywords: {{ keywords }}{% endif %}
+{% if target_length %}target_length: {{ target_length }}{% endif %}
+{% if style_guidelines %}style_guidelines: {{ style_guidelines }}{% endif %}
+{% if do_not_change %}do_not_change: {{ do_not_change }}{% endif %}
+
+# SELECTION
+{{ selection }}
+
+# CONTEXT
+<prev>
+{{ prev_section }}
+</prev>
+<current>
+{{ current_section }}
+</current>
+<next>
+{{ next_section }}
+</next>
+"""
+
+    ctx = {
+        "selection": rewrite_request.selection,
+        "prev_section": above_page_content.content if above_page_content else "",
+        "current_section": db_page_content.content,
+        "next_section": below_page_content.content if below_page_content else "",
+        "operation": rewrite_request.operation,
+        "keywords": (
+            ", ".join(rewrite_request.keywords) if rewrite_request.keywords else ""
+        ),
+        "do_not_change": "product names, version numbers, URLs",
+        "output_mode": "text",
+    }
+
+    rendered_user = Template(user_template).render(**ctx).strip()
+
+    # IMPORTANT: include a model and set store=True if you want to resume later
+    stream = await ai_service.create_response_stream(
+        input=rendered_user,  # a plain string is valid for Responses API input
+        instructions=instructions,
+        stream=True,
+        store=True,
+        previous_response_id=rewrite_request.response_id,
+    )
+
+    async def sse_stream() -> AsyncIterator[bytes]:
+        yield b"event: stream_open\ndata: {}\n\n"
+        response_id = None
+
+        async for event in stream:
+            # optional: allow client disconnects to stop upstream work
+            if await request.is_disconnected():
+                break
+
+            # Response object created (get the id early)
+            if event.type == "response.created":
+                response_id = event.response.id
+                yield f"event: response_id\ndata: {response_id}\n\n".encode()
+
+            # Text token delta
+            elif event.type == "response.output_text.delta":
+                # 'delta' is a plain string token chunk
+                yield f"event: delta\ndata: {event.delta}\n\n".encode()
+
+            # One text output finished (useful if the model emits multiple outputs)
+            elif event.type == "response.output_text.done":
+                yield b"event: segment_done\ndata: {}\n\n"
+
+            # Final response w/ usage, id, etc.
+            elif event.type == "response.completed":
+                response_id = response_id or event.response.id
+                # usage is attached to the final response object
+                if getattr(event.response, "usage", None):
+                    yield (
+                        "event: usage\n"
+                        f"data: {event.response.usage.model_dump_json()}\n\n"
+                    ).encode()
+
+            # Errors
+            elif event.type == "response.error":
+                msg = getattr(event, "error", None)
+                yield f"event: error\ndata: {getattr(msg, 'message', 'unknown error')}\n\n".encode()
+
+        yield b"event: stream_done\ndata: {}\n\n"
+
+    return StreamingResponse(
+        sse_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

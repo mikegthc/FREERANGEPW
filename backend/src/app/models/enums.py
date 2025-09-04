@@ -101,4 +101,21 @@ class DocumentType(str, Enum):
     CONTENT_OPTIMIZATION = "content_optimization"
 
 
-__all__ = ["UserRole", "TenantRole", "PageType", "PageStatus", "CountryEnum", "LanguageEnum"]
+class RewriteOperation(Enum):
+    MAKE_LONGER = "make it longer"
+    MAKE_SHORTER = "make it shorter"
+    REWRITE = "rewrite"
+    REWRITE_WITH_KEYWORDS = "rewrite with keywords"
+    CUSTOM = "custom"
+
+
+__all__ = [
+    "UserRole",
+    "TenantRole",
+    "PageType",
+    "PageStatus",
+    "CountryEnum",
+    "LanguageEnum",
+    "DocumentType",
+    "RewriteOperation",
+]
