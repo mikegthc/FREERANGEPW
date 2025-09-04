@@ -70,15 +70,17 @@ async def get_documents(
     if search := (search or "").strip():
         like = f"%{search}%"
 
-        base_q = base_q.outerjoin(TrackedPage, TrackedPage.brief_id == BriefForCO.id).where(
+        base_q = base_q.outerjoin(
+            TrackedPage, TrackedPage.brief_id == BriefForCO.id
+        ).where(
             or_(
                 # match directly on Brief rows
                 and_(
                     Doc.type == DocumentType.BRIEF,
                     or_(
-                        Doc.title.ilike(like),
-                        Doc.description.ilike(like),
-                        Doc.focus_keyword.ilike(like),
+                        Brief.title.ilike(like),
+                        Brief.description.ilike(like),
+                        Brief.focus_keyword.ilike(like),
                     ),
                 ),
                 # match on the *parent* brief when the row is a CO

@@ -14,6 +14,7 @@ from src.app.core.config import settings
 from src.app.core.db.database import get_db
 from src.app.crud import crud_content_optimization, crud_page_content
 from src.app.models.seo import (
+    Brief,
     ContentOptimization,
     PageContent,
 )
@@ -66,10 +67,14 @@ async def get_content_optimizations(
     if search:
         search = search.strip()
         if search:
-            base_q = base_q.outerjoin(TrackedPage, TrackedPage.brief_id == ContentOptimization.brief.id).where(
-                ContentOptimization.brief.title.ilike(f"%{search}%")
-                | ContentOptimization.brief.description.ilike(f"%{search}%")
-                | ContentOptimization.brief.focus_keyword.ilike(f"%{search}%")
+            base_q = base_q.outerjoin(
+                TrackedPage, TrackedPage.brief_id == ContentOptimization.brief_id
+            ).where(
+                ContentOptimization.brief.has(
+                    (Brief.title.ilike(f"%{search}%"))
+                    | (Brief.description.ilike(f"%{search}%"))
+                    | (Brief.focus_keyword.ilike(f"%{search}%"))
+                )
                 | TrackedPage.main_url.ilike(f"%{search}%")
             )
 
