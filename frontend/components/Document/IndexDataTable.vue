@@ -34,8 +34,6 @@
             </SelectContent>
           </Select>
         </div>
-
-        <CreateForm @document-created="documentCreated" />
       </div>
 
       <div class="rounded-md border">
@@ -1223,6 +1221,8 @@ const documentCreated = async (document_id: string, tenant_id?: string) => {
     })
   }
 }
+
+defineExpose('documentCreated')
 
 const tableRowClicked = (row: Row<ApiDocument>) => {
   if (row.original.status === 'completed') {
