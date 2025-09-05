@@ -804,6 +804,58 @@ export const useDocumentStore = defineStore('documents', () => {
     }
   }
 
+  // Get content document
+  const getContentDocument = async (document_id: string) => {
+    console.log('[DEBUG] Getting document:', document_id)
+    try {
+      const data: any = await $fetch(
+        `/api/content-optimizations/${document_id}`,
+        {
+          method: 'GET',
+          headers: { 'Content-Type': 'application/json' }
+        }
+      )
+      console.log('[DEBUG] Store getDocument response:', data)
+      if (data) {
+        // Handle both id and _id for backward compatibility
+        const docId = data.id || data._id
+        return {
+          ...data,
+          id: docId?.toString() || ''
+        }
+      }
+      console.warn('[DEBUG] No data returned from API')
+      return null
+    } catch (error: any) {
+      console.error(
+        '[DEBUG] Error fetching document:',
+        error?.data?.detail || error
+      )
+      throw error
+    }
+  }
+
+  // Get content document page contents
+  const getContentDocumentPageContents = async (document_id: string) => {
+    console.log('[DEBUG] Getting document:', document_id)
+    try {
+      const data: any = await $fetch(
+        `/api/content-optimizations/${document_id}/page_contents`,
+        {
+          method: 'GET',
+          headers: { 'Content-Type': 'application/json' }
+        }
+      )
+      return data
+    } catch (error: any) {
+      console.error(
+        '[DEBUG] Error fetching document:',
+        error?.data?.detail || error
+      )
+      throw error
+    }
+  }
+
   // Cleanup on component unmount
   onUnmounted(() => {
     stopPolling()
@@ -836,6 +888,8 @@ export const useDocumentStore = defineStore('documents', () => {
     updateScoring,
     processingDocuments,
     getProcessingStatus,
-    fetchTenants
+    fetchTenants,
+    getContentDocument,
+    getContentDocumentPageContents
   }
 })
