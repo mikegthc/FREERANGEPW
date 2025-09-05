@@ -30,6 +30,13 @@ const fetchMetadata = (id: string) =>
 const fetchContentDocuments = (query: any) =>
   $fetch<ContentDocumentList>(`/api/content-optimizations`, query)
 
+const addContentDocuments = (payload: any) =>
+  $fetch<ContentDocument>(`/api/content-optimizations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload
+  })
+
 const fetchContentDocument = (id: number) =>
   $fetch<ContentDocument>(`/api/content-optimizations/${id}`)
 
@@ -55,5 +62,6 @@ export const DocumentService = {
 
   //Content Documents
   fetchContentDocuments,
+  addContentDocuments,
   deleteContentDocument
 }

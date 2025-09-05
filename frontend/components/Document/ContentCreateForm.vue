@@ -81,18 +81,15 @@
 </template>
 
 <script setup lang="ts">
-import {
-  LucideArrowRight,
-  LucideCheck,
-  LucideChevronsUpDown,
-  LucideSearch
-} from 'lucide-vue-next'
+import { useContentsStore } from '~/store/contents'
 import { useToast } from '@/components/ui/toast'
-import { cn } from '~/lib/utils'
+import { DocumentService } from '~/services/documentService'
 
+const { toast } = useToast()
 const emit = defineEmits(['documentCreated'])
 
 const { data: userData } = await useFetch('/api/user-data')
+const contentsDocumentStore = useContentsStore()
 
 const isOpen = ref<boolean>(false)
 
@@ -103,8 +100,26 @@ const selectType = (type: string) => {
 
 const selectedBriefID = ref('')
 
-const onSubmit = () => {
-  console.log('Form', selectedBriefID.value)
+const onSubmit = async () => {
+  const payload = {
+    brief_id: selectedBriefID.value
+  }
+
+  try {
+    await DocumentService.addContentDocuments(payload)
+    contentsDocumentStore.fetchContentDocuments()
+    toast({
+      title: 'Page Added Successfully',
+      description: 'The document has been created and processing has started.'
+    })
+    isOpen.value = false
+  } catch (error) {
+    toast({
+      title: 'Error Adding Page',
+      description: 'Failed to create document',
+      variant: 'destructive'
+    })
+  }
 }
 
 const toggleDialog = () => {
