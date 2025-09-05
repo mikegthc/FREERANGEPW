@@ -50,7 +50,7 @@
       <template
         v-slot:header_right
         name="header_right"
-        v-if="documentData">
+        v-if="documentContent">
         <div class="flex">
           <Button
             variant="outline"
@@ -74,6 +74,7 @@
     </div>
   </div>
 </template>
+
 <script lang="ts" setup>
 import { LucideArrowLeft } from 'lucide-vue-next'
 import { useToast } from '~/components/ui/toast'
