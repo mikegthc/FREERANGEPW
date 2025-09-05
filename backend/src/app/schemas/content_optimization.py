@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import AfterValidator, BaseModel
+from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
 
 from src.app.core.schemas import PositionSchema
 from src.app.models.enums import CountryEnum, LanguageEnum, RewriteOperation
@@ -152,8 +152,50 @@ class PageMetadataResponse(PageMetadataBase):
 
 
 class RewriteRequest(BaseModel):
-    selection: str
+    selection: str = Field(..., min_length=1, max_length=8000)
     operation: RewriteOperation
     keywords: list[str] | None = None
     prompt: str | None = None
     response_id: str | None = None
+
+    selection_start: int | None = None
+    selection_end: int | None = None
+    current_content: str | None = None
+
+    @field_validator("keywords", mode="before")
+    def normalize_keywords(cls, v):
+        if v is None:
+            return None
+        # Flatten / trim / dedupe, keep order
+        seen = set()
+        norm: list[str] = []
+        for k in v:
+            k2 = (k or "").strip()
+            if k2 and k2.lower() not in seen:
+                norm.append(k2)
+                seen.add(k2.lower())
+        return norm or None
+
+    @model_validator(mode="after")
+    def enforce_operation_requirements(self) -> Self:
+        op: RewriteOperation = self.operation
+        keywords: list[str] | None = self.keywords
+        prompt: str | None = self.prompt
+
+        if op == RewriteOperation.REWRITE_WITH_KEYWORDS and not keywords:
+            raise ValueError("keywords are required for REWRITE_WITH_KEYWORDS")
+
+        if op == RewriteOperation.CUSTOM:
+            if not prompt or not prompt.strip():
+                raise ValueError("prompt is required for CUSTOM operation")
+
+        ss, se = self.selection_start, self.selection_end
+        if (ss is None) ^ (se is None):
+            raise ValueError(
+                "selection_start and selection_end must both be provided or both be omitted"
+            )
+
+        if ss is not None and se is not None and se < ss:
+            raise ValueError("selection_end must be >= selection_start")
+
+        return self
