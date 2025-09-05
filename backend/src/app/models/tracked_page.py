@@ -51,13 +51,13 @@ class TrackedPage(Base):
 
     def __repr__(self) -> str:
         return self.__str__()
-    
+
     # Convenience property to access brief when document is a Brief
     @property
     def brief(self) -> "Brief | None":
         """Get the brief if the document is of type Brief."""
-        from .enums import PageStatus, PageType
         from .seo import DocumentType
-        if self.document and hasattr(self.document, '__mapper_args__') and self.document.__mapper_args__.get('polymorphic_identity') == DocumentType.BRIEF:
-            return self.document
+        doc = self.document
+        if doc and doc.type == DocumentType.BRIEF:
+            return cast("Brief", doc)
         return None

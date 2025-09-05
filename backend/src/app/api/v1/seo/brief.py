@@ -381,7 +381,7 @@ async def update_brief_metadata_endpoint(
     brief_id: int,
     metadata: dict[str, Any],
     db: AsyncSession = Depends(get_db),
-    arq_redis: ArqRedis | None = Depends(get_arq_redis_pool),
+    arq_redis: ArqRedis = Depends(get_arq_redis_pool),
 ) -> dict[str, Any]:
     """Update metadata for a brief."""
     success = await update_brief_metadata(brief_id, metadata, arq_redis)
@@ -1714,7 +1714,7 @@ async def get_brief_processing_status(
                 end_time = end_time.decode("utf-8") if isinstance(end_time, bytes) else end_time
 
                 # Find task keys for this graph
-                task_pattern = f"task:brief_{brief_id}:*"
+                task_pattern = f"task:document_{brief_id}:*"
                 task_keys = await redis.keys(task_pattern)
 
                 # Get status of each task

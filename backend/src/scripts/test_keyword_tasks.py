@@ -398,7 +398,7 @@ async def check_and_test_tracked_page(client: AsyncClient, token: dict, brief_id
 
         async with async_session() as session:
             # Get tracked pages
-            stmt_tp = select(TrackedPage).where(TrackedPage.brief_id == brief_id)
+            stmt_tp = select(TrackedPage).where(TrackedPage.document_id == brief_id)
             result_tp = await session.execute(stmt_tp)
             tracked_pages = result_tp.scalars().all()
 

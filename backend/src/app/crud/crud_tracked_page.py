@@ -35,7 +35,9 @@ class TrackedPageCRUD(BaseCRUD[TrackedPage, TrackedPageCreate, TrackedPageUpdate
         Returns:
             TrackedPage if found, None otherwise
         """
-        query = select(self.model).where(self.model.brief_id == brief_id, self.model.is_deleted.is_(False))
+        query = select(self.model).where(
+            self.model.document_id == brief_id, self.model.is_deleted.is_(False)
+        )
         result = await db.execute(query)
         return result.scalar_one_or_none()
 

@@ -97,7 +97,9 @@ async def get_tracked_pages(document_id: int) -> Sequence[TrackedPage]:
         result = await session.execute(stmt)
         tracked_pages: Sequence[TrackedPage] = result.scalars().all()
 
-        logger.info(f"Found {len(tracked_pages)} tracked pages for brief {brief_id}")
+        logger.info(
+            f"Found {len(tracked_pages)} tracked pages for document {document_id}"
+        )
         return tracked_pages
 
 
@@ -622,28 +624,27 @@ async def diagnose_redis_key(redis: Redis, key: str, logger_instance: Logger | N
 
 
 async def queue_task(task_name: str, task_args: list[Any], priority: int = 1, job_id: str | None = None) -> str:
-    """
-    Queue a task in the ARQ worker system.
-    
+    """Queue a task in the ARQ worker system.
+
     Args:
         task_name: Name of the task function to execute
         task_args: List of arguments to pass to the task
         priority: Task priority (1 is highest)
         job_id: Optional custom job ID
-        
+
     Returns:
         Job ID string
     """
     logger.info(f"Queueing task {task_name} with args {task_args}")
-    
+
     try:
         # Get ARQ Redis client
         redis = await get_redis_client_from_config()
-        
+
         # Generate job ID if not provided
         if not job_id:
             job_id = get_deterministic_job_id(task_name, task_args[0] if task_args else 0)
-        
+
         # Enqueue the job
         job = await redis.enqueue_job(
             task_name,
@@ -651,13 +652,13 @@ async def queue_task(task_name: str, task_args: list[Any], priority: int = 1, jo
             _queue_name=queue_name,
             _job_id=job_id,
         )
-        
+
         if job and job.job_id:
             logger.info(f"Successfully queued task {task_name} with job ID: {job.job_id}")
             return str(job.job_id)
         else:
             raise RuntimeError(f"Failed to enqueue task {task_name} - got None result")
-            
+
     except Exception as e:
         logger.error(f"Error queueing task {task_name}: {str(e)}")
         raise
@@ -672,7 +673,7 @@ async def process_analysis_document(
     db: AsyncSession,
 ) -> dict[str, str]:
     """Generic function to start processing an analysis document.
-    
+
     Args:
         document_id: ID of the document to process
         document_type: Type of document (e.g., "CompetitorAnalysis", "KeywordAnalysis")
@@ -680,23 +681,23 @@ async def process_analysis_document(
         force: Whether to force reprocessing
         get_document_func: Function to get the document from database
         db: Database session
-        
+
     Returns:
         dict with message and job_id
-        
+
     Raises:
         HTTPException: If document not found or processing fails
     """
     from fastapi import HTTPException, status
-    
+
     # Verify the document exists
     document = await get_document_func(db, document_id)
     if not document:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, 
+            status_code=status.HTTP_404_NOT_FOUND,
             detail=f"{document_type} not found"
         )
-    
+
     try:
         # Queue the processing task
         job_id = await queue_task(
@@ -704,12 +705,12 @@ async def process_analysis_document(
             task_args=[document_id, force],
             priority=1,
         )
-        
+
         return {
             "message": f"{document_type} {document_id} processing started",
             "job_id": str(job_id),
         }
-        
+
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -726,7 +727,7 @@ async def get_analysis_processing_status(
     db: AsyncSession,
 ) -> dict[str, object]:
     """Generic function to get processing status for an analysis document.
-    
+
     Args:
         document_id: ID of the document
         document_type: Type of document (e.g., "competitor_analysis", "keyword_analysis")
@@ -734,20 +735,20 @@ async def get_analysis_processing_status(
         get_document_func: Function to get the document from database
         request: FastAPI request object (for Redis access)
         db: Database session
-        
+
     Returns:
         dict with status information
-        
+
     Raises:
         HTTPException: If document not found or Redis error
     """
     from fastapi import HTTPException, status
-    
+
     # Validate document
     document = await get_document_func(db, document_id)
     if not document:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, 
+            status_code=status.HTTP_404_NOT_FOUND,
             detail=f"{document_type.replace('_', ' ').title()} not found"
         )
 
@@ -793,37 +794,38 @@ async def get_analysis_processing_status(
         }
     except Exception as e:
         raise HTTPException(
-            status_code=500, 
+            status_code=500,
             detail=f"Failed to read processing status: {str(e)}"
         )
 
 
 async def is_valid_key_type(redis: Redis, key: str, expected_type: str) -> bool:
     """Check if a Redis key exists and has the expected type.
-    
+
     Args:
         redis: Redis client
         key: Redis key to check
         expected_type: Expected Redis data type ('hash', 'string', 'list', etc.)
-        
+
     Returns:
         bool: True if key exists and has expected type, False otherwise
     """
     try:
-        key_type = await check_key_type(redis, key)
-        return key_type == expected_type
-    except Exception:
+        key_match, _value = await check_key_type(redis, key, expected_type)
+        return key_match
+    except Exception as e:
+        logger.error(f"Error checking key type for {key}: {e}")
         return False
 
 
 async def ensure_valid_hash_key(
-    redis: Redis, 
-    status_key: str, 
+    redis: Redis,
+    status_key: str,
     initial_data: dict[str, Any],
     logger_instance: Any = None
 ) -> None:
     """Ensure a Redis key is a valid hash, recreating it if necessary.
-    
+
     Args:
         redis: Redis client
         status_key: Redis key to validate/recreate
@@ -831,16 +833,16 @@ async def ensure_valid_hash_key(
         logger_instance: Logger to use for warnings (optional)
     """
     log = logger_instance or logger
-    
+
     is_valid = await is_valid_key_type(redis, status_key, "hash")
     if not is_valid:
         log.warning(f"Status key {status_key} is not a hash or doesn't exist, recreating")
-        
+
         # Delete if exists (regardless of type)
         if await redis.exists(status_key):
             await redis.delete(status_key)
             await asyncio.sleep(0.1)  # Small delay to ensure deletion completes
-        
+
         # Recreate with proper hash type
         await safe_hmset(redis, status_key, initial_data)
 
@@ -855,7 +857,7 @@ async def create_task_monitor(
     logger_instance: Any = None
 ) -> Callable[[], Awaitable[None]]:
     """Create a generic task monitor function for graph orchestrators.
-    
+
     Args:
         redis: Redis client
         status_key: Redis key for status tracking
@@ -864,12 +866,12 @@ async def create_task_monitor(
         total_tasks: Total number of tasks in the workflow
         core_tasks: List of core task names
         logger_instance: Logger to use (optional)
-        
+
     Returns:
         Callable: Async function that monitors task progress
     """
     log = logger_instance or logger
-    
+
     async def task_monitor() -> None:
         completed_tasks = 0
         last_stored_progress = 0
@@ -897,13 +899,13 @@ async def create_task_monitor(
                 # Check task statuses
                 current_task = last_stored_task
                 progress = last_stored_progress
-                
+
                 # Count completed tasks
                 completed_count = 0
                 for task_name in core_tasks:
                     task_key = f"task:{document_type}_{document_id}:{task_name}"
                     task_status = await redis.hget(task_key, "status")
-                    
+
                     if task_status == "completed":
                         completed_count += 1
                     elif task_status in ["running", "in_progress"]:
@@ -911,15 +913,15 @@ async def create_task_monitor(
 
                 # Update progress if changed
                 new_progress = int((completed_count / total_tasks) * 100) if total_tasks > 0 else 0
-                
-                if (completed_count != completed_tasks or 
-                    new_progress != last_stored_progress or 
+
+                if (completed_count != completed_tasks or
+                    new_progress != last_stored_progress or
                     current_task != last_stored_task):
-                    
+
                     completed_tasks = completed_count
                     last_stored_progress = new_progress
                     last_stored_task = current_task
-                    
+
                     await safe_hmset(
                         redis,
                         status_key,

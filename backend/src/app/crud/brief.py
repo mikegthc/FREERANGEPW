@@ -96,7 +96,7 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
                     content = content.replace("{{current_rank}}", str(db_obj.current_rank or "N/A"))
 
                 section = BriefSection(
-                    brief_id=db_obj.id,
+                    document_id=db_obj.id,
                     name=section_name,
                     content=content,
                     display=True,
@@ -108,7 +108,7 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
             else:
                 # Fallback content if no template is found
                 section = BriefSection(
-                    brief_id=db_obj.id,
+                    document_id=db_obj.id,
                     name=section_name,
                     content=f"# {section_name.title()}\nContent will be available after processing.",
                     display=True,
@@ -125,7 +125,7 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
             # Create tracked page directly
             page = TrackedPage(
                 main_url=url,
-                brief_id=db_obj.id,
+                document_id=db_obj.id,
                 language=db_obj.language,
                 page_type=PageType.LANDING,
                 status=PageStatus.ACTIVE,
@@ -176,7 +176,7 @@ class BriefSectionCRUD(BaseCRUD[BriefSection, BriefSectionCreate, BriefSectionUp
         """Get brief sections by brief ID."""
         query = (
             select(self.model)
-            .where(self.model.brief_id == brief_id, self.model.is_deleted.is_(False))
+            .where(self.model.document_id == brief_id, self.model.is_deleted.is_(False))
             .offset(skip)
             .limit(limit)
         )
@@ -204,7 +204,7 @@ class BriefCompetitorCRUD(BaseCRUD[BriefCompetitor, BriefCompetitorCreate, Brief
         """Get all competitors for a brief."""
         query = (
             select(self.model)
-            .where(self.model.brief_id == brief_id)
+            .where(self.model.document_id == brief_id)
             .options(joinedload(self.model.competitor_page))
             .offset(skip)
             .limit(limit)
@@ -212,11 +212,17 @@ class BriefCompetitorCRUD(BaseCRUD[BriefCompetitor, BriefCompetitorCreate, Brief
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def get_primary_competitors(self, db: AsyncSession, *, brief_id: int) -> Sequence[BriefCompetitor]:
+    async def get_primary_competitors(
+        self, db: AsyncSession, *, document_id: int
+    ) -> Sequence[BriefCompetitor]:
         """Get primary competitors for a brief."""
         query = (
             select(self.model)
-            .where(and_(self.model.brief_id == brief_id, self.model.is_primary == True))
+            .where(
+                and_(
+                    self.model.document_id == document_id, self.model.is_primary == True
+                )
+            )
             .options(joinedload(self.model.competitor_page))
         )
         result = await db.execute(query)
@@ -227,7 +233,10 @@ class BriefCompetitorCRUD(BaseCRUD[BriefCompetitor, BriefCompetitorCreate, Brief
     ) -> BriefCompetitor | None:
         """Update the rank of a competitor for a brief."""
         query = select(self.model).where(
-            and_(self.model.brief_id == brief_id, self.model.competitor_page_id == competitor_page_id)
+            and_(
+                self.model.document_id == brief_id,
+                self.model.competitor_page_id == competitor_page_id,
+            )
         )
         result = await db.execute(query)
         competitor = result.scalar_one_or_none()
@@ -260,7 +269,10 @@ class BriefCompetitorCRUD(BaseCRUD[BriefCompetitor, BriefCompetitorCreate, Brief
     ) -> BriefCompetitor:
         """Add or update a competitor for a brief."""
         query = select(self.model).where(
-            and_(self.model.brief_id == brief_id, self.model.competitor_page_id == competitor_page_id)
+            and_(
+                self.model.document_id == brief_id,
+                self.model.competitor_page_id == competitor_page_id,
+            )
         )
         result = await db.execute(query)
         competitor = result.scalar_one_or_none()
@@ -275,7 +287,10 @@ class BriefCompetitorCRUD(BaseCRUD[BriefCompetitor, BriefCompetitorCreate, Brief
             }
         else:
             competitor = BriefCompetitor(
-                brief_id=brief_id, competitor_page_id=competitor_page_id, is_primary=is_primary, source=source
+                document_id=brief_id,
+                competitor_page_id=competitor_page_id,
+                is_primary=is_primary,
+                source=source,
             )
             db.add(competitor)
 
@@ -286,7 +301,10 @@ class BriefCompetitorCRUD(BaseCRUD[BriefCompetitor, BriefCompetitorCreate, Brief
     async def remove_competitor(self, db: AsyncSession, *, brief_id: int, competitor_page_id: int) -> bool:
         """Remove a competitor from a brief."""
         query = select(self.model).where(
-            and_(self.model.brief_id == brief_id, self.model.competitor_page_id == competitor_page_id)
+            and_(
+                self.model.document_id == brief_id,
+                self.model.competitor_page_id == competitor_page_id,
+            )
         )
         result = await db.execute(query)
         competitor = result.scalar_one_or_none()

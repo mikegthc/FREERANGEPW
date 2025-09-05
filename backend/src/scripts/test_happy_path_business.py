@@ -345,7 +345,7 @@ async def wait_for_serp_results(brief_id: int, stats: TestStats, timeout: int = 
                 return False, []
 
             # Check if we have SERP entries for this brief
-            stmt_sq = select(SerpQuery).where(SerpQuery.brief_id == brief_id)
+            stmt_sq = select(SerpQuery).where(SerpQuery.document_id == brief_id)
             result_sq = await session.execute(stmt_sq)
             serp_query = result_sq.scalar_one_or_none()
 
@@ -488,7 +488,7 @@ async def process_brief(client: AsyncClient, token: dict, brief_id: int, stats: 
                         return result
 
                     # Check if we have any SERP queries in progress
-                    stmt_sq = select(SerpQuery).where(SerpQuery.brief_id == brief_id)
+                    stmt_sq = select(SerpQuery).where(SerpQuery.document_id == brief_id)
                     result_sq = await session.execute(stmt_sq)
                     serp_query = result_sq.scalar_one_or_none()
                     if serp_query:
@@ -589,7 +589,9 @@ async def main():
                         serp_found = False
 
                         while (asyncio.get_event_loop().time() - serp_start_time) < serp_timeout:
-                            stmt = select(SerpQuery).where(SerpQuery.brief_id == brief.id)
+                            stmt = select(SerpQuery).where(
+                                SerpQuery.document_id == brief.id
+                            )
                             result = await session.execute(stmt)
                             serp_query = result.scalar_one_or_none()
                             if serp_query:
@@ -655,7 +657,7 @@ async def main():
                         break
 
                     # Check if we have any SERP queries in progress
-                    stmt = select(SerpQuery).where(SerpQuery.brief_id == brief_id)
+                    stmt = select(SerpQuery).where(SerpQuery.document_id == brief_id)
                     result = await session.execute(stmt)
                     serp_query = result.scalar_one_or_none()
                     if serp_query:

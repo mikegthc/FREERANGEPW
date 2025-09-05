@@ -81,7 +81,10 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                 # Get the tracked page URL if available
                 tracked_page_query = (
                     select(TrackedPage)
-                    .where(TrackedPage.brief_id == brief_id, TrackedPage.is_deleted == False)
+                    .where(
+                        TrackedPage.document_id == brief_id,
+                        TrackedPage.is_deleted == False,
+                    )
                     .limit(1)
                 )
                 tracked_page_result = await session.execute(tracked_page_query)
@@ -139,7 +142,7 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
 
                     # Create SERP query record
                     serp_query = SerpQuery(
-                        brief_id=brief_id,
+                        document_id=brief_id,
                         query=brief.focus_keyword,
                         location=brief.country.value,
                         language=brief.language.value,

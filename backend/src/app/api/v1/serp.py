@@ -16,7 +16,7 @@ router = APIRouter()
 async def read_serp_queries_by_brief(
     brief_id: int, db: AsyncSession = Depends(get_db)
 ) -> Sequence[SerpQuery]:
-    serp_queries = await serp_query.get_by_brief(db, brief_id=brief_id)
+    serp_queries = await serp_query.get_by_document(db, document_id=brief_id)
     if not serp_queries:
         raise HTTPException(status_code=404, detail="Serp queries not found for the given brief")
     return serp_queries

@@ -603,7 +603,7 @@ async def process_keyword_placement_for_graph(
 
     assert isinstance(redis, Redis), "Redis client not found in context"
     # Define the task key for consistent tracking
-    task_key = f"task:brief_{document_id}:keyword_placement"
+    task_key = f"task:document_{document_id}:keyword_placement"
 
     # Use the standardized task execution pattern with progress tracking
     return await execute_task_with_progress(
@@ -634,7 +634,7 @@ async def _process_keyword_placement_core(redis: Redis, document_id: int, force:
     # Skip dependency check if force=True (for explicit recalculation API calls)
     if not force:
         # Check prerequisite task completion (keyword_extraction) first
-        extraction_key = f"task:brief_{document_id}:keyword_extraction"
+        extraction_key = f"task:document_{document_id}:keyword_extraction"
         extraction_status: dict[str, Any] = await get_task_status_safely(redis, extraction_key, {})
 
         if not extraction_status or extraction_status.get("status") != "completed":
@@ -738,7 +738,7 @@ async def analyze_and_create_keyword_placements_core(
     assert isinstance(redis, Redis), "Redis client not found in context"
 
     # Define the task key for consistent tracking
-    task_key = f"task:brief_{document_id}:keyword_placement_core"
+    task_key = f"task:document_{document_id}:keyword_placement_core"
 
     # Use the standardized task execution pattern
     return await execute_task_with_progress(
@@ -776,7 +776,7 @@ async def _run_keyword_placement_graph(
     # Skip dependency check if force=True (for explicit recalculation API calls)
     if not force:
         # Check prerequisite task completion (keyword_extraction)
-        extraction_key = f"task:brief_{document_id}:keyword_extraction"
+        extraction_key = f"task:document_{document_id}:keyword_extraction"
         extraction_status: dict[str, Any] = await get_task_status_safely(redis, extraction_key, {})
 
         if not extraction_status or extraction_status.get("status") != "completed":

@@ -793,7 +793,7 @@ async def process_unified_content_analysis_for_graph(
         # Generic wrapper - determine document type and route accordingly
         from src.app.core.worker.tasks.document_tasks_generic import get_document_context
         from src.app.models.enums import DocumentType
-        
+
         try:
             doc_context = await get_document_context(document_id)
             doc_type = doc_context["document_type"]
@@ -807,20 +807,24 @@ async def process_unified_content_analysis_for_graph(
             logger.info(f"Calling analyze_content_for_brief with document_id={document_id}, force={force}")
             return await execute_task_with_progress(
                 redis=redis,
-                task_key=f"task:brief_{document_id}:content_analysis",
+                task_key=f"task:document_{document_id}:content_analysis",
                 task_name="content_analysis",
                 document_id=document_id,
                 task_function=analyze_content_for_brief,
-                function_args=[document_id, redis, force],  # Pass force parameter to the task function
+                function_args=[
+                    document_id,
+                    redis,
+                    force,
+                ],  # Pass force parameter to the task function
                 timeout=1800,  # 30 minutes timeout
                 should_update_metadata=False,
             )
-        
+
         elif doc_type in [DocumentType.KEYWORD_ANALYSIS, DocumentType.COMPETITOR_ANALYSIS]:
             # For analysis documents, content analysis is not applicable (no tracked/competitor pages to analyze)
             logger.info(f"Content analysis not applicable for {doc_type.value} {document_id}")
             return {"status": "skipped", "message": f"Content analysis not applicable for {doc_type.value}"}
-            
+
         else:
             return {"status": "error", "message": f"Unsupported document type: {doc_type}"}
 
@@ -880,7 +884,7 @@ async def analyze_content_for_brief(document_id: int, redis: Redis | None = None
         processed_pages = 0
 
         # Update status for progress tracking
-        status_key = f"task:brief_{document_id}:content_analysis"
+        status_key = f"task:document_{document_id}:content_analysis"
         await update_task_status(
             redis=redis,
             task_key=status_key,
@@ -1096,7 +1100,7 @@ async def analyze_content_for_brief(document_id: int, redis: Redis | None = None
         )
 
         # Also update the task chain key that the frontend is polling
-        task_chain_key = f"brief:{document_id}:task_chain"
+        task_chain_key = f"document:{document_id}:task_chain"
         try:
             # Get existing tasks data
             task_data = await safe_hgetall(redis, task_chain_key, {})
@@ -1155,7 +1159,7 @@ async def analyze_content_for_brief(document_id: int, redis: Redis | None = None
 
         # Update task status to failed
         try:
-            status_key = f"task:brief_{document_id}:content_analysis"
+            status_key = f"task:document_{document_id}:content_analysis"
             await update_task_status(
                 redis=redis, task_key=status_key, status="failed", task_name="content_analysis", error=str(e)
             )

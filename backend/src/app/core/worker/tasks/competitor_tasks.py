@@ -99,7 +99,7 @@ async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int
                 brief_competitor_result = await session.execute(
                     select(BriefCompetitor)
                     .where(BriefCompetitor.competitor_page_id == competitor_page.id)
-                    .options(joinedload(BriefCompetitor.brief))
+                    .options(joinedload(BriefCompetitor.document))
                     .order_by(BriefCompetitor.created_at.desc())
                     .limit(1)
                 )
@@ -613,10 +613,10 @@ async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int)
                 ai_service = AIService(mock=settings.MOCK_API)
 
                 # Get the brief to use its language
-                brief = await db.get(Brief, brief_competitor.brief_id)
+                brief = await db.get(Brief, brief_competitor.document_id)
                 if not brief:
-                    logger.error(f"Brief {brief_competitor.brief_id} not found")
-                    return f"Error: Brief {brief_competitor.brief_id} not found"
+                    logger.error(f"Document {brief_competitor.document_id} not found")
+                    return f"Error: Document {brief_competitor.document_id} not found"
 
                 # Use the brief's language instead of the competitor's language
                 language = str(brief.language.value) if hasattr(brief, "language") and brief.language else "en"
@@ -661,7 +661,7 @@ async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int)
 
 async def process_competitors_for_graph(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
     """Process competitors for any document type using graph-based approach.
-    
+
     Works with Brief, KeywordAnalysis, and CompetitorAnalysis documents.
 
     Args:
@@ -675,7 +675,7 @@ async def process_competitors_for_graph(redis: ArqRedis, document_id: int, force
     # Generic wrapper - determine document type and route accordingly
     from src.app.core.worker.tasks.document_tasks_generic import get_document_context
     from src.app.models.enums import DocumentType
-    
+
     try:
         doc_context = await get_document_context(document_id)
         doc_type = doc_context["document_type"]
@@ -687,55 +687,55 @@ async def process_competitors_for_graph(redis: ArqRedis, document_id: int, force
     if doc_type == DocumentType.BRIEF:
         # For Brief documents, use the original implementation
         return await process_competitors_for_graph_brief(redis, document_id, force)
-    
+
     elif doc_type == DocumentType.COMPETITOR_ANALYSIS:
         # For CompetitorAnalysis documents, use focus_keyword based scraping
         return await process_competitors_for_competitor_analysis(redis, document_id, force, doc_context)
-        
+
     elif doc_type == DocumentType.KEYWORD_ANALYSIS:
         # For KeywordAnalysis documents, competitor scraping is not applicable
         logger.info(f"Competitor scraping not applicable for KeywordAnalysis {document_id}")
         return {"status": "skipped", "message": "Competitor scraping not applicable for KeywordAnalysis"}
-        
+
     else:
         return {"status": "error", "message": f"Unsupported document type: {doc_type}"}
 
 
 async def process_competitors_for_competitor_analysis(redis: ArqRedis, document_id: int, force: bool, doc_context: dict) -> dict[str, Any]:
     """Process competitors for CompetitorAnalysis documents.
-    
-    For CompetitorAnalysis, we might scrape competitors found in SERP results or use focus_keyword
-    to find relevant competitors.
+
+    For CompetitorAnalysis, we might scrape competitors found in SERP results or use focus_keyword to find relevant
+    competitors.
     """
     try:
         logger.info(f"Processing competitors for CompetitorAnalysis {document_id}")
-        
+
         focus_keyword = doc_context.get("focus_keyword")
         if not focus_keyword:
             logger.warning(f"No focus keyword found for CompetitorAnalysis {document_id}")
             return {"status": "skipped", "message": "No focus keyword for competitor discovery"}
-        
+
         # For now, implement a basic version that stores metadata
         # In the future, this could extract competitors from SERP results or other sources
         from src.app.models.seo import CompetitorAnalysis
         from datetime import UTC, datetime
-        
+
         async with optimized_transaction_pattern() as session:
             ca = await session.get(CompetitorAnalysis, document_id)
             if ca:
                 if not ca.analysis_metadata:
                     ca.analysis_metadata = {}
-                
+
                 # Check if we have SERP results to extract competitors from
                 serp_data = ca.analysis_metadata.get("serp_search", {})
                 serp_results = serp_data.get("results", []) if isinstance(serp_data, dict) else []
-                
+
                 # Configuration for competitor analysis without domestic page link
                 MAX_COMPETITORS_WITHOUT_DOMESTIC = 5  # Predefined number as mentioned in requirements
-                
+
                 competitor_urls = []
                 competitor_data = []
-                
+
                 if isinstance(serp_results, list):
                     # Extract URLs from SERP results as potential competitors
                     # Take top 5 results since there's no domestic page to limit by
@@ -752,7 +752,7 @@ async def process_competitors_for_competitor_analysis(redis: ArqRedis, document_
                                     "domain": _extract_domain(url),
                                     "domestic": False,  # None of these are domestic since no domestic page link
                                 })
-                
+
                 ca.analysis_metadata["competitor_scraping"] = {
                     "focus_keyword": focus_keyword,
                     "discovered_competitors": competitor_urls,
@@ -764,14 +764,14 @@ async def process_competitors_for_competitor_analysis(redis: ArqRedis, document_
                     "note": f"Using predefined limit of {MAX_COMPETITORS_WITHOUT_DOMESTIC} competitors since no domestic page link available"
                 }
                 await session.commit()
-        
+
         logger.info(f"Completed competitor processing for CompetitorAnalysis {document_id}")
         return {
-            "status": "completed", 
+            "status": "completed",
             "discovered_competitors": len(competitor_urls),
             "focus_keyword": focus_keyword
         }
-        
+
     except Exception as e:
         logger.error(f"Error in competitor processing for CompetitorAnalysis {document_id}: {e}")
         return {"status": "error", "message": str(e)}
@@ -795,7 +795,11 @@ async def process_competitors_for_graph_brief(redis: ArqRedis, document_id: int,
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
             async with session.begin():
-                stmt_cp = select(CompetitorPage).join(BriefCompetitor).where(BriefCompetitor.brief_id == document_id)
+                stmt_cp = (
+                    select(CompetitorPage)
+                    .join(BriefCompetitor)
+                    .where(BriefCompetitor.document_id == document_id)
+                )
                 result_cp = await session.execute(stmt_cp)
                 competitors = result_cp.scalars().all()
     except Exception as e:
@@ -953,7 +957,7 @@ async def process_competitors_for_graph_brief(redis: ArqRedis, document_id: int,
     # Use our new batch processing helper
     return await execute_batch_tasks_with_progress(
         redis=redis,
-        brief_id=document_id,
+        document_id=document_id,
         task_name="competitor_scraping",
         items=competitors,
         process_item_func=process_single_competitor,

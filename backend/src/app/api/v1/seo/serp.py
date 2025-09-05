@@ -38,7 +38,7 @@ async def get_serp_queries(db: AsyncSession = Depends(get_db)) -> Sequence[SerpQ
 @router.post("/serp_queries", response_model=SerpQueryResponse, status_code=status.HTTP_201_CREATED)
 async def create_serp_query(query_data: SerpQueryCreate, db: AsyncSession = Depends(get_db)) -> SerpQuery:
     new_query = SerpQuery(
-        brief_id=query_data.brief_id,
+        document_id=query_data.brief_id,
         query=query_data.query,
         location=query_data.location,
         language=query_data.language,
@@ -196,7 +196,11 @@ async def schedule_competitor_scraping(redis: ArqRedis, brief_id: int) -> None:
         for _ in range(30):  # 30 * 2 seconds = 60 seconds total
             async with async_session() as session:
                 # Check for SERP entries
-                stmt = select(SerpEntry).join(SerpQuery).where(SerpQuery.brief_id == brief_id)
+                stmt = (
+                    select(SerpEntry)
+                    .join(SerpQuery)
+                    .where(SerpQuery.document_id == brief_id)
+                )
                 result = await session.execute(stmt)
                 entries = result.scalars().all()
 

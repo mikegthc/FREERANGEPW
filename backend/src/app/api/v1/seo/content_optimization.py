@@ -61,7 +61,9 @@ async def get_content_optimizations(
     if search:
         search = search.strip()
         if search:
-            base_q = base_q.outerjoin(TrackedPage, TrackedPage.brief_id == ContentOptimization.brief.id).where(
+            base_q = base_q.outerjoin(
+                TrackedPage, TrackedPage.document_id == ContentOptimization.brief.id
+            ).where(
                 ContentOptimization.brief.title.ilike(f"%{search}%")
                 | ContentOptimization.brief.description.ilike(f"%{search}%")
                 | ContentOptimization.brief.focus_keyword.ilike(f"%{search}%")

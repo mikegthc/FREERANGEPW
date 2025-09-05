@@ -71,7 +71,7 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreateDB, BriefUpdate]):
 
             page = TrackedPage(
                 main_url=str(url),
-                brief_id=db_obj.id,
+                document_id=db_obj.id,
                 language=db_obj.language,
                 page_type=PageType.LANDING,
                 status=PageStatus.ACTIVE,

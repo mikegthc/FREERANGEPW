@@ -50,7 +50,7 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
         stmt_psidx = (
             select(PageSnapshot.id)
             .join(PageSnapshot.tracked_page)
-            .where(TrackedPage.brief_id == db_obj.brief_id)
+            .where(TrackedPage.document_id == db_obj.brief_id)
             .order_by(PageSnapshot.created_at.desc())
             .limit(1)
         )

@@ -27,14 +27,15 @@ class SerpQuery(Base):
     serp_entries: Mapped[list["SerpEntry"]] = relationship(
         "SerpEntry", back_populates="serp_query", cascade="all, delete-orphan"
     )
-    
+
     # Convenience property to access brief when document is a Brief
     @property
     def brief(self) -> "Brief | None":
-        """Get the brief if the document is of type Brief.""" 
+        """Get the brief if the document is of type Brief."""
         from .seo import DocumentType
-        if hasattr(self.document, '__mapper_args__') and self.document.__mapper_args__.get('polymorphic_identity') == DocumentType.BRIEF:
-            return self.document
+        doc = self.document
+        if doc and doc.type == DocumentType.BRIEF:
+            return cast("Brief", doc)
         return None
 
 
@@ -91,14 +92,15 @@ class BriefCompetitor(Base):
     # Relationships
     document: Mapped["Document"] = relationship("Document", foreign_keys=[document_id])
     competitor_page: Mapped["CompetitorPage"] = relationship("CompetitorPage", back_populates="briefs")
-    
+
     # Convenience property to access brief when document is a Brief
     @property
     def brief(self) -> "Brief | None":
         """Get the brief if the document is of type Brief."""
         from .seo import DocumentType
-        if hasattr(self.document, '__mapper_args__') and self.document.__mapper_args__.get('polymorphic_identity') == DocumentType.BRIEF:
-            return self.document
+        doc = self.document
+        if doc and doc.type == DocumentType.BRIEF:
+            return cast("Brief", doc)
         return None
 
 

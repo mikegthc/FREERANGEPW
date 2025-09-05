@@ -62,7 +62,7 @@ async def process_semrush_data(
         )
 
     # Define task key for status updates
-    task_key = f"task:brief_{document_id}:semrush_data"
+    task_key = f"task:document_{document_id}:semrush_data"
 
     # Initialize task status
     if redis:

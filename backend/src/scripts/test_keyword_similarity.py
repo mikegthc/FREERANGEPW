@@ -307,9 +307,9 @@ async def wait_for_keyword_extraction_completion(brief_id: int, timeout: int = 6
     try:
         # Multiple possible task keys to check
         task_keys = [
-            f"task:brief_{brief_id}:keyword_extraction",  # Main task key
-            f"task_graph:brief_{brief_id}",  # Graph status key
-            f"brief:{brief_id}:task_graph",  # Alternative format
+            f"task:document_{brief_id}:keyword_extraction",  # Main task key
+            f"task_graph:document_{brief_id}",  # Graph status key
+            f"document:{brief_id}:task_graph",  # Alternative format
         ]
 
         while (asyncio.get_event_loop().time() - start_time) < timeout:
@@ -409,7 +409,7 @@ async def wait_for_embeddings_completion(brief_id: int, timeout: int = 300):
     )
 
     try:
-        task_key = f"task:brief_{brief_id}:embeddings"
+        task_key = f"task:document_{brief_id}:embeddings"
 
         while (asyncio.get_event_loop().time() - start_time) < timeout:
             # Only log every 30 seconds

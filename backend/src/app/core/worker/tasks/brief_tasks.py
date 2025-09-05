@@ -56,7 +56,7 @@ async def attach_missing_sections(ctx: Mapping[str, Any], brief_id: int, force: 
 
             # Get existing sections for the brief
             sections_query = select(BriefSection).where(
-                BriefSection.brief_id == brief_id, BriefSection.is_deleted == False
+                BriefSection.document_id == brief_id, BriefSection.is_deleted == False
             )
             sections_result = await db.execute(sections_query)
             existing_sections = {section.name: section for section in sections_result.scalars().all()}
@@ -86,7 +86,11 @@ async def attach_missing_sections(ctx: Mapping[str, Any], brief_id: int, force: 
 
             # Get URL from tracked page if available
             url_query = (
-                select(TrackedPage).where(TrackedPage.brief_id == brief_id, TrackedPage.is_deleted == False).limit(1)
+                select(TrackedPage)
+                .where(
+                    TrackedPage.document_id == brief_id, TrackedPage.is_deleted == False
+                )
+                .limit(1)
             )
             url_result = await db.execute(url_query)
             tracked_page = url_result.scalar_one_or_none()
@@ -137,7 +141,7 @@ async def attach_missing_sections(ctx: Mapping[str, Any], brief_id: int, force: 
 
                     # Create and save the section
                     section = BriefSection(
-                        brief_id=brief.id,
+                        document_id=brief.id,
                         name=section_name,
                         content=content,
                         display=True,
@@ -150,7 +154,7 @@ async def attach_missing_sections(ctx: Mapping[str, Any], brief_id: int, force: 
                 else:
                     # Fallback content if no template is found
                     section = BriefSection(
-                        brief_id=brief.id,
+                        document_id=brief.id,
                         name=section_name,
                         content=f"# {section_name.title()}\nContent will be available after processing.",
                         display=True,

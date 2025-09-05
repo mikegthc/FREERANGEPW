@@ -111,23 +111,27 @@ async def prepare_for_reprocessing(redis: Redis, document_id: int) -> int:
 
         # Clear any task status keys
         status_keys = [
-            f"brief:{document_id}:task_chain",  # Legacy key
-            f"brief:{document_id}:task_graph",  # New key format
-            f"brief_processing_status:{document_id}",  # Alternative key
-            f"task_graph:brief_{document_id}",  # Graph metadata key
-            f"brief_processing_results:{document_id}",  # Results key
-            f"brief_processing_errors:{document_id}",  # Errors key
+            f"document:{document_id}:task_chain",  # Legacy key
+            f"document:{document_id}:task_graph",  # New key format
+            f"document_processing_status:{document_id}",  # Alternative key
+            f"task_graph:document_{document_id}",  # Graph metadata key
+            f"document_processing_results:{document_id}",  # Results key
+            f"document_processing_errors:{document_id}",  # Errors key
         ]
 
         # Find more variations using pattern matching
-        for pattern in [f"brief:{document_id}:*", f"brief_*:{document_id}:*", f"*:{document_id}:task_*"]:
+        for pattern in [
+            f"document:{document_id}:*",
+            f"document_*:{document_id}:*",
+            f"*:{document_id}:task_*",
+        ]:
             pattern_keys = await redis.keys(pattern)
             for key in pattern_keys:
                 key_str = key.decode("utf-8") if isinstance(key, bytes) else key
                 status_keys.append(key_str)
 
-        # Explicitly clear ALL task:brief_ keys with this document_id
-        task_pattern = f"task:brief_{document_id}:*"
+        # Explicitly clear ALL task:document_ keys with this document_id
+        task_pattern = f"task:document_{document_id}:*"
         task_keys = await redis.keys(task_pattern)
         logger.info(f"Found {len(task_keys)} task keys matching {task_pattern}")
 
@@ -221,7 +225,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
 
         # Set up initial progress state directly in Redis for frontend
         # Create the Redis key using task_graph naming convention
-        status_key = f"brief:{document_id}:task_graph"
+        status_key = f"document:{document_id}:task_graph"
 
         # Initialize the task statuses and progress information
         now = datetime.now(UTC).isoformat()
@@ -317,7 +321,9 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
         task_graph = TaskGraph(f"brief_{document_id}")
 
         # Import task processors
-        from src.app.core.worker.tasks.competitor_tasks import process_competitors_for_graph
+        from src.app.core.worker.tasks.competitor_tasks import (
+            process_competitors_for_graph_brief,
+        )
         from src.app.core.worker.tasks.insights_tasks import (
             process_ai_insights_for_graph,
             process_keyword_placement_for_graph,
@@ -337,7 +343,13 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
         # Define core processing tasks
         task_graph.add_task("tracked_pages", process_tracked_pages_for_graph, redis, document_id, force)
         task_graph.add_task("serp_search", process_serp_search_for_graph, redis, document_id, force)
-        task_graph.add_task("competitor_scraping", process_competitors_for_graph, redis, document_id, force)
+        task_graph.add_task(
+            "competitor_scraping",
+            process_competitors_for_graph_brief,
+            redis,
+            document_id,
+            force,
+        )
         task_graph.add_task("content_analysis", process_unified_content_analysis_for_graph, redis, document_id, force)
         task_graph.add_task("keyword_extraction", process_keyword_extraction_for_graph, redis, document_id, force)
         task_graph.add_task("semrush_data", process_semrush_data_for_graph, redis, document_id, force)
@@ -895,7 +907,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
         logger.error(f"Error in task graph execution: {str(e)}")
 
         # Update Redis status to failed - use task_graph naming
-        status_key = f"brief:{document_id}:task_graph"
+        status_key = f"document:{document_id}:task_graph"
         now = str(datetime.now(UTC).timestamp())
 
         # Use our helper function for safer Redis operations
@@ -1104,21 +1116,20 @@ keyword_analysis_task_priority = [
 
 
 async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_analysis_id: int, force: bool = False) -> str:
-    """
-    Process a KeywordAnalysis document using a graph-based task orchestrator.
-    
+    """Process a KeywordAnalysis document using a graph-based task orchestrator.
+
     This is a subset of the Brief workflow focused only on keyword-related tasks.
-    
+
     Args:
         ctx: Worker context containing database sessions and services
         keyword_analysis_id: ID of the KeywordAnalysis document to process
         force: Whether to force reprocessing even if already completed
-        
+
     Returns:
         Processing status message
     """
     redis: Redis = ctx["redis"]
-    
+
     try:
         # Validate KeywordAnalysis document exists
         async with optimized_transaction_pattern() as session:
@@ -1129,15 +1140,15 @@ async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_an
                 )
             )
             keyword_analysis = result.scalar_one_or_none()
-            
+
             if not keyword_analysis:
                 raise ValueError(f"KeywordAnalysis {keyword_analysis_id} not found or deleted")
-                
+
             logger.info(f"Starting KeywordAnalysis processing for document {keyword_analysis_id}: {keyword_analysis.title}")
 
         # Set up Redis keys for tracking (generic pattern)
         status_key = f"task_graph:keyword_analysis_{keyword_analysis_id}"
-        
+
         # Initialize status tracking
         await safe_hmset(
             redis,
@@ -1257,10 +1268,10 @@ async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_an
         try:
             # Execute all tasks
             results = await task_graph.execute(redis)
-            
+
             # Wait for monitoring to complete
             await monitor_task
-            
+
             # Final status update
             await safe_hmset(
                 redis,
@@ -1296,12 +1307,12 @@ async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_an
 
             logger.info(f"KeywordAnalysis processing completed successfully for document {keyword_analysis_id}")
             return f"KeywordAnalysis {keyword_analysis_id} processed successfully"
-            
+
         except Exception as e:
             # Cancel monitoring task
             if not monitor_task.done():
                 monitor_task.cancel()
-                
+
             # Update status to failed
             await safe_hmset(
                 redis,
@@ -1312,8 +1323,8 @@ async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_an
                     "failed_at": datetime.now(UTC).isoformat()
                 }
             )
-            
-            # Update KeywordAnalysis document status  
+
+            # Update KeywordAnalysis document status
             async with optimized_transaction_pattern() as session:
                 result = await session.execute(
                     select(KeywordAnalysis).where(KeywordAnalysis.id == keyword_analysis_id)
@@ -1322,7 +1333,7 @@ async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_an
                 if ka:
                     ka.status = "failed"
                     await session.commit()
-            
+
             logger.error(f"KeywordAnalysis processing failed for document {keyword_analysis_id}: {str(e)}")
             raise
 
@@ -1332,7 +1343,7 @@ async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_an
 
 
 # ============================================================================
-# COMPETITOR ANALYSIS GRAPH ORCHESTRATOR  
+# COMPETITOR ANALYSIS GRAPH ORCHESTRATOR
 # ============================================================================
 
 # Define core processing tasks for CompetitorAnalysis (these count toward progress)
@@ -1351,21 +1362,20 @@ competitor_analysis_task_priority = [
 
 
 async def process_competitor_analysis_with_graph(ctx: Mapping[str, Any], competitor_analysis_id: int, force: bool = False) -> str:
-    """
-    Process a CompetitorAnalysis document using a graph-based task orchestrator.
-    
+    """Process a CompetitorAnalysis document using a graph-based task orchestrator.
+
     This is a subset of the Brief workflow focused only on competitor-related tasks.
-    
+
     Args:
         ctx: Worker context containing database sessions and services
         competitor_analysis_id: ID of the CompetitorAnalysis document to process
         force: Whether to force reprocessing even if already completed
-        
+
     Returns:
         Processing status message
     """
     redis: Redis = ctx["redis"]
-    
+
     try:
         # Validate CompetitorAnalysis document exists
         async with optimized_transaction_pattern() as session:
@@ -1376,15 +1386,15 @@ async def process_competitor_analysis_with_graph(ctx: Mapping[str, Any], competi
                 )
             )
             competitor_analysis = result.scalar_one_or_none()
-            
+
             if not competitor_analysis:
                 raise ValueError(f"CompetitorAnalysis {competitor_analysis_id} not found or deleted")
-                
+
             logger.info(f"Starting CompetitorAnalysis processing for document {competitor_analysis_id}: {competitor_analysis.title}")
 
         # Set up Redis keys for tracking (generic pattern)
         status_key = f"task_graph:competitor_analysis_{competitor_analysis_id}"
-        
+
         # Initialize status tracking
         await safe_hmset(
             redis,
@@ -1504,10 +1514,10 @@ async def process_competitor_analysis_with_graph(ctx: Mapping[str, Any], competi
         try:
             # Execute all tasks
             results = await task_graph.execute(redis)
-            
+
             # Wait for monitoring to complete
             await monitor_task
-            
+
             # Final status update
             await safe_hmset(
                 redis,
@@ -1543,12 +1553,12 @@ async def process_competitor_analysis_with_graph(ctx: Mapping[str, Any], competi
 
             logger.info(f"CompetitorAnalysis processing completed successfully for document {competitor_analysis_id}")
             return f"CompetitorAnalysis {competitor_analysis_id} processed successfully"
-            
+
         except Exception as e:
             # Cancel monitoring task
             if not monitor_task.done():
                 monitor_task.cancel()
-                
+
             # Update status to failed
             await safe_hmset(
                 redis,
@@ -1559,8 +1569,8 @@ async def process_competitor_analysis_with_graph(ctx: Mapping[str, Any], competi
                     "failed_at": datetime.now(UTC).isoformat()
                 }
             )
-            
-            # Update CompetitorAnalysis document status  
+
+            # Update CompetitorAnalysis document status
             async with optimized_transaction_pattern() as session:
                 result = await session.execute(
                     select(CompetitorAnalysis).where(CompetitorAnalysis.id == competitor_analysis_id)
@@ -1569,7 +1579,7 @@ async def process_competitor_analysis_with_graph(ctx: Mapping[str, Any], competi
                 if ca:
                     ca.status = "failed"
                     await session.commit()
-            
+
             logger.error(f"CompetitorAnalysis processing failed for document {competitor_analysis_id}: {str(e)}")
             raise
 
