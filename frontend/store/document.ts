@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { useToast } from '~/components/ui/toast'
 import type { Document } from '~/types/document'
 import { useApi } from '~/composables/useApi'
+import { DocumentService } from '~/services/documentService'
 
 export interface DocumentItem {
   id: number | string
@@ -253,14 +254,10 @@ export const useDocumentStore = defineStore('documents', () => {
     }
 
     try {
-      const response = await $fetch('/api/documents', {
-        method: 'GET',
-        query: {
-          limit,
-          skip,
-          ...filters
-        },
-        headers: { 'Content-Type': 'application/json' }
+      const response = await DocumentService.fetchDocuments({
+        limit,
+        skip,
+        ...filters
       })
 
       const docs = response.items

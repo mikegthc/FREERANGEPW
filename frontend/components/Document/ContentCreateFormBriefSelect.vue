@@ -38,6 +38,7 @@
 <script setup lang="ts">
 import { debounce } from 'lodash-es'
 import { LucideChevronDown, LucideChevronsUpDown } from 'lucide-vue-next'
+import { DocumentService } from '~/services/documentService'
 
 const popoverOpen = ref<boolean>(false)
 const loading = ref(false)
@@ -56,14 +57,10 @@ const fetchFrameworks = debounce(async (query: string) => {
   loading.value = true
   try {
     // Example: call your API with query param
-    const res = await $fetch('/api/documents', {
-      method: 'GET',
-      query: {
-        search: encodeURIComponent(query),
-        limit: 50,
-        skip: 0
-      },
-      headers: { 'Content-Type': 'application/json' }
+    const res = await DocumentService.fetchDocuments({
+      search: encodeURIComponent(query),
+      limit: 50,
+      skip: 0
     })
 
     // Expecting API returns [{ value, label }, ...]
