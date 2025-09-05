@@ -78,7 +78,7 @@
         </div>
       </div>
 
-      <div class="rounded-md border">
+      <div class="rounded-t-md border">
         <Table class="color-bg rounded-lg shadow-sm text-sm">
           <TableHeader>
             <TableRow class="h-14">
