@@ -326,10 +326,7 @@ export const useDocumentStore = defineStore('documents', () => {
   const getDocument = async (document_id: string) => {
     console.log('[DEBUG] Getting document:', document_id)
     try {
-      const data: any = await $fetch(`/api/documents/${document_id}`, {
-        method: 'GET',
-        headers: { 'Content-Type': 'application/json' }
-      })
+      const data: any = await DocumentService.fetchDocument(document_id)
       console.log('[DEBUG] Store getDocument response:', data)
       if (data) {
         // Handle both id and _id for backward compatibility
