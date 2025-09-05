@@ -1,5 +1,10 @@
 // ~/services/documentService.ts
 
+import type {
+  ContentBlock,
+  ContentDocument,
+  ContentDocumentList
+} from '~/types/content'
 import type { Document, DocumentList } from '~/types/document'
 import type { DocumentMetadata } from '~/types/metadata'
 
@@ -19,6 +24,25 @@ const fetchMetadata = (id: string) =>
   $fetch<DocumentMetadata>(`/api/documents/${id}/metadata`)
 
 // ------------------------------------------------------------------------
+// 📄 CONTENT DOCUMENT
+// ------------------------------------------------------------------------
+
+const fetchContentDocuments = (query: any) =>
+  $fetch<ContentDocumentList>(`/api/content-optimizations`, query)
+
+const fetchContentDocument = (id: number) =>
+  $fetch<ContentDocument>(`/api/content-optimizations/${id}`)
+
+const deleteContentDocument = (id: number) =>
+  $fetch<ContentDocument>(`/api/content-optimizations/${id}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' }
+  })
+
+const fetchContentDocumentData = (id: number) =>
+  $fetch<ContentBlock[]>(`/api/content-optimizations/${id}/`)
+
+// ------------------------------------------------------------------------
 // EXPORT
 // ------------------------------------------------------------------------
 
@@ -27,5 +51,9 @@ export const DocumentService = {
   fetchDocuments,
   fetchDocument,
   fetchKeywords,
-  fetchMetadata
+  fetchMetadata,
+
+  //Content Documents
+  fetchContentDocuments,
+  deleteContentDocument
 }

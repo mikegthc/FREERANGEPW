@@ -61,6 +61,7 @@ export default defineEventHandler(async (event) => {
     '/api/documents/(\\d+)/bulkEdit': '/api/v1/seo/keywords/$1/batch',
 
     // Content Optimization Endpoints
+    '/api/content-optimizations': '/api/v1/seo/content-optimizations',
     '/api/content-optimizations/(\\d+)': '/api/v1/seo/content-optimizations/$1',
     '/api/content-optimizations/(\\d+)/page_contents':
       '/api/v1/seo/content-optimizations/$1/page_contents',
