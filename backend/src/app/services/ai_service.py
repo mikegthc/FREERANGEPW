@@ -1,7 +1,7 @@
 """AI service for handling OpenAI interactions."""
 
 import json
-from collections.abc import Mapping
+from collections.abc import AsyncIterable, Mapping
 from types import TracebackType
 from typing import Any
 
@@ -9,9 +9,13 @@ from arq.worker import Retry
 from loguru import logger
 from openai import AsyncAzureOpenAI, AsyncOpenAI
 from openai.types.chat.chat_completion import ChatCompletion, ChatCompletionMessage, Choice, CompletionUsage
+from openai.types.chat.chat_completion_chunk import ChatCompletionChunk
 from openai.types.create_embedding_response import CreateEmbeddingResponse
 from openai.types.create_embedding_response import Usage as EmbeddingUsage
 from openai.types.embedding import Embedding
+from openai.types.responses import (
+    ResponseStreamEvent,
+)
 from pydantic import BaseModel, Field
 
 from src.app.core.config import settings
@@ -260,6 +264,95 @@ class AIService:
                 raise Retry(defer=RETRY_DELAY)
             elif "timeout" in error_str or "timed out" in error_str:
                 logger.warning(f"OpenAI API timeout error: {str(e)}. Retrying with exponential backoff.")
+                raise Retry(defer=RETRY_DELAY * 2)
+            else:
+                logger.error(f"Unexpected OpenAI API error: {str(e)}")
+                # Check if it might be a retryable error by looking for keywords
+                if any(
+                    term in error_str
+                    for term in [
+                        "connection",
+                        "network",
+                        "server",
+                        "unavailable",
+                        "overloaded",
+                        "busy",
+                        "retry",
+                        "capacity",
+                    ]
+                ):
+                    logger.warning(f"Treating as retryable error: {error_str}")
+                    raise Retry(defer=RETRY_DELAY * 1.5)
+                raise
+
+    async def create_response_stream(
+        self,
+        input: str,
+        instructions: str | None = None,
+        previous_response_id: str | None = None,
+        model: str = settings.OPENAI_MODEL,
+        temperature: float = 0.7,
+        use_extraction_circuit: bool = False,
+        max_tokens: int | None = None,
+        stream: bool = False,
+        store: bool = False,
+    ) -> AsyncIterable[ResponseStreamEvent]:
+        """Create a response using OpenAI's API.
+
+        Args:
+            messages: List of message dictionaries with role and content
+            model: OpenAI model to use
+            temperature: Temperature for response generation
+            use_extraction_circuit: Whether to use the extraction circuit breaker
+            max_tokens: Maximum number of tokens to generate
+
+        Returns:
+            dict containing the API response
+
+        Raises:
+            Retry: When a retryable error occurs
+        """
+        try:
+            circuit = (
+                self.extraction_circuit
+                if use_extraction_circuit
+                else self.circuit_breaker
+            )
+            params = {
+                "model": model,
+                "input": input,
+                "instructions": instructions,
+                "previous_response_id": previous_response_id,
+                "temperature": temperature,
+                "stream": stream,
+                "store": store,
+            }
+
+            # Add max_tokens if specified
+            if max_tokens is not None:
+                params["max_tokens"] = max_tokens
+
+            response = await circuit.execute(self.client.responses.create, **params)
+            return response
+        except Exception as e:
+            error_str = str(e).lower()
+
+            # Enhanced logging for OpenAI errors
+            logger.error(f"OpenAI API error details: {type(e).__name__}: {str(e)}")
+
+            if not error_str or error_str.strip() == "":
+                logger.warning(
+                    "Empty error message from OpenAI API, treating as a service availability issue"
+                )
+                raise Retry(defer=RETRY_DELAY * 2)
+
+            if "rate limit" in error_str or "quota" in error_str:
+                logger.warning(f"Rate limit or quota error: {str(e)}")
+                raise Retry(defer=RETRY_DELAY)
+            elif "timeout" in error_str or "timed out" in error_str:
+                logger.warning(
+                    f"OpenAI API timeout error: {str(e)}. Retrying with exponential backoff."
+                )
                 raise Retry(defer=RETRY_DELAY * 2)
             else:
                 logger.error(f"Unexpected OpenAI API error: {str(e)}")

@@ -23,7 +23,6 @@ from src.app.schemas.document import (
 
 router = APIRouter(tags=["documents"])
 
-
 @router.get("", response_model=DocumentListResponse)
 async def get_documents(
     tenant_id: int | None = None,
@@ -79,7 +78,7 @@ async def get_documents(
 
         # Add TrackedPage join for ContentOptimization only
         TrackedPageForCO = aliased(TrackedPage)
-        
+
         base_q = (base_q
             .outerjoin(TrackedPageForCO, TrackedPageForCO.brief_id == BriefForCO.id)
             .where(

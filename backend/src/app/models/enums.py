@@ -103,4 +103,21 @@ class DocumentType(str, Enum):
     COMPETITOR_ANALYSIS = "competitor_analysis"
 
 
-__all__ = ["UserRole", "TenantRole", "PageType", "PageStatus", "CountryEnum", "LanguageEnum", "DocumentType"]
+class RewriteOperation(Enum):
+    MAKE_LONGER = "make it longer"
+    MAKE_SHORTER = "make it shorter"
+    REWRITE = "rewrite"
+    REWRITE_WITH_KEYWORDS = "rewrite with keywords"
+    CUSTOM = "custom"
+
+
+__all__ = [
+    "UserRole",
+    "TenantRole",
+    "PageType",
+    "PageStatus",
+    "CountryEnum",
+    "LanguageEnum",
+    "DocumentType",
+    "RewriteOperation",
+]
