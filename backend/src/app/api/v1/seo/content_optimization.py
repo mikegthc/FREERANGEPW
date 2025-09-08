@@ -926,9 +926,13 @@ async def rewrite(
                         response_id_local = response_id_local or event.response.id
                         if getattr(event.response, "usage", None):
                             usage = (
-                                event.response.usage.model_dump()
-                                if hasattr(event.response.usage, "model_dump")
-                                else event.response.usage
+                                (
+                                    event.response.usage.model_dump()
+                                    if hasattr(event.response.usage, "model_dump")
+                                    else event.response.usage
+                                )
+                                if event.response.usage
+                                else {}
                             )
                             usage_payload = usage
                             await queue.put({"type": "usage", "data": usage})

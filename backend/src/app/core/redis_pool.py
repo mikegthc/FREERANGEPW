@@ -76,7 +76,7 @@ async def get_redis_client(settings: RedisSettings) -> Redis:
     return Redis(connection_pool=pool)
 
 
-async def get_arq_redis(settings: RedisSettings) -> ArqRedis:
+async def get_arq_redis(settings: RedisSettings | None) -> ArqRedis:
     """Get or create an ARQ Redis client.
 
     Args:
@@ -90,6 +90,10 @@ async def get_arq_redis(settings: RedisSettings) -> ArqRedis:
     if _arq_redis is None:
         async with _pool_lock:
             if _arq_redis is None:
+                if settings is None:
+                    raise ValueError(
+                        "Redis settings must be provided to create ARQ Redis client"
+                    )
                 logger.info("Creating new ARQ Redis client")
                 _arq_redis = await create_pool(settings)
                 logger.info("ARQ Redis client created")

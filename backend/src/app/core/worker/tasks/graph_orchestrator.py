@@ -281,17 +281,21 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
 
             # Step 2: Prepare data (without holding locks)
             existing_metadata = {}
-            if brief.brief_metadata:
-                if isinstance(brief.brief_metadata, dict):
-                    existing_metadata = brief.brief_metadata
-                elif isinstance(brief.brief_metadata, str):
+            if brief.analysis_metadata:
+                if isinstance(brief.analysis_metadata, dict):
+                    existing_metadata = brief.analysis_metadata
+                elif isinstance(brief.analysis_metadata, str):
                     # Try to parse it as JSON if it's a string
                     try:
-                        existing_metadata = json.loads(brief.brief_metadata)
+                        existing_metadata = json.loads(brief.analysis_metadata)
                     except json.JSONDecodeError:
-                        logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                        logger.error(
+                            f"Failed to parse brief_metadata as JSON: {brief.analysis_metadata}"
+                        )
                 else:
-                    logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                    logger.error(
+                        f"Unexpected brief_metadata type: {type(brief.analysis_metadata)}"
+                    )
 
             metadata = {
                 **existing_metadata,
@@ -315,7 +319,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
                     raise ValueError(f"Brief {document_id} not found")
 
                 brief.status = "processing"
-                brief.brief_metadata = metadata
+                brief.analysis_metadata = metadata
 
         # Create task graph
         task_graph = TaskGraph(f"brief_{document_id}")
@@ -569,19 +573,23 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
 
                                 # Step 2: Prepare data
                                 existing_metadata = {}
-                                if brief.brief_metadata:
-                                    if isinstance(brief.brief_metadata, dict):
-                                        existing_metadata = brief.brief_metadata
-                                    elif isinstance(brief.brief_metadata, str):
+                                if brief.analysis_metadata:
+                                    if isinstance(brief.analysis_metadata, dict):
+                                        existing_metadata = brief.analysis_metadata
+                                    elif isinstance(brief.analysis_metadata, str):
                                         try:
-                                            existing_metadata = json.loads(brief.brief_metadata)
+                                            existing_metadata = json.loads(
+                                                brief.analysis_metadata
+                                            )
                                         except json.JSONDecodeError:
                                             logger.error(
-                                                f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}"
+                                                f"Failed to parse brief_metadata as JSON: {brief.analysis_metadata}"
                                             )
                                             continue
                                     else:
-                                        logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                                        logger.error(
+                                            f"Unexpected brief_metadata type: {type(brief.analysis_metadata)}"
+                                        )
                                         continue
 
                                 # Update the processing_progress field
@@ -603,7 +611,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
                                 async with session.begin():
                                     brief = await session.get(Brief, document_id)
                                     if brief:
-                                        brief.brief_metadata = metadata
+                                        brief.analysis_metadata = metadata
 
                                 # Update stored values
                                 last_stored_progress = progress
@@ -741,17 +749,21 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
 
             # Step 2: Prepare metadata (without holding locks)
             existing_metadata = {}
-            if brief.brief_metadata:
-                if isinstance(brief.brief_metadata, dict):
-                    existing_metadata = brief.brief_metadata
-                elif isinstance(brief.brief_metadata, str):
+            if brief.analysis_metadata:
+                if isinstance(brief.analysis_metadata, dict):
+                    existing_metadata = brief.analysis_metadata
+                elif isinstance(brief.analysis_metadata, str):
                     # Try to parse it as JSON if it's a string
                     try:
-                        existing_metadata = json.loads(brief.brief_metadata)
+                        existing_metadata = json.loads(brief.analysis_metadata)
                     except json.JSONDecodeError:
-                        logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                        logger.error(
+                            f"Failed to parse brief_metadata as JSON: {brief.analysis_metadata}"
+                        )
                 else:
-                    logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                    logger.error(
+                        f"Unexpected brief_metadata type: {type(brief.analysis_metadata)}"
+                    )
 
             # Get final task status from Redis
             task_status: dict[str, Any] = {}
@@ -794,7 +806,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
                     raise ValueError(f"Brief {document_id} not found")
 
                 brief.status = status
-                brief.brief_metadata = metadata
+                brief.analysis_metadata = metadata
                 brief.completed_at = datetime.now(UTC) if status in ["completed", "completed_with_warnings"] else None
 
         # Update progress
@@ -821,8 +833,12 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
                         logger.error(f"Brief {document_id} not found when marking as completed")
                 # Prepare metadata
                 existing_metadata = {}
-                if brief and brief.brief_metadata and isinstance(brief.brief_metadata, dict):
-                    existing_metadata = brief.brief_metadata
+                if (
+                    brief
+                    and brief.analysis_metadata
+                    and isinstance(brief.analysis_metadata, dict)
+                ):
+                    existing_metadata = brief.analysis_metadata
 
                 metadata = {
                     **existing_metadata,
@@ -835,7 +851,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
                 async with session.begin():
                     updated_brief = await session.get(Brief, document_id)
                     if updated_brief:
-                        updated_brief.brief_metadata = metadata
+                        updated_brief.analysis_metadata = metadata
         except Exception as update_error:
             logger.error(f"Error updating brief metadata: {str(update_error)}")
 
@@ -948,8 +964,12 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
 
                 # Prepare metadata
                 existing_metadata = {}
-                if brief and brief.brief_metadata and isinstance(brief.brief_metadata, dict):
-                    existing_metadata = brief.brief_metadata
+                if (
+                    brief
+                    and brief.analysis_metadata
+                    and isinstance(brief.analysis_metadata, dict)
+                ):
+                    existing_metadata = brief.analysis_metadata
 
                 metadata = {
                     **existing_metadata,
@@ -963,7 +983,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
                     async with session.begin():
                         updated_brief = await session.get(Brief, document_id)
                         if updated_brief:
-                            updated_brief.brief_metadata = metadata
+                            updated_brief.analysis_metadata = metadata
         except Exception as metadata_error:
             logger.error(f"Error updating brief metadata with error: {str(metadata_error)}")
 

@@ -18,6 +18,7 @@ from src.app.schemas.document import (
     CompetitorAnalysisDocumentResponse,
     ContentOptimizationDocumentResponse,
     DocumentListResponse,
+    DocumentResponse,
     KeywordAnalysisDocumentResponse,
 )
 
@@ -131,7 +132,7 @@ async def get_documents(
     results = (await db.scalars(list_stmt)).all()
 
     # 7️⃣  polymorphic response encoding
-    items = []
+    items: list[DocumentResponse] = []
     for obj in results:
         if isinstance(obj, Brief):
             items.append(BriefDocumentResponse.model_validate(obj))

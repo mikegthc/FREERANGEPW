@@ -140,8 +140,8 @@ async def update_competitor_page(
         db_page.domain = page_data.domain
     if page_data.is_active is not None:
         db_page.is_active = page_data.is_active
-    if page_data.metadata is not None:
-        db_page.metadata = page_data.metadata
+    if page_data.page_metadata is not None:
+        db_page.page_metadata = page_data.page_metadata
 
     await db.commit()
     await db.refresh(db_page)
