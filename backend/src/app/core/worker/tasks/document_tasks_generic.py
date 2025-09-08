@@ -12,7 +12,7 @@ from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import safe_hmset
 from src.app.core.worker.constants import queue_name
 from src.app.models.enums import DocumentType
-from src.app.models.seo import Document, KeywordAnalysis, CompetitorAnalysis, Brief
+from src.app.models.seo import Brief, CompetitorAnalysis, Document, KeywordAnalysis
 
 
 class DocumentContext(TypedDict, total=False):
@@ -29,7 +29,9 @@ async def get_document_context(document_id: int) -> DocumentContext:
     """Load a minimal context for a generic document id."""
     async with optimized_transaction_pattern() as session:
         result = await session.execute(
-            select(Document).where(Document.id == document_id, Document.is_deleted.is_(False))
+            select(Document).where(
+                Document.id == document_id, Document.is_deleted.is_(False)
+            )
         )
         base: Document | None = result.scalar_one_or_none()
         if not base:
@@ -73,13 +75,19 @@ async def process_keyword_extraction_generic(
 
     try:
         if doc_type == DocumentType.BRIEF:
-            await safe_hmset(redis, task_key, {"status": "skipped", "reason": "handled_by_brief_flow"})
+            await safe_hmset(
+                redis,
+                task_key,
+                {"status": "skipped", "reason": "handled_by_brief_flow"},
+            )
             return {"status": "skipped", "handled_by": "brief_flow"}
 
         if doc_type == DocumentType.KEYWORD_ANALYSIS:
             focus_keyword = ctx.get("focus_keyword")
             if not focus_keyword:
-                await safe_hmset(redis, task_key, {"status": "skipped", "reason": "no_focus_keyword"})
+                await safe_hmset(
+                    redis, task_key, {"status": "skipped", "reason": "no_focus_keyword"}
+                )
                 return {"status": "skipped", "reason": "no_focus_keyword"}
 
             async with optimized_transaction_pattern() as session:
@@ -101,10 +109,14 @@ async def process_keyword_extraction_generic(
             return {"status": "completed", "focus_keyword": focus_keyword}
 
         if doc_type == DocumentType.COMPETITOR_ANALYSIS:
-            await safe_hmset(redis, task_key, {"status": "skipped", "reason": "not_applicable"})
+            await safe_hmset(
+                redis, task_key, {"status": "skipped", "reason": "not_applicable"}
+            )
             return {"status": "skipped", "reason": "not_applicable"}
 
-        await safe_hmset(redis, task_key, {"status": "skipped", "reason": "unknown_type"})
+        await safe_hmset(
+            redis, task_key, {"status": "skipped", "reason": "unknown_type"}
+        )
         return {"status": "skipped", "reason": "unknown_type"}
 
     except Exception as e:
@@ -133,53 +145,61 @@ async def process_serp_search_generic(
 
     try:
         if doc_type == DocumentType.BRIEF:
-            await safe_hmset(redis, task_key, {"status": "skipped", "reason": "handled_by_brief_flow"})
+            await safe_hmset(
+                redis,
+                task_key,
+                {"status": "skipped", "reason": "handled_by_brief_flow"},
+            )
             return {"status": "skipped", "handled_by": "brief_flow"}
 
         if doc_type == DocumentType.COMPETITOR_ANALYSIS:
             focus_keyword = ctx.get("focus_keyword")
-            country = ctx.get("country")  
+            country = ctx.get("country")
             language = ctx.get("language")
-            
+
             if not focus_keyword:
-                await safe_hmset(redis, task_key, {"status": "skipped", "reason": "no_focus_keyword"})
+                await safe_hmset(
+                    redis, task_key, {"status": "skipped", "reason": "no_focus_keyword"}
+                )
                 return {"status": "skipped", "reason": "no_focus_keyword"}
 
             try:
                 # Use actual SERP search for CompetitorAnalysis
-                from src.app.services.serp_service import SerpService
                 from src.app.core.config import settings
-                
+                from src.app.services.serp_service import SerpService
+
                 serp_service = SerpService(mock=settings.MOCK_API)
-                
+
                 # Perform SERP search with proper country/language
                 from src.app.services.serp_service import SerpApiRequest
-                
+
                 country_code = country.value if country else "US"
                 language_code = language.value if language else "en"
-                
+
                 search_request = SerpApiRequest(
                     query=focus_keyword,
                     gl=country_code.upper(),
                     hl=language_code.lower(),
                     location=SerpApiRequest.get_location(country_code),
                     google_domain=SerpApiRequest.get_google_domain(country_code),
-                    num_results=10  # Get top 10 results for competitor analysis
+                    num_results=10,  # Get top 10 results for competitor analysis
                 )
-                
-                logger.info(f"Performing SERP search for CompetitorAnalysis {document_id} with query: {focus_keyword}")
+
+                logger.info(
+                    f"Performing SERP search for CompetitorAnalysis {document_id} with query: {focus_keyword}"
+                )
                 serp_response = await serp_service.search(search_request)
-                
+
                 # Extract organic results
                 organic_results = serp_response.organic_results if serp_response else []
-                
+
                 # Store results in metadata
                 async with optimized_transaction_pattern() as session:
                     ca = await session.get(CompetitorAnalysis, document_id)
                     if ca:
                         if not ca.analysis_metadata:
                             ca.analysis_metadata = {}
-                        
+
                         ca.analysis_metadata["serp_search"] = {
                             "query": focus_keyword,
                             "country": country.value if country else "us",
@@ -192,13 +212,15 @@ async def process_serp_search_generic(
 
                 await safe_hmset(redis, task_key, {"status": "completed"})
                 return {
-                    "status": "completed", 
+                    "status": "completed",
                     "query": focus_keyword,
-                    "results_count": len(organic_results)
+                    "results_count": len(organic_results),
                 }
-                
+
             except Exception as e:
-                logger.error(f"Error in SERP search for CompetitorAnalysis {document_id}: {e}")
+                logger.error(
+                    f"Error in SERP search for CompetitorAnalysis {document_id}: {e}"
+                )
                 # Fallback to minimal metadata storage
                 async with optimized_transaction_pattern() as session:
                     ca = await session.get(CompetitorAnalysis, document_id)
@@ -213,11 +235,21 @@ async def process_serp_search_generic(
                         }
                         await session.commit()
 
-                await safe_hmset(redis, task_key, {"status": "completed_with_errors", "error": str(e)})
-                return {"status": "completed_with_errors", "query": focus_keyword, "error": str(e)}
+                await safe_hmset(
+                    redis,
+                    task_key,
+                    {"status": "completed_with_errors", "error": str(e)},
+                )
+                return {
+                    "status": "completed_with_errors",
+                    "query": focus_keyword,
+                    "error": str(e),
+                }
 
         # KeywordAnalysis için default skip
-        await safe_hmset(redis, task_key, {"status": "skipped", "reason": "not_required"})
+        await safe_hmset(
+            redis, task_key, {"status": "skipped", "reason": "not_required"}
+        )
         return {"status": "skipped", "reason": "not_required"}
 
     except Exception as e:
@@ -246,7 +278,11 @@ async def process_semrush_data_generic(
 
     try:
         if doc_type == DocumentType.BRIEF:
-            await safe_hmset(redis, task_key, {"status": "skipped", "reason": "handled_by_brief_flow"})
+            await safe_hmset(
+                redis,
+                task_key,
+                {"status": "skipped", "reason": "handled_by_brief_flow"},
+            )
             return {"status": "skipped", "handled_by": "brief_flow"}
 
         if doc_type == DocumentType.KEYWORD_ANALYSIS:
@@ -284,7 +320,9 @@ async def process_semrush_data_generic(
             return {"status": "completed", "keywords": keywords}
 
         # CA: not applicable
-        await safe_hmset(redis, task_key, {"status": "skipped", "reason": "not_applicable"})
+        await safe_hmset(
+            redis, task_key, {"status": "skipped", "reason": "not_applicable"}
+        )
         return {"status": "skipped", "reason": "not_applicable"}
 
     except Exception as e:
@@ -313,7 +351,11 @@ async def process_competitor_scraping_generic(
 
     try:
         if doc_type == DocumentType.BRIEF:
-            await safe_hmset(redis, task_key, {"status": "skipped", "reason": "handled_by_brief_flow"})
+            await safe_hmset(
+                redis,
+                task_key,
+                {"status": "skipped", "reason": "handled_by_brief_flow"},
+            )
             return {"status": "skipped", "handled_by": "brief_flow"}
 
         if doc_type == DocumentType.COMPETITOR_ANALYSIS:
@@ -340,12 +382,15 @@ async def process_competitor_scraping_generic(
             return {"status": "completed", "results_processed": results_count}
 
         # KA: skip
-        await safe_hmset(redis, task_key, {"status": "skipped", "reason": "not_applicable"})
+        await safe_hmset(
+            redis, task_key, {"status": "skipped", "reason": "not_applicable"}
+        )
         return {"status": "skipped", "reason": "not_applicable"}
 
     except Exception as e:
         await safe_hmset(redis, task_key, {"status": "failed", "error": str(e)})
         raise
+
 
 async def process_ai_insights_generic(
     redis: Redis, document_id: int, force: bool = False
@@ -366,7 +411,11 @@ async def process_ai_insights_generic(
 
     try:
         if doc_type == DocumentType.BRIEF:
-            await safe_hmset(redis, task_key, {"status": "skipped", "reason": "handled_by_brief_flow"})
+            await safe_hmset(
+                redis,
+                task_key,
+                {"status": "skipped", "reason": "handled_by_brief_flow"},
+            )
             return {"status": "skipped"}
 
         # Minimal generic insights

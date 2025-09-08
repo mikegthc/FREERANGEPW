@@ -79,48 +79,47 @@ async def get_documents(
         # Add TrackedPage join for ContentOptimization only
         TrackedPageForCO = aliased(TrackedPage)
 
-        base_q = (base_q
-            .outerjoin(TrackedPageForCO, TrackedPageForCO.brief_id == BriefForCO.id)
-            .where(
-                or_(
-                    # match directly on Brief rows
-                    and_(
-                        Doc.type == DocumentType.BRIEF,
-                        or_(
-                            Doc.title.ilike(like),
-                            Doc.description.ilike(like),
-                            Doc.focus_keyword.ilike(like),
-                        ),
+        base_q = base_q.outerjoin(
+            TrackedPageForCO, TrackedPageForCO.document_id == BriefForCO.id
+        ).where(
+            or_(
+                # match directly on Brief rows
+                and_(
+                    Doc.type == DocumentType.BRIEF,
+                    or_(
+                        Doc.title.ilike(like),
+                        Doc.description.ilike(like),
+                        Doc.focus_keyword.ilike(like),
                     ),
-                    # match on ContentOptimization rows (and parent brief's TrackedPage)
-                    and_(
-                        Doc.type == DocumentType.CONTENT_OPTIMIZATION,
-                        or_(
-                            Doc.title.ilike(like),
-                            Doc.description.ilike(like),
-                            Doc.focus_keyword.ilike(like),
-                            TrackedPageForCO.main_url.ilike(like),
-                        ),
+                ),
+                # match on ContentOptimization rows (and parent brief's TrackedPage)
+                and_(
+                    Doc.type == DocumentType.CONTENT_OPTIMIZATION,
+                    or_(
+                        Doc.title.ilike(like),
+                        Doc.description.ilike(like),
+                        Doc.focus_keyword.ilike(like),
+                        TrackedPageForCO.main_url.ilike(like),
                     ),
-                    # match on standalone KeywordAnalysis rows
-                    and_(
-                        Doc.type == DocumentType.KEYWORD_ANALYSIS,
-                        or_(
-                            Doc.title.ilike(like),
-                            Doc.description.ilike(like),
-                            Doc.focus_keyword.ilike(like),
-                        ),
+                ),
+                # match on standalone KeywordAnalysis rows
+                and_(
+                    Doc.type == DocumentType.KEYWORD_ANALYSIS,
+                    or_(
+                        Doc.title.ilike(like),
+                        Doc.description.ilike(like),
+                        Doc.focus_keyword.ilike(like),
                     ),
-                    # match on standalone CompetitorAnalysis rows
-                    and_(
-                        Doc.type == DocumentType.COMPETITOR_ANALYSIS,
-                        or_(
-                            Doc.title.ilike(like),
-                            Doc.description.ilike(like),
-                            Doc.focus_keyword.ilike(like),
-                        ),
+                ),
+                # match on standalone CompetitorAnalysis rows
+                and_(
+                    Doc.type == DocumentType.COMPETITOR_ANALYSIS,
+                    or_(
+                        Doc.title.ilike(like),
+                        Doc.description.ilike(like),
+                        Doc.focus_keyword.ilike(like),
                     ),
-                )
+                ),
             )
         )
 

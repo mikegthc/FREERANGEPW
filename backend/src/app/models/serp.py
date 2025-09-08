@@ -8,7 +8,7 @@ from ..core.db.base_model import Base
 from ..core.utils.common import get_nested
 
 if TYPE_CHECKING:
-    from .seo import Brief, Document, Keyword
+    from .seo import Brief, KeywordAnalysis, Document, Keyword
 
 
 class SerpQuery(Base):
@@ -36,6 +36,17 @@ class SerpQuery(Base):
         doc = self.document
         if doc and doc.type == DocumentType.BRIEF:
             return cast("Brief", doc)
+        return None
+
+    # Convenience property to access keyword analysis when document is a KeywordAnalysis
+    @property
+    def keyword_analysis(self) -> "KeywordAnalysis | None":
+        """Get the keyword analysis if the document is of type KeywordAnalysis."""
+        from .seo import DocumentType
+
+        doc = self.document
+        if doc and doc.type == DocumentType.KEYWORD_ANALYSIS:
+            return cast("KeywordAnalysis", doc)
         return None
 
 
@@ -101,6 +112,17 @@ class BriefCompetitor(Base):
         doc = self.document
         if doc and doc.type == DocumentType.BRIEF:
             return cast("Brief", doc)
+        return None
+
+    # Convenience property to access keyword analysis when document is a KeywordAnalysis
+    @property
+    def keyword_analysis(self) -> "KeywordAnalysis | None":
+        """Get the keyword analysis if the document is of type KeywordAnalysis."""
+        from .seo import DocumentType
+
+        doc = self.document
+        if doc and doc.type == DocumentType.KEYWORD_ANALYSIS:
+            return cast("KeywordAnalysis", doc)
         return None
 
 

@@ -1,7 +1,7 @@
 import uuid as uuid_pkg
 from datetime import UTC, datetime
 from enum import Enum
-from typing import Any
+from typing import Any, Self
 
 import lexorank
 from pydantic import BaseModel, Field, field_serializer, model_validator
@@ -114,15 +114,15 @@ class PositionSchema(BaseModel):
     next_position: str | None = None
 
     @model_validator(mode="after")
-    def _check_rank_order(cls, model: "PositionSchema") -> "PositionSchema":
+    def _check_rank_order(self) -> Self:
         """Ensure that prev_position is less than next_position if both are provided."""
-        if model.prev_position is not None and model.next_position is not None:
-            prev = lexorank.parse(model.prev_position)
-            nxt = lexorank.parse(model.next_position)
+        if self.prev_position is not None and self.next_position is not None:
+            prev = lexorank.parse(self.prev_position)
+            nxt = lexorank.parse(self.next_position)
             if prev >= nxt:
                 # pydantic converts ValueError into a ValidationError for you
                 raise ValueError("prev_position must be less than next_position.")
-        return model
+        return self
 
 
 # -------------- errors --------------
@@ -143,7 +143,7 @@ class ErrorDetail(BaseModel):
 
 class HeadingItem(BaseModel):
     """Schema for heading item."""
-    
+
     level: int = Field(..., ge=1, le=6)  # h1 to h6
     text: str = Field(..., min_length=1)
     position: int = Field(..., ge=0)  # Order in document

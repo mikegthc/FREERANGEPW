@@ -5,17 +5,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.app.api.dependencies import get_current_user
 from src.app.core.db.database import get_db
 from src.app.crud.competitor_analysis import get_competitor_analysis
-from src.app.schemas.competitor_analysis import CompetitorAnalysisResponse
+from src.app.schemas.competitor_analysis import CompetitorAnalysisInBrief
 
 router = APIRouter(tags=["competitors"])
 
 
-@router.get("/{document_id}/competitor_analysis", response_model=CompetitorAnalysisResponse)
+@router.get(
+    "/{document_id}/competitor_analysis", response_model=CompetitorAnalysisInBrief
+)
 async def competitor_analysis_endpoint(
     document_id: int,
     db: AsyncSession = Depends(get_db),
-    _: dict = Depends(get_current_user),  # For authentication, but not using the user object
-) -> CompetitorAnalysisResponse:
+    _: dict = Depends(
+        get_current_user
+    ),  # For authentication, but not using the user object
+) -> CompetitorAnalysisInBrief:
     """Get competitor analysis for a document.
 
     Args:

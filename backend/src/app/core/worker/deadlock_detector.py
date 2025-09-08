@@ -86,8 +86,8 @@ class DeadlockDetector:
             async with get_db_session() as session:
                 brief = await session.get(Brief, brief_id)
                 if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
+                    brief.analysis_metadata = {
+                        **(brief.analysis_metadata or {}),
                         "deadlock_resolved": True,
                         "deadlock_resolved_at": datetime.now(UTC).isoformat(),
                         "deadlock_task": current_task,

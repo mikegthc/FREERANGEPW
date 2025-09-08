@@ -858,7 +858,7 @@ async def rewrite(
 
         async def stream_once(
             strict: bool, previous_response_id: str | None, queue: asyncio.Queue
-        ):
+        ) -> None:
             strict_msg_parts = [
                 "STRICT_MODE: true.",
                 "Ensure placeholders remain unchanged.",

@@ -23,24 +23,24 @@ from src.app.core.utils.redis_helpers import (
     safe_hset,
     update_task_status,
 )
-from src.app.core.worker.utils import is_valid_key_type
 from src.app.core.utils.task_graph import TaskGraph
 
 # Import our common task helpers
 from src.app.core.worker.constants import queue_name
 from src.app.core.worker.progress import JobProgress
+from src.app.core.worker.tasks.document_tasks_generic import (
+    process_ai_insights_generic,
+    process_competitor_scraping_generic,
+    process_keyword_extraction_generic,
+    process_semrush_data_generic,
+    process_serp_search_generic,
+)
 from src.app.core.worker.utils import (
     get_deterministic_job_id,
     get_job_status_safely,
+    is_valid_key_type,
 )
-from src.app.models.seo import Brief, KeywordAnalysis, CompetitorAnalysis
-from src.app.core.worker.tasks.document_tasks_generic import (
-    process_keyword_extraction_generic,
-    process_serp_search_generic,
-    process_ai_insights_generic,
-    process_semrush_data_generic,
-    process_competitor_scraping_generic,
-)
+from src.app.models.seo import Brief, CompetitorAnalysis, KeywordAnalysis
 
 # Define the task priority list at the module level for consistent use
 # Define core processing tasks (these count toward progress)
@@ -1169,12 +1169,33 @@ async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_an
         task_graph = TaskGraph(f"keyword_analysis_{keyword_analysis_id}")
 
         # Define KeywordAnalysis workflow using generic tasks
+        from src.app.core.worker.tasks.competitor_tasks import (
+            process_competitors_for_graph_brief,
+        )
         from src.app.core.worker.tasks.keyword_extraction_tasks import process_keyword_extraction_for_graph
+        from src.app.core.worker.tasks.serp_tasks import process_serp_search_for_graph
+
+        task_graph.add_task(
+            "serp_search",
+            process_serp_search_for_graph,
+            redis,
+            keyword_analysis_id,
+            force,
+        )
+        task_graph.add_task(
+            "competitor_scraping",
+            process_competitors_for_graph_brief,
+            redis,
+            keyword_analysis_id,
+            force,
+        )
         task_graph.add_task("keyword_extraction", process_keyword_extraction_for_graph, redis, keyword_analysis_id, force)
         task_graph.add_task("semrush_data", process_semrush_data_generic, redis, keyword_analysis_id, force)
         task_graph.add_task("ai_insights", process_ai_insights_generic, redis, keyword_analysis_id, force)
 
         # Dependencies
+        task_graph.add_dependency("competitor_scraping", "serp_search")
+        task_graph.add_dependency("keyword_extraction", "competitor_scraping")
         task_graph.add_dependency("semrush_data", "keyword_extraction")
         task_graph.add_dependency("ai_insights", "semrush_data")
 

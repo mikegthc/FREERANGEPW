@@ -15,7 +15,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.app.core.redis_pool import get_redis_client_from_config
+from src.app.core.redis_pool import get_arq_redis
 from src.app.core.utils.redis_helpers import check_key_type, get_arq_job_status, safe_hmset
 from src.app.core.worker.constants import WAIT_TIMEOUT, queue_name
 from src.app.core.worker.db import get_db_session
@@ -639,7 +639,7 @@ async def queue_task(task_name: str, task_args: list[Any], priority: int = 1, jo
 
     try:
         # Get ARQ Redis client
-        redis = await get_redis_client_from_config()
+        redis = await get_arq_redis(None)
 
         # Generate job ID if not provided
         if not job_id:

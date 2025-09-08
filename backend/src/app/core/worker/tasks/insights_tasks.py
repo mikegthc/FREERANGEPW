@@ -1394,7 +1394,7 @@ async def _update_brief_metadata(
                 return {"status": "error", "message": f"Brief {document_id} not found"}
 
         # Step 2: Prepare metadata
-        existing_metadata = brief.brief_metadata or {}
+        existing_metadata = brief.analysis_metadata or {}
 
         # Count completed insights
         tracked_pages_count = len(tracked_page_insights.get("results", {}))
@@ -1423,7 +1423,7 @@ async def _update_brief_metadata(
                 logger.error(f"Brief {document_id} not found when updating insights metadata")
                 return {"status": "error", "message": f"Brief {document_id} not found"}
 
-            brief.brief_metadata = metadata
+            brief.analysis_metadata = metadata
 
         return {"status": "success", "insights_summary": insights_summary}
 

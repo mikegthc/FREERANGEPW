@@ -314,7 +314,7 @@ async def wait_for_serp_results(brief_id: int, stats: TestStats, timeout: int = 
             logger.warning(f"Brief {brief_id} not found")
             stats.errors_caught += 1
             return False, []
-        if (brief_metadata := brief.brief_metadata) is None:
+        if (brief_metadata := brief.analysis_metadata) is None:
             logger.warning(f"Brief {brief_id} has no metadata")
             stats.errors_caught += 1
             return False, []
@@ -332,7 +332,7 @@ async def wait_for_serp_results(brief_id: int, stats: TestStats, timeout: int = 
                 logger.warning(f"Brief {brief_id} not found")
                 stats.errors_caught += 1
                 return False, []
-            if (brief_metadata := brief.brief_metadata) is None:
+            if (brief_metadata := brief.analysis_metadata) is None:
                 logger.warning(f"Brief {brief_id} has no metadata")
                 stats.errors_caught += 1
                 return False, []
@@ -450,7 +450,7 @@ async def process_brief(client: AsyncClient, token: dict, brief_id: int, stats: 
                     logger.warning(f"Brief {brief_id} not found")
                     stats.errors_caught += 1
                     return result
-                if (brief_metadata := brief.brief_metadata) is None:
+                if (brief_metadata := brief.analysis_metadata) is None:
                     logger.warning(f"Brief {brief_id} metadata not found")
                     stats.errors_caught += 1
                     return result
@@ -468,7 +468,7 @@ async def process_brief(client: AsyncClient, token: dict, brief_id: int, stats: 
                         logger.warning(f"Brief {brief_id} not found")
                         stats.errors_caught += 1
                         return result
-                    if (brief_metadata := brief.brief_metadata) is None:
+                    if (brief_metadata := brief.analysis_metadata) is None:
                         logger.warning(f"Brief {brief_id} metadata not found")
                         stats.errors_caught += 1
                         return result
@@ -572,8 +572,8 @@ async def main():
 
                     if brief and brief.status == "failed":
                         error_msg = (
-                            brief.brief_metadata.get("error", "Unknown error")
-                            if brief.brief_metadata
+                            brief.analysis_metadata.get("error", "Unknown error")
+                            if brief.analysis_metadata
                             else "Unknown error"
                         )
                         logger.error(f"Brief {brief.id} failed: {error_msg}")

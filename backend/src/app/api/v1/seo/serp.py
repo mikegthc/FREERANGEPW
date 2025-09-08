@@ -114,7 +114,10 @@ async def get_competitor_pages(db: AsyncSession = Depends(get_db)) -> Sequence[C
 @router.post("/competitor_pages", response_model=CompetitorPageOut, status_code=status.HTTP_201_CREATED)
 async def create_competitor_page(page_data: CompetitorPageCreate, db: AsyncSession = Depends(get_db)) -> CompetitorPage:
     new_page = CompetitorPage(
-        url=page_data.url, domain=page_data.domain, is_active=page_data.is_active, metadata=page_data.metadata
+        url=page_data.url,
+        domain=page_data.domain,
+        is_active=page_data.is_active,
+        metadata=page_data.page_metadata,
     )
     db.add(new_page)
     await db.commit()

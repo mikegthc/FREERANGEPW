@@ -16,8 +16,8 @@ from src.app.core.worker.tasks.competitor_tasks import (
 )
 from src.app.core.worker.tasks.graph_orchestrator import (
     process_brief_with_graph,
-    process_keyword_analysis_with_graph,
     process_competitor_analysis_with_graph,
+    process_keyword_analysis_with_graph,
 )
 from src.app.core.worker.tasks.insights_tasks import process_keyword_placement_for_graph
 from src.app.core.worker.tasks.keyword_extraction_tasks import (

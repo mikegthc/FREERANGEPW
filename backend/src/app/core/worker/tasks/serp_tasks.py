@@ -18,6 +18,7 @@ from src.app.core.worker.utils import (
 )
 from src.app.models.seo import (
     Brief,
+    Document,
 )
 from src.app.models.serp import (
     CompetitorPage,
@@ -46,31 +47,33 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
         async with get_db_session() as session:
             async with session.begin():  # Create a transaction context
                 # Get and validate brief
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    raise ValueError(f"Brief with id {brief_id} not found")
+                document = await session.get(Document, brief_id)
+                if not document:
+                    raise ValueError(f"Document with id {brief_id} not found")
 
-                # Validate all required brief fields
+                # Validate all required document fields
                 validation_errors = []
-                if not brief.focus_keyword or not brief.focus_keyword.strip():
+                if not document.focus_keyword or not document.focus_keyword.strip():
                     validation_errors.append("focus_keyword is empty")
-                if not brief.country:
+                if not document.country:
                     validation_errors.append("country is not set")
-                if not brief.language:
+                if not document.language:
                     validation_errors.append("language is not set")
 
                 if validation_errors:
-                    error_msg = f"Brief {brief_id} validation failed: {', '.join(validation_errors)}"
+                    error_msg = f"Document {brief_id} validation failed: {', '.join(validation_errors)}"
                     logger.warning(error_msg)
                     raise ValidationError(error_msg)
 
                 # Create and validate SERP API request
                 serp_request = SerpApiRequest(
-                    query=brief.focus_keyword,
-                    gl=brief.country.value,
-                    hl=brief.language.value,
-                    google_domain=SerpApiRequest.get_google_domain(brief.country.value),
-                    location=SerpApiRequest.get_location(brief.country.value),
+                    query=document.focus_keyword,
+                    gl=document.country.value,
+                    hl=document.language.value,
+                    google_domain=SerpApiRequest.get_google_domain(
+                        document.country.value
+                    ),
+                    location=SerpApiRequest.get_location(document.country.value),
                 )
 
                 # Temporarily override the num_results to a higher value to find the tracked page
@@ -94,7 +97,9 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                 # Use SERP service for API call
                 serp_service = SerpService(worker_ctx=ctx)
                 try:
-                    logger.info(f"Performing SERP search for brief {brief_id} with query: {brief.focus_keyword}")
+                    logger.info(
+                        f"Performing SERP search for brief {brief_id} with query: {document.focus_keyword}"
+                    )
                     # Pass the modified request dictionary with increased num_results
                     response = await serp_service.search(serp_request_dict)
                     await serp_service.close()
@@ -142,10 +147,10 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
 
                     # Create SERP query record
                     serp_query = SerpQuery(
-                        document_id=brief_id,
-                        query=brief.focus_keyword,
-                        location=brief.country.value,
-                        language=brief.language.value,
+                        document_id=document.id,
+                        query=document.focus_keyword,
+                        location=document.country.value,
+                        language=document.language.value,
                         device="desktop",
                         created_at=datetime.now(UTC),
                         updated_at=datetime.now(UTC),
@@ -200,16 +205,18 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                         competitors_created.append(competitor.id)
 
                         # Create BriefCompetitor relationship directly
-                        await brief.add_competitor(
+                        await document.add_competitor(
                             competitor_page=competitor,
                             is_primary=(
-                                i <= min(tracked_page_position, 5)
+                                (i <= min(tracked_page_position, 5))
+                                if tracked_page
+                                else i <= 10
                             ),  # Top 5 results higher than main url are primary competitors
                             source="serp",
                         )
 
                         # Update competitor rank
-                        await brief.update_competitor_rank(competitor.id, i)
+                        await document.update_competitor_rank(competitor.id, i)
 
                     # Create SERP entries for top organic results
                     for i, result in enumerate(top_organic_results, start=1):
@@ -230,14 +237,18 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                         logger.info(f"Created SERP entry for URL {result_url} at rank {i}")
 
                     # Update brief status to completed after SERP processing
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
+                    document.analysis_metadata = {
+                        **(document.analysis_metadata or {}),
                         "serp_results": entries_created,
                         "completed_at": datetime.now(UTC).isoformat(),
-                        "processing_time": (datetime.now(UTC) - brief.created_at).total_seconds(),
+                        "processing_time": (
+                            datetime.now(UTC) - document.created_at
+                        ).total_seconds(),
                         "tracked_page_rank": tracked_page_position,  # Store the tracked page's position
                         "tracked_page_url": tracked_page_url,  # Store the tracked page URL for reference
-                        "serp_date": datetime.now(UTC).isoformat(),  # Store the date of the SERP search
+                        "serp_date": datetime.now(
+                            UTC
+                        ).isoformat(),  # Store the date of the SERP search
                     }
 
                     await session.commit()
@@ -316,24 +327,30 @@ async def process_serp_search_for_graph(redis: ArqRedis, document_id: int, force
             async with optimized_transaction_pattern() as session:
                 # Step 1: Query brief with short transaction
                 async with session.begin():
-                    brief = await session.get(Brief, document_id)
-                    if not brief:
-                        logger.error(f"Brief {document_id} not found when updating SERP status")
+                    document = await session.get(Document, document_id)
+                    if not document:
+                        logger.error(
+                            f"Document {document_id} not found when updating SERP status"
+                        )
                         return result
 
                 # Step 2: Prepare metadata (without holding locks)
                 existing_metadata = {}
-                if brief.brief_metadata:
-                    if isinstance(brief.brief_metadata, dict):
-                        existing_metadata = brief.brief_metadata
-                    elif isinstance(brief.brief_metadata, str):
+                if document.analysis_metadata:
+                    if isinstance(document.analysis_metadata, dict):
+                        existing_metadata = document.analysis_metadata
+                    elif isinstance(document.analysis_metadata, str):
                         # Try to parse it as JSON if it's a string
                         try:
-                            existing_metadata = json.loads(brief.brief_metadata)
+                            existing_metadata = json.loads(document.analysis_metadata)
                         except json.JSONDecodeError:
-                            logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                            logger.error(
+                                f"Failed to parse document_metadata as JSON: {document.analysis_metadata}"
+                            )
                     else:
-                        logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                        logger.error(
+                            f"Unexpected document_metadata type: {type(document.analysis_metadata)}"
+                        )
 
                 metadata = {
                     **existing_metadata,
@@ -350,7 +367,7 @@ async def process_serp_search_for_graph(redis: ArqRedis, document_id: int, force
                 async with session.begin():
                     brief = await session.get(Brief, document_id)
                     if brief:
-                        brief.brief_metadata = metadata
+                        brief.analysis_metadata = metadata
         except Exception as e:
             logger.error(f"Error updating brief metadata for SERP search: {str(e)}")
 

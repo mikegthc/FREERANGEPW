@@ -19,7 +19,7 @@ from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import update_task_status
 from src.app.core.worker.constants import WAIT_TIMEOUT
 from src.app.core.worker.utils import wait_for_job_with_timeout
-from src.app.models.seo import Brief
+from src.app.models.seo import Brief, Document
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -349,27 +349,31 @@ async def update_brief_metadata(
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
             async with session.begin():
-                brief = await session.get(Brief, document_id)
-                if not brief:
+                document = await session.get(Document, document_id)
+                if not document:
                     logger.error(
-                        f"Brief {document_id} not found when updating metadata"
+                        f"Document {document_id} not found when updating metadata"
                     )
                     return False
                 # Commit happens here, releasing locks
 
             # Step 2: Prepare data (without holding locks)
             existing_metadata = {}
-            if brief.brief_metadata:
-                if isinstance(brief.brief_metadata, dict):
-                    existing_metadata = brief.brief_metadata
-                elif isinstance(brief.brief_metadata, str):
+            if document.analysis_metadata:
+                if isinstance(document.analysis_metadata, dict):
+                    existing_metadata = document.analysis_metadata
+                elif isinstance(document.analysis_metadata, str):
                     # Try to parse it as JSON if it's a string
                     try:
-                        existing_metadata = json.loads(brief.brief_metadata)
+                        existing_metadata = json.loads(document.analysis_metadata)
                     except json.JSONDecodeError:
-                        logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                        logger.error(
+                            f"Failed to parse document.analysis_metadata as JSON: {document.analysis_metadata}"
+                        )
                 else:
-                    logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                    logger.error(
+                        f"Unexpected document.analysis_metadata type: {type(document.analysis_metadata)}"
+                    )
 
             if "keyword_scoring_weights" in metadata:
                 if len(metadata["keyword_scoring_weights"]) != len(settings.KEYWORD_SCORING_WEIGHTS):
@@ -382,19 +386,19 @@ async def update_brief_metadata(
 
             # Step 3: Update database with a new transaction
             async with session.begin():
-                # Refresh the brief in case it was modified by another transaction
-                brief = await session.get(Brief, document_id)
-                if not brief:
+                # Refresh the document in case it was modified by another transaction
+                document = await session.get(Document, document_id)
+                if not document:
                     logger.error(
-                        f"Brief {document_id} not found when updating metadata"
+                        f"Document {document_id} not found when updating metadata"
                     )
                     return False
 
-                brief.brief_metadata = updated_metadata
+                document.analysis_metadata = updated_metadata
 
             return True
     except Exception as e:
-        logger.error(f"Error updating brief metadata: {str(e)}")
+        logger.error(f"Error updating document metadata: {str(e)}")
         return False
 
 

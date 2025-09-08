@@ -46,7 +46,14 @@ from src.app.core.worker.utils import (
     get_tracked_pages,
     wait_for_job_with_timeout,
 )
-from src.app.models.seo import Brief, BriefKeyword, Keyword, PageSnapshot, SnapshotHeading
+from src.app.models.seo import (
+    Brief,
+    BriefKeyword,
+    Document,
+    Keyword,
+    PageSnapshot,
+    SnapshotHeading,
+)
 
 # Import CompetitorSnapshot and related models from the correct module
 # Import CompetitorSnapshot and related models from the correct module
@@ -1019,14 +1026,17 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, document_id: int
         logger.error(f"Failed to get document context for {document_id}: {e}")
         raise ValueError(f"Document {document_id} not found or invalid")
 
-    if doc_type == DocumentType.BRIEF:
+    if doc_type == DocumentType.BRIEF or doc_type == DocumentType.KEYWORD_ANALYSIS:
         # For Brief documents, use the original implementation
         return await process_keyword_extraction_for_graph_brief(redis, document_id, force)
 
     elif doc_type == DocumentType.KEYWORD_ANALYSIS:
         # For KeywordAnalysis documents, use simplified implementation
-        from src.app.core.worker.tasks.keyword_extraction import _process_keyword_analysis_extraction
         from src.app.core.worker.tasks.document_tasks_generic import build_task_key
+        from src.app.core.worker.tasks.keyword_extraction import (
+            _process_keyword_analysis_extraction,
+        )
+
         task_key = build_task_key(doc_type, document_id, "keyword_extraction")
         return await _process_keyword_analysis_extraction(redis, document_id, force, task_key, doc_context)
 
@@ -1063,19 +1073,21 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
     )
 
     try:
-        # Step 1: Get the brief info first
-        brief = None
+        # Step 1: Get the document info first
+        document = None
         focus_keyword = None
 
-        # First transaction: Fetch brief and check for primary keyword
+        # First transaction: Fetch document and check for primary keyword
         async with optimized_transaction_pattern() as session:
             async with session.begin():
-                # Get brief data
-                brief = await session.get(Brief, document_id)
-                if not brief:
-                    raise ValueError(f"Brief {document_id} not found")
-                if not brief.focus_keyword:
-                    raise ValueError(f"No focus keyword found for brief {document_id}")
+                # Get document data
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document {document_id} not found")
+                if not document.focus_keyword:
+                    raise ValueError(
+                        f"No focus keyword found for document {document_id}"
+                    )
 
                 # Check for primary keyword
                 stmt_bk = select(BriefKeyword).where(
@@ -1090,7 +1102,7 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
         )
 
         # Second transaction: Handle focus keyword if needed
-        if not focus_keyword and brief:
+        if not focus_keyword and document:
             logger.info("Focus keyword not added to the keyword tables, adding")
 
             # Create db_keyword in a separate transaction
@@ -1100,8 +1112,8 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
                     stmt = (
                         pg_insert(Keyword)
                         .values(
-                            keyword_text=brief.focus_keyword.lower(),
-                            language=brief.language.value.lower(),
+                            keyword_text=document.focus_keyword.lower(),
+                            language=document.language.value.lower(),
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC),
                             is_deleted=False,
@@ -1712,8 +1724,8 @@ async def extract_keywords_from_snapshot(
 
         # Process the snapshot with optimized transaction patterns
         async with optimized_transaction_pattern() as session:
-            # Get the snapshot and brief data
-            brief = None
+            # Get the snapshot and document data
+            document = None
             snapshot: CompetitorSnapshot | PageSnapshot | None
             has_existing_keywords = False
 
@@ -1778,10 +1790,10 @@ async def extract_keywords_from_snapshot(
                     result = await session.execute(stmt)
                     has_existing_keywords = result.scalar_one_or_none() is not None
 
-                # Get the brief
-                brief = await session.get(Brief, document_id)
-                if not brief:
-                    raise ValueError(f"Brief with id {document_id} not found")
+                # Get the document
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document with id {document_id} not found")
 
             # Update progress
             if redis:
@@ -1833,7 +1845,10 @@ async def extract_keywords_from_snapshot(
             # Extract keywords with AI
             try:
                 keywords = await extract_keywords_from_content(
-                    content=content, focus_keyword=brief.focus_keyword, language=brief.language.value, worker_ctx=ctx
+                    content=content,
+                    focus_keyword=document.focus_keyword,
+                    language=document.language.value,
+                    worker_ctx=ctx,
                 )
 
                 # Update progress
@@ -1870,7 +1885,7 @@ async def extract_keywords_from_snapshot(
                     document_id=document_id,
                     snapshot_id=snapshot_id,
                     source=source,
-                    language=brief.language.value.lower(),
+                    language=document.language.value.lower(),
                 )
 
                 # Update progress
@@ -1943,14 +1958,14 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], document_id: in
     task_key = f"task:keyword_extraction_snippets_{document_id}"
     try:
         async with optimized_transaction_pattern() as session:
-            brief = None
+            document = None
             has_extracted_keywords = False
 
             # Step 1: Query data with a short transaction
             async with session.begin():
-                brief = await session.get(Brief, document_id)
-                if not brief:
-                    raise ValueError(f"Brief with id {document_id} not found")
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document with id {document_id} not found")
 
                 stmt_bk = select(BriefKeyword).where(
                     BriefKeyword.document_id == document_id,
@@ -1987,7 +2002,10 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], document_id: in
 
             try:
                 keywords = await extract_keywords_from_content(
-                    content=content, focus_keyword=brief.focus_keyword, language=brief.language.value, worker_ctx=ctx
+                    content=content,
+                    focus_keyword=document.focus_keyword,
+                    language=document.language.value,
+                    worker_ctx=ctx,
                 )
 
                 # Update progress
@@ -2013,7 +2031,7 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], document_id: in
                     keywords=keywords,
                     document_id=document_id,
                     source="snippets",
-                    language=brief.language.value.lower(),
+                    language=document.language.value.lower(),
                 )
 
                 return {
@@ -2139,9 +2157,10 @@ async def calculate_competitor_usage_and_gap(
                 logger.info(
                     f"No tracked page snapshot found for document {document_id}"
                 )
-                raise ValueError(
-                    f"No tracked page snapshot found for document {document_id}"
-                )
+                # TODO: Handle the cases where this might be necessary(Brief generation)
+                # raise ValueError(
+                #     f"No tracked page snapshot found for document {document_id}"
+                # )
 
             # Step 3: Process data without holding locks
             # Pre-compile regex patterns for better performance
@@ -2177,7 +2196,7 @@ async def calculate_competitor_usage_and_gap(
                         # Count occurrences in tracked page content
                         domestic_count = (
                             len(pattern.findall(tracked_snapshot.markdown_content))
-                            if tracked_snapshot.markdown_content
+                            if tracked_snapshot and tracked_snapshot.markdown_content
                             else 0
                         )
 
@@ -2232,11 +2251,13 @@ async def calculate_competitor_usage_and_gap(
             # Step 5: Update brief metadata with completion status
             try:
                 async with session.begin():
-                    brief = await session.get(Brief, document_id)
-                    if brief:
-                        brief.brief_metadata = {
-                            **(brief.brief_metadata or {}),
-                            "competitor_usage_completed_at": datetime.now(UTC).isoformat(),
+                    document = await session.get(Document, document_id)
+                    if document:
+                        document.analysis_metadata = {
+                            **(document.analysis_metadata or {}),
+                            "competitor_usage_completed_at": datetime.now(
+                                UTC
+                            ).isoformat(),
                             "competitor_usage_status": "completed",
                             "competitor_usage_stats": {
                                 "total_keywords": total_keywords,
@@ -2327,16 +2348,16 @@ async def score_keywords(
                         return {"status": "skipped", "message": msg}
 
             # Get primary keyword intent and all keywords
-            brief = None
+            document = None
             primary_intent = None
             keywords = []
 
             # Step 1: Query data with a short transaction
             async with session.begin():
-                # Get brief
-                brief = await session.get(Brief, document_id)
-                if not brief:
-                    raise ValueError(f"Brief {document_id} not found")
+                # Get document
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document {document_id} not found")
 
                 # Get primary keyword intent
                 stmt_bk = select(BriefKeyword).where(
@@ -2348,7 +2369,9 @@ async def score_keywords(
                 if primary_keyword:
                     primary_intent = primary_keyword.intent
                 else:
-                    logger.warning(f"No primary keyword found for brief {document_id}")
+                    logger.warning(
+                        f"No primary keyword found for document {document_id}"
+                    )
 
                 # Get all keywords with a join to get the text for logging
                 stmt_bkt = (
@@ -2384,7 +2407,9 @@ async def score_keywords(
                 )
 
             # Step 2: Process keywords outside of transaction
-            weights = brief.brief_metadata.get("keyword_scoring_weights", settings.KEYWORD_SCORING_WEIGHTS)
+            weights = document.analysis_metadata.get(
+                "keyword_scoring_weights", settings.KEYWORD_SCORING_WEIGHTS
+            )
             weights = [w / sum(weights) for w in weights]  # normalize weights just in case
             logger.info(f"Using scoring weights: {weights}")
 
@@ -2517,11 +2542,11 @@ async def score_keywords(
                     )
                     await session.execute(stmt_up)
 
-            # Step 5: Update brief metadata
+            # Step 5: Update document metadata
             async with session.begin():
-                brief = await session.get(Brief, document_id)
-                if brief:
-                    metadata = brief.brief_metadata or {}
+                document = await session.get(Document, document_id)
+                if document:
+                    metadata = document.analysis_metadata or {}
                     metadata.update(
                         {
                             "keyword_scoring_completed_at": datetime.now(UTC).isoformat(),
@@ -2533,7 +2558,7 @@ async def score_keywords(
                             },
                         }
                     )
-                    brief.brief_metadata = metadata
+                    document.analysis_metadata = metadata
 
             # Update task status to completed
             if redis:
@@ -2586,7 +2611,7 @@ async def get_keywords_to_process(
     is_brief_keyword: bool = False,
     only_without_intent: bool = False,
     log_context: str | None = None,
-) -> tuple[Brief, Sequence[tuple[BriefKeyword, str]]]:
+) -> tuple[Document, Sequence[tuple[BriefKeyword, str]]]:
     """Fetch (BriefKeyword, Keyword.keyword_text) rows for a given brief.
 
     Arguments:
@@ -2601,15 +2626,15 @@ async def get_keywords_to_process(
         log_context: Optional label added to the info log line.
 
     Returns:
-        (brief, keywords) where:
-          - brief is the Brief ORM instance
+        (document, keywords) where:
+          - document is the Document ORM instance
           - keywords is a list of tuples: (BriefKeyword, keyword_text)
     """
     async with session.begin():
-        # 1) Brief
-        brief = await session.get(Brief, document_id)
-        if not brief:
-            raise ValueError(f"Brief {document_id} not found")
+        # 1) Document
+        document = await session.get(Document, document_id)
+        if not document:
+            raise ValueError(f"Document {document_id} not found")
 
         # 2) Base query
         query = (
@@ -2641,7 +2666,7 @@ async def get_keywords_to_process(
                 log_context,
             )
 
-        return brief, keywords_to_process
+        return document, keywords_to_process
 
 
 async def get_keyword_embeddings(
@@ -2846,10 +2871,13 @@ async def get_keyword_embeddings(
             # Update brief metadata
             async with session.begin():
                 if (brief := await session.get(Brief, document_id)) is not None:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
+                    brief.analysis_metadata = {
+                        **(brief.analysis_metadata or {}),
                         "embeddings_completed_at": datetime.now(UTC).isoformat(),
-                        "embeddings_stats": {"keywords_processed": len(keyword_texts), "keywords_updated": updated},
+                        "embeddings_stats": {
+                            "keywords_processed": len(keyword_texts),
+                            "keywords_updated": updated,
+                        },
                     }
 
             # Update progress to 100%
@@ -2987,21 +3015,21 @@ async def get_keyword_data_from_semrush(
         # Use optimized transaction pattern to reduce lock time
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
-            brief, keywords_to_process = await get_keywords_to_process(
+            document, keywords_to_process = await get_keywords_to_process(
                 session,
                 document_id,
                 keyword_ids,
                 is_brief_keyword=True,
                 log_context="SEMrush data",
             )
-            brief = None
+            document = None
             keywords_to_process = []
 
             async with session.begin():
-                # Get the brief
-                brief = await session.get(Brief, document_id)
-                if not brief:
-                    raise ValueError(f"Brief {document_id} not found")
+                # Get the document
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document {document_id} not found")
 
                 # Get keywords to process
                 query = (
@@ -3094,7 +3122,7 @@ async def get_keyword_data_from_semrush(
                     # Create request for this batch
                     request = SemrushKeywordDataRequest(
                         keywords=batch["keywords"],
-                        database=brief.country.value.lower(),
+                        database=document.country.value.lower(),
                         display_limit=len(batch["keywords"]),
                     )
 
@@ -3299,11 +3327,11 @@ async def get_keyword_data_from_semrush(
                     f"Final counts: {final_brief_keyword_count} BriefKeywords and {final_keyword_count} Keywords have SEMrush data"
                 )
 
-                # Update brief metadata with completion status
-                brief = await session.get(Brief, document_id)
-                if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
+                # Update document metadata with completion status
+                document = await session.get(Document, document_id)
+                if document:
+                    document.analysis_metadata = {
+                        **(document.analysis_metadata or {}),
                         "semrush_data_completed_at": datetime.now(UTC).isoformat(),
                         "semrush_data_stats": {
                             "total_keywords": total_keywords,
@@ -3409,31 +3437,33 @@ async def get_related_keywords_semrush(
                         )
                         return {"status": "skipped", "message": "Related keywords already exist"}
 
-            # Get brief information with a short transaction
-            brief = None
+            # Get document information with a short transaction
+            document = None
             async with session.begin():
-                brief = await session.get(Brief, document_id)
-                if not brief:
-                    raise ValueError(f"Brief {document_id} not found")
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document {document_id} not found")
 
-                # Log information about the brief
+                # Log information about the document
                 logger.info(
-                    f"Processing SEMrush related keywords for document {document_id} with focus keyword '{brief.focus_keyword}'"
+                    f"Processing SEMrush related keywords for document {document_id} with focus keyword '{document.focus_keyword}'"
                 )
 
             # Create SEMrush request outside of transaction
-            if not brief.focus_keyword:
+            if not document.focus_keyword:
                 logger.warning(f"No focus keyword found for document {document_id}")
                 return {"status": "warning", "message": "No focus keyword found"}
 
             # Get related keywords
             request = SemrushKeywordRequest(
-                keyword=brief.focus_keyword,
-                # country=brief.country.value,
-                database=brief.country.value.lower(),
-                keyword_count=settings.SEMRUSH_RELATED_KEYWORD_COUNT
-                if hasattr(settings, "SEMRUSH_RELATED_KEYWORD_COUNT")
-                else 200,
+                keyword=document.focus_keyword,
+                # country=document.country.value,
+                database=document.country.value.lower(),
+                keyword_count=(
+                    settings.SEMRUSH_RELATED_KEYWORD_COUNT
+                    if hasattr(settings, "SEMRUSH_RELATED_KEYWORD_COUNT")
+                    else 200
+                ),
             )
 
             # Make SEMrush API call with circuit breaker
@@ -3460,10 +3490,14 @@ async def get_related_keywords_semrush(
 
             # get related questions
             request = SemrushKeywordRequest(
-                keyword=brief.focus_keyword,
-                # country=brief.country.value,
-                database=brief.country.value.lower(),
-                keyword_count=settings.SEMRUSH_QUESTIONS_COUNT if hasattr(settings, "SEMRUSH_QUESTIONS_COUNT") else 20,
+                keyword=document.focus_keyword,
+                # country=document.country.value,
+                database=document.country.value.lower(),
+                keyword_count=(
+                    settings.SEMRUSH_QUESTIONS_COUNT
+                    if hasattr(settings, "SEMRUSH_QUESTIONS_COUNT")
+                    else 20
+                ),
             )
 
             # Make SEMrush API call with circuit breaker
@@ -3507,7 +3541,7 @@ async def get_related_keywords_semrush(
                         db=session,
                         keywords=keyword_texts,
                         document_id=document_id,
-                        language=brief.language.value.lower(),
+                        language=document.language.value.lower(),
                         source="semrush",
                         ai_suggested=False,
                     )
@@ -3528,12 +3562,12 @@ async def get_related_keywords_semrush(
                             .values(source="semrush", updated_at=datetime.now(UTC))
                         )
 
-            # Update brief metadata in separate transaction
+            # Update document metadata in separate transaction
             async with session.begin():
-                brief = await session.get(Brief, document_id)
-                if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
+                document = await session.get(Document, document_id)
+                if document:
+                    document.analysis_metadata = {
+                        **(document.analysis_metadata or {}),
                         "semrush_completed_at": datetime.now(UTC).isoformat(),
                         "semrush_stats": {
                             "keywords_processed": len(response.data),
@@ -3627,7 +3661,7 @@ async def get_keyword_intents(
         # Use optimized transaction pattern
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
-            brief, keywords_to_process = await get_keywords_to_process(
+            document, keywords_to_process = await get_keywords_to_process(
                 session,
                 document_id,
                 keyword_ids=keyword_ids,
@@ -3635,14 +3669,14 @@ async def get_keyword_intents(
                 only_without_intent=True,
                 log_context="intent classification",
             )
-            brief = None
+            document = None
             keywords_to_process = []
 
             async with session.begin():
-                # Get the brief
-                brief = await session.get(Brief, document_id)
-                if not brief:
-                    raise ValueError(f"Brief {document_id} not found")
+                # Get the document
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document {document_id} not found")
 
                 # Get keywords to process
                 query = (
@@ -3715,7 +3749,9 @@ async def get_keyword_intents(
                 keyword_map = {kw_text: brief_kw for brief_kw, kw_text in batch}
 
                 # Create intent request
-                request = KeywordIntentRequest(keywords=keyword_texts, language=brief.language.value)
+                request = KeywordIntentRequest(
+                    keywords=keyword_texts, language=document.language.value
+                )
 
                 # Get intents from AI service
                 try:
@@ -3778,14 +3814,19 @@ async def get_keyword_intents(
                     logger.error(f"Error processing intent batch: {str(batch_error)}")
                     # Continue with next batch instead of failing entire process
 
-            # Update brief metadata with completion information
+            # Update document metadata with completion information
             async with session.begin():
-                brief = await session.get(Brief, document_id)
-                if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
-                        "intent_classification_completed_at": datetime.now(UTC).isoformat(),
-                        "intent_classification_stats": {"keywords_processed": processed, "keywords_updated": updated},
+                document = await session.get(Document, document_id)
+                if document:
+                    document.analysis_metadata = {
+                        **(document.analysis_metadata or {}),
+                        "intent_classification_completed_at": datetime.now(
+                            UTC
+                        ).isoformat(),
+                        "intent_classification_stats": {
+                            "keywords_processed": processed,
+                            "keywords_updated": updated,
+                        },
                     }
 
             # Update progress to 100%
@@ -3861,14 +3902,16 @@ async def get_google_autocomplete_suggestions(
                         return []  # Return empty list to indicate skip
 
         async with optimized_transaction_pattern() as session:
-            # Step 1: Get the brief
+            # Step 1: Get the document
             async with session.begin():
-                brief = await session.get(Brief, document_id)
-                if not brief:
-                    raise ValueError(f"Brief with id {document_id} not found")
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document with id {document_id} not found")
 
-                if (focus_keyword := brief.focus_keyword) is None:
-                    raise ValueError(f"No focus keyword found for brief {document_id}")
+                if (focus_keyword := document.focus_keyword) is None:
+                    raise ValueError(
+                        f"No focus keyword found for document {document_id}"
+                    )
 
                 # Get SERP service
                 service = ctx.get("serp_service")
@@ -3878,8 +3921,8 @@ async def get_google_autocomplete_suggestions(
             # Step 2: Make API call outside transaction
             request = SerpApiKeywordRequest(
                 query=focus_keyword,
-                gl=brief.country.value,
-                hl=brief.language.value,
+                gl=document.country.value,
+                hl=document.language.value,
                 google_domain="google.com",
             )
 
@@ -3906,7 +3949,7 @@ async def get_google_autocomplete_suggestions(
                         db=session,
                         keywords=keywords_to_store,
                         document_id=document_id,
-                        language=brief.language.value.lower(),
+                        language=document.language.value.lower(),
                         source="google_autocomplete",
                         ai_suggested=False,
                     )
@@ -3918,13 +3961,15 @@ async def get_google_autocomplete_suggestions(
             else:
                 keyword_ids = []
 
-            # Step 4: Update brief metadata
+            # Step 4: Update document metadata
             async with session.begin():
-                brief = await session.get(Brief, document_id)
-                if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
-                        "google_autocomplete_completed_at": datetime.now(UTC).isoformat(),
+                document = await session.get(Document, document_id)
+                if document:
+                    document.analysis_metadata = {
+                        **(document.analysis_metadata or {}),
+                        "google_autocomplete_completed_at": datetime.now(
+                            UTC
+                        ).isoformat(),
                         "google_autocomplete_stats": {
                             "keywords_processed": len(response.keywords),
                             "keywords_stored": len(keyword_ids),
@@ -4044,10 +4089,13 @@ async def get_google_ads_keywords(
             # Step 4: Update brief metadata
             await session.refresh(brief)
             if brief:
-                brief.brief_metadata = {
-                    **(brief.brief_metadata or {}),
+                brief.analysis_metadata = {
+                    **(brief.analysis_metadata or {}),
                     "google_ads_completed_at": datetime.now(UTC).isoformat(),
-                    "google_ads_stats": {"keywords_processed": total_count, "keywords_stored": len(keyword_ids)},
+                    "google_ads_stats": {
+                        "keywords_processed": total_count,
+                        "keywords_stored": len(keyword_ids),
+                    },
                 }
 
             await session.commit()
@@ -4126,17 +4174,17 @@ async def generate_keywords_from_seed(
 
         # Use optimized transaction pattern
         async with optimized_transaction_pattern() as session:
-            # Step 1: Get the seed keyword and brief data
-            brief = None
+            # Step 1: Get the seed keyword and document data
+            document = None
             seed_keyword = None
             seed_keyword_text = None
             seed_keyword_intent = None
 
             async with session.begin():
                 # Get the brief
-                brief = await session.get(Brief, document_id)
-                if not brief:
-                    raise ValueError(f"Brief {document_id} not found")
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document {document_id} not found")
 
                 # Get the seed keyword
                 stmt_bkt = (
@@ -4165,7 +4213,9 @@ async def generate_keywords_from_seed(
 
             # Step 2: Generate keywords using AI
             request = KeywordGenerationRequest(
-                seed_keyword=seed_keyword_text, keyword_intent=seed_keyword_intent or "", language=brief.language.value
+                seed_keyword=seed_keyword_text,
+                keyword_intent=seed_keyword_intent or "",
+                language=document.language.value,
             )
 
             response = await ai_service.generate_keywords_from_seed(request)
@@ -4213,7 +4263,7 @@ async def generate_keywords_from_seed(
                 db=session,
                 keywords=keywords_to_store,
                 document_id=document_id,
-                language=brief.language.value.lower(),
+                language=document.language.value.lower(),
                 source="ai_generated",
                 ai_suggested=False,
             )
@@ -4249,12 +4299,12 @@ async def generate_keywords_from_seed(
                             brief_keyword.updated_at = datetime.now(UTC)
                             session.add(brief_keyword)
 
-            # Step 5: Update brief metadata
+            # Step 5: Update document metadata
             async with session.begin():
-                brief = await session.get(Brief, document_id)
-                if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
+                document = await session.get(Document, document_id)
+                if document:
+                    document.analysis_metadata = {
+                        **(document.analysis_metadata or {}),
                         "seed_generation_completed_at": datetime.now(UTC).isoformat(),
                         "seed_generation_stats": {
                             "seed_keyword": seed_keyword_text,
@@ -4332,9 +4382,9 @@ async def populate_keyword_data(
             )
 
         async with optimized_transaction_pattern() as session:
-            brief = await session.get(Brief, document_id)
-            if not brief:
-                raise ValueError(f"Brief {document_id} not found")
+            document = await session.get(Document, document_id)
+            if not document:
+                raise ValueError(f"Document {document_id} not found")
 
             data_jobs = []
             semrush_data_job_id = get_deterministic_job_id(

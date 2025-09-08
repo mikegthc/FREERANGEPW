@@ -183,14 +183,6 @@ class BriefSectionCRUD(BaseCRUD[BriefSection, BriefSectionCreate, BriefSectionUp
         result = await db.execute(query)
         return result.scalars().all()
 
-    async def get_multi_by_owner(
-        self, db: AsyncSession, *, owner_id: int, skip: int = 0, limit: int = 100
-    ) -> Sequence[BriefSection]:
-        """Get sections by owner ID."""
-        query = select(self.model).filter(self.model.created_by_id == owner_id).offset(skip).limit(limit)
-        result = await db.execute(query)
-        return result.scalars().all()
-
 
 class BriefCompetitorCRUD(BaseCRUD[BriefCompetitor, BriefCompetitorCreate, BriefCompetitorUpdate]):
     """CRUD operations for managing brief competitors."""

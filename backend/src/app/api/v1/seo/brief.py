@@ -2,7 +2,7 @@ import hashlib
 import json
 import time
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, Literal
 from urllib.parse import urlparse
@@ -285,8 +285,8 @@ async def process_brief(
         brief.completed_at = None  # Reset completed_at in case of reprocessing
 
         # Update brief metadata
-        brief.brief_metadata = {
-            **(brief.brief_metadata or {}),
+        brief.analysis_metadata = {
+            **(brief.analysis_metadata or {}),
             "processing_type": "graph-based",
             "processing_started_at": datetime.now(UTC).isoformat(),
         }
@@ -371,7 +371,7 @@ async def get_brief_metadata(brief_id: int, db: AsyncSession = Depends(get_db)) 
     brief = result.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
-    metadata = brief.brief_metadata or {}
+    metadata = brief.analysis_metadata or {}
     metadata["default_keyword_scoring_weights"] = settings.KEYWORD_SCORING_WEIGHTS
     return metadata
 
@@ -408,7 +408,7 @@ async def update_brief_metadata_endpoint(
     brief = result.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
-    return brief.brief_metadata or {}
+    return brief.analysis_metadata or {}
 
 
 @router.get("/{brief_id}/overview", response_model=BriefOverview)
@@ -460,12 +460,16 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) 
                 ranking = int(latest_metrics.position)  # Convert position to ranking
 
     # If no URL from tracked page, try to get it from brief metadata
-    if not page_url and brief.brief_metadata and "url" in brief.brief_metadata:
-        page_url = brief.brief_metadata.get("url", "")
+    if not page_url and brief.analysis_metadata and "url" in brief.analysis_metadata:
+        page_url = brief.analysis_metadata.get("url", "")
 
     # If no page type from tracked page, try to get it from brief metadata
-    if not page_type and brief.brief_metadata and "page_type" in brief.brief_metadata:
-        page_type = brief.brief_metadata.get("page_type", "")
+    if (
+        not page_type
+        and brief.analysis_metadata
+        and "page_type" in brief.analysis_metadata
+    ):
+        page_type = brief.analysis_metadata.get("page_type", "")
 
     # If no section exists, create one with default text from template
     if not section:
@@ -496,8 +500,8 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) 
                 logger.debug("Setting rank in overview")
                 # Check if we have tracked_page_rank in brief_metadata
                 tracked_page_rank = None
-                if brief.brief_metadata:
-                    tracked_page_rank = brief.brief_metadata.get("tracked_page_rank")
+                if brief.analysis_metadata:
+                    tracked_page_rank = brief.analysis_metadata.get("tracked_page_rank")
 
                 # if page rank is not found, go through saved competitors as an alternative
                 if not tracked_page_rank:
@@ -549,8 +553,8 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) 
             logger.debug("Setting rank in overview")
             # Check if we have tracked_page_rank in brief_metadata
             tracked_page_rank = None
-            if brief.brief_metadata:
-                tracked_page_rank = brief.brief_metadata.get("tracked_page_rank")
+            if brief.analysis_metadata:
+                tracked_page_rank = brief.analysis_metadata.get("tracked_page_rank")
             # if page rank is not found, go through saved competitors as an alternative
             if not tracked_page_rank:
                 logger.warning(f"Page Rank missing in brief metadata for brief {brief_id}.")
@@ -585,7 +589,7 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) 
         language=brief.language,
         ranking=ranking,
         url=page_url,
-        brief_metadata=brief.brief_metadata or {},
+        brief_metadata=brief.analysis_metadata or {},
     )
 
 
@@ -802,10 +806,12 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     brief = result_b.scalar_one_or_none()
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
-    if not brief.brief_metadata:
+    if not brief.analysis_metadata:
         raise HTTPException(status_code=404, detail="Brief metadata not found")
     domestic_analysis = await get_snapshot_analysis(brief_id, db)
-    domestic_rank = domestic_analysis.get("number") or brief.brief_metadata.get("tracked_page_rank")
+    domestic_rank = domestic_analysis.get("number") or brief.analysis_metadata.get(
+        "tracked_page_rank"
+    )
     if domestic_rank == 1:
         return BriefKeywordAnalysis(
             section_text="Tracked Page is ranked #1, No Keyword Suggestion Generated",
@@ -815,7 +821,10 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
             keyword_placement_suggestions=[],
         )
 
-    domestic_url = brief.brief_metadata.get("tracked_page_url") or brief.tracked_pages[0].main_url
+    domestic_url = (
+        brief.analysis_metadata.get("tracked_page_url")
+        or brief.tracked_pages[0].main_url
+    )
 
     try:
         domestic_name = urlparse(domestic_url).netloc
@@ -1680,8 +1689,11 @@ async def get_brief_processing_status(
             except Exception as e:
                 logger.error(f"Error parsing graph data: {str(e)}")
                 # Fall back to brief metadata if available
-                if brief.brief_metadata and "processing_progress" in brief.brief_metadata:
-                    progress_data = brief.brief_metadata["processing_progress"]
+                if (
+                    brief.analysis_metadata
+                    and "processing_progress" in brief.analysis_metadata
+                ):
+                    progress_data = brief.analysis_metadata["processing_progress"]
                     response_data.update(
                         {
                             "progress": progress_data.get("progress", 0),
@@ -1776,8 +1788,11 @@ async def get_brief_processing_status(
 
         else:
             # Fallback to brief metadata if available
-            if brief.brief_metadata and "processing_progress" in brief.brief_metadata:
-                progress_data = brief.brief_metadata["processing_progress"]
+            if (
+                brief.analysis_metadata
+                and "processing_progress" in brief.analysis_metadata
+            ):
+                progress_data = brief.analysis_metadata["processing_progress"]
                 response_data.update(
                     {
                         "progress": progress_data.get("progress", 0),
@@ -1904,8 +1919,8 @@ async def refresh_brief_performance(
         )
 
         # Update brief metadata to indicate refresh is in progress
-        brief.brief_metadata = {
-            **(brief.brief_metadata or {}),
+        brief.analysis_metadata = {
+            **(brief.analysis_metadata or {}),
             "performance_metrics_refresh_requested_at": datetime.now(UTC).isoformat(),
             "performance_metrics_refresh_status": "in_progress",
         }
@@ -1930,9 +1945,11 @@ async def refresh_brief_performance(
 
         # Update brief metadata to indicate refresh failed
         try:
-            brief.brief_metadata = {
-                **(brief.brief_metadata or {}),
-                "performance_metrics_refresh_requested_at": datetime.now(UTC).isoformat(),
+            brief.analysis_metadata = {
+                **(brief.analysis_metadata or {}),
+                "performance_metrics_refresh_requested_at": datetime.now(
+                    UTC
+                ).isoformat(),
                 "performance_metrics_refresh_status": "error",
                 "performance_metrics_refresh_error": str(e),
             }

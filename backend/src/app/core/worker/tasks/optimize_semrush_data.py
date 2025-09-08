@@ -490,7 +490,7 @@ async def update_brief_metadata(document_id: int, result: Mapping[str, Any]) -> 
                 return
 
         # Update metadata
-        metadata = brief.brief_metadata or {}
+        metadata = brief.analysis_metadata or {}
         if isinstance(metadata, str):
             import json
 
@@ -515,7 +515,7 @@ async def update_brief_metadata(document_id: int, result: Mapping[str, Any]) -> 
         async with session.begin():
             brief = await session.get(Brief, document_id)
             if brief:
-                brief.brief_metadata = metadata
+                brief.analysis_metadata = metadata
 
 
 async def process_semrush_data_for_graph(

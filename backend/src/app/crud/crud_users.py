@@ -90,8 +90,8 @@ class UserCRUD(BaseCRUD[User, UserCreateInternal, UserUpdate]):
         await db.flush()  # Get the ID without committing
 
         # Set the created_by_id and updated_by_id to the user's own ID
-        db_obj.created_by_id = db_obj.id
-        db_obj.updated_by_id = db_obj.id
+        # db_obj.created_by_id = db_obj.id
+        # db_obj.updated_by_id = db_obj.id
 
         await db.commit()
         await db.refresh(db_obj)

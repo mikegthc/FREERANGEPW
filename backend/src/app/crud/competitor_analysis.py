@@ -995,10 +995,14 @@ async def get_snapshot_analysis(brief_id: int, db: AsyncSession) -> dict:
         {"level": heading.level, "text": heading.text, "position": heading.position} for heading in headings
     ]
     tracked_page_rank = None
-    if brief.brief_metadata and "tracked_page_rank" in brief.brief_metadata:
-        tracked_page_rank = brief.brief_metadata["tracked_page_rank"]
-    if not page_type and brief.brief_metadata and "page_type" in brief.brief_metadata:
-        page_type = brief.brief_metadata.get("page_type", "")
+    if brief.analysis_metadata and "tracked_page_rank" in brief.analysis_metadata:
+        tracked_page_rank = brief.analysis_metadata["tracked_page_rank"]
+    if (
+        not page_type
+        and brief.analysis_metadata
+        and "page_type" in brief.analysis_metadata
+    ):
+        page_type = brief.analysis_metadata.get("page_type", "")
     # Use tracked_page_rank if available, otherwise use ranking or default to "N/A"
     rank_value = tracked_page_rank if tracked_page_rank is not None else (ranking or "N/A")
     snapshot_dict = {
