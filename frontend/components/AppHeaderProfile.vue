@@ -21,7 +21,7 @@ const { $auth } = useNuxtApp()
 
 const { data: userData } = await useFetch('/api/user-data')
 
-const userInitials = getInitials(userData.value.name)
+const userInitials = getInitials(userData.value?.name ?? '')
 
 const logout = () => {
   try {
