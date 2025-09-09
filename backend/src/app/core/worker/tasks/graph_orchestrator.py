@@ -1456,14 +1456,34 @@ async def process_competitor_analysis_with_graph(ctx: Mapping[str, Any], competi
         task_graph = TaskGraph(f"competitor_analysis_{competitor_analysis_id}")
 
         # Define CompetitorAnalysis workflow using generic tasks
-        task_graph.add_task("serp_search", process_serp_search_generic, redis, competitor_analysis_id, force)
         from src.app.core.worker.tasks.competitor_tasks import process_competitors_for_graph
+        from src.app.core.worker.tasks.serp_tasks import process_serp_search_for_graph
+        from src.app.core.worker.tasks.unified_page_analysis import (
+            process_unified_content_analysis_for_graph,
+        )
+
+        task_graph.add_task(
+            "serp_search",
+            process_serp_search_for_graph,
+            redis,
+            competitor_analysis_id,
+            force,
+        )
         task_graph.add_task("competitor_scraping", process_competitors_for_graph, redis, competitor_analysis_id, force)
+        task_graph.add_task(
+            "content_analysis",
+            process_unified_content_analysis_for_graph,
+            redis,
+            competitor_analysis_id,
+            force,
+        )
+
         task_graph.add_task("ai_insights", process_ai_insights_generic, redis, competitor_analysis_id, force)
 
         # Dependencies
         task_graph.add_dependency("competitor_scraping", "serp_search")
-        task_graph.add_dependency("ai_insights", "competitor_scraping")
+        task_graph.add_dependency("content_analysis", "competitor_scraping")
+        task_graph.add_dependency("ai_insights", "content_analysis")
 
         # Execute the task graph
         logger.info(f"Executing CompetitorAnalysis task graph for document {competitor_analysis_id}")

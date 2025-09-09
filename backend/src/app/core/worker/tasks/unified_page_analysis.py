@@ -802,7 +802,7 @@ async def process_unified_content_analysis_for_graph(
             logger.error(f"Failed to get document context for {document_id}: {e}")
             return {"status": "error", "message": f"Document {document_id} not found or invalid"}
 
-        if doc_type == DocumentType.BRIEF:
+        if doc_type in (DocumentType.BRIEF, DocumentType.COMPETITOR_ANALYSIS):
             # For Brief documents, use the original implementation
             logger.info(f"Calling analyze_content_for_brief with document_id={document_id}, force={force}")
             return await execute_task_with_progress(
@@ -820,8 +820,8 @@ async def process_unified_content_analysis_for_graph(
                 should_update_metadata=False,
             )
 
-        elif doc_type in [DocumentType.KEYWORD_ANALYSIS, DocumentType.COMPETITOR_ANALYSIS]:
-            # For analysis documents, content analysis is not applicable (no tracked/competitor pages to analyze)
+        elif doc_type in (DocumentType.KEYWORD_ANALYSIS):
+            # For keyword analysis documents, content analysis is not applicable (no tracked/competitor pages to analyze)
             logger.info(f"Content analysis not applicable for {doc_type.value} {document_id}")
             return {"status": "skipped", "message": f"Content analysis not applicable for {doc_type.value}"}
 

@@ -684,13 +684,13 @@ async def process_competitors_for_graph(redis: ArqRedis, document_id: int, force
         logger.error(f"Failed to get document context for {document_id}: {e}")
         return {"status": "error", "message": f"Document {document_id} not found or invalid"}
 
-    if doc_type == DocumentType.BRIEF:
+    if doc_type in [DocumentType.BRIEF, DocumentType.COMPETITOR_ANALYSIS]:
         # For Brief documents, use the original implementation
         return await process_competitors_for_graph_brief(redis, document_id, force)
 
-    elif doc_type == DocumentType.COMPETITOR_ANALYSIS:
-        # For CompetitorAnalysis documents, use focus_keyword based scraping
-        return await process_competitors_for_competitor_analysis(redis, document_id, force, doc_context)
+    # elif doc_type == DocumentType.COMPETITOR_ANALYSIS:
+    #     # For CompetitorAnalysis documents, use focus_keyword based scraping
+    #     return await process_competitors_for_competitor_analysis(redis, document_id, force, doc_context)
 
     elif doc_type == DocumentType.KEYWORD_ANALYSIS:
         # For KeywordAnalysis documents, competitor scraping is not applicable

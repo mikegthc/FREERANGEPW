@@ -907,6 +907,100 @@ class CompetitorAnalysis(Document):
         JSONB, nullable=True
     )
 
+    competitors: Mapped[list["BriefCompetitor"]] = relationship(
+        "BriefCompetitor",
+        primaryjoin="foreign(BriefCompetitor.document_id) == CompetitorAnalysis.id",
+        cascade="all, delete-orphan",
+    )
+
+    async def add_competitor(
+        self,
+        competitor_page: "CompetitorPage",
+        is_primary: bool = False,
+        source: str = "manual",
+    ) -> "BriefCompetitor":
+        """Add a competitor to this brief."""
+        from src.app.models.serp import BriefCompetitor
+
+        # Get competitors asynchronously
+        competitors = await self.awaitable_attrs.competitors
+
+        # Check if competitor already exists using SQLAlchemy
+        existing: BriefCompetitor | None = next(
+            (bc for bc in competitors if bc.competitor_page_id == competitor_page.id),
+            None,
+        )
+
+        now = datetime.now(UTC)
+
+        if existing:
+            # Update existing competitor
+            existing.is_primary = is_primary
+            existing.last_seen = now
+            existing.source = source
+
+            existing_metadata = existing.competitor_metadata or {}
+            rank_history: list[dict[str, Any]] = get_nested(
+                existing_metadata, ["rank_history"], []
+            )
+
+            existing.competitor_metadata = {
+                **existing_metadata,
+                "last_updated": now.isoformat(),
+                "source": source,
+                "rank_history": [
+                    *rank_history,
+                    (
+                        {"rank": existing.latest_rank, "date": now.isoformat()}
+                        if existing.latest_rank
+                        else None
+                    ),
+                ],
+            }
+            return existing
+        else:
+            # Create new competitor relationship
+            brief_competitor = BriefCompetitor(
+                document=self,
+                competitor_page=competitor_page,
+                is_primary=is_primary,
+                source=source,
+                first_seen=now,
+                last_seen=now,
+                competitor_metadata={
+                    "created_at": now.isoformat(),
+                    "source": source,
+                    "rank_history": [],
+                },
+            )
+            competitors.append(brief_competitor)
+            return brief_competitor
+
+    async def update_competitor_rank(self, competitor_page_id: int, rank: int) -> None:
+        """Update the latest rank for a competitor."""
+        competitors = await self.awaitable_attrs.competitors
+        competitor = next(
+            (bc for bc in competitors if bc.competitor_page_id == competitor_page_id),
+            None,
+        )
+        if competitor:
+            competitor.latest_rank = rank
+            competitor.latest_serp_check = datetime.now(UTC)
+            competitor.last_seen = datetime.now(UTC)
+
+            existing_metadata = competitor.competitor_metadata or {}
+            rank_history: list[dict[str, Any]] = get_nested(
+                existing_metadata, ["rank_history"], []
+            )
+
+            competitor.competitor_metadata = {
+                **existing_metadata,
+                "rank_history": [
+                    *rank_history,
+                    {"rank": rank, "date": datetime.now(UTC).isoformat()},
+                ],
+            }
+
     def __str__(self) -> str:
         return f"Competitor Analysis: {self.title} ({self.id})"
 
