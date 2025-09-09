@@ -888,8 +888,6 @@ export const useDocumentStore = defineStore('documents', () => {
     updateScoring,
     processingDocuments,
     getProcessingStatus,
-    fetchTenants,
-    getContentDocument,
-    getContentDocumentPageContents
+    fetchTenants
   }
 })

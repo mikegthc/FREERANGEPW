@@ -55,9 +55,10 @@ export const CustomBlock = Node.create({
     return ({ node }) => {
       const sendToBackend = debounce(
         async (markdown: string, firstChildTag?: string) => {
-          console.log(markdown, firstChildTag)
+          console.log(markdown, firstChildTag, node)
         },
-        600
+        1000,
+        { leading: false, trailing: true }
       )
 
       return {
@@ -67,6 +68,7 @@ export const CustomBlock = Node.create({
             const markdown = customMarkdownSerializer.serialize(updatedNode)
 
             const firstChildTag = updatedNode.content?.content?.[0]?.type
+
             sendToBackend(markdown, firstChildTag)
           }
           return true

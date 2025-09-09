@@ -46,8 +46,8 @@ const deleteContentDocument = (id: number) =>
     headers: { 'Content-Type': 'application/json' }
   })
 
-const fetchContentDocumentData = (id: number) =>
-  $fetch<ContentBlock[]>(`/api/content-optimizations/${id}/`)
+const fetchContentDocumentContent = (id: number) =>
+  $fetch<ContentBlock[]>(`/api/content-optimizations/${id}/page_contents`)
 
 // ------------------------------------------------------------------------
 // EXPORT
@@ -60,8 +60,12 @@ export const DocumentService = {
   fetchKeywords,
   fetchMetadata,
 
+  // Keywords
+
   //Content Documents
   fetchContentDocuments,
   addContentDocuments,
-  deleteContentDocument
+  fetchContentDocument,
+  deleteContentDocument,
+  fetchContentDocumentContent
 }

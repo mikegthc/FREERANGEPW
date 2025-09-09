@@ -16,9 +16,9 @@
           <span class="text-xs">/</span>
           <h1 class="text-xs font-semibold truncate">
             {{
-              (documentContent as any)?.title ||
-              `${documentContent?.focus_keyword || 'Document'} (${
-                documentContent?.language || ''
+              contentStore.document?.title ||
+              `${contentStore.document?.focus_keyword || 'Document'} (${
+                contentStore.document?.language || ''
               })`
             }}
           </h1>
@@ -26,7 +26,7 @@
       </template>
       <template
         name="header_center"
-        v-if="documentContent"
+        v-if="contentStore.document"
         v-slot:header_center>
         <div class="flex justify-center w-full min-w-[300px]">
           <Tabs
@@ -50,7 +50,7 @@
       <template
         v-slot:header_right
         name="header_right"
-        v-if="documentContent">
+        v-if="contentStore.document">
         <div class="flex">
           <Button
             variant="outline"
@@ -60,11 +60,11 @@
         </div>
       </template>
     </AppHeader>
-    <div class="flex self-stretch items-start mt-14 bg-white">
+    <div class="flex self-stretch items-start justify-end mt-14 bg-white">
       <ClientOnly>
         <LazyLibraryTiptapEditor
-          :content="contentData"
-          v-if="contentData" />
+          :content="contentStore.documentContent"
+          v-if="contentStore.documentContent" />
       </ClientOnly>
 
       <!-- Side -->
@@ -76,36 +76,22 @@
 <script lang="ts" setup>
 import { LucideArrowLeft } from 'lucide-vue-next'
 import { useToast } from '~/components/ui/toast'
+import { useContentStore } from '~/store/content'
 import { useDocumentStore } from '~/store/document'
 import type { ContentBlock } from '~/types/content'
 
 const route = useRoute()
-const contentDocumentID = <string>route.params.id
+const contentDocumentID = parseInt(<string>route.params.id)
 
 const { toast } = useToast()
 
 const mode = ref('')
 
-const {
-  getDocument,
-  getContentDocument,
-  getContentDocumentPageContents,
-  getDocumentKeywordAnalysis
-} = useDocumentStore()
-
-const documentContent = ref(null)
-const contentData = ref<ContentBlock[] | null>(null)
+const contentStore = useContentStore()
 
 onMounted(async () => {
   try {
-    documentContent.value = await getContentDocument(contentDocumentID)
-    if (!documentContent.value) {
-      console.error('[DEBUG] Failed to load document data')
-      return
-    }
-
-    const response = await getContentDocumentPageContents(contentDocumentID)
-    contentData.value = response
+    contentStore.fetchDocument(contentDocumentID)
   } catch (error) {
     console.error('[DEBUG] Error loading document:', error)
   }
