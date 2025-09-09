@@ -1,6 +1,6 @@
 <template>
   <div
-    class="editor-container relative"
+    class="flex-1 editor-container relative"
     ref="editorContainer">
     <LibraryTiptapExtensionsMenu
       v-if="editor"
@@ -8,22 +8,29 @@
     <LibraryTiptapExtensionsBubbleMenu
       :editor="(editor as Editor)"
       v-if="editor" />
-    <div class="pl-12">
-      <EditorContent :editor="(editor as Editor)" />
-    </div>
-    <div
-      class="tag-layer absolute top-0 left-0 pointer-events-none text-zinc-500 text-sm h-full w-12">
-      <div
-        v-for="tag in tags"
-        :key="tag.id"
-        class="absolute pointer-events-auto"
-        :style="{ left: 16 + 'px', top: tag.y + 8 + 'px' }">
-        <span>{{ tag.tagName }}</span>
-        <!-- <button
+    <div class="flex flex-col flex-1 px-px border-r border-zinc-200 bg-white">
+      <div class="flex justify-center">
+        <div
+          class="mx-auto max-w-[932px] px-4 py-8 flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px] print:min-w-[816px] relative">
+          <div class="pl-12">
+            <EditorContent :editor="(editor as Editor)" />
+          </div>
+          <div
+            class="tag-layer absolute top-0 left-0 pointer-events-none text-zinc-500 text-sm h-full w-12">
+            <div
+              v-for="tag in tags"
+              :key="tag.id"
+              class="absolute pointer-events-auto"
+              :style="{ left: 16 + 'px', top: tag.y + 8 + 'px' }">
+              <span>{{ tag.tagName }}</span>
+              <!-- <button
           class="tag-btn cursor-pointer"
           @click="deleteCustomBlock(tag.id)">
           ❌
         </button> -->
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
