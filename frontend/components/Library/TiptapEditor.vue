@@ -1,7 +1,5 @@
 <template>
-  <div
-    class="flex-1 editor-container relative"
-    ref="editorContainer">
+  <div class="flex-1 editor-container relative">
     <LibraryTiptapExtensionsMenu
       v-if="editor"
       :editor="(editor as Editor)" />
@@ -11,7 +9,8 @@
     <div class="flex flex-col flex-1 px-px border-r border-zinc-200 bg-white">
       <div class="flex justify-center">
         <div
-          class="mx-auto max-w-[932px] px-4 py-8 flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px] print:min-w-[816px] relative">
+          class="mx-auto max-w-[932px] px-4 py-8 flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px] print:min-w-[816px] relative"
+          ref="editorContainer">
           <div class="pl-12">
             <EditorContent :editor="(editor as Editor)" />
           </div>
@@ -46,6 +45,7 @@ import {
   CustomBlock,
   PreventRootBlockDelete
 } from './TiptapExtensions/CustomExtensions'
+import Link from '@tiptap/extension-link'
 
 interface Props {
   content: ContentBlock[]
@@ -116,8 +116,26 @@ onMounted(() => {
   const tiptapDoc = convertJsonToTiptap(props.content)
 
   editor.value = new Editor({
-    extensions: [StarterKit, CustomBlock, PreventRootBlockDelete],
-    content: tiptapDoc
+    extensions: [
+      StarterKit,
+      CustomBlock,
+      PreventRootBlockDelete,
+      Link.configure({
+        openOnClick: false
+      })
+    ],
+    content: tiptapDoc,
+    editorProps: {
+      handleClick(view, pos, event) {
+        const target = event.target as HTMLElement
+        const link = target.closest('a')
+        if (link && !event.metaKey && !event.ctrlKey) {
+          event.preventDefault()
+          return true
+        }
+        return false
+      }
+    }
   })
 
   // Update on content change

@@ -28,7 +28,11 @@ import {
   LucideItalic,
   LucideList,
   LucideListOrdered,
-  LucidePilcrow
+  LucidePilcrow,
+  LucideUndo,
+  LucideRedo,
+  LucideLink,
+  LucideUnlink
 } from 'lucide-vue-next'
 
 interface MenuItem {
@@ -45,16 +49,16 @@ const props = defineProps<{
 const menuItems = computed<MenuItem[][]>(() => [
   [
     {
-      icon: LucideBold,
-      title: 'Bold',
-      action: () => props.editor.chain().focus().toggleBold().run(),
-      isActive: () => props.editor.isActive('bold')
+      icon: LucideUndo,
+      title: 'Undo',
+      action: () => props.editor.chain().focus().undo().run(),
+      isDisabled: () => !props.editor.can().undo()
     },
     {
-      icon: LucideItalic,
-      title: 'Italic',
-      action: () => props.editor.chain().focus().toggleItalic().run(),
-      isActive: () => props.editor.isActive('italic')
+      icon: LucideRedo,
+      title: 'Redo',
+      action: () => props.editor.chain().focus().redo().run(),
+      isDisabled: () => !props.editor.can().redo()
     }
   ],
   [
@@ -89,6 +93,20 @@ const menuItems = computed<MenuItem[][]>(() => [
   ],
   [
     {
+      icon: LucideBold,
+      title: 'Bold',
+      action: () => props.editor.chain().focus().toggleBold().run(),
+      isActive: () => props.editor.isActive('bold')
+    },
+    {
+      icon: LucideItalic,
+      title: 'Italic',
+      action: () => props.editor.chain().focus().toggleItalic().run(),
+      isActive: () => props.editor.isActive('italic')
+    }
+  ],
+  [
+    {
       icon: LucideList,
       title: 'Bullet List',
       action: () => props.editor.chain().focus().toggleBulletList().run(),
@@ -99,6 +117,25 @@ const menuItems = computed<MenuItem[][]>(() => [
       title: 'Ordered List',
       action: () => props.editor.chain().focus().toggleOrderedList().run(),
       isActive: () => props.editor.isActive('orderedList')
+    }
+  ],
+  [
+    {
+      icon: LucideLink,
+      title: 'Add Link',
+      action: () => {
+        const url = window.prompt('Enter URL')
+        if (url) {
+          props.editor.chain().focus().setLink({ href: url }).run()
+        }
+      },
+      isActive: () => props.editor.isActive('link')
+    },
+    {
+      icon: LucideUnlink,
+      title: 'Remove Link',
+      action: () => props.editor.chain().focus().unsetLink().run(),
+      isDisabled: () => !props.editor.isActive('link')
     }
   ]
 ])

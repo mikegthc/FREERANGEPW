@@ -54,9 +54,7 @@
         <div class="flex">
           <Button
             variant="outline"
-            size="sm"
-            :disabled="step < 5"
-            @click="exportToPDF">
+            size="sm">
             Export
           </Button>
         </div>
