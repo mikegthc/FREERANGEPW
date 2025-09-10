@@ -3,8 +3,9 @@ import json
 import math
 import re
 from collections.abc import AsyncIterator, Sequence
-from typing import Any
+from typing import Any, cast
 
+from bs4 import BeautifulSoup, Tag
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from fastapi_limiter.depends import RateLimiter
@@ -229,11 +230,51 @@ async def get_content_optimization_metadata(
     if (db_page_snapshot := db_content_optimization.page_snapshot) is None:
         raise HTTPException(status_code=404, detail="Page snapshot not found for this content optimization")
 
-    metadata = db_page_snapshot.page_metadata
+    if (content_analysis := db_page_snapshot.content_analysis) is None:
+        raise HTTPException(
+            status_code=404, detail="Content analysis not found for this page snapshot"
+        )
 
-    # Maybe move this to a new db field and update it when the page snapshot is created
-    title = metadata.get("title") or metadata.get("ogTitle") or metadata.get("og:title") or ""
-    description = metadata.get("description") or metadata.get("ogDescription") or metadata.get("og:description") or ""
+    # Extract OpenGraph data from content_analysis
+    if (
+        "structured_data" in content_analysis
+        and "by_type" in content_analysis["structured_data"]
+    ):
+        structured_data = content_analysis["structured_data"]
+
+        # Check if opengraph data exists in by_type
+        if "opengraph" in structured_data["by_type"]:
+            og_data = structured_data["by_type"]["opengraph"]
+
+            # Map OpenGraph properties to our response format
+            if isinstance(og_data, dict):
+                # Direct mapping of properties
+                title = og_data.get("og:title", "")
+                description = og_data.get("og:description", "")
+
+    # Fallback: If no OpenGraph data found in content_analysis, try to extract directly from HTML
+    if not any([title, description]):
+        # Parse HTML with BeautifulSoup
+        if (raw_html := db_page_snapshot.raw_html) is None:
+            raise HTTPException(
+                status_code=404, detail="Raw HTML not found for this page snapshot"
+            )
+        soup = BeautifulSoup(raw_html, "html.parser")
+
+        # Find all meta tags with property attributes (OpenGraph uses these)
+        og_tags = cast(
+            Sequence[Tag],
+            soup.find_all("meta", property=lambda x: x and x.startswith("og:")),
+        )
+
+        for tag in og_tags:
+            prop = tag.get("property", "")
+            content = tag.get("content", "")
+
+            if prop == "og:title":
+                title = content
+            elif prop == "og:description":
+                description = content
 
     return PageMetadataResponse(
         title=title,
