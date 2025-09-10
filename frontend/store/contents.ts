@@ -33,6 +33,7 @@ export const useContentsStore = defineStore('contents', () => {
     pageSize?: number
     filters?: Record<string, any>
   } = {}) => {
+    console.log(filters)
     isLoading.value = true
     const skip = pageIndex * pageSize
     const limit = pageSize
@@ -44,6 +45,7 @@ export const useContentsStore = defineStore('contents', () => {
     }
 
     try {
+      console.log(filters)
       const response = await DocumentService.fetchContentDocuments({
         limit,
         skip,
@@ -84,6 +86,7 @@ export const useContentsStore = defineStore('contents', () => {
     isLoading,
     paginationStatus,
     documentsFetched,
+    documentFilterParameters,
     fetchContentDocuments,
     deleteContentDocument
   }

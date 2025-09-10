@@ -12,8 +12,8 @@
           <Select
             aria-description="Language of the document"
             :aria-describedby="undefined"
-            @update:model-value="onTenantFilterChange"
-            :modelValue="filteredLanguage">
+            @update:model-value="onFilterChange($event, 'language')"
+            v-model:model-value="filteredLanguage">
             <SelectTrigger class="min-w-40 bg-white">
               <SelectValue placeholder="Language" />
             </SelectTrigger>
@@ -24,7 +24,7 @@
                   v-for="(language, languageKey) in languages"
                   :key="languageKey"
                   :value="languageKey">
-                  {{ language }}
+                  {{ language }}({{ languageKey }})
                 </SelectItem>
               </SelectGroup>
             </SelectContent>
@@ -33,8 +33,8 @@
           <Select
             aria-description="Status of the document"
             :aria-describedby="undefined"
-            @update:model-value="onTenantFilterChange"
-            :modelValue="filteredStatus">
+            @update:model-value="onFilterChange($event, 'status')"
+            v-model:model-value="filteredStatus">
             <SelectTrigger class="min-w-40 bg-white">
               <SelectValue placeholder="Status" />
             </SelectTrigger>
@@ -464,7 +464,20 @@ const onGlobalFilterChange = (value: string | number) => {
   } else {
     filters['search'] = value
   }
-  contentsDocumentStore.fetchDocuments({
+  contentsDocumentStore.fetchContentDocuments({
+    filters: filters
+  })
+}
+
+const onFilterChange = (value: string | number, key: string) => {
+  console.log(value)
+  const filters = contentsDocumentStore.documentFilterParameters.filters
+  if (value === '') {
+    delete filters[key]
+  } else {
+    filters[key] = value
+  }
+  contentsDocumentStore.fetchContentDocuments({
     filters: filters
   })
 }
@@ -479,7 +492,7 @@ const onTenantFilterChange = (value: string | number) => {
   }
   const numericValue = typeof value === 'string' ? parseInt(value) : value
   localStorage.setItem(TENANT_FILTER_KEY, String(numericValue))
-  contentsDocumentStore.fetchDocuments({
+  contentsDocumentStore.fetchContentDocuments({
     filters: filters
   })
   pagination.value.pageIndex = 0

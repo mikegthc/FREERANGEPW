@@ -13,7 +13,7 @@ import type { DocumentMetadata } from '~/types/metadata'
 // ------------------------------------------------------------------------
 
 const fetchDocuments = (query: any) =>
-  $fetch<DocumentList>(`/api/documents`, query)
+  $fetch<DocumentList>(`/api/documents`, { query })
 
 const fetchDocument = (id: string) => $fetch<Document>(`/api/documents/${id}`)
 
@@ -28,7 +28,9 @@ const fetchMetadata = (id: string) =>
 // ------------------------------------------------------------------------
 
 const fetchContentDocuments = (query: any) =>
-  $fetch<ContentDocumentList>(`/api/content-optimizations`, query)
+  $fetch<ContentDocumentList>(`/api/content-optimizations`, {
+    query
+  })
 
 const addContentDocuments = (payload: any) =>
   $fetch<ContentDocument>(`/api/content-optimizations`, {
