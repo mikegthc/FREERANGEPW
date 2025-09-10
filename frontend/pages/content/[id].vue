@@ -61,7 +61,7 @@
       </template>
     </AppHeader>
     <div
-      class="flex self-stretch items-start justify-end mt-14 bg-white h-full">
+      class="flex self-stretch items-start justify-end mt-14 bg-white h-[calc(100vh-3.5rem)]">
       <ClientOnly>
         <LazyLibraryTiptapEditor
           :content="contentStore.documentContent"
