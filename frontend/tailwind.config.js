@@ -5,7 +5,7 @@ module.exports = {
   darkMode: ["class"],
   safelist: ["dark"],
   prefix: "",
-
+  safelist: ['top-2'],
   theme: {
     container: {
       center: true,

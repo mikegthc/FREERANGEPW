@@ -44,4 +44,11 @@ export interface Document {
   is_deleted: boolean
 }
 
+export interface DocumentList {
+  items: Document[]
+  skip: number
+  limit: number
+  total: number
+}
+
 export interface DocumentItem extends Document {}

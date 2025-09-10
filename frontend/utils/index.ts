@@ -48,4 +48,32 @@ function getCalculatedScore(item, scoreConstants) {
   return score
 }
 
-export { truncate, getInitials, getCalculatedScore }
+function getIDString(id: string, prefix: string) {
+  return `${prefix}-${id.toString().padStart(2, '0')}`
+}
+
+const formatRelativeTime = (dateString: string): string => {
+  const now = new Date()
+  const date = new Date(dateString)
+  const diffInMs = now.getTime() - date.getTime()
+  const diffInMinutes = Math.floor(diffInMs / (1000 * 60))
+  const diffInHours = Math.floor(diffInMs / (1000 * 60 * 60))
+  const diffInDays = Math.floor(diffInMs / (1000 * 60 * 60 * 24))
+
+  if (diffInMinutes < 1) return 'just now'
+  if (diffInMinutes < 60) return `${diffInMinutes} min. ago`
+  if (diffInHours < 24)
+    return `${diffInHours} hour${diffInHours > 1 ? 's' : ''} ago`
+  if (diffInDays === 1) return 'yesterday'
+  if (diffInDays < 7) return `${diffInDays} days ago`
+  if (diffInDays < 14) return 'last week'
+  return date.toLocaleDateString()
+}
+
+export {
+  truncate,
+  getInitials,
+  getCalculatedScore,
+  getIDString,
+  formatRelativeTime
+}

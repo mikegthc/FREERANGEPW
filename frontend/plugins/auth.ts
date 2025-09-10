@@ -68,7 +68,7 @@ export default defineNuxtPlugin((nuxtApp) => {
               access_token: string
               expires_in: string
               refresh_token: string
-            }>(`/api/login/refresh-token`, {
+            }>(`/api/auth/refresh-token`, {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json'

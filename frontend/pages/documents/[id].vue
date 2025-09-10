@@ -1,109 +1,119 @@
 <template>
-  <div class="flex justify-center">
-    <div
-      class="w-72 px-4 py-8 max-h-[calc(100vh-56px)] fixed left-0 print:hidden"
-      :class="{ invisible: mode === 'preview' }">
-      <div class="color-bg rounded-lg flex-1 shadow-sm-strong hidden lg:block">
-        <DocumentSidebar />
+  <div class="flex flex-col items-start flex-1 self-stretch h-screen">
+    <AppHeader>
+      <template v-slot:header_left>
+        <div class="flex items-center gap-2 max-w-[300px]">
+          <NuxtLink
+            to="/"
+            class="flex w-9 h-9 justify-center items-center rounded-md border border-zinc-200 shadow-sm">
+            <LucideArrowLeft class="w-4 h-4" />
+          </NuxtLink>
+          <NuxtLink
+            to="/"
+            class="text-xs hover:underline">
+            Documents
+          </NuxtLink>
+          <span class="text-xs">/</span>
+          <h1 class="text-xs font-semibold truncate">
+            {{
+              (documentData as any)?.title ||
+              `${documentData?.focus_keyword || 'Document'} (${
+                documentData?.language || ''
+              })`
+            }}
+          </h1>
+        </div>
+      </template>
+      <template
+        name="header_center"
+        v-if="documentData"
+        v-slot:header_center>
+        <div class="flex justify-center w-full min-w-[300px]">
+          <Tabs
+            default-value="account"
+            v-model="mode">
+            <TabsList class="grid w-full grid-cols-2">
+              <TabsTrigger
+                class="w-32"
+                value="edit">
+                Edit
+              </TabsTrigger>
+              <TabsTrigger
+                class="w-32"
+                value="preview">
+                Preview
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+      </template>
+      <template
+        v-slot:header_right
+        name="header_right"
+        v-if="documentData">
+        <div class="flex">
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="step < 5"
+            @click="exportToPDF">
+            Export
+          </Button>
+        </div>
+      </template>
+    </AppHeader>
+    <div class="flex justify-center self-stretch mt-14">
+      <div
+        class="w-72 px-4 py-8 max-h-[calc(100vh-56px)] fixed left-0 print:hidden"
+        :class="{ invisible: mode === 'preview' }">
+        <div
+          class="color-bg rounded-lg flex-1 shadow-sm-strong hidden lg:block">
+          <DocumentSidebar />
+        </div>
+      </div>
+      <div
+        class="ml-0 lg:ml-72 xl:ml-36 2xl:ml-0 max-w-[932px] min-w-[932px] px-4 py-8 flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px] print:min-w-[816px]">
+        <DocumentOverview
+          :data="overviewData"
+          :document-id="documentID"
+          :loading="overviewLoading"
+          :mode="mode"
+          v-if="!overviewError" />
+        <DocumentPerformance
+          :data="performanceData"
+          :document-id="documentID"
+          :loading="performanceLoading"
+          :mode="mode"
+          v-if="!performanceError" />
+        <DocumentAIKeywordAnalysis
+          :data="keywordData"
+          :document-id="documentID"
+          :loading="keywordLoading"
+          :mode="mode"
+          :scoring="scoringData"
+          v-if="!keywordError" />
+        <DocumentAICompetitorAnalysis
+          :data="competitorData"
+          :document-id="documentID"
+          :loading="competitorLoading"
+          :mode="mode"
+          v-if="!competitorError" />
+        <SEOStructure
+          :data="seoStructureData"
+          :document-id="documentID"
+          :loading="seoStructureLoading"
+          :mode="mode"
+          v-if="!seoStructureError" />
       </div>
     </div>
-    <div
-      class="ml-0 lg:ml-72 xl:ml-36 2xl:ml-0 max-w-[932px] min-w-[932px] px-4 py-8 flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px] print:min-w-[816px]">
-      <DocumentOverview
-        :data="overviewData"
-        :document-id="documentID"
-        :loading="overviewLoading"
-        :mode="mode"
-        v-if="!overviewError" />
-      <DocumentPerformance
-        :data="performanceData"
-        :document-id="documentID"
-        :loading="performanceLoading"
-        :mode="mode"
-        v-if="!performanceError" />
-      <DocumentAIKeywordAnalysis
-        :data="keywordData"
-        :document-id="documentID"
-        :loading="keywordLoading"
-        :mode="mode"
-        :scoring="scoringData"
-        v-if="!keywordError" />
-      <DocumentAICompetitorAnalysis
-        :data="competitorData"
-        :document-id="documentID"
-        :loading="competitorLoading"
-        :mode="mode"
-        v-if="!competitorError" />
-      <SEOStructure
-        :data="seoStructureData"
-        :document-id="documentID"
-        :loading="seoStructureLoading"
-        :mode="mode"
-        v-if="!seoStructureError" />
-    </div>
   </div>
-  <Teleport
-    to="#header_left"
-    v-if="documentData">
-    <div class="flex items-center gap-2 max-w-[300px]">
-      <NuxtLink
-        to="/"
-        class="text-xs hover:underline">
-        Documents
-      </NuxtLink>
-      <span class="text-xs">/</span>
-      <h1 class="text-xs font-semibold truncate">
-        {{
-          (documentData as any)?.title ||
-          `${documentData?.focus_keyword || 'Document'} (${
-            documentData?.language || ''
-          })`
-        }}
-      </h1>
-    </div>
-  </Teleport>
-  <Teleport
-    to="#header_center"
-    v-if="documentData">
-    <div class="flex justify-center w-full min-w-[300px]">
-      <Tabs
-        default-value="account"
-        v-model="mode">
-        <TabsList class="grid w-full grid-cols-2">
-          <TabsTrigger
-            class="w-32"
-            value="edit">
-            Edit
-          </TabsTrigger>
-          <TabsTrigger
-            class="w-32"
-            value="preview">
-            Preview
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
-    </div>
-  </Teleport>
-  <Teleport
-    v-if="documentData"
-    to="#header_right">
-    <div class="flex">
-      <Button
-        variant="outline"
-        size="sm"
-        :disabled="step < 5"
-        @click="exportToPDF">
-        Export
-      </Button>
-    </div>
-  </Teleport>
 </template>
 
 <script lang="ts" setup>
 import { useToast } from '~/components/ui/toast'
 import { useDocumentStore } from '~/store/document'
 import type { DocumentItem } from '~/store/document'
-import { LucideRotateCw } from 'lucide-vue-next'
+import { LucideArrowLeft, LucideRotateCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { SEOStructure } from '~/components/Document'
 import type { DocumentMetadata } from '~/types/metadata'

@@ -1,0 +1,187 @@
+<template>
+  <div class="flex-1 editor-container relative h-full flex flex-col">
+    <LibraryTiptapExtensionsMenu
+      v-if="editor"
+      :editor="(editor as Editor)" />
+    <LibraryTiptapExtensionsBubbleMenu
+      :editor="(editor as Editor)"
+      v-if="editor" />
+    <div class="flex flex-col flex-1 px-px bg-white overflow-auto">
+      <div class="flex justify-center">
+        <div
+          class="mx-auto max-w-[932px] px-4 py-8 flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px] print:min-w-[816px] relative"
+          ref="editorContainer">
+          <div class="pl-12">
+            <EditorContent
+              :editor="(editor as Editor)"
+              id="tiptap_editor" />
+          </div>
+          <div
+            class="tag-layer absolute top-0 left-0 pointer-events-none text-zinc-500 text-sm h-full w-12">
+            <div
+              v-for="tag in tags"
+              :key="tag.id"
+              class="absolute pointer-events-auto"
+              :style="{ left: 16 + 'px', top: tag.y + 8 + 'px' }">
+              <span>{{ tag.tagName }}</span>
+              <!-- <button
+          class="tag-btn cursor-pointer"
+          @click="deleteCustomBlock(tag.id)">
+          ❌
+        </button> -->
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { Editor, EditorContent } from '@tiptap/vue-3'
+import StarterKit from '@tiptap/starter-kit'
+import throttle from 'lodash-es/throttle'
+
+import type { ContentBlock } from '~/types/content'
+import {
+  CustomBlock,
+  PreventRootBlockDelete
+} from './TiptapExtensions/CustomExtensions'
+import Link from '@tiptap/extension-link'
+
+interface Props {
+  content: ContentBlock[]
+}
+
+interface TagItem {
+  id: string
+  tagName: string
+  x: number
+  y: number
+}
+
+const props = defineProps<Props>()
+
+const editor = ref<Editor | null>(null)
+const editorContainer = ref<HTMLElement | null>(null)
+const tags = reactive<TagItem[]>([])
+
+function updateElementPositions() {
+  if (!editorContainer.value || !editor.value) return
+
+  const newTags: TagItem[] = []
+
+  const elements = editorContainer.value.querySelectorAll(
+    '.ProseMirror .customBlock'
+  )
+
+  const containerRect = editorContainer.value.getBoundingClientRect()
+
+  elements.forEach((el) => {
+    const rect = el.getBoundingClientRect()
+    const x = rect.left - containerRect.left
+    const y = rect.top - containerRect.top
+
+    const firstChild = el.firstElementChild as HTMLElement | null
+    const tagName = firstChild ? firstChild.tagName.toLowerCase() : 'empty'
+
+    const id = el.getAttribute('data-block-id') || ''
+    newTags.push({ id, tagName, x, y })
+  })
+
+  // Replace old tags
+  tags.splice(0, tags.length, ...newTags)
+}
+
+const updateElementPositionsThrottled = throttle(updateElementPositions, 100)
+
+// function deleteCustomBlock(id: string) {
+//   console.log(id)
+//   if (!editor.value) return
+
+//   editor.value.state.doc.descendants((node, pos) => {
+//     console.log(node.attrs.id, id)
+//     if (node.attrs.id && node.attrs.id.toString() === id && editor.value) {
+//       editor.value
+//         .chain()
+//         .focus()
+//         .deleteRange({ from: pos, to: pos + node.nodeSize })
+//         .run()
+//       return false
+//     }
+//     return true
+//   })
+// }
+
+// Initialize editor
+onMounted(() => {
+  const tiptapDoc = convertJsonToTiptap(props.content)
+
+  editor.value = new Editor({
+    extensions: [
+      StarterKit,
+      CustomBlock,
+      PreventRootBlockDelete,
+      Link.configure({
+        openOnClick: false
+      })
+    ],
+    content: tiptapDoc,
+    editorProps: {
+      handleClick(view, pos, event) {
+        const target = event.target as HTMLElement
+        const link = target.closest('a')
+        if (link && !event.metaKey && !event.ctrlKey) {
+          event.preventDefault()
+          return true
+        }
+        return false
+      }
+    }
+  })
+
+  // Update on content change
+  if (editor.value) {
+    editor.value.on('update', () => {
+      requestAnimationFrame(() => updateElementPositionsThrottled())
+    })
+  }
+
+  window.addEventListener('resize', updateElementPositionsThrottled)
+  window.addEventListener('scroll', updateElementPositionsThrottled, true)
+})
+
+// Cleanup
+onBeforeUnmount(() => {
+  if (editor.value) editor.value.destroy()
+  window.removeEventListener('resize', updateElementPositionsThrottled)
+  window.removeEventListener('scroll', updateElementPositionsThrottled, true)
+})
+</script>
+
+<style>
+.editor-container {
+  border-radius: 0.375rem;
+  padding: 0;
+}
+
+.editor-container .tiptap {
+  min-height: 200px;
+  outline: none;
+  margin-bottom: 1rem;
+  padding: 1rem;
+  border: none;
+}
+
+.editor-container .tiptap.ProseMirror {
+  outline-color: transparent;
+}
+
+.editor-container .markdown-preview {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.375rem;
+  padding: 1rem;
+  margin-top: 1rem;
+}
+</style>

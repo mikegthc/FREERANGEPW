@@ -3,6 +3,7 @@ import { defineStore } from 'pinia'
 import { useToast } from '~/components/ui/toast'
 import type { Document } from '~/types/document'
 import { useApi } from '~/composables/useApi'
+import { DocumentService } from '~/services/documentService'
 
 export interface DocumentItem {
   id: number | string
@@ -253,14 +254,10 @@ export const useDocumentStore = defineStore('documents', () => {
     }
 
     try {
-      const response = await $fetch('/api/documents', {
-        method: 'GET',
-        query: {
-          limit,
-          skip,
-          ...filters
-        },
-        headers: { 'Content-Type': 'application/json' }
+      const response = await DocumentService.fetchDocuments({
+        limit,
+        skip,
+        ...filters
       })
 
       const docs = response.items
@@ -329,10 +326,7 @@ export const useDocumentStore = defineStore('documents', () => {
   const getDocument = async (document_id: string) => {
     console.log('[DEBUG] Getting document:', document_id)
     try {
-      const data: any = await $fetch(`/api/documents/${document_id}`, {
-        method: 'GET',
-        headers: { 'Content-Type': 'application/json' }
-      })
+      const data: any = await DocumentService.fetchDocument(document_id)
       console.log('[DEBUG] Store getDocument response:', data)
       if (data) {
         // Handle both id and _id for backward compatibility
@@ -807,6 +801,58 @@ export const useDocumentStore = defineStore('documents', () => {
         description: 'Failed to load tenant data',
         variant: 'destructive'
       })
+    }
+  }
+
+  // Get content document
+  const getContentDocument = async (document_id: string) => {
+    console.log('[DEBUG] Getting document:', document_id)
+    try {
+      const data: any = await $fetch(
+        `/api/content-optimizations/${document_id}`,
+        {
+          method: 'GET',
+          headers: { 'Content-Type': 'application/json' }
+        }
+      )
+      console.log('[DEBUG] Store getDocument response:', data)
+      if (data) {
+        // Handle both id and _id for backward compatibility
+        const docId = data.id || data._id
+        return {
+          ...data,
+          id: docId?.toString() || ''
+        }
+      }
+      console.warn('[DEBUG] No data returned from API')
+      return null
+    } catch (error: any) {
+      console.error(
+        '[DEBUG] Error fetching document:',
+        error?.data?.detail || error
+      )
+      throw error
+    }
+  }
+
+  // Get content document page contents
+  const getContentDocumentPageContents = async (document_id: string) => {
+    console.log('[DEBUG] Getting document:', document_id)
+    try {
+      const data: any = await $fetch(
+        `/api/content-optimizations/${document_id}/page_contents`,
+        {
+          method: 'GET',
+          headers: { 'Content-Type': 'application/json' }
+        }
+      )
+      return data
+    } catch (error: any) {
+      console.error(
+        '[DEBUG] Error fetching document:',
+        error?.data?.detail || error
+      )
+      throw error
     }
   }
 
