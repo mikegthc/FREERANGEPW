@@ -36,6 +36,10 @@ import { LucideHeading1, LucideTextSelect } from 'lucide-vue-next'
 
 const sideMenu = ref<string | null>(null)
 const toggleSideMenu = (sidemenuName: string | null) => {
-  sideMenu.value = sidemenuName
+  if (sideMenu.value === sidemenuName) {
+    sideMenu.value = null
+  } else {
+    sideMenu.value = sidemenuName
+  }
 }
 </script>
