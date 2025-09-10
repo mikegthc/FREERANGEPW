@@ -63,6 +63,7 @@ class CompetitorAnalysisCreate(CompetitorAnalysisBase):
 
     title: str
     tenant_id: int
+    focus_keyword: str
 
     model_config = {"extra": "allow"}
 
