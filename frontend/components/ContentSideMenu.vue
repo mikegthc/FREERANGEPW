@@ -1,8 +1,9 @@
 <template>
-  <div class="flex items-start h-[calc(100vh-3.5rem)] bg-white">
+  <div
+    class="flex items-start h-[calc(100vh-3.5rem)] overflow-y-hidden border-l bg-white">
     <transition name="slide-fade">
       <div
-        class="w-[27.5rem]"
+        class="w-[27.5rem] h-full"
         v-if="sideMenu != null">
         <ContentSideMenuHeading
           v-if="sideMenu === 'heading'"

@@ -1,12 +1,12 @@
 <template>
-  <div class="flex-1 editor-container relative">
+  <div class="flex-1 editor-container relative h-full flex flex-col">
     <LibraryTiptapExtensionsMenu
       v-if="editor"
       :editor="(editor as Editor)" />
     <LibraryTiptapExtensionsBubbleMenu
       :editor="(editor as Editor)"
       v-if="editor" />
-    <div class="flex flex-col flex-1 px-px border-r border-zinc-200 bg-white">
+    <div class="flex flex-col flex-1 px-px bg-white overflow-auto">
       <div class="flex justify-center">
         <div
           class="mx-auto max-w-[932px] px-4 py-8 flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px] print:min-w-[816px] relative"
@@ -159,7 +159,6 @@ onBeforeUnmount(() => {
 
 <style>
 .editor-container {
-  border: 1px solid #e2e8f0;
   border-radius: 0.375rem;
   padding: 0;
 }

@@ -3,11 +3,12 @@
     <div
       v-for="(section, j) in menuItems"
       :key="j"
-      class="flex gap-1 flex-wrap px-2 border-l first:border-0">
+      class="flex gap-1 flex-wrap px-2 border-l first:border-0 h-9">
       <button
         v-for="(item, i) in section"
         :key="i"
         @click="item.action()"
+        class="border-0"
         :class="{ 'is-active': item.isActive?.() }"
         :title="item.title">
         <component :is="item.icon"></component>
@@ -144,7 +145,6 @@ const menuItems = computed<MenuItem[][]>(() => [
 <style scoped>
 .menu-bar button {
   background: white;
-  border: 1px solid #e2e8f0;
   border-radius: 0.25rem;
   padding: 0.25rem 0.5rem;
   cursor: pointer;
@@ -152,8 +152,8 @@ const menuItems = computed<MenuItem[][]>(() => [
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.25rem;
+  height: 2.25rem;
 }
 
 .menu-bar button:hover {
