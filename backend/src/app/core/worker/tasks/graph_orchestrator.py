@@ -1122,6 +1122,8 @@ async def enqueue_page_performance(redis: ArqRedis, document_id: int, force: boo
 
 # Define core processing tasks for KeywordAnalysis (these count toward progress)
 keyword_analysis_core_tasks = [
+    "serp_search",
+    "competitor_scraping",
     "keyword_extraction",
     "semrush_data",
     "ai_insights",
@@ -1129,6 +1131,8 @@ keyword_analysis_core_tasks = [
 
 # Define task priority for KeywordAnalysis workflow
 keyword_analysis_task_priority = [
+    "serp_search",
+    "competitor_scraping",
     "keyword_extraction",
     "semrush_data",
     "ai_insights",
@@ -1391,6 +1395,7 @@ async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_an
 competitor_analysis_core_tasks = [
     "serp_search",
     "competitor_scraping",
+    "content_analysis",
     "ai_insights",
 ]
 
@@ -1398,6 +1403,7 @@ competitor_analysis_core_tasks = [
 competitor_analysis_task_priority = [
     "serp_search",
     "competitor_scraping",
+    "content_analysis",
     "ai_insights",
 ]
 
