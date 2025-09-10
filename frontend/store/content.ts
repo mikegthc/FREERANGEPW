@@ -7,7 +7,7 @@ export const useContentStore = defineStore('content', () => {
   const { toast } = useToast()
 
   const document = ref<ContentDocument | null>(null)
-  const documentContent = ref<ContentBlock[]>([])
+  const documentContent = ref<ContentBlock[] | null>(null)
   const keywordsAnalysis = ref<DocumentKeywordAnalysis | null>()
 
   const fetchDocument = async (documentId: number) => {
@@ -30,10 +30,17 @@ export const useContentStore = defineStore('content', () => {
     }
   }
 
+  const resetDocument = () => {
+    document.value = null
+    documentContent.value = null
+    keywordsAnalysis.value = null
+  }
+
   return {
     document,
     documentContent,
     keywordsAnalysis,
-    fetchDocument
+    fetchDocument,
+    resetDocument
   }
 })

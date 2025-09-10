@@ -4,7 +4,7 @@
       <template v-slot:header_left>
         <div class="flex items-center gap-2 max-w-[300px]">
           <NuxtLink
-            to="/"
+            to="/?page=content_optimizer"
             class="flex w-9 h-9 justify-center items-center rounded-md border border-zinc-200 shadow-sm">
             <LucideArrowLeft class="w-4 h-4" />
           </NuxtLink>
@@ -78,8 +78,6 @@
 import { LucideArrowLeft } from 'lucide-vue-next'
 import { useToast } from '~/components/ui/toast'
 import { useContentStore } from '~/store/content'
-import { useDocumentStore } from '~/store/document'
-import type { ContentBlock } from '~/types/content'
 
 const route = useRoute()
 const contentDocumentID = parseInt(<string>route.params.id)
@@ -96,5 +94,9 @@ onMounted(async () => {
   } catch (error) {
     console.error('[DEBUG] Error loading document:', error)
   }
+})
+
+onUnmounted(() => {
+  contentStore.resetDocument()
 })
 </script>
