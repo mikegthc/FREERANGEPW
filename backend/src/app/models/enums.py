@@ -99,6 +99,8 @@ class DocumentType(str, Enum):
 
     BRIEF = "brief"
     CONTENT_OPTIMIZATION = "content_optimization"
+    KEYWORD_ANALYSIS = "keyword_analysis"
+    COMPETITOR_ANALYSIS = "competitor_analysis"
 
 
 class RewriteOperation(Enum):

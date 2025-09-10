@@ -70,9 +70,9 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = F
                 # Get brief country and language if available
                 country = None
                 language = None
-                if tracked_page.brief_id:
+                if tracked_page.document_id:
                     # Get the associated brief to access country and language
-                    brief_result = await session.execute(select(Brief).where(Brief.id == tracked_page.brief_id))
+                    brief_result = await session.execute(select(Brief).where(Brief.id == tracked_page.document_id))
                     brief = brief_result.scalar_one_or_none()
                     if brief:
                         # Use country and language objects directly
@@ -409,36 +409,72 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
         return f"Error in generate_tracked_page_ai_insights: {str(e)}"
 
 
-async def process_tracked_pages_for_graph(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
-    """Process tracked pages for a brief using graph-based approach.
+async def process_tracked_pages_for_graph(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
+    """Process tracked pages for any document type using graph-based approach.
 
     Args:
         redis: ArqRedis client
-        brief_id: ID of the brief
+        document_id: ID of the document (Brief, KeywordAnalysis, or CompetitorAnalysis)
         force: If True, will force reprocessing even if already done
 
     Returns:
         dict[str, Any]: Results for each tracked page
     """
-    logger.info(f"Processing tracked pages for brief {brief_id} with force={force}")
+    # Generic wrapper - determine document type and route accordingly
+    from src.app.core.worker.tasks.document_tasks_generic import get_document_context
+    from src.app.models.enums import DocumentType
+
+    try:
+        doc_context = await get_document_context(document_id)
+        doc_type = doc_context["document_type"]
+        logger.info(f"Processing tracked pages for {doc_type.value} document {document_id}")
+    except Exception as e:
+        logger.error(f"Failed to get document context for {document_id}: {e}")
+        return {"status": "error", "message": f"Document {document_id} not found or invalid"}
+
+    if doc_type == DocumentType.BRIEF:
+        # For Brief documents, use the original implementation
+        return await process_tracked_pages_for_graph_brief(redis, document_id, force)
+
+    elif doc_type in [DocumentType.KEYWORD_ANALYSIS, DocumentType.COMPETITOR_ANALYSIS]:
+        # For analysis documents, tracked pages are not applicable
+        logger.info(f"Tracked pages not applicable for {doc_type.value} {document_id}")
+        return {"status": "skipped", "message": f"Tracked pages not applicable for {doc_type.value}"}
+
+    else:
+        return {"status": "error", "message": f"Unsupported document type: {doc_type}"}
+
+
+async def process_tracked_pages_for_graph_brief(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
+    """Process tracked pages for a brief using graph-based approach.
+
+    Args:
+        redis: ArqRedis client
+        document_id: ID of the brief
+        force: If True, will force reprocessing even if already done
+
+    Returns:
+        dict[str, Any]: Results for each tracked page
+    """
+    logger.info(f"Processing tracked pages for brief {document_id} with force={force}")
 
     # Get tracked pages using optimized DB access
     async with optimized_transaction_pattern() as session:
         # Query with short transaction
         async with session.begin():
-            stmt_tp = select(TrackedPage).where(TrackedPage.brief_id == brief_id)
+            stmt_tp = select(TrackedPage).where(TrackedPage.document_id == document_id)
             result_tp = await session.execute(stmt_tp)
             tracked_pages = result_tp.scalars().all()
 
     if not tracked_pages:
-        logger.warning(f"No tracked pages found for brief {brief_id}")
-        return {"status": "no_tracked_pages", "brief_id": brief_id}
+        logger.warning(f"No tracked pages found for brief {document_id}")
+        return {"status": "no_tracked_pages", "document_id": document_id}
 
     # Process each tracked page
     results = {}
     for tracked_page in tracked_pages:
         # Generate a deterministic job ID
-        job_id = get_deterministic_job_id("tracked_page", tracked_page.id, f"brief_{brief_id}")
+        job_id = get_deterministic_job_id("tracked_page", tracked_page.id, f"brief_{document_id}")
 
         # If force is true, check and delete existing job first
         if force:
@@ -505,24 +541,28 @@ async def process_tracked_pages_for_graph(redis: ArqRedis, brief_id: int, force:
         async with optimized_transaction_pattern() as session:
             # Step 1: Query with short transaction
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
+                brief = await session.get(Brief, document_id)
                 if not brief:
-                    logger.error(f"Brief {brief_id} not found when updating tracked page status")
+                    logger.error(f"Brief {document_id} not found when updating tracked page status")
 
             if brief:
                 # Step 2: Prepare data - Handle case where brief_metadata might be a string
                 existing_metadata = {}
-                if brief.brief_metadata:
-                    if isinstance(brief.brief_metadata, dict):
-                        existing_metadata = brief.brief_metadata
-                    elif isinstance(brief.brief_metadata, str):
+                if brief.analysis_metadata:
+                    if isinstance(brief.analysis_metadata, dict):
+                        existing_metadata = brief.analysis_metadata
+                    elif isinstance(brief.analysis_metadata, str):
                         # Try to parse it as JSON if it's a string
                         try:
-                            existing_metadata = json.loads(brief.brief_metadata)
+                            existing_metadata = json.loads(brief.analysis_metadata)
                         except json.JSONDecodeError:
-                            logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                            logger.error(
+                                f"Failed to parse brief_metadata as JSON: {brief.analysis_metadata}"
+                            )
                     else:
-                        logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                        logger.error(
+                            f"Unexpected brief_metadata type: {type(brief.analysis_metadata)}"
+                        )
 
                 metadata = {
                     **existing_metadata,
@@ -537,9 +577,9 @@ async def process_tracked_pages_for_graph(redis: ArqRedis, brief_id: int, force:
                 # Step 3: Update with new transaction
                 async with session.begin():
                     # Refresh the brief
-                    brief = await session.get(Brief, brief_id)
+                    brief = await session.get(Brief, document_id)
                     if brief:
-                        brief.brief_metadata = metadata
+                        brief.analysis_metadata = metadata
     except Exception as e:
         logger.error(f"Error updating brief metadata for tracked page processing: {str(e)}")
 

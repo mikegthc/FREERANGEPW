@@ -74,7 +74,7 @@ async def get_content_optimizations(
         search = search.strip()
         if search:
             base_q = base_q.outerjoin(
-                TrackedPage, TrackedPage.brief_id == ContentOptimization.brief_id
+                TrackedPage, TrackedPage.document_id == ContentOptimization.brief_id
             ).where(
                 ContentOptimization.brief.has(
                     (Brief.title.ilike(f"%{search}%"))
@@ -858,7 +858,7 @@ async def rewrite(
 
         async def stream_once(
             strict: bool, previous_response_id: str | None, queue: asyncio.Queue
-        ):
+        ) -> None:
             strict_msg_parts = [
                 "STRICT_MODE: true.",
                 "Ensure placeholders remain unchanged.",
@@ -926,9 +926,13 @@ async def rewrite(
                         response_id_local = response_id_local or event.response.id
                         if getattr(event.response, "usage", None):
                             usage = (
-                                event.response.usage.model_dump()
-                                if hasattr(event.response.usage, "model_dump")
-                                else event.response.usage
+                                (
+                                    event.response.usage.model_dump()
+                                    if hasattr(event.response.usage, "model_dump")
+                                    else event.response.usage
+                                )
+                                if event.response.usage
+                                else {}
                             )
                             usage_payload = usage
                             await queue.put({"type": "usage", "data": usage})

@@ -56,7 +56,11 @@ from src.app.core.worker.tasks import (
     serp_api_search,
     tracked_page_scrape,
 )
-from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph
+from src.app.core.worker.tasks.graph_orchestrator import (
+    process_brief_with_graph,
+    process_competitor_analysis_with_graph,
+    process_keyword_analysis_with_graph,
+)
 
 # Import the optimized semrush module directly
 from src.app.core.worker.tasks.optimize_semrush_data import process_semrush_data, process_semrush_data_for_graph
@@ -152,8 +156,10 @@ async def main():
     # Create the worker
     worker = Worker(
         functions=[
-            # Graph orchestrator
+            # Graph orchestrators
             process_brief_with_graph,
+            process_keyword_analysis_with_graph,
+            process_competitor_analysis_with_graph,
             # Brief tasks
             attach_missing_sections,
             # Competitor tasks

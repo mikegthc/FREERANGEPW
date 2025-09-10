@@ -391,7 +391,9 @@ async def update_task_status(
 
 
 # New function to handle ARQ job status regardless of key type
-async def get_arq_job_status(redis: Redis, job_id: str, default_value: dict[str, Any] = None) -> dict[str, Any]:
+async def get_arq_job_status(
+    redis: Redis, job_id: str, default_value: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Get ARQ job status handling both string and hash data structures.
 
     ARQ may store job information in different Redis data structures (string or hash)

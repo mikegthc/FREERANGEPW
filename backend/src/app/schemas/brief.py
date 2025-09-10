@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from src.app.models.enums import CountryEnum, LanguageEnum
 from src.app.schemas.base import BaseSchema
+from src.app.schemas.document_base import DocumentResponseBase
 from src.app.schemas.seo import BriefBase
 
 
@@ -100,27 +101,19 @@ class BriefSectionResponse(BriefSectionBase):
     model_config = {"from_attributes": True}
 
 
-class BriefResponse(BaseModel):
+class BriefResponse(DocumentResponseBase):
     """Schema for brief response."""
 
-    id: int
-    tenant_id: int
-    title: str
-    description: str | None = None
-    status: str = "draft"  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
-    focus_keyword: str | None = None
+    # Brief-specific fields
+    priority: int | None = None
+    due_date: datetime | None = None
+    started_at: datetime | None = None
+    completed_at: datetime | None = None
+    brief_metadata: dict[str, Any] | None = None
     assigned_to_id: int | None = None
     country: CountryEnum
     language: LanguageEnum
-    is_deleted: bool = False
-    created_at: datetime
-    updated_at: datetime
-    created_by_id: int
-    updated_by_id: int | None = None
-    created_by_name: str | None = None
     tracked_page_url: str | None = None
-
-    model_config = {"from_attributes": True}
 
 
 class BriefListResponse(BaseModel):

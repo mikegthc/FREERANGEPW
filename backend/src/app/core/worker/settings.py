@@ -27,7 +27,11 @@ from src.app.core.worker.tasks.competitor_tasks import (
 )
 
 # Import job processing functions
-from src.app.core.worker.tasks.graph_orchestrator import process_brief_with_graph
+from src.app.core.worker.tasks.graph_orchestrator import (
+    process_brief_with_graph,
+    process_keyword_analysis_with_graph,
+    process_competitor_analysis_with_graph,
+)
 
 # Import the process_keyword_placement_for_graph from insights_tasks
 from src.app.core.worker.tasks.insights_tasks import process_keyword_placement_for_graph
@@ -166,7 +170,9 @@ class WorkerSettings:
     handle_signals = not ENABLE_HOT_RELOAD  # Disable signal handling in development for hot reload
     functions = [
         # Main orchestrator functions
-        process_brief_with_graph,  # Graph-based orchestrator
+        process_brief_with_graph,  # Brief workflow
+        process_keyword_analysis_with_graph,  # KeywordAnalysis workflow
+        process_competitor_analysis_with_graph,  # CompetitorAnalysis workflow
         # Individual task functions
         serp_api_search,
         competitor_page_scrape,

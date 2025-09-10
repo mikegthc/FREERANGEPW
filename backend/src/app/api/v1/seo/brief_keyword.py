@@ -31,7 +31,7 @@ async def list_brief_keywords(
     """List all keywords for a brief."""
     keywords = await brief_keyword.get_by_brief(
         db=db,
-        brief_id=brief_id,
+        document_id=brief_id,
         skip=skip,
         limit=limit,
     )

@@ -5,6 +5,7 @@ from pydantic import AfterValidator, BaseModel, Field, field_validator, model_va
 
 from src.app.core.schemas import PositionSchema
 from src.app.models.enums import CountryEnum, LanguageEnum, RewriteOperation
+from src.app.schemas.document_base import DocumentResponseBase
 from src.app.schemas.validators import clean_html
 
 
@@ -36,28 +37,15 @@ class ContentOptimizationUpdate(ContentOptimizationBase):
     ...
 
 
-class ContentOptimizationResponse(BaseModel):
+class ContentOptimizationResponse(DocumentResponseBase):
     """Schema for content optimization response."""
 
-    id: int
+    # ContentOptimization-specific fields
     brief_id: int | None = None
-    tenant_id: int
     page_snapshot_id: int | None = None
-    title: str
-    description: str | None = None
-    status: str = "draft"  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
-    focus_keyword: str | None = None
     country: CountryEnum
     language: LanguageEnum
-
-    created_at: datetime
-    updated_at: datetime
-    created_by_id: int
-    updated_by_id: int | None = None
-    created_by_name: str | None = None
     tracked_page_url: str | None = None
-
-    model_config = {"from_attributes": True}
 
 
 class ContentOptimizationInDB(ContentOptimizationBase):

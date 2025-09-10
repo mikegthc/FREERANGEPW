@@ -38,7 +38,7 @@ async def get_serp_queries(db: AsyncSession = Depends(get_db)) -> Sequence[SerpQ
 @router.post("/serp_queries", response_model=SerpQueryResponse, status_code=status.HTTP_201_CREATED)
 async def create_serp_query(query_data: SerpQueryCreate, db: AsyncSession = Depends(get_db)) -> SerpQuery:
     new_query = SerpQuery(
-        brief_id=query_data.brief_id,
+        document_id=query_data.brief_id,
         query=query_data.query,
         location=query_data.location,
         language=query_data.language,
@@ -114,7 +114,10 @@ async def get_competitor_pages(db: AsyncSession = Depends(get_db)) -> Sequence[C
 @router.post("/competitor_pages", response_model=CompetitorPageOut, status_code=status.HTTP_201_CREATED)
 async def create_competitor_page(page_data: CompetitorPageCreate, db: AsyncSession = Depends(get_db)) -> CompetitorPage:
     new_page = CompetitorPage(
-        url=page_data.url, domain=page_data.domain, is_active=page_data.is_active, metadata=page_data.metadata
+        url=page_data.url,
+        domain=page_data.domain,
+        is_active=page_data.is_active,
+        metadata=page_data.page_metadata,
     )
     db.add(new_page)
     await db.commit()
@@ -137,8 +140,8 @@ async def update_competitor_page(
         db_page.domain = page_data.domain
     if page_data.is_active is not None:
         db_page.is_active = page_data.is_active
-    if page_data.metadata is not None:
-        db_page.metadata = page_data.metadata
+    if page_data.page_metadata is not None:
+        db_page.page_metadata = page_data.page_metadata
 
     await db.commit()
     await db.refresh(db_page)
@@ -196,7 +199,11 @@ async def schedule_competitor_scraping(redis: ArqRedis, brief_id: int) -> None:
         for _ in range(30):  # 30 * 2 seconds = 60 seconds total
             async with async_session() as session:
                 # Check for SERP entries
-                stmt = select(SerpEntry).join(SerpQuery).where(SerpQuery.brief_id == brief_id)
+                stmt = (
+                    select(SerpEntry)
+                    .join(SerpQuery)
+                    .where(SerpQuery.document_id == brief_id)
+                )
                 result = await session.execute(stmt)
                 entries = result.scalars().all()
 

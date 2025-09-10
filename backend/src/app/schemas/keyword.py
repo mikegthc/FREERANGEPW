@@ -46,7 +46,7 @@ class BatchKeywordCreate(BaseModel):
 class BriefKeywordBase(BaseModel):
     """Base schema for brief keywords."""
 
-    brief_id: int
+    document_id: int
     keyword_id: int
     volume: int | None = Field(None, ge=0)
     kd: int | None = Field(None, ge=0, le=100)  # Keyword Difficulty (0-100)

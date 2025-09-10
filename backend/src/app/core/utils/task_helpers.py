@@ -19,7 +19,7 @@ from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import update_task_status
 from src.app.core.worker.constants import WAIT_TIMEOUT
 from src.app.core.worker.utils import wait_for_job_with_timeout
-from src.app.models.seo import Brief
+from src.app.models.seo import Brief, Document
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -29,7 +29,7 @@ async def execute_task_with_progress(
     redis: ArqRedis | Redis,
     task_key: str,
     task_name: str,
-    brief_id: int,
+    document_id: int,
     task_function: Callable[..., Awaitable[R]],
     function_args: list[Any] | None = None,
     timeout: int = WAIT_TIMEOUT,
@@ -43,7 +43,7 @@ async def execute_task_with_progress(
         redis: Redis client
         task_key: Redis key for tracking task status
         task_name: Name of the task for progress tracking
-        brief_id: ID of the brief
+        document_id: ID of the document
         task_function: Async function to execute
         function_args: Positional arguments to pass to the task function
         timeout: Timeout in seconds for task execution
@@ -66,7 +66,7 @@ async def execute_task_with_progress(
 
     try:
         # Execute the task function
-        logger.info(f"Starting task {task_name} for brief {brief_id}")
+        logger.info(f"Starting task {task_name} for document {document_id}")
 
         # Setup progress update task
         progress = 0
@@ -132,7 +132,7 @@ async def execute_task_with_progress(
                 # Import the function within this context to avoid shadowing the parameter name
                 from src.app.core.utils.task_helpers import update_brief_metadata
 
-                await update_brief_metadata(brief_id, merged_metadata)
+                await update_brief_metadata(document_id, merged_metadata)
 
             return result
 
@@ -157,7 +157,11 @@ async def execute_task_with_progress(
                 error=error_msg,
             )
 
-            return {"status": "timeout", "message": error_msg, "brief_id": brief_id}
+            return {
+                "status": "timeout",
+                "message": error_msg,
+                "document_id": document_id,
+            }
     except Exception as e:
         # Handle any task execution errors
         error_msg = f"Error executing task {task_name}: {str(e)}"
@@ -181,12 +185,12 @@ async def execute_task_with_progress(
         except Exception as redis_error:
             logger.error(f"Error updating task status: {str(redis_error)}")
 
-        return {"status": "error", "message": error_msg, "brief_id": brief_id}
+        return {"status": "error", "message": error_msg, "document_id": document_id}
 
 
 async def execute_arq_job_with_progress(
     redis: ArqRedis,
-    brief_id: int,
+    document_id: int,
     task_name: str,
     job_func_name: str,
     job_args: dict[str, Any] | None = None,
@@ -197,7 +201,7 @@ async def execute_arq_job_with_progress(
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        document_id: ID of the document
         task_name: Name of the task for progress tracking
         job_func_name: Name of the ARQ job function
         job_args: Arguments to pass to the job function
@@ -214,7 +218,7 @@ async def execute_arq_job_with_progress(
         job_args = {}
 
     # Initialize task key for tracking progress
-    task_key = f"task:brief_{brief_id}:{task_name}"
+    task_key = f"task:document_{document_id}:{task_name}"
 
     try:
         # Check if key exists before deleting to avoid creating a "none" type key
@@ -233,14 +237,16 @@ async def execute_arq_job_with_progress(
 
     try:
         # Generate a deterministic job ID
-        job_id = get_deterministic_job_id(task_name, brief_id)
+        job_id = get_deterministic_job_id(task_name, document_id)
 
-        # Prepare job arguments - don't automatically add brief_id to all jobs
-        # This caused problems with functions that don't accept brief_id
+        # Prepare job arguments - don't automatically add document_id to all jobs
+        # This caused problems with functions that don't accept document_id
         all_job_args = job_args.copy() if job_args else {}
 
         # Enqueue the job
-        logger.info(f"Enqueuing job {job_func_name} with ID {job_id} for brief {brief_id}")
+        logger.info(
+            f"Enqueuing job {job_func_name} with ID {job_id} for document {document_id}"
+        )
         job = await redis.enqueue_job(job_func_name, **all_job_args, _queue_name=queue_name, _job_id=job_id)
 
         if job is None:
@@ -327,11 +333,13 @@ async def execute_arq_job_with_progress(
         return {"status": "error", "message": error_msg}
 
 
-async def update_brief_metadata(brief_id: int, metadata: dict[str, Any], redis: Redis | None = None) -> bool:
+async def update_brief_metadata(
+    document_id: int, metadata: dict[str, Any], redis: Redis | None = None
+) -> bool:
     """Update brief metadata with optimized transaction pattern.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the document
         metadata: Metadata to update or merge
 
     Returns:
@@ -341,25 +349,31 @@ async def update_brief_metadata(brief_id: int, metadata: dict[str, Any], redis: 
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    logger.error(f"Brief {brief_id} not found when updating metadata")
+                document = await session.get(Document, document_id)
+                if not document:
+                    logger.error(
+                        f"Document {document_id} not found when updating metadata"
+                    )
                     return False
                 # Commit happens here, releasing locks
 
             # Step 2: Prepare data (without holding locks)
             existing_metadata = {}
-            if brief.brief_metadata:
-                if isinstance(brief.brief_metadata, dict):
-                    existing_metadata = brief.brief_metadata
-                elif isinstance(brief.brief_metadata, str):
+            if document.analysis_metadata:
+                if isinstance(document.analysis_metadata, dict):
+                    existing_metadata = document.analysis_metadata
+                elif isinstance(document.analysis_metadata, str):
                     # Try to parse it as JSON if it's a string
                     try:
-                        existing_metadata = json.loads(brief.brief_metadata)
+                        existing_metadata = json.loads(document.analysis_metadata)
                     except json.JSONDecodeError:
-                        logger.error(f"Failed to parse brief_metadata as JSON: {brief.brief_metadata}")
+                        logger.error(
+                            f"Failed to parse document.analysis_metadata as JSON: {document.analysis_metadata}"
+                        )
                 else:
-                    logger.error(f"Unexpected brief_metadata type: {type(brief.brief_metadata)}")
+                    logger.error(
+                        f"Unexpected document.analysis_metadata type: {type(document.analysis_metadata)}"
+                    )
 
             if "keyword_scoring_weights" in metadata:
                 if len(metadata["keyword_scoring_weights"]) != len(settings.KEYWORD_SCORING_WEIGHTS):
@@ -372,23 +386,25 @@ async def update_brief_metadata(brief_id: int, metadata: dict[str, Any], redis: 
 
             # Step 3: Update database with a new transaction
             async with session.begin():
-                # Refresh the brief in case it was modified by another transaction
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    logger.error(f"Brief {brief_id} not found when updating metadata")
+                # Refresh the document in case it was modified by another transaction
+                document = await session.get(Document, document_id)
+                if not document:
+                    logger.error(
+                        f"Document {document_id} not found when updating metadata"
+                    )
                     return False
 
-                brief.brief_metadata = updated_metadata
+                document.analysis_metadata = updated_metadata
 
             return True
     except Exception as e:
-        logger.error(f"Error updating brief metadata: {str(e)}")
+        logger.error(f"Error updating document metadata: {str(e)}")
         return False
 
 
 async def execute_batch_tasks_with_progress(
     redis: Redis,
-    brief_id: int,
+    document_id: int,
     task_name: str,
     items: Sequence[T],
     process_item_func: Callable[[T], Awaitable[R]],
@@ -399,7 +415,7 @@ async def execute_batch_tasks_with_progress(
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        document_id: ID of the document
         task_name: Name of the task for progress tracking
         items: List of items to process
         process_item_func: Async function to process each item
@@ -410,7 +426,7 @@ async def execute_batch_tasks_with_progress(
         dict[str, Any]: Results for all items
     """
     # Initialize task key for tracking progress
-    task_key = f"task:brief_{brief_id}:{task_name}"
+    task_key = f"task:document_{document_id}:{task_name}"
 
     try:
         # Check if key exists before deleting to avoid creating a "none" type key
@@ -428,7 +444,7 @@ async def execute_batch_tasks_with_progress(
         logger.error(f"Error initializing Redis task key for {task_name}: {str(e)}")
 
     if not items:
-        logger.warning(f"No {item_name}s found for brief {brief_id}")
+        logger.warning(f"No {item_name}s found for document {document_id}")
         try:
             await update_task_status(
                 redis=redis,
@@ -440,7 +456,7 @@ async def execute_batch_tasks_with_progress(
             )
         except Exception:
             pass
-        return {"status": f"no_{item_name}s", "brief_id": brief_id}
+        return {"status": f"no_{item_name}s", "document_id": document_id}
 
     # Update progress - found items
     try:
@@ -556,13 +572,18 @@ async def execute_batch_tasks_with_progress(
             f"{task_name}_completed_at": datetime.now(UTC).isoformat(),
             f"{task_name}_stats": {"total": len(items), "completed": completed, "failed": failed, "skipped": skipped},
         }
-        await update_brief_metadata(brief_id, metadata)
+        await update_brief_metadata(document_id, metadata)
     except Exception as e:
         logger.error(f"Error updating brief metadata for {task_name}: {str(e)}")
 
     return {
         "status": "completed",
-        "brief_id": brief_id,
-        "stats": {"total": len(items), "completed": completed, "failed": failed, "skipped": skipped},
+        "document_id": document_id,
+        "stats": {
+            "total": len(items),
+            "completed": completed,
+            "failed": failed,
+            "skipped": skipped,
+        },
         "results": results,
     }

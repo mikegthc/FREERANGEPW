@@ -705,10 +705,10 @@ async def process_unified_content_analysis_for_graph(
 
     The function expects:
     - redis: Redis client instance
-    - brief_id: ID of the brief to process
+    - document_id: ID of the document to process
     - force: (Optional) If True, force reprocessing even if already completed
 
-    These can be provided as positional arguments (redis, brief_id, force),
+    These can be provided as positional arguments (redis, document_id, force),
     keyword arguments, or inside a context dictionary.
 
     Args:
@@ -724,7 +724,7 @@ async def process_unified_content_analysis_for_graph(
 
         # Initialize variables
         redis = None
-        brief_id = None
+        document_id = None
         force = False
 
         # Simple extraction from kwargs first (most explicit)
@@ -732,20 +732,20 @@ async def process_unified_content_analysis_for_graph(
             redis = kwargs["redis"]
             logger.info("Found Redis in kwargs")
 
-        if "brief_id" in kwargs:
-            brief_id = kwargs["brief_id"]
-            logger.info(f"Found brief_id in kwargs: {brief_id}")
+        if "document_id" in kwargs:
+            document_id = kwargs["document_id"]
+            logger.info(f"Found document_id in kwargs: {document_id}")
 
         if "force" in kwargs and isinstance(kwargs["force"], bool):
             force = kwargs["force"]
             logger.info(f"Found force in kwargs: {force}")
 
-        # Handle standard positional args pattern (redis, brief_id, force)
-        if len(args) >= 2 and redis is None and brief_id is None:
+        # Handle standard positional args pattern (redis, document_id, force)
+        if len(args) >= 2 and redis is None and document_id is None:
             if isinstance(args[0], Redis) and isinstance(args[1], int):
                 redis = args[0]
-                brief_id = args[1]
-                logger.info(f"Using standard positional args pattern (redis, brief_id): {brief_id}")
+                document_id = args[1]
+                logger.info(f"Using standard positional args pattern (redis, document_id): {document_id}")
 
                 # Check for force parameter
                 if len(args) >= 3 and isinstance(args[2], bool):
@@ -760,27 +760,27 @@ async def process_unified_content_analysis_for_graph(
                     redis = arg["redis"]
                     logger.info("Found Redis in context dict")
 
-                # Try to find brief_id
-                if brief_id is None and "brief_id" in arg:
-                    brief_id = arg["brief_id"]
-                    logger.info(f"Found brief_id in context dict: {brief_id}")
+                # Try to find document_id
+                if document_id is None and "document_id" in arg:
+                    document_id = arg["document_id"]
+                    logger.info(f"Found document_id in context dict: {document_id}")
 
                 # Try to find force
                 if "force" in arg:
                     force = arg["force"]
                     logger.info(f"Found force in context dict: {force}")
 
-        # Check for int arg (assume it's brief_id)
-        if brief_id is None:
+        # Check for int arg (assume it's document_id)
+        if document_id is None:
             for arg in args:
                 if isinstance(arg, int):
-                    brief_id = arg
-                    logger.info(f"Found brief_id as integer arg: {brief_id}")
+                    document_id = arg
+                    logger.info(f"Found document_id as integer arg: {document_id}")
                     break
 
         # Validate we have the necessary parameters
-        if brief_id is None or not isinstance(brief_id, int):
-            raise ValueError("Missing or invalid brief_id parameter")
+        if document_id is None or not isinstance(document_id, int):
+            raise ValueError("Missing or invalid document_id parameter")
 
         # Get Redis client if not provided
         if redis is None:
@@ -790,35 +790,61 @@ async def process_unified_content_analysis_for_graph(
             redis = await get_redis_client_from_config()
 
         # Execute the content analysis task with progress tracking
-        logger.info(f"Calling analyze_content_for_brief with brief_id={brief_id}, force={force}")
-        return await execute_task_with_progress(
-            redis=redis,
-            task_key=f"task:brief_{brief_id}:content_analysis",
-            task_name="content_analysis",
-            brief_id=brief_id,
-            task_function=analyze_content_for_brief,
-            function_args=[brief_id, redis, force],  # Pass force parameter to the task function
-            timeout=1800,  # 30 minutes timeout
-            should_update_metadata=False,
-        )
+        # Generic wrapper - determine document type and route accordingly
+        from src.app.core.worker.tasks.document_tasks_generic import get_document_context
+        from src.app.models.enums import DocumentType
+
+        try:
+            doc_context = await get_document_context(document_id)
+            doc_type = doc_context["document_type"]
+            logger.info(f"Processing content analysis for {doc_type.value} document {document_id}")
+        except Exception as e:
+            logger.error(f"Failed to get document context for {document_id}: {e}")
+            return {"status": "error", "message": f"Document {document_id} not found or invalid"}
+
+        if doc_type in (DocumentType.BRIEF, DocumentType.COMPETITOR_ANALYSIS):
+            # For Brief documents, use the original implementation
+            logger.info(f"Calling analyze_content_for_brief with document_id={document_id}, force={force}")
+            return await execute_task_with_progress(
+                redis=redis,
+                task_key=f"task:document_{document_id}:content_analysis",
+                task_name="content_analysis",
+                document_id=document_id,
+                task_function=analyze_content_for_brief,
+                function_args=[
+                    document_id,
+                    redis,
+                    force,
+                ],  # Pass force parameter to the task function
+                timeout=1800,  # 30 minutes timeout
+                should_update_metadata=False,
+            )
+
+        elif doc_type in (DocumentType.KEYWORD_ANALYSIS):
+            # For keyword analysis documents, content analysis is not applicable (no tracked/competitor pages to analyze)
+            logger.info(f"Content analysis not applicable for {doc_type.value} {document_id}")
+            return {"status": "skipped", "message": f"Content analysis not applicable for {doc_type.value}"}
+
+        else:
+            return {"status": "error", "message": f"Unsupported document type: {doc_type}"}
 
     except Exception as e:
         logger.error(f"Error in process_unified_content_analysis_for_graph: {str(e)}", exc_info=True)
         return {"status": "error", "message": str(e)}
 
 
-async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, force: bool = False) -> dict[str, Any]:
+async def analyze_content_for_brief(document_id: int, redis: Redis | None = None, force: bool = False) -> dict[str, Any]:
     """Analyze content for both tracked pages and competitor pages.
 
     Args:
-        brief_id: ID of the brief to analyze
+        document_id: ID of the brief to analyze
         redis: Optional Redis client for status updates
         force: If True, force reprocessing even if already completed
 
     Returns:
         dict[str, Any]: Results of content analysis
     """
-    logger.info(f"Analyzing content for brief {brief_id}")
+    logger.info(f"Analyzing content for brief {document_id}")
 
     # If redis client wasn't provided, get one
     if redis is None:
@@ -834,7 +860,7 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
 
     try:
         # Get tracked pages
-        tracked_pages = await get_tracked_pages(brief_id)
+        tracked_pages = await get_tracked_pages(document_id)
 
         # Get competitor pages
         async with optimized_transaction_pattern() as session:
@@ -844,13 +870,13 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
                 stmt_cp = (
                     select(CompetitorPage)
                     .join(BriefCompetitor, BriefCompetitor.competitor_page_id == CompetitorPage.id)
-                    .where(BriefCompetitor.brief_id == brief_id, CompetitorPage.is_deleted == False)
+                    .where(BriefCompetitor.document_id == document_id, CompetitorPage.is_deleted == False)
                 )
                 result_cp = await session.execute(stmt_cp)
                 competitor_pages = result_cp.scalars().all()
 
         logger.info(
-            f"Found {len(tracked_pages)} tracked pages and {len(competitor_pages)} competitor pages for brief {brief_id}"
+            f"Found {len(tracked_pages)} tracked pages and {len(competitor_pages)} competitor pages for brief {document_id}"
         )
 
         # Calculate total pages for progress tracking
@@ -858,7 +884,7 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
         processed_pages = 0
 
         # Update status for progress tracking
-        status_key = f"task:brief_{brief_id}:content_analysis"
+        status_key = f"task:document_{document_id}:content_analysis"
         await update_task_status(
             redis=redis,
             task_key=status_key,
@@ -889,7 +915,7 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
                             continue
 
                     # Create a minimal context for analyze_snapshot
-                    ctx = {"redis": redis, "brief_id": brief_id}
+                    ctx = {"redis": redis, "document_id": document_id}
 
                     # Use the unified analyze_snapshot function
                     result = await analyze_snapshot(ctx, snapshot.id)
@@ -979,7 +1005,7 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
                             continue
 
                     # Create a minimal context for analyze_snapshot
-                    ctx = {"redis": redis, "brief_id": brief_id}
+                    ctx = {"redis": redis, "document_id": document_id}
 
                     # Use the unified analyze_snapshot function
                     result = await analyze_snapshot(ctx, c_snapshot.id)
@@ -1045,7 +1071,7 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
 
         # Update brief metadata with analysis results
         await update_brief_metadata(
-            brief_id=brief_id,
+            document_id=document_id,
             metadata={
                 "content_analysis_results": {
                     "tracked_pages_analyzed": len(tracked_results),
@@ -1074,7 +1100,7 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
         )
 
         # Also update the task chain key that the frontend is polling
-        task_chain_key = f"brief:{brief_id}:task_chain"
+        task_chain_key = f"document:{document_id}:task_chain"
         try:
             # Get existing tasks data
             task_data = await safe_hgetall(redis, task_chain_key, {})
@@ -1110,7 +1136,7 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
                 expire_seconds=86400,  # 24 hours TTL
             )
 
-            logger.info(f"Updated task chain status for content_analysis in brief {brief_id}")
+            logger.info(f"Updated task chain status for content_analysis in brief {document_id}")
         except Exception as e:
             logger.error(f"Error updating task chain status: {str(e)}")
             # Continue despite this error - the main task has completed successfully
@@ -1129,11 +1155,11 @@ async def analyze_content_for_brief(brief_id: int, redis: Redis | None = None, f
         return simplified_results
 
     except Exception as e:
-        logger.error(f"Error in content analysis for brief {brief_id}: {str(e)}")
+        logger.error(f"Error in content analysis for brief {document_id}: {str(e)}")
 
         # Update task status to failed
         try:
-            status_key = f"task:brief_{brief_id}:content_analysis"
+            status_key = f"task:document_{document_id}:content_analysis"
             await update_task_status(
                 redis=redis, task_key=status_key, status="failed", task_name="content_analysis", error=str(e)
             )

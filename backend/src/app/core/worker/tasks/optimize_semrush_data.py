@@ -28,7 +28,7 @@ BATCH_SIZE = 50  # Default batch size, can be overridden from settings
 
 async def process_semrush_data(
     ctx: Mapping[str, Any],
-    brief_id: int,
+    document_id: int,
     force: bool = False,
     keyword_ids: Sequence[int] | None = None,
     **kwargs: Any,
@@ -40,7 +40,7 @@ async def process_semrush_data(
 
     Args:
         ctx: ARQ worker context
-        brief_id: ID of the brief to process
+        document_id: ID of the brief to process
         force: If True, will reprocess keywords even if they already have data
         keyword_ids: Optional list of specific keyword IDs to process
         **kwargs: Additional parameters passed by ARQ, including _ctx
@@ -48,7 +48,7 @@ async def process_semrush_data(
     Returns:
         Dict[str, Any]: Results of the processing
     """
-    logger.info(f"Processing SEMrush data for brief {brief_id} with force={force}")
+    logger.info(f"Processing SEMrush data for brief {document_id} with force={force}")
 
     # Get resources from context
     redis = ctx.get("redis")
@@ -62,7 +62,7 @@ async def process_semrush_data(
         )
 
     # Define task key for status updates
-    task_key = f"task:brief_{brief_id}:semrush_data"
+    task_key = f"task:document_{document_id}:semrush_data"
 
     # Initialize task status
     if redis:
@@ -70,7 +70,7 @@ async def process_semrush_data(
 
     try:
         # Step 1: Get keywords to process
-        keywords_to_process, brief = await get_keywords_to_process(brief_id, force, keyword_ids)
+        keywords_to_process, brief = await get_keywords_to_process(document_id, force, keyword_ids)
 
         # Update progress
         if redis:
@@ -85,7 +85,7 @@ async def process_semrush_data(
 
         # Early return if no keywords to process
         if not keywords_to_process:
-            logger.info(f"No keywords to process for brief {brief_id}")
+            logger.info(f"No keywords to process for brief {document_id}")
             if redis:
                 await update_task_status(
                     redis=redis,
@@ -101,7 +101,7 @@ async def process_semrush_data(
         result = await process_keyword_batches(keywords_to_process, brief, semrush_service, redis, task_key)
 
         # Step 3: Update brief metadata with completion information
-        await update_brief_metadata(brief_id, result)
+        await update_brief_metadata(document_id, result)
 
         # Return the result
         return result
@@ -133,12 +133,12 @@ async def process_semrush_data(
 
 
 async def get_keywords_to_process(
-    brief_id: int, force: bool, keyword_ids: Sequence[int] | None = None
+    document_id: int, force: bool, keyword_ids: Sequence[int] | None = None
 ) -> tuple[list[tuple[BriefKeyword, str]], Brief]:
     """Get the keywords that need to be processed.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the brief
         force: Whether to process all keywords even if they have data
         keyword_ids: Optional list of specific keyword IDs to process
 
@@ -156,9 +156,9 @@ async def get_keywords_to_process(
             from sqlalchemy import and_, select
 
             # Get the brief
-            brief = await session.get(Brief, brief_id)
+            brief = await session.get(Brief, document_id)
             if not brief:
-                raise ValueError(f"Brief {brief_id} not found")
+                raise ValueError(f"Brief {document_id} not found")
 
             # Query for keywords
             if keyword_ids:
@@ -168,7 +168,7 @@ async def get_keywords_to_process(
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
                     .where(
                         and_(
-                            BriefKeyword.brief_id == brief_id,
+                            BriefKeyword.document_id == document_id,
                             BriefKeyword.is_deleted == False,
                             BriefKeyword.keyword_id.in_(keyword_ids),
                         )
@@ -179,7 +179,7 @@ async def get_keywords_to_process(
                 stmt = (
                     select(BriefKeyword, Keyword)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(and_(BriefKeyword.brief_id == brief_id, BriefKeyword.is_deleted == False))
+                    .where(and_(BriefKeyword.document_id == document_id, BriefKeyword.is_deleted == False))
                 )
 
             result = await session.execute(stmt)
@@ -474,23 +474,23 @@ async def process_batch_results(
     return successful, failed
 
 
-async def update_brief_metadata(brief_id: int, result: Mapping[str, Any]) -> None:
+async def update_brief_metadata(document_id: int, result: Mapping[str, Any]) -> None:
     """Update brief metadata with SEMrush data processing results.
 
     Args:
-        brief_id: ID of the brief
+        document_id: ID of the brief
         result: Processing results
     """
     async with optimized_transaction_pattern() as session:
         # Query brief in a short transaction
         async with session.begin():
-            brief = await session.get(Brief, brief_id)
+            brief = await session.get(Brief, document_id)
             if not brief:
-                logger.error(f"Brief {brief_id} not found when updating metadata")
+                logger.error(f"Brief {document_id} not found when updating metadata")
                 return
 
         # Update metadata
-        metadata = brief.brief_metadata or {}
+        metadata = brief.analysis_metadata or {}
         if isinstance(metadata, str):
             import json
 
@@ -513,32 +513,32 @@ async def update_brief_metadata(brief_id: int, result: Mapping[str, Any]) -> Non
 
         # Update brief in a new transaction
         async with session.begin():
-            brief = await session.get(Brief, brief_id)
+            brief = await session.get(Brief, document_id)
             if brief:
-                brief.brief_metadata = metadata
+                brief.analysis_metadata = metadata
 
 
 async def process_semrush_data_for_graph(
-    redis: Redis, brief_id: int, force: bool = False, **kwargs: Any
+    redis: Redis, document_id: int, force: bool = False, **kwargs: Any
 ) -> dict[str, Any]:
-    """Process SEMrush keyword data for a brief as part of a TaskGraph.
+    """Process SEMrush keyword data for a document as part of a TaskGraph.
 
     This function is meant to be called directly from the TaskGraph architecture
     and handles all interactions with the SEMrush API and database updates.
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        document_id: ID of the document
         force: Whether to force reprocessing even if data already exists
         **kwargs: Additional parameters passed by the TaskGraph system
 
     Returns:
         Dict[str, Any]: Processing results
     """
-    logger.info(f"Processing SEMrush data for brief {brief_id} with TaskGraph, force={force}")
+    logger.info(f"Processing SEMrush data for document {document_id} with TaskGraph, force={force}")
 
     # Define the task key for status tracking
-    task_key = f"task:brief_{brief_id}:semrush_data"
+    task_key = f"task:document_{document_id}:semrush_data"
 
     # Initialize task status
     await update_task_status(redis=redis, task_key=task_key, status="running", progress=0, task_name="semrush_data")
@@ -550,7 +550,7 @@ async def process_semrush_data_for_graph(
         )
 
         # Step 1: Get keywords to process
-        keywords_to_process, brief = await get_keywords_to_process(brief_id, force)
+        keywords_to_process, brief = await get_keywords_to_process(document_id, force)
 
         # Update progress
         await update_task_status(
@@ -564,7 +564,7 @@ async def process_semrush_data_for_graph(
 
         # Early return if no keywords to process
         if not keywords_to_process:
-            logger.info(f"No keywords to process for brief {brief_id}")
+            logger.info(f"No keywords to process for brief {document_id}")
             await update_task_status(
                 redis=redis,
                 task_key=task_key,
@@ -579,9 +579,9 @@ async def process_semrush_data_for_graph(
         result = await process_keyword_batches(keywords_to_process, brief, semrush_service, redis, task_key)
 
         # Step 3: Update brief metadata with completion information
-        await update_brief_metadata(brief_id, result)
+        await update_brief_metadata(document_id, result)
 
-        logger.info(f"SEMrush data processing completed for brief {brief_id}: {result}")
+        logger.info(f"SEMrush data processing completed for document {document_id}: {result}")
         return result
 
     except Exception as e:

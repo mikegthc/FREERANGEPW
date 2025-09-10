@@ -39,8 +39,8 @@ async def debug_keyword_scoring(brief_id: int, limit: int = 10):
 
             # Get primary intent from brief
             primary_intent = []
-            if brief.brief_metadata and "primary_intent" in brief.brief_metadata:
-                primary_intent = brief.brief_metadata["primary_intent"]
+            if brief.analysis_metadata and "primary_intent" in brief.analysis_metadata:
+                primary_intent = brief.analysis_metadata["primary_intent"]
 
             logger.info(f"Brief: {brief.id}")
             logger.info(f"Focus keyword: {brief.focus_keyword}")
@@ -50,7 +50,7 @@ async def debug_keyword_scoring(brief_id: int, limit: int = 10):
             stmt = (
                 select(BriefKeyword, Keyword.keyword_text)
                 .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                .where(BriefKeyword.brief_id == brief_id)
+                .where(BriefKeyword.document_id == brief_id)
                 .order_by(BriefKeyword.score.desc())
                 .limit(limit)
             )
@@ -61,7 +61,7 @@ async def debug_keyword_scoring(brief_id: int, limit: int = 10):
             stmt = (
                 select(BriefKeyword, Keyword.keyword_text)
                 .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                .where(BriefKeyword.brief_id == brief_id)
+                .where(BriefKeyword.document_id == brief_id)
                 .limit(1000)
             )
             result = await session.execute(stmt)
