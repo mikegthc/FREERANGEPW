@@ -35,7 +35,7 @@ class DeadlockDetector:
     async def _check_stuck_tasks(self) -> None:
         """Check for tasks that might be stuck/deadlocked."""
         # Get all task chains from Redis
-        task_keys = await self.redis.keys("brief:*:task_chain")
+        task_keys = await self.redis.keys("document:*:task_chain")
 
         for task_key in task_keys:
             try:
@@ -75,7 +75,7 @@ class DeadlockDetector:
 
         try:
             # Delete the task chain data
-            key = f"brief:{brief_id}:task_chain"
+            key = f"document:{brief_id}:task_chain"
             await self.redis.delete(key)
 
             # Re-queue the brief using the graph-based approach
@@ -86,8 +86,8 @@ class DeadlockDetector:
             async with get_db_session() as session:
                 brief = await session.get(Brief, brief_id)
                 if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
+                    brief.analysis_metadata = {
+                        **(brief.analysis_metadata or {}),
                         "deadlock_resolved": True,
                         "deadlock_resolved_at": datetime.now(UTC).isoformat(),
                         "deadlock_task": current_task,

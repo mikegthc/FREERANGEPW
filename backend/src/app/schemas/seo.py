@@ -37,7 +37,7 @@ class BriefBase(BaseModel):
     priority: Annotated[int, Field(strict=True, ge=0, le=5)] | None = None
     due_date: datetime | None = None
     focus_keyword: Annotated[str, Field(min_length=1, max_length=100)] | None = None
-    brief_metadata: dict[str, Any] | None = None
+    analysis_metadata: dict[str, Any] | None = None
     assigned_to_id: int | None = None
     country: CountryEnum | None = None
     language: LanguageEnum | None = None
@@ -145,7 +145,7 @@ class BriefInDB(BriefBase, AuditableSchema):
 
     model_config = {"from_attributes": True}
 
-    @field_validator("brief_metadata", mode="before")
+    @field_validator("analysis_metadata", mode="before")
     @classmethod
     def _none_to_empty_dict(cls, v: dict | None) -> dict:
         """Convert None to an empty dictionary."""

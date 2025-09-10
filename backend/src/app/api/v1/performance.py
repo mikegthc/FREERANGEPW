@@ -32,7 +32,7 @@ async def get_performance(
     # Get the tracked page for this brief
     tracked_page_result = await session.execute(
         select(TrackedPage)
-        .where(TrackedPage.brief_id == brief_id)
+        .where(TrackedPage.document_id == brief_id)
         .where(TrackedPage.is_deleted == False)  # noqa: E712
         .limit(1)
     )
@@ -55,7 +55,7 @@ async def get_performance(
     # Get the performance section text
     section_result = await session.execute(
         select(BriefSection)
-        .where(BriefSection.brief_id == brief_id)
+        .where(BriefSection.document_id == brief_id)
         .where(BriefSection.name == "performance")
         .where(BriefSection.is_deleted == False)  # noqa: E712
     )

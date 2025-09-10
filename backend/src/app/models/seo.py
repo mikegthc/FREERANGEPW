@@ -1,7 +1,7 @@
 """SEO models."""
 
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, ClassVar
+from typing import TYPE_CHECKING, Any, ClassVar, cast
 
 from sqlalchemy import (
     Boolean,
@@ -18,7 +18,7 @@ from sqlalchemy import (
 )
 from sqlalchemy import Enum as SQLAlchemyEnum
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.orm import Mapped, foreign, mapped_column, relationship
 from sqlalchemy_utils import generic_relationship
 
 from ..core.db.base_model import Base, UserTrackedBase
@@ -44,6 +44,12 @@ class Document(UserTrackedBase):
     )  # polymorphic discriminator
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
 
+    # Shared fields across all document types
+    title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="draft")
+    focus_keyword: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
     __mapper_args__ = {
         "polymorphic_on": type,
         "with_polymorphic": "*",  # lets you query Document and get all subclasses
@@ -63,24 +69,30 @@ class Brief(Document):
         index=True,
         autoincrement=False,
     )
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    description: Mapped[str] = mapped_column(Text, nullable=True)
-    status: Mapped[str] = mapped_column(
-        String(30), default="draft"
-    )  # draft, in_progress, processing, completed, completed_with_warnings, failed, archived
-    priority: Mapped[int | None] = mapped_column(Integer, nullable=True)  # 1 (highest) to 5 (lowest)
-    due_date: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    focus_keyword: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    priority: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )  # 1 (highest) to 5 (lowest)
+    due_date: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Processing timestamps
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Metadata
-    brief_metadata: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)  # For flexible extension
+    analysis_metadata: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB, nullable=True
+    )  # For flexible extension
 
     # User references
-    assigned_to_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    assigned_to_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id"), nullable=True, index=True
+    )
 
     # SERPAPI search context
     country: Mapped[CountryEnum] = mapped_column(
@@ -97,22 +109,34 @@ class Brief(Document):
     # Relationships
     tenant: Mapped["Tenant"] = relationship("Tenant", back_populates="briefs")
     tracked_pages: Mapped[list["TrackedPage"]] = relationship(
-        "TrackedPage", back_populates="brief", cascade="all, delete-orphan", lazy="selectin"
+        "TrackedPage",
+        primaryjoin="and_(foreign(TrackedPage.document_id) == Brief.id)",
+        cascade="all, delete-orphan",
+        lazy="selectin",
     )
-    sections: Mapped[list["BriefSection"]] = relationship("BriefSection", back_populates="brief")
-    keywords: Mapped[list["BriefKeyword"]] = relationship("BriefKeyword", back_populates="brief")
-    assigned_to: Mapped["User"] = relationship("User", back_populates="assigned_briefs", foreign_keys=[assigned_to_id])
+    sections: Mapped[list["BriefSection"]] = relationship(
+        "BriefSection", primaryjoin="foreign(BriefSection.document_id) == Brief.id"
+    )
+    keywords: Mapped[list["BriefKeyword"]] = relationship(
+        "BriefKeyword", primaryjoin="foreign(BriefKeyword.document_id) == Brief.id"
+    )
+    assigned_to: Mapped["User"] = relationship(
+        "User", back_populates="assigned_briefs", foreign_keys=[assigned_to_id]
+    )
     serp_queries: Mapped[list["SerpQuery"]] = relationship(
-        "SerpQuery", back_populates="brief", cascade="all, delete-orphan"
+        "SerpQuery",
+        primaryjoin="foreign(SerpQuery.document_id) == Brief.id",
+        cascade="all, delete-orphan",
     )
     competitors: Mapped[list["BriefCompetitor"]] = relationship(
-        "BriefCompetitor", back_populates="brief", cascade="all, delete-orphan"
+        "BriefCompetitor",
+        primaryjoin="foreign(BriefCompetitor.document_id) == Brief.id",
+        cascade="all, delete-orphan",
     )
     content_optimizations: Mapped[list["ContentOptimization"]] = relationship(
         "ContentOptimization",
         back_populates="brief",
-        foreign_keys="[ContentOptimization.brief_id]",  # ← disambiguate the reverse side
-        primaryjoin="ContentOptimization.brief_id == Brief.id",
+        foreign_keys="[ContentOptimization.brief_id]",
     )
 
     # Non-mapped attributes
@@ -144,7 +168,10 @@ class Brief(Document):
         return [bc.competitor_page for bc in self.competitors if not bc.is_primary]
 
     async def add_competitor(
-        self, competitor_page: "CompetitorPage", is_primary: bool = False, source: str = "manual"
+        self,
+        competitor_page: "CompetitorPage",
+        is_primary: bool = False,
+        source: str = "manual",
     ) -> "BriefCompetitor":
         """Add a competitor to this brief."""
         from src.app.models.serp import BriefCompetitor
@@ -154,7 +181,8 @@ class Brief(Document):
 
         # Check if competitor already exists using SQLAlchemy
         existing: BriefCompetitor | None = next(
-            (bc for bc in competitors if bc.competitor_page_id == competitor_page.id), None
+            (bc for bc in competitors if bc.competitor_page_id == competitor_page.id),
+            None,
         )
 
         now = datetime.now(UTC)
@@ -166,7 +194,9 @@ class Brief(Document):
             existing.source = source
 
             existing_metadata = existing.competitor_metadata or {}
-            rank_history: list[dict[str, Any]] = get_nested(existing_metadata, ["rank_history"], [])
+            rank_history: list[dict[str, Any]] = get_nested(
+                existing_metadata, ["rank_history"], []
+            )
 
             existing.competitor_metadata = {
                 **existing_metadata,
@@ -174,20 +204,28 @@ class Brief(Document):
                 "source": source,
                 "rank_history": [
                     *rank_history,
-                    {"rank": existing.latest_rank, "date": now.isoformat()} if existing.latest_rank else None,
+                    (
+                        {"rank": existing.latest_rank, "date": now.isoformat()}
+                        if existing.latest_rank
+                        else None
+                    ),
                 ],
             }
             return existing
         else:
             # Create new competitor relationship
             brief_competitor = BriefCompetitor(
-                brief=self,
+                document=self,
                 competitor_page=competitor_page,
                 is_primary=is_primary,
                 source=source,
                 first_seen=now,
                 last_seen=now,
-                competitor_metadata={"created_at": now.isoformat(), "source": source, "rank_history": []},
+                competitor_metadata={
+                    "created_at": now.isoformat(),
+                    "source": source,
+                    "rank_history": [],
+                },
             )
             competitors.append(brief_competitor)
             return brief_competitor
@@ -195,14 +233,19 @@ class Brief(Document):
     async def update_competitor_rank(self, competitor_page_id: int, rank: int) -> None:
         """Update the latest rank for a competitor."""
         competitors = await self.awaitable_attrs.competitors
-        competitor = next((bc for bc in competitors if bc.competitor_page_id == competitor_page_id), None)
+        competitor = next(
+            (bc for bc in competitors if bc.competitor_page_id == competitor_page_id),
+            None,
+        )
         if competitor:
             competitor.latest_rank = rank
             competitor.latest_serp_check = datetime.now(UTC)
             competitor.last_seen = datetime.now(UTC)
 
             existing_metadata = competitor.competitor_metadata or {}
-            rank_history: list[dict[str, Any]] = get_nested(existing_metadata, ["rank_history"], [])
+            rank_history: list[dict[str, Any]] = get_nested(
+                existing_metadata, ["rank_history"], []
+            )
 
             competitor.competitor_metadata = {
                 **existing_metadata,
@@ -231,33 +274,23 @@ class ContentOptimization(Document):
         index=True,
         autoincrement=False,
     )
-    brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True, nullable=True)
-    page_snapshot_id: Mapped[int] = mapped_column(ForeignKey("page_snapshot.id"), index=True)
-    status: Mapped[str] = mapped_column(String(30), default="draft")
+    brief_id: Mapped[int | None] = mapped_column(
+        ForeignKey("brief.id"), index=True, nullable=True
+    )
+    page_snapshot_id: Mapped[int] = mapped_column(
+        ForeignKey("page_snapshot.id"), index=True
+    )
 
     # Relationships
-    brief: Mapped[Brief | None] = relationship(
+    brief: Mapped["Brief | None"] = relationship(
         "Brief",
-        back_populates="content_optimizations",
         foreign_keys=[brief_id],
-        primaryjoin="ContentOptimization.brief_id == Brief.id",
         lazy="selectin",
     )
-    page_snapshot: Mapped["PageSnapshot"] = relationship("PageSnapshot", back_populates="content_optimizations")
 
-    @property
-    def focus_keyword(self) -> str | None:
-        """Get the focus keyword from the associated brief."""
-        if self.brief:
-            return self.brief.focus_keyword
-        return None
-
-    @property
-    def description(self) -> str | None:
-        """Get the description from the associated brief."""
-        if self.brief:
-            return self.brief.description
-        return None
+    page_snapshot: Mapped["PageSnapshot"] = relationship(
+        "PageSnapshot", back_populates="content_optimizations"
+    )
 
     @property
     def tracked_page_url(self) -> str | None:
@@ -270,24 +303,15 @@ class ContentOptimization(Document):
         return None
 
     @property
-    def title(self) -> str:
-        """Get the title from the associated brief or page snapshot."""
-        if self.brief:
-            return self.brief.title
-        elif self.page_snapshot:
-            return self.page_snapshot.title
-        return "Untitled Content Optimization"
-
-    @property
     def country(self) -> str | None:
-        """Get the country code from the associated brief."""
+        """Get the country code from the associated document."""
         if self.brief:
             return self.brief.country
         return None
 
     @property
     def language(self) -> str | None:
-        """Get the language code from the associated brief."""
+        """Get the language code from the associated document."""
         if self.brief:
             return self.brief.language
         return None
@@ -305,15 +329,32 @@ class BriefSection(Base):
         return self.__str__()
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
-    name: Mapped[str] = mapped_column(String(100))  # e.g., "overview", "performance", etc.
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id"), index=True, nullable=False
+    )
+    name: Mapped[str] = mapped_column(
+        String(100)
+    )  # e.g., "overview", "performance", etc.
     content: Mapped[str] = mapped_column(Text)
     display: Mapped[bool] = mapped_column(default=True)
-    template_id: Mapped[int | None] = mapped_column(ForeignKey("section_templates.id"), nullable=True)
+    template_id: Mapped[int | None] = mapped_column(
+        ForeignKey("section_templates.id"), nullable=True
+    )
 
     # Relationships
-    brief: Mapped[Brief] = relationship("Brief", back_populates="sections")
-    template: Mapped["SectionTemplate"] = relationship("SectionTemplate", back_populates="sections")
+    document: Mapped[Document] = relationship("Document", foreign_keys=[document_id])
+    template: Mapped["SectionTemplate"] = relationship(
+        "SectionTemplate", back_populates="sections"
+    )
+
+    # Convenience property to access brief when document is a Brief
+    @property
+    def brief(self) -> "Brief | None":
+        """Get the brief if the document is of type Brief."""
+        doc = self.document
+        if doc and doc.type == DocumentType.BRIEF:
+            return cast("Brief", doc)
+        return None
 
 
 class PageSnapshot(Base):
@@ -322,7 +363,9 @@ class PageSnapshot(Base):
     __tablename__ = "page_snapshot"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tracked_page_id: Mapped[int | None] = mapped_column(ForeignKey("tracked_pages.id"), nullable=True, index=True)
+    tracked_page_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tracked_pages.id"), nullable=True, index=True
+    )
     url: Mapped[str] = mapped_column(String(2048), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
@@ -336,7 +379,9 @@ class PageSnapshot(Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     markdown_content: Mapped[str | None] = mapped_column(Text, nullable=True)
-    analyzed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    analyzed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Analysis data
     content_analysis: Mapped[dict[str, Any] | None] = mapped_column(
@@ -354,7 +399,12 @@ class PageSnapshot(Base):
                 "faqs": {"count": 0, "items": [], "has_schema_markup": False},
                 "images": {"count": 0, "with_alt": 0, "details": []},
                 "tables": {"count": 0, "with_headers": 0, "details": []},
-                "links": {"internal_count": 0, "external_count": 0, "internal_links": [], "external_links": []},
+                "links": {
+                    "internal_count": 0,
+                    "external_count": 0,
+                    "internal_links": [],
+                    "external_links": [],
+                },
                 "ctas": {"count": 0, "items": [], "by_section": {}},
             },
             "seo_metrics": {
@@ -369,53 +419,83 @@ class PageSnapshot(Base):
                     "h6_count": 0,
                 },
                 "keyword_density": {},
-                "meta_tags": {"title": None, "description": None, "robots": None, "canonical": None},
+                "meta_tags": {
+                    "title": None,
+                    "description": None,
+                    "robots": None,
+                    "canonical": None,
+                },
             },
             "performance_metrics": {
                 "load_time": None,
                 "page_size": None,
-                "resource_counts": {"scripts": 0, "stylesheets": 0, "images": 0, "fonts": 0},
+                "resource_counts": {
+                    "scripts": 0,
+                    "stylesheets": 0,
+                    "images": 0,
+                    "fonts": 0,
+                },
             },
         },
     )
 
     # Relationships
-    tracked_page: Mapped["TrackedPage"] = relationship("TrackedPage", back_populates="snapshots")
-    headings: Mapped[list["SnapshotHeading"]] = relationship("SnapshotHeading", back_populates="snapshot")
-    page_content: Mapped[list["PageContent"]] = relationship("PageContent", back_populates="snapshot")
+    tracked_page: Mapped["TrackedPage"] = relationship(
+        "TrackedPage", back_populates="snapshots"
+    )
+    headings: Mapped[list["SnapshotHeading"]] = relationship(
+        "SnapshotHeading", back_populates="snapshot"
+    )
+    page_content: Mapped[list["PageContent"]] = relationship(
+        "PageContent", back_populates="snapshot"
+    )
     content_optimizations: Mapped[list["ContentOptimization"]] = relationship(
-        "ContentOptimization", back_populates="page_snapshot", foreign_keys="[ContentOptimization.page_snapshot_id]"
+        "ContentOptimization",
+        back_populates="page_snapshot",
+        foreign_keys="[ContentOptimization.page_snapshot_id]",
     )
 
     @property
     def faq_count(self) -> int | None:
         """Get FAQ count from content analysis."""
-        return get_nested(self.content_analysis or {}, ["content_elements", "faqs", "count"])
+        return get_nested(
+            self.content_analysis or {}, ["content_elements", "faqs", "count"]
+        )
 
     @property
     def image_count(self) -> int | None:
         """Get image count from content analysis."""
-        return get_nested(self.content_analysis or {}, ["content_elements", "images", "count"])
+        return get_nested(
+            self.content_analysis or {}, ["content_elements", "images", "count"]
+        )
 
     @property
     def table_count(self) -> int | None:
         """Get table count from content analysis."""
-        return get_nested(self.content_analysis or {}, ["content_elements", "tables", "count"])
+        return get_nested(
+            self.content_analysis or {}, ["content_elements", "tables", "count"]
+        )
 
     @property
     def internal_link_count(self) -> int | None:
         """Get internal link count from content analysis."""
-        return get_nested(self.content_analysis or {}, ["content_elements", "links", "internal_count"])
+        return get_nested(
+            self.content_analysis or {}, ["content_elements", "links", "internal_count"]
+        )
 
     @property
     def external_link_count(self) -> int | None:
         """Get external link count from content analysis."""
-        return get_nested(self.content_analysis or {}, ["content_elements", "links", "external_count"])
+        return get_nested(
+            self.content_analysis or {}, ["content_elements", "links", "external_count"]
+        )
 
     @property
     def cta_count(self) -> int | None:
         """Get CTA count from content analysis."""
-        return get_nested(self.content_analysis or {}, ["content_elements", "ctas", "count"])
+        return get_nested(
+            self.content_analysis or {}, ["content_elements", "ctas", "count"]
+        )
 
 
 class PageContent(Base):
@@ -447,7 +527,9 @@ class PageContent(Base):
     target_id = mapped_column(Integer, nullable=True)
 
     # Relationships
-    snapshot: Mapped[PageSnapshot] = relationship("PageSnapshot", back_populates="page_content")
+    snapshot: Mapped[PageSnapshot] = relationship(
+        "PageSnapshot", back_populates="page_content"
+    )
     target = generic_relationship(target_type, target_id)
 
 
@@ -463,15 +545,21 @@ class SnapshotHeading(Base):
     position: Mapped[int] = mapped_column(Integer)  # Order in document
 
     # Relationships
-    snapshot: Mapped[PageSnapshot] = relationship("PageSnapshot", back_populates="headings")
-    placements: Mapped[list["Placement"]] = relationship("Placement", back_populates="heading")
+    snapshot: Mapped[PageSnapshot] = relationship(
+        "PageSnapshot", back_populates="headings"
+    )
+    placements: Mapped[list["Placement"]] = relationship(
+        "Placement", back_populates="heading"
+    )
 
 
 class Keyword(Base):
     """Global keyword library."""
 
     __tablename__ = "keyword"
-    __table_args__ = (UniqueConstraint("keyword_text", "language", name="uq_keyword_text_language"),)
+    __table_args__ = (
+        UniqueConstraint("keyword_text", "language", name="uq_keyword_text_language"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     keyword_text: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -482,21 +570,31 @@ class Keyword(Base):
     intent: Mapped[str | None] = mapped_column(String(100), nullable=True)
     suggested: Mapped[bool] = mapped_column(default=False)
     ai_suggested: Mapped[bool] = mapped_column(default=False)
-    competitor_usage: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    competitor_usage: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB, nullable=True
+    )
 
     # Relationships
-    brief_keywords: Mapped[list["BriefKeyword"]] = relationship("BriefKeyword", back_populates="keyword")
-    placements: Mapped[list["Placement"]] = relationship("Placement", back_populates="keyword")
+    brief_keywords: Mapped[list["BriefKeyword"]] = relationship(
+        "BriefKeyword", back_populates="keyword"
+    )
+    placements: Mapped[list["Placement"]] = relationship(
+        "Placement", back_populates="keyword"
+    )
 
 
 class BriefKeyword(Base):
-    """Keywords associated with a brief."""
+    """Keywords associated with a document (brief)."""
 
     __tablename__ = "brief_keyword"
-    __table_args__ = (UniqueConstraint("brief_id", "keyword_id", name="uq_brief_keyword"),)
+    __table_args__ = (
+        UniqueConstraint("document_id", "keyword_id", name="uq_document_keyword"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    brief_id: Mapped[int] = mapped_column(ForeignKey("brief.id"), index=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id"), index=True, nullable=False
+    )
     keyword_id: Mapped[int] = mapped_column(ForeignKey("keyword.id"), index=True)
     volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kd: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Keyword Difficulty
@@ -505,16 +603,29 @@ class BriefKeyword(Base):
     intent: Mapped[str | None] = mapped_column(String(100), nullable=True)
     suggested: Mapped[bool] = mapped_column(default=False)
     ai_suggested: Mapped[bool] = mapped_column(default=False)
-    competitor_usage: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    competitor_usage: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB, nullable=True
+    )
     is_primary: Mapped[bool] = mapped_column(Boolean, default=False)
     source: Mapped[str | None] = mapped_column(
         String(50), nullable=True
     )  # e.g., "semrush", "tracked_page", "competitor"
 
     # Relationships
-    brief: Mapped[Brief] = relationship("Brief", back_populates="keywords")
+    document: Mapped[Document] = relationship("Document", foreign_keys=[document_id])
     keyword: Mapped[Keyword] = relationship("Keyword", back_populates="brief_keywords")
-    placements: Mapped[list["Placement"]] = relationship("Placement", back_populates="brief_keyword")
+    placements: Mapped[list["Placement"]] = relationship(
+        "Placement", back_populates="brief_keyword"
+    )
+
+    # Convenience property to access brief when document is a Brief
+    @property
+    def brief(self) -> "Brief | None":
+        """Get the brief if the document is of type Brief."""
+        doc = self.document
+        if doc and doc.type == DocumentType.BRIEF:
+            return cast("Brief", doc)
+        return None
 
 
 class Placement(Base):
@@ -523,18 +634,30 @@ class Placement(Base):
     __tablename__ = "placement"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    brief_keyword_id: Mapped[int] = mapped_column(ForeignKey("brief_keyword.id"), index=True)
-    snapshot_heading_id: Mapped[int] = mapped_column(ForeignKey("snapshot_heading.id"), index=True)
+    brief_keyword_id: Mapped[int] = mapped_column(
+        ForeignKey("brief_keyword.id"), index=True
+    )
+    snapshot_heading_id: Mapped[int] = mapped_column(
+        ForeignKey("snapshot_heading.id"), index=True
+    )
     manual: Mapped[bool] = mapped_column(default=False)
-    tracked_page_id: Mapped[int] = mapped_column(ForeignKey("tracked_pages.id"), nullable=False)
+    tracked_page_id: Mapped[int] = mapped_column(
+        ForeignKey("tracked_pages.id"), nullable=False
+    )
     keyword_id: Mapped[int] = mapped_column(ForeignKey("keyword.id"), nullable=False)
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     # Relationships
-    brief_keyword: Mapped[BriefKeyword] = relationship("BriefKeyword", back_populates="placements")
-    heading: Mapped[SnapshotHeading] = relationship("SnapshotHeading", back_populates="placements")
-    tracked_page: Mapped["TrackedPage"] = relationship("TrackedPage", back_populates="placements")
+    brief_keyword: Mapped[BriefKeyword] = relationship(
+        "BriefKeyword", back_populates="placements"
+    )
+    heading: Mapped[SnapshotHeading] = relationship(
+        "SnapshotHeading", back_populates="placements"
+    )
+    tracked_page: Mapped["TrackedPage"] = relationship(
+        "TrackedPage", back_populates="placements"
+    )
     keyword: Mapped[Keyword] = relationship("Keyword", back_populates="placements")
 
 
@@ -542,18 +665,28 @@ class PerformanceMetrics(Base):
     """Performance metrics for a tracked page."""
 
     __tablename__ = "performance_metrics"
-    __table_args__ = (UniqueConstraint("tracked_page_id", "date", name="uq_performance_metrics_page_date"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "tracked_page_id", "date", name="uq_performance_metrics_page_date"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tracked_page_id: Mapped[int] = mapped_column(ForeignKey("tracked_pages.id"), nullable=False)
+    tracked_page_id: Mapped[int] = mapped_column(
+        ForeignKey("tracked_pages.id"), nullable=False
+    )
     date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     impressions: Mapped[int] = mapped_column(Integer, nullable=False)
     clicks: Mapped[int] = mapped_column(Integer, nullable=False)
     ctr: Mapped[float] = mapped_column(Float, nullable=False)
     position: Mapped[float] = mapped_column(Float, nullable=False)
-    metrics: Mapped[dict[str, Any]] = mapped_column(JSONB)  # Store analytics data in JSON format
+    metrics: Mapped[dict[str, Any]] = mapped_column(
+        JSONB
+    )  # Store analytics data in JSON format
     insights: Mapped[str | None] = mapped_column(Text, nullable=True)
-    source: Mapped[str] = mapped_column(String(50))  # e.g., "google_analytics", "gsc", "custom"
+    source: Mapped[str] = mapped_column(
+        String(50)
+    )  # e.g., "google_analytics", "gsc", "custom"
 
     # AI-generated insights about these performance metrics
     ai_insights: Mapped[dict[str, Any] | None] = mapped_column(
@@ -564,32 +697,312 @@ class PerformanceMetrics(Base):
     )
 
     # Relationships
-    tracked_page: Mapped["TrackedPage"] = relationship("TrackedPage", back_populates="performance_metrics")
+    tracked_page: Mapped["TrackedPage"] = relationship(
+        "TrackedPage", back_populates="performance_metrics"
+    )
 
 
 class SectionTemplate(Base):
     """Template for brief sections."""
 
     __tablename__ = "section_templates"
-    __table_args__ = (UniqueConstraint("section_type", "language", name="uix_section_template_type_lang"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "section_type", "language", name="uix_section_template_type_lang"
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     section_type: Mapped[str] = mapped_column(String(50), nullable=False)
-    language: Mapped[LanguageEnum] = mapped_column(SQLAlchemyEnum(LanguageEnum, postgresql_enum=True), nullable=False)
+    language: Mapped[LanguageEnum] = mapped_column(
+        SQLAlchemyEnum(LanguageEnum, postgresql_enum=True), nullable=False
+    )
     default_text: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
     )
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC)
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
     )
     is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     # Relationships
-    sections: Mapped[list[BriefSection]] = relationship("BriefSection", back_populates="template")
+    sections: Mapped[list[BriefSection]] = relationship(
+        "BriefSection", back_populates="template"
+    )
 
     def __str__(self) -> str:
         return f"{self.section_type} ({self.id})"
+
+    def __repr__(self) -> str:
+        return self.__str__()
+
+
+class KeywordAnalysis(Document):
+    """Keyword analysis model - standalone document for keyword research and analysis."""
+
+    __tablename__ = "keyword_analysis"
+    __mapper_args__ = {"polymorphic_identity": DocumentType.KEYWORD_ANALYSIS}
+
+    id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+        autoincrement=False,
+    )
+
+    # SERPAPI search context - optional for standalone analysis
+    country: Mapped[CountryEnum | None] = mapped_column(
+        SQLAlchemyEnum(CountryEnum, postgresql_enum=True),
+        nullable=True,
+        comment="Two-letter country code for SERPAPI search (e.g., DE, CZ, AU)",
+    )
+    language: Mapped[LanguageEnum | None] = mapped_column(
+        SQLAlchemyEnum(LanguageEnum, postgresql_enum=True),
+        nullable=True,
+        comment="Two-letter language code for SERPAPI search (e.g., de, cs, en)",
+    )
+
+    # Analysis metadata
+    analysis_metadata: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB, nullable=True
+    )
+
+    serp_queries: Mapped[list["SerpQuery"]] = relationship(
+        "SerpQuery",
+        primaryjoin="foreign(SerpQuery.document_id) == KeywordAnalysis.id",
+        cascade="all, delete-orphan",
+    )
+    competitors: Mapped[list["BriefCompetitor"]] = relationship(
+        "BriefCompetitor",
+        primaryjoin="foreign(BriefCompetitor.document_id) == KeywordAnalysis.id",
+        cascade="all, delete-orphan",
+    )
+
+    async def add_competitor(
+        self,
+        competitor_page: "CompetitorPage",
+        is_primary: bool = False,
+        source: str = "manual",
+    ) -> "BriefCompetitor":
+        """Add a competitor to this brief."""
+        from src.app.models.serp import BriefCompetitor
+
+        # Get competitors asynchronously
+        competitors = await self.awaitable_attrs.competitors
+
+        # Check if competitor already exists using SQLAlchemy
+        existing: BriefCompetitor | None = next(
+            (bc for bc in competitors if bc.competitor_page_id == competitor_page.id),
+            None,
+        )
+
+        now = datetime.now(UTC)
+
+        if existing:
+            # Update existing competitor
+            existing.is_primary = is_primary
+            existing.last_seen = now
+            existing.source = source
+
+            existing_metadata = existing.competitor_metadata or {}
+            rank_history: list[dict[str, Any]] = get_nested(
+                existing_metadata, ["rank_history"], []
+            )
+
+            existing.competitor_metadata = {
+                **existing_metadata,
+                "last_updated": now.isoformat(),
+                "source": source,
+                "rank_history": [
+                    *rank_history,
+                    (
+                        {"rank": existing.latest_rank, "date": now.isoformat()}
+                        if existing.latest_rank
+                        else None
+                    ),
+                ],
+            }
+            return existing
+        else:
+            # Create new competitor relationship
+            brief_competitor = BriefCompetitor(
+                document=self,
+                competitor_page=competitor_page,
+                is_primary=is_primary,
+                source=source,
+                first_seen=now,
+                last_seen=now,
+                competitor_metadata={
+                    "created_at": now.isoformat(),
+                    "source": source,
+                    "rank_history": [],
+                },
+            )
+            competitors.append(brief_competitor)
+            return brief_competitor
+
+    async def update_competitor_rank(self, competitor_page_id: int, rank: int) -> None:
+        """Update the latest rank for a competitor."""
+        competitors = await self.awaitable_attrs.competitors
+        competitor = next(
+            (bc for bc in competitors if bc.competitor_page_id == competitor_page_id),
+            None,
+        )
+        if competitor:
+            competitor.latest_rank = rank
+            competitor.latest_serp_check = datetime.now(UTC)
+            competitor.last_seen = datetime.now(UTC)
+
+            existing_metadata = competitor.competitor_metadata or {}
+            rank_history: list[dict[str, Any]] = get_nested(
+                existing_metadata, ["rank_history"], []
+            )
+
+            competitor.competitor_metadata = {
+                **existing_metadata,
+                "rank_history": [
+                    *rank_history,
+                    {"rank": rank, "date": datetime.now(UTC).isoformat()},
+                ],
+            }
+
+    def __str__(self) -> str:
+        return f"Keyword Analysis: {self.title} ({self.id})"
+
+    def __repr__(self) -> str:
+        return self.__str__()
+
+
+class CompetitorAnalysis(Document):
+    """Competitor analysis model - standalone document for competitor research and analysis."""
+
+    __tablename__ = "competitor_analysis"
+    __mapper_args__ = {"polymorphic_identity": DocumentType.COMPETITOR_ANALYSIS}
+
+    id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+        autoincrement=False,
+    )
+
+    # SERPAPI search context - optional for standalone analysis
+    country: Mapped[CountryEnum | None] = mapped_column(
+        SQLAlchemyEnum(CountryEnum, postgresql_enum=True),
+        nullable=True,
+        comment="Two-letter country code for SERPAPI search (e.g., DE, CZ, AU)",
+    )
+    language: Mapped[LanguageEnum | None] = mapped_column(
+        SQLAlchemyEnum(LanguageEnum, postgresql_enum=True),
+        nullable=True,
+        comment="Two-letter language code for SERPAPI search (e.g., de, cs, en)",
+    )
+
+    # Analysis metadata
+    analysis_metadata: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB, nullable=True
+    )
+
+    competitors: Mapped[list["BriefCompetitor"]] = relationship(
+        "BriefCompetitor",
+        primaryjoin="foreign(BriefCompetitor.document_id) == CompetitorAnalysis.id",
+        cascade="all, delete-orphan",
+    )
+
+    async def add_competitor(
+        self,
+        competitor_page: "CompetitorPage",
+        is_primary: bool = False,
+        source: str = "manual",
+    ) -> "BriefCompetitor":
+        """Add a competitor to this brief."""
+        from src.app.models.serp import BriefCompetitor
+
+        # Get competitors asynchronously
+        competitors = await self.awaitable_attrs.competitors
+
+        # Check if competitor already exists using SQLAlchemy
+        existing: BriefCompetitor | None = next(
+            (bc for bc in competitors if bc.competitor_page_id == competitor_page.id),
+            None,
+        )
+
+        now = datetime.now(UTC)
+
+        if existing:
+            # Update existing competitor
+            existing.is_primary = is_primary
+            existing.last_seen = now
+            existing.source = source
+
+            existing_metadata = existing.competitor_metadata or {}
+            rank_history: list[dict[str, Any]] = get_nested(
+                existing_metadata, ["rank_history"], []
+            )
+
+            existing.competitor_metadata = {
+                **existing_metadata,
+                "last_updated": now.isoformat(),
+                "source": source,
+                "rank_history": [
+                    *rank_history,
+                    (
+                        {"rank": existing.latest_rank, "date": now.isoformat()}
+                        if existing.latest_rank
+                        else None
+                    ),
+                ],
+            }
+            return existing
+        else:
+            # Create new competitor relationship
+            brief_competitor = BriefCompetitor(
+                document=self,
+                competitor_page=competitor_page,
+                is_primary=is_primary,
+                source=source,
+                first_seen=now,
+                last_seen=now,
+                competitor_metadata={
+                    "created_at": now.isoformat(),
+                    "source": source,
+                    "rank_history": [],
+                },
+            )
+            competitors.append(brief_competitor)
+            return brief_competitor
+
+    async def update_competitor_rank(self, competitor_page_id: int, rank: int) -> None:
+        """Update the latest rank for a competitor."""
+        competitors = await self.awaitable_attrs.competitors
+        competitor = next(
+            (bc for bc in competitors if bc.competitor_page_id == competitor_page_id),
+            None,
+        )
+        if competitor:
+            competitor.latest_rank = rank
+            competitor.latest_serp_check = datetime.now(UTC)
+            competitor.last_seen = datetime.now(UTC)
+
+            existing_metadata = competitor.competitor_metadata or {}
+            rank_history: list[dict[str, Any]] = get_nested(
+                existing_metadata, ["rank_history"], []
+            )
+
+            competitor.competitor_metadata = {
+                **existing_metadata,
+                "rank_history": [
+                    *rank_history,
+                    {"rank": rank, "date": datetime.now(UTC).isoformat()},
+                ],
+            }
+
+    def __str__(self) -> str:
+        return f"Competitor Analysis: {self.title} ({self.id})"
 
     def __repr__(self) -> str:
         return self.__str__()

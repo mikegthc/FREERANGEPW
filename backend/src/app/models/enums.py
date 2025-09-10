@@ -99,6 +99,25 @@ class DocumentType(str, Enum):
 
     BRIEF = "brief"
     CONTENT_OPTIMIZATION = "content_optimization"
+    KEYWORD_ANALYSIS = "keyword_analysis"
+    COMPETITOR_ANALYSIS = "competitor_analysis"
 
 
-__all__ = ["UserRole", "TenantRole", "PageType", "PageStatus", "CountryEnum", "LanguageEnum"]
+class RewriteOperation(Enum):
+    MAKE_LONGER = "make it longer"
+    MAKE_SHORTER = "make it shorter"
+    REWRITE = "rewrite"
+    REWRITE_WITH_KEYWORDS = "rewrite with keywords"
+    CUSTOM = "custom"
+
+
+__all__ = [
+    "UserRole",
+    "TenantRole",
+    "PageType",
+    "PageStatus",
+    "CountryEnum",
+    "LanguageEnum",
+    "DocumentType",
+    "RewriteOperation",
+]

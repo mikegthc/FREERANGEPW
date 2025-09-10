@@ -49,8 +49,10 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreateDB, BriefUpdate]):
 
         # set defult scoring weights
         if "brief_metadata" not in obj_data:
-            obj_data["brief_metadata"] = {}
-        obj_data["brief_metadata"]["keyword_scoring_weights"] = settings.KEYWORD_SCORING_WEIGHTS
+            obj_data["analysis_metadata"] = {}
+        obj_data["analysis_metadata"][
+            "keyword_scoring_weights"
+        ] = settings.KEYWORD_SCORING_WEIGHTS
 
         # Create brief without URL
         db_obj = self.model(**obj_data)
@@ -71,7 +73,7 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreateDB, BriefUpdate]):
 
             page = TrackedPage(
                 main_url=str(url),
-                brief_id=db_obj.id,
+                document_id=db_obj.id,
                 language=db_obj.language,
                 page_type=PageType.LANDING,
                 status=PageStatus.ACTIVE,

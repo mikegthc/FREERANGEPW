@@ -46,7 +46,14 @@ from src.app.core.worker.utils import (
     get_tracked_pages,
     wait_for_job_with_timeout,
 )
-from src.app.models.seo import Brief, BriefKeyword, Keyword, PageSnapshot, SnapshotHeading
+from src.app.models.seo import (
+    Brief,
+    BriefKeyword,
+    Document,
+    Keyword,
+    PageSnapshot,
+    SnapshotHeading,
+)
 
 # Import CompetitorSnapshot and related models from the correct module
 # Import CompetitorSnapshot and related models from the correct module
@@ -821,13 +828,13 @@ async def extract_keywords_from_content(
 
 # Storage and processing functions
 async def store_keywords_in_database(
-    keywords: list[str], brief_id: int, snapshot_id: int, source: str, language: str
+    keywords: list[str], document_id: int, snapshot_id: int, source: str, language: str
 ) -> int:
     """Store keywords in the database with optimized transaction patterns.
 
     Args:
         keywords: List of keywords to store
-        brief_id: ID of the brief
+        document_id: ID of the document
         snapshot_id: ID of the snapshot
         source: Source of the keywords (tracked_page or competitor)
         language: Language of the keywords
@@ -866,7 +873,7 @@ async def store_keywords_in_database(
                 keyword_ids = await batch_insert_keywords(
                     db=keyword_session,
                     keywords=keywords,
-                    brief_id=brief_id,
+                    document_id=document_id,
                     language=language,
                     source=source,
                     ai_suggested=False,
@@ -942,7 +949,7 @@ async def store_keywords_in_database(
                             stmt_bk = (
                                 pg_insert(BriefKeyword)
                                 .values(
-                                    brief_id=brief_id,
+                                    document_id=document_id,
                                     keyword_id=keyword_id,
                                     source=source,
                                     is_primary=False,
@@ -993,23 +1000,72 @@ async def store_keywords_in_database(
 
 
 # Graph-compatible workflow functions
-async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, force: bool = False) -> dict[str, Any]:
-    """Process keyword extraction for a brief using graph-based approach with progress tracking.
+async def process_keyword_extraction_for_graph(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
+    """Process keyword extraction for any document type using graph-based approach with progress tracking.
 
-    This is the main entry point for the graph-based orchestrator.
+    This is the main entry point for the graph-based orchestrator. Works with Brief, KeywordAnalysis,
+    and CompetitorAnalysis documents.
 
     Args:
         redis: Redis client
-        brief_id: ID of the brief
+        document_id: ID of the document (Brief, KeywordAnalysis, or CompetitorAnalysis)
         force: If True, will force reprocessing of all steps even if data already exists
 
     Returns:
         dict[str, Any]: Results of the keyword extraction process
     """
-    logger.info(f"Processing keyword extraction for brief {brief_id} with force={force}")
+    # Generic wrapper - determine document type and route accordingly
+    from src.app.core.worker.tasks.document_tasks_generic import get_document_context
+    from src.app.models.enums import DocumentType
+
+    try:
+        doc_context = await get_document_context(document_id)
+        doc_type = doc_context["document_type"]
+        logger.info(f"Processing keyword extraction for {doc_type.value} document {document_id}")
+    except Exception as e:
+        logger.error(f"Failed to get document context for {document_id}: {e}")
+        raise ValueError(f"Document {document_id} not found or invalid")
+
+    if doc_type == DocumentType.BRIEF or doc_type == DocumentType.KEYWORD_ANALYSIS:
+        # For Brief documents, use the original implementation
+        return await process_keyword_extraction_for_graph_brief(redis, document_id, force)
+
+    elif doc_type == DocumentType.KEYWORD_ANALYSIS:
+        # For KeywordAnalysis documents, use simplified implementation
+        from src.app.core.worker.tasks.document_tasks_generic import build_task_key
+        from src.app.core.worker.tasks.keyword_extraction import (
+            _process_keyword_analysis_extraction,
+        )
+
+        task_key = build_task_key(doc_type, document_id, "keyword_extraction")
+        return await _process_keyword_analysis_extraction(redis, document_id, force, task_key, doc_context)
+
+    elif doc_type == DocumentType.COMPETITOR_ANALYSIS:
+        # For CompetitorAnalysis documents, skip processing as per code review comment
+        logger.info(f"Skipping keyword extraction for CompetitorAnalysis {document_id} - not applicable")
+        return {"status": "skipped", "reason": "Keyword extraction not applicable for competitor analysis"}
+
+    else:
+        raise ValueError(f"Unsupported document type: {doc_type}")
+
+
+async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
+    """Process keyword extraction for a brief using graph-based approach with progress tracking.
+
+    This contains the original Brief-specific implementation.
+
+    Args:
+        redis: Redis client
+        document_id: ID of the document (Brief)
+        force: If True, will force reprocessing of all steps even if data already exists
+
+    Returns:
+        dict[str, Any]: Results of the keyword extraction process
+    """
+    logger.info(f"Processing keyword extraction for document {document_id} with force={force}")
 
     # Initialize task status tracking
-    task_key = f"task:brief_{brief_id}:keyword_extraction"
+    task_key = f"task:document_{document_id}:keyword_extraction"
 
     # Initialize task status using utility function from utils.py
     await update_task_status(
@@ -1017,23 +1073,25 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
     )
 
     try:
-        # Step 1: Get the brief info first
-        brief = None
+        # Step 1: Get the document info first
+        document = None
         focus_keyword = None
 
-        # First transaction: Fetch brief and check for primary keyword
+        # First transaction: Fetch document and check for primary keyword
         async with optimized_transaction_pattern() as session:
             async with session.begin():
-                # Get brief data
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    raise ValueError(f"Brief {brief_id} not found")
-                if not brief.focus_keyword:
-                    raise ValueError(f"No focus keyword found for brief {brief_id}")
+                # Get document data
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document {document_id} not found")
+                if not document.focus_keyword:
+                    raise ValueError(
+                        f"No focus keyword found for document {document_id}"
+                    )
 
                 # Check for primary keyword
                 stmt_bk = select(BriefKeyword).where(
-                    BriefKeyword.brief_id == brief_id, BriefKeyword.is_primary.is_(True)
+                    BriefKeyword.document_id == document_id, BriefKeyword.is_primary.is_(True)
                 )
                 result_bk = await session.execute(stmt_bk)
                 focus_keyword = result_bk.scalar_one_or_none()
@@ -1044,7 +1102,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
         )
 
         # Second transaction: Handle focus keyword if needed
-        if not focus_keyword and brief:
+        if not focus_keyword and document:
             logger.info("Focus keyword not added to the keyword tables, adding")
 
             # Create db_keyword in a separate transaction
@@ -1054,8 +1112,8 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                     stmt = (
                         pg_insert(Keyword)
                         .values(
-                            keyword_text=brief.focus_keyword.lower(),
-                            language=brief.language.value.lower(),
+                            keyword_text=document.focus_keyword.lower(),
+                            language=document.language.value.lower(),
                             created_at=datetime.now(UTC),
                             updated_at=datetime.now(UTC),
                             is_deleted=False,
@@ -1072,7 +1130,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                     async with session.begin():
                         # Create brief keyword association
                         focus_keyword = BriefKeyword(
-                            brief_id=brief_id,
+                            document_id=document_id,
                             keyword_id=db_keyword_id,
                             is_primary=True,
                             created_at=datetime.now(UTC),
@@ -1089,13 +1147,13 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
 
         # Step 2: Get tracked pages and competitors efficiently
         # Using optimized utility function from worker.utils
-        tracked_pages = await get_tracked_pages(brief_id)
+        tracked_pages = await get_tracked_pages(document_id)
 
         # Get competitors with optimized transaction
         competitors: Sequence[CompetitorPage] = []
         async with optimized_transaction_pattern() as session:
             async with session.begin():
-                stmt_cp = select(CompetitorPage).join(BriefCompetitor).where(BriefCompetitor.brief_id == brief_id)
+                stmt_cp = select(CompetitorPage).join(BriefCompetitor).where(BriefCompetitor.document_id == document_id)
                 result_cp = await session.execute(stmt_cp)
                 competitors = result_cp.scalars().all()
 
@@ -1127,7 +1185,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                         if snapshot:
                             # Generate deterministic job ID
                             job_id = get_deterministic_job_id(
-                                "extract_keywords_from_snapshot_", snapshot.id, f"brief_{brief_id}"
+                                "extract_keywords_from_snapshot_", snapshot.id, f"document_{document_id}"
                             )
 
                             # Check if job is already running
@@ -1143,7 +1201,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                             job = await redis.enqueue_job(
                                 "extract_keywords_from_snapshot",
                                 snapshot.id,
-                                brief_id,
+                                document_id,
                                 source="tracked_page",
                                 force=force,
                                 _queue_name=queue_name,
@@ -1183,7 +1241,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                         if snapshot:
                             # Generate deterministic job ID
                             job_id = get_deterministic_job_id(
-                                "extract_keywords_from_snapshot_", snapshot.id, f"brief_{brief_id}"
+                                "extract_keywords_from_snapshot_", snapshot.id, f"document_{document_id}"
                             )
 
                             # Check if job is already running
@@ -1198,7 +1256,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                             job = await redis.enqueue_job(
                                 "extract_keywords_from_snapshot",
                                 snapshot.id,
-                                brief_id,
+                                document_id,
                                 source="competitor",
                                 force=force,
                                 _queue_name=queue_name,
@@ -1226,7 +1284,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
             competitor_jobs = [job for job in competitor_results if job is not None]
 
         # Step 4.5: Extract keywords from Snippets
-        snippet_job_id = get_deterministic_job_id("extract_keywords_from_snippets", brief_id)
+        snippet_job_id = get_deterministic_job_id("extract_keywords_from_snippets", document_id)
         job_status = await get_job_status_safely(snippet_job_id, redis)
 
         if job_status in ["queued", "in_progress"]:
@@ -1234,12 +1292,12 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
             snippet_job = {"job_id": snippet_job_id, "status": job_status}
         else:
             snippet_job = await redis.enqueue_job(
-                "extract_keywords_from_snippets", brief_id, force=force, _queue_name=queue_name, _job_id=snippet_job_id
+                "extract_keywords_from_snippets", document_id, force=force, _queue_name=queue_name, _job_id=snippet_job_id
             )
             logger.info("Queued job for extracting keywords from snippets")
 
         # Step 5: Queue SEMrush related keywords
-        semrush_job_id = get_deterministic_job_id("related_keywords_semrush", brief_id)
+        semrush_job_id = get_deterministic_job_id("related_keywords_semrush", document_id)
         job_status = await get_job_status_safely(semrush_job_id, redis)
 
         if job_status in ["queued", "in_progress"]:
@@ -1247,7 +1305,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
             semrush_job = {"job_id": semrush_job_id, "status": job_status}
         else:
             semrush_job = await redis.enqueue_job(
-                "get_related_keywords_semrush", brief_id, force=force, _queue_name=queue_name, _job_id=semrush_job_id
+                "get_related_keywords_semrush", document_id, force=force, _queue_name=queue_name, _job_id=semrush_job_id
             )
             logger.info("Queued job for getting related keywords from SEMrush")
 
@@ -1259,7 +1317,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
             all_jobs.append(semrush_job)
 
         # Step 5.5: Get Google Ads keywords
-        google_ads_job_id = get_deterministic_job_id("related_keywords_google_ads", brief_id)
+        google_ads_job_id = get_deterministic_job_id("related_keywords_google_ads", document_id)
         job_status = await get_job_status_safely(google_ads_job_id, redis)
 
         if job_status in ["queued", "in_progress"]:
@@ -1267,7 +1325,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
             google_ads_job = {"job_id": google_ads_job_id, "status": job_status}
         else:
             google_ads_job = await redis.enqueue_job(
-                "get_google_ads_keywords", brief_id, force=force, _queue_name=queue_name, _job_id=google_ads_job_id
+                "get_google_ads_keywords", document_id, force=force, _queue_name=queue_name, _job_id=google_ads_job_id
             )
             logger.info("Queued job for getting related keywords from Google Ads")
             if google_ads_job:
@@ -1276,7 +1334,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                 logger.warning("Failed to queue Google Ads related keywords job")
 
         # Step 5.6: Get Google Autocomplete Keywords
-        google_autocomplete_job_id = get_deterministic_job_id("get_google_autocomplete_suggestions", brief_id)
+        google_autocomplete_job_id = get_deterministic_job_id("get_google_autocomplete_suggestions", document_id)
         job_status = await get_job_status_safely(google_autocomplete_job_id, redis)
 
         if job_status in ["queued", "in_progress"]:
@@ -1285,7 +1343,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
         else:
             google_autocomplete_job = await redis.enqueue_job(
                 "get_google_autocomplete_suggestions",
-                brief_id,
+                document_id,
                 force=force,
                 _queue_name=queue_name,
                 _job_id=google_autocomplete_job_id,
@@ -1343,14 +1401,14 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
         )
 
         # Step 7: Calculate competitor usage and gap
-        gap_job_id = get_deterministic_job_id("gap_calculation", brief_id)
+        gap_job_id = get_deterministic_job_id("gap_calculation", document_id)
         job_status = await get_job_status_safely(gap_job_id, redis)
 
         if job_status in ["queued", "in_progress"]:
             logger.info(f"Gap calculation job already running with status: {job_status}")
         else:
             gap_job = await redis.enqueue_job(
-                "calculate_competitor_usage_and_gap", brief_id, force=force, _queue_name=queue_name, _job_id=gap_job_id
+                "calculate_competitor_usage_and_gap", document_id, force=force, _queue_name=queue_name, _job_id=gap_job_id
             )
 
             if gap_job:
@@ -1378,7 +1436,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                         select(func.count(Keyword.id))
                         .join(BriefKeyword)
                         .where(
-                            BriefKeyword.brief_id == brief_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
+                            BriefKeyword.document_id == document_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
                         )
                     )
                     result_sc = await session.execute(stmt_sc)
@@ -1386,21 +1444,21 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                     should_get_semrush = semrush_count == 0
 
         if should_get_semrush:
-            semrush_data_job_id = get_deterministic_job_id("get_keyword_data_from_semrush", brief_id)
+            semrush_data_job_id = get_deterministic_job_id("get_keyword_data_from_semrush", document_id)
             job_status = await get_job_status_safely(semrush_data_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
-                logger.info(f"Enqueuing SEMrush data job for brief {brief_id}")
+                logger.info(f"Enqueuing SEMrush data job for document {document_id}")
                 job = await redis.enqueue_job(
                     "get_keyword_data_from_semrush",
-                    brief_id,
+                    document_id,
                     force=force,
                     _queue_name=queue_name,
                     _job_id=semrush_data_job_id,
                 )
 
                 if job:
-                    logger.info(f"Waiting for SEMrush data for brief {brief_id}")
+                    logger.info(f"Waiting for SEMrush data for document {document_id}")
                     try:
                         # Wait with increased timeout
                         result = await wait_for_job_with_timeout(
@@ -1409,17 +1467,17 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                             default_value={"status": "timeout"},
                         )
                         if result and isinstance(result, dict) and result.get("status") == "success":
-                            logger.info(f"SEMrush data successfully fetched for brief {brief_id}")
+                            logger.info(f"SEMrush data successfully fetched for document {document_id}")
                         else:
                             logger.warning(f"SEMrush data task completed with result: {result}")
                     except Exception as e:
                         logger.error(f"Error waiting for SEMrush data job: {str(e)}")
                 else:
-                    logger.info(f"SEMrush data job already queued for brief {brief_id}")
+                    logger.info(f"SEMrush data job already queued for document {document_id}")
             else:
                 logger.info(f"SEMrush data job already running with status: {job_status}")
         else:
-            logger.info(f"Skipping SEMrush data for brief {brief_id} (already exists)")
+            logger.info(f"Skipping SEMrush data for document {document_id} (already exists)")
 
         # Step 9: Process final tasks in parallel
         final_tasks = []
@@ -1430,14 +1488,14 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ec = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.cosine_similarity.isnot(None)
+                        BriefKeyword.document_id == document_id, BriefKeyword.cosine_similarity.isnot(None)
                     )
                     result_ec = await session.execute(stmt_ec)
                     embedded_count = result_ec.scalar_one()
                     should_embed = embedded_count == 0
 
         if should_embed:
-            embeddings_job_id = get_deterministic_job_id("get_keyword_embeddings", brief_id)
+            embeddings_job_id = get_deterministic_job_id("get_keyword_embeddings", document_id)
             job_status = await get_job_status_safely(embeddings_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
@@ -1445,7 +1503,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
                 async def calculate_embeddings() -> Any:
                     job = await redis.enqueue_job(
                         "get_keyword_embeddings",
-                        brief_id,
+                        document_id,
                         force=force,
                         _queue_name=queue_name,
                         _job_id=embeddings_job_id,
@@ -1462,21 +1520,25 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.intent.is_(None)
+                        BriefKeyword.document_id == document_id, BriefKeyword.intent.isnot(None)
                     )
                     result_ic = await session.execute(stmt_ic)
                     intent_count = result_ic.scalar_one()
                     should_get_intents = intent_count > 0
 
         if should_get_intents:
-            intents_job_id = get_deterministic_job_id("get_keyword_intents", brief_id)
+            intents_job_id = get_deterministic_job_id("get_keyword_intents", document_id)
             job_status = await get_job_status_safely(intents_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
 
                 async def get_intents():
                     job = await redis.enqueue_job(
-                        "get_keyword_intents", brief_id, force=force, _queue_name=queue_name, _job_id=intents_job_id
+                        "get_keyword_intents",
+                        document_id,
+                        force=force,
+                        _queue_name=queue_name,
+                        _job_id=intents_job_id,
                     )
                     if job:
                         return await wait_for_job_with_timeout(job, timeout=300, default_value={"status": "timeout"})
@@ -1495,37 +1557,43 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_sc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.score.isnot(None)
+                        BriefKeyword.document_id == document_id, BriefKeyword.score.isnot(None)
                     )
                     result_sc = await session.execute(stmt_sc)
                     scored_count = result_sc.scalar_one()
                     should_score = scored_count == 0
 
         if should_score:
-            scoring_job_id = get_deterministic_job_id("score_keywords", brief_id)
+            scoring_job_id = get_deterministic_job_id("score_keywords", document_id)
             job_status = await get_job_status_safely(scoring_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
                 job = await redis.enqueue_job(
-                    "score_keywords", brief_id, force=force, _queue_name=queue_name, _job_id=scoring_job_id
+                    "score_keywords", document_id, force=force, _queue_name=queue_name, _job_id=scoring_job_id
                 )
                 if job:
-                    logger.info(f"Waiting for keyword scoring for brief {brief_id}")
+                    logger.info(f"Waiting for keyword scoring for document {document_id}")
                     try:
                         result = await wait_for_job_with_timeout(job, timeout=180, default_value={"status": "timeout"})
                         if result and isinstance(result, dict) and result.get("status") == "success":
-                            logger.info(f"Keyword scoring completed for brief {brief_id}")
+                            logger.info(
+                                f"Keyword scoring completed for document {document_id}"
+                            )
                         else:
                             logger.warning(f"Keyword scoring task completed with result: {result}")
                     except Exception as e:
                         logger.error(f"Error waiting for keyword scoring job: {str(e)}")
                 else:
-                    logger.info(f"Keyword scoring job already queued for brief {brief_id}")
+                    logger.info(
+                        f"Keyword scoring job already queued for document {document_id}"
+                    )
 
             else:
                 logger.info(f"Keyword scoring job already running with status: {job_status}")
         else:
-            logger.info(f"Skipping keyword scoring for brief {brief_id} (already exists)")
+            logger.info(
+                f"Skipping keyword scoring for document {document_id} (already exists)"
+            )
 
         # Update progress to 90%
         await update_task_status(
@@ -1536,7 +1604,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
         try:
             # Use update_brief_metadata utility from task_helpers
             await update_brief_metadata(
-                brief_id,
+                document_id,
                 {
                     "keyword_extraction_completed_at": datetime.now(UTC).isoformat(),
                     "keyword_extraction_status": "completed",
@@ -1583,7 +1651,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, brief_id: int, f
 
 
 # Main entry point used by legacy code
-async def extract_keywords(ctx: Mapping[str, Any], brief_id: int, force: bool = False, **kwargs: Any) -> dict[str, Any]:
+async def extract_keywords(ctx: Mapping[str, Any], document_id: int, force: bool = False, **kwargs: Any) -> dict[str, Any]:
     """Legacy entry point that now redirects to the graph-based implementation.
 
     This function has been replaced by process_keyword_extraction_for_graph and should not be
@@ -1591,7 +1659,7 @@ async def extract_keywords(ctx: Mapping[str, Any], brief_id: int, force: bool = 
 
     Args:
         ctx: Worker context
-        brief_id: Brief ID
+        document_id: Document ID (formerly brief_id)
         force: If True, will force reprocessing of all steps even if data already exists
         **kwargs: Additional keyword arguments, including _ctx which may be passed by ARQ
 
@@ -1599,31 +1667,31 @@ async def extract_keywords(ctx: Mapping[str, Any], brief_id: int, force: bool = 
         dict: Result of keyword extraction
     """
     logger.info(
-        f"Legacy extract_keywords function called for brief {brief_id}, delegating to graph-based implementation with force={force}"
+        f"Legacy extract_keywords function called for document {document_id}, delegating to graph-based implementation with force={force}"
     )
 
     # Delegate to the graph-based implementation
     redis = ctx["redis"]
-    return await process_keyword_extraction_for_graph(redis, brief_id, force=force)
+    return await process_keyword_extraction_for_graph(redis, document_id, force=force)
 
 
 # Worker-compatible entry point for snapshot processing
 async def extract_keywords_from_snapshot(
-    ctx: dict[str, Any], snapshot_id: int, brief_id: int, source: str = "tracked_page", force: bool = False
+    ctx: dict[str, Any], snapshot_id: int, document_id: int, source: str = "tracked_page", force: bool = False
 ) -> str:
     """Extract keywords from a snapshot with optimized progress tracking.
 
     Args:
         ctx: Worker context
         snapshot_id: ID of the snapshot
-        brief_id: ID of the brief
+        document_id: ID of the document (formerly brief_id)
         source: Source of the keywords ('tracked_page' or 'competitor')
         force: If True, will force reprocessing even if keywords already exist
 
     Returns:
         str: Result message
     """
-    log = logger.bind(snapshot_id=snapshot_id, brief_id=brief_id, source=source)
+    log = logger.bind(snapshot_id=snapshot_id, document_id=document_id, source=source)
     log.info("Starting keyword extraction")
 
     # Create Redis client and task key for status tracking
@@ -1651,13 +1719,13 @@ async def extract_keywords_from_snapshot(
                 status="running",
                 progress=0,
                 task_name="keyword_extraction",
-                metadata={"brief_id": str(brief_id), "source": source},
+                metadata={"document_id": str(document_id), "source": source},
             )
 
         # Process the snapshot with optimized transaction patterns
         async with optimized_transaction_pattern() as session:
-            # Get the snapshot and brief data
-            brief = None
+            # Get the snapshot and document data
+            document = None
             snapshot: CompetitorSnapshot | PageSnapshot | None
             has_existing_keywords = False
 
@@ -1715,17 +1783,17 @@ async def extract_keywords_from_snapshot(
                     else:
                         stmt = (
                             select(BriefKeyword)
-                            .where(BriefKeyword.brief_id == brief_id, BriefKeyword.source == source)
+                            .where(BriefKeyword.document_id == document_id, BriefKeyword.source == source)
                             .limit(1)
                         )
 
                     result = await session.execute(stmt)
                     has_existing_keywords = result.scalar_one_or_none() is not None
 
-                # Get the brief
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    raise ValueError(f"Brief with id {brief_id} not found")
+                # Get the document
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document with id {document_id} not found")
 
             # Update progress
             if redis:
@@ -1777,7 +1845,10 @@ async def extract_keywords_from_snapshot(
             # Extract keywords with AI
             try:
                 keywords = await extract_keywords_from_content(
-                    content=content, focus_keyword=brief.focus_keyword, language=brief.language.value, worker_ctx=ctx
+                    content=content,
+                    focus_keyword=document.focus_keyword,
+                    language=document.language.value,
+                    worker_ctx=ctx,
                 )
 
                 # Update progress
@@ -1811,10 +1882,10 @@ async def extract_keywords_from_snapshot(
             try:
                 processed_keywords = await store_keywords_in_database(
                     keywords=keywords,
-                    brief_id=brief_id,
+                    document_id=document_id,
                     snapshot_id=snapshot_id,
                     source=source,
-                    language=brief.language.value.lower(),
+                    language=document.language.value.lower(),
                 )
 
                 # Update progress
@@ -1869,33 +1940,35 @@ async def extract_keywords_from_snapshot(
         raise Exception(f"Failed to extract keywords: {str(e)}")
 
 
-async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> dict[str, Any]:
+async def extract_keywords_from_snippets(ctx: Mapping[str, Any], document_id: int, force: bool = False) -> dict[str, Any]:
     """Extract keywords from SERP snippets with optimized progress tracking.
 
     Args:
         ctx: Worker context
-        brief_id: ID of the brief
+        document_id: ID of the document
         force: If True, will force reprocessing even if keywords already exist
 
     Returns:
         str: Result message
     """
-    logger.info(f"Extracting keywords from SERP snippets for brief {brief_id}, force={force}")
+    logger.info(
+        f"Extracting keywords from SERP snippets for document {document_id}, force={force}"
+    )
     redis = ctx.get("redis")
-    task_key = f"task:keyword_extraction_snippets_{brief_id}"
+    task_key = f"task:keyword_extraction_snippets_{document_id}"
     try:
         async with optimized_transaction_pattern() as session:
-            brief = None
+            document = None
             has_extracted_keywords = False
 
             # Step 1: Query data with a short transaction
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    raise ValueError(f"Brief with id {brief_id} not found")
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document with id {document_id} not found")
 
                 stmt_bk = select(BriefKeyword).where(
-                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.document_id == document_id,
                     BriefKeyword.source == "snippets",
                     BriefKeyword.is_deleted == False,
                 )
@@ -1904,7 +1977,9 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
                 has_extracted_keywords = result_bk.scalar_one_or_none() is not None
 
                 stmt_se = (
-                    select(SerpEntry.snippet, SerpEntry.title).join(SerpQuery).where(SerpQuery.brief_id == brief_id)
+                    select(SerpEntry.snippet, SerpEntry.title)
+                    .join(SerpQuery)
+                    .where(SerpQuery.document_id == document_id)
                 )
                 result_se = await session.execute(stmt_se)
                 snippets = result_se.all()
@@ -1912,28 +1987,39 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
 
             # Extract keywords from the brief keywords
             if has_extracted_keywords and not force:
-                logger.info(f"Keywords already extracted from SERP snippets for brief {brief_id}, skipping")
+                logger.info(
+                    f"Keywords already extracted from SERP snippets for document {document_id}, skipping"
+                )
                 return {"status": "skipped", "message": "snippet keywords already exist"}
 
             if not content:
-                logger.warning(f"No snippet content found for brief {brief_id}")
+                logger.warning(f"No snippet content found for document {document_id}")
                 return {"status": "skipped", "message": "no snippet content found"}
 
-            logger.info(f"Extracting keywords from SERP snippets for brief {brief_id}")
+            logger.info(
+                f"Extracting keywords from SERP snippets for document {document_id}"
+            )
 
             try:
                 keywords = await extract_keywords_from_content(
-                    content=content, focus_keyword=brief.focus_keyword, language=brief.language.value, worker_ctx=ctx
+                    content=content,
+                    focus_keyword=document.focus_keyword,
+                    language=document.language.value,
+                    worker_ctx=ctx,
                 )
 
                 # Update progress
-                logger.info(f"Extracted {len(keywords)} keywords from SERP snippets for brief {brief_id}")
+                logger.info(
+                    f"Extracted {len(keywords)} keywords from SERP snippets for document {document_id}"
+                )
 
             except Exception as e:
                 # Check if it's a retry exception
                 logger.error(f"Error extracting keywords: {str(e)}")
                 if hasattr(e, "defer") or "Retry" in str(type(e)):
-                    logger.info(f"Retrying snippet keyword extraction for brief {brief_id}")
+                    logger.info(
+                        f"Retrying snippet keyword extraction for document {document_id}"
+                    )
                     raise
                 error_msg = f"Error extracting keywords from SERP snippets {e.__traceback__._tb_lineno}: {str(e)}"
                 return {"status": "error", "message": error_msg}
@@ -1943,14 +2029,14 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
                 keywords_ids = await batch_insert_keywords(
                     db=session,
                     keywords=keywords,
-                    brief_id=brief_id,
+                    document_id=document_id,
                     source="snippets",
-                    language=brief.language.value.lower(),
+                    language=document.language.value.lower(),
                 )
 
                 return {
                     "status": "success",
-                    "message": f"Successfully extracted {len(keywords_ids)} keywords from SERP snippets for brief {brief_id}",
+                    "message": f"Successfully extracted {len(keywords_ids)} keywords from SERP snippets for document {document_id}",
                 }
 
             except Exception as e:
@@ -1959,7 +2045,7 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
 
     except Retry:
         # This is a special case for retryable errors - pass through to let ARQ handle it
-        logger.warning(f"Retryable error for brief {brief_id}")
+        logger.warning(f"Retryable error for document {document_id}")
 
         raise  # Re-raise Retry exception to let ARQ handle it properly
 
@@ -1969,7 +2055,10 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], brief_id: int, 
 
 
 async def calculate_competitor_usage_and_gap(
-    ctx: Mapping[str, Any], brief_id: int, force: bool = False, keyword_ids: list[int] | None = None
+    ctx: Mapping[str, Any],
+    document_id: int,
+    force: bool = False,
+    keyword_ids: list[int] | None = None,
 ) -> str:
     """Calculate keyword usage across competitors and identify content gaps.
 
@@ -1978,13 +2067,15 @@ async def calculate_competitor_usage_and_gap(
 
     Args:
         ctx: Worker context
-        brief_id: ID of the brief
+        document_id: ID of the document
         force: If True, will force recalculation even if data already exists
 
     Returns:
         str: Result message
     """
-    logger.info(f"Calculating competitor usage and gap for brief {brief_id}, force={force}")
+    logger.info(
+        f"Calculating competitor usage and gap for document {document_id}, force={force}"
+    )
 
     try:
         # Skip if gap already calculated and not forced
@@ -1993,14 +2084,15 @@ async def calculate_competitor_usage_and_gap(
                 async with session.begin():
                     # Check if data already exists
                     stmt_gc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.competitor_usage.isnot(None)
+                        BriefKeyword.document_id == document_id,
+                        BriefKeyword.competitor_usage.isnot(None),
                     )
                     result_gc = await session.execute(stmt_gc)
                     gap_count = result_gc.scalar_one()
 
                     if gap_count > 0:
                         logger.info(
-                            f"Competitor gap already calculated for brief {brief_id}, skipping (use force=True to override)"
+                            f"Competitor gap already calculated for brief {document_id}, skipping (use force=True to override)"
                         )
                         return "✅ Competitor usage and gap already calculated"
 
@@ -2016,13 +2108,17 @@ async def calculate_competitor_usage_and_gap(
                 stmt_bk = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == brief_id)
+                    .where(BriefKeyword.document_id == document_id)
                 )
                 result_bk = await session.execute(stmt_bk)
                 keywords = result_bk.all()
 
                 # Get competitor IDs
-                stmt_cp = select(CompetitorPage.id).join(BriefCompetitor).where(BriefCompetitor.brief_id == brief_id)
+                stmt_cp = (
+                    select(CompetitorPage.id)
+                    .join(BriefCompetitor)
+                    .where(BriefCompetitor.document_id == document_id)
+                )
                 result_cp = await session.execute(stmt_cp)
                 competitor_ids = result_cp.scalars().all()
 
@@ -2040,7 +2136,7 @@ async def calculate_competitor_usage_and_gap(
                 stmt_ps = (
                     select(PageSnapshot)
                     .join(TrackedPage, PageSnapshot.tracked_page_id == TrackedPage.id)
-                    .where(TrackedPage.brief_id == brief_id)
+                    .where(TrackedPage.document_id == document_id)
                     .order_by(PageSnapshot.scraped_at.desc())
                     .limit(1)
                 )
@@ -2050,16 +2146,21 @@ async def calculate_competitor_usage_and_gap(
 
             # Step 2: Validate data outside of transaction
             if not keywords:
-                logger.info(f"No keywords found for brief {brief_id}")
-                raise ValueError(f"No keywords found for brief {brief_id}")
+                logger.info(f"No keywords found for document {document_id}")
+                raise ValueError(f"No keywords found for document {document_id}")
 
             if not competitors:
-                logger.info(f"No competitors found for brief {brief_id}")
-                raise ValueError(f"No competitors found for brief {brief_id}")
+                logger.info(f"No competitors found for document {document_id}")
+                raise ValueError(f"No competitors found for document {document_id}")
 
             if not tracked_snapshot:
-                logger.info(f"No tracked page snapshot found for brief {brief_id}")
-                raise ValueError(f"No tracked page snapshot found for brief {brief_id}")
+                logger.info(
+                    f"No tracked page snapshot found for document {document_id}"
+                )
+                # TODO: Handle the cases where this might be necessary(Brief generation)
+                # raise ValueError(
+                #     f"No tracked page snapshot found for document {document_id}"
+                # )
 
             # Step 3: Process data without holding locks
             # Pre-compile regex patterns for better performance
@@ -2095,7 +2196,7 @@ async def calculate_competitor_usage_and_gap(
                         # Count occurrences in tracked page content
                         domestic_count = (
                             len(pattern.findall(tracked_snapshot.markdown_content))
-                            if tracked_snapshot.markdown_content
+                            if tracked_snapshot and tracked_snapshot.markdown_content
                             else 0
                         )
 
@@ -2150,11 +2251,13 @@ async def calculate_competitor_usage_and_gap(
             # Step 5: Update brief metadata with completion status
             try:
                 async with session.begin():
-                    brief = await session.get(Brief, brief_id)
-                    if brief:
-                        brief.brief_metadata = {
-                            **(brief.brief_metadata or {}),
-                            "competitor_usage_completed_at": datetime.now(UTC).isoformat(),
+                    document = await session.get(Document, document_id)
+                    if document:
+                        document.analysis_metadata = {
+                            **(document.analysis_metadata or {}),
+                            "competitor_usage_completed_at": datetime.now(
+                                UTC
+                            ).isoformat(),
                             "competitor_usage_status": "completed",
                             "competitor_usage_stats": {
                                 "total_keywords": total_keywords,
@@ -2172,7 +2275,9 @@ async def calculate_competitor_usage_and_gap(
             return "✅ Successfully calculated competitor usage and gap"
 
     except Exception as e:
-        logger.exception(f"Error calculating competitor usage and gap for brief {brief_id}: {e}")
+        logger.exception(
+            f"Error calculating competitor usage and gap for document {document_id}: {e}"
+        )
         # Determine if we should retry based on the error type
         if isinstance(e, (SQLAlchemyError, ConnectionError)) or "deadlock" in str(e).lower():
             raise Retry(defer=RETRY_DELAY)
@@ -2180,7 +2285,10 @@ async def calculate_competitor_usage_and_gap(
 
 
 async def score_keywords(
-    ctx: Mapping[str, Any], brief_id: int, force: bool = False, suggestion_count: int = 50
+    ctx: Mapping[str, Any],
+    document_id: int,
+    force: bool = False,
+    suggestion_count: int = 50,
 ) -> dict[str, Any]:
     """Score keywords based on various factors including intent, volume, and gap analysis.
 
@@ -2192,18 +2300,18 @@ async def score_keywords(
 
     Args:
         ctx: Worker context
-        brief_id: ID of the brief
+        document_id: ID of the document
         force: If True, will recalculate scores even if they already exist
 
     Returns:
         dict[str, Any]: Result with status and statistics
     """
-    logger.info(f"Scoring keywords for brief {brief_id}, force={force}")
+    logger.info(f"Scoring keywords for document {document_id}, force={force}")
 
     # Initialize Redis for task status tracking
     redis = ctx.get("redis")
     assert isinstance(redis, ArqRedis), "Redis client is not available in context"
-    task_key = f"task:brief_{brief_id}:keyword_scoring"
+    task_key = f"task:document_{document_id}:keyword_scoring"
 
     # Initialize task status
     if redis:
@@ -2217,13 +2325,13 @@ async def score_keywords(
             if not force:
                 async with session.begin():
                     stmt_sc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.score.isnot(None)
+                        BriefKeyword.document_id == document_id, BriefKeyword.score.isnot(None)
                     )
                     result_sc = await session.execute(stmt_sc)
                     scored_count = result_sc.scalar_one()
 
                     if scored_count > 0:
-                        msg = f"Keywords already scored for brief {brief_id}, skipping (use force=True to override)"
+                        msg = f"Keywords already scored for document {document_id}, skipping (use force=True to override)"
                         logger.info(msg)
 
                         # Update task status to completed
@@ -2240,20 +2348,20 @@ async def score_keywords(
                         return {"status": "skipped", "message": msg}
 
             # Get primary keyword intent and all keywords
-            brief = None
+            document = None
             primary_intent = None
             keywords = []
 
             # Step 1: Query data with a short transaction
             async with session.begin():
-                # Get brief
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    raise ValueError(f"Brief {brief_id} not found")
+                # Get document
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document {document_id} not found")
 
                 # Get primary keyword intent
                 stmt_bk = select(BriefKeyword).where(
-                    BriefKeyword.brief_id == brief_id, BriefKeyword.is_primary.is_(True)
+                    BriefKeyword.document_id == document_id, BriefKeyword.is_primary.is_(True)
                 )
                 result_bk = await session.execute(stmt_bk)
                 primary_keyword = result_bk.scalar_one_or_none()
@@ -2261,20 +2369,22 @@ async def score_keywords(
                 if primary_keyword:
                     primary_intent = primary_keyword.intent
                 else:
-                    logger.warning(f"No primary keyword found for brief {brief_id}")
+                    logger.warning(
+                        f"No primary keyword found for document {document_id}"
+                    )
 
                 # Get all keywords with a join to get the text for logging
                 stmt_bkt = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == brief_id)
+                    .where(BriefKeyword.document_id == document_id)
                 )
 
                 result_bkt = await session.execute(stmt_bkt)
                 keywords_with_text = result_bkt.all()
 
                 if not keywords_with_text:
-                    msg = f"No keywords found for brief {brief_id}"
+                    msg = f"No keywords found for brief {document_id}"
                     logger.error(msg)
 
                     if redis:
@@ -2297,7 +2407,9 @@ async def score_keywords(
                 )
 
             # Step 2: Process keywords outside of transaction
-            weights = brief.brief_metadata.get("keyword_scoring_weights", settings.KEYWORD_SCORING_WEIGHTS)
+            weights = document.analysis_metadata.get(
+                "keyword_scoring_weights", settings.KEYWORD_SCORING_WEIGHTS
+            )
             weights = [w / sum(weights) for w in weights]  # normalize weights just in case
             logger.info(f"Using scoring weights: {weights}")
 
@@ -2384,7 +2496,7 @@ async def score_keywords(
             async with session.begin():
                 stmt_up = (
                     update(BriefKeyword)
-                    .where(BriefKeyword.brief_id == brief_id, BriefKeyword.ai_suggested.is_(True))
+                    .where(BriefKeyword.document_id == document_id, BriefKeyword.ai_suggested.is_(True))
                     .values(suggested=False, ai_suggested=False)
                 )
                 await session.execute(stmt_up)
@@ -2412,7 +2524,7 @@ async def score_keywords(
             async with session.begin():
                 stmt_bk = (
                     select(BriefKeyword)
-                    .where(BriefKeyword.brief_id == brief_id)
+                    .where(BriefKeyword.document_id == document_id)
                     .order_by(BriefKeyword.score.desc())
                     .limit(suggestion_count)
                 )
@@ -2430,11 +2542,11 @@ async def score_keywords(
                     )
                     await session.execute(stmt_up)
 
-            # Step 5: Update brief metadata
+            # Step 5: Update document metadata
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if brief:
-                    metadata = brief.brief_metadata or {}
+                document = await session.get(Document, document_id)
+                if document:
+                    metadata = document.analysis_metadata or {}
                     metadata.update(
                         {
                             "keyword_scoring_completed_at": datetime.now(UTC).isoformat(),
@@ -2446,7 +2558,7 @@ async def score_keywords(
                             },
                         }
                     )
-                    brief.brief_metadata = metadata
+                    document.analysis_metadata = metadata
 
             # Update task status to completed
             if redis:
@@ -2465,7 +2577,7 @@ async def score_keywords(
                 )
 
             logger.info(
-                f"✅ Successfully scored {processed} keywords for brief {brief_id}, updated {updated}, suggested {len(top_keywords)}"
+                f"✅ Successfully scored {processed} keywords for document {document_id}, updated {updated}, suggested {len(top_keywords)}"
             )
 
             return {
@@ -2477,7 +2589,7 @@ async def score_keywords(
             }
 
     except Exception as e:
-        error_msg = f"Error scoring keywords for brief {brief_id}: {str(e)}"
+        error_msg = f"Error scoring keywords for document {document_id}: {str(e)}"
         logger.error(error_msg)
 
         # Update task status to failed
@@ -2493,18 +2605,18 @@ async def score_keywords(
 
 async def get_keywords_to_process(
     session: AsyncSession,
-    brief_id: int,
+    document_id: int,
     keyword_ids: Sequence[int] | None = None,
     *,
     is_brief_keyword: bool = False,
     only_without_intent: bool = False,
     log_context: str | None = None,
-) -> tuple[Brief, Sequence[tuple[BriefKeyword, str]]]:
+) -> tuple[Document, Sequence[tuple[BriefKeyword, str]]]:
     """Fetch (BriefKeyword, Keyword.keyword_text) rows for a given brief.
 
     Arguments:
         session: Async SQLAlchemy session.
-        brief_id: ID of the brief whose keywords will be fetched.
+        document_id: ID of the document whose keywords will be fetched.
         keyword_ids: Optional list of IDs to filter by.
         is_brief_keyword: If True, `keyword_ids` are BriefKeyword.id values.
                           If False, `keyword_ids` are Keyword.id values.
@@ -2514,21 +2626,21 @@ async def get_keywords_to_process(
         log_context: Optional label added to the info log line.
 
     Returns:
-        (brief, keywords) where:
-          - brief is the Brief ORM instance
+        (document, keywords) where:
+          - document is the Document ORM instance
           - keywords is a list of tuples: (BriefKeyword, keyword_text)
     """
     async with session.begin():
-        # 1) Brief
-        brief = await session.get(Brief, brief_id)
-        if not brief:
-            raise ValueError(f"Brief {brief_id} not found")
+        # 1) Document
+        document = await session.get(Document, document_id)
+        if not document:
+            raise ValueError(f"Document {document_id} not found")
 
         # 2) Base query
         query = (
             select(BriefKeyword, Keyword.keyword_text)
             .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-            .where(BriefKeyword.brief_id == brief_id)
+            .where(BriefKeyword.document_id == document_id)
         )
 
         query = query.where(BriefKeyword.is_deleted.is_(False))
@@ -2554,11 +2666,14 @@ async def get_keywords_to_process(
                 log_context,
             )
 
-        return brief, keywords_to_process
+        return document, keywords_to_process
 
 
 async def get_keyword_embeddings(
-    ctx: MutableMapping[str, Any], brief_id: int, force: bool = False, keyword_ids: list[int] | None = None
+    ctx: MutableMapping[str, Any],
+    document_id: int,
+    force: bool = False,
+    keyword_ids: list[int] | None = None,
 ) -> dict[str, Any]:
     """Get keyword embeddings and calculate cosine similarity to focus keyword.
 
@@ -2570,14 +2685,14 @@ async def get_keyword_embeddings(
 
     Args:
         ctx: Worker context
-        brief_id: ID of the brief
+        document_id: ID of the document
         force: If True, will recalculate embeddings even if they already exist
         keyword_ids: Optional list of keyword IDs to process (if None, all brief keywords)
 
     Returns:
         dict[str, Any]: Result information
     """
-    logger.info(f"Getting keyword embeddings for brief {brief_id}, force={force}")
+    logger.info(f"Getting keyword embeddings for document {document_id}, force={force}")
 
     try:
         # Get AI service from context
@@ -2585,7 +2700,7 @@ async def get_keyword_embeddings(
 
         # Initialize Redis for task status tracking
         redis = ctx.get("redis")
-        task_key = f"task:brief_{brief_id}:embeddings"
+        task_key = f"task:document_{document_id}:embeddings"
 
         # Initialize task status
         if redis:
@@ -2598,14 +2713,14 @@ async def get_keyword_embeddings(
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ec = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.cosine_similarity.isnot(None)
+                        BriefKeyword.document_id == document_id, BriefKeyword.cosine_similarity.isnot(None)
                     )
                     result_ec = await session.execute(stmt_ec)
                     embedded_count = result_ec.scalar_one()
 
                     if embedded_count > 0:
                         logger.info(
-                            f"Keywords already have embeddings for brief {brief_id}, skipping (use force=True to override)"
+                            f"Keywords already have embeddings for document {document_id}, skipping (use force=True to override)"
                         )
 
                         # Update task status to completed
@@ -2621,7 +2736,7 @@ async def get_keyword_embeddings(
 
                         return {
                             "status": "skipped",
-                            "message": f"Keywords already have embeddings for brief {brief_id}",
+                            "message": f"Keywords already have embeddings for document {document_id}",
                         }
 
         # Use optimized transaction pattern
@@ -2630,14 +2745,44 @@ async def get_keyword_embeddings(
             # Step 1: Query data with a short transaction
             brief, keywords_to_process = await get_keywords_to_process(
                 session,
-                brief_id,
+                document_id,
                 keyword_ids=keyword_ids,
                 is_brief_keyword=True,  # ids are BriefKeyword.id
                 log_context="embeddings",
             )
 
             if (focus_keyword := brief.focus_keyword) is None:
-                raise ValueError(f"No focus keyword found for brief {brief_id}")
+                raise ValueError(f"No focus keyword found for document {document_id}")
+
+            # Get keywords to process
+            query = (
+                select(BriefKeyword, Keyword.keyword_text)
+                .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
+                .where(BriefKeyword.document_id == document_id)
+            )
+
+            # Filter by keyword_ids if provided
+            if keyword_ids:
+                broad_query = query
+                query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
+                result = await session.execute(query)
+                keywords_to_process = result.all()
+                if not keywords_to_process:
+                    logger.info(
+                        f"No keywords found for document {document_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id"
+                    )
+                    query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
+                    result = await session.execute(query)
+                    keywords_to_process = result.all()
+            else:
+                result = await session.execute(query)
+                keywords_to_process = result.all()
+
+            await session.commit()
+
+            logger.info(
+                f"Found {len(keywords_to_process)} keywords to process for embeddings"
+            )
 
             # Update progress to 10%
             if redis:
@@ -2652,7 +2797,7 @@ async def get_keyword_embeddings(
 
             # Early return if no keywords to process
             if not keywords_to_process:
-                logger.warning(f"No keywords found for brief {brief_id}")
+                logger.warning(f"No keywords found for document {document_id}")
                 if redis:
                     await update_task_status(
                         redis=redis,
@@ -2725,11 +2870,14 @@ async def get_keyword_embeddings(
 
             # Update brief metadata
             async with session.begin():
-                if (brief := await session.get(Brief, brief_id)) is not None:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
+                if (brief := await session.get(Brief, document_id)) is not None:
+                    brief.analysis_metadata = {
+                        **(brief.analysis_metadata or {}),
                         "embeddings_completed_at": datetime.now(UTC).isoformat(),
-                        "embeddings_stats": {"keywords_processed": len(keyword_texts), "keywords_updated": updated},
+                        "embeddings_stats": {
+                            "keywords_processed": len(keyword_texts),
+                            "keywords_updated": updated,
+                        },
                     }
 
             # Update progress to 100%
@@ -2743,7 +2891,9 @@ async def get_keyword_embeddings(
                     metadata={"processed": len(keyword_texts), "updated": updated},
                 )
 
-            logger.info(f"Completed embeddings for brief {brief_id}: {updated}/{len(keyword_texts)} keywords updated")
+            logger.info(
+                f"Completed embeddings for document {document_id}: {updated}/{len(keyword_texts)} keywords updated"
+            )
             return {"status": "success", "keywords_processed": len(keyword_texts), "keywords_updated": updated}
 
     except Exception as e:
@@ -2767,7 +2917,7 @@ async def get_keyword_embeddings(
 
 async def get_keyword_data_from_semrush(
     ctx: Mapping[str, Any],
-    brief_id: int,
+    document_id: int,
     force: bool = False,
     keyword_ids: list[int] | None = None,
 ) -> dict[str, Any]:
@@ -2781,14 +2931,16 @@ async def get_keyword_data_from_semrush(
 
     Args:
         ctx: Worker context
-        brief_id: ID of the brief
+        document_id: ID of the document
         force: If True, will recalculate data even if it already exists
         keyword_ids: Optional list of keyword IDs to process (if None, all brief keywords)
 
     Returns:
         dict[str, Any]: Result information
     """
-    logger.info(f"Getting keyword data from SEMrush for brief {brief_id}, force={force}")
+    logger.info(
+        f"Getting keyword data from SEMrush for document {document_id}, force={force}"
+    )
 
     try:
         # Get SEMrush service with circuit breaker from context
@@ -2800,7 +2952,7 @@ async def get_keyword_data_from_semrush(
         # Initialize Redis for task status tracking
         redis = ctx.get("redis")
         assert isinstance(redis, ArqRedis), "Redis instance is not available in the context"
-        task_key = f"task:brief_{brief_id}:semrush_data"
+        task_key = f"task:document_{document_id}:semrush_data"
 
         # Initialize task status
         if redis:
@@ -2814,7 +2966,7 @@ async def get_keyword_data_from_semrush(
                 async with session.begin():
                     # Check BriefKeyword table specifically for volume and kd
                     stmt_bkc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id,
+                        BriefKeyword.document_id == document_id,
                         or_(BriefKeyword.volume.isnot(None), BriefKeyword.kd.isnot(None)),
                     )
                     result_bkc = await session.execute(stmt_bkc)
@@ -2825,19 +2977,19 @@ async def get_keyword_data_from_semrush(
                         select(func.count(Keyword.id))
                         .join(BriefKeyword)
                         .where(
-                            BriefKeyword.brief_id == brief_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
+                            BriefKeyword.document_id == document_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
                         )
                     )
                     result_kc = await session.execute(stmt_kc)
                     keyword_count = result_kc.scalar_one()
 
                     logger.info(
-                        f"Brief {brief_id} has {brief_keyword_count} BriefKeywords and {keyword_count} Keywords with existing SEMrush data"
+                        f"Document {document_id} has {brief_keyword_count} BriefKeywords and {keyword_count} Keywords with existing SEMrush data"
                     )
 
                     if brief_keyword_count > 0 and keyword_count > 0:
                         logger.info(
-                            f"Keywords already have SEMrush data for brief {brief_id}, skipping (use force=True to override)"
+                            f"Keywords already have SEMrush data for document {document_id}, skipping (use force=True to override)"
                         )
 
                         # Update task status to completed
@@ -2853,21 +3005,58 @@ async def get_keyword_data_from_semrush(
 
                         return {
                             "status": "skipped",
-                            "message": f"Keywords already have SEMrush data for brief {brief_id}",
+                            "message": f"Keywords already have SEMrush data for document {document_id}",
                         }
         else:
-            logger.info(f"Force=True provided, will update SEMrush data even if it already exists for brief {brief_id}")
+            logger.info(
+                f"Force=True provided, will update SEMrush data even if it already exists for document {document_id}"
+            )
 
         # Use optimized transaction pattern to reduce lock time
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
-            brief, keywords_to_process = await get_keywords_to_process(
+            document, keywords_to_process = await get_keywords_to_process(
                 session,
-                brief_id,
+                document_id,
                 keyword_ids,
                 is_brief_keyword=True,
                 log_context="SEMrush data",
             )
+            document = None
+            keywords_to_process = []
+
+            async with session.begin():
+                # Get the document
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document {document_id} not found")
+
+                # Get keywords to process
+                query = (
+                    select(BriefKeyword, Keyword.keyword_text)
+                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
+                    .where(BriefKeyword.document_id == document_id, BriefKeyword.is_deleted == False)
+                )
+
+                # Filter by keyword_ids if provided
+                if keyword_ids:
+                    broad_query = query
+                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
+                    result = await session.execute(query)
+                    keywords_to_process = result.all()
+                    if not keywords_to_process:
+                        logger.info(
+                            f"No keywords found for document {document_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id"
+                        )
+                        query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
+                        result = await session.execute(query)
+                        keywords_to_process = result.all()
+                else:
+                    result = await session.execute(query)
+                    keywords_to_process = result.all()
+
+                logger.info(f"Found {len(keywords_to_process)} keywords to process for SEMrush data")
+
             # Update progress to 10%
             if redis:
                 await update_task_status(
@@ -2881,7 +3070,7 @@ async def get_keyword_data_from_semrush(
 
             # Early return if no keywords to process
             if not keywords_to_process:
-                logger.warning(f"No keywords found for brief {brief_id}")
+                logger.warning(f"No keywords found for document {document_id}")
                 if redis:
                     await update_task_status(
                         redis=redis,
@@ -2933,7 +3122,7 @@ async def get_keyword_data_from_semrush(
                     # Create request for this batch
                     request = SemrushKeywordDataRequest(
                         keywords=batch["keywords"],
-                        database=brief.country.value.lower(),
+                        database=document.country.value.lower(),
                         display_limit=len(batch["keywords"]),
                     )
 
@@ -3120,7 +3309,7 @@ async def get_keyword_data_from_semrush(
             async with session.begin():
                 # Check BriefKeyword table
                 stmt_bkc = select(func.count(BriefKeyword.id)).where(
-                    BriefKeyword.brief_id == brief_id, BriefKeyword.volume.isnot(None), BriefKeyword.kd.isnot(None)
+                    BriefKeyword.document_id == document_id, BriefKeyword.volume.isnot(None), BriefKeyword.kd.isnot(None)
                 )
                 result_bkc = await session.execute(stmt_bkc)
                 final_brief_keyword_count = result_bkc.scalar_one()
@@ -3129,7 +3318,7 @@ async def get_keyword_data_from_semrush(
                 stmt_kc = (
                     select(func.count(Keyword.id))
                     .join(BriefKeyword)
-                    .where(BriefKeyword.brief_id == brief_id, Keyword.volume.isnot(None), Keyword.kd.isnot(None))
+                    .where(BriefKeyword.document_id == document_id, Keyword.volume.isnot(None), Keyword.kd.isnot(None))
                 )
                 result_kc = await session.execute(stmt_kc)
                 final_keyword_count = result_kc.scalar_one()
@@ -3138,11 +3327,11 @@ async def get_keyword_data_from_semrush(
                     f"Final counts: {final_brief_keyword_count} BriefKeywords and {final_keyword_count} Keywords have SEMrush data"
                 )
 
-                # Update brief metadata with completion status
-                brief = await session.get(Brief, brief_id)
-                if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
+                # Update document metadata with completion status
+                document = await session.get(Document, document_id)
+                if document:
+                    document.analysis_metadata = {
+                        **(document.analysis_metadata or {}),
                         "semrush_data_completed_at": datetime.now(UTC).isoformat(),
                         "semrush_data_stats": {
                             "total_keywords": total_keywords,
@@ -3171,7 +3360,7 @@ async def get_keyword_data_from_semrush(
                 )
 
             logger.info(
-                f"Completed SEMrush data enrichment for brief {brief_id}: {successful}/{total_keywords} keywords updated"
+                f"Completed SEMrush data enrichment for document {document_id}: {successful}/{total_keywords} keywords updated"
             )
             return {
                 "status": "success",
@@ -3204,7 +3393,9 @@ async def get_keyword_data_from_semrush(
         return {"status": "error", "message": error_msg}
 
 
-async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> dict[str, Any]:
+async def get_related_keywords_semrush(
+    ctx: Mapping[str, Any], document_id: int, force: bool = False
+) -> dict[str, Any]:
     """Get related keywords from SEMrush with circuit breaker and optimized DB access.
 
     This function fetches related keywords based on the focus keyword
@@ -3212,13 +3403,15 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
 
     Args:
         ctx: Worker context
-        brief_id: ID of the brief
+        document_id: ID of the document
         force: If True, will fetch keywords even if they already exist
 
     Returns:
         dict[str, Any]: Information about the process result
     """
-    logger.info(f"Getting related keywords from SEMrush for brief {brief_id}, force={force}")
+    logger.info(
+        f"Getting related keywords from SEMrush for document {document_id}, force={force}"
+    )
 
     try:
         # Get SEMrush service with circuit breaker from context
@@ -3233,42 +3426,44 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
             if not force:
                 async with session.begin():
                     stmt_ec = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.source == "semrush"
+                        BriefKeyword.document_id == document_id, BriefKeyword.source == "semrush"
                     )
                     result_ec = await session.execute(stmt_ec)
                     existing_count = result_ec.scalar_one()
 
                     if existing_count > 0:
                         logger.info(
-                            f"Related keywords already exist for brief {brief_id}, skipping (use force=True to override)"
+                            f"Related keywords already exist for document {document_id}, skipping (use force=True to override)"
                         )
                         return {"status": "skipped", "message": "Related keywords already exist"}
 
-            # Get brief information with a short transaction
-            brief = None
+            # Get document information with a short transaction
+            document = None
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    raise ValueError(f"Brief {brief_id} not found")
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document {document_id} not found")
 
-                # Log information about the brief
+                # Log information about the document
                 logger.info(
-                    f"Processing SEMrush related keywords for brief {brief_id} with focus keyword '{brief.focus_keyword}'"
+                    f"Processing SEMrush related keywords for document {document_id} with focus keyword '{document.focus_keyword}'"
                 )
 
             # Create SEMrush request outside of transaction
-            if not brief.focus_keyword:
-                logger.warning(f"No focus keyword found for brief {brief_id}")
+            if not document.focus_keyword:
+                logger.warning(f"No focus keyword found for document {document_id}")
                 return {"status": "warning", "message": "No focus keyword found"}
 
             # Get related keywords
             request = SemrushKeywordRequest(
-                keyword=brief.focus_keyword,
-                # country=brief.country.value,
-                database=brief.country.value.lower(),
-                keyword_count=settings.SEMRUSH_RELATED_KEYWORD_COUNT
-                if hasattr(settings, "SEMRUSH_RELATED_KEYWORD_COUNT")
-                else 200,
+                keyword=document.focus_keyword,
+                # country=document.country.value,
+                database=document.country.value.lower(),
+                keyword_count=(
+                    settings.SEMRUSH_RELATED_KEYWORD_COUNT
+                    if hasattr(settings, "SEMRUSH_RELATED_KEYWORD_COUNT")
+                    else 200
+                ),
             )
 
             # Make SEMrush API call with circuit breaker
@@ -3295,10 +3490,14 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
 
             # get related questions
             request = SemrushKeywordRequest(
-                keyword=brief.focus_keyword,
-                # country=brief.country.value,
-                database=brief.country.value.lower(),
-                keyword_count=settings.SEMRUSH_QUESTIONS_COUNT if hasattr(settings, "SEMRUSH_QUESTIONS_COUNT") else 20,
+                keyword=document.focus_keyword,
+                # country=document.country.value,
+                database=document.country.value.lower(),
+                keyword_count=(
+                    settings.SEMRUSH_QUESTIONS_COUNT
+                    if hasattr(settings, "SEMRUSH_QUESTIONS_COUNT")
+                    else 20
+                ),
             )
 
             # Make SEMrush API call with circuit breaker
@@ -3341,8 +3540,8 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
                     batch_ids = await batch_insert_keywords(
                         db=session,
                         keywords=keyword_texts,
-                        brief_id=brief_id,
-                        language=brief.language.value.lower(),
+                        document_id=document_id,
+                        language=document.language.value.lower(),
                         source="semrush",
                         ai_suggested=False,
                     )
@@ -3359,16 +3558,16 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
                         batch = keyword_ids[i : i + batch_size]
                         await session.execute(
                             update(BriefKeyword)
-                            .where(BriefKeyword.brief_id == brief_id, BriefKeyword.keyword_id.in_(batch))
+                            .where(BriefKeyword.document_id == document_id, BriefKeyword.keyword_id.in_(batch))
                             .values(source="semrush", updated_at=datetime.now(UTC))
                         )
 
-            # Update brief metadata in separate transaction
+            # Update document metadata in separate transaction
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
+                document = await session.get(Document, document_id)
+                if document:
+                    document.analysis_metadata = {
+                        **(document.analysis_metadata or {}),
                         "semrush_completed_at": datetime.now(UTC).isoformat(),
                         "semrush_stats": {
                             "keywords_processed": len(response.data),
@@ -3376,7 +3575,9 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
                         },
                     }
 
-            logger.info(f"Successfully processed {len(keyword_ids)} related keywords from SEMrush for brief {brief_id}")
+            logger.info(
+                f"Successfully processed {len(keyword_ids)} related keywords from SEMrush for document {document_id}"
+            )
             return {"status": "success", "keywords_processed": len(response.data), "keywords_stored": len(keyword_ids)}
 
     except Exception as e:
@@ -3391,7 +3592,10 @@ async def get_related_keywords_semrush(ctx: Mapping[str, Any], brief_id: int, fo
 
 
 async def get_keyword_intents(
-    ctx: MutableMapping[str, Any], brief_id: int, force: bool = False, keyword_ids: list[int] | None = None
+    ctx: MutableMapping[str, Any],
+    document_id: int,
+    force: bool = False,
+    keyword_ids: list[int] | None = None,
 ) -> dict[str, Any]:
     """Get keyword intents for a list of keywords using AI.
 
@@ -3402,14 +3606,14 @@ async def get_keyword_intents(
 
     Args:
         ctx: Worker context
-        brief_id: ID of the brief
+        document_id: ID of the document
         force: If True, will recalculate intents even if they already exist
         keyword_ids: Optional list of keyword IDs to process (if None, all brief keywords)
 
     Returns:
         dict[str, Any]: Result information
     """
-    logger.info(f"Getting keyword intents for brief {brief_id}, force={force}")
+    logger.info(f"Getting keyword intents for document {document_id}, force={force}")
 
     try:
         # Get AI service from context
@@ -3417,7 +3621,7 @@ async def get_keyword_intents(
 
         # Initialize Redis for task status tracking
         redis = ctx.get("redis")
-        task_key = f"task:brief_{brief_id}:intents"
+        task_key = f"task:document_{document_id}:intents"
 
         # Initialize task status
         if redis:
@@ -3428,14 +3632,14 @@ async def get_keyword_intents(
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.intent.is_(None)
+                        BriefKeyword.document_id == document_id, BriefKeyword.intent.isnot(None)
                     )
                     result_ic = await session.execute(stmt_ic)
                     intent_count = result_ic.scalar_one()
 
                     if intent_count == 0:
                         logger.info(
-                            f"Keywords already have intents for brief {brief_id}, skipping (use force=True to override)"
+                            f"Keywords already have intents for document {document_id}, skipping (use force=True to override)"
                         )
 
                         # Update task status to completed
@@ -3449,19 +3653,59 @@ async def get_keyword_intents(
                                 result="Keywords already have intents",
                             )
 
-                        return {"status": "skipped", "message": f"Keywords already have intents for brief {brief_id}"}
+                        return {
+                            "status": "skipped",
+                            "message": f"Keywords already have intents for document {document_id}",
+                        }
 
         # Use optimized transaction pattern
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
-            brief, keywords_to_process = await get_keywords_to_process(
+            document, keywords_to_process = await get_keywords_to_process(
                 session,
-                brief_id,
+                document_id,
                 keyword_ids=keyword_ids,
                 is_brief_keyword=True,
                 only_without_intent=True,
                 log_context="intent classification",
             )
+            document = None
+            keywords_to_process = []
+
+            async with session.begin():
+                # Get the document
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document {document_id} not found")
+
+                # Get keywords to process
+                query = (
+                    select(BriefKeyword, Keyword.keyword_text)
+                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
+                    .where(
+                        BriefKeyword.document_id == document_id,
+                        BriefKeyword.intent.is_(None),  # Only process keywords without intent
+                    )
+                )
+
+                # Filter by keyword_ids if provided
+                if keyword_ids:
+                    broad_query = query
+                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
+                    result = await session.execute(query)
+                    keywords_to_process = result.all()
+                    if not keywords_to_process:
+                        logger.info(
+                            f"No keywords found for brief {document_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id"
+                        )
+                        query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
+                        result = await session.execute(query)
+                        keywords_to_process = result.all()
+                else:
+                    result = await session.execute(query)
+                    keywords_to_process = result.all()
+
+                logger.info(f"Found {len(keywords_to_process)} keywords to process for intent classification")
 
             # Update progress to 10%
             if redis:
@@ -3476,7 +3720,9 @@ async def get_keyword_intents(
 
             # Early return if no keywords to process
             if not keywords_to_process:
-                logger.info(f"No keywords need intent classification for brief {brief_id}")
+                logger.info(
+                    f"No keywords need intent classification for document {document_id}"
+                )
                 if redis:
                     await update_task_status(
                         redis=redis,
@@ -3503,7 +3749,9 @@ async def get_keyword_intents(
                 keyword_map = {kw_text: brief_kw for brief_kw, kw_text in batch}
 
                 # Create intent request
-                request = KeywordIntentRequest(keywords=keyword_texts, language=brief.language.value)
+                request = KeywordIntentRequest(
+                    keywords=keyword_texts, language=document.language.value
+                )
 
                 # Get intents from AI service
                 try:
@@ -3566,14 +3814,19 @@ async def get_keyword_intents(
                     logger.error(f"Error processing intent batch: {str(batch_error)}")
                     # Continue with next batch instead of failing entire process
 
-            # Update brief metadata with completion information
+            # Update document metadata with completion information
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
-                        "intent_classification_completed_at": datetime.now(UTC).isoformat(),
-                        "intent_classification_stats": {"keywords_processed": processed, "keywords_updated": updated},
+                document = await session.get(Document, document_id)
+                if document:
+                    document.analysis_metadata = {
+                        **(document.analysis_metadata or {}),
+                        "intent_classification_completed_at": datetime.now(
+                            UTC
+                        ).isoformat(),
+                        "intent_classification_stats": {
+                            "keywords_processed": processed,
+                            "keywords_updated": updated,
+                        },
                     }
 
             # Update progress to 100%
@@ -3587,7 +3840,9 @@ async def get_keyword_intents(
                     metadata={"processed": processed, "updated": updated},
                 )
 
-            logger.info(f"Completed intent classification for brief {brief_id}: {updated}/{processed} keywords updated")
+            logger.info(
+                f"Completed intent classification for document {document_id}: {updated}/{processed} keywords updated"
+            )
             return {"status": "success", "keywords_processed": processed, "keywords_updated": updated}
 
     except Exception as e:
@@ -3609,7 +3864,9 @@ async def get_keyword_intents(
         return {"status": "error", "message": error_msg}
 
 
-async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> list[int]:
+async def get_google_autocomplete_suggestions(
+    ctx: Mapping[str, Any], document_id: int, force: bool = False
+) -> list[int]:
     """Get keyword suggestions from Google Autocomplete.
 
     This function fetches autocomplete suggestions based on the focus keyword
@@ -3617,13 +3874,15 @@ async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: 
 
     Args:
         ctx: Worker context
-        brief_id: ID of the brief
+        document_id: ID of the document
         force: If True, will fetch suggestions even if they already exist
 
     Returns:
         list[int]: list of created keyword IDs
     """
-    logger.info(f"Getting autocomplete suggestions for brief {brief_id}, force={force}")
+    logger.info(
+        f"Getting autocomplete suggestions for document {document_id}, force={force}"
+    )
 
     try:
         # Skip if suggestions already exist and not forced
@@ -3631,26 +3890,28 @@ async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: 
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_sc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.source == "google_autocomplete"
+                        BriefKeyword.document_id == document_id, BriefKeyword.source == "google_autocomplete"
                     )
                     result_sc = await session.execute(stmt_sc)
                     suggestion_count = result_sc.scalar_one()
 
                     if suggestion_count > 0:
                         logger.info(
-                            f"Autocomplete suggestions already exist for brief {brief_id}, skipping (use force=True to override)"
+                            f"Autocomplete suggestions already exist for document {document_id}, skipping (use force=True to override)"
                         )
                         return []  # Return empty list to indicate skip
 
         async with optimized_transaction_pattern() as session:
-            # Step 1: Get the brief
+            # Step 1: Get the document
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    raise ValueError(f"Brief with id {brief_id} not found")
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document with id {document_id} not found")
 
-                if (focus_keyword := brief.focus_keyword) is None:
-                    raise ValueError(f"No focus keyword found for brief {brief_id}")
+                if (focus_keyword := document.focus_keyword) is None:
+                    raise ValueError(
+                        f"No focus keyword found for document {document_id}"
+                    )
 
                 # Get SERP service
                 service = ctx.get("serp_service")
@@ -3660,8 +3921,8 @@ async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: 
             # Step 2: Make API call outside transaction
             request = SerpApiKeywordRequest(
                 query=focus_keyword,
-                gl=brief.country.value,
-                hl=brief.language.value,
+                gl=document.country.value,
+                hl=document.language.value,
                 google_domain="google.com",
             )
 
@@ -3687,8 +3948,8 @@ async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: 
                     keyword_ids = await batch_insert_keywords(
                         db=session,
                         keywords=keywords_to_store,
-                        brief_id=brief_id,
-                        language=brief.language.value.lower(),
+                        document_id=document_id,
+                        language=document.language.value.lower(),
                         source="google_autocomplete",
                         ai_suggested=False,
                     )
@@ -3700,24 +3961,30 @@ async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: 
             else:
                 keyword_ids = []
 
-            # Step 4: Update brief metadata
+            # Step 4: Update document metadata
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
-                        "google_autocomplete_completed_at": datetime.now(UTC).isoformat(),
+                document = await session.get(Document, document_id)
+                if document:
+                    document.analysis_metadata = {
+                        **(document.analysis_metadata or {}),
+                        "google_autocomplete_completed_at": datetime.now(
+                            UTC
+                        ).isoformat(),
                         "google_autocomplete_stats": {
                             "keywords_processed": len(response.keywords),
                             "keywords_stored": len(keyword_ids),
                         },
                     }
 
-            logger.info(f"Successfully processed {len(keyword_ids)} autocomplete suggestions for brief {brief_id}")
+            logger.info(
+                f"Successfully processed {len(keyword_ids)} autocomplete suggestions for document {document_id}"
+            )
             return keyword_ids
 
     except Exception as e:
-        logger.error(f"Error getting autocomplete suggestions for brief {brief_id}: {str(e)}")
+        logger.error(
+            f"Error getting autocomplete suggestions for document {document_id}: {str(e)}"
+        )
 
         # Check if it's a retryable error
         if "rate limit" in str(e).lower() or "timeout" in str(e).lower():
@@ -3726,7 +3993,9 @@ async def get_google_autocomplete_suggestions(ctx: Mapping[str, Any], brief_id: 
         raise
 
 
-async def get_google_ads_keywords(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> list[int]:
+async def get_google_ads_keywords(
+    ctx: Mapping[str, Any], document_id: int, force: bool = False
+) -> list[int]:
     """Get keyword suggestions from Google Ads.
 
     This function fetches autocomplete suggestions based on the focus keyword
@@ -3734,13 +4003,15 @@ async def get_google_ads_keywords(ctx: Mapping[str, Any], brief_id: int, force: 
 
     Args:
         ctx: Worker context
-        brief_id: ID of the brief
+        document_id: ID of the document
         force: If True, will fetch suggestions even if they already exist
 
     Returns:
         list[int]: list of created keyword IDs
     """
-    logger.info(f"Getting Google Ads Keywords for brief {brief_id}, force={force}")
+    logger.info(
+        f"Getting Google Ads Keywords for document {document_id}, force={force}"
+    )
 
     try:
         # Skip if suggestions already exist and not forced
@@ -3748,22 +4019,22 @@ async def get_google_ads_keywords(ctx: Mapping[str, Any], brief_id: int, force: 
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_sc = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.source == "google_ads"
+                        BriefKeyword.document_id == document_id, BriefKeyword.source == "google_ads"
                     )
                     result_sc = await session.execute(stmt_sc)
                     suggestion_count = result_sc.scalar_one()
 
                     if suggestion_count > 0:
                         logger.info(
-                            f"Google Ads suggestions already exist for brief {brief_id}, skipping (use force=True to override)"
+                            f"Google Ads suggestions already exist for document {document_id}, skipping (use force=True to override)"
                         )
                         return []  # Return empty list to indicate skip
 
         async with optimized_transaction_pattern() as session:
             # Step 1: Get the brief
-            brief = await session.get(Brief, brief_id)
+            brief = await session.get(Brief, document_id)
             if not brief:
-                raise ValueError(f"Brief with id {brief_id} not found")
+                raise ValueError(f"Brief with id {document_id} not found")
 
             # Get Google Ads service
             service = ctx.get("google_ads_service")
@@ -3802,7 +4073,7 @@ async def get_google_ads_keywords(ctx: Mapping[str, Any], brief_id: int, force: 
                     keyword_ids = await batch_insert_keywords(
                         db=session,
                         keywords=keywords_to_store,
-                        brief_id=brief_id,
+                        document_id=document_id,
                         language=brief.language.value.lower(),
                         source="google_ads",
                         ai_suggested=False,
@@ -3818,19 +4089,26 @@ async def get_google_ads_keywords(ctx: Mapping[str, Any], brief_id: int, force: 
             # Step 4: Update brief metadata
             await session.refresh(brief)
             if brief:
-                brief.brief_metadata = {
-                    **(brief.brief_metadata or {}),
+                brief.analysis_metadata = {
+                    **(brief.analysis_metadata or {}),
                     "google_ads_completed_at": datetime.now(UTC).isoformat(),
-                    "google_ads_stats": {"keywords_processed": total_count, "keywords_stored": len(keyword_ids)},
+                    "google_ads_stats": {
+                        "keywords_processed": total_count,
+                        "keywords_stored": len(keyword_ids),
+                    },
                 }
 
             await session.commit()
 
-            logger.info(f"Successfully processed {len(keyword_ids)} Google Ads suggestions for brief {brief_id}")
+            logger.info(
+                f"Successfully processed {len(keyword_ids)} Google Ads suggestions for document {document_id}"
+            )
             return keyword_ids
 
     except Exception as e:
-        logger.error(f"Error getting Google Ads suggestions for brief {brief_id}: {str(e)}")
+        logger.error(
+            f"Error getting Google Ads suggestions for document {document_id}: {str(e)}"
+        )
         logger.error(f"Request: {brief.focus_keyword}")
         # Check if it's a retryable error
         if "rate limit" in str(e).lower() or "timeout" in str(e).lower():
@@ -3840,7 +4118,10 @@ async def get_google_ads_keywords(ctx: Mapping[str, Any], brief_id: int, force: 
 
 
 async def generate_keywords_from_seed(
-    ctx: MutableMapping[str, Any], brief_id: int, seed_keyword_id: int, force: bool = False
+    ctx: MutableMapping[str, Any],
+    document_id: int,
+    seed_keyword_id: int,
+    force: bool = False,
 ) -> dict[str, Any]:
     """Generate keywords from a seed keyword using AI.
 
@@ -3849,14 +4130,16 @@ async def generate_keywords_from_seed(
 
     Args:
         ctx: Worker context
-        brief_id: ID of the brief
+        document_id: ID of the document
         seed_keyword_id: ID of the seed keyword
         force: If True, will generate keywords even if they already exist
 
     Returns:
         dict[str, Any]: Results of the generation process
     """
-    logger.info(f"Generating keywords from seed keyword {seed_keyword_id} for brief {brief_id}, force={force}")
+    logger.info(
+        f"Generating keywords from seed keyword {seed_keyword_id} for document {document_id}, force={force}"
+    )
 
     try:
         # Skip if seed generated keywords already exist and not forced
@@ -3864,14 +4147,14 @@ async def generate_keywords_from_seed(
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_aic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.brief_id == brief_id, BriefKeyword.source == "ai_generated"
+                        BriefKeyword.document_id == document_id, BriefKeyword.source == "ai_generated"
                     )
                     result_aic = await session.execute(stmt_aic)
                     generated_count = result_aic.scalar_one()
 
                     if generated_count > 0:
                         logger.info(
-                            f"AI generated keywords already exist for brief {brief_id}, skipping (use force=True to override)"
+                            f"AI generated keywords already exist for document {document_id}, skipping (use force=True to override)"
                         )
                         return {"status": "skipped", "message": "AI generated keywords already exist"}
 
@@ -3881,7 +4164,7 @@ async def generate_keywords_from_seed(
         # Initialize task status tracking
         redis = ctx.get("redis")
         assert isinstance(redis, ArqRedis), "Redis connection not found in context"
-        task_key = f"task:brief_{brief_id}:seed_keywords"
+        task_key = f"task:document_{document_id}:seed_keywords"
 
         # Initialize task status
         if redis:
@@ -3891,29 +4174,31 @@ async def generate_keywords_from_seed(
 
         # Use optimized transaction pattern
         async with optimized_transaction_pattern() as session:
-            # Step 1: Get the seed keyword and brief data
-            brief = None
+            # Step 1: Get the seed keyword and document data
+            document = None
             seed_keyword = None
             seed_keyword_text = None
             seed_keyword_intent = None
 
             async with session.begin():
                 # Get the brief
-                brief = await session.get(Brief, brief_id)
-                if not brief:
-                    raise ValueError(f"Brief {brief_id} not found")
+                document = await session.get(Document, document_id)
+                if not document:
+                    raise ValueError(f"Document {document_id} not found")
 
                 # Get the seed keyword
                 stmt_bkt = (
                     select(BriefKeyword, Keyword.keyword_text)
                     .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(BriefKeyword.brief_id == brief_id, BriefKeyword.id == seed_keyword_id)
+                    .where(BriefKeyword.document_id == document_id, BriefKeyword.id == seed_keyword_id)
                 )
                 result_bkt = await session.execute(stmt_bkt)
                 row = result_bkt.one_or_none()
 
                 if not row:
-                    raise ValueError(f"Seed keyword {seed_keyword_id} not found for brief {brief_id}")
+                    raise ValueError(
+                        f"Seed keyword {seed_keyword_id} not found for document {document_id}"
+                    )
 
                 seed_keyword, seed_keyword_text = row
                 seed_keyword_intent = seed_keyword.intent
@@ -3928,7 +4213,9 @@ async def generate_keywords_from_seed(
 
             # Step 2: Generate keywords using AI
             request = KeywordGenerationRequest(
-                seed_keyword=seed_keyword_text, keyword_intent=seed_keyword_intent or "", language=brief.language.value
+                seed_keyword=seed_keyword_text,
+                keyword_intent=seed_keyword_intent or "",
+                language=document.language.value,
             )
 
             response = await ai_service.generate_keywords_from_seed(request)
@@ -3975,8 +4262,8 @@ async def generate_keywords_from_seed(
             keyword_ids = await batch_insert_keywords(
                 db=session,
                 keywords=keywords_to_store,
-                brief_id=brief_id,
-                language=brief.language.value.lower(),
+                document_id=document_id,
+                language=document.language.value.lower(),
                 source="ai_generated",
                 ai_suggested=False,
             )
@@ -3999,7 +4286,7 @@ async def generate_keywords_from_seed(
                     stmt_bkt = (
                         select(BriefKeyword, Keyword.keyword_text)
                         .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                        .where(BriefKeyword.brief_id == brief_id, BriefKeyword.keyword_id.in_(keyword_ids))
+                        .where(BriefKeyword.document_id == document_id, BriefKeyword.keyword_id.in_(keyword_ids))
                     )
                     result_bkt = await session.execute(stmt_bkt)
                     keyword_rows = result_bkt.all()
@@ -4012,12 +4299,12 @@ async def generate_keywords_from_seed(
                             brief_keyword.updated_at = datetime.now(UTC)
                             session.add(brief_keyword)
 
-            # Step 5: Update brief metadata
+            # Step 5: Update document metadata
             async with session.begin():
-                brief = await session.get(Brief, brief_id)
-                if brief:
-                    brief.brief_metadata = {
-                        **(brief.brief_metadata or {}),
+                document = await session.get(Document, document_id)
+                if document:
+                    document.analysis_metadata = {
+                        **(document.analysis_metadata or {}),
                         "seed_generation_completed_at": datetime.now(UTC).isoformat(),
                         "seed_generation_stats": {
                             "seed_keyword": seed_keyword_text,
@@ -4064,44 +4351,54 @@ async def generate_keywords_from_seed(
         return {"status": "error", "message": error_msg}
 
 
-async def populate_keyword_data(ctx: Mapping[str, Any], brief_id: int, keyword_ids: list[int]) -> dict[str, Any]:
+async def populate_keyword_data(
+    ctx: Mapping[str, Any], document_id: int, keyword_ids: list[int]
+) -> dict[str, Any]:
     """Populate keyword data for a brief with given keywords.
 
     Args:
         ctx: ARQ worker context
-        brief_id: ID of the brief
+        document_id: ID of the document
         keyword_ids: List of keyword IDs to process
 
     Returns:
         dict with status and message
     """
-    logger.info(f"Getting keyword data for brief {brief_id} for keywords {keyword_ids}")
+    logger.info(
+        f"Getting keyword data for document {document_id} for keywords {keyword_ids}"
+    )
     try:
         redis = ctx.get("redis")
         assert isinstance(redis, ArqRedis), "Redis connection not found in context"
-        keyword_list_hash = hashlib.md5((str(brief_id) + str(keyword_ids)).encode()).hexdigest()
-        task_key = f"task:brief_{brief_id}:populate_keyword_data:{keyword_list_hash}"
+        keyword_list_hash = hashlib.md5(
+            (str(document_id) + str(keyword_ids)).encode()
+        ).hexdigest()
+        task_key = (
+            f"task:document_{document_id}:populate_keyword_data:{keyword_list_hash}"
+        )
         if redis:
             await update_task_status(
                 redis=redis, task_key=task_key, status="running", progress=0, task_name="populate_keyword_data"
             )
 
         async with optimized_transaction_pattern() as session:
-            brief = await session.get(Brief, brief_id)
-            if not brief:
-                raise ValueError(f"Brief {brief_id} not found")
+            document = await session.get(Document, document_id)
+            if not document:
+                raise ValueError(f"Document {document_id} not found")
 
             data_jobs = []
             semrush_data_job_id = get_deterministic_job_id(
-                "get_keyword_data_from_semrush", brief_id, f"manual_addition_{keyword_list_hash}"
+                "get_keyword_data_from_semrush",
+                document_id,
+                f"manual_addition_{keyword_list_hash}",
             )
             job_status = await get_job_status_safely(semrush_data_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
-                logger.info(f"Enqueuing SEMrush data job for brief {brief_id}")
+                logger.info(f"Enqueuing SEMrush data job for document {document_id}")
                 job = await redis.enqueue_job(
                     "get_keyword_data_from_semrush",
-                    brief_id,
+                    document_id,
                     force=True,
                     keyword_ids=keyword_ids,
                     _queue_name=queue_name,
@@ -4111,20 +4408,24 @@ async def populate_keyword_data(ctx: Mapping[str, Any], brief_id: int, keyword_i
                 if job:
                     data_jobs.append(job)
                 else:
-                    logger.info(f"manual SEMrush data job already queued for brief {brief_id}")
+                    logger.info(
+                        f"manual SEMrush data job already queued for document {document_id}"
+                    )
             else:
                 logger.info(f"manual SEMrush data job already running with status: {job_status}")
 
             intent_job_id = get_deterministic_job_id(
-                "get_keyword_intents", brief_id, f"manual_addition_{keyword_list_hash}"
+                "get_keyword_intents",
+                document_id,
+                f"manual_addition_{keyword_list_hash}",
             )
             job_status = await get_job_status_safely(intent_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
-                logger.info(f"Enqueuing intent job for brief {brief_id}")
+                logger.info(f"Enqueuing intent job for document {document_id}")
                 job = await redis.enqueue_job(
                     "get_keyword_intents",
-                    brief_id,
+                    document_id,
                     force=True,
                     keyword_ids=keyword_ids,
                     _queue_name=queue_name,
@@ -4134,20 +4435,24 @@ async def populate_keyword_data(ctx: Mapping[str, Any], brief_id: int, keyword_i
                 if job:
                     data_jobs.append(job)
                 else:
-                    logger.info(f"manual intent job already queued for brief {brief_id}")
+                    logger.info(
+                        f"manual intent job already queued for document {document_id}"
+                    )
             else:
                 logger.info(f"manual intent job already running with status: {job_status}")
 
             embedding_job_id = get_deterministic_job_id(
-                "get_keyword_embeddings", brief_id, f"manual_addition_{keyword_list_hash}"
+                "get_keyword_embeddings",
+                document_id,
+                f"manual_addition_{keyword_list_hash}",
             )
             job_status = await get_job_status_safely(embedding_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
-                logger.info(f"Enqueuing embedding job for brief {brief_id}")
+                logger.info(f"Enqueuing embedding job for document {document_id}")
                 job = await redis.enqueue_job(
                     "get_keyword_embeddings",
-                    brief_id,
+                    document_id,
                     force=True,
                     keyword_ids=keyword_ids,
                     _queue_name=queue_name,
@@ -4157,20 +4462,26 @@ async def populate_keyword_data(ctx: Mapping[str, Any], brief_id: int, keyword_i
                 if job:
                     data_jobs.append(job)
                 else:
-                    logger.info(f"manual embedding job already queued for brief {brief_id}")
+                    logger.info(
+                        f"manual embedding job already queued for document {document_id}"
+                    )
             else:
                 logger.info(f"manual embedding job already running with status: {job_status}")
 
             competitor_usage_count_job_id = get_deterministic_job_id(
-                "calculate_competitor_usage_and_gap", brief_id, f"manual_addition_{keyword_list_hash}"
+                "calculate_competitor_usage_and_gap",
+                document_id,
+                f"manual_addition_{keyword_list_hash}",
             )
             job_status = await get_job_status_safely(competitor_usage_count_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
-                logger.info(f"Enqueuing competitor usage count job for brief {brief_id}")
+                logger.info(
+                    f"Enqueuing competitor usage count job for document {document_id}"
+                )
                 job = await redis.enqueue_job(
                     "calculate_competitor_usage_and_gap",
-                    brief_id,
+                    document_id,
                     force=True,
                     _queue_name=queue_name,
                     _job_id=competitor_usage_count_job_id,
@@ -4179,7 +4490,9 @@ async def populate_keyword_data(ctx: Mapping[str, Any], brief_id: int, keyword_i
                 if job:
                     data_jobs.append(job)
                 else:
-                    logger.info(f"manual competitor usage count job already queued for brief {brief_id}")
+                    logger.info(
+                        f"manual competitor usage count job already queued for document {document_id}"
+                    )
             else:
                 logger.info(f"manual competitor usage count job already running with status: {job_status}")
 
@@ -4208,33 +4521,37 @@ async def populate_keyword_data(ctx: Mapping[str, Any], brief_id: int, keyword_i
                     logger.error(f"Error waiting for manual data jobs: {str(e)}")
 
             try:
-                scoring_job_id = get_deterministic_job_id("score_keywords", brief_id, "manual_addition")
+                scoring_job_id = get_deterministic_job_id("score_keywords", document_id, "manual_addition")
                 job_status = await get_job_status_safely(scoring_job_id, redis)
 
                 if job_status not in ["queued", "in_progress"]:
                     job = await redis.enqueue_job(
-                        "score_keywords", brief_id, force=True, _queue_name=queue_name, _job_id=scoring_job_id
+                        "score_keywords", document_id, force=True, _queue_name=queue_name, _job_id=scoring_job_id
                     )
                     if job:
-                        logger.info(f"Waiting for keyword scoring for brief {brief_id}")
+                        logger.info(f"Waiting for keyword scoring for document {document_id}")
                         try:
                             result = await wait_for_job_with_timeout(
                                 job, timeout=180, default_value={"status": "timeout"}
                             )
                             if result and isinstance(result, dict) and result.get("status") == "success":
-                                logger.info(f"Keyword scoring completed for brief {brief_id}")
+                                logger.info(
+                                    f"Keyword scoring completed for document {document_id}"
+                                )
                             else:
                                 logger.warning(f"Keyword scoring task completed with result: {result}")
                         except Exception as e:
                             logger.error(f"Error waiting for keyword scoring job: {str(e)}")
                     else:
-                        logger.info(f"Keyword scoring job already queued for brief {brief_id}")
+                        logger.info(
+                            f"Keyword scoring job already queued for document {document_id}"
+                        )
 
                 else:
                     logger.info(f"Keyword scoring job already running with status: {job_status}")
             except Exception as e:
                 logger.error(f"Error waiting for keyword scoring job: {str(e)}")
-        logger.info(f"Successfully populated added keywords for brief {brief_id}")
+        logger.info(f"Successfully populated added keywords for document {document_id}")
         return {"status": "success"}
 
     except Exception as e:

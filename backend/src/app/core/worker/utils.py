@@ -15,8 +15,9 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.app.core.utils.redis_helpers import check_key_type, get_arq_job_status
-from src.app.core.worker.constants import WAIT_TIMEOUT
+from src.app.core.redis_pool import get_arq_redis
+from src.app.core.utils.redis_helpers import check_key_type, get_arq_job_status, safe_hmset
+from src.app.core.worker.constants import WAIT_TIMEOUT, queue_name
 from src.app.core.worker.db import get_db_session
 from src.app.models.serp import CompetitorSnapshot
 from src.app.models.tracked_page import TrackedPage
@@ -76,27 +77,29 @@ def get_job_timeouts(job_type: str) -> tuple[float, float]:
     return timeouts.get(job_type, (default_job_timeout, default_http_timeout))
 
 
-async def get_tracked_pages(brief_id: int) -> Sequence[TrackedPage]:
-    """Get all active tracked pages for a brief.
+async def get_tracked_pages(document_id: int) -> Sequence[TrackedPage]:
+    """Get all active tracked pages for a document.
 
     Args:
-        brief_id: ID of the brief to get tracked pages for
+        document_id: ID of the document to get tracked pages for
 
     Returns:
         list of TrackedPage objects
     """
-    logger.info(f"Fetching tracked pages for brief {brief_id}")
+    logger.info(f"Fetching tracked pages for document {document_id}")
 
     async with get_db_session() as session:
         stmt = (
             select(TrackedPage)
-            .where(TrackedPage.brief_id == brief_id, TrackedPage.is_deleted == False)
+            .where(TrackedPage.document_id == document_id, TrackedPage.is_deleted == False)
             .order_by(TrackedPage.created_at.desc())
         )
         result = await session.execute(stmt)
         tracked_pages: Sequence[TrackedPage] = result.scalars().all()
 
-        logger.info(f"Found {len(tracked_pages)} tracked pages for brief {brief_id}")
+        logger.info(
+            f"Found {len(tracked_pages)} tracked pages for document {document_id}"
+        )
         return tracked_pages
 
 
@@ -221,7 +224,7 @@ async def batch_process_with_semaphore(
 async def batch_insert_keywords(
     db: AsyncSession,
     keywords: list[str],
-    brief_id: int,
+    document_id: int,
     language: str,
     source: str = "extraction",
     ai_suggested: bool = False,
@@ -231,7 +234,7 @@ async def batch_insert_keywords(
     Args:
         db: Database session
         keywords: List of keyword strings
-        brief_id: Brief ID to associate keywords with
+        document_id: Document ID to associate keywords with
         language: Language code for keywords
         source: Source of the keywords (e.g., "extraction", "user", "competitor")
         ai_suggested: Whether the keywords were suggested by AI
@@ -289,7 +292,7 @@ async def batch_insert_keywords(
         # Create brief-keyword associations in bulk
         brief_keyword_values = [
             {
-                "brief_id": brief_id,
+                "document_id": document_id,
                 "keyword_id": keyword_map[kw],
                 "created_at": now,
                 "updated_at": now,
@@ -312,7 +315,7 @@ async def batch_insert_keywords(
                     batch = brief_keyword_values[i : i + batch_size]
                     brief_keyword_stmt = pg_insert(BriefKeyword).values(batch)
                     brief_keyword_stmt = brief_keyword_stmt.on_conflict_do_update(
-                        constraint="uq_brief_keyword",
+                        constraint="uq_document_keyword",
                         set_={"updated_at": now, "ai_suggested": ai_suggested, "source": source},
                     )
                     await db.execute(brief_keyword_stmt)
@@ -618,3 +621,335 @@ async def diagnose_redis_key(redis: Redis, key: str, logger_instance: Logger | N
         log.error(error_msg)
         diagnostics["issues"].append(error_msg)
         return diagnostics
+
+
+async def queue_task(task_name: str, task_args: list[Any], priority: int = 1, job_id: str | None = None) -> str:
+    """Queue a task in the ARQ worker system.
+
+    Args:
+        task_name: Name of the task function to execute
+        task_args: List of arguments to pass to the task
+        priority: Task priority (1 is highest)
+        job_id: Optional custom job ID
+
+    Returns:
+        Job ID string
+    """
+    logger.info(f"Queueing task {task_name} with args {task_args}")
+
+    try:
+        # Get ARQ Redis client
+        redis = await get_arq_redis(None)
+
+        # Generate job ID if not provided
+        if not job_id:
+            job_id = get_deterministic_job_id(task_name, task_args[0] if task_args else 0)
+
+        # Enqueue the job
+        job = await redis.enqueue_job(
+            task_name,
+            *task_args,
+            _queue_name=queue_name,
+            _job_id=job_id,
+        )
+
+        if job and job.job_id:
+            logger.info(f"Successfully queued task {task_name} with job ID: {job.job_id}")
+            return str(job.job_id)
+        else:
+            raise RuntimeError(f"Failed to enqueue task {task_name} - got None result")
+
+    except Exception as e:
+        logger.error(f"Error queueing task {task_name}: {str(e)}")
+        raise
+
+
+async def process_analysis_document(
+    document_id: int,
+    document_type: str,
+    task_name: str,
+    force: bool,
+    get_document_func: Callable[[AsyncSession, int], Awaitable[Any]],
+    db: AsyncSession,
+) -> dict[str, str]:
+    """Generic function to start processing an analysis document.
+
+    Args:
+        document_id: ID of the document to process
+        document_type: Type of document (e.g., "CompetitorAnalysis", "KeywordAnalysis")
+        task_name: Name of the task to queue (e.g., "process_competitor_analysis_with_graph")
+        force: Whether to force reprocessing
+        get_document_func: Function to get the document from database
+        db: Database session
+
+    Returns:
+        dict with message and job_id
+
+    Raises:
+        HTTPException: If document not found or processing fails
+    """
+    from fastapi import HTTPException, status
+
+    # Verify the document exists
+    document = await get_document_func(db, document_id)
+    if not document:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"{document_type} not found"
+        )
+
+    try:
+        # Queue the processing task
+        job_id = await queue_task(
+            task_name=task_name,
+            task_args=[document_id, force],
+            priority=1,
+        )
+
+        return {
+            "message": f"{document_type} {document_id} processing started",
+            "job_id": str(job_id),
+        }
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error starting {document_type} processing: {str(e)}"
+        )
+
+
+async def get_analysis_processing_status(
+    document_id: int,
+    document_type: str,
+    context_prefix: str,
+    get_document_func: Callable[[AsyncSession, int], Awaitable[Any]],
+    request: Any,  # FastAPI Request object
+    db: AsyncSession,
+) -> dict[str, object]:
+    """Generic function to get processing status for an analysis document.
+
+    Args:
+        document_id: ID of the document
+        document_type: Type of document (e.g., "competitor_analysis", "keyword_analysis")
+        context_prefix: Redis key prefix for the document type (e.g., "competitor_analysis", "keyword_analysis")
+        get_document_func: Function to get the document from database
+        request: FastAPI request object (for Redis access)
+        db: Database session
+
+    Returns:
+        dict with status information
+
+    Raises:
+        HTTPException: If document not found or Redis error
+    """
+    from fastapi import HTTPException, status
+
+    # Validate document
+    document = await get_document_func(db, document_id)
+    if not document:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"{document_type.replace('_', ' ').title()} not found"
+        )
+
+    redis = request.app.state.arq_redis
+    context_id = f"{context_prefix}_{document_id}"
+    graph_key = f"task_graph:{context_id}"
+
+    try:
+        # Read graph metadata
+        graph_data = await redis.hgetall(graph_key)
+        graph_data = {
+            (k.decode() if isinstance(k, bytes) else k): (v.decode() if isinstance(v, bytes) else v)
+            for k, v in graph_data.items()
+        }
+
+        # Read task statuses
+        task_pattern = f"task:{context_id}:*"
+        task_keys = await redis.keys(task_pattern)
+        tasks: dict[str, dict[str, object]] = {}
+        for key in task_keys:
+            k = key.decode() if isinstance(key, bytes) else key
+            name = k.split(":")[-1]
+            data = await redis.hgetall(key)
+            data = {
+                (dk.decode() if isinstance(dk, bytes) else dk): (dv.decode() if isinstance(dv, bytes) else dv)
+                for dk, dv in data.items()
+            }
+            tasks[name] = data
+
+        # Compute progress
+        completed = sum(1 for t in tasks.values() if t.get("status") == "completed")
+        total = max(len(tasks), int(graph_data.get("task_count", 0)) or 0)
+        progress = int(completed / total * 100) if total else 0
+
+        return {
+            "document_id": document_id,
+            "document_type": document_type,
+            "status": graph_data.get("status", "unknown"),
+            "progress": progress,
+            "tasks": tasks,
+            "start_time": graph_data.get("start_time"),
+            "end_time": graph_data.get("end_time"),
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to read processing status: {str(e)}"
+        )
+
+
+async def is_valid_key_type(redis: Redis, key: str, expected_type: str) -> bool:
+    """Check if a Redis key exists and has the expected type.
+
+    Args:
+        redis: Redis client
+        key: Redis key to check
+        expected_type: Expected Redis data type ('hash', 'string', 'list', etc.)
+
+    Returns:
+        bool: True if key exists and has expected type, False otherwise
+    """
+    try:
+        key_match, _value = await check_key_type(redis, key, expected_type)
+        return key_match
+    except Exception as e:
+        logger.error(f"Error checking key type for {key}: {e}")
+        return False
+
+
+async def ensure_valid_hash_key(
+    redis: Redis,
+    status_key: str,
+    initial_data: dict[str, Any],
+    logger_instance: Any = None
+) -> None:
+    """Ensure a Redis key is a valid hash, recreating it if necessary.
+
+    Args:
+        redis: Redis client
+        status_key: Redis key to validate/recreate
+        initial_data: Initial data to set if key needs to be recreated
+        logger_instance: Logger to use for warnings (optional)
+    """
+    log = logger_instance or logger
+
+    is_valid = await is_valid_key_type(redis, status_key, "hash")
+    if not is_valid:
+        log.warning(f"Status key {status_key} is not a hash or doesn't exist, recreating")
+
+        # Delete if exists (regardless of type)
+        if await redis.exists(status_key):
+            await redis.delete(status_key)
+            await asyncio.sleep(0.1)  # Small delay to ensure deletion completes
+
+        # Recreate with proper hash type
+        await safe_hmset(redis, status_key, initial_data)
+
+
+async def create_task_monitor(
+    redis: Redis,
+    status_key: str,
+    document_id: int,
+    document_type: str,
+    total_tasks: int,
+    core_tasks: list[str],
+    logger_instance: Any = None
+) -> Callable[[], Awaitable[None]]:
+    """Create a generic task monitor function for graph orchestrators.
+
+    Args:
+        redis: Redis client
+        status_key: Redis key for status tracking
+        document_id: ID of the document being processed
+        document_type: Type of document ('brief', 'keyword_analysis', etc.)
+        total_tasks: Total number of tasks in the workflow
+        core_tasks: List of core task names
+        logger_instance: Logger to use (optional)
+
+    Returns:
+        Callable: Async function that monitors task progress
+    """
+    log = logger_instance or logger
+
+    async def task_monitor() -> None:
+        completed_tasks = 0
+        last_stored_progress = 0
+        last_stored_task = "initialization"
+
+        while True:
+            try:
+                # Ensure the status key is valid
+                await ensure_valid_hash_key(
+                    redis,
+                    status_key,
+                    {
+                        "status": "processing",
+                        "started_at": datetime.now(UTC).isoformat(),
+                        "total_tasks": total_tasks,
+                        "completed_tasks": completed_tasks,
+                        "current_task": last_stored_task,
+                        "progress": last_stored_progress,
+                        "document_id": document_id,
+                        "document_type": document_type
+                    },
+                    log
+                )
+
+                # Check task statuses
+                current_task = last_stored_task
+                progress = last_stored_progress
+
+                # Count completed tasks
+                completed_count = 0
+                for task_name in core_tasks:
+                    task_key = f"task:{document_type}_{document_id}:{task_name}"
+                    task_status = await redis.hget(task_key, "status")
+
+                    if task_status == "completed":
+                        completed_count += 1
+                    elif task_status in ["running", "in_progress"]:
+                        current_task = task_name
+
+                # Update progress if changed
+                new_progress = int((completed_count / total_tasks) * 100) if total_tasks > 0 else 0
+
+                if (completed_count != completed_tasks or
+                    new_progress != last_stored_progress or
+                    current_task != last_stored_task):
+
+                    completed_tasks = completed_count
+                    last_stored_progress = new_progress
+                    last_stored_task = current_task
+
+                    await safe_hmset(
+                        redis,
+                        status_key,
+                        {
+                            "completed_tasks": completed_tasks,
+                            "progress": new_progress,
+                            "current_task": current_task,
+                            "updated_at": datetime.now(UTC).isoformat(),
+                        }
+                    )
+
+                # Check if all tasks are completed
+                if completed_tasks >= total_tasks:
+                    await safe_hmset(
+                        redis,
+                        status_key,
+                        {
+                            "status": "completed",
+                            "completed_at": datetime.now(UTC).isoformat(),
+                            "progress": 100
+                        }
+                    )
+                    break
+
+                await asyncio.sleep(2)  # Check every 2 seconds
+
+            except Exception as e:
+                log.error(f"Error in task monitor: {str(e)}")
+                await asyncio.sleep(5)  # Wait longer on error
+
+    return task_monitor

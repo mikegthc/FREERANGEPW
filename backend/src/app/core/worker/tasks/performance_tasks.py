@@ -531,9 +531,11 @@ async def fetch_page_performance(ctx: MutableMapping[str, Any], brief_id: int, f
             session.expire(brief)
             brief = await session.get(Brief, brief_id)
             if brief:
-                brief.brief_metadata = {
-                    **(brief.brief_metadata or {}),
-                    "performance_metrics_updated_at": datetime.now(UTC).replace(tzinfo=None).isoformat(),
+                brief.analysis_metadata = {
+                    **(brief.analysis_metadata or {}),
+                    "performance_metrics_updated_at": datetime.now(UTC)
+                    .replace(tzinfo=None)
+                    .isoformat(),
                     "performance_metrics_count": len(performance_data),
                 }
                 await session.commit()

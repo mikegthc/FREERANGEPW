@@ -90,10 +90,10 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
             "competitor_analysis": competitor_analysis,
         }
 
-    async def get_by_brief(
-        self, db: AsyncSession, brief_id: int
+    async def get_by_document(
+        self, db: AsyncSession, document_id: int
     ) -> Sequence[SerpQuery]:
-        query = select(self.model).filter(self.model.brief_id == brief_id)
+        query = select(self.model).filter(self.model.document_id == document_id)
         result = await db.execute(query)
         return result.scalars().all()
 

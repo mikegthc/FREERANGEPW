@@ -347,7 +347,7 @@ async def check_keyword_extraction_results(brief_id: int, stats: TestStats):
     try:
         async with async_session() as session:
             # Query for keywords
-            stmt_bk = select(BriefKeyword).where(BriefKeyword.brief_id == brief_id)
+            stmt_bk = select(BriefKeyword).where(BriefKeyword.document_id == brief_id)
             result_bk = await session.execute(stmt_bk)
             brief_keywords = result_bk.scalars().all()
 
@@ -398,7 +398,7 @@ async def check_and_test_tracked_page(client: AsyncClient, token: dict, brief_id
 
         async with async_session() as session:
             # Get tracked pages
-            stmt_tp = select(TrackedPage).where(TrackedPage.brief_id == brief_id)
+            stmt_tp = select(TrackedPage).where(TrackedPage.document_id == brief_id)
             result_tp = await session.execute(stmt_tp)
             tracked_pages = result_tp.scalars().all()
 

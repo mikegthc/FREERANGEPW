@@ -278,7 +278,7 @@ async def get_active_tasks(current_user = Depends(get_current_user)):
     redis = await get_redis_client_from_config()
     try:
         # Get all task chains
-        task_keys = await redis.keys("brief:*:task_chain")
+        task_keys = await redis.keys("document:*:task_chain")
         
         active_tasks = []
         for key in task_keys:

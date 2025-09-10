@@ -12,7 +12,7 @@ from src.app.core.schemas import ErrorCode, ErrorDetail
 from src.app.core.utils.common import get_nested
 from src.app.models.seo import Brief, BriefSection, PerformanceMetrics, SnapshotHeading
 from src.app.models.tracked_page import TrackedPage
-from src.app.schemas.competitor_analysis import Competitor, CompetitorAnalysisResponse
+from src.app.schemas.competitor_analysis import Competitor, CompetitorAnalysisInBrief
 
 
 async def get_document_by_id(document_id: int, db: AsyncSession) -> dict[str, Any] | None:
@@ -39,7 +39,10 @@ async def get_document_by_id(document_id: int, db: AsyncSession) -> dict[str, An
 async def get_section_texts(document_id: int, db: AsyncSession) -> dict[str, str]:
     """Get section texts for a document."""
     result = await db.execute(
-        select(BriefSection).where(BriefSection.brief_id == document_id, BriefSection.name == "competitor_analysis")
+        select(BriefSection).where(
+            BriefSection.document_id == document_id,
+            BriefSection.name == "competitor_analysis",
+        )
     )
     section = result.scalar_one_or_none()
 
@@ -52,7 +55,10 @@ async def get_section_texts(document_id: int, db: AsyncSession) -> dict[str, str
 async def get_section_display_status(document_id: int, db: AsyncSession) -> dict[str, bool]:
     """Get display status for competitor analysis section."""
     result = await db.execute(
-        select(BriefSection).where(BriefSection.brief_id == document_id, BriefSection.name == "competitor_analysis")
+        select(BriefSection).where(
+            BriefSection.document_id == document_id,
+            BriefSection.name == "competitor_analysis",
+        )
     )
     section = result.scalar_one_or_none()
 
@@ -62,10 +68,11 @@ async def get_section_display_status(document_id: int, db: AsyncSession) -> dict
     return {"competitor_analysis_section": section.display}
 
 
-async def get_competitors_by_document(document_id: int, db: AsyncSession) -> list[dict[str, Any]]:
+async def get_competitors_by_document(document_id: int, db: AsyncSession) -> CompetitorAnalysisInBrief | None:
     """Get competitors for a document with their associated data."""
     # Query brief competitors and join with competitor page and snapshot data
-    query = text("""
+    query = text(
+        """
     SELECT
         cs.id,
         bc.id as brief_competitor_id,
@@ -123,9 +130,10 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
         ORDER BY created_at DESC
         LIMIT 1
     ) cs ON TRUE
-    WHERE bc.brief_id = :document_id
+    WHERE bc.document_id = :document_id
     ORDER BY bc.latest_rank DESC
-    """)
+    """
+    )
 
     result = await db.execute(query, {"document_id": document_id})
     rows = result.fetchall()
@@ -850,7 +858,7 @@ async def get_competitors_by_document(document_id: int, db: AsyncSession) -> lis
     return sorted(competitors, key=lambda x: x["number"])
 
 
-async def get_competitor_analysis(document_id: int, db: AsyncSession) -> CompetitorAnalysisResponse:
+async def get_competitor_analysis(document_id: int, db: AsyncSession) -> CompetitorAnalysisInBrief:
     """Get competitor analysis for a document.
 
     Args:
@@ -912,7 +920,7 @@ async def get_competitor_analysis(document_id: int, db: AsyncSession) -> Competi
     competitor_models = [Competitor(**competitor) for competitor in competitors]
 
     # Return response
-    return CompetitorAnalysisResponse(display=display, section_text=section_text, competitors=competitor_models)
+    return CompetitorAnalysisInBrief(display=display, section_text=section_text, competitors=competitor_models)
 
 
 async def get_snapshot_analysis(brief_id: int, db: AsyncSession) -> dict:
@@ -957,7 +965,9 @@ async def get_snapshot_analysis(brief_id: int, db: AsyncSession) -> dict:
 
     # get pageSnapshot by brief_id
     results = await db.execute(
-        select(TrackedPage).where(TrackedPage.brief_id == brief_id).options(selectinload(TrackedPage.snapshots))
+        select(TrackedPage)
+        .where(TrackedPage.document_id == brief_id)
+        .options(selectinload(TrackedPage.snapshots))
     )
     tracked_page = results.scalar_one_or_none()
     if not tracked_page:
@@ -985,10 +995,14 @@ async def get_snapshot_analysis(brief_id: int, db: AsyncSession) -> dict:
         {"level": heading.level, "text": heading.text, "position": heading.position} for heading in headings
     ]
     tracked_page_rank = None
-    if brief.brief_metadata and "tracked_page_rank" in brief.brief_metadata:
-        tracked_page_rank = brief.brief_metadata["tracked_page_rank"]
-    if not page_type and brief.brief_metadata and "page_type" in brief.brief_metadata:
-        page_type = brief.brief_metadata.get("page_type", "")
+    if brief.analysis_metadata and "tracked_page_rank" in brief.analysis_metadata:
+        tracked_page_rank = brief.analysis_metadata["tracked_page_rank"]
+    if (
+        not page_type
+        and brief.analysis_metadata
+        and "page_type" in brief.analysis_metadata
+    ):
+        page_type = brief.analysis_metadata.get("page_type", "")
     # Use tracked_page_rank if available, otherwise use ranking or default to "N/A"
     rank_value = tracked_page_rank if tracked_page_rank is not None else (ranking or "N/A")
     snapshot_dict = {

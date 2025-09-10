@@ -1,6 +1,6 @@
 import os
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
@@ -43,7 +43,9 @@ class AdminAuth(AuthenticationBackend):
         """
         try:
             form = await request.form()
-            username, password = form["username"], form["password"]
+            username, password = cast(str, form["username"]), cast(
+                str, form["password"]
+            )
 
             logger.info(f"Admin login attempt for user: {username}")
 

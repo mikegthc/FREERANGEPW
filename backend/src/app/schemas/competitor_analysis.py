@@ -1,16 +1,11 @@
+from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
-from src.app.core.schemas import ErrorMixin
-
-
-class HeadingItem(BaseModel):
-    """Schema for a heading item in the heading structure."""
-
-    level: int
-    text: str
-    position: int
+from src.app.core.schemas import ErrorMixin, HeadingItem
+from src.app.models.enums import CountryEnum, LanguageEnum
+from src.app.schemas.document_base import DocumentResponseBase
 
 
 class Competitor(ErrorMixin, BaseModel):
@@ -45,9 +40,51 @@ class Competitor(ErrorMixin, BaseModel):
     ai_insights: str | None = None
 
 
-class CompetitorAnalysisResponse(BaseModel):
-    """Response schema for competitor analysis endpoint."""
+# Base Schemas
+class CompetitorAnalysisBase(BaseModel):
+    """Base schema for competitor analysis."""
+
+    tenant_id: int | None = None
+    title: str | None = None
+    description: str | None = None
+    status: str | None = None
+    focus_keyword: str | None = None
+    country: CountryEnum | None = None
+    language: LanguageEnum | None = None
+    analysis_metadata: dict[str, Any] | None = None
+    created_by_id: int | None = None
+    updated_by_id: int | None = None
+
+    model_config = {"from_attributes": True}
+
+
+class CompetitorAnalysisCreate(CompetitorAnalysisBase):
+    """Schema for creating a competitor analysis."""
+
+    title: str
+    tenant_id: int
+
+    model_config = {"extra": "allow"}
+
+
+class CompetitorAnalysisUpdate(CompetitorAnalysisBase):
+    """Schema for updating a competitor analysis."""
+
+    ...
+
+
+class CompetitorAnalysisResponse(DocumentResponseBase):
+    """Schema for competitor analysis response - for Document API."""
+
+    # CompetitorAnalysis-specific fields
+    analysis_metadata: dict[str, Any] | None = None
+
+
+class CompetitorAnalysisInBrief(BaseModel):
+    """Schema for competitor analysis when used within brief context - for get_competitors_by_document."""
 
     display: bool
-    section_text: str
-    competitors: list[Competitor] = Field(default_factory=list)
+    section_text: str | None = None
+    competitors: list[Competitor] = []
+
+    model_config = {"from_attributes": True}

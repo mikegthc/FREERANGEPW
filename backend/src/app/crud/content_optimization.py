@@ -50,7 +50,7 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
         stmt_psidx = (
             select(PageSnapshot.id)
             .join(PageSnapshot.tracked_page)
-            .where(TrackedPage.brief_id == db_obj.brief_id)
+            .where(TrackedPage.document_id == db_obj.brief_id)
             .order_by(PageSnapshot.created_at.desc())
             .limit(1)
         )
@@ -132,6 +132,39 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
             obj_in["position"] = new_rank
 
         return await super().update(db=db, db_obj=db_obj, obj_in=obj_in)
+
+    async def get_above_below(
+        self, db: AsyncSession, *, db_obj: PageContent
+    ) -> tuple[PageContent | None, PageContent | None]:
+        """Get the sections immediately above and below the given section."""
+        above_query = (
+            select(self.model)
+            .where(
+                self.model.snapshot_id == db_obj.snapshot_id,
+                self.model.position < db_obj.position,
+                self.model.is_deleted.is_(False),
+            )
+            .order_by(self.model.position.desc())
+            .limit(1)
+        )
+        below_query = (
+            select(self.model)
+            .where(
+                self.model.snapshot_id == db_obj.snapshot_id,
+                self.model.position > db_obj.position,
+                self.model.is_deleted.is_(False),
+            )
+            .order_by(self.model.position.asc())
+            .limit(1)
+        )
+
+        above_result = await db.execute(above_query)
+        below_result = await db.execute(below_query)
+
+        above = above_result.scalar_one_or_none()
+        below = below_result.scalar_one_or_none()
+
+        return above, below
 
     async def get_by_snapshot(
         self, db: AsyncSession, *, snapshot_id: int, skip: int = 0, limit: int = 100

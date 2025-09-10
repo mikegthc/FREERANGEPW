@@ -17,7 +17,7 @@ Usage:
         # Step 3: Only open a transaction when ready to write
         async with session.begin():
             brief.status = "processing"
-            brief.brief_metadata = result
+            brief.analysis_metadata = result
 """
 
 import asyncio

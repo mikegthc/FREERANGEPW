@@ -307,9 +307,9 @@ async def wait_for_keyword_extraction_completion(brief_id: int, timeout: int = 6
     try:
         # Multiple possible task keys to check
         task_keys = [
-            f"task:brief_{brief_id}:keyword_extraction",  # Main task key
-            f"task_graph:brief_{brief_id}",  # Graph status key
-            f"brief:{brief_id}:task_graph",  # Alternative format
+            f"task:document_{brief_id}:keyword_extraction",  # Main task key
+            f"task_graph:document_{brief_id}",  # Graph status key
+            f"document:{brief_id}:task_graph",  # Alternative format
         ]
 
         while (asyncio.get_event_loop().time() - start_time) < timeout:
@@ -365,7 +365,7 @@ async def wait_for_keyword_extraction_completion(brief_id: int, timeout: int = 6
             # Check database for keyword count since sometimes the Redis keys might be missing
             async with async_session() as session:
                 # Count total keywords
-                stmt = select(func.count(BriefKeyword.id)).where(BriefKeyword.brief_id == brief_id)
+                stmt = select(func.count(BriefKeyword.id)).where(BriefKeyword.document_id == brief_id)
                 result = await session.execute(stmt)
                 keyword_count = result.scalar_one()
 
@@ -409,7 +409,7 @@ async def wait_for_embeddings_completion(brief_id: int, timeout: int = 300):
     )
 
     try:
-        task_key = f"task:brief_{brief_id}:embeddings"
+        task_key = f"task:document_{brief_id}:embeddings"
 
         while (asyncio.get_event_loop().time() - start_time) < timeout:
             # Only log every 30 seconds
@@ -444,7 +444,7 @@ async def wait_for_embeddings_completion(brief_id: int, timeout: int = 300):
             # Check database directly
             async with async_session() as session:
                 stmt = select(func.count(BriefKeyword.id)).where(
-                    BriefKeyword.brief_id == brief_id, BriefKeyword.cosine_similarity.isnot(None)
+                    BriefKeyword.document_id == brief_id, BriefKeyword.cosine_similarity.isnot(None)
                 )
                 result = await session.execute(stmt)
                 similarity_count = result.scalar_one()
@@ -477,14 +477,14 @@ async def analyze_keyword_similarity(brief_id: int, stats: TestStats, limit: int
             logger.info(f"Focus keyword: {focus_keyword}")
 
             # Count total keywords
-            stmt = select(func.count(BriefKeyword.id)).where(BriefKeyword.brief_id == brief_id)
+            stmt = select(func.count(BriefKeyword.id)).where(BriefKeyword.document_id == brief_id)
             result = await session.execute(stmt)
             total_count = result.scalar_one()
             stats.total_keywords = total_count
 
             # Count keywords with similarity scores
             stmt = select(func.count(BriefKeyword.id)).where(
-                BriefKeyword.brief_id == brief_id, BriefKeyword.cosine_similarity.isnot(None)
+                BriefKeyword.document_id == brief_id, BriefKeyword.cosine_similarity.isnot(None)
             )
             result = await session.execute(stmt)
             similarity_count = result.scalar_one()
@@ -500,7 +500,7 @@ async def analyze_keyword_similarity(brief_id: int, stats: TestStats, limit: int
                 func.min(BriefKeyword.cosine_similarity),
                 func.max(BriefKeyword.cosine_similarity),
             ).where(
-                BriefKeyword.brief_id == brief_id,
+                BriefKeyword.document_id == brief_id,
                 BriefKeyword.cosine_similarity.isnot(None),
             )
             result_sim = await session.execute(stmt_sim)
@@ -526,7 +526,7 @@ async def analyze_keyword_similarity(brief_id: int, stats: TestStats, limit: int
                 )
                 .join(BriefKeyword, BriefKeyword.keyword_id == Keyword.id)
                 .where(
-                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.document_id == brief_id,
                     BriefKeyword.cosine_similarity.isnot(None),
                 )
                 .order_by(desc(BriefKeyword.cosine_similarity))
@@ -544,7 +544,7 @@ async def analyze_keyword_similarity(brief_id: int, stats: TestStats, limit: int
                 )
                 .join(BriefKeyword, BriefKeyword.keyword_id == Keyword.id)
                 .where(
-                    BriefKeyword.brief_id == brief_id,
+                    BriefKeyword.document_id == brief_id,
                     BriefKeyword.cosine_similarity.isnot(None),
                 )
                 .order_by(BriefKeyword.cosine_similarity)
