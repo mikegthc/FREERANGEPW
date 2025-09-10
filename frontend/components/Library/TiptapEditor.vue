@@ -12,7 +12,9 @@
           class="mx-auto max-w-[932px] px-4 py-8 flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px] print:min-w-[816px] relative"
           ref="editorContainer">
           <div class="pl-12">
-            <EditorContent :editor="(editor as Editor)" />
+            <EditorContent
+              :editor="(editor as Editor)"
+              id="tiptap_editor" />
           </div>
           <div
             class="tag-layer absolute top-0 left-0 pointer-events-none text-zinc-500 text-sm h-full w-12">
