@@ -1,21 +1,20 @@
-"""add_country_language_to_analysis_models
+"""add_country_language_to_analysis_models.
 
 Revision ID: e9aef2137933
 Revises: e5be440e7b72
 Create Date: 2025-09-02 23:05:26.940955
-
 """
-from typing import Sequence, Union
+from collections.abc import Sequence
+from typing import Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = 'e9aef2137933'
-down_revision: Union[str, None] = 'e5be440e7b72'
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | None = 'e5be440e7b72'
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
