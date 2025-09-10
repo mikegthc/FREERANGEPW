@@ -289,7 +289,9 @@ class ContentOptimization(Document):
     )
 
     page_snapshot: Mapped["PageSnapshot"] = relationship(
-        "PageSnapshot", back_populates="content_optimizations"
+        "PageSnapshot",
+        back_populates="content_optimizations",
+        lazy="selectin",
     )
 
     @property
@@ -314,6 +316,13 @@ class ContentOptimization(Document):
         """Get the language code from the associated document."""
         if self.brief:
             return self.brief.language
+        return None
+
+    @property
+    def focus_keyword(self) -> str | None:
+        """Get the focus keyword from the associated document."""
+        if self.brief:
+            return self.brief.focus_keyword
         return None
 
 

@@ -15,6 +15,8 @@ class ContentOptimizationBase(BaseModel):
 
     brief_id: int | None = None
     tenant_id: int | None = None
+    title: str | None = None
+    description: str | None = None
     page_snapshot_id: int | None = None
     status: str | None = None
     created_by_id: int | None = None

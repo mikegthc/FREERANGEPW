@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.db.crud_base import BaseCRUD
 from src.app.core.utils.common import get_lexorank
-from src.app.models.seo import ContentOptimization, PageContent, PageSnapshot
+from src.app.models.seo import Brief, ContentOptimization, PageContent, PageSnapshot
 from src.app.models.tenant import Tenant
 from src.app.models.tracked_page import TrackedPage
 from src.app.schemas.content_optimization import (
@@ -28,12 +28,27 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
         if not obj_in.tenant_id:
             raise HTTPException(status_code=400, detail="tenant_id is required")
 
+        if not obj_in.brief_id:
+            raise HTTPException(status_code=400, detail="brief_id is required")
+
         tenant_query = select(Tenant).where(Tenant.id == obj_in.tenant_id)
         tenant = (await db.execute(tenant_query)).scalar_one_or_none()
         if not tenant:
             raise HTTPException(status_code=404, detail="Tenant not found")
 
+        brief_query = select(Brief).where(
+            Brief.id == obj_in.brief_id and Brief.tenant_id == obj_in.tenant_id
+        )
+        brief = (await db.execute(brief_query)).scalar_one_or_none()
+        if not brief:
+            raise HTTPException(status_code=404, detail="Brief not found")
+
         obj_data = obj_in.model_dump()
+
+        if not obj_data.get("title"):
+            obj_data["title"] = brief.title
+        if not obj_data.get("description"):
+            obj_data["description"] = brief.description
 
         # Create brief without URL
         db_obj = self.model(**obj_data)

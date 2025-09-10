@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.app.api.dependencies import get_current_user, get_default_tenant
 from src.app.core.config import settings
 from src.app.core.db.database import get_db
-from src.app.crud import crud_content_optimization, crud_page_content
+from src.app.crud import crud_briefs, crud_content_optimization, crud_page_content
 from src.app.models.enums import RewriteOperation
 from src.app.models.seo import (
     Brief,
@@ -105,71 +105,77 @@ async def create_content_optimization(
     current_user: User = Depends(get_current_user),
 ) -> ContentOptimization:
     """Create a new Content Optimization for a tenant."""
-    try:
-        tenant_id = None
+    tenant_id = None
 
-        if content_optimization.tenant_id and current_user.is_superuser:
-            # Superuser is allowed to create a content optimization for any tenant
-            tenant_id = content_optimization.tenant_id
-        elif content_optimization.tenant_id:
-            # Verify if user is associated with the provided tenant
-            stmt_tu = (
-                select(TenantUser)
-                .where(
-                    TenantUser.user_id == current_user.id,
-                    TenantUser.tenant_id == content_optimization.tenant_id,
-                    TenantUser.is_deleted.is_(False),
-                )
-                .limit(1)
-            )  # to be sure: limit to 1
-            tenant_user = (await db.execute(stmt_tu)).scalar_one_or_none()
-            tenant_id = tenant_user.tenant_id if tenant_user else None
-        else:
-            # Get the single associated tenant from user
-            stmt_tu = (
-                select(TenantUser)
-                .where(TenantUser.user_id == current_user.id, TenantUser.is_deleted.is_(False))
-                .limit(1)
-            )  # to be sure: limit to 1
-            tenant_user = (await db.execute(stmt_tu)).scalar_one_or_none()
-            tenant_id = tenant_user.tenant_id if tenant_user else None
+    if (brief := await crud_briefs.get(db, id=content_optimization.brief_id)) is None:
+        raise HTTPException(status_code=404, detail="Brief not found")
 
-        # Raise an error if user is not associated with any tenant
-        if not tenant_id:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Tenant with id {tenant_id} not found or not associated with user!",
+    if content_optimization.tenant_id and current_user.is_superuser:
+        # Superuser is allowed to create a content optimization for any tenant
+        tenant_id = content_optimization.tenant_id
+    elif content_optimization.tenant_id:
+        # Verify if user is associated with the provided tenant
+        stmt_tu = (
+            select(TenantUser)
+            .where(
+                TenantUser.user_id == current_user.id,
+                TenantUser.tenant_id == content_optimization.tenant_id,
+                TenantUser.is_deleted.is_(False),
             )
+            .limit(1)
+        )  # to be sure: limit to 1
+        tenant_user = (await db.execute(stmt_tu)).scalar_one_or_none()
+        tenant_id = tenant_user.tenant_id if tenant_user else None
+    else:
+        # Get the single associated tenant from user
+        stmt_tu = (
+            select(TenantUser)
+            .where(
+                TenantUser.user_id == current_user.id, TenantUser.is_deleted.is_(False)
+            )
+            .limit(1)
+        )  # to be sure: limit to 1
+        tenant_user = (await db.execute(stmt_tu)).scalar_one_or_none()
+        tenant_id = tenant_user.tenant_id if tenant_user else None
 
-        # Get the data without tenant_id
-        content_optimization_data = content_optimization.model_dump(exclude={"tenant_id", "created_by_id"})
-
-        # Create internal content optimization object with required fields
-        content_optimization_db = ContentOptimizationCreate(
-            **content_optimization_data, created_by_id=current_user.id, tenant_id=tenant_id
+    # Raise an error if user is not associated with any tenant
+    if not tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Tenant with id {tenant_id} not found or not associated with user!",
         )
 
-        # Create the content optimization
-        db_content_opt = await crud_content_optimization.create(db, obj_in=content_optimization_db)
-        logger.info(f"Created content optimization for tenant {tenant_id} with data: {db_content_opt}")
-        return db_content_opt
-    except Exception as e:
-        logger.error(f"Error creating content_optimization: {e}")
-        await db.rollback()
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    # Get the data without tenant_id
+    content_optimization_data = content_optimization.model_dump(
+        exclude={"tenant_id", "created_by_id"}
+    )
+
+    # Create internal content optimization object with required fields
+    content_optimization_db = ContentOptimizationCreate(
+        **content_optimization_data, created_by_id=current_user.id, tenant_id=tenant_id
+    )
+
+    # Create the content optimization
+    db_content_opt = await crud_content_optimization.create(
+        db, obj_in=content_optimization_db
+    )
+    logger.info(
+        f"Created content optimization for tenant {tenant_id} with data: {db_content_opt}"
+    )
+    return db_content_opt
 
 
-@router.get("/{content_optimization_id}", response_model=ContentOptimizationInDB)
+@router.get("/{content_optimization_id}", response_model=ContentOptimizationResponse)
 async def get_content_optimization(
     content_optimization_id: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> ContentOptimization:
+) -> ContentOptimizationResponse:
     """Get a specific content optimization by ID."""
     if (db_content_optimization := await crud_content_optimization.get(db, id=content_optimization_id)) is None:
         raise HTTPException(status_code=404, detail="Content optimization not found")
 
-    return db_content_optimization
+    return ContentOptimizationResponse.model_validate(db_content_optimization)
 
 
 @router.put("/{content_optimization_id}", response_model=ContentOptimizationInDB)
