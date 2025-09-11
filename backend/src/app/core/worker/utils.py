@@ -275,11 +275,20 @@ async def batch_insert_keywords(
             await db.execute(keyword_stmt)
 
             # Get IDs of all keywords (both new and existing)
-            query = select(Keyword.id, Keyword.keyword_text).where(
+            query = select(
+                Keyword.id,
+                Keyword.keyword_text,
+                Keyword.volume,
+                Keyword.kd,
+                Keyword.intent,
+            ).where(
                 Keyword.keyword_text.in_(unique_keywords), Keyword.language == language
             )
             result = await db.execute(query)
-            keyword_map = {row[1]: row[0] for row in result}
+            keyword_map = {
+                k_txt: (k_id, k_vol, kd, k_int)
+                for (k_id, k_txt, k_vol, kd, k_int) in result
+            }
 
         # If no keywords were found/created, return empty list
         if not keyword_map:
@@ -287,13 +296,16 @@ async def batch_insert_keywords(
             return []
 
         # Step 2: Create brief-keyword associations
-        keyword_ids = list(keyword_map.values())
+        keyword_ids = [k_id for k_id, _, _, _ in keyword_map.values()]
 
         # Create brief-keyword associations in bulk
         brief_keyword_values = [
             {
                 "document_id": document_id,
-                "keyword_id": keyword_map[kw],
+                "keyword_id": keyword_map[kw][0],
+                "volume": keyword_map[kw][1],
+                "kd": keyword_map[kw][2],
+                "intent": keyword_map[kw][3],
                 "created_at": now,
                 "updated_at": now,
                 "is_deleted": False,
