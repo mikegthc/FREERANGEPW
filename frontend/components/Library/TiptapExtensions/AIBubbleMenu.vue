@@ -52,7 +52,7 @@
             <div
               v-show="openMenu.item1"
               class="w-[17rem] rounded-md bg-white shadow-md">
-              <ul class="p-2">
+              <ul class="p-2 max-h-40 overflow-y-auto">
                 <li
                   v-for="item in checkboxItems"
                   :key="item.id"
@@ -60,7 +60,7 @@
                   <Checkbox
                     :id="`checkbox_${item.id}`"
                     :checked="selectedCheckboxes.includes(item.id.toString())"
-                    @update:checked="
+                    @update:modelValue="
                       (val) => toggleCheckbox(item.id.toString(), val)
                     " />
                   <label
@@ -135,20 +135,24 @@ import {
   LucideRefreshCcwDot,
   LucideSparkles
 } from 'lucide-vue-next'
+import { useContentStore } from '~/store/content'
+
+const { topNode } = defineProps<{ topNode: any }>()
 
 const inputRef = ref<HTMLInputElement>()
 
 const openMenu = ref<{ [key: string]: boolean }>({})
 const closeTimers = ref<{ [key: string]: number }>({})
 
-const checkboxItems = [
-  { label: 'kfz versicherung e auto', id: 1 },
-  { label: 'e auto versicherung kosten', id: 2 },
-  { label: 'elektroauto-ver­sicherung', id: 3 }
-]
+const { keywordsAnalysis } = useContentStore()
+
+const checkboxItems = keywordsAnalysis?.keyword_suggestions.data.map((item) => {
+  return { label: item.keyword, id: item.id }
+})
+
 const selectedCheckboxes = ref<string[]>([])
 
-const toggleCheckbox = (id: string, checked: boolean) => {
+const toggleCheckbox = (id: string, checked: string) => {
   if (checked) {
     if (!selectedCheckboxes.value.includes(id)) {
       selectedCheckboxes.value.push(id)
@@ -177,4 +181,8 @@ const emit = defineEmits<{
 const inputSubmit = () => {
   emit('submit', promptInput.value)
 }
+
+onMounted(() => {
+  console.log('mounted', topNode)
+})
 </script>

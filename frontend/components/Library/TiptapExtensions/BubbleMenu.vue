@@ -120,7 +120,9 @@
     <div
       v-else-if="activeMenu === 2"
       class="">
-      <LibraryTiptapExtensionsAIBubbleMenu @submit="activeMenu = 3" />
+      <LibraryTiptapExtensionsAIBubbleMenu
+        @submit="activeMenu = 3"
+        :top-node="topLevelElement" />
     </div>
 
     <div
@@ -205,6 +207,8 @@ const isSelectionList = ref(false)
 const isSelectionOrderedList = ref(false)
 const isSelectionLink = ref(false)
 
+const topLevelElement = ref(null)
+
 const applyPHSelect = (value: string) => {
   if (!editor) return
   phSelectCurrentType.value = value
@@ -222,6 +226,11 @@ watch(
   () => {
     if (!editor) return
     const { $from, $to } = editor.state.selection
+
+    const topLevelNode = $from.node(1)
+
+    topLevelElement.value = topLevelNode
+
     if ($from.sameParent($to)) {
       const node = $from.node($from.depth)
       phSelectCurrentType.value =
