@@ -1726,7 +1726,7 @@ async def get_brief_processing_status(
                 end_time = end_time.decode("utf-8") if isinstance(end_time, bytes) else end_time
 
                 # Find task keys for this graph
-                task_pattern = f"task:document_{brief_id}:*"
+                task_pattern = f"task:brief_{brief_id}:*"
                 task_keys = await redis.keys(task_pattern)
 
                 # Get status of each task
