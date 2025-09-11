@@ -26,7 +26,10 @@
       class="w-80 bg-white border-zinc-200 border flex flex-col rounded-md">
       <div class="text-zinc-500 text-xs p-2">Edit or review selection</div>
       <nav class="flex flex-col text-sm">
-        <button class="flex p-1.5 items-center gap-2 self-stretch">
+        <button
+          class="flex p-1.5 items-center gap-2 self-stretch"
+          type="button"
+          @click="rewrite({ operation: 'rewrite' })">
           <LucideRefreshCcw
             :size="16"
             class="text-purple-600" />
@@ -175,11 +178,17 @@ const close = (key: string, delay = 300) => {
 
 const promptInput = defineModel<string>({ default: '' })
 const emit = defineEmits<{
-  (e: 'submit', value: string): void
+  (e: 'rewrite', value: string): void
 }>()
 
+const rewrite = (options?: any) => {
+  emit('rewrite', options)
+
+  //const result = DocumentService.contentRewrite(3,1,options)
+}
+
 const inputSubmit = () => {
-  emit('submit', promptInput.value)
+  emit('rewrite', promptInput.value)
 }
 
 onMounted(() => {

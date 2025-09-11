@@ -3,7 +3,7 @@
     class="flex flex-col items-start w-[22rem] rounded-md border border-zinc-200 bg-white shadow-md">
     <div
       class="flex p-3 flex-col justify-center items-start gap-2 border-b border-zinc-200 self-stretch text-sm">
-      {{ currentText }}
+      {{ replacementResult }}
     </div>
     <div
       class="flex p-3 items-center gap-2 rounded-md border-b border-zinc-200 self-stretch">
@@ -70,9 +70,9 @@ import {
   LucideX
 } from 'lucide-vue-next'
 
-const currentText = ref(
-  'KFZ Versicherung E Auto: In 30 Sekunden einfach erklärt'
-)
+const props = defineProps<{
+  replacementResult: string
+}>()
 
 const emit = defineEmits<{
   (e: 'replace', value: string): void
@@ -80,16 +80,14 @@ const emit = defineEmits<{
 }>()
 
 const replaceText = () => {
-  console.log('replace')
-  emit('replace', currentText.value)
+  emit('replace', props.replacementResult)
 }
 
 const discardText = () => {
-  console.log('discard')
   emit('discard')
 }
 
 const tryAgain = () => {
-  console.log('tryagaim')
+  console.log('tryagain')
 }
 </script>
