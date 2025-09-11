@@ -5,11 +5,15 @@ from collections.abc import Mapping
 from typing import Any
 
 from google.ads.googleads.client import GoogleAdsClient
-from google.ads.googleads.v19.services.services.google_ads_service.client import GoogleAdsServiceClient
-from google.ads.googleads.v19.services.services.keyword_plan_idea_service import (
+from google.ads.googleads.v21.services.services.google_ads_service.client import (
+    GoogleAdsServiceClient,
+)
+from google.ads.googleads.v21.services.services.keyword_plan_idea_service import (
     KeywordPlanIdeaServiceClient,
 )
-from google.ads.googleads.v19.services.services.keyword_plan_idea_service.pagers import GenerateKeywordIdeasPager
+from google.ads.googleads.v21.services.services.keyword_plan_idea_service.pagers import (
+    GenerateKeywordIdeasPager,
+)
 from loguru import logger
 
 
@@ -83,14 +87,16 @@ class GoogleAdsService:
         page_url: str = "",
         country_code: str = "DE",
     ) -> GenerateKeywordIdeasPager:
-        keyword_plan_idea_service: KeywordPlanIdeaServiceClient = self.client.get_service(
-            "KeywordPlanIdeaService", version="v19"
+        keyword_plan_idea_service: KeywordPlanIdeaServiceClient = (
+            self.client.get_service("KeywordPlanIdeaService", version="v21")
         )
         keyword_plan_network = self.client.enums.KeywordPlanNetworkEnum.GOOGLE_SEARCH_AND_PARTNERS
 
         language_id = await self.get_language_constant_by_code(customer_id, language)
         # print(f"Language ID for {country_code} is {language_id}")
-        language_rn = self.client.get_service("GoogleAdsService").language_constant_path(language_id)
+        language_rn = self.client.get_service(
+            "GoogleAdsService", version="v21"
+        ).language_constant_path(str(language_id))
 
         # Either keywords or a page_url are required to generate keyword ideas
         # so this raises an error if neither are provided.
@@ -134,7 +140,9 @@ class GoogleAdsService:
         return keyword_ideas
 
     async def get_geo_target_constant_by_country_code(self, country_code: str, customer_id: str) -> str:
-        ga_service: GoogleAdsServiceClient = self.client.get_service("GoogleAdsService")
+        ga_service: GoogleAdsServiceClient = self.client.get_service(
+            "GoogleAdsService", version="v21"
+        )
         query = f"""
             SELECT
                 geo_target_constant.resource_name,
@@ -159,7 +167,9 @@ class GoogleAdsService:
         raise ValueError(f"No geo target constant found for country code {country_code}")
 
     async def get_language_constant_by_code(self, customer_id: str, code: str = "en") -> int:
-        ga_service: GoogleAdsServiceClient = self.client.get_service("GoogleAdsService")
+        ga_service: GoogleAdsServiceClient = self.client.get_service(
+            "GoogleAdsService", version="v21"
+        )
 
         query = f"""
             SELECT

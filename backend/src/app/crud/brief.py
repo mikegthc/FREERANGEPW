@@ -85,7 +85,7 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
                 if "{{focus_keyword}}" in content:
                     content = content.replace("{{focus_keyword}}", db_obj.focus_keyword or "")
                 if "{{page_url}}" in content:
-                    content = content.replace("{{page_url}}", url or "")
+                    content = content.replace("{{page_url}}", str(url) if url else "")
                 if "{{page_type}}" in content:
                     content = content.replace("{{page_type}}", db_obj.page_type.value if db_obj.page_type else "")
                 if "{{country}}" in content:

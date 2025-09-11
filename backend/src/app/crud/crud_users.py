@@ -132,10 +132,6 @@ class UserCRUD(BaseCRUD[User, UserCreateInternal, UserUpdate]):
         db.add(db_obj)
         await db.flush()
 
-        # Set the created_by and updated_by to the user's own ID
-        db_obj.created_by_id = db_obj.id
-        db_obj.updated_by_id = db_obj.id
-
         await db.commit()
         await db.refresh(db_obj)
         return db_obj

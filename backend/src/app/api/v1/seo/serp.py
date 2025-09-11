@@ -135,7 +135,7 @@ async def update_competitor_page(
         raise HTTPException(status_code=404, detail="Competitor page not found")
 
     if page_data.url is not None:
-        db_page.url = page_data.url
+        db_page.url = str(page_data.url)
     if page_data.domain is not None:
         db_page.domain = page_data.domain
     if page_data.is_active is not None:

@@ -5,15 +5,15 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.seo import PageSnapshot, SnapshotHeading
-from app.models.tracked_page import TrackedPage
-from app.schemas.snapshot import (
+from src.app.core.db.crud_base import BaseCRUD
+from src.app.models.seo import PageSnapshot, SnapshotHeading
+from src.app.models.tracked_page import TrackedPage
+from src.app.schemas.snapshot import (
     PageSnapshotCreate,
     PageSnapshotUpdate,
     SnapshotHeadingCreate,
     SnapshotHeadingUpdate,
 )
-from src.app.core.db.crud_base import BaseCRUD
 
 
 class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUpdate]):

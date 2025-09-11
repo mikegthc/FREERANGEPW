@@ -8,6 +8,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from fastapi_limiter import default_identifier
 from jose import jwt
+from jose.exceptions import JWTError
 from loguru import logger
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -32,7 +33,7 @@ async def get_current_user(db: AsyncSession = Depends(get_db), token: str = Depe
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         token_data = TokenPayload(**payload)
-    except (jwt.JWTError, ValidationError) as e:
+    except (JWTError, ValidationError) as e:
         logger.error(f"Error decoding token: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -151,10 +152,13 @@ async def ratelimit_identifier(
     request: Request,
 ) -> str:
     try:
-        token = await reusable_oauth2(request)
+        if (token := await reusable_oauth2(request)) is None:
+            raise HTTPException(
+                status_code=401, detail="Invalid authentication credentials"
+            )
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         token_data = TokenPayload(**payload)
 
         return f"user:{token_data.sub}"
-    except (jwt.JWTError, ValidationError, HTTPException):
+    except (JWTError, ValidationError, HTTPException):
         return cast(str, await default_identifier(request))

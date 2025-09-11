@@ -9,9 +9,9 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.core.config import settings
-from app.core.db.base_model import Base  # noqa
-from app.models.seo import (  # noqa
+from src.app.core.config import settings
+from src.app.core.db.base_model import Base  # noqa
+from src.app.models.seo import (  # noqa
     Brief,
     BriefKeyword,
     BriefSection,
@@ -21,12 +21,17 @@ from app.models.seo import (  # noqa
     Placement,
     SnapshotHeading,
 )
-from app.models.serp import CompetitorPage, CompetitorSnapshot, SerpEntry, SerpQuery  # noqa
-from app.models.tenant import Tenant  # noqa
-from app.models.tenant_user import TenantUser  # noqa
+from src.app.models.serp import (
+    CompetitorPage,
+    CompetitorSnapshot,
+    SerpEntry,
+    SerpQuery,
+)
+from src.app.models.tenant import Tenant  # noqa
+from src.app.models.tenant_user import TenantUser  # noqa
 
 # Import all models here
-from app.models.user import User  # noqa
+from src.app.models.user import User  # noqa
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
