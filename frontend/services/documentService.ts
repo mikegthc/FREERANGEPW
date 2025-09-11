@@ -8,6 +8,13 @@ import type {
 import type { Document, DocumentList } from '~/types/document'
 import type { DocumentMetadata } from '~/types/metadata'
 
+type StreamingEvents = {
+  onDelta?: (chunk: string) => void
+  onFinal?: (replacement: string) => void
+  onDone?: () => void
+  onError?: (err: Error) => void
+}
+
 // ------------------------------------------------------------------------
 // 📄 DOCUMENT
 // ------------------------------------------------------------------------
@@ -51,6 +58,23 @@ const deleteContentDocument = (id: number) =>
 const fetchContentDocumentContent = (id: number) =>
   $fetch<ContentBlock[]>(`/api/content-optimizations/${id}/page_contents`)
 
+const rewriteContentDocumentContent = (
+  id: number,
+  block_id: number,
+  payload: any,
+  events?: StreamingEvents
+) => {
+  return streamSSE(
+    `/api/content-optimizations/${id}/page_contents/${block_id}/rewrite`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    },
+    events
+  )
+}
+
 // ------------------------------------------------------------------------
 // EXPORT
 // ------------------------------------------------------------------------
@@ -69,5 +93,6 @@ export const DocumentService = {
   addContentDocuments,
   fetchContentDocument,
   deleteContentDocument,
-  fetchContentDocumentContent
+  fetchContentDocumentContent,
+  rewriteContentDocumentContent
 }

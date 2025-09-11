@@ -120,13 +120,16 @@
     <div
       v-else-if="activeMenu === 2"
       class="">
-      <LibraryTiptapExtensionsAIBubbleMenu @submit="activeMenu = 3" />
+      <LibraryTiptapExtensionsAIBubbleMenu
+        @rewrite="rewrite"
+        :top-node="topLevelElement" />
     </div>
 
     <div
       v-else-if="activeMenu === 3"
       class="">
       <LibraryTiptapExtensionsAIResultBubbleMenu
+        :replacementResult="replacementResult"
         @replace="replaceText"
         @discard="activeMenu = 1" />
     </div>
@@ -135,7 +138,12 @@
 
 <script lang="ts" setup>
 import { ref } from 'vue'
-import { Editor, EditorContent, posToDOMRect } from '@tiptap/vue-3'
+import {
+  Editor,
+  EditorContent,
+  getHTMLFromFragment,
+  posToDOMRect
+} from '@tiptap/vue-3'
 import { BubbleMenu } from '@tiptap/vue-3/menus'
 import {
   LucideBold,
@@ -153,6 +161,10 @@ import {
   LucideUnderline,
   type LucideIcon
 } from 'lucide-vue-next'
+import { DocumentService } from '~/services/documentService'
+import { useContentStore } from '~/store/content'
+
+const contentStore = useContentStore()
 
 interface PHItem {
   value: string
@@ -192,6 +204,8 @@ const phItems: PHItem[] = [
   }
 ]
 
+const replacementResult = ref('')
+
 const phSelectOpen = ref(false)
 const phSelectedItem = computed(() =>
   phItems.find((e) => e.value === phSelectCurrentType.value)
@@ -204,6 +218,8 @@ const isSelectionUnderline = ref(false)
 const isSelectionList = ref(false)
 const isSelectionOrderedList = ref(false)
 const isSelectionLink = ref(false)
+
+const topLevelElement = ref(null)
 
 const applyPHSelect = (value: string) => {
   if (!editor) return
@@ -222,6 +238,11 @@ watch(
   () => {
     if (!editor) return
     const { $from, $to } = editor.state.selection
+
+    const topLevelNode = $from.node(1)
+
+    topLevelElement.value = topLevelNode
+
     if ($from.sameParent($to)) {
       const node = $from.node($from.depth)
       phSelectCurrentType.value =
@@ -328,6 +349,26 @@ const getSelectedNode = () => {
   return state.doc
 }
 
+const getSelectionCustomBlockID = () => {
+  const { $from, $to } = editor.state.selection
+
+  const topLevelNode = $from.node(1)
+
+  return topLevelNode.attrs.id
+}
+
+const getSelectedText = () => {
+  const { state } = editor
+
+  const selectedText = editor.state.doc.textBetween(
+    editor.state.selection.from,
+    editor.state.selection.to,
+    '\n'
+  )
+
+  return selectedText
+}
+
 const replaceText = (newText: string) => {
   const { state, view } = editor
   const { selection, schema, tr } = state
@@ -349,5 +390,36 @@ const replaceText = (newText: string) => {
 
   view.dispatch(tr)
   return true
+}
+
+const rewrite = async (operation: any) => {
+  const selection = getSelectedText()
+  const blockID = getSelectionCustomBlockID()
+  const documentID = contentStore.document?.id
+
+  if (!documentID || !blockID) return
+
+  const payload = {
+    ...operation,
+    selection: selection,
+    current_content: selection
+  }
+
+  replacementResult.value = ''
+  activeMenu.value = 3
+
+  const finalText = await DocumentService.rewriteContentDocumentContent(
+    documentID,
+    blockID,
+    payload,
+    {
+      onDelta: (chunk) => {
+        console.log('delta:', chunk)
+        replacementResult.value += chunk
+      },
+      onFinal: (text) => console.log('final:', text),
+      onDone: () => console.log('✅ stream finished')
+    }
+  )
 }
 </script>
