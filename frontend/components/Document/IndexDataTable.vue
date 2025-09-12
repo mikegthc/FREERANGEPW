@@ -249,6 +249,7 @@ import DocumentIndexDataTableCellStatus from './IndexDataTable/Cell/Status.vue'
 import DocumentIndexDataTableCellTitle from './IndexDataTable/Cell/Title.vue'
 import DocumentIndexDataTableCellURL from './IndexDataTable/Cell/URL.vue'
 import Button from '../ui/button/Button.vue'
+import { eventbus } from '~/utils/eventbus'
 
 const columnHelper = createColumnHelper<ApiDocument>()
 
@@ -680,12 +681,14 @@ const stopPolling = () => {
 // Clean up on component unmount
 onUnmounted(() => {
   stopPolling()
+  eventbus.off('documentCreated', documentCreated)
 })
 
 const tenantID = ref('')
 
 // Initialize document statuses on mount
 onMounted(async () => {
+  eventbus.on('documentCreated', documentCreated)
   await documentStore.fetchTenants()
 
   const tenantLSValue = getTenantFilter()
@@ -1163,9 +1166,12 @@ const reprocessDocument = async (document_id: string) => {
   }
 }
 
-const documentCreated = async (document_id: string, tenant_id?: string) => {
+const documentCreated = async (payload: {
+  document_id: string
+  tenant_id?: string
+}) => {
+  const { document_id, tenant_id } = payload
   console.log(`[DEBUG] Document created with ID: ${document_id}`)
-
   // Change tenant filter state
   if (tenant_id != undefined && tenant_id != tenantID.value) {
     tenantID.value = '0'
@@ -1221,8 +1227,6 @@ const documentCreated = async (document_id: string, tenant_id?: string) => {
     })
   }
 }
-
-defineExpose('documentCreated')
 
 const tableRowClicked = (row: Row<ApiDocument>) => {
   if (row.original.status === 'completed') {

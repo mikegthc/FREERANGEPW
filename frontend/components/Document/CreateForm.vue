@@ -207,8 +207,7 @@ import { toTypedSchema } from '@vee-validate/zod'
 import * as z from 'zod'
 import { useForm } from 'vee-validate'
 import { useDocumentStore } from '~/store/document'
-
-const emit = defineEmits(['documentCreated'])
+import { eventbus } from '~/utils/eventbus'
 
 const documentStore = useDocumentStore()
 const { createDocument, processDocument } = documentStore
@@ -260,7 +259,10 @@ const onSubmit = form.handleSubmit(async (values) => {
 
       // Process the document automatically after creation
       await processDocument(data_id.toString())
-      emit('documentCreated', data_id.toString(), values.tenant_id)
+      eventbus.emit('documentCreated', {
+        document_id: data_id.toString(),
+        tenant_id: values.tenant_id
+      })
       toast({
         title: 'Page Added Successfully',
         description: 'The document has been created and processing has started.'
