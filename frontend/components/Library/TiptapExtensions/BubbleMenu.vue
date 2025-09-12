@@ -131,6 +131,7 @@
       <LibraryTiptapExtensionsAIResultBubbleMenu
         :replacementResult="replacementResult"
         @replace="replaceText"
+        @tryagain="rewrite(rewritePayload)"
         @discard="activeMenu = 1" />
     </div>
   </BubbleMenu>
@@ -392,6 +393,8 @@ const replaceText = (newText: string) => {
   return true
 }
 
+const rewritePayload = ref(null)
+
 const rewrite = async (operation: any) => {
   const selection = getSelectedText()
   const blockID = getSelectionCustomBlockID()
@@ -399,7 +402,7 @@ const rewrite = async (operation: any) => {
 
   if (!documentID || !blockID) return
 
-  const payload = {
+  rewritePayload.value = {
     ...operation,
     selection: selection,
     current_content: selection
@@ -408,10 +411,10 @@ const rewrite = async (operation: any) => {
   replacementResult.value = ''
   activeMenu.value = 3
 
-  const finalText = await DocumentService.rewriteContentDocumentContent(
+  DocumentService.rewriteContentDocumentContent(
     documentID,
     blockID,
-    payload,
+    rewritePayload.value,
     {
       onDelta: (chunk) => {
         console.log('delta:', chunk)

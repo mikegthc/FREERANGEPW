@@ -77,6 +77,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'replace', value: string): void
   (e: 'discard'): void
+  (e: 'tryagain'): void
 }>()
 
 const replaceText = () => {
@@ -88,6 +89,6 @@ const discardText = () => {
 }
 
 const tryAgain = () => {
-  console.log('tryagain')
+  emit('tryagain')
 }
 </script>
