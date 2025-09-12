@@ -3,13 +3,17 @@
 import json
 from collections.abc import AsyncIterable, Mapping
 from types import TracebackType
-from typing import Any
+from typing import Any, cast
 
 from arq.worker import Retry
 from loguru import logger
 from openai import AsyncAzureOpenAI, AsyncOpenAI
-from openai.types.chat.chat_completion import ChatCompletion, ChatCompletionMessage, Choice, CompletionUsage
-from openai.types.chat.chat_completion_chunk import ChatCompletionChunk
+from openai.types.chat.chat_completion import (
+    ChatCompletion,
+    ChatCompletionMessage,
+    Choice,
+    CompletionUsage,
+)
 from openai.types.create_embedding_response import CreateEmbeddingResponse
 from openai.types.create_embedding_response import Usage as EmbeddingUsage
 from openai.types.embedding import Embedding
@@ -332,7 +336,10 @@ class AIService:
             if max_tokens is not None:
                 params["max_tokens"] = max_tokens
 
-            response = await circuit.execute(self.client.responses.create, **params)
+            response = cast(
+                AsyncIterable[ResponseStreamEvent],
+                await circuit.execute(self.client.responses.create, **params),
+            )
             return response
         except Exception as e:
             error_str = str(e).lower()

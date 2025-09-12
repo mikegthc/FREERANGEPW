@@ -933,15 +933,21 @@ async def store_keywords_in_database(
                         )
                         result_k_id = await keyword_session.execute(stmt_k_id)
                         keyword_id = result_k_id.scalar_one_or_none()
+                        volume: int | None = None
+                        kd: int | None = None
+                        intent: str | None = None
 
                         # If keyword already exists, get its ID
                         if keyword_id is None:
-                            stmt_k_id = select(Keyword.id).where(
+                            stmt_k_vals = select(
+                                Keyword.id, Keyword.volume, Keyword.kd, Keyword.intent
+                            ).where(
                                 Keyword.keyword_text == keyword_text,
                                 Keyword.language == language,
                             )
-                            result_k_id = await keyword_session.execute(stmt_k_id)
-                            keyword_id = result_k_id.scalar_one()
+                            result_k_vals = await keyword_session.execute(stmt_k_vals)
+                            if (keyword_vals := result_k_vals.first()) is not None:
+                                keyword_id, volume, kd, intent = keyword_vals
 
                         # Create brief-keyword association
                         if keyword_id:
@@ -951,6 +957,9 @@ async def store_keywords_in_database(
                                 .values(
                                     document_id=document_id,
                                     keyword_id=keyword_id,
+                                    volume=volume,
+                                    kd=kd,
+                                    intent=intent,
                                     source=source,
                                     is_primary=False,
                                     suggested=False,

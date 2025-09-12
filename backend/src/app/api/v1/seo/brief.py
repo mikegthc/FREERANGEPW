@@ -2,13 +2,13 @@ import hashlib
 import json
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import Any, Literal, cast
 from urllib.parse import urlparse
 
 from arq import ArqRedis
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi_limiter.depends import RateLimiter
 from loguru import logger
@@ -506,14 +506,16 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) 
                 # if page rank is not found, go through saved competitors as an alternative
                 if not tracked_page_rank:
                     logger.warning(f"Page Rank missing in brief metadata for brief {brief_id}.")
-                    competitors = await get_competitors_by_document(brief_id, db)
-                    for i, c in enumerate(competitors):
-                        if c["url"] == page_url:
-                            tracked_page_rank = i + 1
-                            logger.warning(
-                                f"Found tracked page rank via fallback method of counting competitors for brief {brief_id}"
-                            )
-                            break
+                    if (
+                        competitors := await get_competitors_by_document(brief_id, db)
+                    ) is not None:
+                        for i, c in enumerate(competitors.competitors):
+                            if c.url == page_url:
+                                tracked_page_rank = i + 1
+                                logger.warning(
+                                    f"Found tracked page rank via fallback method of counting competitors for brief {brief_id}"
+                                )
+                                break
                 # Use tracked_page_rank if available, otherwise use ranking or default to "N/A"
                 rank_value = tracked_page_rank if tracked_page_rank is not None else (ranking or "N/A")
                 content = content.replace("{{current_rank}}", str(rank_value))
@@ -558,13 +560,15 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) 
             # if page rank is not found, go through saved competitors as an alternative
             if not tracked_page_rank:
                 logger.warning(f"Page Rank missing in brief metadata for brief {brief_id}.")
-                competitors = await get_competitors_by_document(brief_id, db)
-                for i, c in enumerate(competitors):
-                    if c["url"] == page_url:
-                        tracked_page_rank = i + 1
-                        logger.warning(
-                            f"Found tracked page rank via fallback method of counting competitors for brief {brief_id}"
-                        )
+                if (
+                    competitors := await get_competitors_by_document(brief_id, db)
+                ) is not None:
+                    for i, c in enumerate(competitors.competitors):
+                        if c.url == page_url:
+                            tracked_page_rank = i + 1
+                            logger.warning(
+                                f"Found tracked page rank via fallback method of counting competitors for brief {brief_id}"
+                            )
                         break
             # Use tracked_page_rank if available, otherwise use ranking or default to "N/A"
             rank_value = tracked_page_rank if tracked_page_rank is not None else (ranking or "N/A")
@@ -580,11 +584,11 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) 
     return BriefOverview(
         section_text=section.content,
         display=section.display,
-        title=brief.title,
+        title=brief.title or "",
         description=brief.description,
         status=brief.status,
         priority=brief.priority,
-        focus_keyword=brief.focus_keyword,
+        focus_keyword=brief.focus_keyword or "",
         country=brief.country,
         language=brief.language,
         ranking=ranking,
@@ -1014,7 +1018,7 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
         domestic_analysis["number"] = len(competitors_dict) + 1
     # Convert from CompetitorAnalysisResponse to BriefCompetitorAnalysis
     return BriefCompetitorAnalysis(
-        section_text=competitor_analysis.section_text,
+        section_text=competitor_analysis.section_text or "",
         display=competitor_analysis.display,
         competitors=competitors_dict + [domestic_analysis],
         average_word_count=None,  # Not implemented yet
@@ -1163,16 +1167,19 @@ async def get_brief_seo_structure(brief_id: int, db: AsyncSession = Depends(get_
                 social_data["og_site_name"] = og_data.get("og:site_name", "")
 
     # Fallback: If no OpenGraph data found in content_analysis, try to extract directly from HTML
-    if not any(social_data.values()):
+    if not any(social_data.values()) and snapshot.raw_html is not None:
         # Parse HTML with BeautifulSoup
         soup = BeautifulSoup(snapshot.raw_html, "html.parser")
 
         # Find all meta tags with property attributes (OpenGraph uses these)
-        og_tags = soup.find_all("meta", property=lambda x: x and x.startswith("og:"))
+        og_tags = cast(
+            Sequence[Tag],
+            soup.find_all("meta", property=lambda x: x and x.startswith("og:")),
+        )
 
         for tag in og_tags:
             prop = tag.get("property", "")
-            content = tag.get("content", "")
+            content = cast(str, tag.get("content", "") or "")
 
             if prop == "og:title":
                 social_data["og_title"] = content
@@ -1534,8 +1541,17 @@ async def recalculate_placements(
         force,  # Pass the force parameter to the task
         _job_id=f"keyword_placements_{brief_id}_{datetime.now(UTC).timestamp()}",
     )
+    if job is None:
+        return {
+            "status": "error",
+            "message": "Failed to trigger keyword placement analysis",
+        }
 
-    return {"status": "success", "message": "Keyword placement analysis triggered", "job_id": job.job_id}
+    return {
+        "status": "success",
+        "message": "Keyword placement analysis triggered",
+        "job_id": job.job_id,
+    }
 
 
 @router.get("/{brief_id}/processing-status", response_model=dict[str, Any])
