@@ -1,6 +1,7 @@
 export type StreamingEvents = {
   onDelta?: (chunk: string) => void
-  onFinal?: (text: string) => void
+  onResponseID?: (text: string) => void
+  onFinal?: (result: object) => void
   onDone?: () => void
   onError?: (err: Error) => void
 }
@@ -41,10 +42,13 @@ export async function streamSSE(
             events.onDelta?.(data)
             break
 
+          case 'response_id':
+            events.onResponseID?.(data)
+            break
+
           case 'replacement':
             const json = JSON.parse(data)
-            finalResult = json.replacement
-            events.onFinal?.(finalResult)
+            events.onFinal?.(json)
             break
 
           case 'stream_done':

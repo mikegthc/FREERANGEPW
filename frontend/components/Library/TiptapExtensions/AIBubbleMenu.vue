@@ -1,26 +1,31 @@
 <template>
   <div class="space-y-2">
-    <div
-      class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border border-zinc-200 bg-white">
+    <form
+      @submit.prevent="formSubmit"
+      class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border border-zinc-200 bg-white bubble-menu"
+      @mousedown.stop>
       <LucideSparkles
         :size="16"
         :stroke-width="2"
         class="shrink-0 w-4 h-4 text-purple-600" />
       <Input
+        @pointerdown.stop="emit('inputFocus')"
+        @focus="emit('inputFocus')"
+        @blur="emit('inputFocusOut')"
         placeholder="Ask AI to edit or generate..."
         class="text-sm h-7 p-0 border-none outline-none shadow-none focus:border-none focus:outline-none focus-visible:ring-0"
         ref="inputRef"
         v-model="promptInput" />
       <Button
         class="flex shrink-0 w-7 h-7 justify-center items-center p-0 rounded-full bg-violet-800"
-        :variant="'default'"
-        @click="inputSubmit()">
+        type="submit"
+        :variant="'default'">
         <LucideArrowUp
           :size="16"
           :stroke-width="2"
           class="w-4 h-4" />
       </Button>
-    </div>
+    </form>
 
     <aside
       class="w-80 bg-white border-zinc-200 border flex flex-col rounded-md">
@@ -62,9 +67,9 @@
                   class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
                   <Checkbox
                     :id="`checkbox_${item.id}`"
-                    :checked="selectedCheckboxes.includes(item.id.toString())"
+                    :checked="selectedCheckboxes.includes(item.label)"
                     @update:modelValue="
-                      (val) => toggleCheckbox(item.id.toString(), val)
+                      (val) => toggleCheckbox(item.label, val)
                     " />
                   <label
                     :for="`checkbox_${item.id}`"
@@ -78,7 +83,8 @@
                 class="p-2"
                 v-show="selectedCheckboxes.length > 0">
                 <button
-                  class="flex items-center justify-between h-11 py-2 px-4 shadow rounded-md text-white bg-purple-600 w-full">
+                  class="flex items-center justify-between h-11 py-2 px-4 shadow rounded-md text-white bg-purple-600 w-full"
+                  @click="rewriteWithKeywords">
                   Rewrite with selected keywords
                   <LucideArrowRight
                     :size="16"
@@ -89,21 +95,27 @@
           </div>
         </div>
 
-        <button class="flex p-1.5 items-center gap-2 self-stretch">
+        <button
+          class="flex p-1.5 items-center gap-2 self-stretch"
+          @click="rewrite({ operation: 'make it shorter' })">
           <LucideEqual
             :size="16"
             class="text-purple-600" />
           Make shorter
         </button>
 
-        <button class="flex p-1.5 items-center gap-2 self-stretch">
+        <button
+          class="flex p-1.5 items-center gap-2 self-stretch"
+          @click="rewrite({ operation: 'make it longer' })">
           <LucideMenu
             :size="16"
             class="text-purple-600" />
           Make longer
         </button>
 
-        <button class="flex p-1.5 items-center gap-2 self-stretch">
+        <button
+          class="hidden p-1.5 items-center gap-2 self-stretch"
+          @click="rewrite({ operation: 'fix grammar' })">
           <LucideCheckCheck
             :size="16"
             class="text-purple-600" />
@@ -111,9 +123,9 @@
         </button>
       </nav>
 
-      <div class="text-zinc-500 text-xs p-2">Use AI to do more</div>
+      <div class="text-zinc-500 text-xs p-2 hidden">Use AI to do more</div>
 
-      <button class="flex p-1.5 items-center gap-2 self-stretch">
+      <button class="hidden p-1.5 items-center gap-2 self-stretch">
         <LucidePlay
           :size="16"
           class="text-purple-600" />
@@ -125,8 +137,6 @@
 
 <script setup lang="ts">
 import {
-  LucideArrowBigDown,
-  LucideArrowBigUp,
   LucideArrowRight,
   LucideArrowUp,
   LucideCheckCheck,
@@ -155,13 +165,15 @@ const checkboxItems = keywordsAnalysis?.keyword_suggestions.data.map((item) => {
 
 const selectedCheckboxes = ref<string[]>([])
 
-const toggleCheckbox = (id: string, checked: string) => {
+const toggleCheckbox = (keyword: string, checked: string) => {
   if (checked) {
-    if (!selectedCheckboxes.value.includes(id)) {
-      selectedCheckboxes.value.push(id)
+    if (!selectedCheckboxes.value.includes(keyword)) {
+      selectedCheckboxes.value.push(keyword)
     }
   } else {
-    selectedCheckboxes.value = selectedCheckboxes.value.filter((x) => x !== id)
+    selectedCheckboxes.value = selectedCheckboxes.value.filter(
+      (x) => x !== keyword
+    )
   }
 }
 
@@ -176,19 +188,30 @@ const close = (key: string, delay = 300) => {
   }, delay)
 }
 
-const promptInput = defineModel<string>({ default: '' })
+const promptInput = ref('')
 const emit = defineEmits<{
   (e: 'rewrite', value: string): void
+  (e: 'inputFocus'): void
+  (e: 'inputFocusOut'): void
 }>()
+
+const rewriteWithKeywords = () => {
+  rewrite({
+    operation: 'rewrite with keywords',
+    keywords: selectedCheckboxes.value
+  })
+}
 
 const rewrite = (options?: any) => {
   emit('rewrite', options)
-
-  //const result = DocumentService.contentRewrite(3,1,options)
+  promptInput.value = ''
 }
 
-const inputSubmit = () => {
-  emit('rewrite', promptInput.value)
+const formSubmit = () => {
+  rewrite({
+    prompt: promptInput.value,
+    operation: 'custom'
+  })
 }
 
 onMounted(() => {

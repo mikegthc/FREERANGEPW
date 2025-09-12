@@ -122,7 +122,9 @@
       class="">
       <LibraryTiptapExtensionsAIBubbleMenu
         @rewrite="rewrite"
-        :top-node="topLevelElement" />
+        :top-node="topLevelElement"
+        @inputFocus="setSelectionState"
+        @inputFocusOut="restoreEditorState" />
     </div>
 
     <div
@@ -132,7 +134,10 @@
         :replacementResult="replacementResult"
         @replace="replaceText"
         @tryagain="rewrite(rewritePayload)"
-        @discard="activeMenu = 1" />
+        @discard="discard"
+        @customPrompt="rewrite({ operation: 'custom', prompt: $event })"
+        @inputFocus="setSelectionState"
+        @inputFocusOut="restoreEditorState" />
     </div>
   </BubbleMenu>
 </template>
@@ -164,6 +169,7 @@ import {
 } from 'lucide-vue-next'
 import { DocumentService } from '~/services/documentService'
 import { useContentStore } from '~/store/content'
+import type { Selection } from '@tiptap/pm/state'
 
 const contentStore = useContentStore()
 
@@ -394,6 +400,9 @@ const replaceText = (newText: string) => {
 }
 
 const rewritePayload = ref(null)
+const responseID = ref<string | null>(null)
+const newCurrent = ref<string | null>(null)
+const newSelection = ref<string | null>(null)
 
 const rewrite = async (operation: any) => {
   const selection = getSelectedText()
@@ -404,8 +413,9 @@ const rewrite = async (operation: any) => {
 
   rewritePayload.value = {
     ...operation,
-    selection: selection,
-    current_content: selection
+    response_id: responseID.value,
+    selection: newSelection.value ?? selection,
+    current_content: newCurrent.value
   }
 
   replacementResult.value = ''
@@ -420,9 +430,73 @@ const rewrite = async (operation: any) => {
         console.log('delta:', chunk)
         replacementResult.value += chunk
       },
-      onFinal: (text) => console.log('final:', text),
+      onResponseID: (text: string) => (responseID.value = text),
+      onFinal: (result) => {
+        newCurrent.value = result.new_current
+        newSelection.value = result.replacement
+      },
       onDone: () => console.log('✅ stream finished')
     }
   )
+}
+
+onUnmounted(() => {
+  console.log('unmount')
+  discard()
+})
+
+const discard = () => {
+  activeMenu.value = 2
+}
+
+watch(activeMenu, (newValue) => {
+  if (newValue === 2) {
+    responseID.value = null
+    newCurrent.value = null
+    newSelection.value = null
+  }
+})
+
+const selectionState = ref<{ from: number; to: number } | null>(null)
+
+const setSelectionState = (e?: Event) => {
+  if (!editor) return
+  const { from, to } = editor.state.selection
+  // store simple numbers
+  selectionState.value = { from, to }
+  // optional debug
+  // console.debug('saved selection', selectionState.value)
+}
+
+const restoreEditorState = async () => {
+  if (!editor || !selectionState.value) return
+
+  const { from, to } = selectionState.value
+  const docSize = editor.state.doc.content.size
+
+  // clamp to valid range to avoid errors if doc changed while input focused
+  const clampedFrom = Math.min(Math.max(0, from), docSize)
+  const clampedTo = Math.min(Math.max(0, to), docSize)
+
+  // ensure DOM updates have settled (sometimes needed when focus/blur race)
+  await nextTick()
+
+  // focus AND set selection — using chain() is convenient
+  editor
+    .chain()
+    .focus()
+    .setTextSelection({ from: clampedFrom, to: clampedTo })
+    .run()
+
+  // fallback: if that didn't work, low-level dispatch:
+  // try {
+  //   const { TextSelection } = await import('@tiptap/pm/state') // optional
+  //   const sel = TextSelection.create(editor.state.doc, clampedFrom, clampedTo)
+  //   const tr = editor.state.tr.setSelection(sel)
+  //   editor.view.dispatch(tr)
+  //   editor.view.focus()
+  // } catch(e) { console.error(e) }
+
+  selectionState.value = null
 }
 </script>
