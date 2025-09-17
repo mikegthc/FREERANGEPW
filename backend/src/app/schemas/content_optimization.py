@@ -105,6 +105,12 @@ class PageContentCreate(PositionSchema, PageContentBase):
     model_config = {"extra": "allow"}
 
 
+class PageContentBatchRequest(BaseModel):
+    """Schema for batch processing of page content."""
+
+    page_content_ids: list[int] = Field(..., min_length=1, max_length=100)
+
+
 class PageContentResponse(PageContentBase):
     """Schema for page content."""
 
@@ -135,8 +141,8 @@ class PageMetadataUpdate(PageMetadataBase):
 class PageMetadataResponse(PageMetadataBase):
     """Schema for page metadata response."""
 
-    title: str
-    description: str
+    title: str | None = None
+    description: str | None = None
 
     model_config = {"from_attributes": True}
 

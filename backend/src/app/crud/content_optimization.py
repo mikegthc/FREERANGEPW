@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.db.crud_base import BaseCRUD
@@ -147,6 +147,69 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
             obj_in["position"] = new_rank
 
         return await super().update(db=db, db_obj=db_obj, obj_in=obj_in)
+
+    async def multi_delete(
+        self, db: AsyncSession, *, db_ids: Sequence[int]
+    ) -> None | Sequence[PageContent]:
+        """Soft-delete multiple section blocks."""
+        if not db_ids:
+            return []
+
+        uniq_ids = {int(i) for i in db_ids}
+        stmt = (
+            update(self.model)
+            .where(self.model.id.in_(uniq_ids), self.model.is_deleted.is_(False))
+            .values(is_deleted=True, updated_at=datetime.now(UTC))
+            .returning(self.model.id)
+        )
+        result = await db.execute(stmt)
+        deleted_items = result.scalars().all()
+        if not deleted_items or not set(deleted_items) == uniq_ids:
+            await db.rollback()
+            raise HTTPException(
+                status_code=404, detail="One or more PageContent items not found"
+            )
+        await db.commit()
+        return None
+
+    async def restore(self, db: AsyncSession, *, db_id: int) -> PageContent:
+        """Restore a soft-deleted section block."""
+        if not (db_obj := await self.get(db, id=db_id, include_deleted=True)):
+            raise HTTPException(status_code=404, detail="PageContent not found")
+
+        if not db_obj.is_deleted:
+            raise HTTPException(status_code=400, detail="PageContent is not deleted")
+
+        db_obj.is_deleted = False
+        db_obj.updated_at = datetime.now(UTC)
+        db.add(db_obj)
+        await db.commit()
+        await db.refresh(db_obj)
+        return db_obj
+
+    async def multi_restore(
+        self, db: AsyncSession, *, db_ids: Sequence[int]
+    ) -> Sequence[PageContent]:
+        """Restore multiple soft-deleted section blocks."""
+        if not db_ids:
+            return []
+
+        uniq_ids = {int(i) for i in db_ids}
+        stmt = (
+            update(self.model)
+            .where(self.model.id.in_(uniq_ids), self.model.is_deleted.is_(True))
+            .values(is_deleted=False, updated_at=datetime.now(UTC))
+            .returning(self.model)
+        )
+        result = await db.execute(stmt)
+        restored_items = result.scalars().all()
+        if not restored_items or not {i.id for i in restored_items} == uniq_ids:
+            await db.rollback()
+            raise HTTPException(
+                status_code=404, detail="One or more PageContent items not found"
+            )
+        await db.commit()
+        return restored_items
 
     async def get_above_below(
         self, db: AsyncSession, *, db_obj: PageContent

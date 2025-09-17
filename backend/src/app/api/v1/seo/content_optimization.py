@@ -1,11 +1,10 @@
 import asyncio
 import json
 import math
-import re
 from collections.abc import AsyncIterator, Sequence
-from typing import Any, cast
+from typing import Any
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from fastapi_limiter.depends import RateLimiter
@@ -18,6 +17,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.app.api.dependencies import get_current_user, get_default_tenant
 from src.app.core.config import settings
 from src.app.core.db.database import get_db
+from src.app.core.utils.html import (
+    extract_og_metadata_from_content_analysis,
+    extract_og_metadata_from_html,
+    extract_plain_metadata_from_html,
+)
+from src.app.core.utils.streaming import (
+    BEGIN_REPL,
+    END_REPL,
+    ReplacementStreamer,
+    find_selection_span,
+    json_sanitize_and_load,
+    mask_text,
+    restore_text,
+)
 from src.app.crud import crud_briefs, crud_content_optimization, crud_page_content
 from src.app.models.enums import RewriteOperation
 from src.app.models.seo import (
@@ -35,10 +48,12 @@ from src.app.schemas.content_optimization import (
     ContentOptimizationListResponse,
     ContentOptimizationResponse,
     ContentOptimizationUpdate,
+    PageContentBatchRequest,
     PageContentCreate,
     PageContentResponse,
     PageContentUpdate,
     PageMetadataResponse,
+    PageMetadataUpdate,
     RewriteRequest,
 )
 from src.app.services.ai_service import AIService
@@ -226,59 +241,106 @@ async def get_content_optimization_metadata(
 
     if (db_content_optimization := await crud_content_optimization.get(db, id=content_optimization_id)) is None:
         raise HTTPException(status_code=404, detail="Content optimization not found")
-
-    if (db_page_snapshot := db_content_optimization.page_snapshot) is None:
-        raise HTTPException(status_code=404, detail="Page snapshot not found for this content optimization")
-
-    if (content_analysis := db_page_snapshot.content_analysis) is None:
-        raise HTTPException(
-            status_code=404, detail="Content analysis not found for this page snapshot"
-        )
-
-    # Extract OpenGraph data from content_analysis
-    if (
-        "structured_data" in content_analysis
-        and "by_type" in content_analysis["structured_data"]
-    ):
-        structured_data = content_analysis["structured_data"]
-
-        # Check if opengraph data exists in by_type
-        if "opengraph" in structured_data["by_type"]:
-            og_data = structured_data["by_type"]["opengraph"]
-
-            # Map OpenGraph properties to our response format
-            if isinstance(og_data, dict):
-                # Direct mapping of properties
-                title = og_data.get("og:title", "")
-                description = og_data.get("og:description", "")
-
-    # Fallback: If no OpenGraph data found in content_analysis, try to extract directly from HTML
-    if not any([title, description]):
-        # Parse HTML with BeautifulSoup
-        if (raw_html := db_page_snapshot.raw_html) is None:
+    db_title = db_content_optimization.meta_title
+    db_description = db_content_optimization.meta_description
+    if not (db_title and db_description):
+        if (db_page_snapshot := db_content_optimization.page_snapshot) is None:
             raise HTTPException(
-                status_code=404, detail="Raw HTML not found for this page snapshot"
+                status_code=404,
+                detail="Page snapshot not found for this content optimization",
             )
-        soup = BeautifulSoup(raw_html, "html.parser")
 
-        # Find all meta tags with property attributes (OpenGraph uses these)
-        og_tags = cast(
-            Sequence[Tag],
-            soup.find_all("meta", property=lambda x: x and x.startswith("og:")),
-        )
+        if (content_analysis := db_page_snapshot.content_analysis) is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Content analysis not found for this page snapshot",
+            )
 
-        for tag in og_tags:
-            prop = tag.get("property", "")
-            content = tag.get("content", "")
+        # 1) Prefer OG from structured content analysis
+        title, description = extract_og_metadata_from_content_analysis(content_analysis)
 
-            if prop == "og:title":
-                title = content
-            elif prop == "og:description":
-                description = content
+        # 2) If not found, try raw HTML (OG first, then plain)
+        if not (title and description) or not (title or description):
+            raw_html = db_page_snapshot.raw_html
+            if raw_html is None:
+                # If we truly found nothing and don't have HTML, surface the 404 as before
+                if not (title or description):
+                    raise HTTPException(
+                        status_code=404,
+                        detail="Raw HTML not found for this page snapshot",
+                    )
+            else:
+                soup = BeautifulSoup(raw_html, "html.parser")
+                og_title, og_description = extract_og_metadata_from_html(soup)
+
+                plain_title, plain_description = extract_plain_metadata_from_html(soup)
+
+                # Merge with preference for OG values; keep previously found values if any
+                title = title or og_title or plain_title
+                description = description or og_description or plain_description
+
+        # Ensure empty strings become None
+        title = title if title != "" else None
+        description = description if description != "" else None
 
     return PageMetadataResponse(
-        title=title,
-        description=description,
+        title=db_title if db_title is not None else title,
+        description=db_description if db_description is not None else description,
+    )
+
+
+@router.put("/{content_optimization_id}/metadata", response_model=PageMetadataResponse)
+async def update_content_optimization_metadata(
+    content_optimization_id: int,
+    metadata: PageMetadataUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PageMetadataResponse:
+
+    if (
+        db_content_optimization := await crud_content_optimization.get(
+            db, id=content_optimization_id
+        )
+    ) is None:
+        raise HTTPException(status_code=404, detail="Content optimization not found")
+
+    if metadata.title is not None:
+        db_content_optimization.meta_title = metadata.title
+    if metadata.description is not None:
+        db_content_optimization.meta_description = metadata.description
+
+    await db.commit()
+    await db.refresh(db_content_optimization)
+
+    return await get_content_optimization_metadata(
+        db_content_optimization.id, db, current_user
+    )
+
+
+@router.post(
+    "/{content_optimization_id}/metadata/restore", response_model=PageMetadataResponse
+)
+async def restore_content_optimization_metadata(
+    content_optimization_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PageMetadataResponse:
+
+    if (
+        db_content_optimization := await crud_content_optimization.get(
+            db, id=content_optimization_id
+        )
+    ) is None:
+        raise HTTPException(status_code=404, detail="Content optimization not found")
+
+    db_content_optimization.meta_title = None
+    db_content_optimization.meta_description = None
+
+    await db.commit()
+    await db.refresh(db_content_optimization)
+
+    return await get_content_optimization_metadata(
+        db_content_optimization.id, db, current_user
     )
 
 
@@ -300,6 +362,43 @@ async def get_page_contents(
     page_contents = await crud_page_content.get_by_snapshot(db=db, snapshot_id=content_optimization.page_snapshot_id)
 
     return page_contents
+
+
+@router.delete(
+    "/{content_optimization_id}/page_contents", status_code=status.HTTP_204_NO_CONTENT
+)
+async def delete_page_contents(
+    content_optimization_id: int,
+    batch_request: PageContentBatchRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    """Delete a soft-deleted page content of given content optimization by ID."""
+    _ = await crud_page_content.multi_delete(
+        db=db, db_ids=batch_request.page_content_ids
+    )
+
+    logger.info(f"Deleted page contents with IDs {batch_request.page_content_ids}")
+
+    return
+
+
+@router.post(
+    "/{content_optimization_id}/page_contents/restore",
+    response_model=list[PageContentResponse],
+)
+async def restore_page_contents(
+    content_optimization_id: int,
+    batch_request: PageContentBatchRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[PageContent]:
+    """Restore a soft-deleted page content of given content optimization by ID."""
+    db_page_contents = await crud_page_content.multi_restore(
+        db=db, db_ids=batch_request.page_content_ids
+    )
+
+    return list(db_page_contents)
 
 
 @router.get("/{content_optimization_id}/page_contents/{page_content_id}", response_model=PageContentResponse)
@@ -382,219 +481,25 @@ async def delete_page_content(
     return
 
 
-# ---------------------------
-# Masking / Restoration
-# ---------------------------
+@router.post(
+    "/{content_optimization_id}/page_contents/{page_content_id}/restore",
+    response_model=PageContentResponse,
+)
+async def restore_page_content(
+    content_optimization_id: int,
+    page_content_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PageContent:
+    """Restore a soft-deleted page content of given content optimization by ID."""
+    db_page_content = await crud_page_content.restore(db=db, db_id=page_content_id)
 
-MASK_PATTERNS = {
-    # order matters: earlier masks run first
-    "URL": re.compile(r"(https?://[^\s)>\]]+)", re.IGNORECASE),
-    "VERSION": re.compile(r"\bv?\d+(?:\.\d+){1,3}\b"),
-    "CITATION": re.compile(r"\[\d+(?:,\s*\d+)*\]"),  # [1], [1, 2]
-    "INLINE_CODE": re.compile(r"`[^`]+`"),
-    "CODE_FENCE": re.compile(r"```[\s\S]*?```", re.MULTILINE),
-}
-BEGIN_REPL = "<<BEGIN_REPLACEMENT>>"
-END_REPL = "<<END_REPLACEMENT>>"
-
-
-def mask_text(text: str) -> tuple[str, dict[str, str]]:
-    """Replace protected spans with unique placeholders.
-
-    Returns masked_text and dict placeholder->original.
-    """
-    mapping: dict[str, str] = {}
-    counter = 1
-    working = text
-
-    for label, pattern in MASK_PATTERNS.items():
-
-        def repl(m: re.Match) -> str:
-            nonlocal counter
-            placeholder = f"__{label}_{counter}__"
-            mapping[placeholder] = m.group(0)
-            counter += 1
-            return placeholder
-
-        working = pattern.sub(repl, working)
-
-    return working, mapping
-
-
-def restore_text(masked: str, mapping: dict[str, str]) -> tuple[str, bool, list[str]]:
-    """Restore placeholders.
-
-    Returns (restored_text, ok, missing_placeholders).
-    """
-    missing: list[str] = []
-    restored = masked
-    for ph, original in mapping.items():
-        if ph not in restored:
-            missing.append(ph)
-        else:
-            restored = restored.replace(ph, original)
-    ok = len(missing) == 0
-    return restored, ok, missing
+    return db_page_content
 
 
 # ---------------------------
 # Helpers
 # ---------------------------
-class JSONStringDecoder:
-    """Incrementally decodes JSON string escape sequences (\\n, \\t, \\\", \\\\, \\uXXXX).
-
-    Feed raw JSON string bytes (without surrounding quotes) and get decoded text.
-    """
-
-    def __init__(self):
-        self._escape = False
-        self._u_pending = 0
-        self._u_buf = []
-
-    def feed(self, s: str) -> str:
-        out = []
-        i = 0
-        while i < len(s):
-            ch = s[i]
-
-            # Pending \uXXXX sequence
-            if self._u_pending > 0:
-                if ch and ch.lower() in "0123456789abcdef":
-                    self._u_buf.append(ch)
-                    self._u_pending -= 1
-                    if self._u_pending == 0:
-                        try:
-                            codepoint = int("".join(self._u_buf), 16)
-                            out.append(chr(codepoint))
-                        except Exception:
-                            # Fallback: emit raw literal if malformed
-                            out.append("\\u" + "".join(self._u_buf))
-                        self._u_buf.clear()
-                else:
-                    # Malformed; flush buffer as literals
-                    out.append("\\u" + "".join(self._u_buf))
-                    self._u_buf.clear()
-                    self._u_pending = 0
-                    # Reprocess current char normally
-                    continue
-                i += 1
-                continue
-
-            if self._escape:
-                self._escape = False
-                if ch == '"':
-                    out.append('"')
-                elif ch == "\\":
-                    out.append("\\")
-                elif ch == "/":
-                    out.append("/")
-                elif ch == "b":
-                    out.append("\b")
-                elif ch == "f":
-                    out.append("\f")
-                elif ch == "n":
-                    out.append("\n")
-                elif ch == "r":
-                    out.append("\r")
-                elif ch == "t":
-                    out.append("\t")
-                elif ch == "u":
-                    self._u_pending = 4
-                    self._u_buf = []
-                else:
-                    # Unknown escape, pass through literally
-                    out.append("\\" + ch)
-                i += 1
-                continue
-
-            if ch == "\\":
-                self._escape = True
-            else:
-                out.append(ch)
-            i += 1
-
-            # Note: surrounding quotes are not included in the input; we don't handle them here.
-
-        return "".join(out)
-
-
-class ReplacementStreamer:
-    """Finds BEGIN_REPL/END_REPL markers in the streaming JSON output and incrementally decodes only the substring
-    between them using JSONStringDecoder."""
-
-    def __init__(self, begin_marker: str = BEGIN_REPL, end_marker: str = END_REPL):
-        self.begin = begin_marker
-        self.end = end_marker
-        self._prebuf = ""  # for detecting begin across chunk boundaries
-        self._after_begin_buf = ""  # buffer after begin, before potential end
-        self._found_begin = False
-        self._found_end = False
-        self._decoder = JSONStringDecoder()
-
-    @property
-    def found_begin(self) -> bool:
-        return self._found_begin
-
-    @property
-    def found_end(self) -> bool:
-        return self._found_end
-
-    def feed(self, chunk: str) -> list[str]:
-        """Feed a raw JSON text chunk (part of the streamed model output).
-
-        Returns a list of decoded substrings to emit as replacement deltas.
-        """
-        out: list[str] = []
-        if self._found_end:
-            return out
-
-        if not self._found_begin:
-            data = self._prebuf + chunk
-            idx = data.find(self.begin)
-            if idx == -1:
-                # Keep overlap tail for next chunk to catch split markers
-                keep = len(self.begin) - 1
-                self._prebuf = data[-keep:] if len(data) > keep else data
-                return out
-            # Found begin
-            self._found_begin = True
-            self._prebuf = ""
-            # Buffer after begin marker (may also contain the end marker)
-            self._after_begin_buf = data[idx + len(self.begin) :]
-
-        else:
-            # Already began; just append more payload
-            self._after_begin_buf += chunk
-
-        # Process payload after begin; stream everything up to (but not including) END marker.
-        while True:
-            if self._found_end:
-                break
-            idx_end = self._after_begin_buf.find(self.end)
-            if idx_end == -1:
-                # Stream everything except a small tail to safely detect END across boundaries
-                tail_keep = len(self.end) - 1
-                safe_len = max(0, len(self._after_begin_buf) - tail_keep)
-                if safe_len > 0:
-                    to_decode = self._after_begin_buf[:safe_len]
-                    decoded = self._decoder.feed(to_decode)
-                    if decoded:
-                        out.append(decoded)
-                    self._after_begin_buf = self._after_begin_buf[safe_len:]
-                break
-            else:
-                # We have the end marker within buffer
-                to_decode = self._after_begin_buf[:idx_end]
-                decoded = self._decoder.feed(to_decode)
-                if decoded:
-                    out.append(decoded)
-                # Consume end marker and mark done
-                self._after_begin_buf = self._after_begin_buf[idx_end + len(self.end) :]
-                self._found_end = True
-                break
-
-        return out
-
 
 def trim_context(s: str, max_chars: int) -> str:
     if len(s) <= max_chars:
@@ -619,32 +524,6 @@ def compute_target_length(
         return max(1, math.ceil(sel_len * 0.75))
     if operation == RewriteOperation.MAKE_LONGER:
         return max(sel_len + 1, math.ceil(sel_len * 1.4))
-    return None
-
-
-def find_selection_span(
-    current_section: str,
-    selection: str,
-    selection_start: int | None,
-    selection_end: int | None,
-) -> tuple[int, int] | None:
-    """Return (start, end) of the selection inside current_section, or None if not found.
-
-    Prefers explicit offsets; falls back to first exact match.
-    """
-    if selection_start is not None and selection_end is not None:
-        piece = current_section[selection_start:selection_end]
-        if piece == selection:
-            return (selection_start, selection_end)
-        # tolerate minor whitespace mismatch (normalize spaces)
-        if " ".join(piece.split()) == " ".join(selection.split()):
-            return (selection_start, selection_end)
-
-    # Fallback: first exact match
-    idx = current_section.find(selection)
-    if idx != -1:
-        return (idx, idx + len(selection))
-
     return None
 
 
@@ -689,26 +568,6 @@ def coverage_ratio(text: str, keywords: list[str]) -> tuple[float, list[str]]:
     return ratio, missing
 
 
-def json_sanitize_and_load(raw: str) -> tuple[dict[str, Any] | None, str | None]:
-    """Try to parse JSON from model output robustly.
-
-    Returns (obj, error_message).
-    """
-    s = raw.strip()
-    # Common case: the model returns extra text. Try to extract the first {...} block.
-    start = s.find("{")
-    end = s.rfind("}")
-    if start != -1 and end != -1 and end > start:
-        candidate = s[start : end + 1]
-    else:
-        candidate = s
-
-    try:
-        return json.loads(candidate), None
-    except Exception as e:
-        return None, f"invalid_json: {e}"
-
-
 def build_system_instructions(has_keywords: bool, use_markers: bool = True) -> str:
     """When has_keywords is False, do NOT include keywords_used in the required JSON schema."""
     # JSON schema line
@@ -746,7 +605,6 @@ def build_system_instructions(has_keywords: bool, use_markers: bool = True) -> s
 
 MAX_CONTEXT_NEIGHBOR_CHARS = 500
 STREAM_RETRY_LIMIT = 1  # one strict retry on validation failure
-SELECTION_LENGTH_FOR_STRONG = 480  # characters
 
 USER_TEMPLATE = """# OPERATION
 {{ operation }}
@@ -774,8 +632,9 @@ style_guidelines: {{ style_guidelines }}
 {{ section_type }}
 """
 
+
 @router.post("/{content_optimization_id}/page_contents/{page_content_id}/rewrite")
-async def rewrite(
+async def rewrite_page_content(
     rewrite_request: RewriteRequest,
     content_optimization_id: int,
     page_content_id: int,
@@ -901,7 +760,7 @@ async def rewrite(
         system_instructions = build_system_instructions(
             has_keywords=has_keywords, use_markers=True
         )
-        rendered_user_local = rendered_user  # from your baseline above
+        rendered_user_local = rendered_user
 
         async def stream_once(
             strict: bool, previous_response_id: str | None, queue: asyncio.Queue
@@ -973,11 +832,7 @@ async def rewrite(
                         response_id_local = response_id_local or event.response.id
                         if getattr(event.response, "usage", None):
                             usage = (
-                                (
-                                    event.response.usage.model_dump()
-                                    if hasattr(event.response.usage, "model_dump")
-                                    else event.response.usage
-                                )
+                                event.response.usage.model_dump()
                                 if event.response.usage
                                 else {}
                             )
