@@ -72,6 +72,27 @@ def extract_og_metadata_from_html(soup: BeautifulSoup) -> tuple[str | None, str 
     return title, description
 
 
+def extract_twitter_metadata_from_html(
+    soup: BeautifulSoup,
+) -> tuple[str | None, str | None]:
+    """Extract twitter:title / twitter:description from meta tags in HTML."""
+
+    def meta_content(prop_name: str) -> str | None:
+        # Some sites put OG values in 'property', others in 'name'
+        tag = cast(
+            Tag | None,
+            soup.find("meta", attrs={"property": prop_name})
+            or soup.find("meta", attrs={"name": prop_name}),
+        )
+        return (
+            _normalize_str(tag.get("content")) if tag and tag.get("content") else None
+        )
+
+    title = meta_content("twitter:title")
+    description = meta_content("twitter:description")
+    return title, description
+
+
 def extract_plain_metadata_from_html(
     soup: BeautifulSoup,
 ) -> tuple[str | None, str | None]:

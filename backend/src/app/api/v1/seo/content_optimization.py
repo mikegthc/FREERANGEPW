@@ -21,6 +21,7 @@ from src.app.core.utils.html import (
     extract_og_metadata_from_content_analysis,
     extract_og_metadata_from_html,
     extract_plain_metadata_from_html,
+    extract_twitter_metadata_from_html,
 )
 from src.app.core.utils.streaming import (
     BEGIN_REPL,
@@ -241,52 +242,88 @@ async def get_content_optimization_metadata(
 
     if (db_content_optimization := await crud_content_optimization.get(db, id=content_optimization_id)) is None:
         raise HTTPException(status_code=404, detail="Content optimization not found")
+
+    # If both are already stored on the model, return them directly
     db_title = db_content_optimization.meta_title
     db_description = db_content_optimization.meta_description
-    if not (db_title and db_description):
-        if (db_page_snapshot := db_content_optimization.page_snapshot) is None:
+    if db_title and db_description:
+        return PageMetadataResponse(title=db_title, description=db_description)
+
+    # Need to compute fallbacks
+    if (db_page_snapshot := db_content_optimization.page_snapshot) is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Page snapshot not found for this content optimization",
+        )
+
+    title: str | None = db_title
+    description: str | None = db_description
+
+    raw_html = db_page_snapshot.raw_html
+    soup = None
+
+    # ---- 1) Plain HTML first -------------------------------------------------
+    if (title is None or description is None) and raw_html is not None:
+        soup = BeautifulSoup(raw_html, "html.parser")
+        plain_title, plain_description = extract_plain_metadata_from_html(soup)
+        title = title or (plain_title or None)
+        description = description or (plain_description or None)
+
+    # ---- 2) OG from structured content analysis ------------------------------
+    if title is None or description is None:
+        content_analysis = db_page_snapshot.content_analysis
+        if content_analysis is not None:
+            og_ca_title, og_ca_description = extract_og_metadata_from_content_analysis(
+                content_analysis
+            )
+            title = title or (og_ca_title or None)
+            description = description or (og_ca_description or None)
+
+    # ---- 3) OG from raw HTML --------------------------------------------------
+    if (title is None or description is None) and raw_html is not None:
+        # Reuse soup if we already parsed it
+        soup = soup or BeautifulSoup(raw_html, "html.parser")
+        og_title, og_description = extract_og_metadata_from_html(soup)
+        title = title or (og_title or None)
+        description = description or (og_description or None)
+
+    # ---- 4) Twitter from raw HTML --------------------------------------------------
+    if (title is None or description is None) and raw_html is not None:
+        # Reuse soup if we already parsed it
+        soup = soup or BeautifulSoup(raw_html, "html.parser")
+        twitter_title, twitter_description = extract_twitter_metadata_from_html(soup)
+        title = title or (twitter_title or None)
+        description = description or (twitter_description or None)
+
+    # Normalize empty strings to None
+    title = title if title != "" else None
+    description = description if description != "" else None
+
+    # If we still have nothing, surface the most helpful 404
+    if not (title or description):
+        content_analysis = getattr(db_page_snapshot, "content_analysis", None)
+        if raw_html is None and content_analysis is None:
             raise HTTPException(
                 status_code=404,
-                detail="Page snapshot not found for this content optimization",
+                detail="Raw HTML and content analysis not found for this page snapshot",
             )
-
-        if (content_analysis := db_page_snapshot.content_analysis) is None:
+        if raw_html is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Raw HTML not found for this page snapshot",
+            )
+        if content_analysis is None:
             raise HTTPException(
                 status_code=404,
                 detail="Content analysis not found for this page snapshot",
             )
+        # Fallback generic message if everything existed but yielded no values
+        raise HTTPException(
+            status_code=404,
+            detail="Metadata not found for this page snapshot",
+        )
 
-        # 1) Prefer OG from structured content analysis
-        title, description = extract_og_metadata_from_content_analysis(content_analysis)
-
-        # 2) If not found, try raw HTML (OG first, then plain)
-        if not (title and description) or not (title or description):
-            raw_html = db_page_snapshot.raw_html
-            if raw_html is None:
-                # If we truly found nothing and don't have HTML, surface the 404 as before
-                if not (title or description):
-                    raise HTTPException(
-                        status_code=404,
-                        detail="Raw HTML not found for this page snapshot",
-                    )
-            else:
-                soup = BeautifulSoup(raw_html, "html.parser")
-                og_title, og_description = extract_og_metadata_from_html(soup)
-
-                plain_title, plain_description = extract_plain_metadata_from_html(soup)
-
-                # Merge with preference for OG values; keep previously found values if any
-                title = title or og_title or plain_title
-                description = description or og_description or plain_description
-
-        # Ensure empty strings become None
-        title = title if title != "" else None
-        description = description if description != "" else None
-
-    return PageMetadataResponse(
-        title=db_title if db_title is not None else title,
-        description=db_description if db_description is not None else description,
-    )
+    return PageMetadataResponse(title=title, description=description)
 
 
 @router.put("/{content_optimization_id}/metadata", response_model=PageMetadataResponse)
