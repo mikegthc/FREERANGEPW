@@ -1719,39 +1719,46 @@ async def generate_page_content(snapshot_id: int) -> list[PageContent]:
         lines = md_text.splitlines()
 
         flat = []
-        faq_q_first = faqs[0]["question"].strip()
-        faq_a_last = faqs[-1]["answer"].strip()
-        is_faq_section = False
+        # --- FAQ detection disabled ---
+        # faq_q_first = faqs[0]["question"].strip()
+        # faq_a_last = faqs[-1]["answer"].strip()
+        # is_faq_section = False
         rank = lexorank.middle(lexorank.Bucket.BUCEKT_0)
         for i, tok in enumerate(doc.children):
             start = tok.line_number - 1
             next_start = doc.children[i + 1].line_number - 1 if i + 1 < len(doc.children) else None
             content = _grab_source_chunk(lines, start, next_start)
 
-            if fuzz.token_sort_ratio(faq_q_first, content) > 97:
-                is_faq_section = True
+            # --- FAQ start toggle disabled ---
+            # if fuzz.token_sort_ratio(faq_q_first, content) > 97:
+            #     is_faq_section = True
 
             target = None
-            if not is_faq_section and tok.__class__.__name__ == "Heading":
+            # Remove if not is_faq_section and ...
+            if tok.__class__.__name__ == "Heading":
                 matched_headings = [h for h in headings if h.level == getattr(tok, "level", None)]
                 heading_scores = [(h, fuzz.token_sort_ratio(h.text, content)) for h in matched_headings]
                 heading_scores.sort(key=lambda x: x[1], reverse=True)
                 if heading_scores and heading_scores[0][1] > 90:
                     target = heading_scores[0][0]
 
+            # --- FAQ disabled - Always output normal Markdown types/levels ---
+            # type="FAQ" if is_faq_section else tok.__class__.__name__,
+            # level=None if is_faq_section else getattr(tok, "level", None),
             flat.append(
                 PageContent(
                     snapshot_id=snapshot_id,
-                    type="FAQ" if is_faq_section else tok.__class__.__name__,
-                    level=None if is_faq_section else getattr(tok, "level", None),
+                    type=tok.__class__.__name__,
+                    level=getattr(tok, "level", None),
                     position=str(rank),
                     content=content,
                     target=target,
                 )
             )
 
-            if is_faq_section and fuzz.token_sort_ratio(faq_a_last, content) > 70:
-                is_faq_section = False
+            # --- FAQ end toggle disabled ---
+            # if is_faq_section and fuzz.token_sort_ratio(faq_a_last, content) > 70:
+            #     is_faq_section = False
             rank = rank.next()
         session.add_all(flat)
         await session.commit()
