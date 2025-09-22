@@ -109,6 +109,12 @@ class RewriteOperation(Enum):
     REWRITE = "rewrite"
     REWRITE_WITH_KEYWORDS = "rewrite with keywords"
     CUSTOM = "custom"
+    GENERATE = "generate"
+
+
+class MetadataType(str, Enum):
+    TITLE = "title"
+    DESCRIPTION = "description"
 
 
 __all__ = [
@@ -120,4 +126,5 @@ __all__ = [
     "LanguageEnum",
     "DocumentType",
     "RewriteOperation",
+    "MetadataType",
 ]

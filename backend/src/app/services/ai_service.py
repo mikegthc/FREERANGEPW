@@ -1,7 +1,7 @@
 """AI service for handling OpenAI interactions."""
 
 import json
-from collections.abc import AsyncIterable, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from types import TracebackType
 from typing import Any, cast
 
@@ -300,7 +300,7 @@ class AIService:
         max_tokens: int | None = None,
         stream: bool = False,
         store: bool = False,
-    ) -> AsyncIterable[ResponseStreamEvent]:
+    ) -> AsyncGenerator[ResponseStreamEvent]:
         """Create a response using OpenAI's API.
 
         Args:
@@ -337,7 +337,7 @@ class AIService:
                 params["max_tokens"] = max_tokens
 
             response = cast(
-                AsyncIterable[ResponseStreamEvent],
+                AsyncGenerator[ResponseStreamEvent],
                 await circuit.execute(self.client.responses.create, **params),
             )
             return response

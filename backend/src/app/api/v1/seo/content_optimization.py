@@ -33,7 +33,7 @@ from src.app.core.utils.streaming import (
     restore_text,
 )
 from src.app.crud import crud_briefs, crud_content_optimization, crud_page_content
-from src.app.models.enums import RewriteOperation
+from src.app.models.enums import MetadataType, RewriteOperation
 from src.app.models.seo import (
     Brief,
     ContentOptimization,
@@ -55,6 +55,7 @@ from src.app.schemas.content_optimization import (
     PageContentUpdate,
     PageMetadataResponse,
     PageMetadataUpdate,
+    RewriteMetadataRequest,
     RewriteRequest,
 )
 from src.app.services.ai_service import AIService
@@ -401,8 +402,9 @@ async def get_page_contents(
     return page_contents
 
 
-@router.delete(
-    "/{content_optimization_id}/page_contents", status_code=status.HTTP_204_NO_CONTENT
+@router.post(
+    "/{content_optimization_id}/page_contents/delete-multi",
+    status_code=status.HTTP_204_NO_CONTENT,
 )
 async def delete_page_contents(
     content_optimization_id: int,
@@ -421,7 +423,7 @@ async def delete_page_contents(
 
 
 @router.post(
-    "/{content_optimization_id}/page_contents/restore",
+    "/{content_optimization_id}/page_contents/restore-multi",
     response_model=list[PageContentResponse],
 )
 async def restore_page_contents(
@@ -583,6 +585,10 @@ def element_style_guidelines(section_type: str | None) -> str:
         return (
             "For tables: preserve column structure and delimiters; do not add columns."
         )
+    if section_type == "Title":
+        return "For titles: ≤ 60 characters ideally; Title Case; no ending punctuation; concise and informative."
+    if section_type == "Description":
+        return "For descriptions: ≤ 160 characters ideally; concise summary; no ending punctuation."
     return "Write clearly and concisely for general prose."
 
 
@@ -617,7 +623,7 @@ def build_system_instructions(has_keywords: bool, use_markers: bool = True) -> s
     schema += "}"
 
     lines = [
-        "You are a precise document editor.",
+        "You are a precise SEO document editor.",
         "- Edit ONLY the text between <<SEL_START>> and <<SEL_END>> inside <current>.",
         f"- Return ONLY JSON exactly like {schema}.",
     ]
@@ -643,7 +649,7 @@ def build_system_instructions(has_keywords: bool, use_markers: bool = True) -> s
 MAX_CONTEXT_NEIGHBOR_CHARS = 500
 STREAM_RETRY_LIMIT = 1  # one strict retry on validation failure
 
-USER_TEMPLATE = """# OPERATION
+USER_PAGE_CONTENT_TEMPLATE = """# OPERATION
 {{ operation }}
 
 # OUTPUT_MODE
@@ -776,7 +782,7 @@ async def rewrite_page_content(
         "masked_selection": masked_selection,
         "section_type": section_type,
     }
-    rendered_user = Template(USER_TEMPLATE).render(**ctx).strip()
+    rendered_user = Template(USER_PAGE_CONTENT_TEMPLATE).render(**ctx).strip()
 
     async def sse_stream() -> AsyncIterator[bytes]:
         yield b"event: stream_open\ndata: {}\n\n"
@@ -1073,6 +1079,454 @@ async def rewrite_page_content(
         )
         new_sel_start = sel_start
         new_sel_end = sel_start + len(replacement)
+        payload = {
+            "replacement": replacement,
+            "did_change": True,
+            "new_selection_start": new_sel_start,
+            "new_selection_end": new_sel_end,
+            "section_type": section_type,
+            "new_current": new_current,  # NEW: return the whole updated section
+        }
+        if rewrite_request.keywords:  # only include if the user asked for keywords
+            payload["keywords_used"] = obj.get("keywords_used", [])
+        yield f"event: replacement\ndata: {json.dumps(payload)}\n\n".encode()
+        yield b"event: stream_done\ndata: {}\n\n"
+
+    return StreamingResponse(
+        sse_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+USER_METADATA_TEMPLATE = """# OPERATION
+{{ operation }}
+
+# OUTPUT_MODE
+json
+
+# CONSTRAINTS
+do_not_change: product names, version numbers, URLs, citations
+{{ keywords_clause }}
+{% if target_length %}target_length: {{ target_length }}{% endif %}
+style_guidelines: {{ style_guidelines }}
+{% if language %}language: {{ language }}{% endif %}
+{% if extra_prompt %}custom_prompt: {{ extra_prompt }}{% endif %}
+
+# SELECTION (reference only)
+{{ selection }}
+
+# CONTEXT
+{% if masked_selection %}<current>{{ pre }}<<SEL_START>>{{ masked_selection }}<<SEL_END>>{{ post }}</current>{% endif %}
+<page_markdown>{{ page_markdown }}</page_markdown>
+
+# SECTION_TYPE
+{{ section_type }}
+"""
+
+
+@router.post("/{content_optimization_id}/metadata/rewrite")
+async def rewrite_metadata(
+    rewrite_request: RewriteMetadataRequest,
+    content_optimization_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> StreamingResponse:
+    # 1) Load page content
+    if (
+        db_content_optimization := await crud_content_optimization.get(
+            db, id=content_optimization_id
+        )
+    ) is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    if (db_page_snapshot := db_content_optimization.page_snapshot) is None:
+        raise HTTPException(status_code=404, detail="PageSnapshot not found")
+
+    current_metadata = await get_content_optimization_metadata(
+        content_optimization_id, db, current_user
+    )
+    current_section = ""
+    match rewrite_request.selected_metadata:
+        case MetadataType.TITLE:
+            current_section = current_metadata.title or ""
+        case MetadataType.DESCRIPTION:
+            current_section = current_metadata.description or ""
+
+    selection: str = rewrite_request.selection
+
+    # 2) Locate selection span
+    span = find_selection_span(
+        current_section=current_section,
+        selection=selection,
+        selection_start=rewrite_request.selection_start,
+        selection_end=rewrite_request.selection_end,
+    )
+    if span is None:
+
+        async def not_found_stream() -> AsyncIterator[bytes]:
+            yield b"event: stream_open\ndata: {}\n\n"
+            meta = {
+                "reason": "selection_not_found",
+                "operation": rewrite_request.operation.value,
+            }
+            yield f"event: no_op\ndata: {json.dumps(meta)}\n\n".encode()
+            yield b"event: stream_done\ndata: {}\n\n"
+
+        return StreamingResponse(
+            not_found_stream(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
+
+    sel_start, sel_end = span
+    pre = current_section[:sel_start]
+    post = current_section[sel_end:]
+
+    # 3) Constraints
+    section_type = rewrite_request.selected_metadata.value.capitalize()
+    style_guidelines = element_style_guidelines(section_type)
+    target_length = compute_target_length(
+        rewrite_request.operation, section_type, len(selection)
+    )
+    keywords_clause = keywords_constraint(rewrite_request.keywords)
+
+    # 4) Context
+    page_markdown = db_page_snapshot.content
+
+    # 5) Mask protected spans in selection
+    masked_selection, mask_map = mask_text(selection)
+
+    # 6) Prompt
+    ctx = {
+        "operation": (
+            rewrite_request.operation.value if rewrite_request.operation else ""
+        ),
+        "keywords_clause": keywords_clause,
+        "target_length": target_length,
+        "style_guidelines": style_guidelines,
+        "language": db_content_optimization.language or "",
+        "extra_prompt": (
+            (rewrite_request.prompt or "")
+            if rewrite_request.operation == RewriteOperation.CUSTOM
+            else ""
+        ),
+        "selection": selection,
+        "pre": pre[-MAX_CONTEXT_NEIGHBOR_CHARS:],
+        "post": post[:MAX_CONTEXT_NEIGHBOR_CHARS],
+        "masked_selection": masked_selection,
+        "section_type": section_type,
+        "page_markdown": page_markdown,
+    }
+    rendered_user = Template(USER_METADATA_TEMPLATE).render(**ctx).strip()
+
+    async def sse_stream() -> AsyncIterator[bytes]:
+        yield b"event: stream_open\ndata: {}\n\n"
+        used_request_current = rewrite_request.current_content is not None
+
+        early_meta = {
+            "operation": rewrite_request.operation.value,
+            "content_optimization_id": content_optimization_id,
+            "selection_start": sel_start,
+            "selection_end": sel_end,
+            "used_request_current": used_request_current,  # NEW
+        }
+        yield f"event: op_metadata\ndata: {json.dumps(early_meta)}\n\n".encode()
+
+        ai_service = AIService(api_key=settings.OPENAI_API_KEY)
+        has_keywords = bool(rewrite_request.keywords)
+        system_instructions = build_system_instructions(
+            has_keywords=has_keywords, use_markers=True
+        )
+        rendered_user_local = rendered_user
+
+        async def stream_once(
+            strict: bool, previous_response_id: str | None, queue: asyncio.Queue
+        ) -> None:
+            strict_msg_parts = [
+                "STRICT_MODE: true.",
+                "Ensure placeholders remain unchanged.",
+            ]
+            if has_keywords:
+                strict_msg_parts.insert(
+                    1,
+                    "Ensure requested keywords are included naturally; if none are used, keywords_used may be empty.",
+                )
+            strict_suffix = "\n" + " ".join(strict_msg_parts) + "\n"
+            input_payload = rendered_user_local + (strict_suffix if strict else "")
+
+            stream = await ai_service.create_response_stream(
+                input=input_payload,
+                instructions=system_instructions,
+                stream=True,
+                store=True,
+                previous_response_id=previous_response_id
+                or rewrite_request.response_id,
+            )
+
+            buffer: list[str] = []
+            response_id_local: str | None = None
+            usage_payload: dict[str, Any] | None = None
+            err_payload: str | None = None
+
+            # NEW: replacement-only extractor/decoder
+            repl_streamer = ReplacementStreamer()
+            delta_event_name = (
+                "replacement_delta_retry" if strict else "replacement_delta"
+            )
+            segment_done_name = "segment_done_retry" if strict else "segment_done"
+
+            try:
+                async for event in stream:
+                    if await request.is_disconnected():
+                        try:
+                            await stream.aclose()
+                        except Exception:
+                            pass
+                        err_payload = "client_disconnected"
+                        break
+
+                    if event.type == "response.created":
+                        response_id_local = event.response.id
+                        await queue.put(
+                            {"type": "response_id", "data": response_id_local}
+                        )
+
+                    elif event.type == "response.output_text.delta":
+                        token = event.delta
+                        buffer.append(token)
+
+                        # Feed token to replacement extractor; emit decoded chunks,
+                        for decoded_chunk in repl_streamer.feed(token):
+                            if decoded_chunk:
+                                await queue.put(
+                                    {"type": delta_event_name, "data": decoded_chunk}
+                                )
+
+                    elif event.type == "response.output_text.done":
+                        await queue.put({"type": segment_done_name, "data": {}})
+
+                    elif event.type == "response.completed":
+                        response_id_local = response_id_local or event.response.id
+                        if getattr(event.response, "usage", None):
+                            usage = (
+                                event.response.usage.model_dump()
+                                if event.response.usage
+                                else {}
+                            )
+                            usage_payload = usage
+                            await queue.put({"type": "usage", "data": usage})
+
+                    elif event.type == "response.error":
+                        msg = getattr(event, "error", None)
+                        err_payload = getattr(msg, "message", "unknown error")
+                        await queue.put({"type": "error", "data": err_payload})
+
+            except Exception as e:
+                err_payload = f"stream_exception: {e}"
+                await queue.put({"type": "error", "data": err_payload})
+
+            raw_text = "".join(buffer)
+            await queue.put(
+                {
+                    "type": "final",
+                    "data": {
+                        "raw_text": raw_text,
+                        "err": err_payload,
+                        "response_id": response_id_local,
+                        "usage": usage_payload,
+                        "strict": strict,
+                        # Optional: whether we actually saw the markers
+                        "saw_begin": repl_streamer.found_begin,
+                        "saw_end": repl_streamer.found_end,
+                    },
+                }
+            )
+
+        # ---- primary attempt ----
+        q1: asyncio.Queue = asyncio.Queue()
+        t1 = asyncio.create_task(stream_once(False, rewrite_request.response_id, q1))
+
+        raw_text_1 = ""
+        err_1: str | None = None
+        response_id: str | None = None
+
+        while True:
+            msg = await q1.get()
+            mtype = msg.get("type")
+            data = msg.get("data")
+
+            if await request.is_disconnected():
+                break
+
+            if mtype == "response_id":
+                yield f"event: response_id\ndata: {data}\n\n".encode()
+            elif mtype == "replacement_delta":
+                # Replacement-only live stream
+                yield f"event: replacement_delta\ndata: {data}\n\n".encode()
+            elif mtype == "segment_done":
+                yield b"event: segment_done\ndata: {}\n\n"
+            elif mtype == "usage":
+                yield f"event: usage\ndata: {json.dumps(data)}\n\n".encode()
+            elif mtype == "error":
+                yield f"event: error\ndata: {data}\n\n".encode()
+            elif mtype == "final":
+                raw_text_1 = (data or {}).get("raw_text", "")
+                err_1 = (data or {}).get("err")
+                response_id = (data or {}).get("response_id")
+                break
+
+        await t1
+
+        # --- parse & validate JSON object from primary attempt ---
+        obj, parse_err = json_sanitize_and_load(raw_text_1)
+        if parse_err and not err_1:
+            err_1 = parse_err
+
+        def is_valid_shape(o: dict[str, Any]) -> bool:
+            return (
+                isinstance(o, dict)
+                and isinstance(o.get("replacement"), str)
+                and isinstance(o.get("did_change"), bool)
+            )
+
+        retry_needed = False
+        if err_1 or not obj or not is_valid_shape(obj):
+            retry_needed = True
+            yield f"event: validation_error\ndata: {json.dumps({'reason': err_1 or 'invalid_shape'})}\n\n".encode()
+
+        # Strip markers before restore/validation
+        def strip_markers(s: str) -> str:
+            return s.replace(BEGIN_REPL, "").replace(END_REPL, "")
+
+        missing_placeholders: list[str] = []
+        restored_text_ok = True
+
+        def validate_and_restore(o: dict[str, Any]) -> dict[str, Any]:
+            nonlocal missing_placeholders, restored_text_ok
+            repl_raw = o.get("replacement", "")
+            repl_stripped = strip_markers(repl_raw)
+            restored, ok, missing = restore_text(repl_stripped, mask_map)
+            o["replacement"] = restored
+            restored_text_ok = ok
+            missing_placeholders = missing
+            return o
+
+        if obj and is_valid_shape(obj):
+            obj = validate_and_restore(obj)
+            if (
+                rewrite_request.operation == RewriteOperation.REWRITE_WITH_KEYWORDS
+                and rewrite_request.keywords
+            ):
+                ratio, missing = coverage_ratio(
+                    obj["replacement"], rewrite_request.keywords
+                )
+                if ratio < 0.8:
+                    retry_needed = True
+                    yield f"event: validation_error\ndata: {json.dumps({'reason': 'keyword_coverage', 'coverage': ratio, 'missing': missing})}\n\n".encode()
+            if not restored_text_ok or missing_placeholders:
+                retry_needed = True
+                yield f"event: validation_error\ndata: {json.dumps({'reason': 'placeholder_integrity', 'missing_placeholders': missing_placeholders})}\n\n".encode()
+
+        # ---- strict retry (if needed) ----
+        if retry_needed and STREAM_RETRY_LIMIT > 0:
+            q2: asyncio.Queue = asyncio.Queue()
+            t2 = asyncio.create_task(stream_once(True, response_id, q2))
+
+            raw_text_2 = ""
+            err_2: str | None = None
+
+            while True:
+                msg = await q2.get()
+                mtype = msg.get("type")
+                data = msg.get("data")
+
+                if await request.is_disconnected():
+                    break
+
+                if mtype == "response_id":
+                    yield f"event: response_id\ndata: {data}\n\n".encode()
+                elif mtype == "replacement_delta_retry":
+                    yield f"event: replacement_delta_retry\ndata: {data}\n\n".encode()
+                elif mtype == "segment_done_retry":
+                    yield b"event: segment_done_retry\ndata: {}\n\n"
+                elif mtype == "usage":
+                    yield f"event: usage\ndata: {json.dumps(data)}\n\n".encode()
+                elif mtype == "error":
+                    yield f"event: error\ndata: {data}\n\n".encode()
+                elif mtype == "final":
+                    raw_text_2 = (data or {}).get("raw_text", "")
+                    err_2 = (data or {}).get("err")
+                    break
+
+            await t2
+
+            if err_2:
+                yield f"event: error\ndata: {err_2}\n\n".encode()
+
+            obj2, parse_err2 = json_sanitize_and_load(raw_text_2)
+            if parse_err2 and not err_2:
+                err_2 = parse_err2
+
+            if obj2 and is_valid_shape(obj2):
+                obj2 = validate_and_restore(obj2)
+                if (
+                    rewrite_request.operation == RewriteOperation.REWRITE_WITH_KEYWORDS
+                    and rewrite_request.keywords
+                ):
+                    ratio2, missing2 = coverage_ratio(
+                        obj2["replacement"], rewrite_request.keywords
+                    )
+                    if ratio2 < 0.8:
+                        yield f"event: validation_error\ndata: {json.dumps({'reason': 'keyword_coverage', 'coverage': ratio2, 'missing': missing2, 'strict': True})}\n\n".encode()
+                        obj2 = None
+                if not restored_text_ok or missing_placeholders:
+                    yield f"event: validation_error\ndata: {json.dumps({'reason': 'placeholder_integrity', 'missing_placeholders': missing_placeholders, 'strict': True})}\n\n".encode()
+                    obj2 = None
+                if obj2:
+                    obj = obj2
+
+        # ---- finalize ----
+        if not obj or not is_valid_shape(obj):
+            meta = {
+                "reason": "invalid_or_failed_validation",
+                "operation": rewrite_request.operation.value,
+            }
+            yield f"event: no_op\ndata: {json.dumps(meta)}\n\n".encode()
+            yield b"event: stream_done\ndata: {}\n\n"
+            return
+
+        replacement: str = obj["replacement"]
+        did_change: bool = obj.get("did_change", True)
+
+        if section_type == "Code":
+            did_change = False
+            replacement = selection
+
+        if not did_change or replacement == selection:
+            yield f"event: no_op\ndata: {json.dumps({'reason': 'did_not_change'})}\n\n".encode()
+            yield b"event: stream_done\ndata: {}\n\n"
+            return
+
+        new_current = (
+            current_section[:sel_start] + replacement + current_section[sel_end:]
+        )
+        new_sel_start = sel_start
+        new_sel_end = sel_start + len(replacement)
+
+        if rewrite_request.operation == RewriteOperation.GENERATE:
+            new_current = replacement
+            new_sel_start = 0
+            new_sel_end = len(replacement)
         payload = {
             "replacement": replacement,
             "did_change": True,

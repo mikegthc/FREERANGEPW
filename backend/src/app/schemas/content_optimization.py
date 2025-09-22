@@ -4,7 +4,12 @@ from typing import Annotated, Self
 from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
 
 from src.app.core.schemas import PositionSchema
-from src.app.models.enums import CountryEnum, LanguageEnum, RewriteOperation
+from src.app.models.enums import (
+    CountryEnum,
+    LanguageEnum,
+    MetadataType,
+    RewriteOperation,
+)
 from src.app.schemas.document_base import DocumentResponseBase
 from src.app.schemas.validators import clean_html
 
@@ -148,7 +153,7 @@ class PageMetadataResponse(PageMetadataBase):
 
 
 class RewriteRequest(BaseModel):
-    selection: str = Field(..., min_length=1, max_length=8000)
+    selection: str = Field(..., min_length=0, max_length=8000)
     operation: RewriteOperation
     keywords: list[str] | None = None
     prompt: str | None = None
@@ -195,3 +200,9 @@ class RewriteRequest(BaseModel):
             raise ValueError("selection_end must be >= selection_start")
 
         return self
+
+
+class RewriteMetadataRequest(RewriteRequest):
+    """Request schema for rewriting metadata."""
+
+    selected_metadata: MetadataType
