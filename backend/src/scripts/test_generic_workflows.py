@@ -1,5 +1,4 @@
-"""
-Simple end-to-end tester for KeywordAnalysis and CompetitorAnalysis generic workflows.
+"""Simple end-to-end tester for KeywordAnalysis and CompetitorAnalysis generic workflows.
 
 Usage:
   export BASE_URL=http://localhost:8000
@@ -25,7 +24,10 @@ import httpx
 
 
 BASE_URL = os.getenv("BASE_URL", "http://localhost:8000")
-TOKEN = os.getenv("TOKEN", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjE3NTUwMDE2NzgsInN1YiI6IjEiLCJ0eXBlIjoiYWNjZXNzIn0.pmZJUDDvG75dtBkkCMnMoaKQtdYhZA6IaXjRZJcj5WY")
+TOKEN = os.getenv(
+    "TOKEN",
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjE3NTg3NDEwMzIsInN1YiI6IjEiLCJ0eXBlIjoiYWNjZXNzIn0.G73pC_k4dH5jbUZeHNb0rZmvYm8x8PT3ATvtslAViE0",
+)
 TENANT_ID = int(os.getenv("TENANT_ID", "1"))
 
 
@@ -149,8 +151,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
-
-
-
-

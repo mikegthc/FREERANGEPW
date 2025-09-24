@@ -77,8 +77,8 @@ pytest-asyncio = "^0.25.3"
 ruff = "^0.13.0"
 black = "^25.1.0"
 pre-commit = "^4.1.0"
-faker = "^36.1.1"
-fakeredis = "^2.27.0"
+faker = "^37.8.0"
+fakeredis = "^2.31.3"
 watchfiles = "^1.0.4"
 
 [build-system]
@@ -126,3 +126,53 @@ convention = "numpy"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = [
+  "-v",
+  "--tb=short",
+  "--strict-markers",
+  "--strict-config",
+  "--disable-warnings",
+  "--color=yes",
+]
+markers = [
+  "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+  "integration: marks tests as integration tests",
+  "unit: marks tests as unit tests",
+  "api: marks tests as API tests",
+  "database: marks tests as database tests",
+  "auth: marks tests as authentication tests",
+  "external: marks tests that require external services",
+]
+filterwarnings = [
+  "ignore::DeprecationWarning",
+  "ignore::PendingDeprecationWarning",
+]
+
+
+[tool.coverage.run]
+source = "src/"
+omit = [
+    "*/tests/*",
+    "*/venv/*",
+    "*/migrations/*",
+    "*/scripts/*",
+    "*/__pycache__/*",
+    "*/node_modules/*"
+]
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "raise AssertionError",
+    "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:"
+]
+
+[tool.coverage.html]
+directory = "htmlcov"
