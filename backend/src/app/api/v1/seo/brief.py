@@ -1506,6 +1506,7 @@ async def delete_keyword_placement(
 async def recalculate_placements(
     brief_id: int,
     force: bool = True,  # Default to True to force recalculation
+    only_missing: bool = False,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
     arq_redis: ArqRedis = Depends(get_arq_redis_pool),
@@ -1539,13 +1540,14 @@ async def recalculate_placements(
         "process_keyword_placement_for_graph",
         brief_id,
         force,  # Pass the force parameter to the task
+        only_missing,
         _job_id=f"keyword_placements_{brief_id}_{datetime.now(UTC).timestamp()}",
     )
     if job is None:
-        return {
-            "status": "error",
-            "message": "Failed to trigger keyword placement analysis",
-        }
+        logger.error("Failed to enqueue ARQ job for keyword placement analysis")
+        raise HTTPException(
+            status_code=500, detail="Failed to enqueue keyword placement task"
+        )
 
     return {
         "status": "success",

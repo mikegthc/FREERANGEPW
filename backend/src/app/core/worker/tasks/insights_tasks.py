@@ -13,7 +13,7 @@ from arq import ArqRedis
 from loguru import logger
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
-from sqlalchemy import select
+from sqlalchemy import and_, exists, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.config import settings
@@ -69,7 +69,11 @@ class KeywordPlacementAnalyzer:
         )
 
     async def analyze_keyword_placements(
-        self, keywords: list[tuple[str, int]], headings: list[tuple[str, int]], timeout: float = HTTP_TIMEOUT
+        self,
+        keywords: list[tuple[str, int]],
+        headings: list[tuple[str, int]],
+        only_missing: bool = False,
+        timeout: float = HTTP_TIMEOUT,
     ) -> list[dict[str, Any]]:
         """Analyze keyword placements in headlines using AI with proper timeouts and circuit breaker.
 
@@ -91,7 +95,7 @@ class KeywordPlacementAnalyzer:
             return []
 
         # Construct the OpenAI prompt
-        prompt = self._build_analysis_prompt(keywords, headings)
+        prompt = self._build_analysis_prompt(keywords, headings, only_missing)
         logger.debug(f"Analyzing {len(keywords)} keywords for {len(headings)} headings")
         try:
             # Verify we have a valid client before making the call
@@ -152,16 +156,30 @@ class KeywordPlacementAnalyzer:
             # Generic error fallback
             raise RuntimeError(f"Failed to analyze keyword placements: {str(e)}")
 
-    def _build_analysis_prompt(self, keywords: list[tuple[str, int]], headings: list[tuple[str, int]]) -> str:
+    def _build_analysis_prompt(
+        self,
+        keywords: list[tuple[str, int]],
+        headings: list[tuple[str, int]],
+        only_missing: bool,
+    ) -> str:
         """Build the prompt for OpenAI API based on keywords and headings.
 
         Args:
             keywords: list of tuples (keyword_text, keyword_id)
             headings: list of tuples (heading_text, heading_id)
+            only_missing: bool indicating whether to include only missing keywords
+
 
         Returns:
             Prompt string for OpenAI API
         """
+        optional_block = (
+            "- re-using same keywords for different headlines is allowed if they are distributed logically. "
+            "Aim for less repetitions and more specific focus.\n"
+            "- make sure every headline has at least 1 suggestion\n"
+            if not only_missing
+            else ""
+        )
         return f"""You are an experienced SEO manager.
         You are mapping researched SEO keywords to webpage headlines for Allianz brand and products.
         You are given a list of headlines and their ids in tuple format, as well as a list of keywords and their ids in tuple format. Headlines are sorted by their order of occurrence within the webpage, and they are labeled by their level h1-h6. Keywords are sorted based on their value for the SEO manager.
@@ -185,9 +203,7 @@ IMPORTANT:
 - Only output the list of keyword IDs, no other text or comments.
 - Make sure the suggestions are lists of keyword IDs, not a list of keyword texts.
 - Do not apply any markdown nor html formatting or tags. Just plain text according to the given format.
-- re-using same keywords for different headlines is allowed if they are distributed logically. Aim for less repetitions and more specific focus.
-- make sure every headline has at least 1 suggestion
-- Do not leave out any given headlines. The input and output counts should match.
+{optional_block}- Do not leave out any given headlines. The input and output counts should match.
 - No code tags, e.g.```, or ```python or ```json tags. Just plain text.
 
 ---------------------
@@ -306,12 +322,13 @@ class KeywordPlacementRequest(BaseModel):
 
 
 async def fetch_keyword_and_heading_data(
-    document_id: int,
+    document_id: int, only_missing: bool = False
 ) -> tuple[list[tuple[str, int]], list[tuple[str, int]], int | None]:
     """Fetch keyword and heading data for a brief with optimized transaction handling.
 
     Args:
         document_id: ID of the brief
+        only_missing: Flag to indicate if only missing keywords/headings should be fetched
 
     Returns:
         Tuple containing:
@@ -326,14 +343,32 @@ async def fetch_keyword_and_heading_data(
     async with optimized_transaction_pattern() as db:
         # Step 1: Get brief keywords
         async with db.begin():
-            result_bk = await db.execute(
+            bk_query = (
                 select(BriefKeyword)
                 .where(
-                    BriefKeyword.document_id == document_id, BriefKeyword.suggested == True, BriefKeyword.is_deleted == False
+                    BriefKeyword.document_id == document_id,
+                    BriefKeyword.suggested == True,
+                    BriefKeyword.is_deleted == False,
                 )
                 .join(Keyword)
                 .order_by(Keyword.volume.desc().nullslast())
             )
+            if only_missing:
+                # Filter to brief keywords that have NO (active) placements
+                placement_exists = (
+                    select(literal(1))
+                    .select_from(Placement)
+                    .where(
+                        and_(
+                            Placement.brief_keyword_id == BriefKeyword.id,
+                            Placement.is_deleted.is_(False),
+                        )
+                    )
+                    .limit(1)
+                )
+                bk_query = bk_query.where(~exists(placement_exists))
+
+            result_bk = await db.execute(bk_query)
             brief_keywords = result_bk.scalars().all()
 
             # Get tracked pages
@@ -387,7 +422,9 @@ async def fetch_keyword_and_heading_data(
 
 
 async def get_keyword_suggestions(
-    document_id: int, ctx_or_redis: Mapping[str, Any] | Redis | None = None
+    document_id: int,
+    only_missing: bool = False,
+    ctx_or_redis: Mapping[str, Any] | Redis | None = None,
 ) -> list[dict[str, Any]]:
     """Get keyword placement suggestions for a brief.
 
@@ -406,7 +443,9 @@ async def get_keyword_suggestions(
         worker_ctx = ctx_or_redis
 
     # Use our helper function to get keyword and heading data
-    keyword_data, heading_data, tracked_page_id = await fetch_keyword_and_heading_data(document_id)
+    keyword_data, heading_data, tracked_page_id = await fetch_keyword_and_heading_data(
+        document_id, only_missing
+    )
 
     if not keyword_data:
         logger.warning(f"No keywords found for brief {document_id}")
@@ -419,7 +458,9 @@ async def get_keyword_suggestions(
     # Get AI suggestions using the AIService
     analyzer = KeywordPlacementAnalyzer(worker_ctx)
     try:
-        suggestions = await analyzer.analyze_keyword_placements(keyword_data, heading_data)
+        suggestions = await analyzer.analyze_keyword_placements(
+            keyword_data, heading_data, only_missing
+        )
 
         if not suggestions:
             logger.warning(f"No keyword placement suggestions generated for brief {document_id}")
@@ -432,7 +473,12 @@ async def get_keyword_suggestions(
         return []
 
 
-async def create_placements(document_id: int, suggestions: list[dict[str, Any]] | None = None) -> int:
+async def create_placements(
+    document_id: int,
+    suggestions: list[dict[str, Any]] | None = None,
+    force: bool = False,
+    only_missing: bool = False,
+) -> int:
     """Create placement records from AI suggestions.
 
     Args:
@@ -462,7 +508,13 @@ async def create_placements(document_id: int, suggestions: list[dict[str, Any]] 
 
     # Create placements with circuit breaker protection
     try:
-        return await db_circuit.execute(_create_placements_internal, document_id, suggestions)
+        return await db_circuit.execute(
+            _create_placements_internal,
+            document_id,
+            suggestions,
+            force=force,
+            only_missing=only_missing,
+        )
     except Exception as e:
         error_type = type(e).__name__
         logger.error(f"Error creating placements: {error_type}: {str(e)}")
@@ -474,7 +526,12 @@ async def create_placements(document_id: int, suggestions: list[dict[str, Any]] 
         return 0
 
 
-async def _create_placements_internal(document_id: int, suggestions: list[dict[str, Any]]) -> int:
+async def _create_placements_internal(
+    document_id: int,
+    suggestions: list[dict[str, Any]],
+    force: bool = False,
+    only_missing: bool = False,
+) -> int:
     """Internal function to create placement records with optimized transaction pattern.
 
     Args:
@@ -485,6 +542,7 @@ async def _create_placements_internal(document_id: int, suggestions: list[dict[s
         Number of placements created
     """
     placements_created = 0
+    placements_deleted = 0
 
     async with optimized_transaction_pattern() as db:
         # Step 1: Get tracked pages with a single transaction
@@ -556,10 +614,27 @@ async def _create_placements_internal(document_id: int, suggestions: list[dict[s
         # Step 3: Batch create placements in a new transaction
         if placements_to_create:
             async with db.begin():
+                from src.app.models.seo import Placement
+
+                if force and not only_missing:
+                    # Delete existing placements for this brief and tracked page
+                    delete_result = await db.execute(
+                        select(Placement)
+                        .join(TrackedPage, Placement.tracked_page_id == TrackedPage.id)
+                        .where(
+                            TrackedPage.document_id == document_id,
+                            TrackedPage.id == tracked_page.id,
+                        )
+                    )
+                    existing_placements = delete_result.scalars().all()
+
+                    if existing_placements:
+                        for placement in existing_placements:
+                            await db.delete(placement)
+                        placements_deleted = len(existing_placements)
+
                 try:
                     # Use a more efficient bulk insert approach
-                    from src.app.models.seo import Placement
-
                     # Process in batches to avoid PostgreSQL limitations
                     batch_size = 100
                     for i in range(0, len(placements_to_create), batch_size):
@@ -575,13 +650,19 @@ async def _create_placements_internal(document_id: int, suggestions: list[dict[s
                     logger.error(f"Error bulk inserting placements: {str(e)}")
                     # Re-raise to be caught by circuit breaker
                     raise
-
+    if force and not only_missing:
+        logger.info(
+            f"Deleted {placements_deleted} existing placements for brief {document_id}"
+        )
     logger.info(f"Successfully created {placements_created} placements for brief {document_id}")
     return placements_created
 
 
 async def process_keyword_placement_for_graph(
-    ctx_or_redis: Mapping[str, Any] | Redis | None, document_id: int, force: bool = False
+    ctx_or_redis: Mapping[str, Any] | Redis | None,
+    document_id: int,
+    force: bool = False,
+    only_missing: bool = False,
 ) -> dict[str, Any]:
     """Process keyword placements for a brief using graph-based approach. This function is used by the graph
     orchestrator for integrated brief processing.
@@ -612,7 +693,7 @@ async def process_keyword_placement_for_graph(
         task_name="keyword_placement",
         document_id=document_id,
         task_function=_process_keyword_placement_core,
-        function_args=[redis, document_id, force],
+        function_args=[redis, document_id, force, only_missing],
         timeout=600,  # 10 minutes timeout
         progress_update_interval=5,
         should_update_metadata=True,
@@ -620,7 +701,9 @@ async def process_keyword_placement_for_graph(
     )
 
 
-async def _process_keyword_placement_core(redis: Redis, document_id: int, force: bool = False) -> dict[str, Any]:
+async def _process_keyword_placement_core(
+    redis: Redis, document_id: int, force: bool = False, only_missing: bool = False
+) -> dict[str, Any]:
     """Core implementation of keyword placement processing wrapped by the progress tracker.
 
     Args:
@@ -654,14 +737,22 @@ async def _process_keyword_placement_core(redis: Redis, document_id: int, force:
 
     # Add tasks to the graph with clear naming
     task_graph.add_task("check_existing_placements", check_existing_placements, document_id, force)
-    task_graph.add_task("get_keyword_suggestions", get_keyword_suggestions, document_id, redis)
+    task_graph.add_task(
+        "get_keyword_suggestions",
+        get_keyword_suggestions,
+        document_id,
+        only_missing,
+        redis,
+    )
 
     # Define a wrapper function to use the results from get_keyword_suggestions
     async def create_placements_with_suggestions() -> int:
         # This will only be called after get_keyword_suggestions completes
         # task_graph.results will contain the results of completed tasks
         suggestions = task_graph.results.get("get_keyword_suggestions")
-        return await create_placements(document_id, suggestions)
+        return await create_placements(
+            document_id, suggestions, force=force, only_missing=only_missing
+        )
 
     task_graph.add_task("create_placements", create_placements_with_suggestions)
 
@@ -916,6 +1007,26 @@ async def _check_existing_placements_internal(document_id: int, force: bool = Fa
             )
             existing_placements = result.scalars().all()
 
+            # Delete placements where the BriefKeyword.suggested is set to False
+            delete_result = await db.execute(
+                select(Placement)
+                .join(BriefKeyword, Placement.brief_keyword_id == BriefKeyword.id)
+                .join(TrackedPage, Placement.tracked_page_id == TrackedPage.id)
+                .where(
+                    TrackedPage.document_id == document_id,
+                    BriefKeyword.suggested == False,
+                )
+            )
+
+            existing_placements = delete_result.scalars().all()
+
+            if existing_placements:
+                for placement in existing_placements:
+                    await db.delete(placement)
+                placements_deleted = len(existing_placements)
+                logger.info(
+                    f"Deleted {placements_deleted} existing placements for brief {document_id}"
+                )
         if not existing_placements:
             # No existing placements - continue processing
             return True
@@ -925,28 +1036,6 @@ async def _check_existing_placements_internal(document_id: int, force: bool = Fa
             logger.info(f"Placements already exist for brief {document_id}, skipping (use force=True to override)")
             return False
 
-        # Placements exist and force is True - delete them
-        logger.info(
-            f"Force recalculation requested - removing {len(existing_placements)} existing placements for brief {document_id}"
-        )
-
-        # Perform deletion in batches to reduce lock contention
-        batch_size = 100
-        deleted_count = 0
-
-        for i in range(0, len(existing_placements), batch_size):
-            batch = existing_placements[i : i + batch_size]
-
-            async with db.begin():
-                for placement in batch:
-                    await db.delete(placement)
-                deleted_count += len(batch)
-
-            # Log progress for large deletions
-            if len(existing_placements) > batch_size:
-                logger.info(f"Deleted {deleted_count}/{len(existing_placements)} placements")
-
-        logger.info(f"Successfully deleted {deleted_count} existing placements")
         return True
 
 
