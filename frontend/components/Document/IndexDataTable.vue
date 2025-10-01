@@ -37,36 +37,21 @@
       </div>
 
       <div class="rounded-md border">
-        <Table class="color-bg rounded-lg shadow-sm">
+        <Table class="color-bg rounded-lg shadow-sm text-sm">
           <TableHeader>
-            <TableRow
-              v-for="headerGroup in table.getHeaderGroups()"
-              :key="headerGroup.id"
-              class="h-14">
-              <TableHead
-                v-for="header in headerGroup.headers"
-                :key="header.id"
-                :data-pinned="header.column.getIsPinned()"
-                :class="
-                  cn(
-                    {
-                      'sticky bg-background/95': header.column.getIsPinned()
-                    },
-                    header.column.getIsPinned() === 'left'
-                      ? 'left-0'
-                      : 'right-0'
-                  )
-                ">
-                <FlexRender
-                  v-if="!header.isPlaceholder"
-                  :render="header.column.columnDef.header"
-                  :props="header.getContext()" />
-              </TableHead>
+            <TableRow class="h-14">
+              <TableHead class="text-center w-[5.5rem]">ID</TableHead>
+              <TableHead>Document</TableHead>
+              <TableHead class="text-center w-24">Created by</TableHead>
+              <TableHead class="text-center w-24">Team</TableHead>
+              <TableHead class="text-centerw-28">Updated</TableHead>
+              <TableHead class="w-36">Status</TableHead>
+              <TableHead class="w-10"></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            <TableRow v-if="documentStore.isCreatingDocument">
-              <TableCell :colspan="columns.length">
+            <TableRow v-if="documentStore.isLoading">
+              <TableCell :colspan="6">
                 <div class="flex items-center space-x-4 p-4">
                   <Skeleton class="h-12 w-12" />
                   <div class="space-y-2 flex-1">
@@ -84,42 +69,121 @@
                 :key="row.id">
                 <TableRow
                   :data-state="row.getIsSelected() && 'selected'"
-                  class="h-14 hover:bg-muted/50"
+                  class="h-14 hover:bg-muted/50 cursor-pointer"
                   :class="tableRowClass(row)"
-                  @click="tableRowClicked(row)">
-                  <template
-                    v-for="cell in row.getVisibleCells()"
-                    :key="cell.id">
-                    <TableCell
-                      :data-pinned="cell.column.getIsPinned()"
-                      :colspan="
-                        cell.column.id === 'title' &&
-                        row.original.status === 'processing'
-                          ? 3
-                          : 1
-                      "
-                      v-if="
-                        row.original.status === 'processing' &&
-                        (cell.column.id === 'tracked_page_url' ||
-                          cell.column.id === 'created_by_id')
-                          ? false
-                          : true
-                      "
-                      :class="
-                        cn(
-                          {
-                            'sticky bg-background/95': cell.column.getIsPinned()
-                          },
-                          cell.column.getIsPinned() === 'left'
-                            ? 'left-0'
-                            : 'right-0'
-                        )
-                      ">
-                      <FlexRender
-                        :render="cell.column.columnDef.cell"
-                        :props="cell.getContext()" />
-                    </TableCell>
-                  </template>
+                  @click="tableRowClicked(row, $event)">
+                  <TableCell>
+                    <div
+                      class="flex flex-col items-center justify-center w-full gap-2 color-text-muted py-4 px-2 text-xs">
+                      <div
+                        class="flex justify-center items-center w-6 h-6 bg-yellow-50 border border-yellow-300 text-yellow-700">
+                        <LucideFileEdit :size="20" />
+                      </div>
+                      {{ getIDString(row.original.id, '# CO') }}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div class="flex flex-col self-stretch gap-1">
+                      <div class="font-semibold flex items-center gap-2">
+                        <span class="line-clamp-1">
+                          {{ row.original.title }}
+                        </span>
+                        <div
+                          class="flex h-4 py-0 px-1.5 justify-center items-center text-xs color-bg-elevated rounded-3xl color-text-muted uppercase">
+                          {{ row.original.language }}
+                        </div>
+                        <div>
+                          <div
+                            class="relative flex items-center justify-center group">
+                            <span
+                              style="width: 16px; height: 16px"
+                              :class="`overflow-hidden h-4 rounded-full fi fis fi-${(
+                                row.original.country || ''
+                              ).toLowerCase()}`"
+                              :aria-label="`fi fi-${(
+                                row.original.country || ''
+                              ).toUpperCase()}`"></span>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-2 color-text-muted">
+                        <LucideFocus
+                          :size="14"
+                          class="shrink-0" />
+                        <span class="line-clamp-1">
+                          {{ row.original.focus_keyword }}
+                        </span>
+                      </div>
+                      <div class="flex items-center gap-2 color-text-muted">
+                        <LucideLink
+                          :size="14"
+                          class="shrink-0" />
+                        <span class="line-clamp-1">
+                          {{ row.original.tracked_page_url }}
+                        </span>
+                      </div>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div
+                      class="flex flex-col items-center justify-center w-full gap-2 color-text-muted py-4 px-2 text-xs">
+                      <Avatar class="h-8 w-8">
+                        <AvatarFallback :title="row.original.created_by_name">
+                          {{ getInitials(row.original.created_by_name) }}
+                        </AvatarFallback>
+                      </Avatar>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div>
+                      {{ getTenantName(row.original.tenant_id) }}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div>
+                      {{ formatRelativeTime(row.original.created_at) }}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div
+                      class="inline-flex items-center gap-1 py-0.5 px-2 capitalize rounded-md"
+                      :class="{
+                        'bg-green-50 text-green-700':
+                          row.original.status === 'completed',
+                        'bg-yellow-50 text-yellow-700':
+                          row.original.status === 'draft'
+                      }">
+                      <LucideCheckCircle2
+                        v-if="row.original.status === 'completed'"
+                        :size="14" />
+                      <LucideCircleDotDashed
+                        v-if="row.original.status === 'draft'"
+                        :size="14" />
+                      {{ row.original.status }}
+                    </div>
+                  </TableCell>
+                  <TableCell class="w-10">
+                    <div class="flex">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger as-child>
+                          <Button
+                            :variant="'ghost'"
+                            class="h-8 w-8 p-0"
+                            aria-label="Actions">
+                            <LucideMoreHorizontal class="w-4 h-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent>
+                          <DropdownMenuItem
+                            @click="documentToDelete.value = row.original"
+                            class="text-red-600">
+                            <LucideTrash class="mr-2 h-4 w-4" />
+                            Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </TableCell>
                 </TableRow>
                 <TableRow v-if="row.getIsExpanded()">
                   <TableCell :colspan="row.getAllCells().length">
@@ -135,7 +199,7 @@
                 !documentStore.isCreatingDocument
               ">
               <TableCell
-                :colspan="columns.length"
+                :colspan="6"
                 class="h-24 text-center">
                 No results.
               </TableCell>
@@ -221,7 +285,11 @@ import {
   LucideCheckCircle2,
   LucideXCircle,
   LucideLoader2,
-  LucideCircle
+  LucideCircle,
+  LucideFileEdit,
+  LucideFocus,
+  LucideLink,
+  LucideCircleDotDashed
 } from 'lucide-vue-next'
 import {
   DropdownMenu,
@@ -789,250 +857,6 @@ const getStatusIcon = (status: string) => {
   return statusMap[status.toLowerCase()]
 }
 
-const columns: ColumnDef<ApiDocument>[] = [
-  {
-    accessorKey: 'status',
-    header: () => h('div', { class: 'text-center color-text-muted' }, 'Status'),
-    cell: ({ row }: { row: TableRow }) => {
-      const doc = row.original
-      const taskInfo = documentTasks.value[doc.id] || {
-        currentTask: '',
-        completedTasks: 0,
-        totalTasks: 0
-      }
-
-      return h(DocumentIndexDataTableCellStatus, {
-        status: row.getValue('status') || 'not_started',
-        created_at: doc.created_at,
-        processingProgress: documentProgress.value[doc.id] || 0,
-        currentTask: taskInfo.currentTask,
-        completedTasks: taskInfo.completedTasks,
-        totalTasks: taskInfo.totalTasks
-      })
-    }
-  },
-  {
-    accessorKey: 'title',
-    header: () =>
-      h('div', { class: 'text-left ps-4 color-text-muted' }, 'Title'),
-    cell: ({ row }: { row: TableRow }) => {
-      const doc = row.original
-      if (!doc) return null
-
-      // Get task info, with default values for new documents
-      const taskInfo = documentTasks.value[doc.id] || {
-        currentTask: doc.status === 'processing' ? 'initializing' : '',
-        completedTasks: 0,
-        totalTasks: 1
-      }
-
-      return h(DocumentIndexDataTableCellTitle, {
-        doc,
-        currentTask: taskInfo.currentTask,
-        completedTasks: taskInfo.completedTasks,
-        totalTasks: taskInfo.totalTasks
-      })
-    }
-  },
-  {
-    accessorKey: 'created_by_id',
-    header: () => h('div', { class: 'text-center color-text-muted' }, 'Author'),
-    cell: ({ row }: { row: TableRow }) => {
-      const doc = row.original
-      const userName = doc.created_by_name || 'Unknown'
-
-      return h('div', { class: 'flex items-center justify-center' }, [
-        h(Avatar, { class: 'h-8 w-8' }, () => [
-          h(AvatarFallback, { title: userName }, () => getInitials(userName))
-        ])
-      ])
-    }
-  },
-  {
-    accessorKey: 'tracked_page_url',
-    header: () =>
-      h('div', { class: 'text-left color-text-muted' }, 'Tracked URL'),
-    cell: ({ row }: { row: TableRow }) => {
-      const url =
-        (row.getValue('tracked_page_url') as string) ||
-        row.original.brief_metadata?.target_url
-
-      return h(DocumentIndexDataTableCellURL, {
-        url: url
-      })
-    }
-  },
-  {
-    accessorKey: 'focus_keyword',
-    header: () =>
-      h('div', { class: 'text-left color-text-muted' }, 'Focus Keyword'),
-    cell: ({ row }: { row: TableRow }) => {
-      const keyword = row.getValue('focus_keyword')
-      return h(
-        'div',
-        {
-          class: 'text-left text-sm color-text-muted'
-        },
-        keyword || ''
-      )
-    }
-  },
-  {
-    accessorKey: 'tenant_id',
-    header: () => h('div', { class: 'text-left color-text-muted' }, 'Team'),
-    cell: ({ row }: { row: TableRow }) => {
-      const tenantId = row.getValue('tenant_id')
-      return h(
-        'div',
-        {
-          class: 'text-left text-sm color-text-muted'
-        },
-        getTenantName(tenantId)
-      )
-    },
-    filterFn: (row, columnId, filterValue: number[]) => {
-      if (filterValue.length === 0) {
-        return true
-      }
-      const tenant_id = row.original.tenant_id
-      return filterValue.includes(tenant_id)
-    }
-  },
-  // {
-  //   accessorKey: 'page_type',
-  //   header: () => h('div', { class: 'text-left color-text-muted' }, 'Type'),
-  //   cell: ({ row }: { row: TableRow }) => {
-  //     const pageType = row.getValue('page_type')
-  //     return h(
-  //       'div',
-  //       {
-  //         class: 'text-left text-sm color-text-muted capitalize'
-  //       },
-  //       pageType || ''
-  //     )
-  //   }
-  // },
-  {
-    accessorKey: 'country',
-    header: () =>
-      h('div', { class: 'text-center color-text-muted' }, 'Country'),
-    cell: ({ row }: { row: TableRow }) => {
-      const country = row.getValue('country')
-      return h(
-        'div',
-        {
-          class: 'relative flex items-center justify-center group cursor-help'
-        },
-        [
-          h('span', {
-            class: `fi fi-${(country || '').toLowerCase()}`,
-            'aria-label': (country || '').toUpperCase()
-          }),
-          h(
-            'div',
-            {
-              class:
-                'absolute bottom-full mb-2 hidden group-hover:block bg-popover text-popover-foreground text-sm px-2 py-1 rounded shadow-md'
-            },
-            (country || '').toUpperCase()
-          )
-        ]
-      )
-    }
-  },
-  {
-    accessorKey: 'language',
-    header: () =>
-      h('div', { class: 'text-center color-text-muted' }, 'Language'),
-    cell: ({ row }: { row: TableRow }) => {
-      const language = row.getValue('language') || ''
-      return h(
-        'div',
-        {
-          class: 'relative flex items-center justify-center group cursor-help'
-        },
-        [
-          h(
-            'span',
-            {
-              class: 'font-medium text-sm',
-              'aria-label': languageMap[language] || ''
-            },
-            language.toUpperCase()
-          ),
-          h(
-            'div',
-            {
-              class:
-                'absolute bottom-full mb-2 hidden group-hover:block bg-popover text-popover-foreground text-sm px-2 py-1 rounded shadow-md whitespace-nowrap'
-            },
-            languageMap[language] || ''
-          )
-        ]
-      )
-    }
-  },
-  {
-    accessorKey: 'created_at',
-    header: () =>
-      h('div', { class: 'text-left color-text-muted' }, 'Creation Date'),
-    cell: ({ row }: { row: TableRow }) => {
-      const created_at = row.getValue('created_at')
-      const formattedDate = created_at ? new Date(created_at) : new Date()
-      return h(
-        'div',
-        {
-          class: 'text-left text-sm color-text-muted'
-        },
-        formattedDate.toLocaleDateString('de-DE')
-      )
-    }
-  },
-  {
-    id: 'actions',
-    header: () => h('div', { class: 'text-left color-text-muted' }, 'Actions'),
-    cell: ({ row }: { row: TableRow }) => {
-      const doc = row.original
-
-      return h(
-        'div',
-        { class: 'flex justify-end pr-4', onClick: (e) => e.stopPropagation() },
-        [
-          h(
-            DropdownMenu,
-            {},
-            {
-              default: () => [
-                h(DropdownMenuTrigger, { asChild: true }, () => [
-                  h(
-                    Button,
-                    {
-                      variant: 'ghost',
-                      class: 'h-8 w-8 p-0',
-                      'aria-label': 'Actions'
-                    },
-                    () => [h(LucideMoreHorizontal, { class: 'h-4 w-4' })]
-                  )
-                ]),
-                h(DropdownMenuContent, { align: 'end' }, () => [
-                  h(
-                    DropdownMenuItem,
-                    {
-                      onClick: () => (documentToDelete.value = doc),
-                      class: 'text-red-600'
-                    },
-                    () => [h(LucideTrash, { class: 'mr-2 h-4 w-4' }), 'Delete']
-                  )
-                ])
-              ]
-            }
-          )
-        ]
-      )
-    }
-  }
-]
-
 const pagination = ref<PaginationState>({
   pageIndex: 0,
   pageSize: 15
@@ -1042,7 +866,6 @@ const tableOptions: TableOptions<ApiDocument> = {
   get data() {
     return documentStore.documents
   },
-  columns,
   manualPagination: true,
   get pageCount() {
     return Math.ceil(
