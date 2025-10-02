@@ -28,6 +28,9 @@ const fetchDocument = (id: string) => $fetch<Document>(`/api/documents/${id}`)
 const fetchKeywords = (id: string) =>
   $fetch<DocumentKeywordAnalysis>(`/api/documents/${id}/keyword_analysis`)
 
+const fetchCompetitors = (id: string) =>
+  $fetch<DocumenCompetitorAnalysis>(`/api/documents/${id}/competitor_analysis`)
+
 const fetchMetadata = (id: string) =>
   $fetch<DocumentMetadata>(`/api/documents/${id}/metadata`)
 
@@ -85,6 +88,7 @@ export const DocumentService = {
   fetchDocuments,
   fetchDocument,
   fetchKeywords,
+  fetchCompetitors,
   fetchMetadata,
 
   // Keywords
