@@ -33,7 +33,6 @@ export const useContentsStore = defineStore('contents', () => {
     pageSize?: number
     filters?: Record<string, any>
   } = {}) => {
-    console.log(filters)
     isLoading.value = true
     const skip = pageIndex * pageSize
     const limit = pageSize

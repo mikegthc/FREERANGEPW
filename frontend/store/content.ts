@@ -9,6 +9,7 @@ export const useContentStore = defineStore('content', () => {
   const document = ref<ContentDocument | null>(null)
   const documentContent = ref<ContentBlock[] | null>(null)
   const keywordsAnalysis = ref<DocumentKeywordAnalysis | null>()
+  const competitorAnalysis = ref<DocumenCompetitorAnalysis | null>()
 
   const fetchDocument = async (documentId: number) => {
     try {
@@ -24,6 +25,10 @@ export const useContentStore = defineStore('content', () => {
       keywordsAnalysis.value = await DocumentService.fetchKeywords(
         document.value.brief_id.toString()
       )
+
+      competitorAnalysis.value = await DocumentService.fetchCompetitors(
+        document.value.brief_id.toString()
+      )
     } catch (error) {
       console.error('[DocumentStore] Failed to fetch document:', error)
       throw error
@@ -34,12 +39,14 @@ export const useContentStore = defineStore('content', () => {
     document.value = null
     documentContent.value = null
     keywordsAnalysis.value = null
+    competitorAnalysis.value = null
   }
 
   return {
     document,
     documentContent,
     keywordsAnalysis,
+    competitorAnalysis,
     fetchDocument,
     resetDocument
   }

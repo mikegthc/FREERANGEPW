@@ -273,15 +273,10 @@
 
 <script setup lang="ts">
 import {
-  createColumnHelper,
   getCoreRowModel,
   useVueTable,
-  type ExpandedState,
-  type SortingState,
-  type VisibilityState,
   type PaginationState,
   type TableOptions,
-  type ColumnDef,
   type Row
 } from '@tanstack/vue-table'
 import {
