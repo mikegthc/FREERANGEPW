@@ -39,21 +39,18 @@ const props = defineProps<{
   mode: string
 }>()
 
-const previewState = ref(false)
+const previewState = ref(props.data?.display ?? false)
 const sectionTitle = ref('Overview') // Default title
 
 // Initialize values when props change
-watch(
-  props,
-  (newProps) => {
-    if (newProps.data && newProps.data.display) {
-      previewState.value = newProps.data.display
-    }
-    if (newProps.data?.heading) {
-      sectionTitle.value = newProps.data.heading
-    }
+watch(props, (newProps) => {
+  if (newProps.data && newProps.data.display) {
+    previewState.value = newProps.data.display
   }
-)
+  if (newProps.data?.heading) {
+    sectionTitle.value = newProps.data.heading
+  }
+})
 
 const updatePreviewState = (newState: boolean) => {
   previewState.value = newState

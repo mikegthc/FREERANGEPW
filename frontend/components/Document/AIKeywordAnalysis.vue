@@ -96,7 +96,7 @@
           <Button
             variant="outline"
             @click="recalculate"
-            v-if="data.keyword_number_1 != true"
+            v-if="data.keyword_number_1 != true && mode === 'edit'"
             :disabled="keywordPlacementSuggestionsLoading">
             {{ keywordPlacementSuggestionsLoading ? 'Updating' : 'Update' }}
             <LucideLoader2
@@ -245,7 +245,7 @@ const keywordPlacementSuggestions = ref<KeywordPacementHeading[]>([])
 
 const showAlert = ref(false)
 
-const previewState = ref(false)
+const previewState = ref(props.data?.display ?? false)
 
 const tableDataChanged = ref(false)
 

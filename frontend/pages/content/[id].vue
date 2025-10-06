@@ -31,17 +31,18 @@
         <div class="flex justify-center w-full min-w-[300px]">
           <Tabs
             default-value="account"
-            v-model="mode">
+            v-model="mode"
+            @update:model-value="">
             <TabsList class="grid w-full grid-cols-2">
               <TabsTrigger
                 class="w-32"
-                value="edit">
-                Edit
+                value="brief">
+                Brief
               </TabsTrigger>
               <TabsTrigger
-                class="w-32"
-                value="preview">
-                Preview
+                class="w-32 active"
+                value="editor">
+                Editor
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -61,7 +62,8 @@
       </template>
     </AppHeader>
     <div
-      class="flex self-stretch items-start justify-end mt-14 bg-white h-[calc(100vh-3.5rem)]">
+      class="flex self-stretch items-start justify-end mt-14 bg-white h-[calc(100vh-3.5rem)]"
+      v-if="mode === 'editor'">
       <ClientOnly>
         <LazyLibraryTiptapEditor
           :content="contentStore.documentContent"
@@ -70,6 +72,11 @@
 
       <!-- Side -->
       <ContentSideMenu />
+    </div>
+    <div
+      v-else
+      class="mt-24 mx-auto">
+      <DocumentPreview />
     </div>
   </div>
 </template>
@@ -84,7 +91,7 @@ const contentDocumentID = parseInt(<string>route.params.id)
 
 const { toast } = useToast()
 
-const mode = ref('')
+const mode = ref('editor')
 
 const contentStore = useContentStore()
 

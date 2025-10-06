@@ -25,11 +25,20 @@ const fetchDocuments = (query: any) =>
 
 const fetchDocument = (id: string) => $fetch<Document>(`/api/documents/${id}`)
 
+const fetchOverview = (id: string) =>
+  $fetch<DocumentOverview>(`/api/documents/${id}/overview`)
+
+const fetchPerformance = (id: string) =>
+  $fetch<DocumentPerformance>(`/api/documents/${id}/performance`)
+
 const fetchKeywords = (id: string) =>
   $fetch<DocumentKeywordAnalysis>(`/api/documents/${id}/keyword_analysis`)
 
 const fetchCompetitors = (id: string) =>
   $fetch<DocumenCompetitorAnalysis>(`/api/documents/${id}/competitor_analysis`)
+
+const fetchSeoStructure = (id: string) =>
+  $fetch<DocumentSEOStructure>(`/api/documents/${id}/seo_structure`)
 
 const fetchMetadata = (id: string) =>
   $fetch<DocumentMetadata>(`/api/documents/${id}/metadata`)
@@ -87,8 +96,11 @@ export const DocumentService = {
   // Document
   fetchDocuments,
   fetchDocument,
+  fetchOverview,
+  fetchPerformance,
   fetchKeywords,
   fetchCompetitors,
+  fetchSeoStructure,
   fetchMetadata,
 
   // Keywords
