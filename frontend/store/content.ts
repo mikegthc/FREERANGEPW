@@ -50,6 +50,17 @@ export const useContentStore = defineStore('content', () => {
     }
   }
 
+  const updateDocument = async (payload) => {
+    if (typeof document.value?.id != 'number') {
+      return
+    }
+
+    document.value = await DocumentService.updateContentDocument(
+      document.value?.id,
+      payload
+    )
+  }
+
   const resetDocument = () => {
     document.value = null
     documentContent.value = null
@@ -59,6 +70,7 @@ export const useContentStore = defineStore('content', () => {
 
   return {
     document,
+    updateDocument,
     documentContent,
     overview,
     performance,

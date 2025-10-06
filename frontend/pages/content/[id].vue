@@ -52,7 +52,8 @@
         v-slot:header_right
         name="header_right"
         v-if="contentStore.document">
-        <div class="flex">
+        <div class="flex gap-2">
+          <AppHeaderContentStatusSwitch />
           <Button
             variant="outline"
             size="sm">

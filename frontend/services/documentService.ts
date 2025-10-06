@@ -52,9 +52,16 @@ const fetchContentDocuments = (query: any) =>
     query
   })
 
-const addContentDocuments = (payload: any) =>
+const addContentDocument = (payload: any) =>
   $fetch<ContentDocument>(`/api/content-optimizations`, {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload
+  })
+
+const updateContentDocument = (id: number, payload: any) =>
+  $fetch<ContentDocument>(`/api/content-optimizations/${id}`, {
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: payload
   })
@@ -107,7 +114,8 @@ export const DocumentService = {
 
   //Content Documents
   fetchContentDocuments,
-  addContentDocuments,
+  addContentDocument,
+  updateContentDocument,
   fetchContentDocument,
   deleteContentDocument,
   fetchContentDocumentContent,
