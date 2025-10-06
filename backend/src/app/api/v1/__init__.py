@@ -16,6 +16,7 @@ from src.app.api.v1.logout import router as logout_router
 from src.app.api.v1.oauth import router as oauth_router
 from src.app.api.v1.performance import router as performance_router
 from src.app.api.v1.seo import router as seo_router
+from src.app.api.v1.tasks import router as tasks_router
 from src.app.api.v1.users import router as users_router
 from src.app.api.v1.version import router as version_router
 
@@ -35,6 +36,9 @@ router.include_router(
     tags=["auth"],
     dependencies=[Depends(RateLimiter(times=15, minutes=1))],
 )
+
+# Task routes
+router.include_router(tasks_router, prefix="/tasks", tags=["tasks"])
 
 # Metrics route
 router.include_router(metrics_router, prefix="/metrics", tags=["metrics"])
