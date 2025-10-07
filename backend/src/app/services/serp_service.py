@@ -31,6 +31,7 @@ class SerpApiRequest(BaseModel):
     hl: str = Field(..., min_length=2, max_length=5)  # Language code
     location: str = Field(..., min_length=1, max_length=100)  # Location string
     google_domain: str = Field(..., pattern=r"^google\.(com\.[a-z]{2}|co\.[a-z]{2}|[a-z]{2,3})$")
+    offset: int = Field(default=0, ge=0)
     num_results: int = Field(default=5, ge=1, le=100)
 
     @field_validator("gl")
@@ -88,6 +89,7 @@ class SerpApiRequest(BaseModel):
             "api_key": settings.SERPAPI_KEY,
             "engine": "google",
             "google_domain": self.google_domain,
+            "start": self.offset,
             "num": self.num_results,
         }
 
@@ -240,7 +242,11 @@ class SerpService:
             if isinstance(request, dict):
                 params = request
                 query = params.get("q", "unknown query")
-                logger.info(f"{'Mock ' if self.mock else ''}performing SERP search for query: {query}")
+                offset = params.get("start", 0)
+                num_results = params.get("num", 10)
+                logger.info(
+                    f"{'Mock ' if self.mock else ''}performing SERP search for query: {query} (start={offset}, num={num_results})"
+                )
             else:
                 # It's a SerpApiRequest object
                 params = request.to_params()
