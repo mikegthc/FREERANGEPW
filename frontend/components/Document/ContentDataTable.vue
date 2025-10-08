@@ -467,7 +467,7 @@ const onGlobalFilterChange = (value: string | number) => {
 const onFilterChange = (value: string | number, key: string) => {
   console.log(value)
   const filters = contentsDocumentStore.documentFilterParameters.filters
-  if (value === '') {
+  if ((value === '') || (value === '0')) {
     delete filters[key]
   } else {
     filters[key] = value
