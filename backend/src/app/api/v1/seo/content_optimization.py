@@ -456,7 +456,7 @@ async def get_page_content(
     return db_page_content
 
 
-@router.post("/{content_optimization_id}/page_contents/", response_model=PageContentResponse)
+@router.post("/{content_optimization_id}/page_contents", response_model=PageContentResponse)
 async def create_page_content(
     content_optimization_id: int,
     page_content: PageContentCreate,

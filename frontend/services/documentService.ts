@@ -78,6 +78,27 @@ const deleteContentDocument = (id: number) =>
 const fetchContentDocumentContent = (id: number) =>
   $fetch<ContentBlock[]>(`/api/content-optimizations/${id}/page_contents`)
 
+const createContentDocumentContent = (id: number, payload: any) =>
+  $fetch<ContentBlock>(`/api/content-optimizations/${id}/page_contents`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload
+  })
+
+const updateContentDocumentContent = (
+  document_id: number,
+  block_id: number,
+  payload: any
+) =>
+  $fetch(
+    `/api/content-optimizations/${document_id}/page_contents/${block_id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload
+    }
+  )
+
 const rewriteContentDocumentContent = (
   id: number,
   block_id: number,
@@ -119,5 +140,7 @@ export const DocumentService = {
   fetchContentDocument,
   deleteContentDocument,
   fetchContentDocumentContent,
+  createContentDocumentContent,
+  updateContentDocumentContent,
   rewriteContentDocumentContent
 }
