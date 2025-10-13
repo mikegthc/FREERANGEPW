@@ -25,11 +25,20 @@ const fetchDocuments = (query: any) =>
 
 const fetchDocument = (id: string) => $fetch<Document>(`/api/documents/${id}`)
 
+const fetchOverview = (id: string) =>
+  $fetch<DocumentOverview>(`/api/documents/${id}/overview`)
+
+const fetchPerformance = (id: string) =>
+  $fetch<DocumentPerformance>(`/api/documents/${id}/performance`)
+
 const fetchKeywords = (id: string) =>
   $fetch<DocumentKeywordAnalysis>(`/api/documents/${id}/keyword_analysis`)
 
 const fetchCompetitors = (id: string) =>
   $fetch<DocumenCompetitorAnalysis>(`/api/documents/${id}/competitor_analysis`)
+
+const fetchSeoStructure = (id: string) =>
+  $fetch<DocumentSEOStructure>(`/api/documents/${id}/seo_structure`)
 
 const fetchMetadata = (id: string) =>
   $fetch<DocumentMetadata>(`/api/documents/${id}/metadata`)
@@ -43,9 +52,16 @@ const fetchContentDocuments = (query: any) =>
     query
   })
 
-const addContentDocuments = (payload: any) =>
+const addContentDocument = (payload: any) =>
   $fetch<ContentDocument>(`/api/content-optimizations`, {
     method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload
+  })
+
+const updateContentDocument = (id: number, payload: any) =>
+  $fetch<ContentDocument>(`/api/content-optimizations/${id}`, {
+    method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: payload
   })
@@ -87,15 +103,19 @@ export const DocumentService = {
   // Document
   fetchDocuments,
   fetchDocument,
+  fetchOverview,
+  fetchPerformance,
   fetchKeywords,
   fetchCompetitors,
+  fetchSeoStructure,
   fetchMetadata,
 
   // Keywords
 
   //Content Documents
   fetchContentDocuments,
-  addContentDocuments,
+  addContentDocument,
+  updateContentDocument,
   fetchContentDocument,
   deleteContentDocument,
   fetchContentDocumentContent,

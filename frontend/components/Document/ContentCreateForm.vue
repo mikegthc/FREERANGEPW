@@ -106,7 +106,7 @@ const onSubmit = async () => {
   }
 
   try {
-    await DocumentService.addContentDocuments(payload)
+    await DocumentService.addContentDocument(payload)
     contentsDocumentStore.fetchContentDocuments()
     toast({
       title: 'Page Added Successfully',

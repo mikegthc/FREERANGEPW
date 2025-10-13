@@ -317,7 +317,7 @@ const props = defineProps<{
 
 const mode = computed(() => props.mode)
 
-const previewState = ref(false)
+const previewState = ref(props.data?.display ?? false)
 
 watch(
   props,

@@ -8,8 +8,11 @@ export const useContentStore = defineStore('content', () => {
 
   const document = ref<ContentDocument | null>(null)
   const documentContent = ref<ContentBlock[] | null>(null)
+  const overview = ref<DocumentOverview | null>()
+  const performance = ref<DocumentPerformance | null>()
   const keywordsAnalysis = ref<DocumentKeywordAnalysis | null>()
   const competitorAnalysis = ref<DocumenCompetitorAnalysis | null>()
+  const seoStructure = ref<DocumentSEOStructure | null>()
 
   const fetchDocument = async (documentId: number) => {
     try {
@@ -22,6 +25,14 @@ export const useContentStore = defineStore('content', () => {
 
       documentContent.value = contentData
 
+      overview.value = await DocumentService.fetchOverview(
+        document.value.brief_id.toString()
+      )
+
+      performance.value = await DocumentService.fetchPerformance(
+        document.value.brief_id.toString()
+      )
+
       keywordsAnalysis.value = await DocumentService.fetchKeywords(
         document.value.brief_id.toString()
       )
@@ -29,10 +40,25 @@ export const useContentStore = defineStore('content', () => {
       competitorAnalysis.value = await DocumentService.fetchCompetitors(
         document.value.brief_id.toString()
       )
+
+      seoStructure.value = await DocumentService.fetchSeoStructure(
+        document.value.brief_id.toString()
+      )
     } catch (error) {
       console.error('[DocumentStore] Failed to fetch document:', error)
       throw error
     }
+  }
+
+  const updateDocument = async (payload) => {
+    if (typeof document.value?.id != 'number') {
+      return
+    }
+
+    document.value = await DocumentService.updateContentDocument(
+      document.value?.id,
+      payload
+    )
   }
 
   const resetDocument = () => {
@@ -44,9 +70,13 @@ export const useContentStore = defineStore('content', () => {
 
   return {
     document,
+    updateDocument,
     documentContent,
+    overview,
+    performance,
     keywordsAnalysis,
     competitorAnalysis,
+    seoStructure,
     fetchDocument,
     resetDocument
   }
