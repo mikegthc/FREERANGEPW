@@ -60,7 +60,10 @@ const statusChange = async (status: string) => {
   }
 
   try {
-    contentStore.updateDocument(payload)
+    await contentStore.updateDocument(payload)
+    toast({
+      description: 'The document status changed'
+    })
   } catch (error) {
     toast({
       description: 'Error on status change',
