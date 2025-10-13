@@ -7,6 +7,8 @@ import { customMarkdownSerializer } from './CustomMarkdownSerializer'
 import { DocumentService } from '~/services/documentService'
 import { useContentStore } from '~/store/content'
 
+const contentStore = useContentStore()
+
 // ------------------------------------------------
 // Custom Node Definition
 // ------------------------------------------------
@@ -42,8 +44,6 @@ export const CustomBlock = Node.create({
 
   addNodeView() {
     return ({ node }) => {
-      const contentStore = useContentStore()
-
       const sendToBackend = debounce(
         async (markdown: string, firstChildTag?: string) => {
           const document_id = contentStore.document?.id
@@ -88,7 +88,6 @@ export const CustomBlock = Node.create({
 async function createBlockOnServer(tempId, view, pos: number) {
   console.log('create block')
   try {
-    const contentStore = useContentStore()
     const document_id = contentStore.document?.id
     if (!document_id) return
 
@@ -184,31 +183,12 @@ export const PreventRootBlockDelete = Extension.create({
   addProseMirrorPlugins() {
     return [
       new Plugin({
-        key: new PluginKey('preventRootBlockDelete'),
+        key: new PluginKey('trackDeletedCustomBlocks'),
         props: {
           handleKeyDown(view, event) {
             const { state, dispatch } = view
             const { selection } = state
             const { $from, $to } = selection
-
-            // --- Prevent editing across multiple customBlocks ---
-            if (selection && !selection.empty) {
-              const fromBlock = $from.node($from.depth - 1)
-              const toBlock = $to.node($to.depth - 1)
-              if (
-                fromBlock !== toBlock &&
-                (fromBlock.type.name === 'customBlock' ||
-                  toBlock.type.name === 'customBlock')
-              ) {
-                if (
-                  event.key.length === 1 ||
-                  event.key === 'Enter' ||
-                  event.key === 'Tab'
-                ) {
-                  return true
-                }
-              }
-            }
 
             // 🆕 --- Handle Enter ---
             if (event.key === 'Enter') {
@@ -236,83 +216,65 @@ export const PreventRootBlockDelete = Extension.create({
                 }
               }
             }
-
-            // --- Handle Backspace/Delete ---
-            if (event.key !== 'Backspace' && event.key !== 'Delete')
-              return false
-
-            if (!selection.empty) {
-              const fromBlock = $from.node($from.depth - 1)
-              const toBlock = $to.node($to.depth - 1)
-
-              if (
-                fromBlock !== toBlock &&
-                (fromBlock.type.name === 'customBlock' ||
-                  toBlock.type.name === 'customBlock')
-              ) {
-                console.log('error message for delete (CASE 1)')
-                return true
-              }
-              return false
-            }
-
-            const parentBlock = $from.node($from.depth - 1)
-            if (parentBlock.type.name !== 'customBlock') return false
-
-            const atStart =
-              event.key === 'Backspace' && $from.parentOffset === 0
-            const atEnd =
-              event.key === 'Delete' &&
-              $from.parentOffset === $from.parent.nodeSize - 2
-
-            if (atStart || atEnd) {
-              console.log('error message for delete (case2)')
-              return true
-            }
-
-            return false
-          },
-
-          handlePaste(view, event) {
-            const { state } = view
-            const { selection } = state
-            const { $from, $to } = selection
-
-            if (!selection.empty) {
-              const fromBlock = $from.node($from.depth - 1)
-              const toBlock = $to.node($to.depth - 1)
-
-              if (
-                fromBlock !== toBlock &&
-                (fromBlock.type.name === 'customBlock' ||
-                  toBlock.type.name === 'customBlock')
-              ) {
-                console.log('paste error')
-                return true
-              }
-            }
             return false
           }
-        }
-      }),
+        },
+        appendTransaction(transactions, oldState, newState) {
+          if (contentStore.document === null) {
+            return null
+          }
 
-      keymap({
-        'Mod-x': (state, dispatch, view) => {
-          const { selection } = state
-          const { $from, $to } = selection
+          const deletedBlocks = []
+          const restoredBlocks = []
 
-          if (!selection.empty) {
-            const fromBlock = $from.node($from.depth - 1)
-            const toBlock = $to.node($to.depth - 1)
+          // Collect all old and new customBlocks
+          const oldCustomBlocks: number[] = []
+          oldState.doc.descendants((node, pos) => {
             if (
-              fromBlock.type.name === 'customBlock' ||
-              toBlock.type.name === 'customBlock'
+              node.type.name === 'customBlock' &&
+              node.attrs.id &&
+              typeof node.attrs.id === 'number'
             ) {
-              console.log('error message for cut')
-              return true
+              oldCustomBlocks.push(node.attrs.id)
             }
+          })
+
+          const newCustomBlocks: number[] = []
+          newState.doc.descendants((node, pos) => {
+            if (
+              node.type.name === 'customBlock' &&
+              node.attrs.id &&
+              typeof node.attrs.id === 'number'
+            ) {
+              newCustomBlocks.push(node.attrs.id)
+            }
+          })
+
+          // 🔥 Detect deleted blocks
+          for (const block of oldCustomBlocks) {
+            if (!newCustomBlocks.includes(block)) deletedBlocks.push(block)
           }
-          return false
+
+          // 🔥 Detect restored blocks (undo)
+          for (const block of newCustomBlocks) {
+            if (!oldCustomBlocks.includes(block)) restoredBlocks.push(block)
+          }
+
+          if (deletedBlocks.length > 0) {
+            DocumentService.deleteMultiContentBlocks(
+              contentStore.document.id,
+              deletedBlocks
+            )
+          }
+
+          if (restoredBlocks.length > 0) {
+            DocumentService.restoreMultiContentBlocks(
+              contentStore.document.id,
+              restoredBlocks
+            )
+          }
+
+          return null
         }
       })
     ]

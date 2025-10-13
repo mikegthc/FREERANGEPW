@@ -65,6 +65,10 @@ export default defineEventHandler(async (event) => {
     '/api/content-optimizations/(\\d+)': '/api/v1/seo/content-optimizations/$1',
     '/api/content-optimizations/(\\d+)/page_contents':
       '/api/v1/seo/content-optimizations/$1/page_contents',
+    '/api/content-optimizations/(\\d+)/page_contents/delete-multi':
+      '/api/v1/seo/content-optimizations/$1/page_contents/delete-multi',
+    '/api/content-optimizations/(\\d+)/page_contents/restore-multi':
+      '/api/v1/seo/content-optimizations/$1/page_contents/restore-multi',
     '/api/content-optimizations/(\\d+)/page_contents/(\\d+)':
       '/api/v1/seo/content-optimizations/$1/page_contents/$2',
     '/api/content-optimizations/(\\d+)/page_contents/(\\d+)/rewrite':

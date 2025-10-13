@@ -85,6 +85,26 @@ const createContentDocumentContent = (id: number, payload: any) =>
     body: payload
   })
 
+const deleteMultiContentBlocks = (id: number, blockIDArray: number[]) =>
+  $fetch<ContentBlock>(
+    `/api/content-optimizations/${id}/page_contents/delete-multi`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: { page_content_ids: blockIDArray }
+    }
+  )
+
+const restoreMultiContentBlocks = (id: number, blockIDArray: number[]) =>
+  $fetch<ContentBlock>(
+    `/api/content-optimizations/${id}/page_contents/restore-multi`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: { page_content_ids: blockIDArray }
+    }
+  )
+
 const updateContentDocumentContent = (
   document_id: number,
   block_id: number,
@@ -142,5 +162,7 @@ export const DocumentService = {
   fetchContentDocumentContent,
   createContentDocumentContent,
   updateContentDocumentContent,
+  deleteMultiContentBlocks,
+  restoreMultiContentBlocks,
   rewriteContentDocumentContent
 }
