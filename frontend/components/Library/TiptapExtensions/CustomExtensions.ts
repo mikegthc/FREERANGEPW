@@ -22,7 +22,8 @@ export const CustomBlock = Node.create({
       id: { default: null },
       position: { default: null },
       type: { default: null },
-      level: { default: null }
+      level: { default: null },
+      target_id: { default: null }
     }
   },
 
@@ -53,6 +54,7 @@ export const CustomBlock = Node.create({
             position: node.attrs.position,
             level: node.attrs.level ?? undefined,
             type: node.attrs.type,
+            target_id: node.attrs.target_id ?? undefined,
             content: markdown
           }
 
@@ -98,7 +100,6 @@ async function createBlockOnServer(tempId, view, pos: number) {
     let prevBlock = null
     let nextBlock = null
 
-    // Traverse up one level to the parent
     const parent = $pos.parent
     const index = $pos.index()
 
@@ -139,7 +140,8 @@ async function createBlockOnServer(tempId, view, pos: number) {
           id: response.id,
           position: response.position,
           type: response.type,
-          level: response.level
+          level: response.level,
+          target_id: response.target_id
         }
         tr.setNodeMarkup(nodePos, undefined, newAttrs)
       }

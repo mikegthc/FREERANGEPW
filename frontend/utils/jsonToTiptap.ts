@@ -92,7 +92,8 @@ function convertBlock(block: ContentBlock) {
       id: block.id,
       position: block.position,
       level: block.level,
-      type: block.type
+      type: block.type,
+      target_id: block.target_id
     },
     childNodes
   )
