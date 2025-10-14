@@ -30,6 +30,11 @@ import {
 
 import { useContentStore } from '~/store/content'
 import { useToast } from './ui/toast'
+import { useSingleDocumentStore } from '~/store/singleDocument'
+
+const { variant } = defineProps<{
+  variant: 'brief' | 'content'
+}>()
 
 const STATUS_CLASSES = {
   draft: 'bg-yellow-50 text-yellow-700',
@@ -43,8 +48,13 @@ const STATUS_ICONS = {
 }
 
 const contentStore = useContentStore()
+const singleDocumentStore = useSingleDocumentStore()
 
-const currentStatus = computed(() => contentStore.document?.status)
+const currentStatus = computed(() =>
+  variant === 'brief'
+    ? singleDocumentStore.document?.status
+    : contentStore.document?.status
+)
 
 const currentStatusClass = computed(
   () => STATUS_CLASSES[currentStatus.value] ?? ''
@@ -60,7 +70,12 @@ const statusChange = async (status: string) => {
   }
 
   try {
-    await contentStore.updateDocument(payload)
+    if (variant === 'brief') {
+      await singleDocumentStore.updateDocument(payload)
+    } else {
+      await contentStore.updateDocument(payload)
+    }
+
     toast({
       description: 'The document status changed'
     })

@@ -53,7 +53,7 @@
         name="header_right"
         v-if="contentStore.document">
         <div class="flex gap-2">
-          <AppHeaderContentStatusSwitch />
+          <AppHeaderStatusSwitch :variant="'content'" />
           <Button
             variant="outline"
             size="sm">

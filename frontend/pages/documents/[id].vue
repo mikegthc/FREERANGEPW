@@ -51,7 +51,8 @@
         v-slot:header_right
         name="header_right"
         v-if="documentData">
-        <div class="flex">
+        <div class="flex gap-2">
+          <AppHeaderStatusSwitch :variant="'brief'" />
           <Button
             variant="outline"
             size="sm"
@@ -117,6 +118,7 @@ import { LucideArrowLeft, LucideRotateCw } from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { SEOStructure } from '~/components/Document'
 import type { DocumentMetadata } from '~/types/metadata'
+import { useSingleDocumentStore } from '~/store/singleDocument'
 
 const mode = defineModel({ default: 'edit' })
 
@@ -138,7 +140,10 @@ const {
   reprocessDocument: storeReprocessDocument
 } = useDocumentStore()
 
+const { setDocument } = useSingleDocumentStore()
+
 const documentData = ref<DocumentItem | null>(null)
+
 provide('documentData', documentData)
 
 let documentMetadata = null
@@ -179,6 +184,8 @@ onMounted(async () => {
       console.error('[DEBUG] Failed to load document data')
       return
     }
+
+    setDocument(documentData.value)
 
     const documentMetadataResponse = await getDocumentMetadata(documentID)
     documentMetadata = documentMetadataResponse.data

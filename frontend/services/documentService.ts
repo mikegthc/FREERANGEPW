@@ -25,6 +25,13 @@ const fetchDocuments = (query: any) =>
 
 const fetchDocument = (id: string) => $fetch<Document>(`/api/documents/${id}`)
 
+const updateDocument = (id: string, payload: any) =>
+  $fetch<Document>(`/api/documents/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload
+  })
+
 const fetchOverview = (id: string) =>
   $fetch<DocumentOverview>(`/api/documents/${id}/overview`)
 
@@ -144,6 +151,7 @@ export const DocumentService = {
   // Document
   fetchDocuments,
   fetchDocument,
+  updateDocument,
   fetchOverview,
   fetchPerformance,
   fetchKeywords,
