@@ -25,6 +25,13 @@ const fetchDocuments = (query: any) =>
 
 const fetchDocument = (id: string) => $fetch<Document>(`/api/documents/${id}`)
 
+const updateDocument = (id: string, payload: any) =>
+  $fetch<Document>(`/api/documents/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload
+  })
+
 const fetchOverview = (id: string) =>
   $fetch<DocumentOverview>(`/api/documents/${id}/overview`)
 
@@ -78,6 +85,47 @@ const deleteContentDocument = (id: number) =>
 const fetchContentDocumentContent = (id: number) =>
   $fetch<ContentBlock[]>(`/api/content-optimizations/${id}/page_contents`)
 
+const createContentDocumentContent = (id: number, payload: any) =>
+  $fetch<ContentBlock>(`/api/content-optimizations/${id}/page_contents`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload
+  })
+
+const deleteMultiContentBlocks = (id: number, blockIDArray: number[]) =>
+  $fetch<ContentBlock>(
+    `/api/content-optimizations/${id}/page_contents/delete-multi`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: { page_content_ids: blockIDArray }
+    }
+  )
+
+const restoreMultiContentBlocks = (id: number, blockIDArray: number[]) =>
+  $fetch<ContentBlock>(
+    `/api/content-optimizations/${id}/page_contents/restore-multi`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: { page_content_ids: blockIDArray }
+    }
+  )
+
+const updateContentDocumentContent = (
+  document_id: number,
+  block_id: number,
+  payload: any
+) =>
+  $fetch(
+    `/api/content-optimizations/${document_id}/page_contents/${block_id}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload
+    }
+  )
+
 const rewriteContentDocumentContent = (
   id: number,
   block_id: number,
@@ -103,6 +151,7 @@ export const DocumentService = {
   // Document
   fetchDocuments,
   fetchDocument,
+  updateDocument,
   fetchOverview,
   fetchPerformance,
   fetchKeywords,
@@ -119,5 +168,9 @@ export const DocumentService = {
   fetchContentDocument,
   deleteContentDocument,
   fetchContentDocumentContent,
+  createContentDocumentContent,
+  updateContentDocumentContent,
+  deleteMultiContentBlocks,
+  restoreMultiContentBlocks,
   rewriteContentDocumentContent
 }
