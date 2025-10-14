@@ -137,4 +137,35 @@
   ol {
     list-style-type: decimal;
   }
+  .editor-image {
+    max-width: 32rem;
+    height: auto;
+    display: block;
+  }
+
+  .tableWrapper {
+    overflow-x: auto;
+    margin: 1rem 0;
+  }
+
+  .tableWrapper table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid #e5e7eb;
+    background-color: white;
+  }
+
+  .tableWrapper th,
+  .tableWrapper td {
+    border: 1px solid #e5e7eb;
+    padding: 0.75rem;
+    text-align: left;
+    font-size: 14px;
+  }
+
+  .tableWrapper th {
+    background-color: #f9fafb;
+    font-weight: 600;
+    color: #374151;
+  }
 }

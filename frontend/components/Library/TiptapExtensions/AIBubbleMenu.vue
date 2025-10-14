@@ -62,7 +62,7 @@
               class="w-[17rem] rounded-md bg-white shadow-md">
               <ul class="p-2 max-h-40 overflow-y-auto">
                 <li
-                  v-for="item in checkboxItems"
+                  v-for="item in computedCheckboxItems"
                   :key="item.id"
                   class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
                   <Checkbox
@@ -159,13 +159,27 @@ const closeTimers = ref<{ [key: string]: number }>({})
 
 const { keywordsAnalysis } = useContentStore()
 
-const checkboxItems = keywordsAnalysis?.keyword_suggestions.data.map((item) => {
-  return { label: item.keyword, id: item.id }
+const computedCheckboxItems = computed(() => {
+  console.log(topNode)
+  if (topNode.attrs.target_id) {
+    return keywordsAnalysis?.keyword_placement_suggestions
+      .find((item) => {
+        return item.heading_id.toString() === topNode.attrs.target_id.toString()
+      })
+      ?.suggestions.map((item) => {
+        return { label: item.suggestion, id: item.keyword_id }
+      })
+  } else {
+    return keywordsAnalysis?.keyword_suggestions.data.map((item) => {
+      return { label: item.keyword, id: item.id }
+    })
+  }
 })
 
 const selectedCheckboxes = ref<string[]>([])
 
 const toggleCheckbox = (keyword: string, checked: string) => {
+  console.log(topNode)
   if (checked) {
     if (!selectedCheckboxes.value.includes(keyword)) {
       selectedCheckboxes.value.push(keyword)
