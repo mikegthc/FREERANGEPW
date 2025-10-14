@@ -7,17 +7,39 @@ export const customMarkdownSerializer = new MarkdownSerializer(
   {
     ...defaultMarkdownSerializer.nodes,
     bulletList: (state, node) => {
-      state.renderList(node, '  ', () => state.write('* '))
+      state.renderList(node, '  ', () => '* ')
     },
     orderedList: (state, node) => {
       const start = node.attrs.order || 1
       let i = start
       state.renderList(node, '   ', () => {
-        state.write(i + '. ')
+        const result = i + '. '
         i++
+        return result
       })
     },
-    listItem: (state, node) => state.renderContent(node)
+    listItem: (state, node) => state.renderContent(node),
+    hardBreak: (state, node) => {
+      state.write('  \n')
+    },
+    table: (state, node) => {
+      state.write('\n')
+      state.renderContent(node)
+      state.write('\n')
+    },
+    tableRow: (state, node) => {
+      state.write('| ')
+      state.renderContent(node)
+      state.write(' |\n')
+    },
+    tableCell: (state, node) => {
+      state.renderContent(node)
+      state.write(' | ')
+    },
+    tableHeader: (state, node) => {
+      state.renderContent(node)
+      state.write(' | ')
+    }
   },
   {
     ...defaultMarkdownSerializer.marks,

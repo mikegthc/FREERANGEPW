@@ -40,6 +40,10 @@
 <script setup lang="ts">
 import { Editor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
+import { Table } from '@tiptap/extension-table'
+import { TableRow } from '@tiptap/extension-table-row'
+import { TableCell } from '@tiptap/extension-table-cell'
+import { TableHeader } from '@tiptap/extension-table-header'
 import throttle from 'lodash-es/throttle'
 
 import type { ContentBlock } from '~/types/content'
@@ -48,6 +52,7 @@ import {
   PreventRootBlockDelete
 } from './TiptapExtensions/CustomExtensions'
 import Link from '@tiptap/extension-link'
+import { convertJsonToTiptap } from '~/utils/jsonToTiptap'
 
 interface Props {
   content: ContentBlock[]
@@ -115,18 +120,26 @@ const updateElementPositionsThrottled = throttle(updateElementPositions, 100)
 
 // Initialize editor
 onMounted(() => {
-  const tiptapDoc = convertJsonToTiptap(props.content)
+  // Convert all content to HTML with customBlock attributes
+  const htmlContent = convertJsonToTiptap(props.content)
 
   editor.value = new Editor({
     extensions: [
-      StarterKit,
+      StarterKit.configure({
+        link: {
+          openOnClick: false
+        }
+      }),
       CustomBlock,
       PreventRootBlockDelete,
-      Link.configure({
-        openOnClick: false
-      })
+      Table.configure({
+        resizable: true
+      }),
+      TableRow,
+      TableHeader,
+      TableCell
     ],
-    content: tiptapDoc,
+    content: htmlContent,
     editorProps: {
       handleClick(view, pos, event) {
         const target = event.target as HTMLElement

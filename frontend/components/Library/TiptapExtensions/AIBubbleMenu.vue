@@ -160,13 +160,6 @@ const closeTimers = ref<{ [key: string]: number }>({})
 const { keywordsAnalysis } = useContentStore()
 
 const computedCheckboxItems = computed(() => {
-  console.log(topNode.attrs.target_id)
-  console.log(keywordsAnalysis?.keyword_placement_suggestions)
-  console.log(
-    keywordsAnalysis?.keyword_placement_suggestions.find((item) => {
-      return item.heading_id === topNode.attrs.target_id
-    })
-  )
   if (topNode.attrs.target_id && typeof topNode.attrs.target_id === 'number') {
     return keywordsAnalysis?.keyword_placement_suggestions
       .find((item) => {
@@ -185,6 +178,7 @@ const computedCheckboxItems = computed(() => {
 const selectedCheckboxes = ref<string[]>([])
 
 const toggleCheckbox = (keyword: string, checked: string) => {
+  console.log(topNode)
   if (checked) {
     if (!selectedCheckboxes.value.includes(keyword)) {
       selectedCheckboxes.value.push(keyword)
