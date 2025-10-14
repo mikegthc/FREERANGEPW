@@ -44,6 +44,7 @@ import { Table } from '@tiptap/extension-table'
 import { TableRow } from '@tiptap/extension-table-row'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
+import { Image } from '@tiptap/extension-image'
 import throttle from 'lodash-es/throttle'
 
 import type { ContentBlock } from '~/types/content'
@@ -127,6 +128,7 @@ const updateElementPositionsThrottled = throttle(updateElementPositions, 100)
 onMounted(() => {
   // Convert all content to HTML with customBlock attributes
   const htmlContent = convertJsonToTiptap(props.content)
+  console.log('Final HTML content:', htmlContent)
 
   editor.value = new Editor({
     extensions: [
@@ -142,7 +144,12 @@ onMounted(() => {
       }),
       TableRow,
       TableHeader,
-      TableCell
+      TableCell,
+      Image.configure({
+        HTMLAttributes: {
+          class: 'editor-image'
+        }
+      })
     ],
     content: htmlContent,
     editorProps: {
