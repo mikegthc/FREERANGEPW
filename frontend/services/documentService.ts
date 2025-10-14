@@ -83,7 +83,12 @@ const deleteContentDocument = (id: number) =>
   })
 
 const fetchContentDocumentContent = (id: number) =>
-  $fetch<ContentBlock[]>(`/api/content-optimizations/${id}/page_contents`)
+  $fetch<ContentBlock[]>(`/api/content-optimizations/${id}/page_contents`, {
+    query: {
+      limit: 1000,
+      skip: 0
+    }
+  })
 
 const createContentDocumentContent = (id: number, payload: any) =>
   $fetch<ContentBlock>(`/api/content-optimizations/${id}/page_contents`, {

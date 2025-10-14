@@ -9,6 +9,15 @@ import { useContentStore } from '~/store/content'
 
 const contentStore = useContentStore()
 
+// Helper function to check if block_id is a real ID (not temporary)
+function isRealBlockId(blockId: string | number | null): boolean {
+  if (!blockId) return false
+
+  const idStr = String(blockId)
+  // Check if it's a simple number (like "12") and not a temporary ID (like "temp-12")
+  return /^\d+$/.test(idStr) && !idStr.startsWith('temp-')
+}
+
 // ------------------------------------------------
 // Custom Node Definition
 // ------------------------------------------------
@@ -28,7 +37,23 @@ export const CustomBlock = Node.create({
   },
 
   parseHTML() {
-    return [{ tag: 'div[data-block-id]' }]
+    return [
+      {
+        tag: 'div[data-block-id]',
+        getAttrs: (element) => {
+          const el = element as HTMLElement
+          const attrs = {
+            id: el.getAttribute('data-block-id'),
+            position: el.getAttribute('data-position'),
+            type: el.getAttribute('data-type'),
+            level: el.getAttribute('data-level'),
+            target_id: el.getAttribute('data-target-id')
+          }
+          console.log('CustomBlock parseHTML - element:', el, 'attrs:', attrs)
+          return attrs
+        }
+      }
+    ]
   },
 
   renderHTML({ HTMLAttributes }) {
@@ -37,6 +62,10 @@ export const CustomBlock = Node.create({
       {
         ...HTMLAttributes,
         'data-block-id': HTMLAttributes.id,
+        'data-position': HTMLAttributes.position,
+        'data-type': HTMLAttributes.type,
+        'data-level': HTMLAttributes.level,
+        'data-target-id': HTMLAttributes.target_id,
         class: 'customBlock relative pl-12'
       },
       0
@@ -52,16 +81,16 @@ export const CustomBlock = Node.create({
 
           const payload = {
             position: node.attrs.position,
-            level: node.attrs.level ?? undefined,
+            level: Number(node.attrs.level) ?? undefined,
             type: node.attrs.type,
-            target_id: node.attrs.target_id ?? undefined,
+            target_id: Number(node.attrs.target_id) ?? undefined,
             content: markdown
           }
 
-          if (document_id && block_id && typeof block_id === 'number') {
+          if (document_id && isRealBlockId(block_id)) {
             await DocumentService.updateContentDocumentContent(
               document_id,
-              block_id,
+              Number(block_id),
               payload
             )
           }
@@ -235,7 +264,7 @@ export const PreventRootBlockDelete = Extension.create({
             if (
               node.type.name === 'customBlock' &&
               node.attrs.id &&
-              typeof node.attrs.id === 'number'
+              isRealBlockId(node.attrs.id)
             ) {
               oldCustomBlocks.push(node.attrs.id)
             }
@@ -246,7 +275,7 @@ export const PreventRootBlockDelete = Extension.create({
             if (
               node.type.name === 'customBlock' &&
               node.attrs.id &&
-              typeof node.attrs.id === 'number'
+              isRealBlockId(node.attrs.id)
             ) {
               newCustomBlocks.push(node.attrs.id)
             }

@@ -88,7 +88,12 @@ function updateElementPositions() {
     const y = rect.top - containerRect.top
 
     const firstChild = el.firstElementChild as HTMLElement | null
-    const tagName = firstChild ? firstChild.tagName.toLowerCase() : 'empty'
+
+    let tagName = firstChild ? firstChild.tagName.toLowerCase() : 'empty'
+
+    if (firstChild?.classList.contains('tableWrapper')) {
+      tagName = 'table'
+    }
 
     const id = el.getAttribute('data-block-id') || ''
     newTags.push({ id, tagName, x, y })

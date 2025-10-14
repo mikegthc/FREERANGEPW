@@ -160,10 +160,11 @@ const closeTimers = ref<{ [key: string]: number }>({})
 const { keywordsAnalysis } = useContentStore()
 
 const computedCheckboxItems = computed(() => {
-  if (topNode.attrs.target_id && typeof topNode.attrs.target_id === 'number') {
+  console.log(topNode)
+  if (topNode.attrs.target_id) {
     return keywordsAnalysis?.keyword_placement_suggestions
       .find((item) => {
-        return item.heading_id === topNode.attrs.target_id
+        return item.heading_id.toString() === topNode.attrs.target_id.toString()
       })
       ?.suggestions.map((item) => {
         return { label: item.suggestion, id: item.keyword_id }
