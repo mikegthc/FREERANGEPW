@@ -49,7 +49,6 @@ export const CustomBlock = Node.create({
             level: el.getAttribute('data-level'),
             target_id: el.getAttribute('data-target-id')
           }
-          console.log('CustomBlock parseHTML - element:', el, 'attrs:', attrs)
           return attrs
         }
       }
@@ -117,7 +116,6 @@ export const CustomBlock = Node.create({
 // Helper: Create block on server
 // ------------------------------------------------
 async function createBlockOnServer(tempId, view, pos: number) {
-  console.log('create block')
   try {
     const document_id = contentStore.document?.id
     if (!document_id) return
@@ -139,7 +137,6 @@ async function createBlockOnServer(tempId, view, pos: number) {
       }
     }
 
-    console.log(parent.child(index + 1))
     if (index < parent.childCount - 1) {
       const nextNode = parent.child(index + 1)
       if (nextNode.type.name === 'customBlock') {
