@@ -133,6 +133,32 @@ watch(
   { immediate: true }
 )
 
+// Auto-save functionality with debouncing
+let saveTimeout: NodeJS.Timeout | null = null
+
+const saveMetadata = async () => {
+  if (!contentStore.document?.id) return
+
+  try {
+    await DocumentService.updateContentMetadata(contentStore.document.id, {
+      title: title.value,
+      description: description.value
+    })
+  } catch (error) {
+    console.error('Failed to save metadata:', error)
+  }
+}
+
+const debouncedSave = () => {
+  if (saveTimeout) {
+    clearTimeout(saveTimeout)
+  }
+  saveTimeout = setTimeout(saveMetadata, 1000) // Save after 1 second of inactivity
+}
+
+// Watch for changes in title and description
+watch([title, description], debouncedSave, { deep: true })
+
 // Handle AI button clicks
 const handleAIButtonClick = (field: 'title' | 'description') => {
   const textarea =

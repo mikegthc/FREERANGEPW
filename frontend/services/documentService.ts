@@ -152,6 +152,13 @@ const rewriteContentDocumentContent = (
 const fetchContentMetadata = (id: number) =>
   $fetch<ContentMetadata>(`/api/content-optimizations/${id}/metadata`)
 
+const updateContentMetadata = (id: number, payload: any) =>
+  $fetch<ContentMetadata>(`/api/content-optimizations/${id}/metadata`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload
+  })
+
 const rewriteContentMetadata = (
   id: number,
   payload: any,
@@ -199,5 +206,6 @@ export const DocumentService = {
   restoreMultiContentBlocks,
   rewriteContentDocumentContent,
   fetchContentMetadata,
+  updateContentMetadata,
   rewriteContentMetadata
 }
