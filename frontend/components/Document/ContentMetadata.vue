@@ -3,7 +3,7 @@
     <div class="flex w-[932px] p-6 flex-col gap-2 items-start">
       <div class="flex p-3 items-start gap-4 self-stretch">
         <div
-          class="flex w-24 min-h-7 flex-col justify-center items-start color-text-muted">
+          class="flex w-24 min-h-7 flex-col justify-center items-start text-sm color-text-muted">
           Title
         </div>
         <div class="min-h-7 flex-1 flex gap-2 relative">
@@ -43,7 +43,7 @@
       </div>
       <div class="flex p-3 items-start gap-4 self-stretch">
         <div
-          class="flex w-24 min-h-7 flex-col justify-center items-start color-text-muted">
+          class="flex w-24 min-h-7 flex-col justify-center items-start text-sm color-text-muted">
           Description
         </div>
         <div class="min-h-7 flex-1 flex gap-2">
