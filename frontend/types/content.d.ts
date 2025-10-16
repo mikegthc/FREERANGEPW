@@ -35,3 +35,8 @@ export interface ContentBlock {
   created_at: string
   updated_at: string
 }
+
+export interface ContentMetadata {
+  title: string
+  description: string
+}

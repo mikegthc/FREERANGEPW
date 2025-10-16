@@ -73,6 +73,12 @@ export default defineEventHandler(async (event) => {
       '/api/v1/seo/content-optimizations/$1/page_contents/$2',
     '/api/content-optimizations/(\\d+)/page_contents/(\\d+)/rewrite':
       '/api/v1/seo/content-optimizations/$1/page_contents/$2/rewrite',
+    '/api/content-optimizations/(\\d+)/metadata':
+      '/api/v1/seo/content-optimizations/$1/metadata',
+    '/api/content-optimizations/(\\d+)/metadata/restore':
+      '/api/v1/seo/content-optimizations/$1/metadata/restore',
+    '/api/content-optimizations/(\\d+)/metadata/rewrite':
+      '/api/v1/seo/content-optimizations/$1/metadata/rewrite',
 
     // Monitoring Dashboard routes
     '/api/monitoring/tasks/active': '/api/v1/monitoring/tasks/active',

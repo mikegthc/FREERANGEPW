@@ -1,6 +1,10 @@
 import { defineStore } from 'pinia'
 import { useToast } from '~/components/ui/toast'
-import type { ContentBlock, ContentDocument } from '~/types/content'
+import type {
+  ContentBlock,
+  ContentDocument,
+  ContentMetadata
+} from '~/types/content'
 import { DocumentService } from '~/services/documentService'
 
 export const useContentStore = defineStore('content', () => {
@@ -13,6 +17,7 @@ export const useContentStore = defineStore('content', () => {
   const keywordsAnalysis = ref<DocumentKeywordAnalysis | null>()
   const competitorAnalysis = ref<DocumenCompetitorAnalysis | null>()
   const seoStructure = ref<DocumentSEOStructure | null>()
+  const contentMetadata = ref<ContentMetadata | null>(null)
 
   const fetchDocument = async (documentId: number) => {
     try {
@@ -44,13 +49,17 @@ export const useContentStore = defineStore('content', () => {
       seoStructure.value = await DocumentService.fetchSeoStructure(
         document.value.brief_id.toString()
       )
+
+      contentMetadata.value = await DocumentService.fetchContentMetadata(
+        document.value.id
+      )
     } catch (error) {
       console.error('[DocumentStore] Failed to fetch document:', error)
       throw error
     }
   }
 
-  const updateDocument = async (payload) => {
+  const updateDocument = async (payload: any) => {
     if (typeof document.value?.id != 'number') {
       return
     }
@@ -78,6 +87,7 @@ export const useContentStore = defineStore('content', () => {
     competitorAnalysis,
     seoStructure,
     fetchDocument,
-    resetDocument
+    resetDocument,
+    contentMetadata
   }
 })

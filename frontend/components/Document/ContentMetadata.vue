@@ -1,0 +1,394 @@
+<template>
+  <div class="flex flex-col gap-2 self-stretch items-center justify-center">
+    <div class="flex w-[932px] p-6 flex-col gap-2 items-start">
+      <div class="flex p-3 items-start gap-4 self-stretch">
+        <div
+          class="flex w-24 min-h-7 flex-col justify-center items-start text-sm color-text-muted">
+          Title
+        </div>
+        <div class="min-h-7 flex-1 flex gap-2 relative">
+          <div class="flex-1">
+            <Textarea
+              type="text"
+              class="flex-1 border-0 shadow-none focus-visible:ring-0 p-1 resize-none"
+              v-model="title"
+              data-field="title"
+              ref="titleTextarea" />
+            <!-- AI Bubble Menu for Title -->
+            <DocumentAITextareaBubble
+              :showBubble="showTitleBubble"
+              :bubblePosition="titleBubblePosition"
+              :showResult="showTitleResult"
+              :replacementResult="titleReplacementResult"
+              @rewrite="handleAIRewrite($event, 'title')"
+              @replace="handleReplace($event, 'title')"
+              @discard="handleDiscard('title')"
+              @tryagain="handleTryAgain('title')"
+              @customPrompt="handleCustomPrompt($event, 'title')"
+              @inputFocus="setSelectionState"
+              @inputFocusOut="restoreEditorState" />
+          </div>
+          <!-- AI Button for Title -->
+          <Button
+            variant="outline"
+            size="sm"
+            class="shrink-0 h-8 w-8 p-0"
+            @click.stop="handleAIButtonClick('title')">
+            <LucideSparkles
+              :size="16"
+              :stroke-width="2"
+              class="text-purple-600" />
+          </Button>
+        </div>
+      </div>
+      <div class="flex p-3 items-start gap-4 self-stretch">
+        <div
+          class="flex w-24 min-h-7 flex-col justify-center items-start text-sm color-text-muted">
+          Description
+        </div>
+        <div class="min-h-7 flex-1 flex gap-2">
+          <div class="flex-1">
+            <Textarea
+              type="text"
+              class="flex-1 border-0 shadow-none focus-visible:ring-0 p-1 resize-none"
+              v-model="description"
+              data-field="description"
+              ref="descriptionTextarea" />
+            <!-- AI Bubble Menu for Description -->
+            <DocumentAITextareaBubble
+              :showBubble="showDescriptionBubble"
+              :bubblePosition="descriptionBubblePosition"
+              :showResult="showDescriptionResult"
+              :replacementResult="descriptionReplacementResult"
+              @rewrite="handleAIRewrite($event, 'description')"
+              @replace="handleReplace($event, 'description')"
+              @discard="handleDiscard('description')"
+              @tryagain="handleTryAgain('description')"
+              @customPrompt="handleCustomPrompt($event, 'description')"
+              @inputFocus="setSelectionState"
+              @inputFocusOut="restoreEditorState" />
+          </div>
+
+          <!-- AI Button for Description -->
+          <Button
+            variant="outline"
+            size="sm"
+            class="shrink-0 h-8 w-8 p-0"
+            @click.stop="handleAIButtonClick('description')">
+            <LucideSparkles
+              :size="16"
+              :stroke-width="2"
+              class="text-purple-600" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { useContentStore } from '~/store/content'
+import { DocumentService } from '~/services/documentService'
+import { useToast } from '~/components/ui/toast'
+import { LucideSparkles } from 'lucide-vue-next'
+import { streamSSE } from '~/utils/streaming'
+
+const { toast } = useToast()
+
+const title = ref('')
+const description = ref('')
+
+const contentStore = useContentStore()
+
+// AI Bubble Menu state
+const showTitleBubble = ref(false)
+const showDescriptionBubble = ref(false)
+const titleBubblePosition = ref({ top: '0px', left: '0px' })
+const descriptionBubblePosition = ref({ top: '0px', left: '0px' })
+
+// AI Result state
+const showTitleResult = ref(false)
+const showDescriptionResult = ref(false)
+const titleReplacementResult = ref('')
+const descriptionReplacementResult = ref('')
+const lastRewritePayload = ref<any>(null)
+
+// Textarea refs
+const titleTextarea = ref<HTMLTextAreaElement>()
+const descriptionTextarea = ref<HTMLTextAreaElement>()
+
+// Selection state for AI operations
+const currentSelection = ref('')
+const currentField = ref<'title' | 'description'>('title')
+
+// Watch for changes in contentMetadata and populate the fields only once
+watch(
+  () => contentStore.contentMetadata,
+  (newMetadata) => {
+    if (newMetadata && !title.value && !description.value) {
+      title.value = newMetadata.title || ''
+      description.value = newMetadata.description || ''
+    }
+  },
+  { immediate: true }
+)
+
+// Auto-save functionality with debouncing
+let saveTimeout: NodeJS.Timeout | null = null
+
+const saveMetadata = async () => {
+  if (!contentStore.document?.id) return
+
+  try {
+    await DocumentService.updateContentMetadata(contentStore.document.id, {
+      title: title.value,
+      description: description.value
+    })
+  } catch (error) {
+    console.error('Failed to save metadata:', error)
+  }
+}
+
+const debouncedSave = () => {
+  if (saveTimeout) {
+    clearTimeout(saveTimeout)
+  }
+  saveTimeout = setTimeout(saveMetadata, 1000) // Save after 1 second of inactivity
+}
+
+// Watch for changes in title and description
+watch([title, description], debouncedSave, { deep: true })
+
+// Handle AI button clicks
+const handleAIButtonClick = (field: 'title' | 'description') => {
+  const textarea =
+    field === 'title' ? titleTextarea.value : descriptionTextarea.value
+
+  if (!textarea) {
+    return
+  }
+
+  // Get the current text content with proper null checking
+  currentField.value = field
+
+  // Calculate bubble position relative to the button
+  nextTick(() => {
+    try {
+      // Try different ways to get the DOM element
+      let textareaElement: HTMLElement = textarea
+
+      // If it's a Vue component, get the DOM element
+      if ((textarea as any).$el) {
+        textareaElement = (textarea as any).$el
+      } else {
+        // It's already a DOM element or try to find it
+        try {
+          textareaElement.getBoundingClientRect()
+          // If we get here, it's a valid DOM element
+        } catch {
+          // Try to find the actual textarea element
+          const element = document.querySelector(
+            `textarea[data-field="${field}"]`
+          ) as HTMLElement
+          if (element) {
+            textareaElement = element
+          }
+        }
+      }
+
+      const rect = textareaElement.getBoundingClientRect()
+      const position = {
+        top: `${rect.top - 10}px`,
+        left: `${rect.right + 10}px`
+      }
+
+      if (field === 'title') {
+        showTitleBubble.value = true
+        titleBubblePosition.value = position
+        showDescriptionBubble.value = false
+      } else {
+        showDescriptionBubble.value = true
+        descriptionBubblePosition.value = position
+        showTitleBubble.value = false
+      }
+    } catch (error) {
+      console.error('Error getting textarea position:', error)
+      // Fallback to a default position
+      const position = {
+        top: '100px',
+        left: '200px'
+      }
+
+      if (field === 'title') {
+        showTitleBubble.value = true
+        titleBubblePosition.value = position
+        showDescriptionBubble.value = false
+      } else {
+        showDescriptionBubble.value = true
+        descriptionBubblePosition.value = position
+        showTitleBubble.value = false
+      }
+    }
+  })
+}
+
+// Handle AI rewrite requests
+const handleAIRewrite = async (
+  options: any,
+  field: 'title' | 'description'
+) => {
+  if (!contentStore.document?.id) {
+    toast({
+      title: 'Error',
+      description: 'No document selected',
+      variant: 'destructive'
+    })
+    return
+  }
+
+  try {
+    const payload = {
+      selected_metadata: field === 'title' ? 'title' : 'description',
+      selection: field === 'title' ? title.value : description.value,
+      operation: options.operation || 'custom',
+      prompt: options.prompt || '',
+      keywords: options.keywords || []
+    }
+
+    // Store the payload for retry functionality
+    lastRewritePayload.value = payload
+
+    // Reset result state
+    if (field === 'title') {
+      showTitleResult.value = true
+      titleReplacementResult.value = ''
+    } else {
+      showDescriptionResult.value = true
+      descriptionReplacementResult.value = ''
+    }
+
+    const events = {
+      onDelta: (chunk: string) => {
+        // Handle streaming chunks - accumulate the result
+        if (field === 'title') {
+          titleReplacementResult.value += chunk
+          showTitleResult.value = true
+        } else {
+          descriptionReplacementResult.value += chunk
+          showDescriptionResult.value = true
+        }
+      },
+      onDone: () => {},
+      onError: (error: Error) => {
+        console.error('AI rewrite error:', error)
+        toast({
+          title: 'Error',
+          description: 'Failed to rewrite content',
+          variant: 'destructive'
+        })
+      }
+    }
+
+    await DocumentService.rewriteContentMetadata(
+      contentStore.document.id,
+      payload,
+      events
+    )
+  } catch (error) {
+    toast({
+      title: 'Error',
+      description: 'Failed to rewrite content',
+      variant: 'destructive'
+    })
+  }
+}
+
+// Handle result bubble menu actions
+const handleReplace = (result: string, field: 'title' | 'description') => {
+  if (field === 'title') {
+    title.value = result
+    showTitleResult.value = false
+    showTitleBubble.value = false
+  } else {
+    description.value = result
+    showDescriptionResult.value = false
+    showDescriptionBubble.value = false
+  }
+}
+
+const handleDiscard = (field: 'title' | 'description') => {
+  if (field === 'title') {
+    showTitleResult.value = false
+    showTitleBubble.value = false
+  } else {
+    showDescriptionResult.value = false
+    showDescriptionBubble.value = false
+  }
+}
+
+const handleTryAgain = (field: 'title' | 'description') => {
+  if (lastRewritePayload.value) {
+    handleAIRewrite(lastRewritePayload.value, field)
+  }
+}
+
+const handleCustomPrompt = (prompt: string, field: 'title' | 'description') => {
+  const options = {
+    operation: 'custom',
+    prompt: prompt
+  }
+  handleAIRewrite(options, field)
+}
+
+// Selection state management (for compatibility with AI bubble menu)
+const setSelectionState = () => {
+  // Implementation for maintaining selection state
+}
+
+const restoreEditorState = () => {
+  // Implementation for restoring editor state
+}
+
+// Hide bubble menus when clicking outside
+onMounted(() => {
+  const handleClickOutside = (event: MouseEvent) => {
+    const target = event.target as HTMLElement
+
+    // Check if the click is inside any bubble menu
+    const bubbleMenus = document.querySelectorAll('.ai-bubble-menu')
+    let clickedInsideBubble = false
+
+    bubbleMenus.forEach((menu) => {
+      if (menu.contains(target)) {
+        clickedInsideBubble = true
+      }
+    })
+
+    // Check if the click is directly on an AI button or its children
+    const clickedButton = target.closest('button')
+    const isAIButton =
+      clickedButton &&
+      (clickedButton.querySelector('.lucide-sparkles') !== null ||
+        target.classList.contains('lucide-sparkles') ||
+        target.closest('.lucide-sparkles'))
+
+    // Check if clicking on textarea elements (to allow text selection)
+    const isTextarea =
+      target.tagName === 'TEXTAREA' || target.closest('textarea')
+
+    // Only hide if clicking outside bubble menus, not on AI buttons, and not on textareas
+    if (!clickedInsideBubble && !isAIButton && !isTextarea) {
+      showTitleBubble.value = false
+      showDescriptionBubble.value = false
+    }
+  }
+
+  // Use capture phase to catch events before they're stopped
+  document.addEventListener('click', handleClickOutside, true)
+
+  // Cleanup on unmount
+  onUnmounted(() => {
+    document.removeEventListener('click', handleClickOutside, true)
+  })
+})
+</script>

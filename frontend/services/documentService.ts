@@ -3,7 +3,8 @@
 import type {
   ContentBlock,
   ContentDocument,
-  ContentDocumentList
+  ContentDocumentList,
+  ContentMetadata
 } from '~/types/content'
 import type { Document, DocumentList } from '~/types/document'
 import type { DocumentMetadata } from '~/types/metadata'
@@ -148,6 +149,32 @@ const rewriteContentDocumentContent = (
   )
 }
 
+const fetchContentMetadata = (id: number) =>
+  $fetch<ContentMetadata>(`/api/content-optimizations/${id}/metadata`)
+
+const updateContentMetadata = (id: number, payload: any) =>
+  $fetch<ContentMetadata>(`/api/content-optimizations/${id}/metadata`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload
+  })
+
+const rewriteContentMetadata = (
+  id: number,
+  payload: any,
+  events?: StreamingEvents
+) => {
+  return streamSSE(
+    `/api/content-optimizations/${id}/metadata/rewrite`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    },
+    events
+  )
+}
+
 // ------------------------------------------------------------------------
 // EXPORT
 // ------------------------------------------------------------------------
@@ -177,5 +204,8 @@ export const DocumentService = {
   updateContentDocumentContent,
   deleteMultiContentBlocks,
   restoreMultiContentBlocks,
-  rewriteContentDocumentContent
+  rewriteContentDocumentContent,
+  fetchContentMetadata,
+  updateContentMetadata,
+  rewriteContentMetadata
 }

@@ -12,24 +12,16 @@ const md = new MarkdownIt({
 const originalParse = md.parse
 md.parse = function (src, env) {
   const tokens = originalParse.call(this, src, env)
-  console.log(
-    'Markdown-it tokens:',
-    tokens.filter((token) => token.type === 'image')
-  )
   return tokens
 }
 
 // Simple image converter function
 function convertImagesToHtml(content: string): string {
-  console.log('Input content for image conversion:', content)
-
   // Match ![alt](url) pattern
   const imageRegex = /!\[([^\]]*)\]\(([^)]+)\)/g
   const matches = content.match(imageRegex)
-  console.log('Regex matches found:', matches)
 
   return content.replace(imageRegex, (match, alt, url) => {
-    console.log('Found image:', { alt, url })
     return `<img src="${url}" alt="${alt}" class="editor-image" />`
   })
 }
@@ -112,10 +104,6 @@ function convertBlockToHtml(block: ContentBlock): string {
     // First convert images manually, then parse with markdown-it
     const contentWithImages = convertImagesToHtml(block.content)
     content = md.render(contentWithImages)
-    console.log('Block type:', block.type)
-    console.log('Block content:', block.content)
-    console.log('Content with images:', contentWithImages)
-    console.log('Final parsed content:', content)
   }
 
   // Wrap in customBlock div with all attributes

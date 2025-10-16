@@ -6,6 +6,9 @@
     <LibraryTiptapExtensionsBubbleMenu
       :editor="(editor as Editor)"
       v-if="editor" />
+
+    <DocumentContentMetadata />
+
     <div class="flex flex-col flex-1 px-px bg-white overflow-auto">
       <div class="flex justify-center">
         <div
@@ -128,7 +131,6 @@ const updateElementPositionsThrottled = throttle(updateElementPositions, 100)
 onMounted(() => {
   // Convert all content to HTML with customBlock attributes
   const htmlContent = convertJsonToTiptap(props.content)
-  console.log('Final HTML content:', htmlContent)
 
   editor.value = new Editor({
     extensions: [
