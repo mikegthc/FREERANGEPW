@@ -197,6 +197,7 @@ export interface DocumentMetadata {
   tracked_page_insights_completed_at: string
   tracked_page_processing_completed_at: string
   default_keyword_scoring_weights: number[]
+  keyword_scoring_weights: number[]
 }
 
 export interface Scoring {

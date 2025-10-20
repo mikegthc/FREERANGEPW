@@ -6,12 +6,14 @@ import type {
   ContentMetadata
 } from '~/types/content'
 import { DocumentService } from '~/services/documentService'
+import type { DocumentMetadata } from '~/types/metadata'
 
 export const useContentStore = defineStore('content', () => {
   const { toast } = useToast()
 
   const document = ref<ContentDocument | null>(null)
   const documentContent = ref<ContentBlock[] | null>(null)
+  const documentMetadata = ref<DocumentMetadata | null>(null)
   const overview = ref<DocumentOverview | null>()
   const performance = ref<DocumentPerformance | null>()
   const keywordsAnalysis = ref<DocumentKeywordAnalysis | null>()
@@ -53,6 +55,10 @@ export const useContentStore = defineStore('content', () => {
       contentMetadata.value = await DocumentService.fetchContentMetadata(
         document.value.id
       )
+
+      documentMetadata.value = await DocumentService.fetchMetadata(
+        document.value.brief_id.toString()
+      )
     } catch (error) {
       console.error('[DocumentStore] Failed to fetch document:', error)
       throw error
@@ -73,14 +79,31 @@ export const useContentStore = defineStore('content', () => {
   const resetDocument = () => {
     document.value = null
     documentContent.value = null
+    documentMetadata.value = null
+    overview.value = null
+    performance.value = null
     keywordsAnalysis.value = null
     competitorAnalysis.value = null
+    seoStructure.value = null
+    contentMetadata.value = null
+  }
+
+  const refreshKeywordData = async () => {
+    try {
+      // Mark as loading by clearing current analysis
+      keywordsAnalysis.value = null
+      keywordsAnalysis.value = await DocumentService.fetchKeywords(document.value?.brief_id)
+    } catch (error) {
+      console.error('[DocumentStore] Failed to refresh keyword data:', error)
+      throw error
+    }
   }
 
   return {
     document,
     updateDocument,
     documentContent,
+    documentMetadata,
     overview,
     performance,
     keywordsAnalysis,
@@ -88,6 +111,7 @@ export const useContentStore = defineStore('content', () => {
     seoStructure,
     fetchDocument,
     resetDocument,
-    contentMetadata
+    contentMetadata,
+    refreshKeywordData
   }
 })
