@@ -76,7 +76,7 @@
                 </div>
               </div>
 
-              <ul class="p-2 max-h-40 overflow-y-auto">
+              <ul class="p-2 max-h-40 overflow-y-auto visiblescrollbar">
                 <li
                   v-for="item in filteredCheckboxItems"
                   :key="item.id"
