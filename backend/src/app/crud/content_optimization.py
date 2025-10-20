@@ -245,7 +245,7 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
         return above, below
 
     async def get_by_snapshot(
-        self, db: AsyncSession, *, snapshot_id: int, skip: int = 0, limit: int = 100
+        self, db: AsyncSession, *, snapshot_id: int, skip: int = 0, limit: int = 2000
     ) -> Sequence[PageContent]:
         """Get brief sections by brief ID."""
         query = (
