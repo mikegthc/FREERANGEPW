@@ -77,7 +77,7 @@ const changeSuggestedState = async () => {
     const data: any = await $fetch(`/api/keywords/${suggestion.id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: { suggested: suggestion.suggested }
+      body: { suggested: !suggestion.suggested }
     })
 
     if (!suggestion.suggested) {

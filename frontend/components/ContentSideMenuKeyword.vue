@@ -4,11 +4,51 @@
       class="flex p-4 items-center gap-2 self-stretch border-b border-zinc-200">
       <LucideTextSelect class="w-4 h-4" />
       <span class="text-sm font-semibold flex-1">Keywords</span>
-      <Button
-        :variant="'outline'"
-        class="ml-auto text-xs px-2 py-2 h-8 color-text-muted">
-        Open Keyword Analysis
-      </Button>
+      <Sheet
+        v-if="contentStore.keywordsAnalysis?.keyword_suggestions?.data"
+        @update:open="sheetOpen">
+        <SheetTrigger as-child>
+          <Button
+            :variant="'outline'"
+            class="ml-auto text-xs px-2 py-2 h-8 color-text-muted">
+            Open Keyword Analysis
+            <LucideMoveDiagonal
+              class="ml-1"
+              :size="16"
+              :stroke-width="1" />
+          </Button>
+        </SheetTrigger>
+        <SheetContent
+          class="h-screen p-0"
+          side="bottom">
+          <SheetHeader class="px-3 py-2 shadow-sm border-b">
+            <SheetTitle class="text-sm flex gap-2 items-center">
+              <Button
+                variant="outline"
+                class="py-1 px-3">
+                <LucideTextSelect
+                  :size="16"
+                  :stroke-width="1" />
+              </Button>
+              Keyword Analysis
+            </SheetTitle>
+          </SheetHeader>
+          <div class="mb-8 p-3 overflow-auto h-[calc(100vh-56px)]">
+            <div class="px-2 col-span-2 text-sm">
+              <DocumentDataTable
+                :data="contentStore.keywordsAnalysis?.keyword_suggestions.data"
+                :competitors="
+                  contentStore.keywordsAnalysis?.keyword_suggestions.competitors
+                "
+                :mode="'advanced'"
+                :show_similarity="true"
+                :scoring="scoringData"
+                @suggestion-status-change="refreshKeywordData"
+                @newKeywordsAdded="refreshKeywordData" />
+            </div>
+          </div>
+        </SheetContent>
+      </Sheet>
       <button
         @click="emit('onClose')"
         class="p-2">
@@ -37,9 +77,19 @@
         Suggested Keywords
       </div>
 
+      <!-- Loading state for keyword list -->
       <div
+        v-if="isRefreshing"
+        class="flex items-center gap-2 p-2 text-xs text-zinc-500">
+        <LucideLoader class="w-4 h-4 animate-spin" />
+        Refreshing keyword suggestions...
+      </div>
+
+      <div
+        v-else
         class="flex p-2 items-center gap-3 self-stretch border-b border-zinc-200 border-dashed"
-        v-for="suggestion in keywords">
+        v-for="suggestion in keywordsMapped"
+        :key="suggestion.id">
         <div
           class="flex w-12 h-7 px-1 justify-center items-center rounded-md border text-center text-sm"
           :class="getNumberColorClasses(suggestion.count, suggestion.average)">
@@ -57,23 +107,56 @@
 import {
   LucideCopy,
   LucideHeading1,
+  LucideLoader,
+  LucideMoveDiagonal,
   LucideTextSelect,
   LucideX
 } from 'lucide-vue-next'
 import { useContentStore } from '~/store/content'
+import type { Scoring } from '~/types/metadata'
 
 const emit = defineEmits(['onClose'])
 
-const { keywordsAnalysis } = useContentStore()
+const contentStore = useContentStore()
 
-const keywords = computed(() => {
-  return keywordsAnalysis?.keyword_suggestions.data.map((item) => {
-    return {
-      ...item,
-      count: countKeywordsEditor(item.keyword),
-      average: getAvarageCompetitors(item.values)
+const isRefreshing = computed(() => !contentStore.keywordsAnalysis)
+
+const keywordsMapped = computed(() => {
+  return contentStore.keywordsAnalysis?.keyword_suggestions.data
+    .filter((item) => {
+      return item.suggested === true
+    })
+    .map((item) => {
+      return {
+        ...item,
+        count: countKeywordsEditor(item.keyword),
+        average: getAvarageCompetitors(item.values)
+      }
+    })
+})
+
+const sheetOpen = async (openState: boolean) => {
+  if (openState === false) {
+    if (tableDataChanged.value === true) {
+      if (!contentStore.document?.brief_id) return
+      await contentStore.refreshKeywordData()
     }
-  })
+  }
+}
+
+const tableDataChanged = ref(false)
+
+const refreshKeywordData = () => {
+  tableDataChanged.value = true
+}
+
+const scoringData = computed<Scoring>(() => {
+  return {
+    default:
+      contentStore.documentMetadata?.default_keyword_scoring_weights || [],
+    weights:
+      contentStore.documentMetadata?.default_keyword_scoring_weights || []
+  }
 })
 
 const countKeywordsEditor = (keyword: string) => {
@@ -93,7 +176,6 @@ const countKeywordsEditor = (keyword: string) => {
 }
 
 const getAvarageCompetitors = (values: number[]) => {
-  console.log(Math.round(values.reduce((a, b) => a + b) / values.length))
   return Math.round(values.reduce((a, b) => a + b) / values.length)
 }
 
@@ -106,7 +188,6 @@ const getNumberColorClasses = (count: number, average: number) => {
   }
 
   if (ratio >= 0.8) {
-    console.log(ratio, count, average)
     return 'text-emerald-700 border-green-200 bg-green-50' + ' ' + ratio
   } else if (ratio < 0.4) {
     return 'border-zinc-200 bg-zinc-50'

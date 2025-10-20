@@ -124,6 +124,10 @@ const labelSteps = computed(() => {
   return Array.from({ length: 5 }, (_, i) => i * stepSize)
 })
 
+const onSliderRelease = (field: string, value: number) => {
+  console.log(field, value)
+}
+
 // let inputHistory = sliderFields.map((a, e) => {
 //   return a.key
 // })
