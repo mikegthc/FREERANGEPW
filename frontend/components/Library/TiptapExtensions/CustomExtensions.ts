@@ -79,7 +79,6 @@ export const CustomBlock = Node.create({
           const block_id = node.attrs.id
 
           const payload = {
-            position: node.attrs.position,
             level: Number(node.attrs.level) ?? undefined,
             type: node.attrs.type,
             target_id: Number(node.attrs.target_id) ?? undefined,
