@@ -60,7 +60,7 @@ export const useContentStore = defineStore('content', () => {
   }
 
   const updateDocument = async (payload: any) => {
-    if (typeof document.value?.id != 'number') {
+    if (!document.value?.id) {
       return
     }
 

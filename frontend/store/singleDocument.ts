@@ -17,8 +17,8 @@ export const useSingleDocumentStore = defineStore('singleDocument', () => {
     document.value = documentItem
   }
 
-  const updateDocument = async (payload) => {
-    if (typeof document.value?.id != 'string') {
+  const updateDocument = async (payload: any) => {
+    if (!document.value?.id) {
       return
     }
 
