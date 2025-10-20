@@ -42,7 +42,7 @@
         </button>
         <button
           class="flex p-1.5 items-center gap-2 self-stretch"
-          @click="discardText">
+          @click="emit('discard')">
           <LucideX
             :size="16"
             :stroke-width="2"
@@ -54,7 +54,7 @@
       <div class="flex flex-col items-start self-stretch p-1">
         <button
           class="flex p-1.5 items-center gap-2 self-stretch"
-          @click="tryAgain">
+          @click="emit('tryagain')">
           <LucideCornerUpLeft
             :size="16"
             :stroke-width="2"

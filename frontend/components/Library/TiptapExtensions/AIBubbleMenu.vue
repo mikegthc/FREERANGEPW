@@ -59,17 +59,33 @@
           <div class="absolute left-full top-0 pl-2">
             <div
               v-show="openMenu.item1"
-              class="w-[17rem] rounded-md bg-white shadow-md">
+              class="w-[17rem] rounded-md bg-white shadow-md border">
+              <div class="p-2 border-b">
+                <div class="relative">
+                  <LucideSearch
+                    :size="14"
+                    :stroke-width="2"
+                    class="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
+                  <Input
+                    v-model="searchQuery"
+                    placeholder="Search keywords..."
+                    class="h-8 text-xs pl-7 pr-2 py-1"
+                    @pointerdown.stop
+                    @mousedown.stop
+                    @click.stop />
+                </div>
+              </div>
+
               <ul class="p-2 max-h-40 overflow-y-auto">
                 <li
-                  v-for="item in computedCheckboxItems"
+                  v-for="item in filteredCheckboxItems"
                   :key="item.id"
                   class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
                   <Checkbox
                     :id="`checkbox_${item.id}`"
                     :checked="selectedCheckboxes.includes(item.label)"
                     @update:modelValue="
-                      (val) => toggleCheckbox(item.label, val)
+                      (val) => toggleCheckbox(item.label, !!val)
                     " />
                   <label
                     :for="`checkbox_${item.id}`"
@@ -146,6 +162,7 @@ import {
   LucidePlay,
   LucideRefreshCcw,
   LucideRefreshCcwDot,
+  LucideSearch,
   LucideSparkles
 } from 'lucide-vue-next'
 import { useContentStore } from '~/store/content'
@@ -160,7 +177,6 @@ const closeTimers = ref<{ [key: string]: number }>({})
 const { keywordsAnalysis } = useContentStore()
 
 const computedCheckboxItems = computed(() => {
-  console.log(topNode)
   if (topNode.attrs.target_id) {
     return keywordsAnalysis?.keyword_placement_suggestions
       .find((item) => {
@@ -176,9 +192,18 @@ const computedCheckboxItems = computed(() => {
   }
 })
 
+const searchQuery = ref('')
+
+const filteredCheckboxItems = computed(() => {
+  const items = computedCheckboxItems.value || []
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return items
+  return items.filter((it: any) => it.label.toLowerCase().includes(q))
+})
+
 const selectedCheckboxes = ref<string[]>([])
 
-const toggleCheckbox = (keyword: string, checked: string) => {
+const toggleCheckbox = (keyword: string, checked: boolean) => {
   console.log(topNode)
   if (checked) {
     if (!selectedCheckboxes.value.includes(keyword)) {
