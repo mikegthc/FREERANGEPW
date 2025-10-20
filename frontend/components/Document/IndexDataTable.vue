@@ -1052,9 +1052,8 @@ const documentCreated = async (payload: {
 }
 
 const tableRowClicked = (row: Row<ApiDocument>) => {
-  if (row.original.status === 'completed') {
+  if (['completed', 'draft'].includes(row.original.status)) {
     navigateTo(`/documents/${row.original.id.toString()}`)
-  } else {
   }
 }
 
