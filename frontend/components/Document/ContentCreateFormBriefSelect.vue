@@ -26,7 +26,10 @@
               :key="brief.id"
               :value="brief.id"
               @select="itemSelected(brief)">
-              {{ getIDString(brief.id, '#SB') }} {{ brief.title }}
+              <span class="color-text-muted mr-2">
+                {{ getIDString(brief.id, '#SB') }}
+              </span>
+              {{ brief.title }}
             </CommandItem>
           </CommandGroup>
         </CommandList>
@@ -39,6 +42,8 @@
 import { debounce } from 'lodash-es'
 import { LucideChevronDown, LucideChevronsUpDown } from 'lucide-vue-next'
 import { DocumentService } from '~/services/documentService'
+import { getIDString } from '~/utils'
+import type { Document } from '~/types/document'
 
 const popoverOpen = ref<boolean>(false)
 const loading = ref(false)
@@ -48,39 +53,97 @@ const modelValue = defineModel()
 
 const selectedBriefLabel = ref<string | null>(null)
 
-const fetchFrameworks = debounce(async (query: string) => {
-  if (!query) {
-    briefs.value = []
+// Cache for document requests
+const cache = ref<Map<string, { data: Document[]; timestamp: number }>>(
+  new Map()
+)
+const CACHE_DURATION = 5 * 60 * 1000 // 5 minutes in milliseconds
+
+// Cache utility functions
+const getCacheKey = (query: string) => query || 'all-documents'
+
+const isCacheValid = (timestamp: number) => {
+  return Date.now() - timestamp < CACHE_DURATION
+}
+
+const getCachedData = (key: string): Document[] | null => {
+  const cached = cache.value.get(key)
+  if (cached && isCacheValid(cached.timestamp)) {
+    return cached.data
+  }
+  return null
+}
+
+const setCachedData = (key: string, data: Document[]) => {
+  cache.value.set(key, {
+    data,
+    timestamp: Date.now()
+  })
+}
+
+const clearCache = () => {
+  cache.value.clear()
+}
+
+const invalidateCache = (key?: string) => {
+  if (key) {
+    cache.value.delete(key)
+  } else {
+    cache.value.clear()
+  }
+}
+
+const fetchDocuments = async (query: string = '') => {
+  const cacheKey = getCacheKey(query)
+  const cachedData = getCachedData(cacheKey)
+
+  if (cachedData) {
+    briefs.value = cachedData
     return
   }
 
   loading.value = true
   try {
-    // Example: call your API with query param
-    const res = await DocumentService.fetchDocuments({
-      search: encodeURIComponent(query),
-      limit: 50,
+    const params: any = {
+      limit: 10,
       skip: 0
-    })
+    }
 
-    // Expecting API returns [{ value, label }, ...]
+    // Add search parameter only if query is provided
+    if (query) {
+      params.search = encodeURIComponent(query)
+    } else {
+      // Only add status filter for initial load (no search)
+      params.status = 'completed'
+    }
+
+    const res = await DocumentService.fetchDocuments(params)
     briefs.value = res.items
+    setCachedData(cacheKey, res.items)
   } catch (err) {
     console.error('Fetch error:', err)
     briefs.value = []
   } finally {
     loading.value = false
   }
+}
+
+const fetchBriefs = debounce(async (query: string) => {
+  await fetchDocuments(query)
 }, 400) // 400ms debounce
 
 const onInput = (e: Event) => {
   const query = (e.target as HTMLInputElement).value
-  fetchFrameworks(query)
+  fetchBriefs(query)
 }
 
-const itemSelected = (brief) => {
+const itemSelected = (brief: Document) => {
   popoverOpen.value = false
   selectedBriefLabel.value = `${getIDString(brief.id, '#SB')} ${brief.title}`
   modelValue.value = brief.id
 }
+
+onMounted(() => {
+  fetchDocuments()
+})
 </script>
