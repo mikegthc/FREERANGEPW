@@ -71,6 +71,7 @@ async def get_content_optimizations(
     skip: int = 0,
     limit: int = 100,
     search: str | None = None,
+    status: str | None = None,
     db: AsyncSession = Depends(get_db),
     default_tenant: Tenant = Depends(get_default_tenant),
     current_user: User = Depends(get_current_user),
@@ -91,6 +92,9 @@ async def get_content_optimizations(
 
     if tenant_id:
         base_q = base_q.where(ContentOptimization.tenant_id == tenant_id)
+
+    if status:
+        base_q = base_q.where(ContentOptimization.status == status)
 
     if search:
         search = search.strip()
@@ -119,6 +123,7 @@ async def get_content_optimizations(
             "size",
             "tenant_id",
             "search",
+            "status",
         },
     )
 
