@@ -70,9 +70,9 @@
                     v-model="searchQuery"
                     placeholder="Search keywords..."
                     class="h-8 text-xs pl-7 pr-2 py-1"
-                    @pointerdown.stop
-                    @mousedown.stop
-                    @click.stop />
+                    @pointerdown.stop="emit('inputFocus')"
+                    @focus="emit('inputFocus')"
+                    @blur="emit('inputFocusOut')" />
                 </div>
               </div>
 
