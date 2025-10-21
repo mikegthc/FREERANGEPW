@@ -23,6 +23,7 @@ from src.app.core.utils.html import (
     extract_plain_metadata_from_html,
     extract_twitter_metadata_from_html,
 )
+from src.app.core.utils.select_querying import apply_filters_select
 from src.app.core.utils.streaming import (
     BEGIN_REPL,
     END_REPL,
@@ -65,6 +66,7 @@ router = APIRouter(tags=["content_optimization"])
 
 @router.get("", response_model=ContentOptimizationListResponse)
 async def get_content_optimizations(
+    request: Request,
     tenant_id: int | None = None,
     skip: int = 0,
     limit: int = 100,
@@ -101,6 +103,22 @@ async def get_content_optimizations(
                 )
                 | TrackedPage.main_url.ilike(f"%{search}%")
             )
+
+    base_q = apply_filters_select(
+        base_q,
+        Brief,
+        request.query_params,
+        reserved_keys={
+            "order_by",
+            "limit",
+            "skip",
+            "offset",
+            "page",
+            "size",
+            "tenant_id",
+            "search",
+        },
+    )
 
     total_stmt = base_q.with_only_columns(func.count()).order_by(None)
     total: int = (await db.scalar(total_stmt)) or 0

@@ -26,8 +26,59 @@ from src.app.models.serp import (
     SerpQuery,
 )
 from src.app.models.tracked_page import TrackedPage
-from src.app.services.serp_service import SerpApiRequest, SerpService
+from src.app.services.serp_service import SerpApiRequest, SerpApiResponse, SerpService
 from src.app.utils import extract_domain
+
+
+async def fetch_serp_pages(
+    serp_service: SerpService,
+    base_request: dict,
+    total: int = 50,
+    page_size: int = 10,
+) -> tuple[list[dict[str, Any]], list[SerpApiResponse]]:
+    """Fetches up to `total` organic results by paging with `start` offsets of size `page_size`.
+
+    Returns (merged_results: list[dict], raw_pages: list[SerpResponse]).
+    """
+    merged = []
+    seen = set()  # de-dupe by link
+    raw_pages = []
+
+    for start in range(0, total, page_size):
+        req = {**base_request, "num": page_size, "start": start}
+        resp = await serp_service.search(req)
+        raw_pages.append(resp)
+
+        if resp.error:
+            error_msg = f"SERPAPI error: {resp.error}"
+            logger.error(error_msg)
+            if "quota" in resp.error.lower():
+                raise Exception(error_msg)
+            raise Retry(RETRY_DELAY)
+
+        if not resp.raw_data:
+            raise ValueError(
+                f"Invalid SERP API response at start={start}: missing raw_data"
+            )
+
+        organic = resp.organic_results or []
+        if not organic:
+            # No more organic results; stop early
+            break
+
+        # Merge while preserving page order & global rank
+        for item in organic:
+            url = item.get("link") or ""
+            if url and url not in seen:
+                seen.add(url)
+                merged.append(item)
+
+        # Stop if we've collected enough
+        if len(merged) >= total:
+            merged = merged[:total]
+            break
+
+    return merged, raw_pages
 
 
 async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> str:
@@ -65,6 +116,8 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                     logger.warning(error_msg)
                     raise ValidationError(error_msg)
 
+                assert document.focus_keyword is not None
+
                 # Create and validate SERP API request
                 serp_request = SerpApiRequest(
                     query=document.focus_keyword,
@@ -79,7 +132,6 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                 # Temporarily override the num_results to a higher value to find the tracked page
                 # We'll still only process the top 5 as competitors
                 serp_request_dict = serp_request.to_params()
-                serp_request_dict["num"] = 50  # Increase to 50 to have a better chance of finding the tracked page
 
                 # Get the tracked page URL if available
                 tracked_page_query = (
@@ -100,24 +152,18 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                     logger.info(
                         f"Performing SERP search for brief {brief_id} with query: {document.focus_keyword}"
                     )
+
+                    base_request = serp_request_dict
+                    base_request.pop("num", None)
+                    base_request.pop("start", None)
+
                     # Pass the modified request dictionary with increased num_results
-                    response = await serp_service.search(serp_request_dict)
+                    organic_results, _ = await fetch_serp_pages(
+                        serp_service, base_request, total=200, page_size=10
+                    )
                     await serp_service.close()
 
-                    if response.error:
-                        error_msg = f"SERPAPI error: {response.error}"
-                        logger.error(error_msg)
-                        if "quota" in response.error.lower():
-                            raise Exception(error_msg)
-                        raise Retry(RETRY_DELAY)
-
-                    # Validate response structure
-                    if not response.raw_data:
-                        logger.error("Missing raw_data in SERP API response")
-                        raise ValueError("Invalid SERP API response format")
-
                     # Get organic results with fallback
-                    organic_results = response.organic_results or []
                     if not organic_results:
                         logger.warning(f"No organic results found for brief {brief_id}")
                         return f"No organic results found for brief {brief_id}"
@@ -135,8 +181,10 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                                 break
 
                         if tracked_page_position is None:
-                            logger.info(f"Tracked page {tracked_page_url} not found in the top 50 SERP results")
-                            tracked_page_position = 51
+                            logger.info(
+                                f"Tracked page {tracked_page_url} not found in the top 100 SERP results"
+                            )
+                            tracked_page_position = 101
                     else:
                         logger.error(f"tracked page url not found for brief {brief_id}")
                     # Create records

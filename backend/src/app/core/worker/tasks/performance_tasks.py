@@ -46,7 +46,7 @@ def resolve_gsc_site_url(gsc_service: GoogleResource, main_url: str, explicit_si
     # Normalize URL-prefix candidates (GSC requires trailing slash)
     https_prefix = f"https://{domain}/"
     http_prefix = f"http://{domain}/"
-    domain_prop = f"sc-domain:{domain}"
+    domain_prop = f"sc-domain:{domain.lstrip('www.')}"
 
     # If an explicit site_url was provided, trust it first
     candidates: list[str] = []

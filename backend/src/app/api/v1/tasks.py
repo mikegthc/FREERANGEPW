@@ -1,29 +1,21 @@
-from typing import Any
+from dataclasses import asdict
 
 from arq import ArqRedis
 from arq.jobs import Job as ArqJob
-from arq.jobs import JobDef
-from fastapi import APIRouter, Depends, Request
-from sqlalchemy.ext.asyncio import AsyncSession
+from arq.jobs import JobStatus
+from fastapi import APIRouter, Depends, HTTPException
 
 from src.app.api.dependencies import get_arq_redis_pool
-from src.app.core.db.database import get_db
-from src.app.schemas.job import Job
+from src.app.schemas.tasks import TaskInfo
 
-router = APIRouter(prefix="/tasks", tags=["tasks"])
-
-
-@router.post("/task", response_model=Job, status_code=201)
-async def create_task(request: Request, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
-    """Create a new task."""
-    return {"id": "123", "status": "pending"}
+router = APIRouter()
 
 
-@router.get("/task/{task_id}")
+@router.get("/info/{task_id}", response_model=TaskInfo)
 async def get_task(
     task_id: str,
     arq_redis: ArqRedis = Depends(get_arq_redis_pool),
-) -> dict[str, Any] | None:
+) -> TaskInfo | None:
     """Get information about a specific background task.
 
     Parameters
@@ -37,5 +29,21 @@ async def get_task(
         A dictionary containing information about the task if found, or None otherwise.
     """
     job = ArqJob(task_id, arq_redis)
-    job_info: JobDef | None = await job.info()
-    return vars(job_info)
+    if (job_info := await job.info()) is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    job_status: JobStatus = await job.status()
+
+    job_info_dict = asdict(job_info)
+    job_try = job_info_dict.get("job_try")
+
+    return TaskInfo(
+        id=task_id,
+        function=job_info.function,
+        status=job_status,
+        result=job_info_dict.get("result"),
+        enqueue_time=job_info.enqueue_time,
+        start_time=job_info_dict.get("start_time"),
+        finish_time=job_info_dict.get("finish_time"),
+        success=job_info_dict.get("success"),
+        job_try=int(job_try) if job_try else None,
+    )
