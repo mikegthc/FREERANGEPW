@@ -6,6 +6,7 @@ from enum import Enum as PyEnum
 from typing import Optional, Protocol, TypeVar, cast, runtime_checkable
 
 from fastapi import HTTPException
+from loguru import logger
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import DeclarativeBase, Mapper
@@ -167,6 +168,7 @@ def apply_filters_select(
 
         field_name = _alias_lookup(field_name, alias_map)
         if field_name not in colmap:
+            logger.warning(f"Unknown filter field: {field_name}")
             continue
 
         col = colmap[field_name]
