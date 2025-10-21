@@ -1,5 +1,5 @@
 <template>
-  <div v-if="documentStore.documentsFetched">
+  <div v-if="store.documentsFetched">
     <div>
       <div class="flex items-center justify-between py-4">
         <div class="flex gap-4">
@@ -8,6 +8,8 @@
             placeholder="Search..."
             aria-label="Search documents"
             @update:model-value="onGlobalFilterChange" />
+
+          <!-- Tenant Filter (for both modes) -->
           <Select
             aria-description="Team of the brief"
             :aria-describedby="undefined"
@@ -33,6 +35,50 @@
               </SelectGroup>
             </SelectContent>
           </Select>
+
+          <!-- Language Filter (for both modes) -->
+          <Select
+            aria-description="Language of the document"
+            :aria-describedby="undefined"
+            @update:model-value="onFilterChange($event, 'language')"
+            v-model:model-value="filteredLanguage">
+            <SelectTrigger class="min-w-40 bg-white">
+              <SelectValue placeholder="Language" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="0">Any language</SelectItem>
+                <SelectItem
+                  v-for="(language, languageKey) in languages"
+                  :key="languageKey"
+                  :value="String(languageKey)">
+                  {{ language }}({{ languageKey }})
+                </SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+
+          <!-- Status Filter (for both modes) -->
+          <Select
+            aria-description="Status of the document"
+            :aria-describedby="undefined"
+            @update:model-value="onFilterChange($event, 'status')"
+            v-model:model-value="filteredStatus">
+            <SelectTrigger class="min-w-40 bg-white">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                <SelectItem value="0">Any status</SelectItem>
+                <SelectItem
+                  v-for="(status, statusKey) in statuses"
+                  :key="statusKey"
+                  :value="String(statusKey)">
+                  {{ status }}
+                </SelectItem>
+              </SelectGroup>
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
@@ -43,15 +89,19 @@
               <TableHead class="text-center w-[5.5rem]">ID</TableHead>
               <TableHead>Document</TableHead>
               <TableHead class="text-center w-24">Created by</TableHead>
-              <TableHead class="text-center w-24">Team</TableHead>
+              <TableHead
+                class="text-center w-24"
+                v-if="mode === 'seo_brief'">
+                Team
+              </TableHead>
               <TableHead class="text-centerw-28">Updated</TableHead>
               <TableHead class="w-36">Status</TableHead>
               <TableHead class="w-10"></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            <TableRow v-if="documentStore.isLoading">
-              <TableCell :colspan="6">
+            <TableRow v-if="store.isLoading">
+              <TableCell :colspan="mode === 'seo_brief' ? 7 : 6">
                 <div class="flex items-center space-x-4 p-4">
                   <Skeleton class="h-12 w-12" />
                   <div class="space-y-2 flex-1">
@@ -79,7 +129,7 @@
                         class="flex justify-center items-center w-6 h-6 bg-yellow-50 border border-yellow-300 text-yellow-700">
                         <LucideFileEdit :size="20" />
                       </div>
-                      {{ getIDString(row.original.id, '# CO') }}
+                      {{ getIDString(String(row.original.id), '# CO') }}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -128,13 +178,14 @@
                     <div
                       class="flex flex-col items-center justify-center w-full gap-2 color-text-muted py-4 px-2 text-xs">
                       <Avatar class="h-8 w-8">
-                        <AvatarFallback :title="row.original.created_by_name">
-                          {{ getInitials(row.original.created_by_name) }}
+                        <AvatarFallback
+                          :title="row.original.created_by_name || ''">
+                          {{ getInitials(row.original.created_by_name || '') }}
                         </AvatarFallback>
                       </Avatar>
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell v-if="mode === 'seo_brief'">
                     <div>
                       {{ getTenantName(row.original.tenant_id) }}
                     </div>
@@ -175,7 +226,7 @@
                         </DropdownMenuTrigger>
                         <DropdownMenuContent>
                           <DropdownMenuItem
-                            @click="documentToDelete.value = row.original"
+                            @click="documentToDelete = row.original"
                             class="text-red-600">
                             <LucideTrash class="mr-2 h-4 w-4" />
                             Delete
@@ -194,12 +245,9 @@
             </template>
 
             <TableRow
-              v-if="
-                !table.getRowModel().rows?.length &&
-                !documentStore.isCreatingDocument
-              ">
+              v-if="!table.getRowModel().rows?.length && !isCreatingDocument">
               <TableCell
-                :colspan="6"
+                :colspan="mode === 'seo_brief' ? 7 : 6"
                 class="h-24 text-center">
                 No results.
               </TableCell>
@@ -306,6 +354,7 @@ import {
   DialogTitle
 } from '~/components/ui/dialog'
 import { useDocumentStore } from '~/store/document'
+import { useContentsStore } from '~/store/contents'
 import { useToast } from '~/components/ui/toast'
 import { useHead } from '#imports'
 import { navigateTo } from '#app'
@@ -318,6 +367,25 @@ import DocumentIndexDataTableCellTitle from './IndexDataTable/Cell/Title.vue'
 import DocumentIndexDataTableCellURL from './IndexDataTable/Cell/URL.vue'
 import Button from '../ui/button/Button.vue'
 import { eventbus } from '~/utils/eventbus'
+import { languages, statuses } from '~/constants/general'
+
+// Props
+const props = defineProps<{
+  mode?: 'seo_brief' | 'content_optimizer'
+}>()
+
+const mode = ref(props.mode || 'seo_brief')
+
+// Watch for prop changes
+watch(
+  () => props.mode,
+  (newMode) => {
+    if (newMode) {
+      mode.value = newMode
+    }
+  },
+  { immediate: true }
+)
 
 const columnHelper = createColumnHelper<ApiDocument>()
 
@@ -381,22 +449,24 @@ interface BriefMetadata {
 }
 
 interface ApiDocument {
-  id: string
+  id: string | number
   tenant_id: number
   title: string
-  description: string
+  description?: string
   status: string
-  priority: number
+  priority?: number
   focus_keyword: string
-  brief_metadata: BriefMetadata
+  brief_metadata?: BriefMetadata
   country: string
   language: string
-  url: string | null
+  url?: string | null
   created_by_name?: string
   tracked_page_url?: string | null
   created_at: string
-  page_type: string
-  is_deleted: boolean
+  page_type?: string
+  is_deleted?: boolean
+  brief_id?: number
+  page_snapshot_id?: number
 }
 
 interface TableRow {
@@ -404,12 +474,29 @@ interface TableRow {
   getValue: (key: string) => string | null
 }
 
-const { data: userData } = await useFetch('/api/user-data')
+const { data: userData } = (await useFetch('/api/user-data')) as {
+  data: Ref<{ is_superuser?: boolean }>
+}
 const TENANT_FILTER_KEY = 'tenant_filter'
 
 const documentStore = useDocumentStore()
+const contentsStore = useContentsStore()
 const { toast } = useToast()
 const api = useApi()
+
+// Use the appropriate store based on mode
+const store = computed(() =>
+  mode.value === 'seo_brief' ? documentStore : contentsStore
+)
+
+// Computed property for isCreatingDocument
+const isCreatingDocument = computed(() => {
+  if (mode.value === 'seo_brief') {
+    return documentStore.isCreatingDocument
+  } else {
+    return false // contentsStore doesn't have this property
+  }
+})
 
 // Add polling mechanism for document processing
 const pollingInterval = ref<number | null>(null)
@@ -746,86 +833,180 @@ const stopPolling = () => {
   }
 }
 
+const tenantID = ref('')
+const filteredLanguage = ref('')
+const filteredStatus = ref('')
+
+// Helper function to get current filter state
+const getCurrentFilters = () => {
+  const filters: Record<string, any> = {}
+
+  // Add search filter if present
+  const currentFilters =
+    mode.value === 'seo_brief'
+      ? (documentStore.documentFilterParameters.filters as Record<string, any>)
+      : (contentsStore.documentFilterParameters.filters as Record<string, any>)
+
+  if (currentFilters.search) {
+    filters.search = currentFilters.search
+  }
+
+  // Add tenant filter if not "Any team"
+  if (tenantID.value && tenantID.value !== '0') {
+    filters.tenant_id = tenantID.value
+  }
+
+  // Add language filter if not "Any language"
+  if (filteredLanguage.value && filteredLanguage.value !== '0') {
+    filters.language = filteredLanguage.value
+  }
+
+  // Add status filter if not "Any status"
+  if (filteredStatus.value && filteredStatus.value !== '0') {
+    filters.status = filteredStatus.value
+  }
+
+  return filters
+}
+
+// Watch for mode changes and refetch data
+watch(
+  mode,
+  async (newMode, oldMode) => {
+    if (newMode !== oldMode) {
+      console.log(`[DEBUG] Mode changed from ${oldMode} to ${newMode}`)
+
+      // Don't reset filters - keep them persistent across mode switches
+      // filteredLanguage.value = ''
+      // filteredStatus.value = ''
+      // tenantID.value = ''
+
+      // Reset pagination
+      pagination.value.pageIndex = 0
+
+      // Initialize tenant filter for both modes (only if not already set)
+      if (newMode === 'content_optimizer' && !tenantID.value) {
+        const tenantLSValue = getTenantFilter()
+        let defaultTenantId =
+          documentStore.tenants.find((e) => e.selected === true)?.id ?? null
+        if (tenantLSValue != null) {
+          defaultTenantId = tenantLSValue === 0 ? null : tenantLSValue
+        }
+        tenantID.value = defaultTenantId ? defaultTenantId.toString() : '0'
+      }
+
+      // Initialize language and status filters for SEO Brief mode (only if not already set)
+      if (newMode === 'seo_brief' && !filteredLanguage.value) {
+        filteredLanguage.value = ''
+      }
+      if (newMode === 'seo_brief' && !filteredStatus.value) {
+        filteredStatus.value = ''
+      }
+
+      // Fetch data for the new mode with current filters
+      if (newMode === 'seo_brief') {
+        await documentStore.fetchDocuments({
+          filters: getCurrentFilters()
+        })
+      } else {
+        await contentsStore.fetchContentDocuments({
+          filters: getCurrentFilters()
+        })
+      }
+    }
+  },
+  { immediate: false }
+)
+
 // Clean up on component unmount
 onUnmounted(() => {
   stopPolling()
-  eventbus.off('documentCreated', documentCreated)
+  if (mode.value === 'seo_brief') {
+    eventbus.off('documentCreated', documentCreated as any)
+  }
 })
-
-const tenantID = ref('')
 
 // Initialize document statuses on mount
 onMounted(async () => {
-  eventbus.on('documentCreated', documentCreated)
+  // Fetch tenants for both modes (needed for tenant filter)
   await documentStore.fetchTenants()
 
-  const tenantLSValue = getTenantFilter()
-  // Set the default tenant ID
-  let defaultTenantId =
-    documentStore.tenants.find((e) => e.selected === true)?.id ?? null
-  if (tenantLSValue != null) {
-    defaultTenantId = tenantLSValue === 0 ? null : tenantLSValue
-  }
+  if (mode.value === 'seo_brief') {
+    eventbus.on('documentCreated', documentCreated as any)
 
-  tenantID.value = defaultTenantId ? defaultTenantId.toString() : '0'
+    const tenantLSValue = getTenantFilter()
+    // Set the default tenant ID
+    let defaultTenantId =
+      documentStore.tenants.find((e) => e.selected === true)?.id ?? null
+    if (tenantLSValue != null) {
+      defaultTenantId = tenantLSValue === 0 ? null : tenantLSValue
+    }
 
-  if (tenantID.value == '0') {
-    await documentStore.fetchDocuments()
-  } else {
-    await documentStore.fetchDocuments({
-      filters: { tenant_id: tenantID.value }
-    })
-  }
+    tenantID.value = defaultTenantId ? defaultTenantId.toString() : '0'
 
-  // Update column visibility based on tenant count and superuser status
-  columnVisibility.value = {
-    ...columnVisibility.value,
-    tenant_id:
-      documentStore.tenants.length > 1 ||
-      (userData && userData.is_superuser === true)
-  }
+    if (tenantID.value == '0') {
+      await documentStore.fetchDocuments({
+        filters: getCurrentFilters()
+      })
+    } else {
+      await documentStore.fetchDocuments({
+        filters: { ...getCurrentFilters(), tenant_id: tenantID.value }
+      })
+    }
 
-  // Apply the tenant filter if a default tenant is selected and user has multiple tenants
+    // Update column visibility based on tenant count and superuser status
+    columnVisibility.value = {
+      ...columnVisibility.value,
+      tenant_id:
+        documentStore.tenants.length > 1 ||
+        (userData.value && userData.value.is_superuser === true)
+    }
 
-  // Initialize document statuses
-  documentStore.documents.forEach((doc) => {
-    documentStatuses.value[doc.id] = doc.status
+    // Initialize document statuses
+    documentStore.documents.forEach((doc) => {
+      documentStatuses.value[doc.id] = doc.status
 
-    // Initialize progress based on brief_metadata if available
-    let progress = 0
-    if (doc.brief_metadata) {
-      // Use type casting to access potentially missing properties
-      const metadata = doc.brief_metadata as any
-      if (metadata.processing_progress) {
-        progress = metadata.processing_progress
+      // Initialize progress based on brief_metadata if available
+      let progress = 0
+      if (doc.brief_metadata) {
+        // Use type casting to access potentially missing properties
+        const metadata = doc.brief_metadata as any
+        if (metadata.processing_progress) {
+          progress = metadata.processing_progress
+        }
       }
+      documentProgress.value[doc.id] = progress
+
+      // Initialize task information
+      let currentTask = ''
+      let completedTasks = 0
+      const totalTasks = 7 // Always use 7 as the fixed core task count
+
+      // Initialize highest completed task count
+      highestCompletedTasksCount.value[doc.id] = completedTasks
+
+      // Store task information for display
+      documentTasks.value[doc.id] = {
+        currentTask,
+        completedTasks,
+        totalTasks
+      }
+
+      // Only add to processing queue if it's actually still processing
+      if (doc.status === 'processing') {
+        processingDocumentIds.value.add(doc.id.toString())
+      }
+    })
+
+    // Start polling if there are processing documents
+    if (processingDocumentIds.value.size > 0) {
+      startPolling()
     }
-    documentProgress.value[doc.id] = progress
-
-    // Initialize task information
-    let currentTask = ''
-    let completedTasks = 0
-    const totalTasks = 7 // Always use 7 as the fixed core task count
-
-    // Initialize highest completed task count
-    highestCompletedTasksCount.value[doc.id] = completedTasks
-
-    // Store task information for display
-    documentTasks.value[doc.id] = {
-      currentTask,
-      completedTasks,
-      totalTasks
-    }
-
-    // Only add to processing queue if it's actually still processing
-    if (doc.status === 'processing') {
-      processingDocumentIds.value.add(doc.id.toString())
-    }
-  })
-
-  // Start polling if there are processing documents
-  if (processingDocumentIds.value.size > 0) {
-    startPolling()
+  } else {
+    // Content optimizer mode
+    await contentsStore.fetchContentDocuments({
+      filters: getCurrentFilters()
+    })
   }
 })
 
@@ -834,7 +1015,7 @@ const sorting = ref<SortingState>([])
 const columnVisibility = ref<VisibilityState>({
   tenant_id:
     documentStore.tenants.length > 1 ||
-    (userData && userData.is_superuser === true)
+    (userData.value && userData.value.is_superuser === true)
 })
 const rowSelection = ref({})
 const expanded = ref<ExpandedState>({})
@@ -864,12 +1045,17 @@ const pagination = ref<PaginationState>({
 
 const tableOptions: TableOptions<ApiDocument> = {
   get data() {
-    return documentStore.documents
+    return mode.value === 'seo_brief'
+      ? documentStore.documents
+      : contentsStore.contentDocuments
   },
+  columns: [], // Empty columns array since we're using manual rendering
   manualPagination: true,
   get pageCount() {
     return Math.ceil(
-      documentStore.paginationStatus.total / pagination.value.pageSize
+      (mode.value === 'seo_brief'
+        ? documentStore.paginationStatus.total
+        : contentsStore.paginationStatus.total) / pagination.value.pageSize
     )
   },
   getCoreRowModel: getCoreRowModel(),
@@ -879,10 +1065,17 @@ const tableOptions: TableOptions<ApiDocument> = {
       typeof updater === 'function' ? updater(pagination.value) : updater
     pagination.value = newPagination
 
-    documentStore.fetchDocuments({
-      pageIndex: newPagination.pageIndex,
-      pageSize: newPagination.pageSize
-    })
+    if (mode.value === 'seo_brief') {
+      documentStore.fetchDocuments({
+        pageIndex: newPagination.pageIndex,
+        pageSize: newPagination.pageSize
+      })
+    } else {
+      contentsStore.fetchContentDocuments({
+        pageIndex: newPagination.pageIndex,
+        pageSize: newPagination.pageSize
+      })
+    }
   },
 
   state: {
@@ -895,30 +1088,78 @@ const tableOptions: TableOptions<ApiDocument> = {
 const table = ref(useVueTable(tableOptions))
 
 const onGlobalFilterChange = (value: string | number) => {
-  const filters = documentStore.documentFilterParameters.filters
+  const filters =
+    mode.value === 'seo_brief'
+      ? (documentStore.documentFilterParameters.filters as Record<string, any>)
+      : (contentsStore.documentFilterParameters.filters as Record<string, any>)
+
   if (value === '') {
     delete filters['search']
   } else {
     filters['search'] = value
   }
-  documentStore.fetchDocuments({
-    filters: filters
-  })
+
+  if (mode.value === 'seo_brief') {
+    documentStore.fetchDocuments({
+      filters: filters
+    })
+  } else {
+    contentsStore.fetchContentDocuments({
+      filters: filters
+    })
+  }
+}
+
+const onFilterChange = (value: string | number, key: string) => {
+  console.log(value)
+  const filters =
+    mode.value === 'seo_brief'
+      ? (documentStore.documentFilterParameters.filters as Record<string, any>)
+      : (contentsStore.documentFilterParameters.filters as Record<string, any>)
+
+  if (value === '' || value === '0') {
+    delete filters[key]
+  } else {
+    filters[key] = value
+  }
+
+  if (mode.value === 'seo_brief') {
+    documentStore.fetchDocuments({
+      filters: filters
+    })
+  } else {
+    contentsStore.fetchContentDocuments({
+      filters: filters
+    })
+  }
 }
 
 const onTenantFilterChange = (value: string | number) => {
-  tenantID.value = value
-  const filters = documentStore.documentFilterParameters.filters
+  tenantID.value = String(value)
+  const filters =
+    mode.value === 'seo_brief'
+      ? (documentStore.documentFilterParameters.filters as Record<string, any>)
+      : (contentsStore.documentFilterParameters.filters as Record<string, any>)
+
   if (value === '0') {
     delete filters['tenant_id']
   } else {
     filters['tenant_id'] = value
   }
+
   const numericValue = typeof value === 'string' ? parseInt(value) : value
   localStorage.setItem(TENANT_FILTER_KEY, String(numericValue))
-  documentStore.fetchDocuments({
-    filters: filters
-  })
+
+  if (mode.value === 'seo_brief') {
+    documentStore.fetchDocuments({
+      filters: filters
+    })
+  } else {
+    contentsStore.fetchContentDocuments({
+      filters: filters
+    })
+  }
+
   pagination.value.pageIndex = 0
 }
 
@@ -926,11 +1167,24 @@ const confirmDelete = async () => {
   if (!documentToDelete.value?.id) return
 
   try {
-    const success = await documentStore.deleteDocument(
-      documentToDelete.value.id.toString()
-    )
+    let success
+    if (mode.value === 'seo_brief') {
+      success = await documentStore.deleteDocument(
+        documentToDelete.value.id.toString()
+      )
+      if (success) {
+        await documentStore.fetchDocuments()
+      }
+    } else {
+      success = await contentsStore.deleteContentDocument(
+        Number(documentToDelete.value.id)
+      )
+      if (success) {
+        await contentsStore.fetchContentDocuments()
+      }
+    }
+
     if (success) {
-      await documentStore.fetchDocuments()
       toast({
         title: 'Success',
         description: 'Document deleted successfully'
@@ -1051,9 +1305,17 @@ const documentCreated = async (payload: {
   }
 }
 
-const tableRowClicked = (row: Row<ApiDocument>) => {
-  if (['completed', 'draft'].includes(row.original.status)) {
-    navigateTo(`/documents/${row.original.id.toString()}`)
+const tableRowClicked = (row: Row<ApiDocument>, event?: Event) => {
+  if (event && (event.target as HTMLElement).closest('button')) {
+    return
+  }
+
+  if (mode.value === 'seo_brief') {
+    if (['completed', 'draft'].includes(row.original.status)) {
+      navigateTo(`/documents/${row.original.id.toString()}`)
+    }
+  } else {
+    navigateTo(`/content/${row.original.id.toString()}`)
   }
 }
 

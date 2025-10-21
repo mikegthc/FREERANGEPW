@@ -17,24 +17,24 @@
     <!-- NAVS -->
     <div class="flex flex-col items-start flex-1 self-stretch pt-2">
       <nav class="flex flex-col items-start gap-1 self-stretch p-4 pb-4">
-        <a
-          href="/"
+        <NuxtLink
+          to="/?page=seo_brief"
           class="flex py-2 px-3 items-center self-stretch gap-2 rounded-md hover:bg-zinc-100"
           :class="{ 'bg-zinc-100': activePage === 'seo_brief' }">
           <LucideFileChartColumn
             :size="16"
             class="shrink-0" />
           SEO Briefs
-        </a>
-        <a
-          href="/?page=content_optimizer"
+        </NuxtLink>
+        <NuxtLink
+          to="/?page=content_optimizer"
           class="flex py-2 px-3 items-center self-stretch gap-2 rounded-md hover:bg-zinc-100"
           :class="{ 'bg-zinc-100': activePage === 'content_optimizer' }">
           <LucideFileEdit
             :size="16"
             class="shrink-0" />
           Content Optimizer
-        </a>
+        </NuxtLink>
       </nav>
     </div>
 
@@ -48,10 +48,6 @@
 
 <script setup lang="ts">
 import { LucideFileChartColumn, LucideFileEdit } from 'lucide-vue-next'
-
-const props = defineProps<{
-  activePage: string | undefined
-}>()
 
 /* Logo */
 const runtimeConfig = useRuntimeConfig()
@@ -78,8 +74,9 @@ const logoText = computed(() => {
 })
 
 /*Active page */
+const route = useRoute()
 const activePage = computed(() => {
-  return props.activePage === 'content_optimizer'
+  return route.query.page === 'content_optimizer'
     ? 'content_optimizer'
     : 'seo_brief'
 })
