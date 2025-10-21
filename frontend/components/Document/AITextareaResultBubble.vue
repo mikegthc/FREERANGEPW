@@ -1,6 +1,23 @@
 <template>
+  <!-- Loader overlay -->
   <div
-    class="ai-bubble-menu flex flex-col items-start w-[22rem] rounded-md border border-zinc-200 bg-white shadow-md">
+    v-if="!replacementResult"
+    class="relative flex flex-col items-start w-[22rem] rounded-md border border-zinc-200 bg-white shadow-md py-1 px-3">
+    <div class="flex p-0 items-center gap-2 self-stretch">
+      <div class="relative p-2">
+        <LucideSparkles
+          :size="16"
+          class="text-purple-600" />
+        <LucideLoader2
+          :size="32"
+          class="absolute top-0 left-0 animate-spin color-icon opacity-30" />
+      </div>
+      <span class="text-sm color-text-muted">AI is thinking ...</span>
+    </div>
+  </div>
+  <div
+    class="ai-bubble-menu flex flex-col items-start w-[22rem] rounded-md border border-zinc-200 bg-white shadow-md"
+    v-else>
     <div
       class="flex p-3 flex-col justify-center items-start gap-2 border-b border-zinc-200 self-stretch text-sm">
       {{ replacementResult }}
@@ -72,6 +89,7 @@ import {
   LucideArrowUp,
   LucideCheck,
   LucideCornerUpLeft,
+  LucideLoader2,
   LucideSparkles,
   LucideX
 } from 'lucide-vue-next'
