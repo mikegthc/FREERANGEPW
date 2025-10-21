@@ -130,7 +130,12 @@
                         class="flex justify-center items-center w-6 h-6 bg-yellow-50 border border-yellow-300 text-yellow-700">
                         <LucideFileEdit :size="20" />
                       </div>
-                      {{ getIDString(String(row.original.id), '# CO') }}
+                      {{
+                        getIDString(
+                          String(row.original.id),
+                          mode === 'seo_brief' ? '# SB' : '# CO'
+                        )
+                      }}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -368,6 +373,7 @@ import DocumentIndexDataTableCellTitle from './IndexDataTable/Cell/Title.vue'
 import DocumentIndexDataTableCellURL from './IndexDataTable/Cell/URL.vue'
 import Button from '../ui/button/Button.vue'
 import { eventbus } from '~/utils/eventbus'
+import { getIDString, getInitials, formatRelativeTime } from '~/utils'
 import { languages, statuses } from '~/constants/general'
 
 // Props
