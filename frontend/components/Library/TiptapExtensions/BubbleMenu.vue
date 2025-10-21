@@ -446,7 +446,7 @@ onUnmounted(() => {
 })
 
 const discard = () => {
-  activeMenu.value = 2
+  activeMenu.value = 1
 }
 
 watch(activeMenu, (newValue) => {
