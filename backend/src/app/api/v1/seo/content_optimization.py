@@ -87,6 +87,8 @@ async def get_content_optimizations(
             TenantUser.is_deleted.is_(False),
         )
 
+    base_q = base_q.join(Brief, Brief.id == ContentOptimization.brief_id)
+
     if tenant_id:
         base_q = base_q.where(ContentOptimization.tenant_id == tenant_id)
 
@@ -146,16 +148,18 @@ async def create_content_optimization(
     if (brief := await crud_briefs.get(db, id=content_optimization.brief_id)) is None:
         raise HTTPException(status_code=404, detail="Brief not found")
 
-    if content_optimization.tenant_id and current_user.is_superuser:
+    selected_tenant_id = content_optimization.tenant_id or brief.tenant_id
+
+    if selected_tenant_id and current_user.is_superuser:
         # Superuser is allowed to create a content optimization for any tenant
-        tenant_id = content_optimization.tenant_id
-    elif content_optimization.tenant_id:
+        tenant_id = selected_tenant_id
+    elif selected_tenant_id:
         # Verify if user is associated with the provided tenant
         stmt_tu = (
             select(TenantUser)
             .where(
                 TenantUser.user_id == current_user.id,
-                TenantUser.tenant_id == content_optimization.tenant_id,
+                TenantUser.tenant_id == selected_tenant_id,
                 TenantUser.is_deleted.is_(False),
             )
             .limit(1)
@@ -1004,7 +1008,7 @@ async def rewrite_page_content(
                 ratio, missing = coverage_ratio(
                     obj["replacement"], rewrite_request.keywords
                 )
-                if ratio < 0.8:
+                if ratio < 0.3:
                     retry_needed = True
                     yield f"event: validation_error\ndata: {json.dumps({'reason': 'keyword_coverage', 'coverage': ratio, 'missing': missing})}\n\n".encode()
             if not restored_text_ok or missing_placeholders:
@@ -1060,7 +1064,7 @@ async def rewrite_page_content(
                     ratio2, missing2 = coverage_ratio(
                         obj2["replacement"], rewrite_request.keywords
                     )
-                    if ratio2 < 0.8:
+                    if ratio2 < 0.3:
                         yield f"event: validation_error\ndata: {json.dumps({'reason': 'keyword_coverage', 'coverage': ratio2, 'missing': missing2, 'strict': True})}\n\n".encode()
                         obj2 = None
                 if not restored_text_ok or missing_placeholders:
@@ -1106,7 +1110,12 @@ async def rewrite_page_content(
             "new_current": new_current,  # NEW: return the whole updated section
         }
         if rewrite_request.keywords:  # only include if the user asked for keywords
-            payload["keywords_used"] = obj.get("keywords_used", [])
+            ratio, missing = coverage_ratio(replacement, rewrite_request.keywords)
+            payload["keywords_used"] = {
+                "ratio": ratio,
+                "used": obj.get("keywords_used", []),
+                "missing": missing,
+            }
         yield f"event: replacement\ndata: {json.dumps(payload)}\n\n".encode()
         yield b"event: stream_done\ndata: {}\n\n"
 
@@ -1448,7 +1457,7 @@ async def rewrite_metadata(
                 ratio, missing = coverage_ratio(
                     obj["replacement"], rewrite_request.keywords
                 )
-                if ratio < 0.8:
+                if ratio < 0.3:
                     retry_needed = True
                     yield f"event: validation_error\ndata: {json.dumps({'reason': 'keyword_coverage', 'coverage': ratio, 'missing': missing})}\n\n".encode()
             if not restored_text_ok or missing_placeholders:
@@ -1504,7 +1513,7 @@ async def rewrite_metadata(
                     ratio2, missing2 = coverage_ratio(
                         obj2["replacement"], rewrite_request.keywords
                     )
-                    if ratio2 < 0.8:
+                    if ratio2 < 0.3:
                         yield f"event: validation_error\ndata: {json.dumps({'reason': 'keyword_coverage', 'coverage': ratio2, 'missing': missing2, 'strict': True})}\n\n".encode()
                         obj2 = None
                 if not restored_text_ok or missing_placeholders:
@@ -1554,7 +1563,12 @@ async def rewrite_metadata(
             "new_current": new_current,  # NEW: return the whole updated section
         }
         if rewrite_request.keywords:  # only include if the user asked for keywords
-            payload["keywords_used"] = obj.get("keywords_used", [])
+            ratio, missing = coverage_ratio(replacement, rewrite_request.keywords)
+            payload["keywords_used"] = {
+                "ratio": ratio,
+                "used": obj.get("keywords_used", []),
+                "missing": missing,
+            }
         yield f"event: replacement\ndata: {json.dumps(payload)}\n\n".encode()
         yield b"event: stream_done\ndata: {}\n\n"
 

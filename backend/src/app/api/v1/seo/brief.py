@@ -20,6 +20,7 @@ from src.app.api.dependencies import get_arq_redis_pool, get_current_user, get_d
 from src.app.core.config import settings
 from src.app.core.db.database import get_db
 from src.app.core.utils.common import get_nested
+from src.app.core.utils.select_querying import apply_filters_select
 from src.app.core.utils.task_helpers import (
     execute_task_with_progress,
     update_brief_metadata,
@@ -71,6 +72,7 @@ router = APIRouter(tags=["briefs"])
 
 @router.get("", response_model=BriefListResponse)
 async def get_briefs(
+    request: Request,
     tenant_id: int | None = None,
     skip: int = 0,
     limit: int = 100,
@@ -103,6 +105,22 @@ async def get_briefs(
                 | Brief.focus_keyword.ilike(f"%{search}%")
                 | TrackedPage.main_url.ilike(f"%{search}%")
             )
+
+    base_q = apply_filters_select(
+        base_q,
+        Brief,
+        request.query_params,
+        reserved_keys={
+            "order_by",
+            "limit",
+            "skip",
+            "offset",
+            "page",
+            "size",
+            "tenant_id",
+            "search",
+        },
+    )
 
     total_stmt = base_q.with_only_columns(func.count()).order_by(None)
     total: int = (await db.scalar(total_stmt)) or 0
