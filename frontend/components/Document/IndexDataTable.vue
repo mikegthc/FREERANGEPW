@@ -7,6 +7,7 @@
             class="min-w-64 max-w-md"
             placeholder="Search..."
             aria-label="Search documents"
+            v-model="searchQuery"
             @update:model-value="onGlobalFilterChange" />
 
           <!-- Tenant Filter (for both modes) -->
@@ -836,19 +837,15 @@ const stopPolling = () => {
 const tenantID = ref('')
 const filteredLanguage = ref('')
 const filteredStatus = ref('')
+const searchQuery = ref('')
 
 // Helper function to get current filter state
 const getCurrentFilters = () => {
   const filters: Record<string, any> = {}
 
   // Add search filter if present
-  const currentFilters =
-    mode.value === 'seo_brief'
-      ? (documentStore.documentFilterParameters.filters as Record<string, any>)
-      : (contentsStore.documentFilterParameters.filters as Record<string, any>)
-
-  if (currentFilters.search) {
-    filters.search = currentFilters.search
+  if (searchQuery.value && searchQuery.value !== '') {
+    filters.search = searchQuery.value
   }
 
   // Add tenant filter if not "Any team"
@@ -903,6 +900,24 @@ watch(
         filteredStatus.value = ''
       }
 
+      // Initialize search query from current store state (only if not already set)
+      if (!searchQuery.value) {
+        const currentFilters =
+          newMode === 'seo_brief'
+            ? (documentStore.documentFilterParameters.filters as Record<
+                string,
+                any
+              >)
+            : (contentsStore.documentFilterParameters.filters as Record<
+                string,
+                any
+              >)
+
+        if (currentFilters.search) {
+          searchQuery.value = String(currentFilters.search)
+        }
+      }
+
       // Fetch data for the new mode with current filters
       if (newMode === 'seo_brief') {
         await documentStore.fetchDocuments({
@@ -943,6 +958,13 @@ onMounted(async () => {
     }
 
     tenantID.value = defaultTenantId ? defaultTenantId.toString() : '0'
+
+    // Initialize search query from store state
+    const currentFilters = documentStore.documentFilterParameters
+      .filters as Record<string, any>
+    if (currentFilters.search) {
+      searchQuery.value = String(currentFilters.search)
+    }
 
     if (tenantID.value == '0') {
       await documentStore.fetchDocuments({
@@ -1004,6 +1026,13 @@ onMounted(async () => {
     }
   } else {
     // Content optimizer mode
+    // Initialize search query from store state
+    const currentFilters = contentsStore.documentFilterParameters
+      .filters as Record<string, any>
+    if (currentFilters.search) {
+      searchQuery.value = String(currentFilters.search)
+    }
+
     await contentsStore.fetchContentDocuments({
       filters: getCurrentFilters()
     })
@@ -1088,6 +1117,9 @@ const tableOptions: TableOptions<ApiDocument> = {
 const table = ref(useVueTable(tableOptions))
 
 const onGlobalFilterChange = (value: string | number) => {
+  // Update local search query state
+  searchQuery.value = String(value)
+
   const filters =
     mode.value === 'seo_brief'
       ? (documentStore.documentFilterParameters.filters as Record<string, any>)
