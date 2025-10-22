@@ -196,12 +196,20 @@
                       {{ getTenantName(row.original.tenant_id) }}
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell
+                    v-if="
+                      row.original.status !== 'processing' &&
+                      row.original.status !== 'running'
+                    ">
                     <div>
                       {{ formatRelativeTime(row.original.created_at) }}
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell
+                    v-if="
+                      row.original.status !== 'processing' &&
+                      row.original.status !== 'running'
+                    ">
                     <div
                       class="inline-flex items-center gap-1 py-0.5 px-2 capitalize rounded-md"
                       :class="{
@@ -219,7 +227,12 @@
                       {{ row.original.status }}
                     </div>
                   </TableCell>
-                  <TableCell class="w-10">
+                  <TableCell
+                    class="w-10"
+                    v-if="
+                      row.original.status !== 'processing' &&
+                      row.original.status !== 'running'
+                    ">
                     <div class="flex">
                       <DropdownMenu>
                         <DropdownMenuTrigger as-child>
@@ -240,6 +253,26 @@
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </div>
+                  </TableCell>
+
+                  <TableCell
+                    :colspan="3"
+                    class="py-2"
+                    v-if="
+                      row.original.status === 'processing' ||
+                      row.original.status === 'running'
+                    ">
+                    <ProcessingStatus
+                      :status="row.original.status"
+                      :progress="documentProgress[row.original.id] || 0"
+                      :currentTask="
+                        documentTasks[row.original.id]?.currentTask || ''
+                      "
+                      :taskInfo="documentTasks[row.original.id]"
+                      :compact="true"
+                      :showSteps="false"
+                      :showActions="false"
+                      :showLabel="true" />
                   </TableCell>
                 </TableRow>
                 <TableRow v-if="row.getIsExpanded()">
@@ -371,6 +404,7 @@ import { useApi } from '~/composables/useApi'
 import DocumentIndexDataTableCellStatus from './IndexDataTable/Cell/Status.vue'
 import DocumentIndexDataTableCellTitle from './IndexDataTable/Cell/Title.vue'
 import DocumentIndexDataTableCellURL from './IndexDataTable/Cell/URL.vue'
+import ProcessingStatus from './ProcessingStatus.vue'
 import Button from '../ui/button/Button.vue'
 import { eventbus } from '~/utils/eventbus'
 import { getIDString, getInitials, formatRelativeTime } from '~/utils'
@@ -775,7 +809,10 @@ const pollDocumentUpdates = async () => {
           updateDocumentStatus(docId, 'failed', 0, taskInfo)
           processingDocumentIds.value.delete(docId)
           failedDocs.push(doc.title)
-        } else if (status.status === 'processing') {
+        } else if (
+          status.status === 'processing' ||
+          status.status === 'running'
+        ) {
           updateDocumentStatus(
             docId,
             'processing',
