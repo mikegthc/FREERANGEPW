@@ -1,19 +1,21 @@
 <template>
-  <div class="flex flex-col gap-2 self-stretch items-center justify-center">
-    <div class="flex w-[932px] p-6 flex-col gap-2 items-start">
+  <div class="flex flex-col self-stretch items-center justify-center">
+    <div class="flex max-w-[932px] w-full p-6 flex-col items-start border-b">
       <div class="flex p-3 items-start gap-4 self-stretch">
         <div
           class="flex w-24 min-h-7 flex-col justify-center items-start text-sm color-text-muted">
           Title
         </div>
-        <div class="min-h-7 flex-1 flex gap-2 relative">
+        <div class="group min-h-7 flex-1 flex gap-2 relative">
           <div class="flex-1">
             <Textarea
               type="text"
-              class="flex-1 border-0 shadow-none focus-visible:ring-0 p-1 resize-none"
+              class="flex-1 border-0 shadow-none focus-visible:ring-0 p-1 resize-none min-h-[1.5rem] overflow-hidden"
               v-model="title"
               data-field="title"
-              ref="titleTextarea" />
+              ref="titleTextarea"
+              rows="1"
+              @input="autoResizeTextarea" />
             <!-- AI Bubble Menu for Title -->
             <DocumentAITextareaBubble
               :showBubble="showTitleBubble"
@@ -32,7 +34,7 @@
           <Button
             variant="outline"
             size="sm"
-            class="shrink-0 h-8 w-8 p-0"
+            class="shrink-0 h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
             @click.stop="handleAIButtonClick('title')">
             <LucideSparkles
               :size="16"
@@ -46,14 +48,16 @@
           class="flex w-24 min-h-7 flex-col justify-center items-start text-sm color-text-muted">
           Description
         </div>
-        <div class="min-h-7 flex-1 flex gap-2">
+        <div class="group min-h-7 flex-1 flex">
           <div class="flex-1">
             <Textarea
               type="text"
-              class="flex-1 border-0 shadow-none focus-visible:ring-0 p-1 resize-none"
+              class="flex-1 border-0 shadow-none focus-visible:ring-0 p-1 resize-none min-h-[1.5rem] overflow-hidden"
               v-model="description"
               data-field="description"
-              ref="descriptionTextarea" />
+              ref="descriptionTextarea"
+              rows="1"
+              @input="autoResizeTextarea" />
             <!-- AI Bubble Menu for Description -->
             <DocumentAITextareaBubble
               :showBubble="showDescriptionBubble"
@@ -73,7 +77,7 @@
           <Button
             variant="outline"
             size="sm"
-            class="shrink-0 h-8 w-8 p-0"
+            class="shrink-0 h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
             @click.stop="handleAIButtonClick('description')">
             <LucideSparkles
               :size="16"
@@ -92,6 +96,7 @@ import { DocumentService } from '~/services/documentService'
 import { useToast } from '~/components/ui/toast'
 import { LucideSparkles } from 'lucide-vue-next'
 import { streamSSE } from '~/utils/streaming'
+import { useAutoResizeTextarea } from '~/composables/useAutoResizeTextarea'
 
 const { toast } = useToast()
 
@@ -116,6 +121,12 @@ const lastRewritePayload = ref<any>(null)
 // Textarea refs
 const titleTextarea = ref<HTMLTextAreaElement>()
 const descriptionTextarea = ref<HTMLTextAreaElement>()
+
+// Auto-resize composable
+const { autoResizeTextarea, resizeAllTextareas } = useAutoResizeTextarea([
+  titleTextarea,
+  descriptionTextarea
+])
 
 // Selection state for AI operations
 const currentSelection = ref('')
@@ -158,6 +169,9 @@ const debouncedSave = () => {
 
 // Watch for changes in title and description
 watch([title, description], debouncedSave, { deep: true })
+
+// Watch for content changes to trigger auto-resize
+watch([title, description], resizeAllTextareas)
 
 // Handle AI button clicks
 const handleAIButtonClick = (field: 'title' | 'description') => {
