@@ -2,7 +2,7 @@
   <!-- Loader overlay -->
   <div
     v-if="!replacementResult"
-    class="relative flex flex-col items-start w-[22rem] rounded-md border border-zinc-200 bg-white shadow-md py-1 px-3">
+    class="relative flex flex-col items-start w-[40rem] rounded-md border border-zinc-200 bg-white shadow-md py-1 px-3">
     <div class="flex p-0 items-center gap-2 self-stretch">
       <div class="relative p-2">
         <LucideSparkles

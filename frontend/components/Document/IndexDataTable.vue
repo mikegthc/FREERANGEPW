@@ -196,12 +196,20 @@
                       {{ getTenantName(row.original.tenant_id) }}
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell
+                    v-if="
+                      row.original.status !== 'processing' &&
+                      row.original.status !== 'running'
+                    ">
                     <div>
                       {{ formatRelativeTime(row.original.created_at) }}
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell
+                    v-if="
+                      row.original.status !== 'processing' &&
+                      row.original.status !== 'running'
+                    ">
                     <div
                       class="inline-flex items-center gap-1 py-0.5 px-2 capitalize rounded-md"
                       :class="{
@@ -219,7 +227,12 @@
                       {{ row.original.status }}
                     </div>
                   </TableCell>
-                  <TableCell class="w-10">
+                  <TableCell
+                    class="w-10"
+                    v-if="
+                      row.original.status !== 'processing' &&
+                      row.original.status !== 'running'
+                    ">
                     <div class="flex">
                       <DropdownMenu>
                         <DropdownMenuTrigger as-child>
@@ -240,6 +253,26 @@
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </div>
+                  </TableCell>
+
+                  <TableCell
+                    :colspan="3"
+                    class="py-2"
+                    v-if="
+                      row.original.status === 'processing' ||
+                      row.original.status === 'running'
+                    ">
+                    <ProcessingStatus
+                      :status="row.original.status"
+                      :progress="documentProgress[row.original.id] || 0"
+                      :currentTask="
+                        documentTasks[row.original.id]?.currentTask || ''
+                      "
+                      :taskInfo="documentTasks[row.original.id]"
+                      :compact="true"
+                      :showSteps="false"
+                      :showActions="false"
+                      :showLabel="true" />
                   </TableCell>
                 </TableRow>
                 <TableRow v-if="row.getIsExpanded()">
@@ -371,6 +404,7 @@ import { useApi } from '~/composables/useApi'
 import DocumentIndexDataTableCellStatus from './IndexDataTable/Cell/Status.vue'
 import DocumentIndexDataTableCellTitle from './IndexDataTable/Cell/Title.vue'
 import DocumentIndexDataTableCellURL from './IndexDataTable/Cell/URL.vue'
+import ProcessingStatus from './ProcessingStatus.vue'
 import Button from '../ui/button/Button.vue'
 import { eventbus } from '~/utils/eventbus'
 import { getIDString, getInitials, formatRelativeTime } from '~/utils'
@@ -775,7 +809,10 @@ const pollDocumentUpdates = async () => {
           updateDocumentStatus(docId, 'failed', 0, taskInfo)
           processingDocumentIds.value.delete(docId)
           failedDocs.push(doc.title)
-        } else if (status.status === 'processing') {
+        } else if (
+          status.status === 'processing' ||
+          status.status === 'running'
+        ) {
           updateDocumentStatus(
             docId,
             'processing',
@@ -944,6 +981,8 @@ onUnmounted(() => {
   stopPolling()
   if (mode.value === 'seo_brief') {
     eventbus.off('documentCreated', documentCreated as any)
+  } else {
+    eventbus.off('contentDocumentCreated', contentDocumentCreated as any)
   }
 })
 
@@ -1032,6 +1071,8 @@ onMounted(async () => {
     }
   } else {
     // Content optimizer mode
+    eventbus.on('contentDocumentCreated', contentDocumentCreated as any)
+
     // Initialize search query from store state
     const currentFilters = contentsStore.documentFilterParameters
       .filters as Record<string, any>
@@ -1341,6 +1382,104 @@ const documentCreated = async (payload: {
       variant: 'destructive'
     })
   }
+}
+
+const contentDocumentCreated = async (payload: {
+  document_id: string
+  brief_id: string
+}) => {
+  const { document_id } = payload
+  console.log(`[DEBUG] Content document created with ID: ${document_id}`)
+
+  // Initialize fake processing for content optimizer
+  documentTasks.value[document_id] = {
+    currentTask: 'Initializing',
+    completedTasks: 0,
+    totalTasks: 5 // Shorter processing for content optimizer
+  }
+  documentStatuses.value[document_id] = 'processing'
+  documentProgress.value[document_id] = 0
+
+  // Add to processing queue
+  processingDocumentIds.value.add(document_id)
+
+  // Start fake processing simulation
+  startFakeProcessing(document_id)
+}
+
+// Fake processing simulation for content optimizer
+const startFakeProcessing = (documentId: string) => {
+  const fakeTasks = [
+    { name: 'Initializing', progress: 0, duration: 1000 },
+    { name: 'Loading Content', progress: 20, duration: 1000 },
+    { name: 'Analyzing Structure', progress: 40, duration: 1000 },
+    { name: 'Generating Suggestions', progress: 70, duration: 1000 },
+    { name: 'Finalizing', progress: 100, duration: 1000 }
+  ]
+
+  let currentTaskIndex = 0
+
+  const updateProgress = () => {
+    if (currentTaskIndex < fakeTasks.length) {
+      const task = fakeTasks[currentTaskIndex]
+
+      // Update progress and task info
+      documentProgress.value[documentId] = task.progress
+      documentTasks.value[documentId] = {
+        currentTask: task.name,
+        completedTasks: currentTaskIndex,
+        totalTasks: fakeTasks.length
+      }
+
+      // Update document status in store
+      const docIndex = contentsStore.contentDocuments.findIndex(
+        (doc) => doc.id.toString() === documentId
+      )
+      if (docIndex !== -1) {
+        contentsStore.contentDocuments[docIndex].status = 'processing'
+      }
+
+      currentTaskIndex++
+
+      if (currentTaskIndex < fakeTasks.length) {
+        // Continue to next task
+        setTimeout(updateProgress, task.duration)
+      } else {
+        // Processing complete
+        setTimeout(() => {
+          documentStatuses.value[documentId] = 'completed'
+          documentProgress.value[documentId] = 100
+          documentTasks.value[documentId] = {
+            currentTask: '',
+            completedTasks: fakeTasks.length,
+            totalTasks: fakeTasks.length
+          }
+
+          // Update document status in store
+          if (docIndex !== -1) {
+            contentsStore.contentDocuments[docIndex].status = 'completed'
+          }
+
+          // Remove from processing queue
+          processingDocumentIds.value.delete(documentId)
+
+          // Refresh the documents list
+          contentsStore.fetchContentDocuments({
+            filters: getCurrentFilters()
+          })
+
+          toast({
+            title: 'Processing Complete',
+            description: 'Content optimization has completed successfully',
+            variant: 'default'
+          })
+        }, task.duration)
+      }
+    }
+  }
+
+  // Start the fake processing
+  updateProgress()
 }
 
 const tableRowClicked = (row: Row<ApiDocument>, event?: Event) => {

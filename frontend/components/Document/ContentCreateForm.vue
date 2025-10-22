@@ -84,6 +84,7 @@
 import { useContentsStore } from '~/store/contents'
 import { useToast } from '@/components/ui/toast'
 import { DocumentService } from '~/services/documentService'
+import { eventbus } from '~/utils/eventbus'
 
 const { toast } = useToast()
 const emit = defineEmits(['documentCreated'])
@@ -106,7 +107,17 @@ const onSubmit = async () => {
   }
 
   try {
-    await DocumentService.addContentDocument(payload)
+    const response = await DocumentService.addContentDocument(payload)
+
+    // Start fake processing for content_optimizer
+    if (response && response.id) {
+      // Emit event to trigger fake processing
+      eventbus.emit('contentDocumentCreated', {
+        document_id: response.id.toString(),
+        brief_id: selectedBriefID.value
+      })
+    }
+
     contentsDocumentStore.fetchContentDocuments()
     toast({
       title: 'Page Added Successfully',
