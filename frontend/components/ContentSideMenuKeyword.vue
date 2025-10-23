@@ -64,11 +64,13 @@
       <div class="flex p-2 items-start gap-3 self-stretch">
         <div
           class="flex w-12 h-7 px-1 justify-center items-center rounded-md border text-center text-sm"
-          :class="getNumberColorClasses('h2')">
-          6/5
+          :class="
+            getNumberColorClasses(focusKeywordCount, focusKeywordAverageUsage)
+          ">
+          {{ focusKeywordCount }}/{{ focusKeywordAverageUsage }}
         </div>
         <div class="flex justify-between items-center flex-1">
-          <div>{{ 'kfz versichjerung e auto' }}</div>
+          <div>{{ contentStore.document?.focus_keyword }}</div>
         </div>
       </div>
 
@@ -133,6 +135,19 @@ const keywordsMapped = computed(() => {
         average: getAvarageCompetitors(item.values)
       }
     })
+})
+
+const focusKeywordCount = computed(() => {
+  return countKeywordsEditor(contentStore.document?.focus_keyword || '')
+})
+
+const focusKeywordAverageUsage = computed(() => {
+  const keyword = contentStore.keywordsAnalysis?.keyword_suggestions.data.find(
+    (item) => item.keyword === contentStore.document?.focus_keyword
+  )
+  if (!keyword) return 0
+  console.log(keyword.values)
+  return getAvarageCompetitors(keyword?.values)
 })
 
 const sheetOpen = async (openState: boolean) => {
