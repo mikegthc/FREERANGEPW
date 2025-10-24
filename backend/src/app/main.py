@@ -72,6 +72,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 # Set up logging
 setup_logging()
 
+# Set up Langfuse
+from langfuse import Langfuse
+
+langfuse = Langfuse(
+    public_key=settings.LANGFUSE_PUBLIC_KEY,
+    secret_key=settings.LANGFUSE_SECRET_KEY,
+    host=settings.LANGFUSE_HOST,
+)
+
 # Create FastAPI instance
 app = FastAPI(
     title=settings.PROJECT_NAME,

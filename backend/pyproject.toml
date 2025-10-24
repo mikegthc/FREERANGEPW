@@ -60,6 +60,8 @@ lexorank-py = "^0.1.1"
 mistletoe = "^1.4.0"
 thefuzz = "^0.22.1"
 rapidfuzz = "3.14.1"
+aioboto3 = "^15.4.0"
+types-aiobotocore = { extras = ["bedrock-agent", "bedrock-agent-runtime"], version = "^2.25.0" }
 
 [tool.poetry.group.dev.dependencies]
 mypy = "^1.18.2"

@@ -168,6 +168,16 @@ class Settings(BaseSettings):
     AZURE_OPENAI_API_KEY: str = ""  # Azure OpenAI API key for GPT-4 access
     AZURE_OPENAI_API_VERSION: str = ""  # Azure OpenAI API version (required)
 
+    # Langfuse Settings
+    LANGFUSE_PUBLIC_KEY: str = ""
+    LANGFUSE_SECRET_KEY: str = ""
+    LANGFUSE_HOST: str = "http://localhost:3003"
+
+    # AWS Bedrock Settings
+    BEDROCK_ACCESS_KEY_ID: str = ""
+    BEDROCK_SECRET_ACCESS_KEY: str = ""
+    BEDROCK_REGION: str = "us-east-1"
+
     # External APIs
     SERPAPI_KEY: str = ""
     FIRECRAWL_API_KEY: str = ""
