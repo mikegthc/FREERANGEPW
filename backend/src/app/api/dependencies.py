@@ -24,6 +24,8 @@ from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
 from src.app.models.user import User
 from src.app.schemas.token import TokenPayload
+from src.app.services.ai_service import AIService
+from src.app.services.rag_service import RAGService
 
 reusable_oauth2 = OAuth2PasswordBearer(tokenUrl=f"{settings.API_V1_STR}/auth/login/access-token")
 
@@ -101,6 +103,25 @@ async def get_arq_redis_pool() -> AsyncGenerator[ArqRedis]:
         yield redis
     finally:
         await redis.close()
+
+
+async def get_ai_service() -> AIService:
+    """Get the AI service client."""
+
+    if not hasattr(settings, "OPENAI_API_KEY") or not settings.OPENAI_API_KEY:
+        raise HTTPException(status_code=500, detail="OpenAI API key is not configured")
+
+    return AIService(api_key=settings.OPENAI_API_KEY)
+
+
+async def get_rag_service() -> RAGService:
+    """Get the RAG service client."""
+    if (
+        not hasattr(settings, "BEDROCK_SECRET_ACCESS_KEY")
+        or not settings.BEDROCK_SECRET_ACCESS_KEY
+    ):
+        raise HTTPException(status_code=500, detail="Bedrock API key is not configured")
+    return RAGService()
 
 
 async def get_optional_user(request: Request, db: AsyncSession = Depends(get_db)) -> User | None:
