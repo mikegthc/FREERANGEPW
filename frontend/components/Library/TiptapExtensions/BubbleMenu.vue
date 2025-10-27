@@ -112,8 +112,6 @@
           :size="16"
           :stroke-width="2" />
       </Toggle>
-
-      <Button @click="getSelectedNode">Test</Button>
     </div>
 
     <!-- Panel 2 (bottom) -->

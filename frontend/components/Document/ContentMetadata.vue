@@ -1,12 +1,13 @@
 <template>
   <div class="flex flex-col self-stretch items-center justify-center">
     <div class="flex max-w-[932px] w-full p-6 flex-col items-start border-b">
-      <div class="flex p-3 items-start gap-4 self-stretch">
+      <div
+        class="group flex p-3 items-start gap-4 self-stretch hover:color-bg-elevated transition-colors duration-200">
         <div
           class="flex w-24 min-h-7 flex-col justify-center items-start text-sm color-text-muted">
           Title
         </div>
-        <div class="group min-h-7 flex-1 flex gap-2 relative">
+        <div class="min-h-7 flex-1 flex gap-2 relative">
           <div class="flex-1">
             <Textarea
               type="text"
@@ -43,12 +44,13 @@
           </Button>
         </div>
       </div>
-      <div class="flex p-3 items-start gap-4 self-stretch">
+      <div
+        class="group flex p-3 items-start gap-4 self-stretch hover:color-bg-elevated transition-colors duration-200">
         <div
           class="flex w-24 min-h-7 flex-col justify-center items-start text-sm color-text-muted">
           Description
         </div>
-        <div class="group min-h-7 flex-1 flex">
+        <div class="min-h-7 flex-1 flex">
           <div class="flex-1">
             <Textarea
               type="text"
