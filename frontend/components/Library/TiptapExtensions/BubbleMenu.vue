@@ -59,7 +59,14 @@
 
       <Toggle
         v-model="isSelectionBold"
-        @click="editor.chain().focus().toggleBold().run()">
+        @click="
+          editor
+            .chain()
+            .focus()
+            .deleteRange(editor.state.selection)
+            .toggleBold()
+            .run()
+        ">
         <LucideBold
           :size="16"
           :stroke-width="2" />

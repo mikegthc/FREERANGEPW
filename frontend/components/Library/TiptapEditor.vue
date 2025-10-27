@@ -57,6 +57,9 @@ import {
   CustomBlock,
   PreventRootBlockDelete
 } from './TiptapExtensions/CustomExtensions'
+import Commands from './TiptapExtensions/commands.js'
+import createSuggestion from './TiptapExtensions/suggestion.js'
+
 import { convertJsonToTiptap } from '~/utils/jsonToTiptap'
 
 interface Props {
@@ -143,6 +146,20 @@ onMounted(() => {
       }),
       CustomBlock,
       PreventRootBlockDelete,
+      Commands.configure({
+        suggestion: createSuggestion({
+          onItemSelected: (data: any, editor: any) => {
+            console.log('Command selected in TiptapEditor:', data.item.title)
+            console.log('Editor instance:', editor)
+            // Handle the selected command item here
+            // You can access data.item.title, data.index, etc.
+          },
+          onItemData: (data: any, editor: any) => {
+            console.log('Command data in TiptapEditor:', data)
+            // Handle additional data here
+          }
+        })
+      }),
       Table.configure({
         resizable: true
       }),
