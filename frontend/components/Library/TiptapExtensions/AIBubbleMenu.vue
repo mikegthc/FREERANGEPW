@@ -1,153 +1,161 @@
 <template>
-  <div class="space-y-2">
-    <form
-      @submit.prevent="formSubmit"
-      class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border border-zinc-200 bg-white bubble-menu"
-      @mousedown.stop>
-      <LucideSparkles
-        :size="16"
-        :stroke-width="2"
-        class="shrink-0 w-4 h-4 text-purple-600" />
-      <Input
-        @pointerdown.stop="emit('inputFocus')"
-        @focus="emit('inputFocus')"
-        @blur="emit('inputFocusOut')"
-        placeholder="Ask AI to edit or generate..."
-        class="text-sm h-7 p-0 border-none outline-none shadow-none focus:border-none focus:outline-none focus-visible:ring-0"
-        ref="inputRef"
-        v-model="promptInput" />
-      <Button
-        class="flex shrink-0 w-7 h-7 justify-center items-center p-0 rounded-full bg-violet-800"
-        type="submit"
-        :variant="'default'">
-        <LucideArrowUp
+  <div
+    class="relative w-full"
+    @click="handleClickOutside"
+    @mousedown="handleClickOutside">
+    <div class="space-y-2">
+      <form
+        @submit.prevent="formSubmit"
+        class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border border-zinc-200 bg-white bubble-menu"
+        @mousedown.stop
+        @click.stop>
+        <LucideSparkles
           :size="16"
           :stroke-width="2"
-          class="w-4 h-4" />
-      </Button>
-    </form>
-
-    <aside
-      class="w-80 bg-white border-zinc-200 border flex flex-col rounded-md">
-      <div class="text-zinc-500 text-xs p-2">Edit or review selection</div>
-      <nav class="flex flex-col text-sm">
-        <button
-          class="flex p-1.5 items-center gap-2 self-stretch"
-          type="button"
-          @click="rewrite({ operation: 'rewrite' })">
-          <LucideRefreshCcw
+          class="shrink-0 w-4 h-4 text-purple-600" />
+        <Input
+          @pointerdown.stop="emit('inputFocus')"
+          @focus="emit('inputFocus')"
+          @blur="emit('inputFocusOut')"
+          placeholder="Ask AI to edit or generate..."
+          class="text-sm h-7 p-0 border-none outline-none shadow-none focus:border-none focus:outline-none focus-visible:ring-0"
+          ref="inputRef"
+          v-model="promptInput" />
+        <Button
+          class="flex shrink-0 w-7 h-7 justify-center items-center p-0 rounded-full bg-violet-800"
+          type="submit"
+          :variant="'default'">
+          <LucideArrowUp
             :size="16"
-            class="text-purple-600" />
-          Rewrite
-        </button>
-        <div
-          class="relative group"
-          @mouseenter="open('item1')"
-          @mouseleave="close('item1')">
-          <div
-            class="flex p-1.5 items-center gap-2 self-stretch cursor-pointer">
-            <LucideRefreshCcwDot
+            :stroke-width="2"
+            class="w-4 h-4" />
+        </Button>
+      </form>
+
+      <aside
+        class="w-80 bg-white border-zinc-200 border flex flex-col rounded-md"
+        @mousedown.stop
+        @click.stop>
+        <div class="text-zinc-500 text-xs p-2">Edit or review selection</div>
+        <nav class="flex flex-col text-sm">
+          <button
+            class="flex p-1.5 items-center gap-2 self-stretch"
+            type="button"
+            @click="rewrite({ operation: 'rewrite' })">
+            <LucideRefreshCcw
               :size="16"
               class="text-purple-600" />
-            Rewrite & include keywords
-            <LucideChevronRight
-              :size="16"
-              class="ml-auto" />
-          </div>
-
-          <!-- Flyout -->
-          <div class="absolute left-full top-0 pl-2">
+            Rewrite
+          </button>
+          <div
+            class="relative group"
+            @mouseenter="open('item1')"
+            @mouseleave="close('item1')">
             <div
-              v-show="openMenu.item1"
-              class="w-[17rem] rounded-md bg-white shadow-md border">
-              <div class="p-2 border-b">
-                <div class="relative">
-                  <LucideSearch
-                    :size="14"
-                    :stroke-width="2"
-                    class="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
-                  <Input
-                    v-model="searchQuery"
-                    placeholder="Search keywords..."
-                    class="h-8 text-xs pl-7 pr-2 py-1"
-                    @pointerdown.stop="emit('inputFocus')"
-                    @focus="emit('inputFocus')"
-                    @blur="emit('inputFocusOut')" />
-                </div>
-              </div>
+              class="flex p-1.5 items-center gap-2 self-stretch cursor-pointer">
+              <LucideRefreshCcwDot
+                :size="16"
+                class="text-purple-600" />
+              Rewrite & include keywords
+              <LucideChevronRight
+                :size="16"
+                class="ml-auto" />
+            </div>
 
-              <ul class="p-2 max-h-40 overflow-y-auto visiblescrollbar">
-                <li
-                  v-for="item in filteredCheckboxItems"
-                  :key="item.id"
-                  class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
-                  <Checkbox
-                    :id="`checkbox_${item.id}`"
-                    :checked="selectedCheckboxes.includes(item.label)"
-                    @update:modelValue="
-                      (val) => toggleCheckbox(item.label, !!val)
-                    " />
-                  <label
-                    :for="`checkbox_${item.id}`"
-                    class="flex items-center h-8 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                    {{ item.label }}
-                  </label>
-                </li>
-              </ul>
-              <hr />
+            <!-- Flyout -->
+            <div class="absolute left-full -top-16 pl-2">
               <div
-                class="p-2"
-                v-show="selectedCheckboxes.length > 0">
-                <button
-                  class="flex items-center justify-between h-11 py-2 px-4 shadow rounded-md text-white bg-purple-600 w-full"
-                  @click="rewriteWithKeywords">
-                  Rewrite with selected keywords
-                  <LucideArrowRight
-                    :size="16"
-                    :stroke-width="1" />
-                </button>
+                v-show="openMenu.item1"
+                class="w-[17rem] rounded-md bg-white shadow-md border">
+                <div class="p-2 border-b">
+                  <div class="relative">
+                    <LucideSearch
+                      :size="14"
+                      :stroke-width="2"
+                      class="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
+                    <Input
+                      v-model="searchQuery"
+                      placeholder="Search keywords..."
+                      class="h-8 text-xs pl-7 pr-2 py-1"
+                      @pointerdown.stop="emit('inputFocus')"
+                      @focus="emit('inputFocus')"
+                      @blur="emit('inputFocusOut')" />
+                  </div>
+                </div>
+
+                <ul class="p-2 max-h-40 overflow-y-auto visiblescrollbar">
+                  <li
+                    v-for="item in filteredCheckboxItems"
+                    :key="item.id"
+                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                    <Checkbox
+                      :id="`checkbox_${item.id}`"
+                      :checked="selectedCheckboxes.includes(item.label)"
+                      @update:modelValue="
+                        (val) => toggleCheckbox(item.label, !!val)
+                      " />
+                    <label
+                      :for="`checkbox_${item.id}`"
+                      class="flex items-center h-8 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                      {{ item.label }}
+                    </label>
+                  </li>
+                </ul>
+                <hr />
+                <div
+                  class="p-2"
+                  v-show="selectedCheckboxes.length > 0">
+                  <button
+                    class="flex items-center justify-between h-11 py-2 px-4 shadow rounded-md text-white bg-purple-600 w-full"
+                    @click="rewriteWithKeywords">
+                    Rewrite with selected keywords
+                    <LucideArrowRight
+                      :size="16"
+                      :stroke-width="1" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <button
-          class="flex p-1.5 items-center gap-2 self-stretch"
-          @click="rewrite({ operation: 'make it shorter' })">
-          <LucideEqual
+          <button
+            class="flex p-1.5 items-center gap-2 self-stretch"
+            @click="rewrite({ operation: 'make it shorter' })">
+            <LucideEqual
+              :size="16"
+              class="text-purple-600" />
+            Make shorter
+          </button>
+
+          <button
+            class="flex p-1.5 items-center gap-2 self-stretch"
+            @click="rewrite({ operation: 'make it longer' })">
+            <LucideMenu
+              :size="16"
+              class="text-purple-600" />
+            Make longer
+          </button>
+
+          <button
+            class="hidden p-1.5 items-center gap-2 self-stretch"
+            @click="rewrite({ operation: 'fix grammar' })">
+            <LucideCheckCheck
+              :size="16"
+              class="text-purple-600" />
+            Fix spelling & grammer
+          </button>
+        </nav>
+
+        <div class="text-zinc-500 text-xs p-2 hidden">Use AI to do more</div>
+
+        <button class="hidden p-1.5 items-center gap-2 self-stretch">
+          <LucidePlay
             :size="16"
             class="text-purple-600" />
-          Make shorter
+          Continue writing...
         </button>
-
-        <button
-          class="flex p-1.5 items-center gap-2 self-stretch"
-          @click="rewrite({ operation: 'make it longer' })">
-          <LucideMenu
-            :size="16"
-            class="text-purple-600" />
-          Make longer
-        </button>
-
-        <button
-          class="hidden p-1.5 items-center gap-2 self-stretch"
-          @click="rewrite({ operation: 'fix grammar' })">
-          <LucideCheckCheck
-            :size="16"
-            class="text-purple-600" />
-          Fix spelling & grammer
-        </button>
-      </nav>
-
-      <div class="text-zinc-500 text-xs p-2 hidden">Use AI to do more</div>
-
-      <button class="hidden p-1.5 items-center gap-2 self-stretch">
-        <LucidePlay
-          :size="16"
-          class="text-purple-600" />
-        Continue writing...
-      </button>
-    </aside>
+      </aside>
+    </div>
   </div>
 </template>
 
@@ -232,6 +240,7 @@ const emit = defineEmits<{
   (e: 'rewrite', value: string): void
   (e: 'inputFocus'): void
   (e: 'inputFocusOut'): void
+  (e: 'close'): void
 }>()
 
 const rewriteWithKeywords = () => {
@@ -251,6 +260,10 @@ const formSubmit = () => {
     prompt: promptInput.value,
     operation: 'custom'
   })
+}
+
+const handleClickOutside = () => {
+  emit('close')
 }
 
 onMounted(() => {
