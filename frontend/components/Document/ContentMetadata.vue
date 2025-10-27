@@ -29,7 +29,8 @@
               @tryagain="handleTryAgain('title')"
               @customPrompt="handleCustomPrompt($event, 'title')"
               @inputFocus="setSelectionState"
-              @inputFocusOut="restoreEditorState" />
+              @inputFocusOut="restoreEditorState"
+              @close="handleBubbleClose('title')" />
           </div>
           <!-- AI Button for Title -->
           <Button
@@ -72,7 +73,8 @@
               @tryagain="handleTryAgain('description')"
               @customPrompt="handleCustomPrompt($event, 'description')"
               @inputFocus="setSelectionState"
-              @inputFocusOut="restoreEditorState" />
+              @inputFocusOut="restoreEditorState"
+              @close="handleBubbleClose('description')" />
           </div>
 
           <!-- AI Button for Description -->
@@ -338,6 +340,14 @@ const handleDiscard = (field: 'title' | 'description') => {
     showTitleBubble.value = false
   } else {
     showDescriptionResult.value = false
+    showDescriptionBubble.value = false
+  }
+}
+
+const handleBubbleClose = (field: 'title' | 'description') => {
+  if (field === 'title') {
+    showTitleBubble.value = false
+  } else {
     showDescriptionBubble.value = false
   }
 }
