@@ -8,7 +8,7 @@
       v-if="editor" />
 
     <div class="overflow-auto">
-      <DocumentContentMetadata />
+      <DocumentContentMetadata :metadata="metadata" />
 
       <div class="flex flex-col flex-1 px-px bg-white">
         <div class="flex justify-center">
@@ -52,16 +52,16 @@ import { TableHeader } from '@tiptap/extension-table-header'
 import { Image } from '@tiptap/extension-image'
 import throttle from 'lodash-es/throttle'
 
-import type { ContentBlock } from '~/types/content'
+import type { ContentBlock, ContentMetadata } from '~/types/content'
 import {
   CustomBlock,
   PreventRootBlockDelete
 } from './TiptapExtensions/CustomExtensions'
-import Link from '@tiptap/extension-link'
 import { convertJsonToTiptap } from '~/utils/jsonToTiptap'
 
 interface Props {
   content: ContentBlock[]
+  metadata: ContentMetadata
 }
 
 interface TagItem {

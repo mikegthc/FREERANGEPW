@@ -68,7 +68,8 @@
       <ClientOnly>
         <LazyLibraryTiptapEditor
           :content="contentStore.documentContent"
-          v-if="contentStore.documentContent" />
+          :metadata="contentStore.contentMetadata"
+          v-if="contentStore.documentContent && contentStore.contentMetadata" />
       </ClientOnly>
 
       <!-- Side -->

@@ -92,7 +92,9 @@ export const useContentStore = defineStore('content', () => {
     try {
       // Mark as loading by clearing current analysis
       keywordsAnalysis.value = null
-      keywordsAnalysis.value = await DocumentService.fetchKeywords(document.value?.brief_id)
+      keywordsAnalysis.value = await DocumentService.fetchKeywords(
+        document.value?.brief_id.toString() || ''
+      )
     } catch (error) {
       console.error('[DocumentStore] Failed to refresh keyword data:', error)
       throw error

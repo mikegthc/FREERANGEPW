@@ -99,6 +99,7 @@ import { useToast } from '~/components/ui/toast'
 import { LucideSparkles } from 'lucide-vue-next'
 import { streamSSE } from '~/utils/streaming'
 import { useAutoResizeTextarea } from '~/composables/useAutoResizeTextarea'
+import type { ContentMetadata } from '~/types/content'
 
 const { toast } = useToast()
 
@@ -134,17 +135,16 @@ const { autoResizeTextarea, resizeAllTextareas } = useAutoResizeTextarea([
 const currentSelection = ref('')
 const currentField = ref<'title' | 'description'>('title')
 
-// Watch for changes in contentMetadata and populate the fields only once
-watch(
-  () => contentStore.contentMetadata,
-  (newMetadata) => {
-    if (newMetadata && !title.value && !description.value) {
-      title.value = newMetadata.title || ''
-      description.value = newMetadata.description || ''
-    }
-  },
-  { immediate: true }
-)
+const props = defineProps<{
+  metadata: ContentMetadata
+}>()
+
+onMounted(() => {
+  if (props.metadata) {
+    title.value = props.metadata.title || ''
+    description.value = props.metadata.description || ''
+  }
+})
 
 // Auto-save functionality with debouncing
 let saveTimeout: NodeJS.Timeout | null = null
