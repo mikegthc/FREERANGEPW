@@ -6,12 +6,15 @@ import { Extension, type Command } from '@tiptap/core'
 import debounce from 'lodash-es/throttle'
 import { customMarkdownSerializer } from './CustomMarkdownSerializer'
 import { DocumentService } from '~/services/documentService'
+import { useBlockSyncQueueStore, BlockOperation } from '~/store/blockSyncQueue'
 import { useContentStore } from '~/store/content'
 import { useBlockMapperStore } from '~/store/blockMapper'
 import type { EditorView } from 'prosemirror-view'
+import type { Node as ProseNode } from 'prosemirror-model'
 
 const contentStore = useContentStore()
 const blockMapper = useBlockMapperStore()
+const syncQueue = useBlockSyncQueueStore()
 
 // Helper function to check if block_id is a real ID (not temporary)
 function isRealBlockId(blockId: string | number | null): boolean {
@@ -110,53 +113,39 @@ export const CustomBlock = Node.create({
   },
 
   addNodeView() {
-    return ({ node }) => {
-      const sendToBackend = debounce(
-        async (markdown: string, firstChildTag?: string) => {
-          const document_id = contentStore.document?.id
+    return (({ node }: NodeViewRendererProps) => {
+      const sendToQueue = debounce(
+        (markdown: string, firstChildTag?: string) => {
           const block_id = node.attrs.id
-
           const type = getTagName(firstChildTag ?? node.attrs.type)
 
-          const payload = {
-            level: Number(node.attrs.level) ?? undefined,
-            type: type,
-            target_id: Number(node.attrs.target_id) ?? undefined,
-            content: markdown
-          }
-
-          if (document_id && isRealBlockId(block_id)) {
-            await DocumentService.updateContentDocumentContent(
-              document_id,
-              Number(block_id),
-              payload
-            )
-          } else if (document_id && blockMapper.getMappedData(block_id)) {
-            const mapped_id = blockMapper.getMappedData(block_id)?.id
-            if (mapped_id) {
-              await DocumentService.updateContentDocumentContent(
-                document_id,
-                mapped_id,
-                payload
-              )
+          syncQueue.enqueue({
+            id: `update-${block_id}-${Date.now()}`,
+            operation: BlockOperation.UPDATE,
+            blockId: block_id,
+            data: {
+              level: Number(node.attrs.level) ?? undefined,
+              type,
+              target_id: Number(node.attrs.target_id) ?? undefined,
+              markdown
             }
-          }
+          })
         },
-        1000,
+        800,
         { leading: false, trailing: true }
       )
 
       return {
-        update: (updatedNode) => {
+        update: (updatedNode: ProseNode) => {
           if (updatedNode.type.name === this.name) {
             const markdown = customMarkdownSerializer.serialize(updatedNode)
             const firstChildTag = updatedNode.content?.content?.[0]?.type.name
-            sendToBackend(markdown, firstChildTag)
+            sendToQueue(markdown, firstChildTag)
           }
           return true
         }
-      }
-    }
+      } as any
+    }) as unknown as NodeViewRenderer
   }
 })
 
@@ -169,52 +158,41 @@ async function createBlockOnServer(
   pos: number
 ) {
   try {
-    const document_id = contentStore.document?.id
-    if (!document_id) return
-
-    const { state, dispatch } = view
+    const { state } = view
     const $pos = state.doc.resolve(pos)
 
-    // 🔎 Find previous and next blocks
-    let prevBlock: any = null
-    let nextBlock: any = null
+    let prevPosition: string | null = null
+    let nextPosition: string | null = null
 
-    const parent = $pos.parent
+    // Prefer using mapper's maintained order for positions
     const index = $pos.index()
+    const neighbors = blockMapper.getPrevNextPositionsForIndex(index)
+    prevPosition = neighbors.prevPosition
+    nextPosition = neighbors.nextPosition
 
-    if (index > 0) {
-      const prevNode = parent.child(index - 1)
-      if (prevNode.type.name === 'customBlock') {
-        prevBlock = prevNode
+    // Get adjacent IDs for retry logic (needed when blocks haven't been created yet)
+    // Note: When inserting at index, prev is at index-1, next is at index (before insertion)
+    const prevId =
+      index > 0 && blockMapper.orderedIds.length > index - 1
+        ? blockMapper.orderedIds[index - 1]
+        : null
+    const nextId =
+      blockMapper.orderedIds.length > index
+        ? blockMapper.orderedIds[index]
+        : null
+
+    syncQueue.enqueue({
+      id: `create-${tempId}`,
+      operation: BlockOperation.CREATE,
+      blockId: tempId,
+      data: {
+        prevPosition,
+        nextPosition,
+        prevId,
+        nextId,
+        type: 'Paragraph',
+        content: ''
       }
-    }
-
-    if (index < parent.childCount - 1) {
-      const nextNode = parent.child(index + 1)
-      if (nextNode.type.name === 'customBlock') {
-        nextBlock = nextNode
-      }
-    }
-
-    // 📨 Call backend with prev/next context
-    const payload = {
-      prev_position: prevBlock ? prevBlock.attrs.position : undefined,
-      next_position: nextBlock ? nextBlock.attrs.position : undefined,
-      type: 'Paragraph',
-      content: ''
-    }
-
-    const response = await DocumentService.createContentDocumentContent(
-      document_id,
-      payload
-    )
-    // 🧠 Store mapping instead of mutating node
-    blockMapper.setMapping(String(tempId), {
-      id: response.id,
-      position: response.position ?? null,
-      type: response.type ?? null,
-      level: response.level ?? null,
-      target_id: response.target_id ?? null
     })
   } catch (error) {
     console.error('❌ Error creating block:', error)

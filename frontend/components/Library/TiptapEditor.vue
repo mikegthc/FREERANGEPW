@@ -61,6 +61,7 @@ import Commands from './TiptapExtensions/commands.js'
 import createSuggestion from './TiptapExtensions/suggestion.js'
 
 import { convertJsonToTiptap } from '~/utils/jsonToTiptap'
+import { useBlockMapperStore } from '~/store/blockMapper'
 
 interface Props {
   content: ContentBlock[]
@@ -79,6 +80,7 @@ const props = defineProps<Props>()
 const editor = ref<Editor | null>(null)
 const editorContainer = ref<HTMLElement | null>(null)
 const tags = reactive<TagItem[]>([])
+const blockMapper = useBlockMapperStore()
 
 function updateElementPositions() {
   if (!editorContainer.value || !editor.value) return
@@ -137,6 +139,13 @@ onMounted(() => {
   // Convert all content to HTML with customBlock attributes
   const htmlContent = convertJsonToTiptap(props.content)
 
+  // Seed block data map for O(1) lookups
+  blockMapper.initializeBlocks(props.content)
+
+  // Initialize ordered IDs from content
+  const initialIds = props.content.map((block) => block.id)
+  blockMapper.setOrderedIds(initialIds)
+
   editor.value = new Editor({
     extensions: [
       StarterKit.configure({
@@ -190,6 +199,16 @@ onMounted(() => {
   if (editor.value) {
     editor.value.on('update', () => {
       requestAnimationFrame(() => updateElementPositionsThrottled())
+      // keep ordered ids in mapper synced with current DOM order
+      const ids: Array<string | number> = []
+      const elements =
+        editorContainer.value?.querySelectorAll('.ProseMirror .customBlock') ||
+        []
+      elements.forEach((el) => {
+        const id = el.getAttribute('data-block-id') || ''
+        ids.push(id)
+      })
+      blockMapper.setOrderedIds(ids)
     })
   }
 
