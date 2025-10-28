@@ -7,13 +7,14 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.db.crud_base import BaseCRUD
-from src.app.core.utils.common import get_lexorank
+from src.app.core.utils.common import get_lexorank, get_n_lexorank
 from src.app.models.seo import Brief, ContentOptimization, PageContent, PageSnapshot
 from src.app.models.tenant import Tenant
 from src.app.models.tracked_page import TrackedPage
 from src.app.schemas.content_optimization import (
     ContentOptimizationCreate,
     ContentOptimizationUpdate,
+    MultiPageContentCreate,
     PageContentCreate,
     PageContentUpdate,
 )
@@ -132,6 +133,47 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
         await db.refresh(db_obj)
         return db_obj
 
+    async def multi_create(
+        self,
+        db: AsyncSession,
+        *,
+        obj_in: MultiPageContentCreate,
+        content_optimization_id: int,
+    ) -> Sequence[PageContent]:
+        """Create multiple page contents."""
+        obj_ins = obj_in.page_contents
+        prev_rank = obj_in.prev_position
+        next_rank = obj_in.next_position
+        result_co = await db.execute(
+            select(ContentOptimization).where(
+                ContentOptimization.id == content_optimization_id,
+                ContentOptimization.is_deleted.is_(False),
+            )
+        )
+        if not (content_optimization := result_co.scalar_one_or_none()):
+            raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+        items = []
+        len_obj_ins = len(obj_ins)
+        ranks = get_n_lexorank(prev_rank, next_rank, len_obj_ins)
+
+        for obj, rank in zip(obj_ins, ranks):
+            obj_data = obj.model_dump(exclude_unset=True)
+            obj_data["snapshot_id"] = content_optimization.page_snapshot_id
+            obj_data["position"] = rank
+            obj_data.pop("prev_position", None)
+            obj_data.pop("next_position", None)
+            obj_data.pop("content_optimization_id", None)
+            db_obj = self.model(**obj_data)
+            items.append(db_obj)
+
+        db.add_all(items)
+        await db.commit()
+        # TODO: Replace with bulk_refresh when SQLAlchemy supports it
+        for item in items:
+            await db.refresh(item)
+        return items
+
     async def update(
         self, db: AsyncSession, *, db_obj: PageContent, obj_in: PageContentUpdate | dict[str, Any]
     ) -> PageContent:
@@ -147,6 +189,24 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
             obj_in["position"] = new_rank
 
         return await super().update(db=db, db_obj=db_obj, obj_in=obj_in)
+
+    async def multi_update(
+        self,
+        db: AsyncSession,
+        *,
+        db_objs: Sequence[PageContent],
+        obj_ins: Sequence[PageContentUpdate | dict[str, Any]],
+    ) -> Sequence[PageContent]:
+        """Update multiple section blocks."""
+        if len(db_objs) != len(obj_ins):
+            raise ValueError("db_objs and obj_ins must have the same length")
+
+        updated_items = []
+        for db_obj, obj_in in zip(db_objs, obj_ins):
+            updated_item = await self.update(db=db, db_obj=db_obj, obj_in=obj_in)
+            updated_items.append(updated_item)
+
+        return updated_items
 
     async def multi_delete(
         self, db: AsyncSession, *, db_ids: Sequence[int]

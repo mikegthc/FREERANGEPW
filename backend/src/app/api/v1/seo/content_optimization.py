@@ -56,6 +56,7 @@ from src.app.schemas.content_optimization import (
     ContentOptimizationListResponse,
     ContentOptimizationResponse,
     ContentOptimizationUpdate,
+    MultiPageContentCreate,
     PageContentBatchRequest,
     PageContentCreate,
     PageContentResponse,
@@ -434,6 +435,34 @@ async def get_page_contents(
     page_contents = await crud_page_content.get_by_snapshot(db=db, snapshot_id=content_optimization.page_snapshot_id)
 
     return page_contents
+
+
+@router.post(
+    "/{content_optimization_id}/page_contents/create-multi",
+    response_model=list[PageContentResponse],
+)
+async def create_page_contents(
+    content_optimization_id: int,
+    batch_request: MultiPageContentCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Sequence[PageContent]:
+    """Create multiple page contents for the given content optimization."""
+    try:
+        db_page_contents = await crud_page_content.multi_create(
+            db=db, obj_in=batch_request, content_optimization_id=content_optimization_id
+        )
+
+        logger.info(
+            f"Created page contents with IDs {[pc.id for pc in db_page_contents]}"
+        )
+    except IntegrityError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Page content with this position already exists in this snapshot",
+        )
+    return db_page_contents
+    return
 
 
 @router.post(
