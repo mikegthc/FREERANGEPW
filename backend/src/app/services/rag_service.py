@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 import aioboto3
 from jinja2 import Template
 from langfuse import get_client as get_langfuse_client
+from langfuse import observe
 from loguru import logger
 from types_aiobotocore_bedrock_agent import AgentsforBedrockClient
 from types_aiobotocore_bedrock_agent_runtime import AgentsforBedrockRuntimeClient
@@ -140,6 +141,7 @@ class RAGService:
     # ------------------------------------------------------------------ #
     # Public helpers.                                                    #
     # ------------------------------------------------------------------ #
+    @observe(name="retrieve_from_rag", as_type="retriever")
     async def retrieve_rag(
         self, query_text: str, kb: str, k: int = 5
     ) -> list[dict[str, str | float | None]]:
@@ -169,6 +171,7 @@ class RAGService:
             print("Bedrock retrieve error:", e)
             return []
 
+    @observe(name="retrieve_all_from_rag", as_type="retriever")
     async def retrieve(
         self, query_text: str, ai_service: AIService
     ) -> list[dict[str, str | float | None]]:

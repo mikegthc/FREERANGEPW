@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from fastapi_limiter.depends import RateLimiter
 from jinja2 import Template
 from langfuse import get_client as get_langfuse_client
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -669,6 +670,7 @@ def _sse_rewrite_stream(
     ai_service: AIService,
 ) -> AsyncIterator[bytes]:
 
+    @observe(name="sse_stream", as_type="generation")
     async def sse_stream() -> AsyncIterator[bytes]:
         yield b"event: stream_open\ndata: {}\n\n"
         used_request_current = (
@@ -692,6 +694,7 @@ def _sse_rewrite_stream(
         )
         rendered_user_local = rendered_user
 
+        @observe(name="stream_once", as_type="generation")
         async def stream_once(
             strict: bool, previous_response_id: str | None, queue: asyncio.Queue
         ) -> None:
@@ -1002,6 +1005,7 @@ def _sse_rewrite_stream(
 
 
 @router.post("/{content_optimization_id}/page_contents/{page_content_id}/rewrite")
+@observe(name="rewrite_page_content", as_type="generation", capture_input=False)
 async def rewrite_page_content(
     rewrite_request: RewriteRequest,
     content_optimization_id: int,

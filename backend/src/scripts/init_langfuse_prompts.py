@@ -8,7 +8,8 @@ REWRITE_SYSTEM_PROMPT = r"""You are a precise SEO document editor.
 - Edit ONLY the text between <<SEL_START>> and <<SEL_END>> inside <current>.
 - Return ONLY JSON exactly like {{{json_schema}}}.
 - {% if keywords %}If a requested keyword is not used, you may still return it in keywords_used only if it appears in the output; otherwise omit it from the array.{% else %}Do not include a keywords_used field.{% endif %}
-@@@langfusePrompt:name=rewrite/snippets/guardrails|label=production@@@"""
+@@@langfusePrompt:name=rewrite/snippets/guardrails|label=production@@@
+@@@langfusePrompt:name=rewrite/snippets/compliance|label=production@@@"""
 
 REWRITE_USER_PROMPT = r"""# OPERATION
 {{{operation}}}
@@ -83,7 +84,8 @@ Ensure placeholders remain unchanged.
 
 # Style guidelines for rewriting snippets
 
-REWRITE_SNIPPETS_STYLE_GUIDELINES_SELECTOR_PROMPT = r"""{% if section_type=="Heading" %}
+REWRITE_SNIPPETS_STYLE_GUIDELINES_SELECTOR_PROMPT = r"""@@@langfusePrompt:name=rewrite/snippets/brand-voice|label=production@@@
+{% if section_type=="Heading" %}
 @@@langfusePrompt:name=rewrite/snippets/style_guidelines/Heading|label=production@@@
 {% elif section_type=="List" %}
 @@@langfusePrompt:name=rewrite/snippets/style_guidelines/List|label=production@@@
@@ -110,6 +112,20 @@ REWRITE_SNIPPETS_STYLE_GUIDELINES_CODE_PROMPT = r"""For code blocks: do not modi
 REWRITE_SNIPPETS_STYLE_GUIDELINES_LIST_PROMPT = r"""For lists: keep bullet/number structure; one idea per item; do not merge bullets; use parallel grammar; no trailing periods unless full sentences."""
 REWRITE_SNIPPETS_STYLE_GUIDELINES_HEADING_PROMPT = r"""For headings: ≤ 60 characters ideally; Title Case; no ending punctuation; concise and informative."""
 
+REWRITE_BRAND_VOICE_PROMPT = r"""Allianz brand voice:
+- Clear, confident, helpful; emphasize solutions and next steps
+- Active voice; avoid passive constructions
+- Simple, natural vocabulary; avoid Anglicisms
+- Explain unavoidable jargon once, briefly
+- No guarantees or absolute claims; avoid superlatives unless supported
+- Respect legal/compliance tone; factual, professional, reassuring"""
+
+REWRITE_COMPLIANCE_PROMPT = r"""Compliance guardrails (insurance):
+- Do not promise claim approvals, coverage outcomes, or guaranteed savings
+- Do not add premiums, coverage limits, or exclusions not present in the source
+- Avoid financial/legal advice and regulatory interpretations
+- Prefer “can help/typically includes” over absolutes; use qualifiers if needed
+- Keep risk statements balanced and factual"""
 
 # RAG prompts collection
 RAG_RESOLVE_KB_PROMPT = r"""Given the following knowledge base names:
@@ -195,6 +211,8 @@ LANGFUSE_PROMPTS = [
         "name": "rewrite/snippets/style_guidelines/Heading",
         "prompt": REWRITE_SNIPPETS_STYLE_GUIDELINES_HEADING_PROMPT,
     },
+    {"name": "rewrite/snippets/brand-voice", "prompt": REWRITE_BRAND_VOICE_PROMPT},
+    {"name": "rewrite/snippets/compliance", "prompt": REWRITE_COMPLIANCE_PROMPT},
     {"name": "rag/resolve_knowledge_base", "prompt": RAG_RESOLVE_KB_PROMPT},
     {"name": "rag/rewrite_queries", "prompt": RAG_REWRITE_QUERIES_PROMPT},
 ]

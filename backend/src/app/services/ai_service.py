@@ -6,6 +6,7 @@ from types import TracebackType
 from typing import Any, cast
 
 from arq.worker import Retry
+from langfuse import observe
 from loguru import logger
 from openai import AsyncAzureOpenAI, AsyncOpenAI
 from openai.types.chat.chat_completion import (
@@ -204,6 +205,7 @@ class AIService:
         """Async context manager exit."""
         await self.close()
 
+    @observe(name="ai_generate", as_type="generation")
     async def create_chat_completion(
         self,
         messages: list[dict[str, str]],
@@ -289,6 +291,7 @@ class AIService:
                     raise Retry(defer=RETRY_DELAY * 1.5)
                 raise
 
+    @observe(name="ai_stream", as_type="generation")
     async def create_response_stream(
         self,
         input: str,
