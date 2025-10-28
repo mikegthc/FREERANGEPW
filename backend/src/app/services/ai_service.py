@@ -589,7 +589,11 @@ class AIService:
                     ]
                 )
 
-                content = response.choices[0].message.content.strip()
+                content = (
+                    response.choices[0].message.content.strip()
+                    if response.choices[0].message.content
+                    else ""
+                )
 
                 # Format into our insight structure but keep the original output
                 insights = {"language": request.language, "summary": content, "legacy_format": True}
@@ -681,7 +685,11 @@ class AIService:
                     ]
                 )
 
-                content = response.choices[0].message.content.strip()
+                content = (
+                    response.choices[0].message.content.strip()
+                    if response.choices[0].message.content
+                    else ""
+                )
 
                 # Format into our insight structure but keep the original output
                 insights = {"language": request.language, "summary": content, "legacy_format": True}
@@ -780,7 +788,11 @@ Additional metrics: {json.dumps(request.additional_metrics)}
                     ]
                 )
 
-                content = response.choices[0].message.content.strip()
+                content = (
+                    response.choices[0].message.content.strip()
+                    if response.choices[0].message.content
+                    else ""
+                )
 
                 # Format into our insight structure but keep the original output
                 insights = {"language": request.language, "summary": content, "legacy_format": True}

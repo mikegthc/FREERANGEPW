@@ -131,7 +131,7 @@ async def db_session(test_engine) -> AsyncGenerator[AsyncSession]:
 
 
 @pytest_asyncio.fixture
-def fake_redis_server() -> Generator[FakeServer]:
+async def fake_redis_server() -> AsyncGenerator[FakeServer]:
     """Create fake Redis server for testing."""
     server = FakeServer()
     yield server

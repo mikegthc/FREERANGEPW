@@ -22,7 +22,6 @@ from typing import Any
 
 import httpx
 
-
 BASE_URL = os.getenv("BASE_URL", "http://localhost:8000")
 TOKEN = os.getenv(
     "TOKEN",
@@ -46,6 +45,7 @@ def _poll_status(client: httpx.Client, url: str, timeout_sec: int = 120, interva
         resp = client.get(url, headers=_auth_headers(), timeout=30)
         resp.raise_for_status()
         data = resp.json()
+        assert isinstance(data, dict)
         last = data
         status = str(data.get("status", "")).lower()
         progress = int(data.get("progress", 0) or 0)

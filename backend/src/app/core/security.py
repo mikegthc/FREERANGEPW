@@ -69,7 +69,7 @@ async def verify_token(token: str, token_type: TokenType, db: AsyncSession) -> T
             return None
 
         # Extract user ID from subject
-        user_id: str = payload.get("sub")
+        user_id: str | None = payload.get("sub")
         if user_id is None:
             logger.warning("Token missing user_id in subject")
             return None
