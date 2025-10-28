@@ -59,7 +59,14 @@
 
       <Toggle
         v-model="isSelectionBold"
-        @click="editor.chain().focus().toggleBold().run()">
+        @click="
+          editor
+            .chain()
+            .focus()
+            .deleteRange(editor.state.selection)
+            .toggleBold()
+            .run()
+        ">
         <LucideBold
           :size="16"
           :stroke-width="2" />
@@ -112,8 +119,6 @@
           :size="16"
           :stroke-width="2" />
       </Toggle>
-
-      <Button @click="getSelectedNode">Test</Button>
     </div>
 
     <!-- Panel 2 (bottom) -->
@@ -124,7 +129,8 @@
         @rewrite="rewrite"
         :top-node="topLevelElement"
         @inputFocus="setSelectionState"
-        @inputFocusOut="restoreEditorState" />
+        @inputFocusOut="restoreEditorState"
+        @close="handleClose" />
     </div>
 
     <div
@@ -170,6 +176,7 @@ import {
 import { DocumentService } from '~/services/documentService'
 import { useContentStore } from '~/store/content'
 import type { Selection } from '@tiptap/pm/state'
+import { TextSelection } from '@tiptap/pm/state'
 
 const contentStore = useContentStore()
 
@@ -447,6 +454,16 @@ onUnmounted(() => {
 
 const discard = () => {
   activeMenu.value = 1
+}
+
+const handleClose = () => {
+  // Create a collapsed selection (from === to means empty in ProseMirror)
+  const { from } = editor.state.selection
+  const collapsedSelection = TextSelection.create(editor.state.doc, from, from)
+
+  // Dispatch the transaction to update the selection
+  const tr = editor.state.tr.setSelection(collapsedSelection)
+  editor.view.dispatch(tr)
 }
 
 watch(activeMenu, (newValue) => {

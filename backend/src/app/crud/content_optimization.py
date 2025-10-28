@@ -251,6 +251,7 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
         query = (
             select(self.model)
             .where(self.model.snapshot_id == snapshot_id, self.model.is_deleted.is_(False))
+            .order_by(self.model.position.asc())
             .offset(skip)
             .limit(limit)
         )

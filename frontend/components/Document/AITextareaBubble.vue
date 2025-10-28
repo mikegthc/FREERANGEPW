@@ -4,7 +4,8 @@
     <div
       v-if="showBubble"
       class="ai-bubble-menu flex flex-col gap-2 absolute"
-      @mousedown.stop>
+      @mousedown="handleClickOutside"
+      @click="handleClickOutside">
       <!-- AI Result Menu -->
       <DocumentAITextareaResultBubble
         v-if="showResult"
@@ -21,7 +22,8 @@
         <form
           @submit.prevent="formSubmit"
           class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border border-zinc-200 bg-white shadow-md"
-          @mousedown.stop>
+          @mousedown.stop
+          @click.stop>
           <LucideSparkles
             :size="16"
             :stroke-width="2"
@@ -48,7 +50,9 @@
 
         <!-- Quick Actions -->
         <aside
-          class="w-80 bg-white border-zinc-200 border flex flex-col rounded-md shadow-md">
+          class="w-80 bg-white border-zinc-200 border flex flex-col rounded-md shadow-md"
+          @mousedown.stop
+          @click.stop>
           <nav class="flex flex-col items-start self-stretch">
             <div class="text-zinc-500 text-xs p-2">
               Edit or review selection
@@ -127,6 +131,7 @@ const emit = defineEmits<{
   (e: 'customPrompt', value: string): void
   (e: 'inputFocus'): void
   (e: 'inputFocusOut'): void
+  (e: 'close'): void
 }>()
 
 const rewrite = (options?: any) => {
@@ -155,5 +160,9 @@ const formSubmit = () => {
     prompt: promptInput.value,
     operation: 'custom'
   })
+}
+
+const handleClickOutside = () => {
+  emit('close')
 }
 </script>

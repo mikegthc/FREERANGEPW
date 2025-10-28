@@ -1,12 +1,13 @@
 <template>
   <div class="flex flex-col self-stretch items-center justify-center">
     <div class="flex max-w-[932px] w-full p-6 flex-col items-start border-b">
-      <div class="flex p-3 items-start gap-4 self-stretch">
+      <div
+        class="group flex p-3 items-start gap-4 self-stretch hover:color-bg-elevated transition-colors duration-200">
         <div
           class="flex w-24 min-h-7 flex-col justify-center items-start text-sm color-text-muted">
           Title
         </div>
-        <div class="group min-h-7 flex-1 flex gap-2 relative">
+        <div class="min-h-7 flex-1 flex gap-2 relative">
           <div class="flex-1">
             <Textarea
               type="text"
@@ -28,7 +29,8 @@
               @tryagain="handleTryAgain('title')"
               @customPrompt="handleCustomPrompt($event, 'title')"
               @inputFocus="setSelectionState"
-              @inputFocusOut="restoreEditorState" />
+              @inputFocusOut="restoreEditorState"
+              @close="handleBubbleClose('title')" />
           </div>
           <!-- AI Button for Title -->
           <Button
@@ -43,12 +45,13 @@
           </Button>
         </div>
       </div>
-      <div class="flex p-3 items-start gap-4 self-stretch">
+      <div
+        class="group flex p-3 items-start gap-4 self-stretch hover:color-bg-elevated transition-colors duration-200">
         <div
           class="flex w-24 min-h-7 flex-col justify-center items-start text-sm color-text-muted">
           Description
         </div>
-        <div class="group min-h-7 flex-1 flex">
+        <div class="min-h-7 flex-1 flex">
           <div class="flex-1">
             <Textarea
               type="text"
@@ -70,7 +73,8 @@
               @tryagain="handleTryAgain('description')"
               @customPrompt="handleCustomPrompt($event, 'description')"
               @inputFocus="setSelectionState"
-              @inputFocusOut="restoreEditorState" />
+              @inputFocusOut="restoreEditorState"
+              @close="handleBubbleClose('description')" />
           </div>
 
           <!-- AI Button for Description -->
@@ -97,6 +101,7 @@ import { useToast } from '~/components/ui/toast'
 import { LucideSparkles } from 'lucide-vue-next'
 import { streamSSE } from '~/utils/streaming'
 import { useAutoResizeTextarea } from '~/composables/useAutoResizeTextarea'
+import type { ContentMetadata } from '~/types/content'
 
 const { toast } = useToast()
 
@@ -132,17 +137,16 @@ const { autoResizeTextarea, resizeAllTextareas } = useAutoResizeTextarea([
 const currentSelection = ref('')
 const currentField = ref<'title' | 'description'>('title')
 
-// Watch for changes in contentMetadata and populate the fields only once
-watch(
-  () => contentStore.contentMetadata,
-  (newMetadata) => {
-    if (newMetadata && !title.value && !description.value) {
-      title.value = newMetadata.title || ''
-      description.value = newMetadata.description || ''
-    }
-  },
-  { immediate: true }
-)
+const props = defineProps<{
+  metadata: ContentMetadata
+}>()
+
+onMounted(() => {
+  if (props.metadata) {
+    title.value = props.metadata.title || ''
+    description.value = props.metadata.description || ''
+  }
+})
 
 // Auto-save functionality with debouncing
 let saveTimeout: NodeJS.Timeout | null = null
@@ -336,6 +340,14 @@ const handleDiscard = (field: 'title' | 'description') => {
     showTitleBubble.value = false
   } else {
     showDescriptionResult.value = false
+    showDescriptionBubble.value = false
+  }
+}
+
+const handleBubbleClose = (field: 'title' | 'description') => {
+  if (field === 'title') {
+    showTitleBubble.value = false
+  } else {
     showDescriptionBubble.value = false
   }
 }

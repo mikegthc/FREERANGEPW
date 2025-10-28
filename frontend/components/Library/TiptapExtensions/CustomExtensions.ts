@@ -1,4 +1,5 @@
 import { Node } from '@tiptap/core'
+import type { NodeViewRenderer, NodeViewRendererProps } from '@tiptap/core'
 import { Plugin, PluginKey, TextSelection } from 'prosemirror-state'
 import { keymap } from 'prosemirror-keymap'
 import { Extension, type Command } from '@tiptap/core'
@@ -6,8 +7,11 @@ import debounce from 'lodash-es/throttle'
 import { customMarkdownSerializer } from './CustomMarkdownSerializer'
 import { DocumentService } from '~/services/documentService'
 import { useContentStore } from '~/store/content'
+import { useBlockMapperStore } from '~/store/blockMapper'
+import type { EditorView } from 'prosemirror-view'
 
 const contentStore = useContentStore()
+const blockMapper = useBlockMapperStore()
 
 // Helper function to check if block_id is a real ID (not temporary)
 function isRealBlockId(blockId: string | number | null): boolean {
@@ -16,6 +20,40 @@ function isRealBlockId(blockId: string | number | null): boolean {
   const idStr = String(blockId)
   // Check if it's a simple number (like "12") and not a temporary ID (like "temp-12")
   return /^\d+$/.test(idStr) && !idStr.startsWith('temp-')
+}
+
+function resolveBlockId(blockId: string | number | null): number | null {
+  return blockMapper.resolveId(blockId)
+}
+
+// Maps TipTap node names to backend section types
+function getTagName(tag?: string): string {
+  if (!tag) return 'Paragraph'
+  switch (tag) {
+    case 'heading':
+    case 'Heading':
+      return 'Heading'
+    case 'paragraph':
+    case 'Paragraph':
+      return 'Paragraph'
+    case 'bulletList':
+    case 'orderedList':
+    case 'list':
+    case 'List':
+    case 'listItem':
+      return 'List'
+    case 'blockquote':
+    case 'Quote':
+      return 'Quote'
+    case 'codeBlock':
+    case 'Code':
+      return 'Code'
+    case 'table':
+    case 'Table':
+      return 'Table'
+    default:
+      return 'Paragraph'
+  }
 }
 
 // ------------------------------------------------
@@ -78,9 +116,11 @@ export const CustomBlock = Node.create({
           const document_id = contentStore.document?.id
           const block_id = node.attrs.id
 
+          const type = getTagName(firstChildTag ?? node.attrs.type)
+
           const payload = {
             level: Number(node.attrs.level) ?? undefined,
-            type: node.attrs.type,
+            type: type,
             target_id: Number(node.attrs.target_id) ?? undefined,
             content: markdown
           }
@@ -91,6 +131,15 @@ export const CustomBlock = Node.create({
               Number(block_id),
               payload
             )
+          } else if (document_id && blockMapper.getMappedData(block_id)) {
+            const mapped_id = blockMapper.getMappedData(block_id)?.id
+            if (mapped_id) {
+              await DocumentService.updateContentDocumentContent(
+                document_id,
+                mapped_id,
+                payload
+              )
+            }
           }
         },
         1000,
@@ -101,7 +150,7 @@ export const CustomBlock = Node.create({
         update: (updatedNode) => {
           if (updatedNode.type.name === this.name) {
             const markdown = customMarkdownSerializer.serialize(updatedNode)
-            const firstChildTag = updatedNode.content?.content?.[0]?.type
+            const firstChildTag = updatedNode.content?.content?.[0]?.type.name
             sendToBackend(markdown, firstChildTag)
           }
           return true
@@ -114,7 +163,11 @@ export const CustomBlock = Node.create({
 // ------------------------------------------------
 // Helper: Create block on server
 // ------------------------------------------------
-async function createBlockOnServer(tempId, view, pos: number) {
+async function createBlockOnServer(
+  tempId: string,
+  view: EditorView,
+  pos: number
+) {
   try {
     const document_id = contentStore.document?.id
     if (!document_id) return
@@ -123,8 +176,8 @@ async function createBlockOnServer(tempId, view, pos: number) {
     const $pos = state.doc.resolve(pos)
 
     // 🔎 Find previous and next blocks
-    let prevBlock = null
-    let nextBlock = null
+    let prevBlock: any = null
+    let nextBlock: any = null
 
     const parent = $pos.parent
     const index = $pos.index()
@@ -145,9 +198,9 @@ async function createBlockOnServer(tempId, view, pos: number) {
 
     // 📨 Call backend with prev/next context
     const payload = {
-      prev_position: prevBlock.attrs.position,
-      next_position: nextBlock.attrs.position ?? undefined,
-      type: 'paragraph',
+      prev_position: prevBlock ? prevBlock.attrs.position : undefined,
+      next_position: nextBlock ? nextBlock.attrs.position : undefined,
+      type: 'Paragraph',
       content: ''
     }
 
@@ -155,23 +208,14 @@ async function createBlockOnServer(tempId, view, pos: number) {
       document_id,
       payload
     )
-
-    // 🧠 Replace temp block with real data
-    const tr = state.tr
-    state.doc.descendants((node, nodePos) => {
-      if (node.type.name === 'customBlock' && node.attrs.id === tempId) {
-        const newAttrs = {
-          ...node.attrs,
-          id: response.id,
-          position: response.position,
-          type: response.type,
-          level: response.level,
-          target_id: response.target_id
-        }
-        tr.setNodeMarkup(nodePos, undefined, newAttrs)
-      }
+    // 🧠 Store mapping instead of mutating node
+    blockMapper.setMapping(String(tempId), {
+      id: response.id,
+      position: response.position ?? null,
+      type: response.type ?? null,
+      level: response.level ?? null,
+      target_id: response.target_id ?? null
     })
-    dispatch(tr)
   } catch (error) {
     console.error('❌ Error creating block:', error)
   }
@@ -251,18 +295,19 @@ export const PreventRootBlockDelete = Extension.create({
             return null
           }
 
-          const deletedBlocks = []
-          const restoredBlocks = []
+          const deletedBlocks: number[] = []
+          const restoredBlocks: number[] = []
 
           // Collect all old and new customBlocks
           const oldCustomBlocks: number[] = []
           oldState.doc.descendants((node, pos) => {
-            if (
-              node.type.name === 'customBlock' &&
-              node.attrs.id &&
-              isRealBlockId(node.attrs.id)
-            ) {
-              oldCustomBlocks.push(node.attrs.id)
+            if (node.type.name === 'customBlock') {
+              let block_id = node.attrs.id
+              if (!isRealBlockId(node.attrs.id)) {
+                block_id = resolveBlockId(node.attrs.id)
+              }
+
+              if (block_id !== null) oldCustomBlocks.push(Number(block_id))
             }
           })
 
@@ -271,9 +316,11 @@ export const PreventRootBlockDelete = Extension.create({
             if (
               node.type.name === 'customBlock' &&
               node.attrs.id &&
-              isRealBlockId(node.attrs.id)
+              (isRealBlockId(node.attrs.id) ||
+                blockMapper.getMappedData(node.attrs.id))
             ) {
-              newCustomBlocks.push(node.attrs.id)
+              const resolved = resolveBlockId(node.attrs.id)
+              if (resolved !== null) newCustomBlocks.push(Number(resolved))
             }
           })
 

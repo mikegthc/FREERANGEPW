@@ -1,13 +1,26 @@
-import { ref, watch, nextTick, type Ref } from 'vue'
+import { nextTick, type Ref } from 'vue'
 
 export function useAutoResizeTextarea(
   textareaRefs: Ref<HTMLTextAreaElement | undefined>[]
 ) {
   // Auto-resize function for textareas
   const autoResizeTextarea = (event: Event | HTMLTextAreaElement) => {
-    const textarea =
-      event instanceof Event ? (event.target as HTMLTextAreaElement) : event
-    if (textarea) {
+    let textarea: HTMLTextAreaElement | null = null
+
+    if (event instanceof Event) {
+      // For events, try to get the textarea element
+      const target = event.target as HTMLElement
+      if (target && target.tagName === 'TEXTAREA') {
+        textarea = target as HTMLTextAreaElement
+      } else if (target && target.tagName !== 'TEXTAREA') {
+        // If target is not textarea, try to find a textarea within it
+        textarea = target.querySelector('textarea') as HTMLTextAreaElement
+      }
+    } else {
+      textarea = event
+    }
+
+    if (textarea && textarea.style && textarea instanceof HTMLTextAreaElement) {
       // Reset height to auto to get the correct scrollHeight
       textarea.style.height = 'auto'
       // Set height to scrollHeight to fit content
@@ -49,9 +62,22 @@ export function useAutoResizeSingleTextarea(
 ) {
   // Auto-resize function for single textarea
   const autoResizeTextarea = (event: Event | HTMLTextAreaElement) => {
-    const textarea =
-      event instanceof Event ? (event.target as HTMLTextAreaElement) : event
-    if (textarea) {
+    let textarea: HTMLTextAreaElement | null = null
+
+    if (event instanceof Event) {
+      // For events, try to get the textarea element
+      const target = event.target as HTMLElement
+      if (target && target.tagName === 'TEXTAREA') {
+        textarea = target as HTMLTextAreaElement
+      } else if (target && target.tagName !== 'TEXTAREA') {
+        // If target is not textarea, try to find a textarea within it
+        textarea = target.querySelector('textarea') as HTMLTextAreaElement
+      }
+    } else {
+      textarea = event
+    }
+
+    if (textarea && textarea.style && textarea instanceof HTMLTextAreaElement) {
       // Reset height to auto to get the correct scrollHeight
       textarea.style.height = 'auto'
       // Set height to scrollHeight to fit content

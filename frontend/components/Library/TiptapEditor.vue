@@ -8,7 +8,7 @@
       v-if="editor" />
 
     <div class="overflow-auto">
-      <DocumentContentMetadata />
+      <DocumentContentMetadata :metadata="metadata" />
 
       <div class="flex flex-col flex-1 px-px bg-white">
         <div class="flex justify-center">
@@ -52,16 +52,19 @@ import { TableHeader } from '@tiptap/extension-table-header'
 import { Image } from '@tiptap/extension-image'
 import throttle from 'lodash-es/throttle'
 
-import type { ContentBlock } from '~/types/content'
+import type { ContentBlock, ContentMetadata } from '~/types/content'
 import {
   CustomBlock,
   PreventRootBlockDelete
 } from './TiptapExtensions/CustomExtensions'
-import Link from '@tiptap/extension-link'
+import Commands from './TiptapExtensions/commands.js'
+import createSuggestion from './TiptapExtensions/suggestion.js'
+
 import { convertJsonToTiptap } from '~/utils/jsonToTiptap'
 
 interface Props {
   content: ContentBlock[]
+  metadata: ContentMetadata
 }
 
 interface TagItem {
@@ -143,6 +146,20 @@ onMounted(() => {
       }),
       CustomBlock,
       PreventRootBlockDelete,
+      Commands.configure({
+        suggestion: createSuggestion({
+          onItemSelected: (data: any, editor: any) => {
+            console.log('Command selected in TiptapEditor:', data.item.title)
+            console.log('Editor instance:', editor)
+            // Handle the selected command item here
+            // You can access data.item.title, data.index, etc.
+          },
+          onItemData: (data: any, editor: any) => {
+            console.log('Command data in TiptapEditor:', data)
+            // Handle additional data here
+          }
+        })
+      }),
       Table.configure({
         resizable: true
       }),
