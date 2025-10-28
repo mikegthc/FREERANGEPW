@@ -2,8 +2,10 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
+from asyncpg.exceptions import UniqueViolationError
 from fastapi import HTTPException
 from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.db.crud_base import BaseCRUD
@@ -122,13 +124,32 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
 
         prev_rank = obj_data.get("prev_position")
         next_rank = obj_data.get("next_position")
-        new_rank = get_lexorank(prev_rank, next_rank)
-        obj_data["position"] = new_rank
         obj_data.pop("prev_position", None)
         obj_data.pop("next_position", None)
         obj_data.pop("content_optimization_id", None)
-        db_obj = self.model(**obj_data)
-        db.add(db_obj)
+
+        max_retries = 10
+        db_obj: PageContent | None = None
+        async with db.begin_nested():
+            for attempt in range(max_retries):
+                new_rank = get_lexorank(prev_rank, next_rank)
+                candidate = self.model(**{**obj_data, "position": new_rank})
+                try:
+                    async with db.begin_nested():
+                        db.add(candidate)
+                        await db.flush()
+                    db_obj = candidate
+                    break
+                except (IntegrityError, UniqueViolationError):
+                    prev_rank = new_rank
+                    continue
+                except Exception:
+                    raise
+        if db_obj is None:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Could not assign a unique position after {max_retries} attempts.",
+            )
         await db.commit()
         await db.refresh(db_obj)
         return db_obj
