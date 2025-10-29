@@ -31,6 +31,7 @@ export const useBlockSyncQueueStore = defineStore('blockSyncQueue', () => {
   }
 
   async function processQueue() {
+    console.log(queue.value)
     if (processing.value || queue.value.length === 0) return
     const documentId = contentStore.document?.id
     if (!documentId) return

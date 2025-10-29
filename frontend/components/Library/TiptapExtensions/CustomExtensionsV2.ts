@@ -117,6 +117,7 @@ export const CustomBlockV2 = Node.create({
       const sendToQueue = debounce(
         (markdown: string, firstChildTag?: string) => {
           const block_id = node.attrs.id
+          console.log(block_id)
           const type = getTagName(firstChildTag ?? node.attrs.type)
 
           syncQueue.enqueue({

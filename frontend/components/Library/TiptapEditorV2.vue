@@ -56,7 +56,10 @@ import Commands from './TiptapExtensions/commands.js'
 import createSuggestion from './TiptapExtensions/suggestion.js'
 
 import { convertJsonToTiptap } from '~/utils/jsonToTiptap'
+import { convertTiptapToJson } from '~/utils/tiptapToJson'
 import { useBlockMapperStore } from '~/store/blockMapper'
+import { useContentStore } from '~/store/content'
+import { useBlockSyncQueueStore } from '~/store/blockSyncQueue'
 
 interface Props {
   content: ContentBlock[]
@@ -76,6 +79,8 @@ const editor = ref<Editor | null>(null)
 const editorContainer = ref<HTMLElement | null>(null)
 const tags = reactive<TagItem[]>([])
 const blockMapper = useBlockMapperStore()
+const contentStore = useContentStore()
+const syncQueue = useBlockSyncQueueStore()
 
 function updateElementPositions() {
   if (!editorContainer.value || !editor.value) return
@@ -111,6 +116,20 @@ function updateElementPositions() {
 
 const updateElementPositionsThrottled = throttle(updateElementPositions, 100)
 
+// Throttled function to save editor state and trigger queue
+const saveEditorState = throttle((editor: Editor | null) => {
+  if (!editor) return
+
+  // Convert editor content to ContentBlock array
+  const blocks = convertTiptapToJson(editor)
+
+  // Update state in store
+  contentStore.updateEditorState(blocks)
+
+  // Queue is already being triggered per-block via CustomBlockV2's addNodeView
+  // This ensures the full state is also stored
+}, 500) as (editor: Editor) => void
+
 // Initialize editor
 onMounted(() => {
   // Convert all content to HTML with customBlock attributes
@@ -122,6 +141,9 @@ onMounted(() => {
   // Initialize ordered IDs from content
   const initialIds = props.content.map((block) => block.id)
   blockMapper.setOrderedIds(initialIds)
+
+  // Initialize editor state in store
+  contentStore.updateEditorState(props.content)
 
   editor.value = new Editor({
     extensions: [
@@ -171,7 +193,8 @@ onMounted(() => {
 
   // Update on content change
   if (editor.value) {
-    editor.value.on('update', () => {
+    const currentEditor = editor.value as Editor
+    currentEditor.on('update', () => {
       requestAnimationFrame(() => updateElementPositionsThrottled())
 
       // keep ordered ids in mapper synced with current DOM order
@@ -185,6 +208,10 @@ onMounted(() => {
         ids.push(id)
       })
       blockMapper.setOrderedIds(ids)
+
+      // Save editor state on every change
+      // Queue is already being triggered per-block via CustomBlockV2's addNodeView
+      saveEditorState(currentEditor)
     })
   }
 
@@ -194,7 +221,13 @@ onMounted(() => {
 
 // Cleanup
 onBeforeUnmount(() => {
-  if (editor.value) editor.value.destroy()
+  const currentEditor = editor.value as Editor | null
+  if (currentEditor) {
+    // Save final state before destroying
+    const finalBlocks = convertTiptapToJson(currentEditor)
+    contentStore.updateEditorState(finalBlocks)
+    currentEditor.destroy()
+  }
   window.removeEventListener('resize', updateElementPositionsThrottled)
   window.removeEventListener('scroll', updateElementPositionsThrottled, true)
 })

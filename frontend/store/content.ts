@@ -21,6 +21,9 @@ export const useContentStore = defineStore('content', () => {
   const seoStructure = ref<DocumentSEOStructure | null>()
   const contentMetadata = ref<ContentMetadata | null>(null)
 
+  // Editor state - holds the current editor content as ContentBlock array
+  const editorState = ref<ContentBlock[]>([])
+
   const fetchDocument = async (documentId: number) => {
     try {
       const data = await DocumentService.fetchContentDocument(documentId)
@@ -101,6 +104,16 @@ export const useContentStore = defineStore('content', () => {
     }
   }
 
+  // Update editor state
+  const updateEditorState = (blocks: ContentBlock[]) => {
+    editorState.value = blocks
+  }
+
+  // Reset editor state
+  const resetEditorState = () => {
+    editorState.value = []
+  }
+
   return {
     document,
     updateDocument,
@@ -114,6 +127,9 @@ export const useContentStore = defineStore('content', () => {
     fetchDocument,
     resetDocument,
     contentMetadata,
-    refreshKeywordData
+    refreshKeywordData,
+    editorState,
+    updateEditorState,
+    resetEditorState
   }
 })
