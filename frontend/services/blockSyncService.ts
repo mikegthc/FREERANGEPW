@@ -182,71 +182,62 @@ export class BlockSyncService {
   ) {
     const blockMapper = useBlockMapperStore()
 
-    // Create blocks sequentially, updating positions as we go
-    for (let i = 0; i < blocks.length; i++) {
-      const { tempId, data } = blocks[i]
+    try {
+      // Prepare page_contents array for bulk create
+      const pageContents = blocks.map(({ data }) => ({
+        type: data.type ?? 'Paragraph',
+        content: data.content ?? '',
+        ...(data.level !== undefined &&
+          data.level !== null && { level: data.level })
+      }))
 
-      try {
-        // Get fresh positions from previous creates
-        if (i > 0) {
-          const prevBlock = blocks[i - 1]
-          const prevRealId = blockMapper.resolveId(prevBlock.tempId)
-          if (prevRealId) {
-            const prevBlockData = blockMapper.getBlockById(prevRealId)
-            // Use previous block's position as our prevPosition
-            if (prevBlockData?.position) {
-              data.prevPosition = prevBlockData.position
-            }
-          }
+      // Get prev_position from first block and next_position from last block
+      const prevPosition = blocks[0]?.data?.prevPosition ?? null
+      const nextPosition =
+        blocks.length > 0
+          ? blocks[blocks.length - 1]?.data?.nextPosition ?? null
+          : null
+
+      // Call bulk create endpoint
+      const responses = await DocumentService.createMultiContentBlocks(
+        documentId,
+        {
+          prev_position: prevPosition,
+          next_position: nextPosition,
+          page_contents: pageContents
         }
+      )
 
-        // For blocks that aren't the last one, don't set nextPosition yet
-        // (it will be set from the next block's prevPosition)
-        const payload: any = {
-          prev_position: data.prevPosition ?? null,
-          type: data.type ?? 'Paragraph',
-          content: data.content ?? ''
+      // Map temp IDs to real IDs from responses
+      blocks.forEach(({ tempId }, index) => {
+        if (responses[index]) {
+          const response = responses[index]
+
+          blockMapper.setMapping(tempId, {
+            id: response.id,
+            position: response.position ?? null,
+            type: response.type ?? null,
+            level: response.level ?? null,
+            target_id: response.target_id ?? null
+          })
+
+          // Add to data map for O(1) lookups
+          blockMapper.setBlockData(response.id, {
+            id: response.id,
+            position: response.position,
+            type: response.type,
+            level: response.level,
+            content: response.content,
+            target_type: response.target_type,
+            target_id: response.target_id,
+            created_at: response.created_at,
+            updated_at: response.updated_at
+          })
         }
-
-        // Add level if provided (for Heading blocks)
-        if (data.level !== undefined && data.level !== null) {
-          payload.level = data.level
-        }
-
-        // Only set nextPosition for the last block, or if explicitly provided
-        if (i === blocks.length - 1 && data.nextPosition) {
-          payload.next_position = data.nextPosition
-        }
-
-        const response = await DocumentService.createContentDocumentContent(
-          documentId,
-          payload
-        )
-
-        blockMapper.setMapping(tempId, {
-          id: response.id,
-          position: response.position ?? null,
-          type: response.type ?? null,
-          level: response.level ?? null,
-          target_id: response.target_id ?? null
-        })
-
-        // Add to data map for O(1) lookups
-        blockMapper.setBlockData(response.id, {
-          id: response.id,
-          position: response.position,
-          type: response.type,
-          level: response.level,
-          content: response.content,
-          target_type: response.target_type,
-          target_id: response.target_id,
-          created_at: response.created_at,
-          updated_at: response.updated_at
-        })
-      } catch (error) {
-        console.error(`❌ Error creating block ${tempId}:`, error)
-        // Continue with next block even if one fails
-      }
+      })
+    } catch (error) {
+      console.error('❌ Error bulk creating blocks:', error)
+      throw error
     }
   }
 }
