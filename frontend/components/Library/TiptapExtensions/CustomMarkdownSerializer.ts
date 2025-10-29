@@ -6,6 +6,10 @@ import {
 export const customMarkdownSerializer = new MarkdownSerializer(
   {
     ...defaultMarkdownSerializer.nodes,
+    customBlockV2: (state, node) => {
+      // For customBlockV2, just render its content (skip the wrapper)
+      state.renderContent(node)
+    },
     bulletList: (state, node) => {
       state.renderList(node, '  ', () => '* ')
     },

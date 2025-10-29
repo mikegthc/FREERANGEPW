@@ -29,6 +29,12 @@ function resolveBlockId(blockId: string | number | null): number | null {
   return blockMapper.resolveId(blockId)
 }
 
+// Helper function to create text node safely (empty strings not allowed in ProseMirror)
+function createSafeText(schema: any, text: string | null | undefined): any {
+  const safeText = (text || '').trim() || '\u200B' // Use zero-width space if empty
+  return schema.text(safeText)
+}
+
 // Maps TipTap node names to backend section types
 function getTagName(tag?: string): string {
   if (!tag) return 'Paragraph'
@@ -238,7 +244,10 @@ export const PreventRootBlockDeleteV2 = Extension.create({
           handlePaste(view, event, slice) {
             const { state, dispatch } = view
             const { selection } = state
-            const { $from } = selection
+            const { $from, $to } = selection
+
+            // Check if there's a selection (text selected)
+            const hasSelection = selection.from !== selection.to
 
             // Get pasted HTML and plain text from clipboard
             const html = event.clipboardData?.getData('text/html') || ''
@@ -548,19 +557,54 @@ export const PreventRootBlockDeleteV2 = Extension.create({
             if (blockElements.length > 1) {
               event.preventDefault()
 
-              // Find the current customBlockV2 we're in or inserting after
-              let insertPos: number
-              let index: number
+              // If there's a selection, collect blocks that will be deleted
+              let blocksToDelete: number[] = []
+              if (hasSelection) {
+                // Find all customBlockV2 blocks within the selection
+                const selectionStart = Math.min($from.pos, $to.pos)
+                const selectionEnd = Math.max($from.pos, $to.pos)
 
-              const parentBlock = $from.node($from.depth - 1)
-              if (parentBlock.type.name === 'customBlockV2') {
-                // We're inside a customBlockV2, insert after it
-                insertPos = $from.after($from.depth - 1)
-                index = $from.index($from.depth - 1) + 1
+                state.doc.nodesBetween(
+                  selectionStart,
+                  selectionEnd,
+                  (node, pos) => {
+                    if (node.type.name === 'customBlockV2') {
+                      const blockId = node.attrs.id
+                      const realId = resolveBlockId(blockId)
+                      if (realId !== null) {
+                        blocksToDelete.push(realId)
+                      }
+                    }
+                  }
+                )
+
+                // Remove duplicates
+                blocksToDelete = [...new Set(blocksToDelete)]
+              }
+
+              // Find the document root level to insert blocks as siblings
+              // Depth 1 is the document level where all customBlockV2 nodes are siblings
+              // We always insert at depth 1, after the current top-level block
+              let insertPos: number = 0
+              let index: number = 0
+
+              if (hasSelection) {
+                // Replace selection: find the top-level block and insert after it
+                const selectionStart = Math.min($from.pos, $to.pos)
+                const startResolved = state.doc.resolve(selectionStart)
+
+                // Get index at depth 1 (document root level)
+                const rootIndex = startResolved.index(1)
+                // Get position after the block at depth 1
+                insertPos = startResolved.after(1)
+                index = rootIndex + 1
               } else {
-                // Find the parent container and insert position
-                insertPos = $from.start($from.depth) + $from.index($from.depth)
-                index = $from.index($from.depth)
+                // Find the current top-level block and insert after it at root level
+                // $from.index(1) gives us the index at document root
+                // $from.after(1) gives us the position right after the current top-level block
+                const rootIndex = $from.index(1)
+                insertPos = $from.after(1)
+                index = rootIndex + 1
               }
 
               // Create customBlockV2 nodes for each block
@@ -572,7 +616,7 @@ export const PreventRootBlockDeleteV2 = Extension.create({
                 if (blockEl.type === 'Heading' && blockEl.level) {
                   contentNode = state.schema.nodes.heading.create(
                     { level: blockEl.level },
-                    state.schema.text(blockEl.text)
+                    createSafeText(state.schema, blockEl.text)
                   )
                 } else if (blockEl.type === 'List') {
                   // For lists, create multiple list items from the listItems array
@@ -582,7 +626,7 @@ export const PreventRootBlockDeleteV2 = Extension.create({
                       {},
                       state.schema.nodes.paragraph.create(
                         {},
-                        state.schema.text(item.text)
+                        createSafeText(state.schema, item.text)
                       )
                     )
                   })
@@ -624,7 +668,7 @@ export const PreventRootBlockDeleteV2 = Extension.create({
                             cells.push(
                               state.schema.nodes.tableHeader.create(
                                 {},
-                                state.schema.text(cellText)
+                                createSafeText(state.schema, cellText)
                               )
                             )
                           })
@@ -648,14 +692,14 @@ export const PreventRootBlockDeleteV2 = Extension.create({
                               cells.push(
                                 state.schema.nodes.tableHeader.create(
                                   {},
-                                  state.schema.text(cellText)
+                                  createSafeText(state.schema, cellText)
                                 )
                               )
                             } else {
                               cells.push(
                                 state.schema.nodes.tableCell.create(
                                   {},
-                                  state.schema.text(cellText)
+                                  createSafeText(state.schema, cellText)
                                 )
                               )
                             }
@@ -674,14 +718,14 @@ export const PreventRootBlockDeleteV2 = Extension.create({
                         // Fallback to paragraph if table parsing fails
                         contentNode = state.schema.nodes.paragraph.create(
                           {},
-                          state.schema.text(blockEl.text)
+                          createSafeText(state.schema, blockEl.text)
                         )
                       }
                     } else {
                       // Fallback to paragraph if no table found
                       contentNode = state.schema.nodes.paragraph.create(
                         {},
-                        state.schema.text(blockEl.text)
+                        createSafeText(state.schema, blockEl.text)
                       )
                     }
                   } catch (error) {
@@ -689,7 +733,7 @@ export const PreventRootBlockDeleteV2 = Extension.create({
                     // Fallback to paragraph on error
                     contentNode = state.schema.nodes.paragraph.create(
                       {},
-                      state.schema.text(blockEl.text)
+                      createSafeText(state.schema, blockEl.text)
                     )
                   }
                 } else if (blockEl.type === 'Quote') {
@@ -697,19 +741,19 @@ export const PreventRootBlockDeleteV2 = Extension.create({
                     {},
                     state.schema.nodes.paragraph.create(
                       {},
-                      state.schema.text(blockEl.text)
+                      createSafeText(state.schema, blockEl.text)
                     )
                   )
                 } else if (blockEl.type === 'Code') {
                   contentNode = state.schema.nodes.codeBlock.create(
                     {},
-                    state.schema.text(blockEl.text)
+                    createSafeText(state.schema, blockEl.text)
                   )
                 } else {
                   // Default to paragraph
                   contentNode = state.schema.nodes.paragraph.create(
                     {},
-                    state.schema.text(blockEl.text)
+                    createSafeText(state.schema, blockEl.text)
                   )
                 }
 
@@ -725,10 +769,27 @@ export const PreventRootBlockDeleteV2 = Extension.create({
               })
 
               // Insert all nodes in a single transaction
-              // Need to insert at increasing positions (accumulate node sizes)
+              // If there's a selection, delete it first, then insert at root level after the affected block
               const tr = state.tr
-              let currentPos = insertPos
 
+              // Delete selection if present
+              if (hasSelection) {
+                const selectionStart = Math.min(selection.from, selection.to)
+                const selectionEnd = Math.max(selection.from, selection.to)
+                tr.delete(selectionStart, selectionEnd)
+
+                // After deletion, recalculate insert position at root level
+                // The deletion might have changed positions, so we need to resolve again
+                const docAfterDelete = tr.doc
+                const newResolved = docAfterDelete.resolve(
+                  Math.min(selectionStart, docAfterDelete.content.size)
+                )
+                insertPos = newResolved.after(1)
+                // Recalculate index after deletion
+                index = newResolved.index(1) + 1
+              }
+
+              let currentPos = insertPos
               nodes.forEach((node) => {
                 tr.insert(currentPos, node)
                 currentPos += node.nodeSize
@@ -748,6 +809,16 @@ export const PreventRootBlockDeleteV2 = Extension.create({
                 blockMapper.orderedIds.length > index
                   ? blockMapper.orderedIds[index]
                   : null
+
+              // Queue operations: bulk delete selected blocks, then bulk create new ones
+              if (blocksToDelete.length > 0) {
+                syncQueue.enqueue({
+                  id: `bulk-delete-paste-${Date.now()}`,
+                  operation: BlockOperation.BULK_DELETE,
+                  blockId: 'bulk',
+                  blockIds: blocksToDelete
+                })
+              }
 
               // Queue BULK_CREATE operation with proper types
               const blocks = nodes.map((node, i) => ({
