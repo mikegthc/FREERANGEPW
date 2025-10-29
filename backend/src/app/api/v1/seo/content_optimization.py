@@ -10,6 +10,7 @@ from fastapi.responses import StreamingResponse
 from fastapi_limiter.depends import RateLimiter
 from jinja2 import Template
 from langfuse import get_client as get_langfuse_client
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -55,6 +56,7 @@ from src.app.schemas.content_optimization import (
     ContentOptimizationListResponse,
     ContentOptimizationResponse,
     ContentOptimizationUpdate,
+    MultiPageContentCreate,
     PageContentBatchRequest,
     PageContentCreate,
     PageContentResponse,
@@ -436,6 +438,34 @@ async def get_page_contents(
 
 
 @router.post(
+    "/{content_optimization_id}/page_contents/create-multi",
+    response_model=list[PageContentResponse],
+)
+async def create_page_contents(
+    content_optimization_id: int,
+    batch_request: MultiPageContentCreate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Sequence[PageContent]:
+    """Create multiple page contents for the given content optimization."""
+    try:
+        db_page_contents = await crud_page_content.multi_create(
+            db=db, obj_in=batch_request, content_optimization_id=content_optimization_id
+        )
+
+        logger.info(
+            f"Created page contents with IDs {[pc.id for pc in db_page_contents]}"
+        )
+    except IntegrityError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Page content with this position already exists in this snapshot",
+        )
+    return db_page_contents
+    return
+
+
+@router.post(
     "/{content_optimization_id}/page_contents/delete-multi",
     status_code=status.HTTP_204_NO_CONTENT,
 )
@@ -669,6 +699,7 @@ def _sse_rewrite_stream(
     ai_service: AIService,
 ) -> AsyncIterator[bytes]:
 
+    @observe(name="sse_stream", as_type="generation")
     async def sse_stream() -> AsyncIterator[bytes]:
         yield b"event: stream_open\ndata: {}\n\n"
         used_request_current = (
@@ -692,6 +723,7 @@ def _sse_rewrite_stream(
         )
         rendered_user_local = rendered_user
 
+        @observe(name="stream_once", as_type="generation")
         async def stream_once(
             strict: bool, previous_response_id: str | None, queue: asyncio.Queue
         ) -> None:
@@ -1002,6 +1034,7 @@ def _sse_rewrite_stream(
 
 
 @router.post("/{content_optimization_id}/page_contents/{page_content_id}/rewrite")
+@observe(name="rewrite_page_content", as_type="generation", capture_input=False)
 async def rewrite_page_content(
     rewrite_request: RewriteRequest,
     content_optimization_id: int,

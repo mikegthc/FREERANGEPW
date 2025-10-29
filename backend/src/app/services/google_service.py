@@ -21,7 +21,7 @@ class GoogleService:
             worker_ctx: Optional worker context
         """
         # Get or create circuit breaker
-        self.circuit_breaker = None
+        self.circuit_breaker: CircuitBreaker | None = None
         if worker_ctx and "gsc_circuit" in worker_ctx:
             self.circuit_breaker = worker_ctx["gsc_circuit"]
         else:

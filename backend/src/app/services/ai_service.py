@@ -6,6 +6,7 @@ from types import TracebackType
 from typing import Any, cast
 
 from arq.worker import Retry
+from langfuse import observe
 from loguru import logger
 from openai import AsyncAzureOpenAI, AsyncOpenAI
 from openai.types.chat.chat_completion import (
@@ -204,6 +205,7 @@ class AIService:
         """Async context manager exit."""
         await self.close()
 
+    @observe(name="ai_generate", as_type="generation")
     async def create_chat_completion(
         self,
         messages: list[dict[str, str]],
@@ -289,6 +291,7 @@ class AIService:
                     raise Retry(defer=RETRY_DELAY * 1.5)
                 raise
 
+    @observe(name="ai_stream", as_type="generation")
     async def create_response_stream(
         self,
         input: str,
@@ -586,7 +589,11 @@ class AIService:
                     ]
                 )
 
-                content = response.choices[0].message.content.strip()
+                content = (
+                    response.choices[0].message.content.strip()
+                    if response.choices[0].message.content
+                    else ""
+                )
 
                 # Format into our insight structure but keep the original output
                 insights = {"language": request.language, "summary": content, "legacy_format": True}
@@ -678,7 +685,11 @@ class AIService:
                     ]
                 )
 
-                content = response.choices[0].message.content.strip()
+                content = (
+                    response.choices[0].message.content.strip()
+                    if response.choices[0].message.content
+                    else ""
+                )
 
                 # Format into our insight structure but keep the original output
                 insights = {"language": request.language, "summary": content, "legacy_format": True}
@@ -777,7 +788,11 @@ Additional metrics: {json.dumps(request.additional_metrics)}
                     ]
                 )
 
-                content = response.choices[0].message.content.strip()
+                content = (
+                    response.choices[0].message.content.strip()
+                    if response.choices[0].message.content
+                    else ""
+                )
 
                 # Format into our insight structure but keep the original output
                 insights = {"language": request.language, "summary": content, "legacy_format": True}

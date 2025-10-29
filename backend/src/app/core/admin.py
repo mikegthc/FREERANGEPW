@@ -328,7 +328,7 @@ class TenantAdmin(ModelView, model=Tenant):
     can_delete = True
     can_view_details = True
 
-    def list_query(self, request: Request):
+    def list_query(self, request: Request) -> Select:
         """Override list_query to eagerly load relationships."""
         query = super().list_query(request)
         return query.options(

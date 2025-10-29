@@ -110,6 +110,14 @@ class PageContentCreate(PositionSchema, PageContentBase):
     model_config = {"extra": "allow"}
 
 
+class MultiPageContentCreate(PositionSchema, BaseModel):
+    """Schema for creating multiple page contents."""
+
+    page_contents: Annotated[
+        list[PageContentCreate], Field(min_length=1, max_length=100)
+    ]
+
+
 class PageContentBatchRequest(BaseModel):
     """Schema for batch processing of page content."""
 
