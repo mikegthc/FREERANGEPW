@@ -258,4 +258,13 @@ onBeforeUnmount(() => {
   padding: 1rem;
   margin-top: 1rem;
 }
+
+.editor-container #tiptap_editor > .tiptap > * {
+  display: none;
+}
+
+.editor-container #tiptap_editor > .tiptap > .customBlockV2,
+.editor-container #tiptap_editor > .tiptap > .customBlock {
+  display: block;
+}
 </style>
