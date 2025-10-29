@@ -141,11 +141,20 @@ const props = defineProps<{
   metadata: ContentMetadata
 }>()
 
+// Flag to prevent watchers from firing during initial load
+const isInitialLoad = ref(true)
+
 onMounted(() => {
+  console.log('mounted')
   if (props.metadata) {
+    console.log('props.metadata', props.metadata)
     title.value = props.metadata.title || ''
     description.value = props.metadata.description || ''
   }
+  // Mark initial load as complete after setting values
+  nextTick(() => {
+    isInitialLoad.value = false
+  })
 })
 
 // Auto-save functionality with debouncing
@@ -165,6 +174,9 @@ const saveMetadata = async () => {
 }
 
 const debouncedSave = () => {
+  // Skip saving during initial load
+  if (isInitialLoad.value) return
+
   if (saveTimeout) {
     clearTimeout(saveTimeout)
   }
@@ -175,7 +187,11 @@ const debouncedSave = () => {
 watch([title, description], debouncedSave, { deep: true })
 
 // Watch for content changes to trigger auto-resize
-watch([title, description], resizeAllTextareas)
+watch([title, description], () => {
+  // Skip auto-resize during initial load
+  if (isInitialLoad.value) return
+  resizeAllTextareas()
+})
 
 // Handle AI button clicks
 const handleAIButtonClick = (field: 'title' | 'description') => {
