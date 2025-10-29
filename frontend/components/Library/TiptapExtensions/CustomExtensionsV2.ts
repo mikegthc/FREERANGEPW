@@ -235,6 +235,547 @@ export const PreventRootBlockDeleteV2 = Extension.create({
       new Plugin({
         key: new PluginKey('trackDeletedCustomBlocks'),
         props: {
+          handlePaste(view, event, slice) {
+            const { state, dispatch } = view
+            const { selection } = state
+            const { $from } = selection
+
+            // Get pasted HTML and plain text from clipboard
+            const html = event.clipboardData?.getData('text/html') || ''
+            const text = event.clipboardData?.getData('text/plain') || ''
+
+            // Parse HTML to detect block types
+            const parseBlockType = (
+              htmlContent: string,
+              textContent: string
+            ): { type: string; level?: number | null; listType?: string } => {
+              // If we have HTML, try to parse it
+              if (htmlContent) {
+                // Create a temporary DOM element to parse HTML
+                const tempDiv = document.createElement('div')
+                tempDiv.innerHTML = htmlContent
+
+                // Check for headings
+                const h1 = tempDiv.querySelector('h1')
+                if (h1) return { type: 'Heading', level: 1 }
+
+                const h2 = tempDiv.querySelector('h2')
+                if (h2) return { type: 'Heading', level: 2 }
+
+                const h3 = tempDiv.querySelector('h3')
+                if (h3) return { type: 'Heading', level: 3 }
+
+                const h4 = tempDiv.querySelector('h4')
+                if (h4) return { type: 'Heading', level: 4 }
+
+                const h5 = tempDiv.querySelector('h5')
+                if (h5) return { type: 'Heading', level: 5 }
+
+                const h6 = tempDiv.querySelector('h6')
+                if (h6) return { type: 'Heading', level: 6 }
+
+                // Check for list items (could be bullet or ordered list)
+                const li = tempDiv.querySelector('li')
+                if (li) {
+                  // First check for data-list-type attribute (set during extraction)
+                  const listTypeAttr = li.getAttribute('data-list-type')
+                  if (listTypeAttr === 'ul' || listTypeAttr === 'ol') {
+                    return { type: 'List', listType: listTypeAttr }
+                  }
+                  // Check if the li is inside a ul or ol
+                  let parent = li.parentElement
+                  while (parent && parent !== tempDiv) {
+                    const parentTag = parent.tagName.toLowerCase()
+                    if (parentTag === 'ul' || parentTag === 'ol') {
+                      return { type: 'List', listType: parentTag }
+                    }
+                    parent = parent.parentElement
+                  }
+                  // Also check if there's a ul/ol in the structure
+                  const ul = tempDiv.querySelector('ul')
+                  const ol = tempDiv.querySelector('ol')
+                  if (ul) return { type: 'List', listType: 'ul' }
+                  if (ol) return { type: 'List', listType: 'ol' }
+                }
+
+                // Check for blockquote
+                const blockquote = tempDiv.querySelector('blockquote')
+                if (blockquote) return { type: 'Quote' }
+
+                // Check for code blocks
+                const pre = tempDiv.querySelector('pre')
+                const code = tempDiv.querySelector('code')
+                if (pre || code) return { type: 'Code' }
+
+                // Check for tables
+                const table = tempDiv.querySelector('table')
+                if (table) return { type: 'Table' }
+              }
+
+              // Check for markdown-style headings in plain text
+              if (textContent.trim().startsWith('#')) {
+                const match = textContent.trim().match(/^(#{1,6})\s+(.+)$/)
+                if (match) {
+                  const level = match[1].length
+                  return { type: 'Heading', level }
+                }
+              }
+
+              // Default to Paragraph
+              return { type: 'Paragraph', level: null, listType: undefined }
+            }
+
+            // Split HTML by block elements or by lines if no HTML structure
+            let blockElements: Array<{
+              html: string
+              text: string
+              type: string
+              level?: number | null
+              listType?: string
+              listItems?: Array<{ html: string; text: string }>
+            }> = []
+
+            if (html) {
+              // Parse HTML structure to extract blocks
+              const tempDiv = document.createElement('div')
+              tempDiv.innerHTML = html
+
+              // Extract blocks, grouping consecutive list items from the same list
+              // Also preserve table structures as single blocks
+              const extractBlocks = (
+                container: HTMLElement
+              ): Array<
+                | HTMLElement
+                | { type: 'list'; items: HTMLElement[]; listType: string }
+              > => {
+                const blocks: Array<
+                  | HTMLElement
+                  | { type: 'list'; items: HTMLElement[]; listType: string }
+                > = []
+                let currentListGroup: {
+                  type: 'list'
+                  items: HTMLElement[]
+                  listType: string
+                } | null = null
+
+                const flushCurrentList = () => {
+                  if (currentListGroup && currentListGroup.items.length > 0) {
+                    blocks.push(currentListGroup)
+                    currentListGroup = null
+                  }
+                }
+
+                for (const child of Array.from(container.children)) {
+                  const tagName = child.tagName.toLowerCase()
+
+                  // If it's a table, preserve it as a single block element
+                  if (tagName === 'table') {
+                    flushCurrentList()
+                    blocks.push(child as HTMLElement)
+                  }
+                  // If it's a list container, group all its items together
+                  else if (tagName === 'ul' || tagName === 'ol') {
+                    flushCurrentList()
+                    const listItems = Array.from(
+                      child.querySelectorAll('li')
+                    ).map((li) => li as HTMLElement)
+                    if (listItems.length > 0) {
+                      blocks.push({
+                        type: 'list',
+                        items: listItems,
+                        listType: tagName
+                      })
+                    }
+                  }
+                  // If it's a list item, check parent to group with other items from same list
+                  else if (tagName === 'li') {
+                    const liElement = child as HTMLElement
+                    let parent = liElement.parentElement
+                    let listType: string | null = null
+
+                    while (parent && parent !== container) {
+                      const parentTag = parent.tagName.toLowerCase()
+                      if (parentTag === 'ul' || parentTag === 'ol') {
+                        listType = parentTag
+                        break
+                      }
+                      parent = parent.parentElement
+                    }
+
+                    if (listType) {
+                      // Check if this item belongs to the current list group
+                      if (
+                        currentListGroup &&
+                        currentListGroup.listType === listType
+                      ) {
+                        currentListGroup.items.push(liElement)
+                      } else {
+                        flushCurrentList()
+                        currentListGroup = {
+                          type: 'list',
+                          items: [liElement],
+                          listType
+                        }
+                      }
+                    } else {
+                      // Not part of a recognized list, treat as regular block
+                      flushCurrentList()
+                      blocks.push(liElement)
+                    }
+                  }
+                  // For other block elements, add them directly
+                  else if (
+                    [
+                      'h1',
+                      'h2',
+                      'h3',
+                      'h4',
+                      'h5',
+                      'h6',
+                      'p',
+                      'blockquote',
+                      'pre',
+                      'div'
+                    ].includes(tagName)
+                  ) {
+                    flushCurrentList()
+                    blocks.push(child as HTMLElement)
+                  }
+                  // Recursively process nested containers
+                  else if (child.children.length > 0) {
+                    flushCurrentList()
+                    const nestedBlocks = extractBlocks(child as HTMLElement)
+                    blocks.push(...nestedBlocks)
+                  }
+                }
+
+                flushCurrentList()
+                return blocks
+              }
+
+              const blockNodes = extractBlocks(tempDiv)
+
+              if (blockNodes.length > 0) {
+                blockElements = blockNodes.flatMap((node) => {
+                  // Handle list groups
+                  if (
+                    typeof node === 'object' &&
+                    'type' in node &&
+                    node.type === 'list'
+                  ) {
+                    const listGroup = node as {
+                      type: 'list'
+                      items: HTMLElement[]
+                      listType: string
+                    }
+                    // Create a single block element that represents the entire list
+                    // Combine all list items' HTML
+                    const combinedHTML = `<${
+                      listGroup.listType
+                    }>${listGroup.items.map((li) => li.outerHTML).join('')}</${
+                      listGroup.listType
+                    }>`
+                    const combinedText = listGroup.items
+                      .map((li) => li.textContent || '')
+                      .join('\n')
+
+                    return [
+                      {
+                        html: combinedHTML,
+                        text: combinedText,
+                        type: 'List',
+                        level: null,
+                        listType: listGroup.listType,
+                        listItems: listGroup.items.map((li) => ({
+                          html: li.outerHTML,
+                          text: li.textContent || ''
+                        }))
+                      }
+                    ]
+                  }
+                  // Handle regular block elements
+                  else if (node instanceof HTMLElement) {
+                    const blockInfo = parseBlockType(
+                      node.outerHTML,
+                      node.textContent || ''
+                    )
+                    return [
+                      {
+                        html: node.outerHTML,
+                        text: node.textContent || '',
+                        type: blockInfo.type,
+                        level: blockInfo.level ?? null,
+                        listType: blockInfo.listType
+                      }
+                    ]
+                  }
+                  return []
+                })
+              } else {
+                // If no block structure found, split by lines
+                const lines = text
+                  .split(/\r?\n/)
+                  .filter((line) => line.trim().length > 0)
+                blockElements = lines.map((line) => {
+                  const blockInfo = parseBlockType('', line)
+                  return {
+                    html: '',
+                    text: line,
+                    type: blockInfo.type,
+                    level: blockInfo.level ?? null
+                  }
+                })
+              }
+            } else {
+              // No HTML, split plain text by lines
+              const lines = text
+                .split(/\r?\n/)
+                .filter((line) => line.trim().length > 0)
+
+              blockElements = lines.map((line) => {
+                const blockInfo = parseBlockType('', line)
+                return {
+                  html: '',
+                  text: line,
+                  type: blockInfo.type,
+                  level: blockInfo.level ?? null,
+                  listType: blockInfo.listType
+                }
+              })
+            }
+
+            // Only handle if we have multiple blocks
+            if (blockElements.length > 1) {
+              event.preventDefault()
+
+              // Find the current customBlockV2 we're in or inserting after
+              let insertPos: number
+              let index: number
+
+              const parentBlock = $from.node($from.depth - 1)
+              if (parentBlock.type.name === 'customBlockV2') {
+                // We're inside a customBlockV2, insert after it
+                insertPos = $from.after($from.depth - 1)
+                index = $from.index($from.depth - 1) + 1
+              } else {
+                // Find the parent container and insert position
+                insertPos = $from.start($from.depth) + $from.index($from.depth)
+                index = $from.index($from.depth)
+              }
+
+              // Create customBlockV2 nodes for each block
+              const nodes = blockElements.map((blockEl, i) => {
+                const tempId = `temp-${Date.now()}-${i}`
+                let contentNode
+
+                // Create the appropriate content node based on type
+                if (blockEl.type === 'Heading' && blockEl.level) {
+                  contentNode = state.schema.nodes.heading.create(
+                    { level: blockEl.level },
+                    state.schema.text(blockEl.text)
+                  )
+                } else if (blockEl.type === 'List') {
+                  // For lists, create multiple list items from the listItems array
+                  const listItems = blockEl.listItems || [blockEl]
+                  const listItemNodes = listItems.map((item) => {
+                    return state.schema.nodes.listItem.create(
+                      {},
+                      state.schema.nodes.paragraph.create(
+                        {},
+                        state.schema.text(item.text)
+                      )
+                    )
+                  })
+
+                  // Use orderedList for 'ol', bulletList for 'ul' or default
+                  if (blockEl.listType === 'ol') {
+                    contentNode = state.schema.nodes.orderedList.create(
+                      {},
+                      listItemNodes
+                    )
+                  } else {
+                    contentNode = state.schema.nodes.bulletList.create(
+                      {},
+                      listItemNodes
+                    )
+                  }
+                } else if (blockEl.type === 'Table') {
+                  // Parse HTML table structure
+                  try {
+                    const tempTableDiv = document.createElement('div')
+                    tempTableDiv.innerHTML = blockEl.html || blockEl.text
+                    const tableElement = tempTableDiv.querySelector('table')
+
+                    if (tableElement) {
+                      const rows: any[] = []
+                      const thead = tableElement.querySelector('thead')
+                      const tbody =
+                        tableElement.querySelector('tbody') || tableElement
+
+                      // Process header row if exists
+                      if (thead) {
+                        const headerRow = thead.querySelector('tr')
+                        if (headerRow) {
+                          const cells: any[] = []
+                          Array.from(
+                            headerRow.querySelectorAll('th, td')
+                          ).forEach((cell) => {
+                            const cellText = cell.textContent || ''
+                            cells.push(
+                              state.schema.nodes.tableHeader.create(
+                                {},
+                                state.schema.text(cellText)
+                              )
+                            )
+                          })
+                          if (cells.length > 0) {
+                            rows.push(
+                              state.schema.nodes.tableRow.create({}, cells)
+                            )
+                          }
+                        }
+                      }
+
+                      // Process body rows
+                      const bodyRows = tbody.querySelectorAll('tr')
+                      bodyRows.forEach((row) => {
+                        const cells: any[] = []
+                        Array.from(row.querySelectorAll('td, th')).forEach(
+                          (cell) => {
+                            const cellText = cell.textContent || ''
+                            const isHeader = cell.tagName.toLowerCase() === 'th'
+                            if (isHeader) {
+                              cells.push(
+                                state.schema.nodes.tableHeader.create(
+                                  {},
+                                  state.schema.text(cellText)
+                                )
+                              )
+                            } else {
+                              cells.push(
+                                state.schema.nodes.tableCell.create(
+                                  {},
+                                  state.schema.text(cellText)
+                                )
+                              )
+                            }
+                          }
+                        )
+                        if (cells.length > 0) {
+                          rows.push(
+                            state.schema.nodes.tableRow.create({}, cells)
+                          )
+                        }
+                      })
+
+                      if (rows.length > 0) {
+                        contentNode = state.schema.nodes.table.create({}, rows)
+                      } else {
+                        // Fallback to paragraph if table parsing fails
+                        contentNode = state.schema.nodes.paragraph.create(
+                          {},
+                          state.schema.text(blockEl.text)
+                        )
+                      }
+                    } else {
+                      // Fallback to paragraph if no table found
+                      contentNode = state.schema.nodes.paragraph.create(
+                        {},
+                        state.schema.text(blockEl.text)
+                      )
+                    }
+                  } catch (error) {
+                    console.error('Error parsing table:', error)
+                    // Fallback to paragraph on error
+                    contentNode = state.schema.nodes.paragraph.create(
+                      {},
+                      state.schema.text(blockEl.text)
+                    )
+                  }
+                } else if (blockEl.type === 'Quote') {
+                  contentNode = state.schema.nodes.blockquote.create(
+                    {},
+                    state.schema.nodes.paragraph.create(
+                      {},
+                      state.schema.text(blockEl.text)
+                    )
+                  )
+                } else if (blockEl.type === 'Code') {
+                  contentNode = state.schema.nodes.codeBlock.create(
+                    {},
+                    state.schema.text(blockEl.text)
+                  )
+                } else {
+                  // Default to paragraph
+                  contentNode = state.schema.nodes.paragraph.create(
+                    {},
+                    state.schema.text(blockEl.text)
+                  )
+                }
+
+                // Create customBlockV2 containing the content node
+                return state.schema.nodes.customBlockV2.create(
+                  {
+                    id: tempId,
+                    type: blockEl.type,
+                    level: blockEl.level ?? null
+                  },
+                  contentNode
+                )
+              })
+
+              // Insert all nodes in a single transaction
+              // Need to insert at increasing positions (accumulate node sizes)
+              const tr = state.tr
+              let currentPos = insertPos
+
+              nodes.forEach((node) => {
+                tr.insert(currentPos, node)
+                currentPos += node.nodeSize
+              })
+
+              // Set selection after last inserted node
+              tr.setSelection(TextSelection.create(tr.doc, currentPos))
+              dispatch(tr.scrollIntoView())
+
+              // Get positions for the first block
+              const neighbors = blockMapper.getPrevNextPositionsForIndex(index)
+              const prevId =
+                index > 0 && blockMapper.orderedIds.length > index - 1
+                  ? blockMapper.orderedIds[index - 1]
+                  : null
+              const nextId =
+                blockMapper.orderedIds.length > index
+                  ? blockMapper.orderedIds[index]
+                  : null
+
+              // Queue BULK_CREATE operation with proper types
+              const blocks = nodes.map((node, i) => ({
+                tempId: node.attrs.id,
+                data: {
+                  prevPosition: i === 0 ? neighbors.prevPosition : null,
+                  nextPosition:
+                    i === nodes.length - 1 ? neighbors.nextPosition : null,
+                  prevId: i === 0 ? prevId : null,
+                  nextId: i === nodes.length - 1 ? nextId : null,
+                  type: blockElements[i].type,
+                  level: blockElements[i].level ?? undefined,
+                  content: blockElements[i].text
+                }
+              }))
+
+              syncQueue.enqueue({
+                id: `bulk-create-${Date.now()}`,
+                operation: BlockOperation.BULK_CREATE,
+                blockId: 'bulk',
+                blocks
+              })
+
+              return true // Handled the paste
+            }
+
+            return false // Let default paste handling proceed
+          },
           handleKeyDown(view, event) {
             const { state, dispatch } = view
             const { selection } = state

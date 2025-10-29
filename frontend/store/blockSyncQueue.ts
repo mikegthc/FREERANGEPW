@@ -9,7 +9,8 @@ export enum BlockOperation {
   DELETE = 'delete',
   RESTORE = 'restore',
   BULK_DELETE = 'bulk_delete',
-  BULK_RESTORE = 'bulk_restore'
+  BULK_RESTORE = 'bulk_restore',
+  BULK_CREATE = 'bulk_create'
 }
 
 interface QueuedOperation {
@@ -18,6 +19,7 @@ interface QueuedOperation {
   blockId: string | number
   data?: any
   blockIds?: Array<string | number>
+  blocks?: Array<{ tempId: string; data: any }>
 }
 
 export const useBlockSyncQueueStore = defineStore('blockSyncQueue', () => {
@@ -29,7 +31,8 @@ export const useBlockSyncQueueStore = defineStore('blockSyncQueue', () => {
     // Deduplicate same-type operation per block, keep latest
     if (
       op.operation === BlockOperation.BULK_DELETE ||
-      op.operation === BlockOperation.BULK_RESTORE
+      op.operation === BlockOperation.BULK_RESTORE ||
+      op.operation === BlockOperation.BULK_CREATE
     ) {
       // For bulk operations, dedupe by our generated id only
       queue.value = queue.value.filter((q) => q.id !== op.id)
@@ -68,6 +71,15 @@ export const useBlockSyncQueueStore = defineStore('blockSyncQueue', () => {
           op.blockIds.length
         ) {
           await BlockSyncService.bulkRestoreBlocks(documentId, op.blockIds)
+          continue
+        }
+        if (
+          op.operation === BlockOperation.BULK_CREATE &&
+          op.blocks &&
+          op.blocks.length
+        ) {
+          console.log('bulk create', op.blocks)
+          //await BlockSyncService.bulkCreateBlocks(documentId, op.blocks)
           continue
         }
 

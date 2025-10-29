@@ -19,6 +19,7 @@ export class BlockSyncService {
         return this.restoreBlock(documentId, blockId)
       case 'bulk_delete':
       case 'bulk_restore':
+      case 'bulk_create':
         return
     }
   }
@@ -173,5 +174,79 @@ export class BlockSyncService {
     if (realIds.length === 0) return
 
     await DocumentService.restoreMultiContentBlocks(documentId, realIds)
+  }
+
+  static async bulkCreateBlocks(
+    documentId: number,
+    blocks: Array<{ tempId: string; data: any }>
+  ) {
+    const blockMapper = useBlockMapperStore()
+
+    // Create blocks sequentially, updating positions as we go
+    for (let i = 0; i < blocks.length; i++) {
+      const { tempId, data } = blocks[i]
+
+      try {
+        // Get fresh positions from previous creates
+        if (i > 0) {
+          const prevBlock = blocks[i - 1]
+          const prevRealId = blockMapper.resolveId(prevBlock.tempId)
+          if (prevRealId) {
+            const prevBlockData = blockMapper.getBlockById(prevRealId)
+            // Use previous block's position as our prevPosition
+            if (prevBlockData?.position) {
+              data.prevPosition = prevBlockData.position
+            }
+          }
+        }
+
+        // For blocks that aren't the last one, don't set nextPosition yet
+        // (it will be set from the next block's prevPosition)
+        const payload: any = {
+          prev_position: data.prevPosition ?? null,
+          type: data.type ?? 'Paragraph',
+          content: data.content ?? ''
+        }
+
+        // Add level if provided (for Heading blocks)
+        if (data.level !== undefined && data.level !== null) {
+          payload.level = data.level
+        }
+
+        // Only set nextPosition for the last block, or if explicitly provided
+        if (i === blocks.length - 1 && data.nextPosition) {
+          payload.next_position = data.nextPosition
+        }
+
+        const response = await DocumentService.createContentDocumentContent(
+          documentId,
+          payload
+        )
+
+        blockMapper.setMapping(tempId, {
+          id: response.id,
+          position: response.position ?? null,
+          type: response.type ?? null,
+          level: response.level ?? null,
+          target_id: response.target_id ?? null
+        })
+
+        // Add to data map for O(1) lookups
+        blockMapper.setBlockData(response.id, {
+          id: response.id,
+          position: response.position,
+          type: response.type,
+          level: response.level,
+          content: response.content,
+          target_type: response.target_type,
+          target_id: response.target_id,
+          created_at: response.created_at,
+          updated_at: response.updated_at
+        })
+      } catch (error) {
+        console.error(`❌ Error creating block ${tempId}:`, error)
+        // Continue with next block even if one fails
+      }
+    }
   }
 }
