@@ -1,22 +1,25 @@
 import { DocumentService } from '~/services/documentService'
 import { useBlockMapperStore } from '~/store/blockMapper'
-import { BlockOperation } from '~/store/blockSyncQueue'
 
 export class BlockSyncService {
   static async syncOperation(
     documentId: number,
-    operation: BlockOperation,
+    operation: string,
     blockId: string | number,
     data: any
   ) {
-    const blockMapper = useBlockMapperStore()
     switch (operation) {
-      case BlockOperation.CREATE:
+      case 'create':
         return this.createBlock(documentId, String(blockId), data)
-      case BlockOperation.UPDATE:
+      case 'update':
         return this.updateBlock(documentId, blockId, data)
-      case BlockOperation.DELETE:
+      case 'delete':
         return this.deleteBlock(documentId, blockId)
+      case 'restore':
+        return this.restoreBlock(documentId, blockId)
+      case 'bulk_delete':
+      case 'bulk_restore':
+        return
     }
   }
 
@@ -133,5 +136,42 @@ export class BlockSyncService {
 
     await DocumentService.deleteMultiContentBlocks(documentId, [realId])
     blockMapper.removeBlock(realId)
+  }
+
+  static async restoreBlock(documentId: number, blockId: string | number) {
+    const blockMapper = useBlockMapperStore()
+    const realId = blockMapper.resolveId(blockId)
+    if (!realId) return
+
+    await DocumentService.restoreMultiContentBlocks(documentId, [realId])
+  }
+
+  static async bulkDeleteBlocks(
+    documentId: number,
+    blockIds: Array<string | number>
+  ) {
+    const blockMapper = useBlockMapperStore()
+    const realIds = blockIds
+      .map((id) => blockMapper.resolveId(id))
+      .filter((v): v is number => typeof v === 'number')
+    if (realIds.length === 0) return
+
+    await DocumentService.deleteMultiContentBlocks(documentId, realIds)
+    for (const id of realIds) {
+      blockMapper.removeBlock(id)
+    }
+  }
+
+  static async bulkRestoreBlocks(
+    documentId: number,
+    blockIds: Array<string | number>
+  ) {
+    const blockMapper = useBlockMapperStore()
+    const realIds = blockIds
+      .map((id) => blockMapper.resolveId(id))
+      .filter((v): v is number => typeof v === 'number')
+    if (realIds.length === 0) return
+
+    await DocumentService.restoreMultiContentBlocks(documentId, realIds)
   }
 }

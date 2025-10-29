@@ -314,17 +314,22 @@ export const PreventRootBlockDeleteV2 = Extension.create({
           }
 
           if (deletedBlocks.length > 0) {
-            DocumentService.deleteMultiContentBlocks(
-              contentStore.document.id,
-              deletedBlocks
-            )
+            console.log('deletedBlocks', deletedBlocks)
+            syncQueue.enqueue({
+              id: `bulk-delete-${Date.now()}`,
+              operation: BlockOperation.BULK_DELETE,
+              blockId: 'bulk',
+              blockIds: deletedBlocks
+            })
           }
 
           if (restoredBlocks.length > 0) {
-            DocumentService.restoreMultiContentBlocks(
-              contentStore.document.id,
-              restoredBlocks
-            )
+            syncQueue.enqueue({
+              id: `bulk-restore-${Date.now()}`,
+              operation: BlockOperation.BULK_RESTORE,
+              blockId: 'bulk',
+              blockIds: restoredBlocks
+            })
           }
 
           return null
