@@ -431,7 +431,7 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
         query = super().list_query(request)
         return query.options(
             selectinload(TrackedPage.tenant),
-            selectinload(TrackedPage.brief),
+            selectinload(TrackedPage.document),
             selectinload(TrackedPage.snapshots),
             selectinload(TrackedPage.performance_metrics),
             selectinload(TrackedPage.placements).selectinload(Placement.keyword),
@@ -596,7 +596,7 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
     def list_query(self, request: Request) -> Select:
         """Override list_query to eagerly load relationships."""
         query = super().list_query(request)
-        return query.options(selectinload(BriefSection.brief))
+        return query.options(selectinload(BriefSection.document))
 
 
 class SectionTemplateAdmin(ModelView, model=SectionTemplate):
