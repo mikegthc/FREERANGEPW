@@ -137,8 +137,8 @@
       v-else-if="activeMenu === 3"
       class="">
       <LibraryTiptapExtensionsAIResultBubbleMenu
-        :replacementResult="replacementResult"
-        @replace="replaceText"
+        :result="replacementResult"
+        @accept="replaceText"
         @tryagain="rewrite(rewritePayload)"
         @discard="discard"
         @customPrompt="rewrite({ operation: 'custom', prompt: $event })"

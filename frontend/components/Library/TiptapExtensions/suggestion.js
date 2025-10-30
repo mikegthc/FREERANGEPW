@@ -1,7 +1,8 @@
 import { computePosition, flip, shift } from '@floating-ui/dom'
 import { posToDOMRect, VueRenderer } from '@tiptap/vue-3'
+import CommandsMenu from './CommandsMenu.vue'
 
-import CommandsList from './CommandsList.vue'
+
 
 const updatePosition = (editor, element) => {
     const virtualElement = {
@@ -60,7 +61,7 @@ export default function createSuggestion(callbacks = {}) {
 
             return {
                 onStart: props => {
-                    component = new VueRenderer(CommandsList, {
+                    component = new VueRenderer(CommandsMenu, {
                         props: {
                             ...props,
                             editor: props.editor,
