@@ -229,10 +229,19 @@ def find_selection_span(
         if " ".join(piece.split()) == " ".join(selection.split()):
             return (selection_start, selection_end)
 
-    # Fallback: first exact match
-    idx = current_section.find(selection)
-    if idx != -1:
-        return (idx, idx + len(selection))
+    # Fallback: whitespace-tolerant exact match
+    # Replace any whitespace runs in `selection` with a pattern that matches
+    # any run of whitespace *including* non-breaking spaces.
+    parts = re.split(r"\s+", selection.strip())
+    if not parts:  # selection is all whitespace
+        return None
+
+    ws = r"(?:\s|\u00A0)+"
+    pattern = re.compile(ws.join(re.escape(p) for p in parts), flags=re.DOTALL)
+
+    m = pattern.search(current_section)
+    if m:
+        return m.span()
 
     return None
 

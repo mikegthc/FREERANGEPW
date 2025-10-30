@@ -668,6 +668,7 @@ def _make_not_found_stream(meta: dict[str, Any]) -> AsyncIterator[bytes]:
         yield b"event: stream_open\ndata: {}\n\n"
         yield f"event: no_op\ndata: {json.dumps(meta)}\n\n".encode()
         yield b"event: stream_done\ndata: {}\n\n"
+        await asyncio.sleep(0.05)
 
     return _gen()
 
@@ -1029,6 +1030,7 @@ def _sse_rewrite_stream(
 
         yield f"event: replacement\ndata: {json.dumps(payload)}\n\n".encode()
         yield b"event: stream_done\ndata: {}\n\n"
+        await asyncio.sleep(0)
 
     return sse_stream()
 
