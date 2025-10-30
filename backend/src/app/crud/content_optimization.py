@@ -11,6 +11,7 @@ from sqlalchemy.inspection import inspect as sa_inspect
 
 from src.app.core.db.crud_base import BaseCRUD
 from src.app.core.utils.common import get_lexorank, get_n_lexorank
+from src.app.core.worker.tasks.unified_page_analysis import generate_page_content
 from src.app.models.seo import (
     Brief,
     ContentOptimization,
@@ -133,9 +134,11 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
         reference_contents = result_ref.scalars().all()
         if not reference_contents:
             # Nothing to clone; treat as 404 so callers know there was no source
-            raise HTTPException(
-                status_code=404, detail="No PageContent found for the snapshot"
-            )
+            reference_contents = await generate_page_content(snapshot_id=snapshot_id)
+            if not reference_contents:
+                raise HTTPException(
+                    status_code=404, detail="No PageContent found for the snapshot"
+                )
 
         # 2) Prepare column list to clone safely
         pc_mapper = sa_inspect(PageContent).mapper
