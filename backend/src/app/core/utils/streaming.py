@@ -210,6 +210,22 @@ def restore_text(masked: str, mapping: dict[str, str]) -> tuple[str, bool, list[
     ok = len(missing) == 0
     return restored, ok, missing
 
+_WS = {"\u00a0"}  # NBSP
+
+
+def _is_space(ch: str) -> bool:
+    return ch.isspace() or ch in _WS
+
+
+def _expand_if_edge_is_space(s: str, start: int, end: int) -> tuple[int, int]:
+    # expand left if first char of the slice is space
+    if start < len(s) and start > 0 and _is_space(s[start]):
+        start -= 1
+    # expand right if last char of the slice is space
+    if end > 0 and end < len(s) and _is_space(s[end - 1]):
+        end += 1
+    return start, end
+
 
 def find_selection_span(
     current_section: str,
@@ -241,7 +257,8 @@ def find_selection_span(
 
     m = pattern.search(current_section)
     if m:
-        return m.span()
+        start, end = m.span()
+        return _expand_if_edge_is_space(current_section, start, end)
 
     return None
 
