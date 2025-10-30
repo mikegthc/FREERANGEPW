@@ -10,6 +10,7 @@ from fastapi_limiter import FastAPILimiter
 from fastapi_limiter.depends import RateLimiter
 from starlette.middleware.sessions import SessionMiddleware
 
+import src.app.events  # noqa: F401 to register SQLAlchemy event listeners
 from src.app.api.dependencies import ratelimit_identifier
 from src.app.api.v1 import router as api_v1_router
 from src.app.api.v1.metrics import PrometheusMiddleware

@@ -275,6 +275,7 @@ export const useDocumentStore = defineStore('documents', () => {
           country: doc.country,
           language: doc.language,
           created_at: doc.created_at,
+          updated_at: doc.updated_at,
           tenant_id: doc.tenant_id,
           description: doc.description,
           status: doc.status,

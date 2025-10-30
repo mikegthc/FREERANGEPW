@@ -72,8 +72,9 @@ async def update_brief_keyword(
     if not brief_keyword_obj:
         raise HTTPException(status_code=404, detail="Brief keyword not found")
 
-    brief_keyword_obj = await brief_keyword.update(db=db, db_obj=brief_keyword_obj, obj_in=brief_keyword_in)
-    # print(brief_keyword_obj)
+    brief_keyword_obj = await brief_keyword.update(
+        db=db, db_obj=brief_keyword_obj, obj_in=brief_keyword_in
+    )
     brief_keyword_dict = brief_keyword_obj.__dict__
     brief_keyword_dict["values"] = brief_keyword_dict["competitor_usage"]["competitor_usage"] + [
         brief_keyword_dict["competitor_usage"]["domestic_usage"]

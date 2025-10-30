@@ -1,4 +1,5 @@
 import asyncio
+import datetime
 import json
 import math
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
@@ -44,7 +45,7 @@ from src.app.models.enums import LanguageEnum, MetadataType, RewriteOperation
 from src.app.models.seo import (
     Brief,
     ContentOptimization,
-    PageContent,
+    EditablePageContent,
 )
 from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
@@ -382,6 +383,9 @@ async def update_content_optimization_metadata(
     if metadata.description is not None:
         db_content_optimization.meta_description = metadata.description
 
+    if metadata.title is not None or metadata.description is not None:
+        db_content_optimization.updated_at = datetime.datetime.now(datetime.UTC)
+
     await db.commit()
     await db.refresh(db_content_optimization)
 
@@ -422,7 +426,7 @@ async def get_page_contents(
     content_optimization_id: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Sequence[PageContent]:
+) -> Sequence[EditablePageContent]:
     """Get the page content of given content optimization by ID."""
     result = await db.execute(
         select(ContentOptimization).where(
@@ -432,7 +436,9 @@ async def get_page_contents(
     if not (content_optimization := result.scalar_one_or_none()):
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
 
-    page_contents = await crud_page_content.get_by_snapshot(db=db, snapshot_id=content_optimization.page_snapshot_id)
+    page_contents = await crud_page_content.get_by_document(
+        db=db, document_id=content_optimization.id
+    )
 
     return page_contents
 
@@ -446,7 +452,7 @@ async def create_page_contents(
     batch_request: MultiPageContentCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Sequence[PageContent]:
+) -> Sequence[EditablePageContent]:
     """Create multiple page contents for the given content optimization."""
     try:
         db_page_contents = await crud_page_content.multi_create(
@@ -494,7 +500,7 @@ async def restore_page_contents(
     batch_request: PageContentBatchRequest,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> list[PageContent]:
+) -> list[EditablePageContent]:
     """Restore a soft-deleted page content of given content optimization by ID."""
     db_page_contents = await crud_page_content.multi_restore(
         db=db, db_ids=batch_request.page_content_ids
@@ -509,7 +515,7 @@ async def get_page_content(
     page_content_id: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> PageContent:
+) -> EditablePageContent:
     """Get the page content of given content optimization by ID."""
     # TODO: Maybe add access control here to ensure user can see this page content
 
@@ -525,7 +531,7 @@ async def create_page_content(
     page_content: PageContentCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> PageContent:
+) -> EditablePageContent:
     """Create a new page content for the given content optimization."""
     # TODO: Maybe add access control here to ensure user can create this page content
 
@@ -548,7 +554,7 @@ async def update_page_content(
     page_content_id: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> PageContent:
+) -> EditablePageContent:
     """Get the page content of given content optimization by ID."""
     # TODO: Maybe add access control here to ensure user can create this page content
 
@@ -592,7 +598,7 @@ async def restore_page_content(
     page_content_id: int,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> PageContent:
+) -> EditablePageContent:
     """Restore a soft-deleted page content of given content optimization by ID."""
     db_page_content = await crud_page_content.restore(db=db, db_id=page_content_id)
 

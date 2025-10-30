@@ -202,7 +202,7 @@
                       row.original.status !== 'running'
                     ">
                     <div>
-                      {{ formatRelativeTime(row.original.created_at) }}
+                      {{ formatRelativeTime(row.original.updated_at) }}
                     </div>
                   </TableCell>
                   <TableCell
@@ -504,6 +504,7 @@ interface ApiDocument {
   created_by_name?: string
   tracked_page_url?: string | null
   created_at: string
+  updated_at: string
   page_type?: string
   is_deleted?: boolean
   brief_id?: number

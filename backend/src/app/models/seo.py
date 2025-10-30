@@ -297,6 +297,11 @@ class ContentOptimization(Document):
         lazy="selectin",
     )
 
+    page_contents: Mapped[list["EditablePageContent"]] = relationship(
+        "EditablePageContent",
+        primaryjoin="foreign(EditablePageContent.document_id) == ContentOptimization.id",
+    )
+
     @property
     def tracked_page_url(self) -> str | None:
         """Get the URL of the tracked page associated with this content optimization."""
@@ -542,6 +547,51 @@ class PageContent(Base):
     snapshot: Mapped[PageSnapshot] = relationship(
         "PageSnapshot", back_populates="page_content"
     )
+    target = generic_relationship(target_type, target_id)
+
+
+class EditablePageContent(Base):
+    """Content of a page snapshot."""
+
+    __tablename__ = "editable_page_content"
+    __table_args__ = (
+        Index(
+            "uix_editable_page_content_document_position_deleted",
+            "document_id",
+            "position",
+            unique=True,
+            postgresql_where=text("is_deleted = false"),
+        ),
+        CheckConstraint(
+            "(target_type IS NULL AND target_id IS NULL) OR (target_type IS NOT NULL AND target_id IS NOT NULL)",
+            name="ck_editable_page_content_target_pair",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id"), index=True, nullable=False
+    )
+    type: Mapped[str] = mapped_column(String(50), nullable=False)
+    level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    position: Mapped[str] = mapped_column(String(50), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+
+    target_type = mapped_column(String(50), nullable=True)
+    target_id = mapped_column(Integer, nullable=True)
+
+    # Relationships
+    document: Mapped[Document] = relationship("Document", foreign_keys=[document_id])
+
+    # Convenience property to access Content Optimization when document is a Content Optimization
+    @property
+    def content_optimization(self) -> "ContentOptimization | None":
+        """Get the ContentOptimization if the document is of type ContentOptimization."""
+        doc = self.document
+        if doc and doc.type == DocumentType.CONTENT_OPTIMIZATION:
+            return cast("ContentOptimization", doc)
+        return None
+
     target = generic_relationship(target_type, target_id)
 
 

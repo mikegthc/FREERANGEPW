@@ -7,10 +7,17 @@ from fastapi import HTTPException
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.inspection import inspect as sa_inspect
 
 from src.app.core.db.crud_base import BaseCRUD
 from src.app.core.utils.common import get_lexorank, get_n_lexorank
-from src.app.models.seo import Brief, ContentOptimization, PageContent, PageSnapshot
+from src.app.models.seo import (
+    Brief,
+    ContentOptimization,
+    EditablePageContent,
+    PageContent,
+    PageSnapshot,
+)
 from src.app.models.tenant import Tenant
 from src.app.models.tracked_page import TrackedPage
 from src.app.schemas.content_optimization import (
@@ -78,6 +85,12 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
 
         db_obj.page_snapshot_id = page_snapshot_id
 
+        initial_page_contents = await self._get_initial_page_contents(
+            db, content_optimization_id=db_obj.id, snapshot_id=db_obj.page_snapshot_id
+        )
+        if initial_page_contents:
+            db_obj.page_contents = initial_page_contents
+
         # Add to session and flush to get ID
         db.add(db_obj)
         await db.commit()
@@ -104,11 +117,65 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
         result = await db.execute(query)
         return result.scalars().all()
 
+    async def _get_initial_page_contents(
+        self, db: AsyncSession, *, content_optimization_id: int, snapshot_id: int
+    ) -> list[EditablePageContent] | None:
+        """Create initial page contents for a content optimization."""
+        # 1) Fetch source, immutable PageContent rows for that snapshot
+        result_ref = await db.execute(
+            select(PageContent)
+            .where(
+                PageContent.snapshot_id == snapshot_id,
+                PageContent.is_deleted.is_(False),
+            )
+            .order_by(PageContent.position.asc())
+        )
+        reference_contents = result_ref.scalars().all()
+        if not reference_contents:
+            # Nothing to clone; treat as 404 so callers know there was no source
+            raise HTTPException(
+                status_code=404, detail="No PageContent found for the snapshot"
+            )
 
-class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate]):
+        # 2) Prepare column list to clone safely
+        pc_mapper = sa_inspect(PageContent).mapper
+        cloneable_cols = {col.key for col in pc_mapper.column_attrs}
+        # Remove identity/audit/foreign-key fields we must override
+        remove_keys = {
+            "id",
+            "document_id",
+            "snapshot_id",
+            "created_at",
+            "updated_at",
+            "is_deleted",
+        }
+        cloneable_cols -= remove_keys
+
+        # 3) Build EditablePageContent instances
+        now = datetime.now(UTC)
+        items: list[EditablePageContent] = []
+        for ref in reference_contents:
+            data = {k: getattr(ref, k) for k in cloneable_cols}
+            item = EditablePageContent(
+                **data,
+                document_id=content_optimization_id,
+                is_deleted=False,
+                created_at=now,
+                updated_at=now,
+            )
+            items.append(item)
+
+        return items
+
+
+class PageContentCRUD(
+    BaseCRUD[EditablePageContent, PageContentCreate, PageContentUpdate]
+):
     """CRUD for page content model."""
 
-    async def create(self, db: AsyncSession, *, obj_in: PageContentCreate) -> PageContent:
+    async def create(
+        self, db: AsyncSession, *, obj_in: PageContentCreate
+    ) -> EditablePageContent:
         """Create a new page content."""
         obj_data = obj_in.model_dump(exclude_unset=True)
         content_optimization_id = obj_data.get("content_optimization_id")
@@ -129,7 +196,7 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
         obj_data.pop("content_optimization_id", None)
 
         max_retries = 10
-        db_obj: PageContent | None = None
+        db_obj: EditablePageContent | None = None
         async with db.begin_nested():
             for attempt in range(max_retries):
                 new_rank = get_lexorank(prev_rank, next_rank)
@@ -160,7 +227,7 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
         *,
         obj_in: MultiPageContentCreate,
         content_optimization_id: int,
-    ) -> Sequence[PageContent]:
+    ) -> Sequence[EditablePageContent]:
         """Create multiple page contents."""
         obj_ins = obj_in.page_contents
         prev_rank = obj_in.prev_position
@@ -196,8 +263,12 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
         return items
 
     async def update(
-        self, db: AsyncSession, *, db_obj: PageContent, obj_in: PageContentUpdate | dict[str, Any]
-    ) -> PageContent:
+        self,
+        db: AsyncSession,
+        *,
+        db_obj: EditablePageContent,
+        obj_in: PageContentUpdate | dict[str, Any],
+    ) -> EditablePageContent:
         """Update an existing section block."""
         if isinstance(obj_in, PageContentUpdate):
             obj_in = obj_in.model_dump(exclude_unset=True)
@@ -215,9 +286,9 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
         self,
         db: AsyncSession,
         *,
-        db_objs: Sequence[PageContent],
+        db_objs: Sequence[EditablePageContent],
         obj_ins: Sequence[PageContentUpdate | dict[str, Any]],
-    ) -> Sequence[PageContent]:
+    ) -> Sequence[EditablePageContent]:
         """Update multiple section blocks."""
         if len(db_objs) != len(obj_ins):
             raise ValueError("db_objs and obj_ins must have the same length")
@@ -231,7 +302,7 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
 
     async def multi_delete(
         self, db: AsyncSession, *, db_ids: Sequence[int]
-    ) -> None | Sequence[PageContent]:
+    ) -> None | Sequence[EditablePageContent]:
         """Soft-delete multiple section blocks."""
         if not db_ids:
             return []
@@ -253,7 +324,7 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
         await db.commit()
         return None
 
-    async def restore(self, db: AsyncSession, *, db_id: int) -> PageContent:
+    async def restore(self, db: AsyncSession, *, db_id: int) -> EditablePageContent:
         """Restore a soft-deleted section block."""
         if not (db_obj := await self.get(db, id=db_id, include_deleted=True)):
             raise HTTPException(status_code=404, detail="PageContent not found")
@@ -270,7 +341,7 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
 
     async def multi_restore(
         self, db: AsyncSession, *, db_ids: Sequence[int]
-    ) -> Sequence[PageContent]:
+    ) -> Sequence[EditablePageContent]:
         """Restore multiple soft-deleted section blocks."""
         if not db_ids:
             return []
@@ -293,13 +364,13 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
         return restored_items
 
     async def get_above_below(
-        self, db: AsyncSession, *, db_obj: PageContent
-    ) -> tuple[PageContent | None, PageContent | None]:
+        self, db: AsyncSession, *, db_obj: EditablePageContent
+    ) -> tuple[EditablePageContent | None, EditablePageContent | None]:
         """Get the sections immediately above and below the given section."""
         above_query = (
             select(self.model)
             .where(
-                self.model.snapshot_id == db_obj.snapshot_id,
+                self.model.document_id == db_obj.document_id,
                 self.model.position < db_obj.position,
                 self.model.is_deleted.is_(False),
             )
@@ -309,7 +380,7 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
         below_query = (
             select(self.model)
             .where(
-                self.model.snapshot_id == db_obj.snapshot_id,
+                self.model.document_id == db_obj.document_id,
                 self.model.position > db_obj.position,
                 self.model.is_deleted.is_(False),
             )
@@ -325,13 +396,15 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
 
         return above, below
 
-    async def get_by_snapshot(
-        self, db: AsyncSession, *, snapshot_id: int, skip: int = 0, limit: int = 2000
-    ) -> Sequence[PageContent]:
+    async def get_by_document(
+        self, db: AsyncSession, *, document_id: int, skip: int = 0, limit: int = 2000
+    ) -> Sequence[EditablePageContent]:
         """Get brief sections by brief ID."""
         query = (
             select(self.model)
-            .where(self.model.snapshot_id == snapshot_id, self.model.is_deleted.is_(False))
+            .where(
+                self.model.document_id == document_id, self.model.is_deleted.is_(False)
+            )
             .order_by(self.model.position.asc())
             .offset(skip)
             .limit(limit)
@@ -341,4 +414,4 @@ class PageContentCRUD(BaseCRUD[PageContent, PageContentCreate, PageContentUpdate
 
 
 crud_content_optimization = ContentOptimizationCRUD(ContentOptimization)
-crud_page_content = PageContentCRUD(PageContent)
+crud_page_content = PageContentCRUD(EditablePageContent)
