@@ -1,3 +1,4 @@
+import asyncio
 import re
 import unicodedata
 from collections.abc import AsyncGenerator
@@ -180,10 +181,25 @@ class RAGService:
             raise ValueError("No suitable knowledge base found for the query")
 
         rewritten_queries = await self.rewrite_query_for_rag(query_text, ai_service)
-        results = []
-        for rq in rewritten_queries:
-            rq_results = await self.retrieve_rag(rq, kb=kb_name, k=5)
-            results.extend(rq_results)
+        results: list[dict[str, str | float | None]] = []
+
+        # Kick off all tasks concurrently
+        tasks = [
+            asyncio.create_task(self.retrieve_rag(rq, kb=kb_name, k=5))
+            for rq in rewritten_queries
+        ]
+
+        # Wait for all to finish (won’t raise on first error)
+        results_nested = await asyncio.gather(*tasks, return_exceptions=True)
+
+        # Flatten + skip failures (your retrieve_rag already catches most errors and returns [])
+        for idx, item in enumerate(results_nested):
+            if isinstance(item, BaseException):
+                logger.exception(
+                    f"RAG subquery failed: {rewritten_queries[idx]!r}", exc_info=item
+                )
+                continue
+            results.extend(item)
 
         results = dedupe_results_by_text(results)
         results.sort(key=lambda r: (r.get("score") or 0), reverse=True)

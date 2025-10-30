@@ -1036,7 +1036,7 @@ def _sse_rewrite_stream(
 
 
 @router.post("/{content_optimization_id}/page_contents/{page_content_id}/rewrite")
-@observe(name="rewrite_page_content", as_type="generation", capture_input=False)
+@observe(name="rewrite_page_content", as_type="generation")
 async def rewrite_page_content(
     rewrite_request: RewriteRequest,
     content_optimization_id: int,
