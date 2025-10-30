@@ -1,6 +1,7 @@
 import os
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 from fastapi import FastAPI, Request
 from fastapi.responses import Response
@@ -8,7 +9,11 @@ from loguru import logger
 from markupsafe import Markup
 from sqladmin import Admin, ModelView
 from sqladmin.authentication import AuthenticationBackend
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import (
+    DeclarativeBase,
+    selectinload,
+)
+from sqlalchemy.orm.attributes import InstrumentedAttribute
 from sqlalchemy.sql import Select
 
 from src.app.core.auth.password import get_password_hash
@@ -21,6 +26,48 @@ from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
 from src.app.models.tracked_page import TrackedPage
 from src.app.models.user import User
+
+# What sqladmin passes as the 2nd arg is fine to keep broad:
+ModelProp = Any
+
+# What your formatters actually return in your code:
+Renderable = str | Sequence[str] | Markup  # add other variants if you use them
+
+ColumnKey = str | InstrumentedAttribute[Any]
+type Formatter[T] = Callable[[T, ModelProp], Renderable]
+type TypedFormatters[T] = dict[ColumnKey, Formatter[T]]
+
+
+class TypedModelView[T: DeclarativeBase](ModelView):
+    """A typed facade over sqladmin.ModelView for nicer formatter/labeller inference.
+
+    Subclasses fill the *typed* dicts; this mixin copies them to the names
+    that sqladmin expects (`column_formatters`, `column_labels`, etc.).
+    """
+
+    # ---- typed versions that you will fill in subclasses ----
+    column_formatters_typed: ClassVar[TypedFormatters[T]] = {}
+    column_formatters_detail_typed: ClassVar[TypedFormatters[T]] = {}
+    column_labels_typed: ClassVar[Mapping[ColumnKey, str]] = {}
+
+    # ---- untyped names that sqladmin actually reads ----
+    column_formatters: ClassVar[dict[Any, Callable[..., Any]]]
+    column_formatters_detail: ClassVar[dict[Any, Callable[..., Any]]]
+    column_labels: ClassVar[dict[Any, str]]
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+
+        # Make sqladmin see the dicts, while preserving your type safety.
+        cls.column_formatters = cast(
+            dict[Any, Callable[..., Any]],
+            dict(cls.column_formatters_typed),
+        )
+        cls.column_formatters_detail = cast(
+            dict[Any, Callable[..., Any]],
+            dict(cls.column_formatters_detail_typed),
+        )
+        cls.column_labels = dict(cls.column_labels_typed)
 
 
 class AdminAuth(AuthenticationBackend):
@@ -133,7 +180,7 @@ class AdminAuth(AuthenticationBackend):
 
 
 # Define ModelViews
-class UserAdmin(ModelView, model=User):
+class UserAdmin(TypedModelView[User], model=User):
     """Admin interface for User model.
 
     Displays user information including:
@@ -186,18 +233,26 @@ class UserAdmin(ModelView, model=User):
         except Exception:
             return "Error loading briefs"
 
-    column_formatters = {
+    column_formatters_typed: ClassVar[TypedFormatters[User]] = {
         "tenant_users": lambda m, a: UserAdmin.format_tenant_users(m),
         "assigned_briefs_count": lambda m, a: UserAdmin.format_assigned_briefs(m),
         User.role: lambda m, a: m.role.value if m.role else "-",
         User.is_active: lambda m, a: "✅ Active" if m.is_active else "❌ Inactive",
-        User.is_superuser: lambda m, a: "✅ Admin" if m.is_superuser else "❌ Regular User",
+        User.is_superuser: lambda m, a: (
+            "✅ Admin" if m.is_superuser else "❌ Regular User"
+        ),
         User.is_deleted: lambda m, a: "Yes" if m.is_deleted else "No",
-        User.deleted_at: lambda m, a: m.deleted_at.strftime("%Y-%m-%d %H:%M:%S") if m.deleted_at else "-",
-        User.created_at: lambda m, a: m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-",
-        User.updated_at: lambda m, a: m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-",
+        User.deleted_at: lambda m, a: (
+            m.deleted_at.strftime("%Y-%m-%d %H:%M:%S") if m.deleted_at else "-"
+        ),
+        User.created_at: lambda m, a: (
+            m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-"
+        ),
+        User.updated_at: lambda m, a: (
+            m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-"
+        ),
     }
-    column_labels = {
+    column_labels_typed = {
         User.email: "Email",
         User.username: "Username",
         User.name: "Full Name",
@@ -261,7 +316,7 @@ class UserAdmin(ModelView, model=User):
         )
 
 
-class TenantAdmin(ModelView, model=Tenant):
+class TenantAdmin(TypedModelView[Tenant], model=Tenant):
     """Admin interface for Tenant model.
 
     Displays tenant information including:
@@ -309,13 +364,13 @@ class TenantAdmin(ModelView, model=Tenant):
         except Exception:
             return "Error loading pages"
 
-    column_formatters = {
+    column_formatters_typed: ClassVar[TypedFormatters[Tenant]] = {
         "tenant_users": lambda m, a: TenantAdmin.format_tenant_users(m),
         "tracked_pages_count": lambda m, a: TenantAdmin.format_tracked_pages_count(m),
         Tenant.is_deleted: lambda m, a: "Yes" if m.is_deleted else "No",
     }
 
-    column_labels = {
+    column_labels_typed = {
         Tenant.name: "Name",
         Tenant.domain: "Domain",
         Tenant.description: "Description",
@@ -336,7 +391,7 @@ class TenantAdmin(ModelView, model=Tenant):
         )
 
 
-class TrackedPageAdmin(ModelView, model=TrackedPage):
+class TrackedPageAdmin(TypedModelView[TrackedPage], model=TrackedPage):
     """Admin interface for TrackedPage model.
 
     Displays tracked page information including:
@@ -381,34 +436,51 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
 
     form_widget_args = {"main_url": {"placeholder": "https://example.com/page"}, "title": {"placeholder": "Page Title"}}
 
-    column_formatters = {
-        "tenant": lambda m, a: f"{m.tenant.name} ({m.tenant.domain})" if m.tenant else "-",
+    column_formatters_typed: ClassVar[TypedFormatters[TrackedPage]] = {
+        "tenant": lambda m, a: (
+            f"{m.tenant.name} ({m.tenant.domain})" if m.tenant else "-"
+        ),
         "brief": lambda m, a: f"{m.brief.title} ({m.brief.status})" if m.brief else "-",
-        "snapshots": lambda m, a: [
-            f"{snapshot.scraped_at.strftime('%Y-%m-%d %H:%M:%S')}" for snapshot in (m.snapshots or [])
-        ]
-        if m.snapshots
-        else "-",
-        "performance_metrics": lambda m, a: [
-            f"{metric.date.strftime('%Y-%m-%d')}" for metric in (m.performance_metrics or [])
-        ]
-        if m.performance_metrics
-        else "-",
-        "placements": lambda m, a: [
-            f"{placement.keyword.keyword_text} (Position: {placement.position})" for placement in (m.placements or [])
-        ]
-        if m.placements
-        else "-",
-        TrackedPage.language: lambda m, a: m.language.value.upper() if m.language else "-",
-        TrackedPage.page_type: lambda m, a: m.page_type.value.title() if m.page_type else "-",
-        TrackedPage.status: lambda m, a: Markup(
-            f'<span class="badge bg-{m.status.value.lower()}">{m.status.value.title()}</span>'
-        )
-        if m.status
-        else "-",
+        "snapshots": lambda m, a: (
+            [
+                f"{snapshot.scraped_at.strftime('%Y-%m-%d %H:%M:%S')}"
+                for snapshot in (m.snapshots or [])
+            ]
+            if m.snapshots
+            else "-"
+        ),
+        "performance_metrics": lambda m, a: (
+            [
+                f"{metric.date.strftime('%Y-%m-%d')}"
+                for metric in (m.performance_metrics or [])
+            ]
+            if m.performance_metrics
+            else "-"
+        ),
+        "placements": lambda m, a: (
+            [
+                f"{placement.keyword.keyword_text} (Position: {placement.position})"
+                for placement in (m.placements or [])
+            ]
+            if m.placements
+            else "-"
+        ),
+        TrackedPage.language: lambda m, a: (
+            m.language.value.upper() if m.language else "-"
+        ),
+        TrackedPage.page_type: lambda m, a: (
+            m.page_type.value.title() if m.page_type else "-"
+        ),
+        TrackedPage.status: lambda m, a: (
+            Markup(
+                f'<span class="badge bg-{m.status.value.lower()}">{m.status.value.title()}</span>'
+            )
+            if m.status
+            else "-"
+        ),
     }
 
-    column_labels = {
+    column_labels_typed = {
         TrackedPage.main_url: "URL",
         TrackedPage.title: "Title",
         TrackedPage.language: "Language",
@@ -438,7 +510,7 @@ class TrackedPageAdmin(ModelView, model=TrackedPage):
         )
 
 
-class BriefAdmin(ModelView, model=Brief):
+class BriefAdmin(TypedModelView[Brief], model=Brief):
     """Admin interface for Brief model.
 
     Displays brief information including:
@@ -488,29 +560,52 @@ class BriefAdmin(ModelView, model=Brief):
         "focus_keyword": {"placeholder": "Main keyword to focus on"},
     }
 
-    column_formatters = {
-        "tracked_pages": lambda m, a: [f"{page.main_url} {page.status.value}" for page in (m.tracked_pages or [])]
-        if m.tracked_pages
-        else "-",
-        "assigned_to": lambda m, a: f"{m.assigned_to.email} ({m.assigned_to.role.value})" if m.assigned_to else "-",
-        "sections": lambda m, a: [
-            f"{section.name} {'✅' if section.display else '❌'}" for section in (m.sections or [])
-        ]
-        if m.sections
-        else "-",
-        "keywords": lambda m, a: [f"{keyword.keyword.keyword_text}" for keyword in (m.keywords or [])]
-        if m.keywords
-        else "-",
-        Brief.status: lambda m, a: Markup(f'<span class="badge bg-{m.status.lower()}">{m.status.title()}</span>')
-        if m.status
-        else "-",
-        Brief.priority: lambda m, a: f"{'⭐' * (6 - m.priority)}" if m.priority else "❓",
-        Brief.created_at: lambda m, a: m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-",
-        Brief.updated_at: lambda m, a: m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-",
-        Brief.due_date: lambda m, a: m.due_date.strftime("%Y-%m-%d") if m.due_date else "-",
+    column_formatters_typed: ClassVar[TypedFormatters[Brief]] = {
+        "tracked_pages": lambda m, a: (
+            [f"{page.main_url} {page.status.value}" for page in (m.tracked_pages or [])]
+            if m.tracked_pages
+            else "-"
+        ),
+        "assigned_to": lambda m, a: (
+            f"{m.assigned_to.email} ({m.assigned_to.role.value})"
+            if m.assigned_to
+            else "-"
+        ),
+        "sections": lambda m, a: (
+            [
+                f"{section.name} {'✅' if section.display else '❌'}"
+                for section in (m.sections or [])
+            ]
+            if m.sections
+            else "-"
+        ),
+        "keywords": lambda m, a: (
+            [f"{keyword.keyword.keyword_text}" for keyword in (m.keywords or [])]
+            if m.keywords
+            else "-"
+        ),
+        Brief.status: lambda m, a: (
+            Markup(
+                f'<span class="badge bg-{m.status.lower()}">{m.status.title()}</span>'
+            )
+            if m.status
+            else "-"
+        ),
+        Brief.priority: lambda m, a: (
+            f"{'⭐' * (6 - m.priority)}" if m.priority else "❓"
+        ),
+        Brief.created_at: lambda m, a: (
+            m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-"
+        ),
+        Brief.updated_at: lambda m, a: (
+            m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-"
+        ),
+        Brief.due_date: lambda m, a: (
+            m.due_date.strftime("%Y-%m-%d") if m.due_date else "-"
+        ),
     }
 
-    column_labels = {
+    column_labels_typed = {
         Brief.title: "Title",
         Brief.description: "Description",
         Brief.status: "Status",
@@ -539,7 +634,7 @@ class BriefAdmin(ModelView, model=Brief):
         )
 
 
-class BriefSectionAdmin(ModelView, model=BriefSection):
+class BriefSectionAdmin(TypedModelView[BriefSection], model=BriefSection):
     """Admin interface for BriefSection model.
 
     Displays brief section information including:
@@ -573,15 +668,21 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
 
     form_widget_args = {"name": {"placeholder": "Section Name"}, "content": {"placeholder": "Section content"}}
 
-    column_formatters = {
+    column_formatters_typed: ClassVar[TypedFormatters[BriefSection]] = {
         "brief": lambda m, a: f"{m.brief.title} ({m.brief.status})" if m.brief else "-",
-        BriefSection.content: lambda m, a: Markup(f"{m.content[:100]}...") if m.content else "-",
+        BriefSection.content: lambda m, a: (
+            Markup(f"{m.content[:100]}...") if m.content else "-"
+        ),
         BriefSection.display: lambda m, a: "✅ Visible" if m.display else "❌ Hidden",
-        BriefSection.created_at: lambda m, a: m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-",
-        BriefSection.updated_at: lambda m, a: m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-",
+        BriefSection.created_at: lambda m, a: (
+            m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-"
+        ),
+        BriefSection.updated_at: lambda m, a: (
+            m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-"
+        ),
     }
 
-    column_labels = {
+    column_labels_typed = {
         BriefSection.name: "Section Name",
         BriefSection.content: "Content",
         BriefSection.display: "Visible",
@@ -599,7 +700,7 @@ class BriefSectionAdmin(ModelView, model=BriefSection):
         return query.options(selectinload(BriefSection.document))
 
 
-class SectionTemplateAdmin(ModelView, model=SectionTemplate):
+class SectionTemplateAdmin(TypedModelView[SectionTemplate], model=SectionTemplate):
     """Admin interface for SectionTemplate model.
 
     Displays section template information including:
@@ -644,15 +745,23 @@ class SectionTemplateAdmin(ModelView, model=SectionTemplate):
         except Exception:
             return "Error loading sections"
 
-    column_formatters = {
+    column_formatters_typed: ClassVar[TypedFormatters[SectionTemplate]] = {
         "sections_count": lambda m, a: SectionTemplateAdmin.format_sections_count(m),
-        SectionTemplate.language: lambda m, a: m.language.value.upper() if m.language else "-",
-        SectionTemplate.default_text: lambda m, a: Markup(f"{m.default_text[:100]}...") if m.default_text else "-",
-        SectionTemplate.created_at: lambda m, a: m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-",
-        SectionTemplate.updated_at: lambda m, a: m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-",
+        SectionTemplate.language: lambda m, a: (
+            m.language.value.upper() if m.language else "-"
+        ),
+        SectionTemplate.default_text: lambda m, a: (
+            Markup(f"{m.default_text[:100]}...") if m.default_text else "-"
+        ),
+        SectionTemplate.created_at: lambda m, a: (
+            m.created_at.strftime("%Y-%m-%d %H:%M:%S") if m.created_at else "-"
+        ),
+        SectionTemplate.updated_at: lambda m, a: (
+            m.updated_at.strftime("%Y-%m-%d %H:%M:%S") if m.updated_at else "-"
+        ),
     }
 
-    column_labels = {
+    column_labels_typed = {
         SectionTemplate.section_type: "Type",
         SectionTemplate.language: "Language",
         SectionTemplate.default_text: "Template Content",
@@ -691,7 +800,7 @@ def setup_admin(app: FastAPI) -> Admin:
         app=app,
         engine=engine,
         authentication_backend=authentication_backend,
-        title=f"{settings.APP_NAME} Admin",
+        title=f"{settings.PROJECT_NAME} Admin",
         base_url="/admin",  # This ensures admin is mounted at /admin
         templates_dir="templates",  # Optional: for custom templates
     )

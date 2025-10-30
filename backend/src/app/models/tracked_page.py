@@ -41,7 +41,7 @@ class TrackedPage(Base):
     snapshots: Mapped[list["PageSnapshot"]] = relationship(
         "app.models.seo.PageSnapshot", back_populates="tracked_page", cascade="all, delete-orphan"
     )
-    performance_metrics: Mapped["PerformanceMetrics"] = relationship(
+    performance_metrics: Mapped[list["PerformanceMetrics"]] = relationship(
         "app.models.seo.PerformanceMetrics", back_populates="tracked_page"
     )
     placements: Mapped[list["Placement"]] = relationship("app.models.seo.Placement", back_populates="tracked_page")
