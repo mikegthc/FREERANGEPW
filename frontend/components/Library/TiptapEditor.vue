@@ -28,11 +28,6 @@
                 class="absolute pointer-events-auto"
                 :style="{ left: 16 + 'px', top: tag.y + 8 + 'px' }">
                 <span>{{ tag.tagName }}</span>
-                <!-- <button
-          class="tag-btn cursor-pointer"
-          @click="deleteCustomBlock(tag.id)">
-          ❌
-        </button> -->
               </div>
             </div>
           </div>
@@ -61,7 +56,10 @@ import Commands from './TiptapExtensions/commands.js'
 import createSuggestion from './TiptapExtensions/suggestion.js'
 
 import { convertJsonToTiptap } from '~/utils/jsonToTiptap'
+import { convertTiptapToJson } from '~/utils/tiptapToJson'
 import { useBlockMapperStore } from '~/store/blockMapper'
+import { useContentStore } from '~/store/content'
+import { useBlockSyncQueueStore } from '~/store/blockSyncQueue'
 
 interface Props {
   content: ContentBlock[]
@@ -81,6 +79,8 @@ const editor = ref<Editor | null>(null)
 const editorContainer = ref<HTMLElement | null>(null)
 const tags = reactive<TagItem[]>([])
 const blockMapper = useBlockMapperStore()
+const contentStore = useContentStore()
+const syncQueue = useBlockSyncQueueStore()
 
 function updateElementPositions() {
   if (!editorContainer.value || !editor.value) return
@@ -116,23 +116,19 @@ function updateElementPositions() {
 
 const updateElementPositionsThrottled = throttle(updateElementPositions, 100)
 
-// function deleteCustomBlock(id: string) {
-//   console.log(id)
-//   if (!editor.value) return
+// Throttled function to save editor state and trigger queue
+const saveEditorState = throttle((editor: Editor | null) => {
+  if (!editor) return
 
-//   editor.value.state.doc.descendants((node, pos) => {
-//     console.log(node.attrs.id, id)
-//     if (node.attrs.id && node.attrs.id.toString() === id && editor.value) {
-//       editor.value
-//         .chain()
-//         .focus()
-//         .deleteRange({ from: pos, to: pos + node.nodeSize })
-//         .run()
-//       return false
-//     }
-//     return true
-//   })
-// }
+  // Convert editor content to ContentBlock array
+  const blocks = convertTiptapToJson(editor)
+
+  // Update state in store
+  contentStore.updateEditorState(blocks)
+
+  // Queue is already being triggered per-block via CustomBlock's addNodeView
+  // This ensures the full state is also stored
+}, 500) as (editor: Editor) => void
 
 // Initialize editor
 onMounted(() => {
@@ -146,6 +142,9 @@ onMounted(() => {
   const initialIds = props.content.map((block) => block.id)
   blockMapper.setOrderedIds(initialIds)
 
+  // Initialize editor state in store
+  contentStore.updateEditorState(props.content)
+
   editor.value = new Editor({
     extensions: [
       StarterKit.configure({
@@ -158,13 +157,10 @@ onMounted(() => {
       Commands.configure({
         suggestion: createSuggestion({
           onItemSelected: (data: any, editor: any) => {
-            console.log('Command selected in TiptapEditor:', data.item.title)
-            console.log('Editor instance:', editor)
             // Handle the selected command item here
             // You can access data.item.title, data.index, etc.
           },
           onItemData: (data: any, editor: any) => {
-            console.log('Command data in TiptapEditor:', data)
             // Handle additional data here
           }
         })
@@ -197,8 +193,10 @@ onMounted(() => {
 
   // Update on content change
   if (editor.value) {
-    editor.value.on('update', () => {
+    const currentEditor = editor.value as Editor
+    currentEditor.on('update', () => {
       requestAnimationFrame(() => updateElementPositionsThrottled())
+
       // keep ordered ids in mapper synced with current DOM order
       const ids: Array<string | number> = []
       const elements =
@@ -209,6 +207,10 @@ onMounted(() => {
         ids.push(id)
       })
       blockMapper.setOrderedIds(ids)
+
+      // Save editor state on every change
+      // Queue is already being triggered per-block via CustomBlock's addNodeView
+      saveEditorState(currentEditor)
     })
   }
 
@@ -218,7 +220,13 @@ onMounted(() => {
 
 // Cleanup
 onBeforeUnmount(() => {
-  if (editor.value) editor.value.destroy()
+  const currentEditor = editor.value as Editor | null
+  if (currentEditor) {
+    // Save final state before destroying
+    const finalBlocks = convertTiptapToJson(currentEditor)
+    contentStore.updateEditorState(finalBlocks)
+    currentEditor.destroy()
+  }
   window.removeEventListener('resize', updateElementPositionsThrottled)
   window.removeEventListener('scroll', updateElementPositionsThrottled, true)
 })
@@ -248,5 +256,13 @@ onBeforeUnmount(() => {
   border-radius: 0.375rem;
   padding: 1rem;
   margin-top: 1rem;
+}
+
+.editor-container #tiptap_editor > .tiptap > * {
+  display: none;
+}
+
+.editor-container #tiptap_editor > .tiptap > .customBlock {
+  display: block;
 }
 </style>

@@ -3,7 +3,7 @@ import { Schema } from 'prosemirror-model'
 
 export const customSchema = new Schema({
   nodes: markdownSchema.spec.nodes.append({
-    customBlockV2: {
+    customBlock: {
       content: 'block+',
       group: 'block',
       attrs: {

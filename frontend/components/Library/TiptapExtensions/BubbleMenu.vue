@@ -390,10 +390,10 @@ const replaceText = (newText: string) => {
 
   // Find the nearest customBlock parent
   const customBlockPos =
-    $from.blockRange()?.parent?.type.name === 'customBlockV2'
+    $from.blockRange()?.parent?.type.name === 'customBlock'
       ? $from.before()
       : $from.path.findIndex(
-          (_, idx) => $from.node(idx).type.name === 'customBlockV2'
+          (_, idx) => $from.node(idx).type.name === 'customBlock'
         )
 
   if (customBlockPos === -1) return false

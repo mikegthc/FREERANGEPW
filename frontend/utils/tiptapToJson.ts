@@ -5,7 +5,7 @@ import { useBlockMapperStore } from '~/store/blockMapper'
 
 /**
  * Converts Tiptap editor content back to ContentBlock array format
- * by traversing the ProseMirror document and extracting customBlockV2 nodes
+ * by traversing the ProseMirror document and extracting customBlock nodes
  */
 export function convertTiptapToJson(editor: Editor): ContentBlock[] {
   if (!editor) return []
@@ -13,9 +13,9 @@ export function convertTiptapToJson(editor: Editor): ContentBlock[] {
   const blocks: ContentBlock[] = []
   const blockMapper = useBlockMapperStore()
 
-  // Traverse the editor document to find all customBlockV2 nodes
+  // Traverse the editor document to find all customBlock nodes
   editor.state.doc.descendants((node, pos) => {
-    if (node.type.name === 'customBlockV2') {
+    if (node.type.name === 'customBlock') {
       // Extract block attributes
       const blockId = node.attrs.id
       const blockType = node.attrs.type || 'Paragraph'

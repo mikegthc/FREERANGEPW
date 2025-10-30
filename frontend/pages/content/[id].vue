@@ -66,7 +66,7 @@
       class="flex self-stretch items-start justify-end mt-14 bg-white h-[calc(100vh-3.5rem)]"
       v-if="mode === 'editor'">
       <ClientOnly>
-        <LazyLibraryTiptapEditorV2
+        <LazyLibraryTiptapEditor
           :content="contentStore.documentContent"
           :metadata="contentStore.contentMetadata"
           v-if="contentStore.documentContent && contentStore.contentMetadata" />
