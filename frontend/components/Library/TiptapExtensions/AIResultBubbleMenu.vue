@@ -1,7 +1,7 @@
 <template>
   <!-- Loader overlay -->
   <div
-    v-if="!replacementResult"
+    v-if="!result"
     class="relative flex flex-col items-start w-[40rem] rounded-md border border-zinc-200 bg-white shadow-md py-1 px-3">
     <div class="flex p-0 items-center gap-2 self-stretch">
       <div class="relative p-2">
@@ -20,9 +20,9 @@
     v-else>
     <div
       class="flex p-3 flex-col justify-center items-start gap-2 border-b border-zinc-200 self-stretch text-sm">
-      {{ replacementResult }}
+      {{ result }}
     </div>
-    <template v-if="replacementResult">
+    <template v-if="result">
       <form
         @submit.prevent="formSubmit"
         class="flex p-3 items-center gap-2 rounded-md border-b border-zinc-200 self-stretch">
@@ -51,7 +51,7 @@
         <div class="flex flex-col items-start self-stretch p-1">
           <button
             class="flex p-1.5 items-center gap-2 self-stretch"
-            @click="replaceText">
+            @click="acceptText">
             <LucideCheck
               :size="16"
               :stroke-width="2"
@@ -96,13 +96,13 @@ import {
 } from 'lucide-vue-next'
 
 const props = defineProps<{
-  replacementResult: string
+  result: string
 }>()
 
 const promptInput = ref('')
 
 const emit = defineEmits<{
-  (e: 'replace', value: string): void
+  (e: 'accept', value: string): void
   (e: 'discard'): void
   (e: 'tryagain'): void
   (e: 'customPrompt', value: string): void
@@ -110,8 +110,8 @@ const emit = defineEmits<{
   (e: 'inputFocusOut'): void
 }>()
 
-const replaceText = () => {
-  emit('replace', props.replacementResult)
+const acceptText = () => {
+  emit('accept', props.result)
 }
 
 const formSubmit = () => {
