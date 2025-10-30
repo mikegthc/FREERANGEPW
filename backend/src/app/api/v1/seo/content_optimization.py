@@ -1,8 +1,8 @@
 import asyncio
 import json
 import math
-from collections.abc import AsyncIterator, Sequence
-from typing import Any
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
+from typing import Any, TypedDict, cast
 
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -643,7 +643,7 @@ def build_system_instructions(has_keywords: bool, use_markers: bool = True) -> s
     """When has_keywords is False, do NOT include keywords_used in the required JSON schema."""
     # JSON schema line
     if use_markers:
-        schema = f'{{"replacement": "{BEGIN_REPL}...{END_REPL}", "did_change": bool'
+        schema = f'{{"replacement": "{BEGIN_REPL}...{END_REPL}", "did_change": bool, "did_not_change_reason": str'
     else:
         schema = '{"replacement": str, "did_change": bool'
     if has_keywords:
@@ -660,7 +660,9 @@ def build_system_instructions(has_keywords: bool, use_markers: bool = True) -> s
 
 
 MAX_CONTEXT_NEIGHBOR_CHARS = 500
-STREAM_RETRY_LIMIT = 1  # one strict retry on validation failure
+STREAM_RETRY_LIMIT = 3  # one strict retry on validation failure
+MIN_KEYWORD_COVERAGE = 0.30
+ACCEPT_THRESHOLD = 0.70  # only applies to non-required validators
 
 
 def _make_not_found_stream(meta: dict[str, Any]) -> AsyncIterator[bytes]:
@@ -681,6 +683,264 @@ def _render_user_prompt(ctx: dict[str, Any]) -> str:
 
 def _strip_markers(s: str) -> str:
     return s.replace(BEGIN_REPL, "").replace(END_REPL, "")
+
+# ---------------------------
+# Validators
+# ---------------------------
+
+
+class AttemptOutcome(TypedDict, total=False):
+    raw_text: str
+    err: str | None
+    response_id: str | None
+    usage: dict[str, Any] | None
+    obj: dict[str, Any] | None
+    report: dict[str, Any]  # aggregated validation report
+    accepted: bool
+
+
+class ValidationResult(TypedDict, total=False):
+    name: str
+    ok: bool
+    score: float
+    reason: str | None
+    meta: dict[str, Any]
+    required: bool
+
+
+def _is_valid_shape(o: dict[str, Any]) -> bool:
+    return (
+        isinstance(o, dict)
+        and isinstance(o.get("replacement"), str)
+        and isinstance(o.get("did_change"), bool)
+    )
+
+
+def make_shape_validator() -> Callable[[dict[str, Any]], ValidationResult]:
+    def _v(obj: dict[str, Any]) -> ValidationResult:
+        ok = _is_valid_shape(obj)
+        return {
+            "name": "json_shape",
+            "ok": ok,
+            "required": True,
+            "score": 1.0 if ok else 0.0,
+            "reason": None if ok else "invalid_shape",
+            "meta": {},
+        }
+
+    return _v
+
+
+def make_placeholder_validator(
+    mask_map: dict[str, str],
+) -> Callable[[dict[str, Any]], ValidationResult]:
+    def _v(obj: dict[str, Any]) -> ValidationResult:
+        repl_raw = obj.get("replacement", "")
+        repl_stripped = _strip_markers(repl_raw)
+        restored, ok, missing = restore_text(repl_stripped, mask_map)
+        obj["replacement"] = restored  # in-place restore, as you do today
+        meta = {"missing_placeholders": missing, "restored_ok": ok}
+        ok_final = ok and not missing
+        return {
+            "name": "placeholder_integrity",
+            "ok": ok_final,
+            "required": True,
+            "score": 1.0 if ok_final else 0.0,
+            "reason": None if ok_final else "placeholder_integrity",
+            "meta": meta,
+        }
+
+    return _v
+
+
+def make_keyword_validator(
+    req: RewriteRequest | RewriteMetadataRequest,
+) -> Callable[[dict[str, Any]], ValidationResult] | None:
+    # Only run if operation + keywords present
+    if getattr(
+        req, "operation", None
+    ) != RewriteOperation.REWRITE_WITH_KEYWORDS or not getattr(req, "keywords", None):
+        return None
+    assert req.keywords is not None
+
+    def _v(obj: dict[str, Any]) -> ValidationResult:
+        assert req.keywords is not None
+        ratio, missing = coverage_ratio(obj["replacement"], req.keywords)
+        ok = ratio >= MIN_KEYWORD_COVERAGE
+        return {
+            "name": "keyword_coverage",
+            "ok": ok,
+            "required": False,  # soft gate; failure contributes to score + may trigger retry by policy
+            "score": float(ratio),  # already 0..1
+            "reason": None if ok else "keyword_coverage",
+            "meta": {"coverage": ratio, "missing": missing},
+        }
+
+    return _v
+
+
+# Stub for Langfuse; wire your real client here.
+async def langfuse_score_validator(
+    obj: dict[str, Any], context: dict[str, Any]
+) -> ValidationResult:
+    # Example structure; replace with your real call
+    # scores = await langfuse.prompts.score(prompt="rewrite_eval", inputs=context)
+    # Suppose you get {helpfulness: 0.8, coherence: 0.7, safety: 1.0}
+    scores = context.get(
+        "langfuse_fake_scores", {"helpfulness": 0.7, "coherence": 0.8, "safety": 1.0}
+    )
+    weight = {"helpfulness": 0.5, "coherence": 0.4, "safety": 0.1}
+    agg = sum(scores[k] * weight[k] for k in weight)
+    ok = agg >= ACCEPT_THRESHOLD
+    return {
+        "name": "langfuse_quality",
+        "ok": ok,
+        "required": False,
+        "score": float(agg),
+        "reason": None if ok else "quality_below_threshold",
+        "meta": {"scores": scores, "weighted": agg},
+    }
+
+
+def aggregate_results(results: list[ValidationResult]) -> dict[str, Any]:
+    forced_fail = any(r["required"] and not r["ok"] for r in results)
+    soft_scores = [r["score"] for r in results if not r["required"]]
+    soft_mean = (sum(soft_scores) / len(soft_scores)) if soft_scores else 1.0
+    accepted = (not forced_fail) and (soft_mean >= ACCEPT_THRESHOLD)
+    return {
+        "accepted": accepted,
+        "forced_fail": forced_fail,
+        "soft_mean": soft_mean,
+        "results": results,
+    }
+
+
+# --- Single generic attempt runner (streams + validates) ---
+@observe(name="run_attempt", as_type="generation")
+async def _run_attempt_and_validate(
+    *,
+    request: Request,
+    stream_once_fn: Callable[
+        [bool, str | None, asyncio.Queue], Coroutine[None, None, None]
+    ],
+    strict: bool,
+    previous_response_id: str | None,
+    sse_name_map: dict[str, str],
+    rewrite_request: RewriteRequest | RewriteMetadataRequest,
+    mask_map: dict[str, str],
+    langfuse_context: dict[str, Any],
+) -> AsyncIterator[tuple[str, bytes | AttemptOutcome]]:
+    """Yields (event_name, payload_bytes) tuples for SSE.
+
+    Final yield returns AttemptOutcome (marked via a special tag).
+    """
+    q: asyncio.Queue = asyncio.Queue()
+    task = asyncio.create_task(stream_once_fn(strict, previous_response_id, q))
+
+    raw_text = ""
+    err: str | None = None
+    response_id_local: str | None = None
+    usage_payload: dict[str, Any] | None = None
+
+    while True:
+        msg = await q.get()
+        mtype = msg.get("type")
+        data = msg.get("data")
+
+        if await request.is_disconnected():
+            break
+
+        # Map inner events to SSE names (preserve your current contract)
+        if mtype == "response_id":
+            response_id_local = data
+            yield ("response_id", f"event: response_id\ndata: {data}\n\n".encode())
+        elif mtype == "replacement_delta":
+            yield (
+                "replacement_delta",
+                f"event: {sse_name_map['delta']}\ndata: {data}\n\n".encode(),
+            )
+        elif mtype == "segment_done":
+            yield (
+                "segment_done",
+                f"event: {sse_name_map['segment_done']}\ndata: {{}}\n\n".encode(),
+            )
+        elif mtype == "usage":
+            usage_payload = data
+            yield ("usage", f"event: usage\ndata: {json.dumps(data)}\n\n".encode())
+        elif mtype == "error":
+            err = data
+            yield ("error", f"event: error\ndata: {data}\n\n".encode())
+        elif mtype == "final":
+            raw_text = (data or {}).get("raw_text", "")
+            err = err or (data or {}).get("err")
+            response_id_local = response_id_local or (data or {}).get("response_id")
+            break
+
+    await task
+
+    # Parse object
+    obj, parse_err = json_sanitize_and_load(raw_text)
+    if parse_err and not err:
+        err = parse_err
+
+    # Build validator list
+    validators: list[
+        Callable[[dict[str, Any]], ValidationResult]
+        | Callable[..., Awaitable[ValidationResult]]
+    ] = [make_shape_validator(), make_placeholder_validator(mask_map)]
+    kw_v = make_keyword_validator(rewrite_request)
+    if kw_v:
+        validators.append(kw_v)
+
+    # Execute validators only if obj parsed and has shape; otherwise shape validator will fail
+    results: list[ValidationResult] = []
+    if obj and isinstance(obj, dict):
+        # run sync validators
+        for v in validators:
+            if asyncio.iscoroutinefunction(v):  # just in case
+                results.append(await v(obj))  # type: ignore
+            else:
+                results.append(v(obj))  # type: ignore
+
+        # Langfuse (optional, async)
+        try:
+            results.append(await langfuse_score_validator(obj, langfuse_context))
+        except Exception as e:
+            # Do not fail the attempt on scoring errors; just record them
+            results.append(
+                {
+                    "name": "langfuse_quality",
+                    "ok": True,  # ignore if scorer failed
+                    "required": False,
+                    "score": 1.0,
+                    "reason": None,
+                    "meta": {"scoring_error": str(e)},
+                }
+            )
+
+    report = aggregate_results(results)
+
+    # Emit an enriched validation_error event if needed (keeps your existing events backward compatible)
+    if not report["accepted"]:
+        # You can also keep emitting your current granular validation_error events in parallel:
+        yield (
+            "validation_error",
+            f"event: validation_error\ndata: {json.dumps({'report': report})}\n\n".encode(),
+        )
+
+    # Final outcome back to caller
+    yield (
+        "__outcome__",
+        {  # marker for the caller (not an actual SSE frame)
+            "raw_text": raw_text,
+            "err": err,
+            "response_id": response_id_local,
+            "usage": usage_payload,
+            "obj": obj if report["accepted"] else None,
+            "report": report,
+            "accepted": bool(report["accepted"]),
+        },
+    )
 
 
 def _sse_rewrite_stream(
@@ -824,154 +1084,56 @@ def _sse_rewrite_stream(
                 }
             )
 
-        # ---- primary attempt ----
-        q1: asyncio.Queue = asyncio.Queue()
-        t1 = asyncio.create_task(
-            stream_once(False, getattr(rewrite_request, "response_id", None), q1)
-        )
+        # Attempt loop (0..STREAM_RETRY_LIMIT-1); attempt 0 = non-strict, >=1 = strict
+        prev_response_id = getattr(rewrite_request, "response_id", None)
+        accepted_obj: dict[str, Any] | None = None
+        accepted_usage: dict[str, Any] | None = None
+        accepted_response_id: str | None = None
 
-        raw_text_1 = ""
-        err_1: str | None = None
-        response_id: str | None = None
+        for attempt_idx in range(STREAM_RETRY_LIMIT):
+            strict = attempt_idx >= 1
+            sse_name_map = {
+                "delta": "replacement_delta_retry" if strict else "replacement_delta",
+                "segment_done": "segment_done_retry" if strict else "segment_done",
+            }
 
-        while True:
-            msg = await q1.get()
-            mtype = msg.get("type")
-            data = msg.get("data")
-
-            if await request.is_disconnected():
-                break
-
-            if mtype == "response_id":
-                yield f"event: response_id\ndata: {data}\n\n".encode()
-            elif mtype == "replacement_delta":
-                yield f"event: replacement_delta\ndata: {data}\n\n".encode()
-            elif mtype == "segment_done":
-                yield b"event: segment_done\ndata: {}\n\n"
-            elif mtype == "usage":
-                yield f"event: usage\ndata: {json.dumps(data)}\n\n".encode()
-            elif mtype == "error":
-                yield f"event: error\ndata: {data}\n\n".encode()
-            elif mtype == "final":
-                raw_text_1 = (data or {}).get("raw_text", "")
-                err_1 = (data or {}).get("err")
-                response_id = (data or {}).get("response_id")
-                break
-
-        await t1
-
-        # --- parse & validate JSON object from primary attempt ---
-        obj, parse_err = json_sanitize_and_load(raw_text_1)
-        if parse_err and not err_1:
-            err_1 = parse_err
-
-        def is_valid_shape(o: dict[str, Any]) -> bool:
-            return (
-                isinstance(o, dict)
-                and isinstance(o.get("replacement"), str)
-                and isinstance(o.get("did_change"), bool)
-            )
-
-        retry_needed = False
-        if err_1 or not obj or not is_valid_shape(obj):
-            retry_needed = True
-            yield f"event: validation_error\ndata: {json.dumps({'reason': err_1 or 'invalid_shape'})}\n\n".encode()
-
-        missing_placeholders: list[str] = []
-        restored_text_ok = True
-
-        def validate_and_restore(o: dict[str, Any]) -> dict[str, Any]:
-            nonlocal missing_placeholders, restored_text_ok
-            repl_raw = o.get("replacement", "")
-            repl_stripped = _strip_markers(repl_raw)
-            restored, ok, missing = restore_text(repl_stripped, mask_map)
-            o["replacement"] = restored
-            restored_text_ok = ok
-            missing_placeholders = missing
-            return o
-
-        if obj and is_valid_shape(obj):
-            obj = validate_and_restore(obj)
-            # Keyword coverage check (if requested)
-            if getattr(
-                rewrite_request, "operation", None
-            ) == RewriteOperation.REWRITE_WITH_KEYWORDS and getattr(
-                rewrite_request, "keywords", None
+            # Pump attempt and forward SSE frames as they come
+            async for evt_name, payload in _run_attempt_and_validate(
+                request=request,
+                stream_once_fn=stream_once,
+                strict=strict,
+                previous_response_id=prev_response_id,
+                sse_name_map=sse_name_map,
+                rewrite_request=rewrite_request,
+                mask_map=mask_map,
+                langfuse_context={
+                    # Everything you want to send to Langfuse
+                    "operation": rewrite_request.operation.value,
+                    "selection": selection,
+                    "section_type": section_type,
+                    "prompt": rendered_user_local,
+                },
             ):
-                assert rewrite_request.keywords is not None
-                ratio, missing = coverage_ratio(
-                    obj["replacement"], rewrite_request.keywords
-                )
-                if ratio < 0.3:
-                    retry_needed = True
-                    yield f"event: validation_error\ndata: {json.dumps({'reason': 'keyword_coverage', 'coverage': ratio, 'missing': missing})}\n\n".encode()
-            # Placeholder integrity
-            if not restored_text_ok or missing_placeholders:
-                retry_needed = True
-                yield f"event: validation_error\ndata: {json.dumps({'reason': 'placeholder_integrity', 'missing_placeholders': missing_placeholders})}\n\n".encode()
+                if evt_name == "__outcome__":
+                    outcome: AttemptOutcome = payload  # type: ignore
+                    prev_response_id = outcome.get("response_id") or prev_response_id
+                    if outcome.get("accepted") and outcome.get("obj"):
+                        accepted_obj = outcome["obj"]  # type: ignore[index]
+                        accepted_usage = outcome.get("usage")
+                        accepted_response_id = outcome.get("response_id")
+                    # exit the inner generator; proceed to next attempt or finalize
+                    continue
 
-        # ---- strict retry (if needed) ----
-        if retry_needed and STREAM_RETRY_LIMIT > 0:
-            q2: asyncio.Queue = asyncio.Queue()
-            t2 = asyncio.create_task(stream_once(True, response_id, q2))
+                # Forward SSE bytes directly
+                yield cast(bytes, payload)  # bytes from the helper
 
-            raw_text_2 = ""
-            err_2: str | None = None
+            # If accepted, stop retrying
+            if accepted_obj:
+                break
 
-            while True:
-                msg = await q2.get()
-                mtype = msg.get("type")
-                data = msg.get("data")
-
-                if await request.is_disconnected():
-                    break
-
-                if mtype == "response_id":
-                    yield f"event: response_id\ndata: {data}\n\n".encode()
-                elif mtype == "replacement_delta_retry":
-                    yield f"event: replacement_delta_retry\ndata: {data}\n\n".encode()
-                elif mtype == "segment_done_retry":
-                    yield b"event: segment_done_retry\ndata: {}\n\n"
-                elif mtype == "usage":
-                    yield f"event: usage\ndata: {json.dumps(data)}\n\n".encode()
-                elif mtype == "error":
-                    yield f"event: error\ndata: {data}\n\n".encode()
-                elif mtype == "final":
-                    raw_text_2 = (data or {}).get("raw_text", "")
-                    err_2 = (data or {}).get("err")
-                    break
-
-            await t2
-
-            if err_2:
-                yield f"event: error\ndata: {err_2}\n\n".encode()
-
-            obj2, parse_err2 = json_sanitize_and_load(raw_text_2)
-            if parse_err2 and not err_2:
-                err_2 = parse_err2
-
-            if obj2 and is_valid_shape(obj2):
-                obj2 = validate_and_restore(obj2)
-                if getattr(
-                    rewrite_request, "operation", None
-                ) == RewriteOperation.REWRITE_WITH_KEYWORDS and getattr(
-                    rewrite_request, "keywords", None
-                ):
-                    assert rewrite_request.keywords is not None
-                    ratio2, missing2 = coverage_ratio(
-                        obj2["replacement"], rewrite_request.keywords
-                    )
-                    if ratio2 < 0.3:
-                        yield f"event: validation_error\ndata: {json.dumps({'reason': 'keyword_coverage', 'coverage': ratio2, 'missing': missing2, 'strict': True})}\n\n".encode()
-                        obj2 = None
-                if not restored_text_ok or missing_placeholders:
-                    yield f"event: validation_error\ndata: {json.dumps({'reason': 'placeholder_integrity', 'missing_placeholders': missing_placeholders, 'strict': True})}\n\n".encode()
-                    obj2 = None
-                if obj2:
-                    obj = obj2
-
-        # ---- finalize ----
-        if not obj or not is_valid_shape(obj):
+        # --- Finalize (keep your existing finalization logic, just use accepted_obj) ---
+        obj = accepted_obj
+        if not obj or not _is_valid_shape(obj):
             meta: dict[str, Any] = {
                 "reason": "invalid_or_failed_validation",
                 "operation": rewrite_request.operation.value,
@@ -991,7 +1153,10 @@ def _sse_rewrite_stream(
             replacement = selection
 
         if not did_change or replacement == selection:
-            yield f"event: no_op\ndata: {json.dumps({'reason': 'did_not_change'})}\n\n".encode()
+            reason = (
+                obj.get("did_not_change_reason", "did_not_change") or "did_not_change"
+            )
+            yield f"event: no_op\ndata: {json.dumps({'reason': reason})}\n\n".encode()
             yield b"event: stream_done\ndata: {}\n\n"
             return
 
@@ -1011,7 +1176,7 @@ def _sse_rewrite_stream(
             new_sel_start = 0
             new_sel_end = len(replacement)
 
-        payload: dict[str, Any] = {
+        final_payload: dict[str, Any] = {
             "replacement": replacement,
             "did_change": True,
             "new_selection_start": new_sel_start,
@@ -1022,17 +1187,71 @@ def _sse_rewrite_stream(
         if getattr(rewrite_request, "keywords", None):
             assert rewrite_request.keywords is not None
             ratio, missing = coverage_ratio(replacement, rewrite_request.keywords)
-            payload["keywords_used"] = {
+            final_payload["keywords_used"] = {
                 "ratio": ratio,
                 "used": obj.get("keywords_used", []),
                 "missing": missing,
             }
 
-        yield f"event: replacement\ndata: {json.dumps(payload)}\n\n".encode()
+        yield f"event: replacement\ndata: {json.dumps(final_payload)}\n\n".encode()
         yield b"event: stream_done\ndata: {}\n\n"
         await asyncio.sleep(0)
 
     return sse_stream()
+
+
+async def _prepare_rewrite_selection(
+    selection: str,
+    current_section: str,
+    operation: RewriteOperation,
+    selection_start: int | None = None,
+    selection_end: int | None = None,
+) -> tuple[str, int | None, int | None]:
+    start_decorator = None
+    end_decorator = None
+    decorators: tuple[str, ...] = (
+        # Prefer longer first
+        "**__",
+        "__**",
+        "**_",
+        "*__",
+        "__*",
+        "_**",
+        "*_",
+        "_*",
+        "**",
+        "__",
+        "*",
+        "_",
+    )
+    for dec in decorators:
+        if selection.startswith(dec):
+            start_decorator = dec
+            selection = selection[len(dec) :]
+        if selection.endswith(dec):
+            end_decorator = dec
+            selection = selection[: -len(dec)]
+
+    # Locate selection span
+    span = find_selection_span(
+        current_section=current_section,
+        selection=selection,
+        selection_start=selection_start,
+        selection_end=selection_end,
+    )
+    if span is None:
+        return selection, None, None
+    sel_start, sel_end = span
+
+    if start_decorator and current_section[:sel_start].rsplit()[-1].endswith(
+        start_decorator
+    ):
+        selection = start_decorator + selection
+        sel_start -= len(start_decorator)
+    if end_decorator and current_section[sel_end:].split()[0].startswith(end_decorator):
+        selection = selection + end_decorator
+        sel_end += len(end_decorator)
+    return selection, sel_start, sel_end
 
 
 @router.post("/{content_optimization_id}/page_contents/{page_content_id}/rewrite")
@@ -1068,19 +1287,17 @@ async def rewrite_page_content(
         else (db_page_content.content or "")
     )
     selection: str = rewrite_request.selection
-
-    # Locate selection span
-    span = find_selection_span(
-        current_section=current_section,
+    selection, sel_start, sel_end = await _prepare_rewrite_selection(
         selection=selection,
+        current_section=current_section,
+        operation=rewrite_request.operation,
         selection_start=rewrite_request.selection_start,
         selection_end=rewrite_request.selection_end,
     )
-    if span is None:
+    if sel_start is None or sel_end is None:
         meta = {
             "reason": "selection_not_found",
             "operation": rewrite_request.operation.value,
-            "page_content_id": page_content_id,
         }
         return StreamingResponse(
             _make_not_found_stream(meta),
@@ -1092,7 +1309,6 @@ async def rewrite_page_content(
             },
         )
 
-    sel_start, sel_end = span
     pre = current_section[:sel_start]
     post = current_section[sel_end:]
 

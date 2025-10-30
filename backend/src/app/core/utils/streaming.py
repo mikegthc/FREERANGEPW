@@ -1,6 +1,5 @@
 import json
 import re
-
 from typing import Any
 
 MASK_PATTERNS = {
