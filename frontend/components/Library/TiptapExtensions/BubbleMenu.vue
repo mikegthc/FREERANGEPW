@@ -177,6 +177,7 @@ import { DocumentService } from '~/services/documentService'
 import { useContentStore } from '~/store/content'
 import type { Selection } from '@tiptap/pm/state'
 import { TextSelection } from '@tiptap/pm/state'
+import { toMarkdown } from '~/utils/markdown'
 
 const contentStore = useContentStore()
 
@@ -347,22 +348,6 @@ editor.on('selectionUpdate', ({ editor }) => {
   }
 })
 
-const getSelectedNode = () => {
-  editor.chain().focus().deleteCustomBlock().run()
-  return
-  const { state } = editor
-  const { selection } = state
-  const { $from } = selection // $from is a ResolvedPos
-
-  // Walk up the node tree until we reach a top-level block node
-  console.log($from.node(1))
-  return $from.node(1)
-
-  console.log('state', state.doc)
-  // fallback: return the root doc node
-  return state.doc
-}
-
 const getSelectionCustomBlockID = () => {
   const { $from, $to } = editor.state.selection
 
@@ -381,6 +366,18 @@ const getSelectedText = () => {
   )
 
   return selectedText
+}
+
+const getCurrentCustomBlockMarkdown = (): string => {
+  const { $from } = editor.state.selection
+  for (let depth = $from.depth; depth >= 0; depth--) {
+    const nodeAtDepth = $from.node(depth)
+    if (nodeAtDepth.type.name === 'customBlock') {
+      const html = getHTMLFromFragment(nodeAtDepth.content, editor.schema)
+      return toMarkdown(html)
+    }
+  }
+  return ''
 }
 
 const replaceText = (newText: string) => {
@@ -413,6 +410,13 @@ const newSelection = ref<string | null>(null)
 
 const rewrite = async (operation: any) => {
   const selection = getSelectedText()
+  const { from, to } = editor.state.selection
+  const fragment = editor.state.doc.slice(from, to).content
+  const selectionHTML = getHTMLFromFragment(fragment, editor.schema)
+  const selectionMarkdown = toMarkdown(selectionHTML)
+
+  const blockMarkdown = getCurrentCustomBlockMarkdown()
+
   const blockID = getSelectionCustomBlockID()
   const documentID = contentStore.document?.id
 
@@ -421,8 +425,8 @@ const rewrite = async (operation: any) => {
   rewritePayload.value = {
     ...operation,
     response_id: responseID.value,
-    selection: newSelection.value ?? selection,
-    current_content: newCurrent.value
+    selection: newSelection.value ?? selectionMarkdown,
+    current_content: newCurrent.value ?? blockMarkdown
   }
 
   replacementResult.value = ''
@@ -434,7 +438,6 @@ const rewrite = async (operation: any) => {
     rewritePayload.value,
     {
       onDelta: (chunk) => {
-        console.log('delta:', chunk)
         replacementResult.value += chunk
       },
       onResponseID: (text: string) => (responseID.value = text),
@@ -448,7 +451,6 @@ const rewrite = async (operation: any) => {
 }
 
 onUnmounted(() => {
-  console.log('unmount')
   discard()
 })
 
