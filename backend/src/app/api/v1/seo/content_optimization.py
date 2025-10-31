@@ -42,7 +42,12 @@ from src.app.core.utils.streaming import (
     restore_text,
 )
 from src.app.crud import crud_briefs, crud_content_optimization, crud_page_content
-from src.app.models.enums import LanguageEnum, MetadataType, RewriteOperation
+from src.app.models.enums import (
+    GenerateOperation,
+    LanguageEnum,
+    MetadataType,
+    RewriteOperation,
+)
 from src.app.models.seo import (
     Brief,
     ContentOptimization,
@@ -58,6 +63,7 @@ from src.app.schemas.content_optimization import (
     ContentOptimizationListResponse,
     ContentOptimizationResponse,
     ContentOptimizationUpdate,
+    GenerateRequest,
     MultiPageContentCreate,
     PageContentBatchRequest,
     PageContentCreate,
@@ -646,7 +652,9 @@ def coverage_ratio(text: str, keywords: list[str]) -> tuple[float, list[str]]:
     return ratio, missing
 
 
-def build_system_instructions(has_keywords: bool, use_markers: bool = True) -> str:
+def build_rewrite_system_instructions(
+    has_keywords: bool, use_markers: bool = True
+) -> str:
     """When has_keywords is False, do NOT include keywords_used in the required JSON schema."""
     # JSON schema line
     if use_markers:
@@ -658,6 +666,28 @@ def build_system_instructions(has_keywords: bool, use_markers: bool = True) -> s
     schema += "}"
 
     prompt = get_langfuse_client().get_prompt("rewrite/system")
+    system_prompt = (
+        Template(prompt.get_langchain_prompt())
+        .render(keywords=has_keywords, json_schema=schema)
+        .strip()
+    )
+    return system_prompt
+
+
+def build_generate_system_instructions(
+    has_keywords: bool, use_markers: bool = True
+) -> str:
+    """When has_keywords is False, do NOT include keywords_used in the required JSON schema."""
+    # JSON schema line
+    if use_markers:
+        schema = f'{{"replacement": "{BEGIN_REPL}...{END_REPL}", "did_generate": bool'
+    else:
+        schema = '{"replacement": str, "did_generate": bool'
+    if has_keywords:
+        schema += ', "keywords_used": [str]'
+    schema += "}"
+
+    prompt = get_langfuse_client().get_prompt("generate/system")
     system_prompt = (
         Template(prompt.get_langchain_prompt())
         .render(keywords=has_keywords, json_schema=schema)
@@ -682,9 +712,15 @@ def _make_not_found_stream(meta: dict[str, Any]) -> AsyncIterator[bytes]:
     return _gen()
 
 
-def _render_user_prompt(ctx: dict[str, Any]) -> str:
+def _render_rewrite_user_prompt(ctx: dict[str, Any]) -> str:
     langfuse = get_langfuse_client()
     prompt = langfuse.get_prompt("rewrite/user")
+    return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
+
+
+def _render_generate_user_prompt(ctx: dict[str, Any]) -> str:
+    langfuse = get_langfuse_client()
+    prompt = langfuse.get_prompt("generate/user")
     return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
 
 
@@ -715,7 +751,7 @@ class ValidationResult(TypedDict, total=False):
     required: bool
 
 
-def _is_valid_shape(o: dict[str, Any]) -> bool:
+def _is_valid_rewrite_shape(o: dict[str, Any]) -> bool:
     return (
         isinstance(o, dict)
         and isinstance(o.get("replacement"), str)
@@ -723,9 +759,22 @@ def _is_valid_shape(o: dict[str, Any]) -> bool:
     )
 
 
-def make_shape_validator() -> Callable[[dict[str, Any]], ValidationResult]:
+def _is_valid_generate_shape(o: dict[str, Any]) -> bool:
+    return (
+        isinstance(o, dict)
+        and isinstance(o.get("replacement"), str)
+        and isinstance(o.get("did_generate"), bool)
+    )
+
+
+def make_shape_validator(
+    rewrite_request: RewriteRequest | RewriteMetadataRequest | GenerateRequest,
+) -> Callable[[dict[str, Any]], ValidationResult]:
     def _v(obj: dict[str, Any]) -> ValidationResult:
-        ok = _is_valid_shape(obj)
+        if isinstance(rewrite_request, (GenerateRequest)):
+            ok = _is_valid_generate_shape(obj)
+        else:
+            ok = _is_valid_rewrite_shape(obj)
         return {
             "name": "json_shape",
             "ok": ok,
@@ -739,8 +788,18 @@ def make_shape_validator() -> Callable[[dict[str, Any]], ValidationResult]:
 
 
 def make_placeholder_validator(
-    mask_map: dict[str, str],
+    mask_map: dict[str, str] | None,
 ) -> Callable[[dict[str, Any]], ValidationResult]:
+    if mask_map is None:
+        return lambda obj: {
+            "name": "placeholder_integrity",
+            "ok": True,
+            "required": True,
+            "score": 1.0,
+            "reason": None,
+            "meta": {},
+        }
+
     def _v(obj: dict[str, Any]) -> ValidationResult:
         repl_raw = obj.get("replacement", "")
         repl_stripped = _strip_markers(repl_raw)
@@ -761,12 +820,13 @@ def make_placeholder_validator(
 
 
 def make_keyword_validator(
-    req: RewriteRequest | RewriteMetadataRequest,
+    req: RewriteRequest | RewriteMetadataRequest | GenerateRequest,
 ) -> Callable[[dict[str, Any]], ValidationResult] | None:
     # Only run if operation + keywords present
-    if getattr(
-        req, "operation", None
-    ) != RewriteOperation.REWRITE_WITH_KEYWORDS or not getattr(req, "keywords", None):
+    if getattr(req, "operation", None) not in (
+        RewriteOperation.REWRITE_WITH_KEYWORDS,
+        GenerateOperation.GENERATE_WITH_KEYWORDS,
+    ) or not getattr(req, "keywords", None):
         return None
     assert req.keywords is not None
 
@@ -865,9 +925,9 @@ async def _run_attempt_and_validate(
     strict: bool,
     previous_response_id: str | None,
     sse_name_map: dict[str, str],
-    rewrite_request: RewriteRequest | RewriteMetadataRequest,
-    mask_map: dict[str, str],
+    rewrite_request: RewriteRequest | RewriteMetadataRequest | GenerateRequest,
     langfuse_context: dict[str, Any],
+    mask_map: dict[str, str] | None = None,
 ) -> AsyncIterator[tuple[str, bytes | AttemptOutcome]]:
     """Yields (event_name, payload_bytes) tuples for SSE.
 
@@ -926,7 +986,7 @@ async def _run_attempt_and_validate(
     validators: list[
         Callable[[dict[str, Any]], ValidationResult]
         | Callable[..., Awaitable[ValidationResult]]
-    ] = [make_shape_validator(), make_placeholder_validator(mask_map)]
+    ] = [make_shape_validator(rewrite_request), make_placeholder_validator(mask_map)]
     kw_v = make_keyword_validator(rewrite_request)
     if kw_v:
         validators.append(kw_v)
@@ -1018,7 +1078,7 @@ def _sse_rewrite_stream(
         yield f"event: op_metadata\ndata: {json.dumps(early_meta)}\n\n".encode()
 
         has_keywords = bool(getattr(rewrite_request, "keywords", None))
-        system_instructions = build_system_instructions(
+        system_instructions = build_rewrite_system_instructions(
             has_keywords=has_keywords, use_markers=True
         )
         rendered_user_local = rendered_user
@@ -1173,7 +1233,7 @@ def _sse_rewrite_stream(
 
         # --- Finalize (keep your existing finalization logic, just use accepted_obj) ---
         obj = accepted_obj
-        if not obj or not _is_valid_shape(obj):
+        if not obj or not _is_valid_rewrite_shape(obj):
             meta: dict[str, Any] = {
                 "reason": "invalid_or_failed_validation",
                 "operation": rewrite_request.operation.value,
@@ -1227,6 +1287,239 @@ def _sse_rewrite_stream(
         if getattr(rewrite_request, "keywords", None):
             assert rewrite_request.keywords is not None
             ratio, missing = coverage_ratio(replacement, rewrite_request.keywords)
+            final_payload["keywords_used"] = {
+                "ratio": ratio,
+                "used": obj.get("keywords_used", []),
+                "missing": missing,
+            }
+
+        yield f"event: replacement\ndata: {json.dumps(final_payload)}\n\n".encode()
+        yield b"event: stream_done\ndata: {}\n\n"
+        await asyncio.sleep(0)
+
+    return sse_stream()
+
+
+def _sse_generate_stream(
+    *,
+    request: Request,
+    generate_request: GenerateRequest,
+    rendered_user: str,
+    section_type: str,
+    content_optimization_id: int,
+    page_content_id: int | None = None,
+    full_replace_on_generate: bool = False,
+    ai_service: AIService,
+) -> AsyncIterator[bytes]:
+
+    @observe(name="sse_stream", as_type="generation")
+    async def sse_stream() -> AsyncIterator[bytes]:
+        yield b"event: stream_open\ndata: {}\n\n"
+        used_request_current = (
+            getattr(generate_request, "current_content", None) is not None
+        )
+
+        early_meta = {
+            "operation": generate_request.operation.value,
+            "content_optimization_id": content_optimization_id,
+            "used_request_current": used_request_current,
+        }
+        if page_content_id is not None:
+            early_meta["page_content_id"] = page_content_id
+        yield f"event: op_metadata\ndata: {json.dumps(early_meta)}\n\n".encode()
+
+        has_keywords = bool(getattr(generate_request, "keywords", None))
+        system_instructions = build_generate_system_instructions(
+            has_keywords=has_keywords, use_markers=True
+        )
+        rendered_user_local = rendered_user
+
+        @observe(name="stream_once", as_type="generation")
+        async def stream_once(
+            strict: bool, previous_response_id: str | None, queue: asyncio.Queue
+        ) -> None:
+            strict_msg_parts = [
+                "STRICT_MODE: true.",
+            ]
+            if has_keywords:
+                strict_msg_parts.insert(
+                    1,
+                    "Ensure requested keywords are included naturally; if none are used, keywords_used may be empty.",
+                )
+            strict_suffix = "\n" + " ".join(strict_msg_parts) + "\n"
+            input_payload = rendered_user_local + (strict_suffix if strict else "")
+
+            stream = await ai_service.create_response_stream(
+                input=input_payload,
+                instructions=system_instructions,
+                stream=True,
+                store=True,
+                previous_response_id=previous_response_id
+                or getattr(generate_request, "response_id", None),
+            )
+
+            buffer: list[str] = []
+            response_id_local: str | None = None
+            usage_payload: dict[str, Any] | None = None
+            err_payload: str | None = None
+
+            repl_streamer = ReplacementStreamer()
+            delta_event_name = (
+                "replacement_delta_retry" if strict else "replacement_delta"
+            )
+            segment_done_name = "segment_done_retry" if strict else "segment_done"
+
+            try:
+                async for event in stream:
+                    if await request.is_disconnected():
+                        try:
+                            await stream.aclose()
+                        except Exception:
+                            pass
+                        err_payload = "client_disconnected"
+                        break
+
+                    if event.type == "response.created":
+                        response_id_local = event.response.id
+                        await queue.put(
+                            {"type": "response_id", "data": response_id_local}
+                        )
+
+                    elif event.type == "response.output_text.delta":
+                        token = event.delta
+                        buffer.append(token)
+                        for decoded_chunk in repl_streamer.feed(token):
+                            if decoded_chunk:
+                                await queue.put(
+                                    {"type": delta_event_name, "data": decoded_chunk}
+                                )
+
+                    elif event.type == "response.output_text.done":
+                        await queue.put({"type": segment_done_name, "data": {}})
+
+                    elif event.type == "response.completed":
+                        response_id_local = response_id_local or event.response.id
+                        if getattr(event.response, "usage", None):
+                            usage = (
+                                event.response.usage.model_dump()
+                                if event.response.usage
+                                else {}
+                            )
+                            usage_payload = usage
+                            await queue.put({"type": "usage", "data": usage})
+
+                    elif event.type == "response.error":
+                        msg = getattr(event, "error", None)
+                        err_payload = getattr(msg, "message", "unknown error")
+                        await queue.put({"type": "error", "data": err_payload})
+
+            except Exception as e:
+                err_payload = f"stream_exception: {e}"
+                await queue.put({"type": "error", "data": err_payload})
+
+            raw_text = "".join(buffer)
+            await queue.put(
+                {
+                    "type": "final",
+                    "data": {
+                        "raw_text": raw_text,
+                        "err": err_payload,
+                        "response_id": response_id_local,
+                        "usage": usage_payload,
+                        "strict": strict,
+                        "saw_begin": repl_streamer.found_begin,
+                        "saw_end": repl_streamer.found_end,
+                    },
+                }
+            )
+
+        # Attempt loop (0..STREAM_RETRY_LIMIT-1); attempt 0 = non-strict, >=1 = strict
+        prev_response_id = getattr(generate_request, "response_id", None)
+        accepted_obj: dict[str, Any] | None = None
+        accepted_usage: dict[str, Any] | None = None
+        accepted_response_id: str | None = None
+
+        for attempt_idx in range(STREAM_RETRY_LIMIT):
+            strict = attempt_idx >= 1
+            sse_name_map = {
+                "delta": "replacement_delta_retry" if strict else "replacement_delta",
+                "segment_done": "segment_done_retry" if strict else "segment_done",
+            }
+
+            # Pump attempt and forward SSE frames as they come
+            async for evt_name, payload in _run_attempt_and_validate(
+                request=request,
+                stream_once_fn=stream_once,
+                strict=strict,
+                previous_response_id=prev_response_id,
+                sse_name_map=sse_name_map,
+                rewrite_request=generate_request,
+                mask_map={},
+                langfuse_context={
+                    # Everything you want to send to Langfuse
+                    "operation": generate_request.operation.value,
+                    "section_type": section_type,
+                    "prompt": rendered_user_local,
+                    "ai_service": ai_service,
+                },
+            ):
+                if evt_name == "__outcome__":
+                    outcome: AttemptOutcome = payload  # type: ignore
+                    prev_response_id = outcome.get("response_id") or prev_response_id
+                    if outcome.get("accepted") and outcome.get("obj"):
+                        accepted_obj = outcome["obj"]  # type: ignore[index]
+                        accepted_usage = outcome.get("usage")
+                        accepted_response_id = outcome.get("response_id")
+                    # exit the inner generator; proceed to next attempt or finalize
+                    continue
+
+                # Forward SSE bytes directly
+                yield cast(bytes, payload)  # bytes from the helper
+
+            # If accepted, stop retrying
+            if accepted_obj:
+                break
+
+        # --- Finalize (keep your existing finalization logic, just use accepted_obj) ---
+        obj = accepted_obj
+        if not obj or not _is_valid_generate_shape(obj):
+            meta: dict[str, Any] = {
+                "reason": "invalid_or_failed_validation",
+                "operation": generate_request.operation.value,
+            }
+            if page_content_id is not None:
+                meta["page_content_id"] = page_content_id
+            yield f"event: no_op\ndata: {json.dumps(meta)}\n\n".encode()
+            yield b"event: stream_done\ndata: {}\n\n"
+            return
+
+        replacement: str = obj["replacement"]
+        did_generate: bool = obj.get("did_generate", True)
+
+        if not did_generate:
+            reason = (
+                obj.get("did_not_generate_reason", "did_not_generate")
+                or "did_not_generate"
+            )
+            yield f"event: no_op\ndata: {json.dumps({'reason': reason})}\n\n".encode()
+            yield b"event: stream_done\ndata: {}\n\n"
+            return
+
+        new_current = replacement
+        new_sel_start = 0
+        new_sel_end = len(replacement)
+
+        final_payload: dict[str, Any] = {
+            "replacement": replacement,
+            "did_change": True,
+            "new_selection_start": new_sel_start,
+            "new_selection_end": new_sel_end,
+            "section_type": section_type,
+            "new_current": new_current,
+        }
+        if getattr(generate_request, "keywords", None):
+            assert generate_request.keywords is not None
+            ratio, missing = coverage_ratio(replacement, generate_request.keywords)
             final_payload["keywords_used"] = {
                 "ratio": ratio,
                 "used": obj.get("keywords_used", []),
@@ -1317,8 +1610,8 @@ async def rewrite_page_content(
     if db_content_optimization is None:
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
 
-    above_page_content, below_page_content = await crud_page_content.get_above_below(
-        db, db_obj=db_page_content
+    above_page_contents, below_page_contents = await crud_page_content.get_above_below(
+        db, db_obj=db_page_content, n=5
     )
 
     current_section: str = (
@@ -1364,11 +1657,23 @@ async def rewrite_page_content(
     )
 
     # Context
-    prev_section = above_page_content.content if above_page_content else ""
-    next_section = below_page_content.content if below_page_content else ""
+    prev_section = "\n".join(
+        page_content.content for page_content in above_page_contents
+    )
+    next_section = "\n".join(
+        page_content.content for page_content in below_page_contents
+    )
     prev_short = trim_context(prev_section, MAX_CONTEXT_NEIGHBOR_CHARS)
     next_short = trim_context(next_section, MAX_CONTEXT_NEIGHBOR_CHARS)
-    rag_context = await rag_service.retrieve(current_section, ai_service)
+    try:
+        rag_context = "\n\n".join(
+            f"score: {knowledge['score']}\ntext: {knowledge['text']}"
+            for knowledge in await rag_service.retrieve(current_section, ai_service)
+        )
+
+    except Exception as e:
+        logger.error(f"Error retrieving RAG context: {str(e)}")
+        rag_context = None
 
     # Mask protected spans in selection
     masked_selection, mask_map = mask_text(selection)
@@ -1397,7 +1702,7 @@ async def rewrite_page_content(
         "section_type": section_type,
         "rag_context": rag_context,
     }
-    rendered_user = _render_user_prompt(ctx)
+    rendered_user = _render_rewrite_user_prompt(ctx)
 
     return StreamingResponse(
         _sse_rewrite_stream(
@@ -1498,7 +1803,10 @@ async def rewrite_metadata(
     )
 
     # Context
-    rag_context = await rag_service.retrieve(current_section, ai_service)
+    rag_context = "\n\n".join(
+        f"score: {knowledge['score']}\ntext: {knowledge['text']}"
+        for knowledge in await rag_service.retrieve(current_section, ai_service)
+    )
 
     # Mask + prompt
     masked_selection, mask_map = mask_text(selection)
@@ -1525,7 +1833,7 @@ async def rewrite_metadata(
         "page_markdown": db_page_snapshot.content,
         "rag_context": rag_context,
     }
-    rendered_user = _render_user_prompt(ctx)
+    rendered_user = _render_rewrite_user_prompt(ctx)
 
     return StreamingResponse(
         _sse_rewrite_stream(
@@ -1541,6 +1849,105 @@ async def rewrite_metadata(
             content_optimization_id=content_optimization_id,
             page_content_id=None,  # metadata doesn’t include this in early meta
             full_replace_on_generate=True,  # metadata: full replace when operation == GENERATE
+            ai_service=ai_service,
+        ),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/{content_optimization_id}/page_contents/{page_content_id}/generate")
+@observe(name="generate_page_content", as_type="generation")
+async def generate_page_content(
+    generate_request: GenerateRequest,
+    content_optimization_id: int,
+    page_content_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+    rag_service: RAGService = Depends(get_rag_service),
+) -> StreamingResponse:
+    # Load page content
+    db_page_content = await crud_page_content.get(db, id=page_content_id)
+    if db_page_content is None:
+        raise HTTPException(status_code=404, detail="PageContent not found")
+
+    db_content_optimization = await crud_content_optimization.get(
+        db, id=content_optimization_id
+    )
+    if db_content_optimization is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    above_page_contents, below_page_contents = await crud_page_content.get_above_below(
+        db, db_obj=db_page_content, n=5
+    )
+
+    # Constraints
+    section_type = getattr(db_page_content, "type", None) or "Paragraph"
+    language = (
+        db_content_optimization.language.value
+        if isinstance(db_content_optimization.language, LanguageEnum)
+        else None
+    )
+
+    # Context
+    prev_section = "\n".join(
+        page_content.content for page_content in above_page_contents
+    )
+    next_section = "\n".join(
+        page_content.content for page_content in below_page_contents
+    )
+    prev_short = trim_context(prev_section, MAX_CONTEXT_NEIGHBOR_CHARS)
+    next_short = trim_context(next_section, MAX_CONTEXT_NEIGHBOR_CHARS)
+    try:
+        rag_context = "\n\n".join(
+            f"score: {knowledge['score']}\ntext: {knowledge['text']}"
+            for knowledge in await rag_service.retrieve(
+                prev_section + "\n\n" + next_section, ai_service
+            )
+        )
+
+    except Exception as e:
+        logger.error(f"Error retrieving RAG context: {str(e)}")
+        rag_context = None
+
+    # Prompt context
+    target_length = 400
+    ctx = {
+        "operation": (
+            generate_request.operation.value if generate_request.operation else ""
+        ),
+        "keywords": (
+            ", ".join(generate_request.keywords) if generate_request.keywords else None
+        ),
+        "target_length": target_length,
+        "language": language or None,
+        "extra_prompt": (
+            (generate_request.prompt or "")
+            if generate_request.operation == RewriteOperation.CUSTOM
+            else ""
+        ),
+        "prev_short": prev_short,
+        "next_short": next_short,
+        "section_type": section_type,
+        "rag_context": rag_context,
+    }
+    rendered_user = _render_generate_user_prompt(ctx)
+
+    return StreamingResponse(
+        _sse_generate_stream(
+            request=request,
+            generate_request=generate_request,
+            rendered_user=rendered_user,
+            section_type=section_type,
+            content_optimization_id=content_optimization_id,
+            page_content_id=page_content_id,
+            full_replace_on_generate=False,  # page content does NOT special-case GENERATE
             ai_service=ai_service,
         ),
         media_type="text/event-stream",

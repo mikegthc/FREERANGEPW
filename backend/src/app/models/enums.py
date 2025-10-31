@@ -112,6 +112,15 @@ class RewriteOperation(Enum):
     GENERATE = "generate"
 
 
+class GenerateOperation(Enum):
+    CONTINUE_WRITING = "continue writing"
+    GENERATE_WITH_KEYWORDS = "generate with keywords"
+    GENERATE_SUMMARY = "generate summary"
+    GENERATE_SECTION = "generate section for heading"
+    GENERATE_FAQ = "generate faq"
+    CUSTOM = "custom"
+
+
 class MetadataType(str, Enum):
     TITLE = "title"
     DESCRIPTION = "description"
