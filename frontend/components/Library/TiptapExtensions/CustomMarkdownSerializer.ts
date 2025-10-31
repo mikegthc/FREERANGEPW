@@ -10,6 +10,13 @@ export const customMarkdownSerializer = new MarkdownSerializer(
       // For customBlock, just render its content (skip the wrapper)
       state.renderContent(node)
     },
+    imageBlock: (state, node) => {
+      const src = node.attrs.src || ''
+      const alt = node.attrs.name || node.attrs.alt || ''
+      const title = node.attrs.title || ''
+      const titlePart = title ? ` "${state.esc(title)}"` : ''
+      state.write(`![${state.esc(alt)}](${state.esc(src)}${titlePart})`)
+    },
     bulletList: (state, node) => {
       state.renderList(node, '  ', () => '* ')
     },
