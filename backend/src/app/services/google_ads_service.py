@@ -64,19 +64,20 @@ class GoogleAdsService:
         temp_file.write(json_key_content)
         temp_file.close()
 
-        # Create the configuration dictionary
-        config_dict = {
-            "json_key_file_path": temp_file.name,
-            "impersonated_email": impersonated_email,
-            "developer_token": developer_token,
-            "login_customer_id": login_customer_id.replace("-", ""),  # Remove any hyphens
-            "use_proto_plus": True,
-        }
-
         logger.debug("Attempting to create Google Ads client with config")
 
         # Create and return the Google Ads client
-        self.client = GoogleAdsClient.load_from_dict(config_dict)
+        self.client = GoogleAdsClient.load_from_dict(
+            {
+                "json_key_file_path": temp_file.name,
+                "impersonated_email": impersonated_email,
+                "developer_token": developer_token,
+                "login_customer_id": login_customer_id.replace(
+                    "-", ""
+                ),  # Remove any hyphens
+                "use_proto_plus": True,
+            }
+        )
         logger.info("Successfully created Google Ads client")
 
     async def get_keyword_ideas(

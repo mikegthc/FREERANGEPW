@@ -11,8 +11,8 @@ sys.path.insert(0, src_dir)
 
 from sqlalchemy import delete, update
 
-from app.core.db.database import async_session
-from app.models.seo import (
+from src.app.core.db.database import async_session
+from src.app.models.seo import (
     Brief,
     BriefKeyword,
     Keyword,
@@ -22,7 +22,7 @@ from app.models.seo import (
     SnapshotHeading,
     TrackedPage,
 )
-from app.models.serp import (
+from src.app.models.serp import (
     BriefCompetitor,
     CompetitorHeading,
     CompetitorPage,

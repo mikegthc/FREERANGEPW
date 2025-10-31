@@ -326,13 +326,6 @@ class ContentOptimization(Document):
             return self.brief.language
         return None
 
-    @property
-    def focus_keyword(self) -> str | None:
-        """Get the focus keyword from the associated document."""
-        if self.brief:
-            return self.brief.focus_keyword
-        return None
-
 
 class BriefSection(Base):
     """Section within a SEO Brief."""
