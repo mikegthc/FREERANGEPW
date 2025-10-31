@@ -107,9 +107,11 @@ class KeywordAIService:
         self.api_key = settings.OPENAI_API_KEY
 
         # Get or create AI service from worker context with circuit breaker
-        self._ai_service: AIService | None = worker_ctx.get("ai_service") if worker_ctx else None
+        self._ai_service_tmp: AIService | None = (
+            worker_ctx.get("ai_service") if worker_ctx else None
+        )
 
-        if not self._ai_service:
+        if not self._ai_service_tmp:
             # Create a dedicated circuit breaker for keyword extraction
             extraction_circuit = worker_ctx.get("keyword_extraction_circuit") if worker_ctx else None
             if not extraction_circuit:
@@ -137,6 +139,8 @@ class KeywordAIService:
             # Store in worker context for reuse
             if worker_ctx:
                 worker_ctx["ai_service"] = self._ai_service
+        assert self._ai_service_tmp is not None, "AI service failed to initialize"
+        self._ai_service = self._ai_service_tmp
 
     def _get_mock_keywords(self, request: KeywordExtractionRequest) -> KeywordExtractionResponse:
         """Generate mock keywords for testing.

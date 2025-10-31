@@ -114,6 +114,7 @@ ignore = [
     "E741",  # Ambiguous variable name
     # "UP035", # deprecated-assertion
     "E712",  # comparison-to-true-false-none
+    "E501",  # line-too-long #TODO: maybe remove later
 ]
 [tool.ruff.per-file-ignores]
 "__init__.py" = [
