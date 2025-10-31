@@ -16,18 +16,20 @@
     <div
       class="flex p-2 flex-col flex-shrink-0 items-start gap-2 self-stretch border-l color-border">
       <Button
-        class="flex w-9 h-9 justify-center items-center color-bg color-text hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
+        class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
         :class="{
-          'color-bg-primary color-text-invers': sideMenu === 'heading'
+          'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white ':
+            sideMenu === 'heading'
         }"
         @click="toggleSideMenu('heading')">
         <LucideHeading1 class="w-4 h-4 shrink-0" />
       </Button>
       <Button
         @click="toggleSideMenu('keywords')"
-        class="flex w-9 h-9 justify-center items-center color-bg color-text hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
+        class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
         :class="{
-          'color-bg-primary color-text-invers': sideMenu === 'keywords'
+          'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white  ':
+            sideMenu === 'keywords'
         }">
         <LucideTextSelect class="w-4 h-4 shrink-0" />
       </Button>

@@ -1,6 +1,19 @@
 <template>
   <div
     class="flex flex-col items-start self-stretch border-b border-b-zinc-200">
+    <div class="w-full p-2 border-b">
+      <div class="relative">
+        <LucideSearch
+          :size="14"
+          :stroke-width="2"
+          class="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
+        <Input
+          v-model="searchQuery"
+          type="text"
+          placeholder="Search..."
+          class="h-8 text-xs pl-7 pr-2 py-1" />
+      </div>
+    </div>
     <Accordion
       :type="'multiple'"
       collapsible
@@ -35,7 +48,7 @@
           <div class="flex flex-col">
             <div
               class="flex items-start gap-2 flex-1 p-2 border-b border-dashed"
-              v-for="heading in competitor.heading_structure">
+              v-for="heading in filteredHeadings(competitor)">
               <div
                 class="flex w-7 h-7 flex-col justify-center gap-1 rounded-sm uppercase text-center text-xs"
                 :class="getHeadingColorClasses(`h${heading.level}`)">
@@ -53,10 +66,13 @@
 </template>
 
 <script lang="ts" setup>
-import { ChevronDownIcon, LucideCopy } from 'lucide-vue-next'
+import { ref } from 'vue'
+import { ChevronDownIcon, LucideSearch } from 'lucide-vue-next'
 import { useContentStore } from '~/store/content'
 
 const { competitorAnalysis } = useContentStore()
+
+const searchQuery = ref('')
 
 const copyToClipboard = (text: string) => {
   navigator.clipboard.writeText(text)
@@ -78,5 +94,14 @@ const getHeadingColorClasses = (type: string) => {
     default:
       return 'color-border color-bg-subtle'
   }
+}
+
+const filteredHeadings = (competitor: any) => {
+  const query = searchQuery.value.trim().toLowerCase()
+  const headings = competitor?.heading_structure ?? []
+  if (!query) return headings
+  return headings.filter((h: any) =>
+    (h?.text ?? '').toLowerCase().includes(query)
+  )
 }
 </script>
