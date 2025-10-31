@@ -6,8 +6,9 @@ recovery mechanisms.
 
 import asyncio
 import json
+from collections.abc import Awaitable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from loguru import logger
 from redis.asyncio import Redis
@@ -31,7 +32,7 @@ async def safe_hset(redis: Redis, key: str, field: str, value: Any, expire_secon
         await ensure_hash_key(redis, key, expire_seconds)
 
         # Set field
-        await redis.hset(key, field, str(value))
+        await cast(Awaitable[int], redis.hset(key, field, str(value)))
         return True
     except Exception as e:
         logger.error(f"Error setting hash field {field} for key {key}: {str(e)}")
@@ -61,12 +62,12 @@ async def safe_hmset(redis: Redis, key: str, mapping: dict[str, Any], expire_sec
 
         if is_hash:
             # Update existing hash
-            await redis.hmset(key, str_mapping)
+            await cast(Awaitable[str], redis.hmset(key, str_mapping))
             # Refresh expiration
             await redis.expire(key, expire_seconds)
         else:
             # Create new hash
-            await redis.hmset(key, str_mapping)
+            await cast(Awaitable[str], redis.hmset(key, str_mapping))
             await redis.expire(key, expire_seconds)
 
         return True
@@ -77,7 +78,7 @@ async def safe_hmset(redis: Redis, key: str, mapping: dict[str, Any], expire_sec
                 logger.warning(f"WRONGTYPE error on {key}, attempting recovery")
                 await redis.delete(key)
                 await asyncio.sleep(0.5)  # Longer delay to ensure deletion propagates
-                await redis.hmset(key, str_mapping)
+                await cast(Awaitable[str], redis.hmset(key, str_mapping))
                 await redis.expire(key, expire_seconds)
                 return True
             except Exception as recovery_error:
@@ -115,7 +116,7 @@ async def safe_hget(redis: Redis, key: str, field: str, default: Any = None) -> 
             return default
 
         # Get field
-        value = await redis.hget(key, field)
+        value = await cast(Awaitable[str], redis.hget(key, field))
 
         # Return None if field doesn't exist
         if value is None:
@@ -128,7 +129,9 @@ async def safe_hget(redis: Redis, key: str, field: str, default: Any = None) -> 
         return default
 
 
-async def safe_hgetall(redis: Redis, key: str, default: dict[str, Any] = None) -> dict[str, Any]:
+async def safe_hgetall(
+    redis: Redis, key: str, default: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Safely get all hash fields with proper error handling.
 
     Args:
@@ -186,14 +189,20 @@ async def ensure_hash_key(redis: Redis, key: str, expire_seconds: int = 3600) ->
                 await redis.delete(key)
                 await asyncio.sleep(0.2)  # Small delay to ensure deletion propagates
                 # Create empty hash
-                await redis.hset(key, "created_at", str(datetime.now(UTC).timestamp()))
+                await cast(
+                    Awaitable[int],
+                    redis.hset(key, "created_at", str(datetime.now(UTC).timestamp())),
+                )
                 await redis.expire(key, expire_seconds)
             else:
                 # Refresh expiration
                 await redis.expire(key, expire_seconds)
         else:
             # Create new hash
-            await redis.hset(key, "created_at", str(datetime.now(UTC).timestamp()))
+            await cast(
+                Awaitable[int],
+                redis.hset(key, "created_at", str(datetime.now(UTC).timestamp())),
+            )
             await redis.expire(key, expire_seconds)
 
         return True
@@ -249,8 +258,9 @@ async def check_key_type(
                 raise TypeError(f"Key {key} has wrong type: expected {expected_type}, got {key_type_str}")
 
         # Get value based on type
+        value: Any
         if expected_type.lower() == "hash":
-            result = await redis.hgetall(key)
+            result = await cast(Awaitable[dict], redis.hgetall(key))
             # Convert bytes to strings
             value = {
                 k.decode("utf-8") if isinstance(k, bytes) else k: v.decode("utf-8") if isinstance(v, bytes) else v
@@ -260,10 +270,10 @@ async def check_key_type(
             value = await redis.get(key)
             value = value.decode("utf-8") if isinstance(value, bytes) else value
         elif expected_type.lower() == "list":
-            value = await redis.lrange(key, 0, -1)
+            value = await cast(Awaitable[list], redis.lrange(key, 0, -1))
             value = [v.decode("utf-8") if isinstance(v, bytes) else v for v in value]
         elif expected_type.lower() == "set":
-            value = await redis.smembers(key)
+            value = await cast(Awaitable[set], redis.smembers(key))
             value = {v.decode("utf-8") if isinstance(v, bytes) else v for v in value}
         elif expected_type.lower() == "zset":
             value = await redis.zrange(key, 0, -1, withscores=True)
@@ -424,7 +434,7 @@ async def get_arq_job_status(
 
         if key_type_str.lower() == "hash":
             # If it's a hash, get all fields
-            result = await redis.hgetall(job_key)
+            result = await cast(Awaitable[dict], redis.hgetall(job_key))
             status_data = {
                 k.decode("utf-8") if isinstance(k, bytes) else k: v.decode("utf-8") if isinstance(v, bytes) else v
                 for k, v in result.items()
@@ -454,7 +464,7 @@ async def get_arq_job_status(
                         # Try to parse as JSON
                         if value_str.startswith("{") and value_str.endswith("}"):
                             try:
-                                return json.loads(value_str)
+                                return cast(dict[str, Any], json.loads(value_str))
                             except json.JSONDecodeError:
                                 # Not valid JSON
                                 pass
