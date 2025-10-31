@@ -44,7 +44,7 @@ import { Table } from '@tiptap/extension-table'
 import { TableRow } from '@tiptap/extension-table-row'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
-import { Image } from '@tiptap/extension-image'
+import { ImageBlock } from './TiptapExtensions/ImageBlock'
 import throttle from 'lodash-es/throttle'
 
 import type { ContentBlock, ContentMetadata } from '~/types/content'
@@ -60,6 +60,7 @@ import { convertTiptapToJson } from '~/utils/tiptapToJson'
 import { useBlockMapperStore } from '~/store/blockMapper'
 import { useContentStore } from '~/store/content'
 import { useBlockSyncQueueStore } from '~/store/blockSyncQueue'
+import { first } from 'lodash-es'
 
 interface Props {
   content: ContentBlock[]
@@ -104,6 +105,10 @@ function updateElementPositions() {
 
     if (firstChild?.classList.contains('tableWrapper')) {
       tagName = 'table'
+    }
+
+    if (firstChild && firstChild.getAttribute('data-block-tag-name') != null) {
+      tagName = firstChild.getAttribute('data-block-tag-name') as string
     }
 
     const id = el.getAttribute('data-block-id') || ''
@@ -171,7 +176,7 @@ onMounted(() => {
       TableRow,
       TableHeader,
       TableCell,
-      Image.configure({
+      ImageBlock.configure({
         HTMLAttributes: {
           class: 'editor-image'
         }
