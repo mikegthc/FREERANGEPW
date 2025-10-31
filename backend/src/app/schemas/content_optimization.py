@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Annotated, Self
 
@@ -172,7 +173,7 @@ class RewriteRequest(BaseModel):
     current_content: str | None = None
 
     @field_validator("keywords", mode="before")
-    def normalize_keywords(cls, v):
+    def normalize_keywords(cls, v: Sequence[str] | None) -> list[str] | None:
         if v is None:
             return None
         # Flatten / trim / dedupe, keep order
