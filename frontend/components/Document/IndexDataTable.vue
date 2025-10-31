@@ -20,7 +20,7 @@
               documentStore.tenants.length > 1 ||
               (userData && userData.is_superuser === true)
             ">
-            <SelectTrigger class="min-w-64 bg-white">
+            <SelectTrigger class="min-w-64 color-bg">
               <SelectValue placeholder="Select the team" />
             </SelectTrigger>
             <SelectContent>

@@ -25,7 +25,7 @@
         <div
           class="flex px-2 py-1 items-center gap-1 rounded-xl"
           v-for="suggestion in headings.suggestions"
-          :class="suggestion.manual ? 'bg-green-50' : 'bg-zinc-100'">
+          :class="suggestion.manual ? 'bg-green-50' : 'color-bg-elevated'">
           <span class="text-xs">{{ suggestion.suggestion }}</span>
           <LucideCopy
             :stroke-width="1"
@@ -61,7 +61,7 @@ const getHeadingColorClasses = (type: string) => {
       return 'text-blue-600 border-blue-200 bg-blue-50'
       break
     default:
-      return 'border-zinc-200 bg-zinc-50'
+      return 'color-border color-bg-subtle'
   }
 }
 </script>

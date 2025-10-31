@@ -21,7 +21,7 @@
       <template v-else>
         <form
           @submit.prevent="formSubmit"
-          class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border border-zinc-200 bg-white shadow-md"
+          class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border color-border color-bg shadow-md"
           @mousedown.stop
           @click.stop>
           <LucideSparkles
@@ -50,7 +50,7 @@
 
         <!-- Quick Actions -->
         <aside
-          class="w-80 bg-white border-zinc-200 border flex flex-col rounded-md shadow-md"
+          class="w-80 color-bg color-border border flex flex-col rounded-md shadow-md"
           @mousedown.stop
           @click.stop>
           <nav class="flex flex-col items-start self-stretch">

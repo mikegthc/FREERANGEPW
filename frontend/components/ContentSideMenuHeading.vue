@@ -1,7 +1,6 @@
 <template>
   <div class="flex flex-col h-full">
-    <div
-      class="flex p-4 items-center gap-2 self-stretch border-b border-zinc-200">
+    <div class="flex p-4 items-center gap-2 self-stretch border-b color-border">
       <LucideHeading1 class="w-4 h-4" />
       <span class="text-sm font-semibold flex-1">Headlines</span>
       <button
@@ -63,7 +62,7 @@ const getHeadingColorClasses = (type: string) => {
       return 'text-blue-600 border-blue-200 bg-blue-50'
       break
     default:
-      return 'border-zinc-200 bg-zinc-50'
+      return 'color-border color-bg-subtle'
   }
 }
 </script>

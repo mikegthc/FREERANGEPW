@@ -1,7 +1,6 @@
 <template>
   <div class="flex flex-col h-full">
-    <div
-      class="flex p-4 items-center gap-2 self-stretch border-b border-zinc-200">
+    <div class="flex p-4 items-center gap-2 self-stretch border-b color-border">
       <LucideTextSelect class="w-4 h-4" />
       <span class="text-sm font-semibold flex-1">Keywords</span>
       <Sheet
@@ -89,7 +88,7 @@
 
       <div
         v-else
-        class="flex p-2 items-center gap-3 self-stretch border-b border-zinc-200 border-dashed"
+        class="flex p-2 items-center gap-3 self-stretch border-b color-border border-dashed"
         v-for="suggestion in keywordsMapped"
         :key="suggestion.id">
         <div
@@ -205,7 +204,7 @@ const getNumberColorClasses = (count: number, average: number) => {
   if (ratio >= 0.8) {
     return 'text-emerald-700 border-green-200 bg-green-50' + ' ' + ratio
   } else if (ratio < 0.4) {
-    return 'border-zinc-200 bg-zinc-50'
+    return 'color-border color-bg-subtle'
   } else {
     return 'text-yellow-700 border-yellow-200 bg-yellow-50'
   }

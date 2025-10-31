@@ -6,7 +6,7 @@
     <div class="space-y-2">
       <form
         @submit.prevent="formSubmit"
-        class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border border-zinc-200 bg-white bubble-menu"
+        class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border color-border color-bg bubble-menu"
         @mousedown.stop
         @click.stop>
         <LucideSparkles
@@ -33,7 +33,7 @@
       </form>
 
       <aside
-        class="w-80 bg-white border-zinc-200 border flex flex-col rounded-md"
+        class="w-80 color-bg color-border border flex flex-col rounded-md"
         @mousedown.stop
         @click.stop>
         <div class="text-zinc-500 text-xs p-2">Edit or review selection</div>
@@ -66,7 +66,7 @@
             <div class="absolute left-full -top-16 pl-2">
               <div
                 v-show="openMenu.item1"
-                class="w-[17rem] rounded-md bg-white shadow-md border">
+                class="w-[17rem] rounded-md color-bg shadow-md border">
                 <div class="p-2 border-b">
                   <div class="relative">
                     <LucideSearch
