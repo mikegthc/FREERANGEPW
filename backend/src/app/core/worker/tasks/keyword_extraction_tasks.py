@@ -3024,6 +3024,7 @@ async def get_keyword_data_from_semrush(
         # Use optimized transaction pattern to reduce lock time
         async with optimized_transaction_pattern() as session:
             # Step 1: Query data with a short transaction
+            document: Document | None
             document, keywords_to_process = await get_keywords_to_process(
                 session,
                 document_id,
