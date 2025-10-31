@@ -8,8 +8,10 @@
         v-for="(item, i) in section"
         :key="i"
         @click="item.action()"
-        class="border-0"
-        :class="{ 'is-active': item.isActive?.() }"
+        class="color-text color-bg rounded-sm px-2 py-1 cursor-pointer transition-all duration-200 flex items-center justify-center w-9 h-9 border-0 hover:color-bg-primary-active hover:color-text-invers"
+        :class="{
+          'color-bg-primary-active color-text-invers': item.isActive?.()
+        }"
         :title="item.title">
         <component :is="item.icon"></component>
       </button>
@@ -141,27 +143,3 @@ const menuItems = computed<MenuItem[][]>(() => [
   ]
 ])
 </script>
-
-<style scoped>
-.menu-bar button {
-  background: white;
-  border-radius: 0.25rem;
-  padding: 0.25rem 0.5rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 2.25rem;
-  height: 2.25rem;
-}
-
-.menu-bar button:hover {
-  background: #f1f5f9;
-}
-
-.menu-bar button.is-active {
-  background: #e2e8f0;
-  border-color: #cbd5e1;
-}
-</style>

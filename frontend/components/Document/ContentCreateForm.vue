@@ -23,7 +23,7 @@
           class="flex flex-col items-start gap-4 self-stretch"
           v-model="selectedType">
           <div
-            class="flex p-4 items-start gap-4 self-stretch rounded-lg border border-zinc-200 bg-white cursor-pointer"
+            class="flex p-4 items-start gap-4 self-stretch rounded-lg border color-border color-bg cursor-pointer"
             :class="{
               'border-2 border-zinc-900': selectedType === 'with_brief'
             }"
@@ -48,7 +48,7 @@
             </div>
           </div>
           <div
-            class="flex p-4 items-start gap-4 self-stretch rounded-lg border border-zinc-200 bg-white cursor-not-allowed"
+            class="flex p-4 items-start gap-4 self-stretch rounded-lg border color-border color-bg cursor-not-allowed"
             :class="{
               'border-2 border-zinc-900': selectedType === 'without_brief'
             }">

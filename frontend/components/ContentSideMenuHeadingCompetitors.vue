@@ -13,7 +13,7 @@
           class="p-2 border-0 [&[data-state=open]>div>svg]:rotate-180">
           <div class="flex items-center gap-2 truncate">
             <span
-              class="flex w-7 h-7 flex-col justify-center gap-1 rounded-sm uppercase text-center text-xs text-zinc-500 bg-zinc-100">
+              class="flex w-7 h-7 flex-col justify-center gap-1 rounded-sm uppercase text-center text-xs text-zinc-500 color-bg-elevated">
               # {{ competitor.number }}
             </span>
             <span class="font-semibold truncate">
@@ -76,7 +76,7 @@ const getHeadingColorClasses = (type: string) => {
       return 'text-blue-600 border-blue-200 bg-blue-50'
       break
     default:
-      return 'border-zinc-200 bg-zinc-50'
+      return 'color-border color-bg-subtle'
   }
 }
 </script>

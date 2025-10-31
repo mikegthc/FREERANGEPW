@@ -1,5 +1,5 @@
 <template>
-  <div class="flex items-start flex-1 self-stretch bg-white">
+  <div class="flex items-start flex-1 self-stretch color-bg">
     <HomeSidebar />
 
     <div class="flex flex-col items-start flex-1 self-stretch h-screen">

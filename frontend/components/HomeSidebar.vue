@@ -1,6 +1,6 @@
 <template>
   <div
-    class="flex flex-col w-64 h-screen justify-between items-start border-r border-zinc-200 bg-zinc-50 text-sm">
+    class="flex flex-col w-64 h-screen justify-between items-start border-r color-border color-bg-subtle text-sm">
     <!-- LOGO -->
     <div class="p-4 self-stretch">
       <a
@@ -19,8 +19,8 @@
       <nav class="flex flex-col items-start gap-1 self-stretch p-4 pb-4">
         <NuxtLink
           to="/?page=seo_brief"
-          class="flex py-2 px-3 items-center self-stretch gap-2 rounded-md hover:bg-zinc-100"
-          :class="{ 'bg-zinc-100': activePage === 'seo_brief' }">
+          class="flex py-2 px-3 items-center self-stretch gap-2 rounded-md hover:color-bg-elevated"
+          :class="{ 'color-bg-elevated': activePage === 'seo_brief' }">
           <LucideFileChartColumn
             :size="16"
             class="shrink-0" />
@@ -28,8 +28,8 @@
         </NuxtLink>
         <NuxtLink
           to="/?page=content_optimizer"
-          class="flex py-2 px-3 items-center self-stretch gap-2 rounded-md hover:bg-zinc-100"
-          :class="{ 'bg-zinc-100': activePage === 'content_optimizer' }">
+          class="flex py-2 px-3 items-center self-stretch gap-2 rounded-md hover:color-bg-elevated"
+          :class="{ 'color-bg-elevated': activePage === 'content_optimizer' }">
           <LucideFileEdit
             :size="16"
             class="shrink-0" />

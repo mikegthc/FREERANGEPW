@@ -1,7 +1,7 @@
 <template>
   <div>
     <template v-if="step === 'initial'">
-      <div class="relative rounded-sm border bg-white shadow-md">
+      <div class="relative rounded-sm border color-bg shadow-md">
         <div class="w-60 flex flex-col p-1 items-start">
           <div class="text-zinc-500 text-xs p-2 hidden self-stretch">
             Use AI to do more
@@ -9,7 +9,7 @@
           <nav class="flex flex-col text-sm self-stretch">
             <div class="text-zinc-500 text-xs p-2">Use AI to do more</div>
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:bg-zinc-100"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
               type="button"
               @click="selectItem('ask-ai')">
               <LucideSparkles
@@ -18,7 +18,7 @@
               Ask AI
             </button>
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:bg-zinc-100"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
               type="button"
               @click="selectItem('continue-writing')">
               <LucidePlay
@@ -30,7 +30,7 @@
           <div class="text-zinc-500 text-xs p-2">Basic blocks</div>
           <nav class="flex flex-col text-sm self-stretch">
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:bg-zinc-100"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
               type="button"
               @click="toggleBlock('heading', 1)">
               <LucideHeading1
@@ -39,7 +39,7 @@
               Heading 1
             </button>
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:bg-zinc-100"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevatedevated"
               type="button"
               @click="toggleBlock('heading', 2)">
               <LucideHeading2
@@ -48,7 +48,7 @@
               Heading 2
             </button>
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:bg-zinc-100"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
               type="button"
               @click="toggleBlock('heading', 3)">
               <LucideHeading3
@@ -57,7 +57,7 @@
               Heading 3
             </button>
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:bg-zinc-100"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
               type="button"
               @click="toggleBlock('bullet-list')">
               <LucideList
@@ -66,7 +66,7 @@
               Bullet List
             </button>
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:bg-zinc-100"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
               type="button"
               @click="toggleBlock('ordered-list')">
               <LucideListOrdered

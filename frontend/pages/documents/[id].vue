@@ -5,7 +5,7 @@
         <div class="flex items-center gap-2 max-w-[300px]">
           <NuxtLink
             to="/"
-            class="flex w-9 h-9 justify-center items-center rounded-md border border-zinc-200 shadow-sm">
+            class="flex w-9 h-9 justify-center items-center rounded-md border color-border shadow-sm">
             <LucideArrowLeft class="w-4 h-4" />
           </NuxtLink>
           <NuxtLink

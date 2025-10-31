@@ -2,7 +2,7 @@
   <!-- Loader overlay -->
   <div
     v-if="!result"
-    class="relative flex flex-col items-start w-[40rem] rounded-md border border-zinc-200 bg-white shadow-md py-1 px-3">
+    class="relative flex flex-col items-start w-[40rem] rounded-md border color-border color-bg shadow-md py-1 px-3">
     <div class="flex p-0 items-center gap-2 self-stretch">
       <div class="relative p-2">
         <LucideSparkles
@@ -16,16 +16,16 @@
     </div>
   </div>
   <div
-    class="relative flex flex-col items-start w-[22rem] rounded-md border border-zinc-200 bg-white shadow-md"
+    class="relative flex flex-col items-start w-[22rem] rounded-md border color-border color-bg shadow-md"
     v-else>
     <div
-      class="flex p-3 flex-col justify-center items-start gap-2 border-b border-zinc-200 self-stretch text-sm">
+      class="flex p-3 flex-col justify-center items-start gap-2 border-b color-border self-stretch text-sm">
       {{ result }}
     </div>
     <template v-if="result">
       <form
         @submit.prevent="formSubmit"
-        class="flex p-3 items-center gap-2 rounded-md border-b border-zinc-200 self-stretch">
+        class="flex p-3 items-center gap-2 rounded-md border-b color-border self-stretch">
         <LucideSparkles
           :size="16"
           :stroke-width="2"
@@ -68,7 +68,7 @@
             Discard
           </button>
         </div>
-        <hr class="border-t border-zinc-200 my-1 self-stretch" />
+        <hr class="border-t color-border my-1 self-stretch" />
         <div class="flex flex-col items-start self-stretch p-1">
           <button
             class="flex p-1.5 items-center gap-2 self-stretch"

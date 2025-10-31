@@ -6,7 +6,7 @@
     <div class="space-y-2">
       <form
         @submit.prevent="formSubmit"
-        class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border border-zinc-200 bg-white bubble-menu"
+        class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border color-border color-bg bubble-menu"
         @mousedown.stop
         @click.stop>
         <LucideSparkles
@@ -33,7 +33,7 @@
       </form>
 
       <aside
-        class="w-80 bg-white border-zinc-200 border flex flex-col rounded-md"
+        class="w-80 color-bg color-border border flex flex-col rounded-md"
         @mousedown.stop
         @click.stop>
         <div class="text-zinc-500 text-xs p-2 self-stretch">
@@ -41,7 +41,7 @@
         </div>
         <nav class="flex flex-col text-sm self-stretch">
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-zinc-100"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
             type="button"
             @click="generate({ operation: 'continue writing' })">
             <LucidePencil
@@ -50,7 +50,7 @@
             Continue writing
           </button>
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-zinc-100"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
             type="button"
             @click="generate({ operation: 'tldr' })">
             <LucidePencil
@@ -59,7 +59,7 @@
             TLDR
           </button>
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-zinc-100"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
             type="button"
             @click="generate({ operation: 'section for heading' })">
             <LucidePencil
@@ -68,7 +68,7 @@
             Section for Heading
           </button>
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-zinc-100"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
             type="button"
             @click="generate({ operation: 'faq' })">
             <LucidePencil
