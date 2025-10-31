@@ -250,7 +250,7 @@ class PageContentCRUD(
 
         for obj, rank in zip(obj_ins, ranks):
             obj_data = obj.model_dump(exclude_unset=True)
-            obj_data["snapshot_id"] = content_optimization.page_snapshot_id
+            obj_data["document_id"] = content_optimization.id
             obj_data["position"] = rank
             obj_data.pop("prev_position", None)
             obj_data.pop("next_position", None)
