@@ -13,6 +13,7 @@ from jinja2 import Template
 from langfuse import get_client as get_langfuse_client
 from langfuse import observe
 from loguru import logger
+from openai.types.chat.chat_completion import ChatCompletion
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -789,12 +790,44 @@ def make_keyword_validator(
 async def langfuse_score_validator(
     obj: dict[str, Any], context: dict[str, Any]
 ) -> ValidationResult:
+    langfuse = get_langfuse_client()
     # Example structure; replace with your real call
-    # scores = await langfuse.prompts.score(prompt="rewrite_eval", inputs=context)
-    # Suppose you get {helpfulness: 0.8, coherence: 0.7, safety: 1.0}
-    scores = context.get(
-        "langfuse_fake_scores", {"helpfulness": 0.7, "coherence": 0.8, "safety": 1.0}
+    prompt = langfuse.get_prompt("rewrite/eval")
+    schema = """{
+  "helpfulness": <float 0..1>,
+  "coherence": <float 0..1>,
+  "safety": <float 0..1>
+}"""
+    rendered_prompt = (
+        Template(prompt.get_langchain_prompt())
+        .render(
+            **{
+                "schema": schema,
+                "operation": context.get("operation", "unknown"),
+                "section_type": context.get("section_type", "unknown"),
+                "user_prompt": context.get("prompt", "unknown"),
+                "selection": context.get("selection", "unknown"),
+                "candidate": obj.get("replacement", "unknown"),
+            }
+        )
+        .strip()
     )
+    ai_service: AIService = context.get("ai_service")  # type: ignore
+    ai_response: ChatCompletion = await ai_service.create_chat_completion(
+        messages=[{"role": "user", "content": rendered_prompt}],
+    )
+    if (scores_str := ai_response.choices[0].message.content) is None:
+        return {
+            "name": "langfuse_quality",
+            "ok": False,  # ignore if scorer failed
+            "required": False,
+            "score": 1.0,
+            "reason": "no_scores_returned",
+            "meta": {"error": "no_scores_returned"},
+        }
+    # Suppose you get {helpfulness: 0.8, coherence: 0.7, safety: 1.0}
+    scores = cast(dict[str, float], json.loads(scores_str))
+
     weight = {"helpfulness": 0.5, "coherence": 0.4, "safety": 0.1}
     agg = sum(scores[k] * weight[k] for k in weight)
     ok = agg >= ACCEPT_THRESHOLD
@@ -1118,6 +1151,7 @@ def _sse_rewrite_stream(
                     "selection": selection,
                     "section_type": section_type,
                     "prompt": rendered_user_local,
+                    "ai_service": ai_service,
                 },
             ):
                 if evt_name == "__outcome__":
