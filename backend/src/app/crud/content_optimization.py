@@ -190,7 +190,7 @@ class PageContentCRUD(
         )
         if not (content_optimization := result_co.scalar_one_or_none()):
             raise HTTPException(status_code=404, detail="ContentOptimization not found")
-        obj_data["snapshot_id"] = content_optimization.page_snapshot_id
+        obj_data["document_id"] = content_optimization.id
 
         prev_rank = obj_data.get("prev_position")
         next_rank = obj_data.get("next_position")
