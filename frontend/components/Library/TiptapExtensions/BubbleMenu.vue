@@ -136,7 +136,8 @@
     <div
       v-else-if="activeMenu === 3"
       class="">
-      <LibraryTiptapExtensionsAIResultBubbleMenu
+      <LibraryTiptapExtensionsAIResultMenu
+        type="rewrite"
         :result="replacementResult"
         @accept="replaceText"
         @tryagain="rewrite(rewritePayload)"

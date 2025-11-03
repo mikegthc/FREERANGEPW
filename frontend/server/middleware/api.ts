@@ -75,6 +75,8 @@ export default defineEventHandler(async (event) => {
       '/api/v1/seo/content-optimizations/$1/page_contents/$2',
     '/api/content-optimizations/(\\d+)/page_contents/(\\d+)/rewrite':
       '/api/v1/seo/content-optimizations/$1/page_contents/$2/rewrite',
+    '/api/content-optimizations/(\\d+)/page_contents/(\\d+)/generate':
+      '/api/v1/seo/content-optimizations/$1/page_contents/$2/generate',
     '/api/content-optimizations/(\\d+)/metadata':
       '/api/v1/seo/content-optimizations/$1/metadata',
     '/api/content-optimizations/(\\d+)/metadata/restore':

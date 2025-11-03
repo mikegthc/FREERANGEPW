@@ -19,7 +19,7 @@
     class="relative flex flex-col items-start w-[22rem] rounded-md border color-border color-bg shadow-md"
     v-else>
     <div
-      class="flex p-3 flex-col justify-center items-start gap-2 border-b color-border self-stretch text-sm">
+      class="flex p-3 flex-col justify-center items-start gap-2 border-b color-border self-stretch text-sm break-all">
       {{ result }}
     </div>
     <template v-if="result">
@@ -56,7 +56,7 @@
               :size="16"
               :stroke-width="2"
               class="shrink-0 w-4 h-4 text-purple-600" />
-            Replace selection
+            {{ type === 'rewrite' ? 'Replace selection' : 'Accept' }}
           </button>
           <button
             class="flex p-1.5 items-center gap-2 self-stretch"
@@ -97,6 +97,7 @@ import {
 
 const props = defineProps<{
   result: string
+  type: 'rewrite' | 'generate'
 }>()
 
 const promptInput = ref('')
