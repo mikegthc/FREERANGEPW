@@ -58,15 +58,23 @@
             <DropdownMenuTrigger as-child>
               <Button
                 variant="outline"
-                size="sm">
-                Export
+                size="sm"
+                class="w-9 h-9 justify-center items-center"
+                :disabled="exportingPdf">
+                <LucideEllipsis
+                  class="w-4 h-4"
+                  v-if="!exportingPdf" />
+                <LucideLoaderCircle
+                  class="w-4 h-4 animate-spin"
+                  v-else />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
               class="w-48"
               align="end">
               <DropdownMenuItem @click="exportEditorToPDF">
-                Export as PDF
+                <span v-if="!exportingPdf">Export as PDF</span>
+                <span v-else>Exporting PDF…</span>
               </DropdownMenuItem>
               <DropdownMenuItem @click="exportEditorToWord">
                 Export as Word (.doc)
@@ -99,7 +107,12 @@
 </template>
 
 <script lang="ts" setup>
-import { LucideArrowLeft } from 'lucide-vue-next'
+import {
+  LucideArrowLeft,
+  LucideEllipsis,
+  LucideLoader,
+  LucideLoaderCircle
+} from 'lucide-vue-next'
 import { useToast } from '~/components/ui/toast'
 import { useContentStore } from '~/store/content'
 import {
@@ -155,14 +168,58 @@ onUnmounted(() => {
 })
 
 const tiptapRef = ref()
+const exportingPdf = ref(false)
 
-const exportEditorToPDF = () => {
-  // Switch to preview for print-friendly layout
-  mode.value = 'brief' // force re-render then preview area
-  // If you have a dedicated preview, switch to it, else print directly
-  setTimeout(() => {
-    window.print()
-  }, 500)
+const exportEditorToPDF = async () => {
+  try {
+    exportingPdf.value = true
+    let html = tiptapRef.value?.getEditorHTML?.() || ''
+    if (!html || html.trim().length === 0) {
+      const blocks = contentStore.documentContent
+      if (blocks && Array.isArray(blocks)) {
+        html = convertJsonToTiptap(blocks)
+      }
+    }
+    html = cleanHtmlForWord(html)
+    const title =
+      contentStore.document?.title ||
+      `${contentStore.document?.focus_keyword || 'Document'} (${
+        contentStore.document?.language || ''
+      })`
+
+    const styles = `body{font-family:Arial,Helvetica,sans-serif;line-height:1.35;color:#111;margin:0;} h1,h2,h3,h4,h5,h6{margin:10px 0 6px;} p{margin:0 0 6px;} ul,ol{margin:0 0 6px 20px;padding:0;} li{margin:0 0 4px 0;} table{border-collapse:collapse;margin:6px 0;} table,th,td{border:1px solid #ccc;} th,td{padding:6px 8px;}`
+    const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${styles}</style></head><body><div style="padding:20px; max-width:816px;">${html}</div></body></html>`
+
+    const res = await fetch('/api/export/pdf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ html: fullHtml, filename: title || 'document' })
+    })
+
+    if (!res.ok) throw new Error('PDF generation failed')
+
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${(title || 'document').replace(
+      /[^a-z0-9\\-\\_\\s]/gi,
+      '_'
+    )}.pdf`
+    document.body.appendChild(a)
+    a.click()
+    document.body.removeChild(a)
+    URL.revokeObjectURL(url)
+  } catch (e) {
+    console.error('Export to PDF failed', e)
+    toast({
+      title: 'Export failed',
+      description: 'Could not export PDF',
+      variant: 'destructive'
+    })
+  } finally {
+    exportingPdf.value = false
+  }
 }
 
 const exportEditorToWord = () => {
