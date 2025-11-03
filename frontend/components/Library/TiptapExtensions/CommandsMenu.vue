@@ -108,8 +108,10 @@ import {
 } from 'lucide-vue-next'
 import { DocumentService } from '~/services/documentService'
 import { useContentStore } from '~/store/content'
+import { useBlockMapperStore } from '~/store/blockMapper'
 
 const contentStore = useContentStore()
+const blockMapper = useBlockMapperStore()
 
 const props = defineProps({
   editor: {
@@ -163,7 +165,14 @@ const getSelectionCustomBlockID = () => {
 
   const topLevelNode = $from.node(1)
 
-  return topLevelNode.attrs.id
+  const id = topLevelNode?.attrs?.id
+
+  if (typeof id === 'string' && id.startsWith('temp-')) {
+    const resolved = blockMapper.resolveId(id)
+    return resolved
+  }
+
+  return id
 }
 
 const generatedText = ref('')
