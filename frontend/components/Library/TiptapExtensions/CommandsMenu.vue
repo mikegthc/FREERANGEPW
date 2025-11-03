@@ -20,7 +20,7 @@
             <button
               class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
               type="button"
-              @click="selectItem('continue-writing')">
+              @click="generate({ operation: 'continue writing' })">
               <LucidePlay
                 :size="16"
                 class="color-icon-interactive" />
