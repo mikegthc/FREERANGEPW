@@ -106,15 +106,13 @@ const fetchDocuments = async (query: string = '') => {
   try {
     const params: any = {
       limit: 10,
-      skip: 0
+      skip: 0,
+      status: 'completed'
     }
 
     // Add search parameter only if query is provided
     if (query) {
       params.search = encodeURIComponent(query)
-    } else {
-      // Only add status filter for initial load (no search)
-      params.status = 'completed'
     }
 
     const res = await DocumentService.fetchDocuments(params)
