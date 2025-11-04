@@ -96,6 +96,7 @@
 </template>
 
 <script lang="ts" setup>
+import { marked } from 'marked'
 import {
   LucideHeading1,
   LucideHeading2,
@@ -208,6 +209,7 @@ const generate = async (operation: any) => {
       },
       onResponseID: (text: string) => (responseID.value = text),
       onFinal: (result) => {
+        generatedResult.value = result.replacement
         newCurrent.value = result.new_current
       },
       onDone: () => console.log('✅ stream finished')
@@ -245,8 +247,11 @@ const acceptText = (newText: string) => {
   const endPos = Math.max(0, $from.end(targetDepth) - 1)
   editor.chain().focus().setTextSelection({ from: endPos, to: endPos }).run()
 
-  // Use helper function to insert content
-  insertEditorContent(editor as Editor, newText, 'markdown')
+  // Get document ID for block creation
+  const documentID = contentStore.document?.id
+
+  // Use helper function to insert content - it will handle markdown parsing and multi-block insertion
+  insertEditorContent(editor as Editor, newText, 'markdown', documentID)
 
   step.value = 'initial'
 }
