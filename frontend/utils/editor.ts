@@ -377,76 +377,209 @@ export function insertEditorContent(
         }
       })
 
-      // Create blocks in DOM first, then call bulk create service
+      // Wait for first block insertion to complete, then insert subsequent blocks
       requestAnimationFrame(() => {
-        blocksToCreate.forEach((blockInfo, index) => {
-          setTimeout(() => {
-            // Create the block in DOM with the pre-assigned tempId
-            const { state, view } = editor
+        // Insert blocks sequentially
+        const insertNextBlock = (
+          index: number,
+          lastInsertedTempId?: string
+        ) => {
+          console.log(
+            `[insertEditorContent] Inserting block ${index + 1}/${
+              blocksToCreate.length
+            }`
+          )
 
-            // Find the last customBlock in the document
-            let lastBlockPos = -1
-            let lastBlockNode: Node | null = null
+          if (index >= blocksToCreate.length) {
+            // All blocks inserted, now call bulk create service
+            console.log(
+              '[insertEditorContent] All blocks inserted, calling bulk create'
+            )
+            if (documentId && blocksToCreate.length > 0) {
+              BlockSyncService.bulkCreateBlocks(
+                documentId,
+                blocksToCreate
+              ).catch((error) => {
+                console.error('Error bulk creating blocks:', error)
+              })
+            }
+            return
+          }
+
+          const blockInfo = blocksToCreate[index]
+
+          // Get fresh state right before calculating position
+          const { state, view } = editor
+
+          // Try to find position after last inserted block first, otherwise use current cursor position
+          let insertAfterPos: number | null = null
+          if (lastInsertedTempId) {
+            // Recalculate with fresh state
+            let blockPos = -1
+            let blockNode: Node | null = null
 
             state.doc.descendants((node, pos) => {
-              if (node.type.name === 'customBlock') {
-                lastBlockPos = pos
-                lastBlockNode = node
+              if (
+                node.type.name === 'customBlock' &&
+                node.attrs.id === lastInsertedTempId
+              ) {
+                blockPos = pos
+                blockNode = node
               }
             })
 
-            if (lastBlockPos === -1 || !lastBlockNode) return
-
-            // Position after the last block
-            const posAfter = lastBlockPos + (lastBlockNode as Node).nodeSize
-
-            // Create attributes for the new block
-            const attrs: Record<string, any> = {
-              id: blockInfo.tempId,
-              type: blockInfo.blockType
+            if (blockPos !== -1 && blockNode) {
+              insertAfterPos = blockPos + (blockNode as Node).nodeSize
+              console.log(
+                `[insertEditorContent] Found position after last block (${lastInsertedTempId}):`,
+                insertAfterPos
+              )
             }
-
-            if (blockInfo.blockType === 'Heading' && blockInfo.level) {
-              attrs.level = blockInfo.level
-            }
-
-            // Create the new block node with an empty paragraph inside
-            const newNode = state.schema.nodes.customBlock.create(attrs, [
-              state.schema.nodes.paragraph.create()
-            ])
-
-            // Create transaction to insert the new block
-            const tr = state.tr.insert(posAfter, newNode)
-
-            // Set selection inside the new block
-            const newPos = posAfter + 2 // After customBlock and paragraph
-            tr.setSelection(TextSelection.create(tr.doc, newPos))
-
-            // Apply the transaction
-            view.dispatch(tr.scrollIntoView())
-
-            // Insert content into the new block
-            requestAnimationFrame(() => {
-              editor
-                .chain()
-                .focus()
-                .setTextSelection({ from: newPos, to: newPos })
-                .insertContent(blockInfo.htmlContent)
-                .run()
-            })
-          }, (index + 1) * 50)
-        })
-
-        // After all blocks are created in DOM, call bulk create service
-        setTimeout(() => {
-          if (documentId && blocksToCreate.length > 0) {
-            BlockSyncService.bulkCreateBlocks(documentId, blocksToCreate).catch(
-              (error) => {
-                console.error('Error bulk creating blocks:', error)
-              }
-            )
           }
-        }, blocksToCreate.length * 50 + 200)
+
+          if (insertAfterPos === null) {
+            // Fall back to cursor position at root level (depth 1)
+            const { selection } = state
+            const { $from } = selection
+
+            // Get position after the current block at root level (depth 1)
+            // This is the same approach used in CustomExtensions.ts paste handler
+            try {
+              insertAfterPos = $from.after(1)
+              console.log(
+                `[insertEditorContent] Using cursor position (root level):`,
+                insertAfterPos,
+                `doc size: ${state.doc.content.size}`
+              )
+            } catch (error) {
+              console.error(
+                '[insertEditorContent] Error getting root position:',
+                error
+              )
+              // Fallback: find last block and insert after it
+              let lastBlockPos = -1
+              let lastBlockNode: Node | null = null
+
+              state.doc.descendants((node, pos) => {
+                if (node.type.name === 'customBlock') {
+                  lastBlockPos = pos
+                  lastBlockNode = node
+                }
+              })
+
+              if (lastBlockPos !== -1 && lastBlockNode) {
+                insertAfterPos = lastBlockPos + (lastBlockNode as Node).nodeSize
+                console.log(
+                  `[insertEditorContent] Using last block position:`,
+                  insertAfterPos
+                )
+              }
+            }
+          }
+
+          // Validate position is within document bounds
+          if (
+            insertAfterPos === null ||
+            insertAfterPos > state.doc.content.size
+          ) {
+            console.error(
+              `[insertEditorContent] Failed to get valid insert position for block ${index}. Position: ${insertAfterPos}, doc size: ${state.doc.content.size}`
+            )
+            // Try to continue with next block
+            setTimeout(
+              () => insertNextBlock(index + 1, lastInsertedTempId),
+              100
+            )
+            return
+          }
+
+          // Create attributes for the new block
+          const attrs: Record<string, any> = {
+            id: blockInfo.tempId,
+            type: blockInfo.blockType
+          }
+
+          if (blockInfo.blockType === 'Heading' && blockInfo.level) {
+            attrs.level = blockInfo.level
+          }
+
+          // Create the new block node with an empty paragraph inside
+          const newNode = state.schema.nodes.customBlock.create(attrs, [
+            state.schema.nodes.paragraph.create()
+          ])
+
+          // Create transaction to insert the new block
+          const tr = state.tr.insert(insertAfterPos, newNode)
+
+          // Set selection inside the new block
+          const newPos = insertAfterPos + 2 // After customBlock and paragraph
+          tr.setSelection(TextSelection.create(tr.doc, newPos))
+
+          // Apply the transaction
+          view.dispatch(tr.scrollIntoView())
+
+          console.log(
+            `[insertEditorContent] Block ${
+              index + 1
+            } inserted at position ${insertAfterPos}, tempId: ${
+              blockInfo.tempId
+            }`
+          )
+
+          // Insert content into the new block, then insert next block
+          requestAnimationFrame(() => {
+            editor
+              .chain()
+              .focus()
+              .setTextSelection({ from: newPos, to: newPos })
+              .insertContent(blockInfo.htmlContent)
+              .run()
+
+            // After content is inserted, find the block and prepare for next insertion
+            setTimeout(() => {
+              // Get fresh state after content insertion
+              const { state: newState } = editor
+
+              // Find the block we just inserted by tempId
+              let blockPos = -1
+              let blockNode: Node | null = null
+
+              newState.doc.descendants((node, pos) => {
+                if (
+                  node.type.name === 'customBlock' &&
+                  node.attrs.id === blockInfo.tempId
+                ) {
+                  blockPos = pos
+                  blockNode = node
+                }
+              })
+
+              if (blockPos !== -1 && blockNode) {
+                // Move cursor to end of this block
+                const endPos = blockPos + (blockNode as Node).nodeSize - 1
+                if (endPos < newState.doc.content.size) {
+                  editor
+                    .chain()
+                    .focus()
+                    .setTextSelection({ from: endPos, to: endPos })
+                    .run()
+                }
+              }
+
+              // Insert next block after a short delay, passing the tempId of the block we just inserted
+              setTimeout(
+                () => insertNextBlock(index + 1, blockInfo.tempId),
+                100
+              )
+            }, 150)
+          })
+        }
+
+        // Start inserting blocks - first one goes after the current block
+        // We need to wait a bit for the first block content to be inserted
+        setTimeout(() => {
+          insertNextBlock(0)
+        }, 100)
       })
     }
 
