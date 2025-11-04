@@ -11,6 +11,9 @@
         <ContentSideMenuKeyword
           v-if="sideMenu === 'keywords'"
           @on-close="sideMenu = null" />
+        <ContentSideMenuCompetitors
+          v-if="sideMenu === 'competitors'"
+          @on-close="sideMenu = null" />
       </div>
     </transition>
     <div
@@ -33,12 +36,25 @@
         }">
         <LucideTextSelect class="w-4 h-4 shrink-0" />
       </Button>
+      <Button
+        @click="toggleSideMenu('competitors')"
+        class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
+        :class="{
+          'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white  ':
+            sideMenu === 'competitors'
+        }">
+        <LucideGitCompare class="w-4 h-4 shrink-0" />
+      </Button>
     </div>
   </div>
 </template>
 
 <script lang="ts" setup>
-import { LucideHeading1, LucideTextSelect } from 'lucide-vue-next'
+import {
+  LucideGitCompare,
+  LucideHeading1,
+  LucideTextSelect
+} from 'lucide-vue-next'
 
 const sideMenu = ref<string | null>(null)
 const toggleSideMenu = (sidemenuName: string | null) => {
