@@ -23,7 +23,7 @@
         class="border-0 mb-2"
         v-for="competitor in competitorAnalysis?.competitors">
         <AccordionTrigger
-          class="p-2 border-0 [&[data-state=open]>div>svg]:rotate-180">
+          class="p-2 border-0 [&[data-state=open]>div>svg]:rotate-180 text-sm">
           <div class="flex items-center gap-2 truncate">
             <span
               class="flex w-7 h-7 flex-col justify-center gap-1 rounded-sm uppercase text-center text-xs text-zinc-500 color-bg-elevated">
@@ -47,7 +47,7 @@
         <AccordionContent class="border-0 p-0">
           <div class="flex flex-col">
             <div
-              class="flex items-start gap-2 flex-1 p-2 border-b border-dashed"
+              class="flex items-start gap-2 flex-1 p-2 border-b border-dashed group"
               v-for="heading in filteredHeadings(competitor)">
               <div
                 class="flex w-7 h-7 flex-col justify-center gap-1 rounded-sm uppercase text-center text-xs"
@@ -57,6 +57,14 @@
               <div class="flex-1 text-sm">
                 <span class="">{{ heading.text }}</span>
               </div>
+              <Button
+                @click="copyToClipboard(heading.text)"
+                class="text-left text-xs color-text-muted px-2 py-1 h-6 flex invisible group-hover:visible"
+                size="sm"
+                variant="link">
+                <LucideCopy
+                  class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
+              </Button>
             </div>
           </div>
         </AccordionContent>
@@ -67,14 +75,21 @@
 
 <script lang="ts" setup>
 import { ref } from 'vue'
-import { ChevronDownIcon, LucideSearch } from 'lucide-vue-next'
+import { ChevronDownIcon, LucideCopy, LucideSearch } from 'lucide-vue-next'
 import { useContentStore } from '~/store/content'
+import { useToast } from './ui/toast'
+
+const { toast } = useToast()
 
 const { competitorAnalysis } = useContentStore()
 
 const searchQuery = ref('')
 
 const copyToClipboard = (text: string) => {
+  toast({
+    description: 'Copied to clipboard',
+    variant: 'default'
+  })
   navigator.clipboard.writeText(text)
 }
 
