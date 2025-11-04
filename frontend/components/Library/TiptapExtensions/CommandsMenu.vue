@@ -20,7 +20,7 @@
             <button
               class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
               type="button"
-              @click="selectItem('continue-writing')">
+              @click="generate({ operation: 'continue writing' })">
               <LucidePlay
                 :size="16"
                 class="color-icon-interactive" />
@@ -84,10 +84,11 @@
         @generate="generate" />
     </template>
     <template v-else-if="step === 'ai-result'">
-      <LibraryTiptapExtensionsAIResultBubbleMenu
-        :result="generatedText"
+      <LibraryTiptapExtensionsAIResultMenu
+        type="generate"
+        :result="generatedResult"
         @accept="acceptText"
-        @tryagain="generate(rewritePayload)"
+        @tryagain="generate(generatePayload)"
         @discard="discard"
         @customPrompt="generate({ operation: 'custom', prompt: $event })" />
     </template>
@@ -105,6 +106,12 @@ import {
   LucidePlay,
   LucideSparkles
 } from 'lucide-vue-next'
+import { DocumentService } from '~/services/documentService'
+import { useContentStore } from '~/store/content'
+import { useBlockMapperStore } from '~/store/blockMapper'
+
+const contentStore = useContentStore()
+const blockMapper = useBlockMapperStore()
 
 const props = defineProps({
   editor: {
@@ -118,19 +125,10 @@ const { editor } = props
 const step = ref('initial')
 
 const toggleBlock = (type, level = null) => {
+  if (!deleteSlash()) return
   // Get the current suggestion range to delete the "/" trigger
-  const { from, to } = editor.state.selection
 
-  // Delete the "/" character by extending the range backwards by 1 character
-  const rangeStart = Math.max(0, from - 1)
-  const rangeEnd = to
-
-  // Delete the "/" trigger and apply the block format
-  const chain = editor
-    .chain()
-    .focus()
-    .deleteRange({ from: rangeStart, to: rangeEnd })
-
+  const chain = editor.chain().focus()
   switch (type) {
     case 'heading':
       chain.toggleHeading({ level }).run()
@@ -162,11 +160,59 @@ const selectItem = (action) => {
   }
 }
 
-const generatedText = ref('')
-const rewritePayload = ref(null)
+const getSelectionCustomBlockID = () => {
+  const { $from, $to } = editor.state.selection
 
-const generate = async (operation) => {
+  const topLevelNode = $from.node(1)
+
+  const id = topLevelNode?.attrs?.id
+
+  if (typeof id === 'string' && id.startsWith('temp-')) {
+    const resolved = blockMapper.resolveId(id)
+    return resolved
+  }
+
+  return id
+}
+
+const generatedText = ref('')
+const generatePayload = ref(null)
+const responseID = ref<string | null>(null)
+const generatedResult = ref('')
+const newCurrent = ref<string | null>(null)
+
+const generate = async (operation: any) => {
   console.log('generate operation:', operation)
+  const blockID = getSelectionCustomBlockID()
+  const documentID = contentStore.document?.id
+  if (!documentID || !blockID) return
+
+  generatePayload.value = {
+    ...operation,
+    response_id: responseID.value,
+    current_content: '',
+    selection: ''
+  }
+
+  generatedResult.value = ''
+  step.value = 'ai-result'
+
+  DocumentService.generateContentDocumentContent(
+    documentID,
+    blockID,
+    generatePayload.value,
+    {
+      onDelta: (chunk) => {
+        generatedResult.value += chunk
+      },
+      onResponseID: (text: string) => (responseID.value = text),
+      onFinal: (result) => {
+        newCurrent.value = result.new_current
+      },
+      onDone: () => console.log('✅ stream finished')
+    }
+  )
+
   /*
   const selection = getSelectedText()
   const blockID = getSelectionCustomBlockID()
@@ -203,8 +249,42 @@ const generate = async (operation) => {
   )*/
 }
 
+const deleteSlash = (): boolean => {
+  const { from, to } = editor.state.selection
+
+  const rangeStart = Math.max(0, from - 1)
+  const rangeEnd = to
+
+  editor.chain().focus().deleteRange({ from: rangeStart, to: rangeEnd }).run()
+
+  return true
+}
+
 const acceptText = (newText: string) => {
-  console.log('acceptText newText:', newText)
+  if (!deleteSlash()) return
+
+  const { $from } = editor.state.selection
+
+  // Find nearest customBlock ancestor depth
+  let targetDepth = -1
+  for (let d = $from.depth; d >= 0; d--) {
+    if ($from.node(d).type.name === 'customBlock') {
+      targetDepth = d
+      break
+    }
+  }
+  if (targetDepth === -1) return
+
+  // Place cursor at the end of the customBlock and insert text
+  const endPos = Math.max(0, $from.end(targetDepth) - 1)
+  editor
+    .chain()
+    .focus()
+    .setTextSelection({ from: endPos, to: endPos })
+    .insertContent(newText)
+    .run()
+
+  step.value = 'initial'
 }
 
 const discard = () => {

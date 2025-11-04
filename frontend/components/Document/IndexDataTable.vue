@@ -294,24 +294,31 @@
           </TableBody>
         </Table>
       </div>
-      <div class="flex items-center justify-end space-x-2 py-4">
-        <div class="space-x-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="Previous page"
-            :disabled="!table.getCanPreviousPage()"
-            @click="table.previousPage()">
-            <LucideChevronLeft />
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label="Next page"
-            :disabled="!table.getCanNextPage()"
-            @click="table.nextPage()">
-            <LucideChevronRight />
-          </Button>
+      <div class="flex items-center justify-between space-x-2 py-4">
+        <div class="flex items-center justify-end space-x-2 py-4">
+          {{ pagination.pageIndex + 1 }}-{{ pagination.pageSize }} of
+          {{ selectedStore.paginationStatus.total }}
+        </div>
+
+        <div class="flex items-center justify-end space-x-2 py-4">
+          <div class="space-x-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Previous page"
+              :disabled="!table.getCanPreviousPage()"
+              @click="table.previousPage()">
+              <LucideChevronLeft />
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label="Next page"
+              :disabled="!table.getCanNextPage()"
+              @click="table.nextPage()">
+              <LucideChevronRight />
+            </Button>
+          </div>
         </div>
       </div>
     </div>
@@ -523,6 +530,11 @@ const TENANT_FILTER_KEY = 'tenant_filter'
 
 const documentStore = useDocumentStore()
 const contentsStore = useContentsStore()
+
+const selectedStore = computed(() =>
+  mode.value === 'seo_brief' ? documentStore : contentsStore
+)
+
 const { toast } = useToast()
 const api = useApi()
 

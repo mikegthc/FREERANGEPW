@@ -235,6 +235,13 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', updateElementPositionsThrottled)
   window.removeEventListener('scroll', updateElementPositionsThrottled, true)
 })
+
+// Expose helper(s) to parent components
+const getEditorHTML = () => {
+  return editor.value ? editor.value.getHTML() : ''
+}
+
+defineExpose({ getEditorHTML })
 </script>
 
 <style>

@@ -52,7 +52,7 @@
           <button
             class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
             type="button"
-            @click="generate({ operation: 'tldr' })">
+            @click="generate({ operation: 'generate summary' })">
             <LucidePencil
               :size="16"
               class="color-icon-interactive" />
@@ -61,7 +61,7 @@
           <button
             class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
             type="button"
-            @click="generate({ operation: 'section for heading' })">
+            @click="generate({ operation: 'generate section for heading' })">
             <LucidePencil
               :size="16"
               class="color-icon-interactive" />
@@ -70,7 +70,7 @@
           <button
             class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
             type="button"
-            @click="generate({ operation: 'faq' })">
+            @click="generate({ operation: 'generate faq' })">
             <LucidePencil
               :size="16"
               class="color-icon-interactive" />

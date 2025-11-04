@@ -1,6 +1,6 @@
 <template>
   <div
-    class="color-bg w-full fixed top-0 left-0 z-10 flex justify-between align-center py-2 px-6 w-100 border-b shadow-sm h-14">
+    class="color-bg w-full fixed top-0 left-0 z-10 flex justify-between align-center py-2 px-2 w-100 border-b shadow-sm h-14">
     <div class="flex gap-2 items-center align-center min-w-[300px]">
       <slot name="header_left"></slot>
     </div>

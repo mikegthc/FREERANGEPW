@@ -144,6 +144,104 @@
               class="text-purple-600" />
             Fix spelling & grammer
           </button>
+
+          <div
+            class="relative group"
+            @mouseenter="open('item2')"
+            @mouseleave="close('item2')">
+            <div
+              class="flex p-1.5 items-center gap-2 self-stretch cursor-pointer">
+              <LucideRefreshCcwDot
+                :size="16"
+                class="text-purple-600" />
+              Change Tone
+              <LucideChevronRight
+                :size="16"
+                class="ml-auto" />
+            </div>
+
+            <!-- Flyout -->
+            <div class="absolute left-full -top-16 pl-2">
+              <div
+                v-show="openMenu.item2"
+                class="w-[17rem] rounded-md color-bg shadow-md border">
+                <ul class="p-2 overflow-y-auto visiblescrollbar">
+                  <li
+                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                    <button
+                      class="flex items-center justify-between py-2 px-4 w-full"
+                      @click="changeTone('Authoritative')">
+                      Authoritative
+                    </button>
+                  </li>
+                  <li
+                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                    <button
+                      class="flex items-center justify-between py-2 px-4 w-full"
+                      @click="changeTone('Empathetic')">
+                      Empathetic
+                    </button>
+                  </li>
+                  <li
+                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                    <button
+                      class="flex items-center justify-between py-2 px-4 w-full"
+                      @click="changeTone('Informative')">
+                      Informative
+                    </button>
+                  </li>
+                  <li
+                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                    <button
+                      class="flex items-center justify-between py-2 px-4 w-full"
+                      @click="changeTone('Informal')">
+                      Informal
+                    </button>
+                  </li>
+                  <li
+                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                    <button
+                      class="flex items-center justify-between py-2 px-4 w-full"
+                      @click="changeTone('Inspirational')">
+                      Inspirational
+                    </button>
+                  </li>
+                  <li
+                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                    <button
+                      class="flex items-center justify-between py-2 px-4 w-full"
+                      @click="changeTone('Formal')">
+                      Formal
+                    </button>
+                  </li>
+                  <li
+                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                    <button
+                      class="flex items-center justify-between py-2 px-4 w-full"
+                      @click="changeTone('Friendly')">
+                      Friendly
+                    </button>
+                  </li>
+                  <li
+                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                    <button
+                      class="flex items-center justify-between py-2 px-4 w-full"
+                      @click="changeTone('Persuasive')">
+                      Persuasive
+                    </button>
+                  </li>
+                  <li
+                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                    <button
+                      class="flex items-center justify-between py-2 px-4 w-full"
+                      @click="changeTone('Promotional')">
+                      Promotional
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
         </nav>
 
         <div class="text-zinc-500 text-xs p-2 hidden">Use AI to do more</div>
@@ -247,6 +345,13 @@ const rewriteWithKeywords = () => {
   rewrite({
     operation: 'rewrite with keywords',
     keywords: selectedCheckboxes.value
+  })
+}
+
+const changeTone = (tone: string) => {
+  rewrite({
+    operation: 'change tone',
+    tone: tone
   })
 }
 
