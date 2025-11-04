@@ -2,6 +2,7 @@ export type StreamingEvents = {
   onDelta?: (chunk: string) => void
   onResponseID?: (text: string) => void
   onFinal?: (result: object) => void
+  onNoOp?: (result: object) => void
   onDone?: () => void
   onError?: (err: Error) => void
 }
@@ -44,6 +45,10 @@ export async function streamSSE(
 
           case 'response_id':
             events.onResponseID?.(data)
+            break
+
+          case 'no_op':
+            events.onNoOp?.(JSON.parse(data))
             break
 
           case 'replacement':

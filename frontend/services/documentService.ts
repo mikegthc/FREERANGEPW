@@ -12,6 +12,7 @@ import type { DocumentMetadata } from '~/types/metadata'
 type StreamingEvents = {
   onDelta?: (chunk: string) => void
   onFinal?: (result: object) => void
+  onNoOp?: (result: object) => void
   onResponseID?: (text: string) => void
   onDone?: () => void
   onError?: (err: Error) => void
