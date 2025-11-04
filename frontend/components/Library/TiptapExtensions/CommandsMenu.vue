@@ -96,6 +96,7 @@
 </template>
 
 <script lang="ts" setup>
+import { marked } from 'marked'
 import {
   LucideHeading1,
   LucideHeading2,
@@ -109,6 +110,8 @@ import {
 import { DocumentService } from '~/services/documentService'
 import { useContentStore } from '~/store/content'
 import { useBlockMapperStore } from '~/store/blockMapper'
+import { insertEditorContent } from '~/utils/editor'
+import type { Editor } from '@tiptap/vue-3'
 
 const contentStore = useContentStore()
 const blockMapper = useBlockMapperStore()
@@ -182,7 +185,6 @@ const generatedResult = ref('')
 const newCurrent = ref<string | null>(null)
 
 const generate = async (operation: any) => {
-  console.log('generate operation:', operation)
   const blockID = getSelectionCustomBlockID()
   const documentID = contentStore.document?.id
   if (!documentID || !blockID) return
@@ -207,46 +209,12 @@ const generate = async (operation: any) => {
       },
       onResponseID: (text: string) => (responseID.value = text),
       onFinal: (result) => {
+        generatedResult.value = result.replacement
         newCurrent.value = result.new_current
       },
       onDone: () => console.log('✅ stream finished')
     }
   )
-
-  /*
-  const selection = getSelectedText()
-  const blockID = getSelectionCustomBlockID()
-  const documentID = contentStore.document?.id
-
-  if (!documentID || !blockID) return
-
-  rewritePayload.value = {
-    ...operation,
-    response_id: responseID.value,
-    selection: newSelection.value ?? selection,
-    current_content: newCurrent.value
-  }
-
-  replacementResult.value = ''
-  activeMenu.value = 3
-
-  DocumentService.rewriteContentDocumentContent(
-    documentID,
-    blockID,
-    rewritePayload.value,
-    {
-      onDelta: (chunk) => {
-        console.log('delta:', chunk)
-        replacementResult.value += chunk
-      },
-      onResponseID: (text: string) => (responseID.value = text),
-      onFinal: (result) => {
-        newCurrent.value = result.new_current
-        newSelection.value = result.replacement
-      },
-      onDone: () => console.log('✅ stream finished')
-    }
-  )*/
 }
 
 const deleteSlash = (): boolean => {
@@ -277,12 +245,13 @@ const acceptText = (newText: string) => {
 
   // Place cursor at the end of the customBlock and insert text
   const endPos = Math.max(0, $from.end(targetDepth) - 1)
-  editor
-    .chain()
-    .focus()
-    .setTextSelection({ from: endPos, to: endPos })
-    .insertContent(newText)
-    .run()
+  editor.chain().focus().setTextSelection({ from: endPos, to: endPos }).run()
+
+  // Get document ID for block creation
+  const documentID = contentStore.document?.id
+
+  // Use helper function to insert content - it will handle markdown parsing and multi-block insertion
+  insertEditorContent(editor as Editor, newText, 'markdown', documentID)
 
   step.value = 'initial'
 }

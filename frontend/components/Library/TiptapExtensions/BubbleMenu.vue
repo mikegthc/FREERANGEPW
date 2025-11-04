@@ -179,6 +179,8 @@ import { useContentStore } from '~/store/content'
 import type { Selection } from '@tiptap/pm/state'
 import { TextSelection } from '@tiptap/pm/state'
 import { toMarkdown } from '~/utils/markdown'
+import { insertEditorContent } from '~/utils/editor'
+import { useToast } from '~/components/ui/toast'
 
 const contentStore = useContentStore()
 
@@ -187,6 +189,8 @@ interface PHItem {
   label: string
   icon: LucideIcon
 }
+
+const { toast } = useToast()
 
 const { editor } = defineProps<{ editor: Editor }>()
 
@@ -382,25 +386,27 @@ const getCurrentCustomBlockMarkdown = (): string => {
 }
 
 const replaceText = (newText: string) => {
+  if (!editor) return false
+
   const { state, view } = editor
-  const { selection, schema, tr } = state
-  const { $from } = selection
+  const { selection } = state
+  const { from, to } = selection
 
-  // Find the nearest customBlock parent
-  const customBlockPos =
-    $from.blockRange()?.parent?.type.name === 'customBlock'
-      ? $from.before()
-      : $from.path.findIndex(
-          (_, idx) => $from.node(idx).type.name === 'customBlock'
-        )
+  // Delete the current selection
+  if (!selection.empty) {
+    editor.chain().focus().deleteRange({ from, to }).run()
+  }
 
-  if (customBlockPos === -1) return false
+  // Get document ID for multi-block insertion support
+  const documentID = contentStore.document?.id
 
-  // Replace whatever is selected inside that customBlock
-  const textNode = schema.text(newText)
-  tr.replaceSelectionWith(textNode)
+  // Insert the markdown content using insertEditorContent
+  // This will handle markdown parsing and multi-block insertion
+  insertEditorContent(editor, newText, 'markdown', documentID)
 
-  view.dispatch(tr)
+  // Close the menu after insertion
+  activeMenu.value = 1
+
   return true
 }
 
@@ -443,8 +449,19 @@ const rewrite = async (operation: any) => {
       },
       onResponseID: (text: string) => (responseID.value = text),
       onFinal: (result) => {
+        replacementResult.value = result.replacement
         newCurrent.value = result.new_current
         newSelection.value = result.replacement
+      },
+      onNoOp: (result) => {
+        replacementResult.value = ''
+        newCurrent.value = null
+        newSelection.value = null
+        activeMenu.value = 1
+        toast({
+          title: result.reason,
+          variant: 'destructive'
+        })
       },
       onDone: () => console.log('✅ stream finished')
     }

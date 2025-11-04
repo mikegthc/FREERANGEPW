@@ -20,7 +20,7 @@
     v-else>
     <div
       class="flex p-3 flex-col justify-center items-start gap-2 border-b color-border self-stretch text-sm break-all">
-      {{ result }}
+      <VueShowdown :markdown="normalizedMarkdown" />
     </div>
     <template v-if="result">
       <form
@@ -94,6 +94,7 @@ import {
   LucideSparkles,
   LucideX
 } from 'lucide-vue-next'
+import { VueShowdown } from 'vue-showdown'
 
 const props = defineProps<{
   result: string
@@ -101,6 +102,10 @@ const props = defineProps<{
 }>()
 
 const promptInput = ref('')
+
+const normalizedMarkdown = computed(() => {
+  return props.result.replace(/\\n/g, '\n')
+})
 
 const emit = defineEmits<{
   (e: 'accept', value: string): void
