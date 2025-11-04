@@ -19,6 +19,7 @@
       <div
         class="flex px-0 pt-1 pb-2 items-center gap-0.5 self-stretch text-xs color-text-muted">
         Suggested keywords
+        <LucideInfo class="w-3 h-3" />
       </div>
       <div
         class="flex pb-2 items-center content-center gap-1 self-stretch flex-wrap">
@@ -38,12 +39,19 @@
 </template>
 
 <script lang="ts" setup>
-import { LucideCopy } from 'lucide-vue-next'
+import { LucideCopy, LucideInbox, LucideInfo } from 'lucide-vue-next'
 import { useContentStore } from '~/store/content'
+import { useToast } from './ui/toast'
 
 const { keywordsAnalysis } = useContentStore()
 
+const { toast } = useToast()
+
 const copyToClipboard = (text: string) => {
+  toast({
+    description: 'Copied to clipboard',
+    variant: 'default'
+  })
   navigator.clipboard.writeText(text)
 }
 
