@@ -1,0 +1,141 @@
+<template>
+  <Accordion
+    type="single"
+    collapsible
+    v-model="openValue"
+    class="w-full border-0">
+    <AccordionItem value="headlines">
+      <AccordionTrigger class="hover:no-underline py-3">
+        <div class="flex items-center justify-start gap-2">
+          <div class="w-4 h-4">
+            <LucideCheck
+              class="w-4 h-4 color-icon-success"
+              v-if="unsolvedIssueCount === 0" />
+            <LucideTriangleAlert
+              class="w-4 h-4 color-icon-warning"
+              v-else />
+          </div>
+          <div class="flex flex-col text-sm items-start">
+            <div class="font-semibold">Headlines</div>
+            <div
+              class="font-normal color-text-success"
+              v-if="unsolvedIssueCount === 0">
+              Good
+            </div>
+            <div
+              class="font-normal color-text-warning"
+              v-else>
+              {{ unsolvedIssueCount }} issue{{
+                unsolvedIssueCount > 1 ? 's' : ''
+              }}
+              found
+            </div>
+          </div>
+        </div>
+      </AccordionTrigger>
+      <AccordionContent class="border-t-0 py-3">
+        <div class="flex flex-col gap-2">
+          <div class="flex gap-2">
+            <div class="pt-1 shrink-0">
+              <LucideCheck
+                class="w-4 h-4 color-icon-success"
+                v-if="headlinesIssues.one_h1" />
+              <LucideTriangleAlert
+                class="w-4 h-4 color-icon-warning"
+                v-else />
+            </div>
+            <div class="text-sm flex-1 color-text-muted">
+              Exactly one H1 exists
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <div class="pt-1 shrink-0">
+              <LucideCheck
+                class="w-4 h-4 color-icon-success"
+                v-if="headlinesIssues.primary_keyword_in_h1" />
+              <LucideTriangleAlert
+                class="w-4 h-4 color-icon-warning"
+                v-else />
+            </div>
+            <div class="text-sm flex-1 color-text-muted">
+              Primary keyword present in the H1
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <div class="pt-1 shrink-0">
+              <LucideCheck
+                class="w-4 h-4 color-icon-success"
+                v-if="headlinesIssues.different_h1" />
+              <LucideTriangleAlert
+                class="w-4 h-4 color-icon-warning"
+                v-else />
+            </div>
+            <div class="text-sm flex-1 color-text-muted">
+              H1 different from meta title
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <div class="pt-1 shrink-0">
+              <LucideCheck
+                class="w-4 h-4 color-icon-success"
+                v-if="headlinesIssues.h1_length" />
+              <LucideTriangleAlert
+                class="w-4 h-4 color-icon-warning"
+                v-else />
+            </div>
+            <div class="text-sm flex-1 color-text-muted">
+              H1 length is {{ h1Length ?? 0 }} char(s)
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <div class="pt-1 shrink-0">
+              <LucideCheck
+                class="w-4 h-4 color-icon-success"
+                v-if="headlinesIssues.question_in_headlines" />
+              <LucideTriangleAlert
+                class="w-4 h-4 color-icon-warning"
+                v-else />
+            </div>
+            <div class="text-sm flex-1 color-text-muted">
+              At least one question in headlines
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <div class="pt-1 shrink-0">
+              <LucideCheck
+                class="w-4 h-4 color-icon-success"
+                v-if="headlinesIssues.number_of_headlines" />
+              <LucideTriangleAlert
+                class="w-4 h-4 color-icon-warning"
+                v-else />
+            </div>
+            <div class="text-sm flex-1 color-text-muted">
+              Number of headlines is {{ headerCount }}
+            </div>
+          </div>
+        </div>
+      </AccordionContent>
+    </AccordionItem>
+  </Accordion>
+</template>
+
+<script setup lang="ts">
+import { LucideCheck, LucideTriangleAlert } from 'lucide-vue-next'
+const props = defineProps<{
+  headlinesIssues: any
+  h1Length: number
+  headerCount: number
+}>()
+
+const unsolvedIssueCount = computed(
+  () =>
+    Object.values(props.headlinesIssues).filter((issue: any) => issue === false)
+      .length
+)
+
+const openValue = ref<string | undefined>(undefined)
+
+watchEffect(() => {
+  openValue.value = unsolvedIssueCount.value > 0 ? 'headlines' : undefined
+})
+</script>

@@ -5,6 +5,9 @@
       <div
         class="w-[27.5rem] h-full"
         v-if="sideMenu != null">
+        <ContentSideMenuStructure
+          v-if="sideMenu === 'structure'"
+          @on-close="sideMenu = null" />
         <ContentSideMenuHeading
           v-if="sideMenu === 'heading'"
           @on-close="sideMenu = null" />
@@ -18,6 +21,15 @@
     </transition>
     <div
       class="flex p-2 flex-col flex-shrink-0 items-start gap-2 self-stretch border-l color-border">
+      <Button
+        class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
+        :class="{
+          'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white ':
+            sideMenu === 'structure'
+        }"
+        @click="toggleSideMenu('structure')">
+        <LucideShapes class="w-4 h-4 shrink-0" />
+      </Button>
       <Button
         class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
         :class="{
@@ -53,6 +65,7 @@
 import {
   LucideGitCompare,
   LucideHeading1,
+  LucideShapes,
   LucideTextSelect
 } from 'lucide-vue-next'
 
