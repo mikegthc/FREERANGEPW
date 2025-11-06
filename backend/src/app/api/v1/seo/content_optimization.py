@@ -4,6 +4,7 @@ import json
 import math
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from typing import Any, TypedDict, cast
+from uuid import uuid4
 
 from bs4 import BeautifulSoup
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -17,6 +18,7 @@ from openai.types.chat.chat_completion import ChatCompletion
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.inspection import inspect as sa_inspect
 
 from src.app.api.dependencies import (
     get_ai_service,
@@ -25,6 +27,7 @@ from src.app.api.dependencies import (
     get_rag_service,
 )
 from src.app.core.db.database import get_db
+from src.app.core.utils.common import get_n_lexorank
 from src.app.core.utils.html import (
     extract_og_metadata_from_content_analysis,
     extract_og_metadata_from_html,
@@ -65,12 +68,15 @@ from src.app.schemas.content_optimization import (
     ContentOptimizationUpdate,
     GenerateRequest,
     MultiPageContentCreate,
+    MultiPageContentUpdate,
+    MultiRewriteRequest,
     PageContentBatchRequest,
     PageContentCreate,
     PageContentResponse,
     PageContentUpdate,
     PageMetadataResponse,
     PageMetadataUpdate,
+    ReplaceRangeRequest,
     RewriteMetadataRequest,
     RewriteRequest,
 )
@@ -479,6 +485,70 @@ async def create_page_contents(
 
 
 @router.post(
+    "/{content_optimization_id}/page_contents/update-multi",
+    response_model=list[PageContentResponse],
+)
+async def update_page_contents(
+    content_optimization_id: int,
+    batch_request: MultiPageContentUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Sequence[EditablePageContent]:
+    # 0) Basic input guard
+    if not batch_request.page_contents:
+        raise HTTPException(status_code=400, detail="No page contents provided")
+
+    requested_ids = [pc.id for pc in batch_request.page_contents]
+
+    # 1) Fetch all requested items
+    db_page_contents = await crud_page_content.multi_get(db, db_ids=requested_ids)
+
+    # 2) Ensure we found all of them (and in case multi_get preserves order, we still validate)
+    if not db_page_contents:
+        raise HTTPException(status_code=404, detail="PageContent not found")
+
+    found_ids = {pc.id for pc in db_page_contents}
+    missing = [pid for pid in requested_ids if pid not in found_ids]
+    if missing:
+        raise HTTPException(
+            status_code=404,
+            detail={
+                "message": "Some PageContent items were not found",
+                "missing_ids": missing,
+            },
+        )
+
+    # 3) Belonging check: fail if any item is under a different ContentOptimization
+    if any(pc.document_id != content_optimization_id for pc in db_page_contents):
+        raise HTTPException(
+            status_code=400,
+            detail="One or more PageContents do not belong to the specified ContentOptimization",
+        )
+
+    try:
+        # 5) Perform the multi-update (your multi_update strips 'id' before calling single update)
+        updated_page_contents = await crud_page_content.multi_update(
+            db=db,
+            db_objs=db_page_contents,
+            obj_ins=batch_request.page_contents,
+        )
+    except IntegrityError:
+        # e.g., unique constraint on position inside a snapshot
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Page content with this position already exists in this snapshot",
+        )
+    except ValueError as e:
+        # e.g., alignment/ID mismatch raised by multi_update
+        raise HTTPException(status_code=400, detail=str(e))
+
+    # 6) Return in the same order as the request (your multi_update already aligns by id)
+    # If your response model uses Pydantic with orm_mode=True, returning ORM objects is fine.
+    # Otherwise, map to PageContentResponse.from_orm(...) or a serializer.
+    return updated_page_contents
+
+
+@router.post(
     "/{content_optimization_id}/page_contents/delete-multi",
     status_code=status.HTTP_204_NO_CONTENT,
 )
@@ -514,6 +584,201 @@ async def restore_page_contents(
     )
 
     return list(db_page_contents)
+
+
+@router.post(
+    "/{content_optimization_id}/page_contents/replace-multi",
+    response_model=list[PageContentResponse],
+)
+async def replace_page_contents_range(
+    content_optimization_id: int,
+    req: ReplaceRangeRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[EditablePageContent]:
+    if not req.page_content_ids:
+        if req.replacements:
+            raise HTTPException(
+                status_code=400,
+                detail="page_content_ids cannot be empty when providing replacements",
+            )
+        return []
+
+    async def _do_once() -> list[EditablePageContent]:
+        # 1) Load selection
+        db_objs = await crud_page_content.multi_get(db, db_ids=req.page_content_ids)
+        doc_ids = {o.document_id for o in db_objs}
+        if len(doc_ids) != 1 or doc_ids.pop() != content_optimization_id:
+            raise HTTPException(
+                status_code=400,
+                detail="All rows must belong to the specified ContentOptimization",
+            )
+
+        # sort by document order (not by the incoming IDs)
+        db_objs_sorted = sorted(db_objs, key=lambda o: o.position)
+        first_obj, last_obj = db_objs_sorted[0], db_objs_sorted[-1]
+
+        # 2) Contiguity check (no other rows between first/last)
+        in_range_count = await db.scalar(
+            select(func.count(EditablePageContent.id)).where(
+                EditablePageContent.document_id == content_optimization_id,
+                EditablePageContent.is_deleted.is_(False),
+                EditablePageContent.position >= first_obj.position,
+                EditablePageContent.position <= last_obj.position,
+            )
+        )
+        if in_range_count != len(db_objs_sorted):
+            raise HTTPException(
+                status_code=400,
+                detail="page_content_ids must form a contiguous block in the document",
+            )
+
+        # 3) External neighbors
+        prev_pos = await db.scalar(
+            select(EditablePageContent.position)
+            .where(
+                EditablePageContent.document_id == content_optimization_id,
+                EditablePageContent.is_deleted.is_(False),
+                EditablePageContent.position < first_obj.position,
+            )
+            .order_by(EditablePageContent.position.desc())
+            .limit(1)
+        )
+        next_pos = await db.scalar(
+            select(EditablePageContent.position)
+            .where(
+                EditablePageContent.document_id == content_optimization_id,
+                EditablePageContent.is_deleted.is_(False),
+                EditablePageContent.position > last_obj.position,
+            )
+            .order_by(EditablePageContent.position.asc())
+            .limit(1)
+        )
+
+        # 3a) Optional concurrency detection
+        if req.prev_position is not None and req.prev_position != prev_pos:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "conflict": "prev_neighbor_changed",
+                    "server_prev": prev_pos,
+                    "client_prev_hint": req.prev_position,
+                },
+            )
+        if req.next_position is not None and req.next_position != next_pos:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "conflict": "next_neighbor_changed",
+                    "server_next": next_pos,
+                    "client_next_hint": req.next_position,
+                },
+            )
+
+        # 4) Final ranks for the *new* block
+        n = len(req.replacements)
+        final_ranks = get_n_lexorank(prev_pos, next_pos, n) if n > 0 else []
+
+        # 5) PARK the originals with unique sentinel positions (no collisions)
+        #    Do NOT try to park "left of prev" or "right of next"—that can collide with others.
+        nonce = uuid4().hex[:8]
+        now = datetime.datetime.now(datetime.UTC)
+
+        # Make sure the temporary strings fit your column length; keep them compact.
+        for idx, obj in enumerate(db_objs_sorted):
+            tmp_pos = f"{obj.position}~{obj.id}~{nonce}"
+            # Guaranteed unique within (document_id, position) because it includes the row id + random suffix.
+            await crud_page_content.update(
+                db=db, db_obj=obj, obj_in={"position": tmp_pos, "updated_at": now}
+            )
+        await db.flush()  # realize parking before assigning finals
+
+        # 6) Update first k in place; create extras; delete leftovers
+        m = len(db_objs_sorted)
+        k = min(m, n)
+
+        allowed_cols = {
+            c.key for c in sa_inspect(EditablePageContent).mapper.column_attrs
+        } - {
+            "id",
+            "document_id",
+            "snapshot_id",
+            "position",
+            "created_at",
+            "updated_at",
+            "is_deleted",
+        }
+
+        # 6a) Update first k (preserve IDs)
+        for i in range(k):
+            db_obj = db_objs_sorted[i]
+            repl = req.replacements[i]
+            data = {
+                k: v
+                for k, v in repl.model_dump(exclude_unset=True).items()
+                if k in allowed_cols
+            }
+            data["position"] = final_ranks[i]
+            data["updated_at"] = now
+            await crud_page_content.update(db=db, db_obj=db_obj, obj_in=data)
+
+        # 6b) Create extras if n > m
+        created: list[EditablePageContent] = []
+        if n > m:
+            for i in range(m, n):
+                repl = req.replacements[i]
+                payload = {
+                    k: v
+                    for k, v in repl.model_dump(exclude_unset=True).items()
+                    if k in allowed_cols
+                }
+                new_row = EditablePageContent(
+                    **payload,
+                    document_id=content_optimization_id,
+                    position=final_ranks[i],
+                    is_deleted=False,
+                    created_at=now,
+                    updated_at=now,
+                )
+                db.add(new_row)
+                created.append(new_row)
+
+        # 6c) Soft delete leftovers if n < m
+        if n < m:
+            leftover_ids = [o.id for o in db_objs_sorted[n:]]
+            await crud_page_content.multi_delete(db=db, db_ids=leftover_ids)
+
+        await db.commit()
+
+        # 7) Return the fresh block ordered by the final ranks we just assigned
+        if n == 0:
+            return []
+        result = await db.execute(
+            select(EditablePageContent).where(
+                EditablePageContent.document_id == content_optimization_id,
+                EditablePageContent.is_deleted.is_(False),
+                EditablePageContent.position.in_(final_ranks),
+            )
+        )
+        items = result.scalars().all()
+        # Keep client-visible order equal to `replacements` order
+        order = {rank: i for i, rank in enumerate(final_ranks)}
+        return sorted(items, key=lambda o: order[o.position])
+
+    # One optimistic retry in case of a concurrent edit racing with us
+    for attempt in range(2):
+        try:
+            return await _do_once()
+        except IntegrityError:
+            await db.rollback()
+            if attempt == 0:
+                # Recompute neighbors and try once more
+                continue
+            raise HTTPException(
+                status_code=409,
+                detail="Concurrent modification detected; please retry the operation",
+            )
+    return []  # unreachable
 
 
 @router.get("/{content_optimization_id}/page_contents/{page_content_id}", response_model=PageContentResponse)
@@ -700,6 +965,7 @@ MAX_CONTEXT_NEIGHBOR_CHARS = 500
 STREAM_RETRY_LIMIT = 3  # one strict retry on validation failure
 MIN_KEYWORD_COVERAGE = 0.30
 ACCEPT_THRESHOLD = 0.70  # only applies to non-required validators
+SECTION_DIVIDER = "<!-- SECTION_DIVIDER -->"
 
 
 def _make_not_found_stream(meta: dict[str, Any]) -> AsyncIterator[bytes]:
@@ -768,7 +1034,9 @@ def _is_valid_generate_shape(o: dict[str, Any]) -> bool:
 
 
 def make_shape_validator(
-    rewrite_request: RewriteRequest | RewriteMetadataRequest | GenerateRequest,
+    rewrite_request: (
+        MultiRewriteRequest | RewriteRequest | RewriteMetadataRequest | GenerateRequest
+    ),
 ) -> Callable[[dict[str, Any]], ValidationResult]:
     def _v(obj: dict[str, Any]) -> ValidationResult:
         if isinstance(rewrite_request, (GenerateRequest)):
@@ -820,7 +1088,9 @@ def make_placeholder_validator(
 
 
 def make_keyword_validator(
-    req: RewriteRequest | RewriteMetadataRequest | GenerateRequest,
+    req: (
+        MultiRewriteRequest | RewriteRequest | RewriteMetadataRequest | GenerateRequest
+    ),
 ) -> Callable[[dict[str, Any]], ValidationResult] | None:
     # Only run if operation + keywords present
     if getattr(req, "operation", None) not in (
@@ -925,7 +1195,9 @@ async def _run_attempt_and_validate(
     strict: bool,
     previous_response_id: str | None,
     sse_name_map: dict[str, str],
-    rewrite_request: RewriteRequest | RewriteMetadataRequest | GenerateRequest,
+    rewrite_request: (
+        MultiRewriteRequest | RewriteRequest | RewriteMetadataRequest | GenerateRequest
+    ),
     langfuse_context: dict[str, Any],
     mask_map: dict[str, str] | None = None,
 ) -> AsyncIterator[tuple[str, bytes | AttemptOutcome]]:
@@ -1045,7 +1317,7 @@ async def _run_attempt_and_validate(
 def _sse_rewrite_stream(
     *,
     request: Request,
-    rewrite_request: RewriteRequest | RewriteMetadataRequest,
+    rewrite_request: MultiRewriteRequest | RewriteRequest | RewriteMetadataRequest,
     rendered_user: str,
     selection: str,
     current_section: str,
@@ -1054,7 +1326,7 @@ def _sse_rewrite_stream(
     section_type: str,
     mask_map: dict[str, str],
     content_optimization_id: int,
-    page_content_id: int | None = None,
+    page_content_id: list[int] | int | None = None,
     full_replace_on_generate: bool = False,
     ai_service: AIService,
 ) -> AsyncIterator[bytes]:
@@ -1066,7 +1338,7 @@ def _sse_rewrite_stream(
             getattr(rewrite_request, "current_content", None) is not None
         )
 
-        early_meta = {
+        early_meta: dict[str, Any] = {
             "operation": rewrite_request.operation.value,
             "content_optimization_id": content_optimization_id,
             "selection_start": sel_start,
@@ -1276,13 +1548,22 @@ def _sse_rewrite_stream(
             new_sel_start = 0
             new_sel_end = len(replacement)
 
+        div_replacement: list[str] | None = None
+        div_new_current: list[str] | None = None
+        div_section_type: list[str] | None = None
+
+        if SECTION_DIVIDER in replacement:
+            div_replacement = replacement.split(SECTION_DIVIDER)
+            div_new_current = new_current.split(SECTION_DIVIDER)
+            div_section_type = section_type.split(", ")
+
         final_payload: dict[str, Any] = {
-            "replacement": replacement,
+            "replacement": div_replacement if div_replacement else replacement,
             "did_change": True,
             "new_selection_start": new_sel_start,
             "new_selection_end": new_sel_end,
-            "section_type": section_type,
-            "new_current": new_current,
+            "section_type": div_section_type if div_section_type else section_type,
+            "new_current": div_new_current if div_new_current else new_current,
         }
         if getattr(rewrite_request, "keywords", None):
             assert rewrite_request.keywords is not None
@@ -1717,6 +1998,194 @@ async def rewrite_page_content(
             mask_map=mask_map,
             content_optimization_id=content_optimization_id,
             page_content_id=page_content_id,
+            full_replace_on_generate=False,  # page content does NOT special-case GENERATE
+            ai_service=ai_service,
+        ),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post("/{content_optimization_id}/page_contents/rewrite-multi")
+@observe(name="rewrite_multi_page_content", as_type="generation")
+async def rewrite_multi_page_content(
+    multi_rewrite_request: MultiRewriteRequest,
+    content_optimization_id: int,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+    rag_service: RAGService = Depends(get_rag_service),
+) -> StreamingResponse:
+    page_contents = multi_rewrite_request.page_contents
+    # Load page content
+    db_page_contents = await crud_page_content.multi_get(
+        db, db_ids=[pc.id for pc in page_contents]
+    )
+    if len(db_page_contents) != len(page_contents) or not all(db_page_contents):
+        raise HTTPException(status_code=404, detail="PageContents not found")
+
+    db_content_optimization = await crud_content_optimization.get(
+        db, id=content_optimization_id
+    )
+    if db_content_optimization is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    above_page_contents, below_page_contents = (
+        await crud_page_content.get_above_below_by_position(
+            db,
+            document_id=db_content_optimization.id,
+            prev_position=db_page_contents[0].position,
+            next_position=db_page_contents[-1].position,
+            n=5,
+        )
+    )
+
+    pre = ""
+    post = ""
+    current_section = ""
+    selection = ""
+    section_type = ""
+    sel_start = 0
+    sel_end = 0
+
+    for idx, (p_content, db_p_content) in enumerate(
+        zip(page_contents, db_page_contents)
+    ):
+
+        c_current_section: str = (
+            p_content.current_content
+            if p_content.current_content is not None
+            else (db_p_content.content or "")
+        )
+        c_selection: str = p_content.selection
+        c_selection, c_sel_start, c_sel_end = await _prepare_rewrite_selection(
+            selection=c_selection,
+            current_section=c_current_section,
+            operation=multi_rewrite_request.operation,
+            selection_start=p_content.selection_start,
+            selection_end=p_content.selection_end,
+        )
+        if c_sel_start is None or c_sel_end is None:
+            meta = {
+                "reason": "selection_not_found",
+                "operation": multi_rewrite_request.operation.value,
+            }
+            return StreamingResponse(
+                _make_not_found_stream(meta),
+                media_type="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "Connection": "keep-alive",
+                    "X-Accel-Buffering": "no",
+                },
+            )
+
+        c_pre = c_current_section[:c_sel_start]
+        c_post = c_current_section[c_sel_end:]
+
+        # Build whole selection range
+        if c_sel_start:
+            pre = c_pre
+            sel_start = c_sel_start
+        elif c_sel_end < len(c_current_section):
+            post = c_post
+
+        sel_end += (
+            c_sel_end
+            if idx == len(page_contents) or idx == 0
+            else c_sel_end + len(SECTION_DIVIDER)
+        )
+
+        selection += c_selection + SECTION_DIVIDER
+        current_section += c_current_section + SECTION_DIVIDER
+
+        # Constraints
+        c_section_type = getattr(db_p_content, "type", None) or "Paragraph"
+        section_type += c_section_type + ", "
+
+        target_length = compute_target_length(
+            multi_rewrite_request.operation, c_section_type, len(c_selection)
+        )
+    selection = selection.rstrip(SECTION_DIVIDER)
+    current_section = current_section.rstrip(SECTION_DIVIDER)
+    section_type = section_type.rstrip(", ")
+
+    language = (
+        db_content_optimization.language.value
+        if isinstance(db_content_optimization.language, LanguageEnum)
+        else None
+    )
+
+    # Context
+    prev_section = "\n".join(
+        page_content.content for page_content in above_page_contents
+    )
+    next_section = "\n".join(
+        page_content.content for page_content in below_page_contents
+    )
+    prev_short = trim_context(prev_section, MAX_CONTEXT_NEIGHBOR_CHARS)
+    next_short = trim_context(next_section, MAX_CONTEXT_NEIGHBOR_CHARS)
+    try:
+        rag_context = "\n\n".join(
+            f"score: {knowledge['score']}\ntext: {knowledge['text']}"
+            for knowledge in await rag_service.retrieve(current_section, ai_service)
+        )
+
+    except Exception as e:
+        logger.error(f"Error retrieving RAG context: {str(e)}")
+        rag_context = None
+
+    # Mask protected spans in selection
+    masked_selection, mask_map = mask_text(selection)
+
+    # Prompt context
+    ctx = {
+        "operation": (
+            multi_rewrite_request.operation.value
+            if multi_rewrite_request.operation
+            else ""
+        ),
+        "keywords": (
+            ", ".join(multi_rewrite_request.keywords)
+            if multi_rewrite_request.keywords
+            else None
+        ),
+        "target_length": target_length,
+        "language": language or None,
+        "extra_prompt": (
+            (multi_rewrite_request.prompt or "")
+            if multi_rewrite_request.operation == RewriteOperation.CUSTOM
+            else ""
+        ),
+        "selection": selection,
+        "prev_short": prev_short,
+        "next_short": next_short,
+        "pre": pre[-MAX_CONTEXT_NEIGHBOR_CHARS:],
+        "post": post[:MAX_CONTEXT_NEIGHBOR_CHARS],
+        "masked_selection": masked_selection,
+        "section_type": section_type,
+        "rag_context": rag_context,
+    }
+    rendered_user = _render_rewrite_user_prompt(ctx)
+
+    return StreamingResponse(
+        _sse_rewrite_stream(
+            request=request,
+            rewrite_request=multi_rewrite_request,
+            rendered_user=rendered_user,
+            selection=selection,
+            current_section=current_section,
+            sel_start=sel_start,
+            sel_end=sel_end,
+            section_type=section_type,
+            mask_map=mask_map,
+            content_optimization_id=content_optimization_id,
+            page_content_id=[db_pc.id for db_pc in db_page_contents],
             full_replace_on_generate=False,  # page content does NOT special-case GENERATE
             ai_service=ai_service,
         ),

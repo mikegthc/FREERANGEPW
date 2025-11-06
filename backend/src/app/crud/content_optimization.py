@@ -26,6 +26,7 @@ from src.app.schemas.content_optimization import (
     ContentOptimizationUpdate,
     MultiPageContentCreate,
     PageContentCreate,
+    PageContentReferencableUpdate,
     PageContentUpdate,
 )
 
@@ -224,6 +225,31 @@ class PageContentCRUD(
         await db.refresh(db_obj)
         return db_obj
 
+    async def multi_get(
+        self,
+        db: AsyncSession,
+        *,
+        db_ids: Sequence[int],
+        include_deleted: bool = False,
+    ) -> Sequence[EditablePageContent]:
+        """Get multiple page contents by IDs."""
+        if not db_ids:
+            return []
+
+        uniq_ids = {int(i) for i in db_ids}
+        query = select(self.model).where(self.model.id.in_(uniq_ids))
+        if not include_deleted:
+            query = query.where(self.model.is_deleted.is_(False))
+
+        result = await db.execute(query)
+        items = result.scalars().all()
+        # Order items according to input IDs
+        if not items or {item.id for item in items} != uniq_ids:
+            raise HTTPException(
+                status_code=404, detail="One or more PageContent items not found"
+            )
+        return sorted(items, key=lambda x: db_ids.index(x.id))
+
     async def multi_create(
         self,
         db: AsyncSession,
@@ -290,15 +316,32 @@ class PageContentCRUD(
         db: AsyncSession,
         *,
         db_objs: Sequence[EditablePageContent],
-        obj_ins: Sequence[PageContentUpdate | dict[str, Any]],
+        obj_ins: Sequence[PageContentReferencableUpdate],
     ) -> Sequence[EditablePageContent]:
         """Update multiple section blocks."""
         if len(db_objs) != len(obj_ins):
             raise ValueError("db_objs and obj_ins must have the same length")
 
-        updated_items = []
+        # Align db_objs to the order of obj_ins by id
+        db_map = {o.id: o for o in db_objs}
+        try:
+            db_objs = [db_map[item.id] for item in obj_ins]
+        except KeyError:
+            raise ValueError("db_objs and obj_ins must reference the same IDs")
+
+        if any(db_obj.id != obj_in.id for db_obj, obj_in in zip(db_objs, obj_ins)):
+            raise ValueError("db_objs and obj_ins must be aligned by ID")
+
+        updated_items: list[EditablePageContent] = []
         for db_obj, obj_in in zip(db_objs, obj_ins):
-            updated_item = await self.update(db=db, db_obj=db_obj, obj_in=obj_in)
+            # Validate into the update schema, then dump excluding unset fields
+            data = PageContentUpdate.model_validate(obj_in).model_dump(
+                exclude_unset=True
+            )
+            # Critically: don't allow id to be part of the update payload
+            data.pop("id", None)
+
+            updated_item = await self.update(db=db, db_obj=db_obj, obj_in=data)
             updated_items.append(updated_item)
 
         return updated_items
@@ -385,6 +428,45 @@ class PageContentCRUD(
             .where(
                 self.model.document_id == db_obj.document_id,
                 self.model.position > db_obj.position,
+                self.model.is_deleted.is_(False),
+            )
+            .order_by(self.model.position.asc())
+            .limit(n)
+        )
+
+        above_result = await db.execute(above_query)
+        below_result = await db.execute(below_query)
+
+        above = above_result.scalars().all()
+        below = below_result.scalars().all()
+
+        return above, below
+
+    async def get_above_below_by_position(
+        self,
+        db: AsyncSession,
+        *,
+        document_id: int,
+        prev_position: str | None,
+        next_position: str | None,
+        n: int = 1,
+    ) -> tuple[Sequence[EditablePageContent], Sequence[EditablePageContent]]:
+        """Get the sections immediately above and below the given section."""
+        above_query = (
+            select(self.model)
+            .where(
+                self.model.document_id == document_id,
+                self.model.position <= prev_position,
+                self.model.is_deleted.is_(False),
+            )
+            .order_by(self.model.position.desc())
+            .limit(n)
+        )
+        below_query = (
+            select(self.model)
+            .where(
+                self.model.document_id == document_id,
+                self.model.position >= next_position,
                 self.model.is_deleted.is_(False),
             )
             .order_by(self.model.position.asc())

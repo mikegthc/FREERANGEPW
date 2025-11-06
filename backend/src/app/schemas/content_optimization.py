@@ -100,6 +100,16 @@ class PageContentUpdate(PositionSchema, PageContentBase):
     content: Annotated[str | None, AfterValidator(clean_html)] = None
 
 
+class PageContentReferencableUpdate(PositionSchema, PageContentBase):
+    """Schema for updating page content."""
+
+    id: int
+    position: str | None = None
+    type: str | None = None
+    level: int | None = None
+    content: Annotated[str | None, AfterValidator(clean_html)] = None
+
+
 class PageContentCreate(PositionSchema, PageContentBase):
     """Schema for updating page content."""
 
@@ -118,6 +128,28 @@ class MultiPageContentCreate(PositionSchema, BaseModel):
     page_contents: Annotated[
         list[PageContentCreate], Field(min_length=1, max_length=100)
     ]
+
+
+class MultiPageContentUpdate(PositionSchema, BaseModel):
+    """Schema for updating multiple page contents."""
+
+    page_contents: Annotated[
+        list[PageContentReferencableUpdate], Field(min_length=1, max_length=100)
+    ]
+
+
+class PageContentReplacement(BaseModel):
+    # Use the same names your EditablePageContent columns use.
+    # Add any optional fields your model supports (e.g., title, attributes, heading_level, etc.)
+    type: str
+    level: int | None = None
+    content: Annotated[str | None, AfterValidator(clean_html)] = None
+    # ... add more optional fields as needed
+
+
+class ReplaceRangeRequest(PositionSchema, BaseModel):
+    page_content_ids: list[int]  # ordered + contiguous
+    replacements: list[PageContentReplacement]  # ordered
 
 
 class PageContentBatchRequest(BaseModel):
@@ -208,6 +240,61 @@ class RewriteRequest(BaseModel):
 
         if ss is not None and se is not None and se < ss:
             raise ValueError("selection_end must be >= selection_start")
+
+        return self
+
+
+class SingleContentSection(BaseModel):
+    id: int
+    selection: str = Field(..., min_length=0, max_length=8000)
+    selection_start: int | None = None
+    selection_end: int | None = None
+    current_content: str | None = None
+
+
+class MultiRewriteRequest(BaseModel):
+    operation: RewriteOperation
+    keywords: list[str] | None = None
+    prompt: str | None = None
+    response_id: str | None = None
+
+    page_contents: list[SingleContentSection] = Field(..., min_length=1, max_length=20)
+
+    @field_validator("keywords", mode="before")
+    def normalize_keywords(cls, v: Sequence[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        # Flatten / trim / dedupe, keep order
+        seen = set()
+        norm: list[str] = []
+        for k in v:
+            k2 = (k or "").strip()
+            if k2 and k2.lower() not in seen:
+                norm.append(k2)
+                seen.add(k2.lower())
+        return norm or None
+
+    @model_validator(mode="after")
+    def enforce_operation_requirements(self) -> Self:
+        op: RewriteOperation = self.operation
+        keywords: list[str] | None = self.keywords
+        prompt: str | None = self.prompt
+
+        if op == RewriteOperation.REWRITE_WITH_KEYWORDS and not keywords:
+            raise ValueError("keywords are required for REWRITE_WITH_KEYWORDS")
+
+        if op == RewriteOperation.CUSTOM:
+            if not prompt or not prompt.strip():
+                raise ValueError("prompt is required for CUSTOM operation")
+        for section in self.page_contents:
+            ss, se = section.selection_start, section.selection_end
+            if (ss is None) ^ (se is None):
+                raise ValueError(
+                    "selection_start and selection_end must both be provided or both be omitted"
+                )
+
+            if ss is not None and se is not None and se < ss:
+                raise ValueError("selection_end must be >= selection_start")
 
         return self
 
