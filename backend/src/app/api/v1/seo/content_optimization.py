@@ -15,7 +15,8 @@ from langfuse import get_client as get_langfuse_client
 from langfuse import observe
 from loguru import logger
 from openai.types.chat.chat_completion import ChatCompletion
-from sqlalchemy import func, select
+from sqlalchemy import String, func, select
+from sqlalchemy import cast as sa_cast
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.inspection import inspect as sa_inspect
@@ -124,7 +125,8 @@ async def get_content_optimizations(
             base_q = base_q.outerjoin(
                 TrackedPage, TrackedPage.document_id == ContentOptimization.brief_id
             ).where(
-                ContentOptimization.brief.has(
+                sa_cast(ContentOptimization.id, String).like(f"{search}%")
+                | ContentOptimization.brief.has(
                     (Brief.title.ilike(f"%{search}%"))
                     | (Brief.description.ilike(f"%{search}%"))
                     | (Brief.focus_keyword.ilike(f"%{search}%"))

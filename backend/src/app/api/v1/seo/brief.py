@@ -12,7 +12,8 @@ from bs4 import BeautifulSoup, Tag
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi_limiter.depends import RateLimiter
 from loguru import logger
-from sqlalchemy import func, select
+from sqlalchemy import String, func, select
+from sqlalchemy import cast as sa_cast
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -99,8 +100,11 @@ async def get_briefs(
     if search:
         search = search.strip()
         if search:
-            base_q = base_q.outerjoin(TrackedPage, TrackedPage.document_id == Brief.id).where(
-                Brief.title.ilike(f"%{search}%")
+            base_q = base_q.outerjoin(
+                TrackedPage, TrackedPage.document_id == Brief.id
+            ).where(
+                sa_cast(Brief.id, String).like(f"{search}%")
+                | Brief.title.ilike(f"%{search}%")
                 | Brief.description.ilike(f"%{search}%")
                 | Brief.focus_keyword.ilike(f"%{search}%")
                 | TrackedPage.main_url.ilike(f"%{search}%")
