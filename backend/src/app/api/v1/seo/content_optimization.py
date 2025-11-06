@@ -986,6 +986,18 @@ def _render_rewrite_user_prompt(ctx: dict[str, Any]) -> str:
     return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
 
 
+def _render_rewrite_user_metadata_prompt(ctx: dict[str, Any]) -> str:
+    langfuse = get_langfuse_client()
+    prompt = langfuse.get_prompt("rewrite/user-metadata")
+    return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
+
+
+def _render_generate_user_fullpage_prompt(ctx: dict[str, Any]) -> str:
+    langfuse = get_langfuse_client()
+    prompt = langfuse.get_prompt("generate/user-fullpage")
+    return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
+
+
 def _render_generate_user_prompt(ctx: dict[str, Any]) -> str:
     langfuse = get_langfuse_client()
     prompt = langfuse.get_prompt("generate/user")
@@ -2217,9 +2229,12 @@ async def rewrite_metadata(
     if db_content_optimization is None:
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
 
-    db_page_snapshot = db_content_optimization.page_snapshot
-    if db_page_snapshot is None:
-        raise HTTPException(status_code=404, detail="PageSnapshot not found")
+    all_db_contents = await crud_page_content.get_by_document(
+        db, document_id=content_optimization_id
+    )
+    full_page_content = "\n\n".join(
+        pc.content for pc in all_db_contents if pc.content is not None
+    )
 
     current_metadata = await get_content_optimization_metadata(
         content_optimization_id, db, current_user
@@ -2301,10 +2316,10 @@ async def rewrite_metadata(
         "post": post[:MAX_CONTEXT_NEIGHBOR_CHARS],
         "masked_selection": masked_selection,
         "section_type": section_type,
-        "page_markdown": db_page_snapshot.content,
+        "page_markdown": full_page_content,
         "rag_context": rag_context,
     }
-    rendered_user = _render_rewrite_user_prompt(ctx)
+    rendered_user = _render_rewrite_user_metadata_prompt(ctx)
 
     return StreamingResponse(
         _sse_rewrite_stream(
@@ -2408,7 +2423,20 @@ async def generate_page_content(
         "section_type": section_type,
         "rag_context": rag_context,
     }
-    rendered_user = _render_generate_user_prompt(ctx)
+    if generate_request.operation in (
+        GenerateOperation.GENERATE_FAQ,
+        GenerateOperation.GENERATE_SUMMARY,
+    ):
+        all_db_contents = await crud_page_content.get_by_document(
+            db, document_id=content_optimization_id
+        )
+        full_page_content = "\n\n".join(
+            pc.content for pc in all_db_contents if pc.content is not None
+        )
+        ctx["page_markdown"] = full_page_content
+        rendered_user = _render_generate_user_fullpage_prompt(ctx)
+    else:
+        rendered_user = _render_generate_user_prompt(ctx)
 
     return StreamingResponse(
         _sse_generate_stream(
