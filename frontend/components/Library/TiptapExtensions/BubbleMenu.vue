@@ -139,6 +139,7 @@
       <LibraryTiptapExtensionsAIResultMenu
         type="rewrite"
         :result="replacementResult"
+        :is-multi-rewrite="isMultiRewrite"
         @accept="replaceText"
         @tryagain="rewrite(rewritePayload)"
         @discard="discard"
@@ -181,8 +182,10 @@ import { TextSelection } from '@tiptap/pm/state'
 import { toMarkdown } from '~/utils/markdown'
 import { insertEditorContent } from '~/utils/editor'
 import { useToast } from '~/components/ui/toast'
+import { useBlockMapperStore } from '~/store/blockMapper'
 
 const contentStore = useContentStore()
+const blockMapper = useBlockMapperStore()
 
 interface PHItem {
   value: string
@@ -385,7 +388,169 @@ const getCurrentCustomBlockMarkdown = (): string => {
   return ''
 }
 
-const replaceText = (newText: string) => {
+const resolveBlockId = (blockId: any): number | null => {
+  if (blockId === null || blockId === undefined) return null
+
+  // Handle temp IDs (strings starting with 'temp-')
+  if (typeof blockId === 'string' && blockId.startsWith('temp-')) {
+    const resolved = blockMapper.resolveId(blockId)
+    return resolved !== null && typeof resolved === 'number' ? resolved : null
+  }
+
+  // Handle string numbers (e.g., '1127')
+  if (typeof blockId === 'string' && /^\d+$/.test(blockId)) {
+    return parseInt(blockId, 10)
+  }
+
+  // Handle actual numbers
+  if (typeof blockId === 'number') {
+    return blockId
+  }
+
+  return null
+}
+
+const getSelectedBlocksData = (): Array<{
+  id: number
+  selection: string
+  current_content: string
+}> | null => {
+  if (!editor) {
+    console.log('[getSelectedBlocksData] No editor')
+    return null
+  }
+
+  const { state } = editor
+  const { selection } = state
+  const { from, to } = selection
+
+  console.log('[getSelectedBlocksData] Selection:', {
+    from,
+    to,
+    empty: selection.empty
+  })
+
+  if (selection.empty) {
+    console.log('[getSelectedBlocksData] Selection is empty')
+    return null
+  }
+
+  const blocks: Map<
+    number,
+    { id: number; selection: string; current_content: string }
+  > = new Map()
+
+  let nodesFound = 0
+  let customBlocksFound = 0
+
+  // Traverse all nodes in the selection
+  state.doc.nodesBetween(from, to, (node, pos) => {
+    nodesFound++
+    console.log(`[getSelectedBlocksData] Node found at pos ${pos}:`, {
+      type: node.type.name,
+      attrs: node.attrs,
+      nodeSize: node.nodeSize
+    })
+
+    if (node.type.name === 'customBlock') {
+      customBlocksFound++
+      console.log(`[getSelectedBlocksData] CustomBlock found at pos ${pos}:`, {
+        id: node.attrs.id,
+        type: node.attrs.type
+      })
+
+      const blockId = resolveBlockId(node.attrs.id)
+      console.log(`[getSelectedBlocksData] Resolved block ID:`, {
+        original: node.attrs.id,
+        resolved: blockId
+      })
+
+      if (blockId === null) {
+        console.log('[getSelectedBlocksData] Block ID is null, skipping')
+        return
+      }
+
+      // Get the full content of this block
+      const blockHTML = getHTMLFromFragment(node.content, editor.schema)
+      const blockMarkdown = toMarkdown(blockHTML)
+
+      // Calculate the selection within this block
+      const blockStart = pos + 1 // +1 to skip the customBlock node itself
+      const blockEnd = pos + node.nodeSize - 1
+
+      console.log(`[getSelectedBlocksData] Block bounds:`, {
+        blockStart,
+        blockEnd,
+        selectionFrom: from,
+        selectionTo: to
+      })
+
+      // Determine what part of the selection overlaps with this block
+      const selectionStart = Math.max(from, blockStart)
+      const selectionEnd = Math.min(to, blockEnd)
+
+      if (selectionStart < selectionEnd) {
+        // Get the selected content within this block
+        const selectedFragment = state.doc.slice(selectionStart, selectionEnd)
+        const selectedHTML = getHTMLFromFragment(
+          selectedFragment.content,
+          editor.schema
+        )
+        const selectedMarkdown = toMarkdown(selectedHTML)
+
+        console.log(
+          `[getSelectedBlocksData] Adding block ${blockId} with selection:`,
+          {
+            selectionMarkdown: selectedMarkdown.substring(0, 50) + '...',
+            blockMarkdown: blockMarkdown.substring(0, 50) + '...'
+          }
+        )
+
+        // If this block is already in the map, use the full block content as selection
+        if (blocks.has(blockId)) {
+          blocks.set(blockId, {
+            id: blockId,
+            selection: blockMarkdown, // Use full block if multiple selections
+            current_content: blockMarkdown
+          })
+        } else {
+          blocks.set(blockId, {
+            id: blockId,
+            selection: selectedMarkdown || blockMarkdown,
+            current_content: blockMarkdown
+          })
+        }
+      } else if (!blocks.has(blockId)) {
+        console.log(
+          `[getSelectedBlocksData] Adding block ${blockId} (full block)`
+        )
+        // Block is partially selected or fully selected, include it
+        blocks.set(blockId, {
+          id: blockId,
+          selection: blockMarkdown,
+          current_content: blockMarkdown
+        })
+      }
+    }
+  })
+
+  console.log(`[getSelectedBlocksData] Summary:`, {
+    totalNodesFound: nodesFound,
+    customBlocksFound,
+    blocksInMap: blocks.size
+  })
+
+  const result = Array.from(blocks.values())
+  console.log('[getSelectedBlocksData] Result:', result)
+  return result.length > 0 ? result : null
+}
+
+// Computed property to track selected blocks
+const selectedBlocksData = computed(() => {
+  return getSelectedBlocksData()
+})
+
+const replaceText = (newText: string | string[]) => {
   if (!editor) return false
 
   const { state, view } = editor
@@ -400,9 +565,12 @@ const replaceText = (newText: string) => {
   // Get document ID for multi-block insertion support
   const documentID = contentStore.document?.id
 
+  // Handle both string and array (for multi-rewrite, but we'll process it later)
+  const textToInsert = Array.isArray(newText) ? newText[0] : newText
+
   // Insert the markdown content using insertEditorContent
   // This will handle markdown parsing and multi-block insertion
-  insertEditorContent(editor, newText, 'markdown', documentID)
+  insertEditorContent(editor, textToInsert, 'markdown', documentID)
 
   // Close the menu after insertion
   activeMenu.value = 1
@@ -414,58 +582,109 @@ const rewritePayload = ref(null)
 const responseID = ref<string | null>(null)
 const newCurrent = ref<string | null>(null)
 const newSelection = ref<string | null>(null)
+const isMultiRewrite = ref(false)
 
 const rewrite = async (operation: any) => {
-  const selection = getSelectedText()
-  const { from, to } = editor.state.selection
-  const fragment = editor.state.doc.slice(from, to).content
-  const selectionHTML = getHTMLFromFragment(fragment, editor.schema)
-  const selectionMarkdown = toMarkdown(selectionHTML)
-
-  const blockMarkdown = getCurrentCustomBlockMarkdown()
-
-  const blockID = getSelectionCustomBlockID()
   const documentID = contentStore.document?.id
+  if (!documentID) return
 
-  if (!documentID || !blockID) return
+  // Check if multiple blocks are selected
+  const selectedBlocks = getSelectedBlocksData()
 
-  rewritePayload.value = {
-    ...operation,
-    response_id: responseID.value,
-    selection: newSelection.value ?? selectionMarkdown,
-    current_content: newCurrent.value ?? blockMarkdown
-  }
-
-  replacementResult.value = ''
-  activeMenu.value = 3
-
-  DocumentService.rewriteContentDocumentContent(
-    documentID,
-    blockID,
-    rewritePayload.value,
-    {
-      onDelta: (chunk) => {
-        replacementResult.value += chunk
-      },
-      onResponseID: (text: string) => (responseID.value = text),
-      onFinal: (result) => {
-        replacementResult.value = result.replacement
-        newCurrent.value = result.new_current
-        newSelection.value = result.replacement
-      },
-      onNoOp: (result) => {
-        replacementResult.value = ''
-        newCurrent.value = null
-        newSelection.value = null
-        activeMenu.value = 1
-        toast({
-          title: result.reason,
-          variant: 'destructive'
-        })
-      },
-      onDone: () => console.log('✅ stream finished')
+  if (selectedBlocks && selectedBlocks.length > 1) {
+    // Multi-block rewrite
+    isMultiRewrite.value = true
+    rewritePayload.value = {
+      ...operation,
+      response_id: responseID.value,
+      page_contents: selectedBlocks
     }
-  )
+
+    replacementResult.value = ''
+    activeMenu.value = 3
+
+    DocumentService.rewriteMultiContentDocumentContent(
+      documentID,
+      rewritePayload.value,
+      {
+        onDelta: (chunk) => {
+          // For multi-rewrite, chunks might be JSON strings or deltas
+          // We'll accumulate and parse on final
+          replacementResult.value += chunk
+        },
+        onResponseID: (text: string) => (responseID.value = text),
+        onFinal: (result: any) => {
+          // Handle multi-rewrite response
+          // The result should contain replacement array and other fields
+          replacementResult.value = result.replacement
+            ? Array.isArray(result.replacement)
+              ? JSON.stringify(result)
+              : result.replacement
+            : JSON.stringify(result)
+        },
+        onNoOp: (result: any) => {
+          replacementResult.value = ''
+          activeMenu.value = 1
+          toast({
+            title: result.reason || 'Operation cancelled',
+            variant: 'destructive'
+          })
+        },
+        onDone: () => console.log('✅ multi-rewrite stream finished')
+      }
+    )
+  } else {
+    // Single block rewrite (existing logic)
+    isMultiRewrite.value = false
+    const selection = getSelectedText()
+    const { from, to } = editor.state.selection
+    const fragment = editor.state.doc.slice(from, to).content
+    const selectionHTML = getHTMLFromFragment(fragment, editor.schema)
+    const selectionMarkdown = toMarkdown(selectionHTML)
+
+    const blockMarkdown = getCurrentCustomBlockMarkdown()
+    const blockID = getSelectionCustomBlockID()
+
+    if (!blockID) return
+
+    rewritePayload.value = {
+      ...operation,
+      response_id: responseID.value,
+      selection: newSelection.value ?? selectionMarkdown,
+      current_content: newCurrent.value ?? blockMarkdown
+    }
+
+    replacementResult.value = ''
+    activeMenu.value = 3
+
+    DocumentService.rewriteContentDocumentContent(
+      documentID,
+      blockID,
+      rewritePayload.value,
+      {
+        onDelta: (chunk) => {
+          replacementResult.value += chunk
+        },
+        onResponseID: (text: string) => (responseID.value = text),
+        onFinal: (result: any) => {
+          replacementResult.value = result.replacement || ''
+          newCurrent.value = result.new_current || null
+          newSelection.value = result.replacement || null
+        },
+        onNoOp: (result: any) => {
+          replacementResult.value = ''
+          newCurrent.value = null
+          newSelection.value = null
+          activeMenu.value = 1
+          toast({
+            title: result.reason || 'Operation cancelled',
+            variant: 'destructive'
+          })
+        },
+        onDone: () => console.log('✅ stream finished')
+      }
+    )
+  }
 }
 
 onUnmounted(() => {
@@ -474,6 +693,7 @@ onUnmounted(() => {
 
 const discard = () => {
   activeMenu.value = 1
+  isMultiRewrite.value = false
 }
 
 const handleClose = () => {
@@ -491,6 +711,7 @@ watch(activeMenu, (newValue) => {
     responseID.value = null
     newCurrent.value = null
     newSelection.value = null
+    isMultiRewrite.value = false
   }
 })
 
