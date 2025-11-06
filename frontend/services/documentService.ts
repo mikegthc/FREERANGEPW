@@ -171,6 +171,22 @@ const rewriteContentDocumentContent = (
   )
 }
 
+const rewriteMultiContentDocumentContent = (
+  id: number,
+  payload: any,
+  events?: StreamingEvents
+) => {
+  return streamSSE(
+    `/api/content-optimizations/${id}/page_contents/rewrite-multi`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    },
+    events
+  )
+}
+
 const generateContentDocumentContent = (
   id: number,
   block_id: number,
@@ -245,6 +261,7 @@ export const DocumentService = {
   deleteMultiContentBlocks,
   restoreMultiContentBlocks,
   rewriteContentDocumentContent,
+  rewriteMultiContentDocumentContent,
   generateContentDocumentContent,
   fetchContentMetadata,
   updateContentMetadata,
