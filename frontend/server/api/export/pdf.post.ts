@@ -5,8 +5,11 @@ export default defineEventHandler(async (event) => {
   try {
     const body = await readBody<{ html: string; filename?: string }>(event)
     const html = body?.html || ''
-    const filename =
-      (body?.filename || 'document').replace(/[^a-z0-9\-\_\s]/gi, '_') + '.pdf'
+    // Use the provided filename if it includes .pdf extension, otherwise append it
+    const filename = body?.filename?.endsWith('.pdf')
+      ? body.filename
+      : (body?.filename || 'document').replace(/[^a-z0-9\-\_\s]/gi, '_') +
+        '.pdf'
 
     if (!html || html.trim().length === 0) {
       setResponseStatus(event, 400)
@@ -33,7 +36,7 @@ export default defineEventHandler(async (event) => {
     const pdf = await page.pdf({
       format: 'A4',
       printBackground: true,
-      margin: { top: '10mm', right: '10mm', bottom: '12mm', left: '10mm' }
+      margin: { top: '20mm', right: '20mm', bottom: '20mm', left: '20mm' }
     })
 
     await page.close()
