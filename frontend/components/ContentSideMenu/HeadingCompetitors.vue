@@ -77,7 +77,7 @@
 import { ref } from 'vue'
 import { ChevronDownIcon, LucideCopy, LucideSearch } from 'lucide-vue-next'
 import { useContentStore } from '~/store/content'
-import { useToast } from './ui/toast'
+import { useToast } from '~/components/ui/toast'
 
 const { toast } = useToast()
 

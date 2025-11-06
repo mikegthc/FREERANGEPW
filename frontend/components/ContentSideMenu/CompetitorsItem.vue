@@ -89,7 +89,7 @@
 
 <script lang="ts" setup>
 import { ChevronDownIcon, LucideChevronDown, LucideCopy } from 'lucide-vue-next'
-import { useToast } from './ui/toast'
+import { useToast } from '~/components/ui/toast'
 
 const props = defineProps<{
   competitor: Competitor

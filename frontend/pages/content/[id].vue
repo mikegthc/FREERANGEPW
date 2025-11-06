@@ -146,6 +146,36 @@ function cleanHtmlForWord(inputHtml: string): string {
   return html
 }
 
+function cleanHtmlForPDF(inputHtml: string): string {
+  if (!inputHtml) return inputHtml
+  let html = inputHtml
+  // Remove image blocks: <figure data-type="imageBlock">...</figure>
+  html = html.replace(
+    /<figure[^>]*data-type=["']imageBlock["'][^>]*>[\s\S]*?<\/figure>/gi,
+    ''
+  )
+  // Remove standalone <img> tags
+  html = html.replace(/<img[^>]*>/gi, '')
+  // Unwrap custom block wrapper divs to avoid extra spacing wrappers
+  html = html.replace(
+    /<div[^>]*class=["'][^"']*customBlock[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi,
+    '$1'
+  )
+  // Remove ProseMirror trailing breaks
+  html = html.replace(/<br[^>]*ProseMirror-trailingBreak[^>]*>/gi, '')
+  // Remove empty list items
+  html = html.replace(/<li>(?:\s|&nbsp;|<br\s*\/?\s*>)*<\/li>/gi, '')
+  // Remove empty paragraphs like <p></p>, <p><br></p>, <p>&nbsp;</p>
+  html = html.replace(/<p>(?:\s|&nbsp;|<br\s*\/?\s*>)*<\/p>/gi, '')
+  // Remove empty headings
+  html = html.replace(/<h[1-6]>(?:\s|&nbsp;|<br\s*\/?\s*>)*<\/h[1-6]>/gi, '')
+  // Collapse whitespace between tags
+  html = html.replace(/>\s+</g, '><')
+  // Remove repeated empty paragraphs if any left
+  html = html.replace(/(?:<p>\s*<\/p>\s*){2,}/gi, '')
+  return html
+}
+
 const route = useRoute()
 const contentDocumentID = parseInt(<string>route.params.id)
 
@@ -170,6 +200,31 @@ onUnmounted(() => {
 const tiptapRef = ref()
 const exportingPdf = ref(false)
 
+// Helper function to generate filename in format: {title_slug}-{docId}-{yyyy-mm-dd}.{ext}
+const generateFilename = (
+  title: string,
+  docId: number,
+  extension: string
+): string => {
+  // Convert title to slug (lowercase, replace spaces and special chars with hyphens)
+  const titleSlug = (title || 'document')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, '') // Remove special characters
+    .replace(/\s+/g, '-') // Replace spaces with hyphens
+    .replace(/-+/g, '-') // Replace multiple hyphens with single hyphen
+    .replace(/^-|-$/g, '') // Remove leading/trailing hyphens
+
+  // Format date as yyyy-mm-dd
+  const today = new Date()
+  const year = today.getFullYear()
+  const month = String(today.getMonth() + 1).padStart(2, '0')
+  const day = String(today.getDate()).padStart(2, '0')
+  const dateStr = `${year}-${month}-${day}`
+
+  return `${titleSlug}-${docId}-${dateStr}.${extension}`
+}
+
 const exportEditorToPDF = async () => {
   try {
     exportingPdf.value = true
@@ -180,20 +235,22 @@ const exportEditorToPDF = async () => {
         html = convertJsonToTiptap(blocks)
       }
     }
-    html = cleanHtmlForWord(html)
+    html = cleanHtmlForPDF(html)
     const title =
       contentStore.document?.title ||
       `${contentStore.document?.focus_keyword || 'Document'} (${
         contentStore.document?.language || ''
       })`
 
-    const styles = `body{font-family:Arial,Helvetica,sans-serif;line-height:1.35;color:#111;margin:0;} h1,h2,h3,h4,h5,h6{margin:10px 0 6px;} p{margin:0 0 6px;} ul,ol{margin:0 0 6px 20px;padding:0;} li{margin:0 0 4px 0;} table{border-collapse:collapse;margin:6px 0;} table,th,td{border:1px solid #ccc;} th,td{padding:6px 8px;}`
-    const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${styles}</style></head><body><div style="padding:20px; max-width:816px;">${html}</div></body></html>`
+    const filename = generateFilename(title, contentDocumentID, 'pdf')
+
+    const styles = `body{font-family:Arial,Helvetica,sans-serif;font-size:14pt;line-height:1.35;color:#111;margin:20px;} h1,h2,h3,h4,h5,h6{margin:10px 0 6px;} p{margin:0 0 6px;} ul,ol{margin:0 0 6px 20px;padding:0;} li{margin:0 0 4px 0;} table{border-collapse:collapse;margin:6px 0;} table,th,td{border:1px solid #ccc;} th,td{padding:6px 8px;}`
+    const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${styles}</style></head><body>${html}</body></html>`
 
     const res = await fetch('/api/export/pdf', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ html: fullHtml, filename: title || 'document' })
+      body: JSON.stringify({ html: fullHtml, filename })
     })
 
     if (!res.ok) throw new Error('PDF generation failed')
@@ -202,10 +259,7 @@ const exportEditorToPDF = async () => {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `${(title || 'document').replace(
-      /[^a-z0-9\\-\\_\\s]/gi,
-      '_'
-    )}.pdf`
+    a.download = filename
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
@@ -238,8 +292,10 @@ const exportEditorToWord = () => {
         contentStore.document?.language || ''
       })`
 
+    const filename = generateFilename(title, contentDocumentID, 'doc')
+
     // Minimal HTML Word-compatible document with tighter styles
-    const styles = `body{font-family:Arial,Helvetica,sans-serif;line-height:1.35;color:#111;margin:20px;} h1,h2,h3,h4,h5,h6{margin:10px 0 6px;} p{margin:0 0 6px;} ul,ol{margin:0 0 6px 20px;padding:0;} li{margin:0 0 4px 0;} table{border-collapse:collapse;margin:6px 0;} table,th,td{border:1px solid #ccc;} th,td{padding:6px 8px;}`
+    const styles = `body{font-family:Arial,Helvetica,sans-serif;font-size:12pt;line-height:1.35;color:#111;margin:20px;} h1,h2,h3,h4,h5,h6{margin:10px 0 6px;} p{margin:0 0 6px;} ul,ol{margin:0 0 6px 20px;padding:0;} li{margin:0 0 4px 0;} table{border-collapse:collapse;margin:6px 0;} table,th,td{border:1px solid #ccc;} th,td{padding:6px 8px;}`
     const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${
       title || 'document'
     }</title><style>${styles}</style></head><body>${html}</body></html>`
@@ -250,10 +306,7 @@ const exportEditorToWord = () => {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `${(title || 'document').replace(
-      /[^a-z0-9\-\_\s]/gi,
-      '_'
-    )}.doc`
+    a.download = filename
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)

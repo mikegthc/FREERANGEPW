@@ -41,7 +41,7 @@
 <script lang="ts" setup>
 import { LucideCopy, LucideInbox, LucideInfo } from 'lucide-vue-next'
 import { useContentStore } from '~/store/content'
-import { useToast } from './ui/toast'
+import { useToast } from '~/components/ui/toast'
 
 const { keywordsAnalysis } = useContentStore()
 
