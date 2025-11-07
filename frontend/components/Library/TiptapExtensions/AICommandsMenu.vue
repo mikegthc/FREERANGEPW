@@ -61,11 +61,11 @@
           <button
             class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
             type="button"
-            @click="generate({ operation: 'generate section for heading' })">
+            @click="generate({ operation: 'generate heading for section' })">
             <LucidePencil
               :size="16"
               class="color-icon-interactive" />
-            Section for Heading
+            Heading for Section
           </button>
           <button
             class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
