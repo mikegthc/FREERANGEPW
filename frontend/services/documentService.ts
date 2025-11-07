@@ -187,6 +187,27 @@ const rewriteMultiContentDocumentContent = (
   )
 }
 
+const replaceMultiContentDocumentContent = (
+  id: number,
+  payload: {
+    page_content_ids: number[]
+    replacements: Array<{
+      type: string
+      content: string
+      level?: number | null
+    }>
+  }
+) => {
+  return $fetch<ContentBlock[]>(
+    `/api/content-optimizations/${id}/page_contents/replace-multi`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: payload
+    }
+  )
+}
+
 const generateContentDocumentContent = (
   id: number,
   block_id: number,
@@ -262,6 +283,7 @@ export const DocumentService = {
   restoreMultiContentBlocks,
   rewriteContentDocumentContent,
   rewriteMultiContentDocumentContent,
+  replaceMultiContentDocumentContent,
   generateContentDocumentContent,
   fetchContentMetadata,
   updateContentMetadata,
