@@ -16,6 +16,11 @@
           :stroke-width="1" />
         Ask AI
       </button>
+      <button
+        class="flex flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
+        @click="fakeReplace">
+        Fake Replace
+      </button>
 
       <!-- P-h Selector -->
 
@@ -138,7 +143,7 @@
       class="">
       <LibraryTiptapExtensionsAIResultMenu
         type="rewrite"
-        :result="replacementResult"
+        :result="rewriteResult"
         :is-multi-rewrite="isMultiRewrite"
         @accept="replaceText"
         @tryagain="rewrite(rewritePayload)"
@@ -180,7 +185,7 @@ import { useContentStore } from '~/store/content'
 import type { Selection } from '@tiptap/pm/state'
 import { TextSelection } from '@tiptap/pm/state'
 import { toMarkdown } from '~/utils/markdown'
-
+import { parseMarkdownIntoBlocks } from '~/utils/editor'
 import { useToast } from '~/components/ui/toast'
 import { useBlockMapperStore } from '~/store/blockMapper'
 
@@ -227,7 +232,7 @@ const phItems: PHItem[] = [
   }
 ]
 
-const replacementResult = ref('')
+const rewriteResult = ref('')
 
 const phSelectOpen = ref(false)
 const phSelectedItem = computed(() =>
@@ -707,7 +712,26 @@ const detectReplacement = (
     return { kind: 'empty', groups }
   }
 
-  const inputs = Array.isArray(replacement) ? replacement : [replacement]
+  // Handle JSON string responses (e.g., from multi-rewrite API)
+  let processedReplacement: string | string[] = replacement
+
+  if (typeof replacement === 'string' && replacement.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(replacement)
+      // If it's a JSON object with a replacement field, extract it
+      if (parsed && typeof parsed === 'object' && 'replacement' in parsed) {
+        processedReplacement = parsed.replacement
+      }
+    } catch (e) {
+      // Not valid JSON, treat as regular string
+      processedReplacement = replacement
+    }
+  }
+
+  // Normalize to array for processing
+  const inputs = Array.isArray(processedReplacement)
+    ? processedReplacement
+    : [processedReplacement]
 
   for (const entry of inputs) {
     if (!entry) continue
@@ -715,12 +739,19 @@ const detectReplacement = (
     const normalized = normalizeReplacementText(entry)
     const parsedBlocks = parseMarkdownIntoBlocks(normalized)
 
-    const blocks: ReplacementBlockInfo[] = parsedBlocks.map((block) => ({
-      html: block.html,
-      markdown: block.content,
-      type: block.type,
-      level: block.level
-    }))
+    const blocks: ReplacementBlockInfo[] = parsedBlocks.map(
+      (block: {
+        html: string
+        content: string
+        type: 'heading' | 'paragraph' | 'list'
+        level?: number
+      }) => ({
+        html: block.html,
+        markdown: block.content,
+        type: block.type,
+        level: block.level
+      })
+    )
 
     groups.push({ raw: normalized, blocks })
   }
@@ -907,11 +938,31 @@ const insertMulti = (
   }
 }
 
-const replaceText = (newText: string | string[]) => {
-  if (!editor) return false
+const fakeReplace = () => {
+  rewriteResult.value = JSON.stringify({
+    replacement: [
+      '**Information on Calculation Basics:**',
+      '**Privately Used Trailer**'
+    ],
+    did_change: true,
+    new_selection_start: 0,
+    new_selection_end: 88,
+    section_type: ['Paragraph', 'Paragraph'],
+    new_current: [
+      '**Information on Calculation Basics:**',
+      '**Privately Used Trailer**, neu erworbenes Fahrzeug bei der Allianz versichern, keine juristische Person, Geburtsdatum 01.05.1965, Halter:in ist Versicherungsnehmer:in, Postleitzahl 26789 Leer, keine besondere Berufsgruppe, 750 kg zulässiges Gesamtgewicht, offener Kasten, 740 € Kaufpreis, Erstzulassung 06/2022, nicht zugelassen, Standardkennzeichen, kein Selbstbehalt, Angebotsdatum: 08.07.2025'
+    ]
+  })
+  replaceText()
+}
 
+const replaceText = () => {
+  if (!editor) return false
+  console.log('rewriteResult.value:', rewriteResult.value)
   const selectionResult = getCurrentSelectedBlockData()
-  const replacementResult = detectReplacement(newText)
+  console.log('selectionResult:', selectionResult)
+  const replacementResult = detectReplacement(rewriteResult.value)
+  console.log('replacementResult:', replacementResult)
 
   if (selectionResult.kind === 'empty' || replacementResult.kind === 'empty') {
     return false
@@ -954,7 +1005,7 @@ const rewrite = async (operation: any) => {
       page_contents: selectedBlocks
     }
 
-    replacementResult.value = ''
+    rewriteResult.value = ''
     activeMenu.value = 3
 
     DocumentService.rewriteMultiContentDocumentContent(
@@ -964,20 +1015,20 @@ const rewrite = async (operation: any) => {
         onDelta: (chunk) => {
           // For multi-rewrite, chunks might be JSON strings or deltas
           // We'll accumulate and parse on final
-          replacementResult.value += chunk
+          rewriteResult.value += chunk
         },
         onResponseID: (text: string) => (responseID.value = text),
         onFinal: (result: any) => {
           // Handle multi-rewrite response
           // The result should contain replacement array and other fields
-          replacementResult.value = result.replacement
+          rewriteResult.value = result.replacement
             ? Array.isArray(result.replacement)
               ? JSON.stringify(result)
               : result.replacement
             : JSON.stringify(result)
         },
         onNoOp: (result: any) => {
-          replacementResult.value = ''
+          rewriteResult.value = ''
           activeMenu.value = 1
           toast({
             title: result.reason || 'Operation cancelled',
@@ -1004,11 +1055,12 @@ const rewrite = async (operation: any) => {
     rewritePayload.value = {
       ...operation,
       response_id: responseID.value,
-      selection: newSelection.value ?? selectionMarkdown,
-      current_content: newCurrent.value ?? blockMarkdown
+      selection: blockMarkdown.blocks[0].selection,
+      current_content:
+        newCurrent.value ?? blockMarkdown.blocks[0].current_content
     }
 
-    replacementResult.value = ''
+    rewriteResult.value = ''
     activeMenu.value = 3
 
     DocumentService.rewriteContentDocumentContent(
@@ -1017,16 +1069,16 @@ const rewrite = async (operation: any) => {
       rewritePayload.value,
       {
         onDelta: (chunk) => {
-          replacementResult.value += chunk
+          rewriteResult.value += chunk
         },
         onResponseID: (text: string) => (responseID.value = text),
         onFinal: (result: any) => {
-          replacementResult.value = result.replacement || ''
+          rewriteResult.value = result.replacement || ''
           newCurrent.value = result.new_current || null
           newSelection.value = result.replacement || null
         },
         onNoOp: (result: any) => {
-          replacementResult.value = ''
+          rewriteResult.value = ''
           newCurrent.value = null
           newSelection.value = null
           activeMenu.value = 1

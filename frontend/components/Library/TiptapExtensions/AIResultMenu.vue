@@ -208,7 +208,7 @@ const normalizeMarkdownText = (text: string) => {
 }
 
 const emit = defineEmits<{
-  (e: 'accept', value: string | string[]): void
+  (e: 'accept'): void
   (e: 'discard'): void
   (e: 'tryagain'): void
   (e: 'customPrompt', value: string): void
@@ -217,7 +217,7 @@ const emit = defineEmits<{
 }>()
 
 const acceptText = () => {
-  emit('accept', props.result)
+  emit('accept')
 }
 
 const acceptMultiText = () => {
