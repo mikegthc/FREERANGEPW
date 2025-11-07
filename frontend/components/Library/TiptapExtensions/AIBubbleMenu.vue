@@ -350,8 +350,7 @@ const rewriteWithKeywords = () => {
 
 const changeTone = (tone: string) => {
   rewrite({
-    operation: 'change tone',
-    tone: tone
+    operation: `change tone to ${tone.toLocaleLowerCase()}`
   })
 }
 
