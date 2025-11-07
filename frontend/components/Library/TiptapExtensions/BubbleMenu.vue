@@ -782,8 +782,140 @@ const buildHtmlFromGroup = (group: ReplacementGroup): string => {
 }
 
 /**
+ * Checks if a replacement group contains list elements that should be preserved
+ */
+const groupContainsList = (group: ReplacementGroup): boolean => {
+  // First check block types
+  if (group.blocks.some((block) => block.type === 'list')) {
+    return true
+  }
+
+  // Also check HTML structure as a fallback
+  const html = buildHtmlFromGroup(group)
+  if (!html) return false
+
+  const trimmed = html.trim()
+  if (!trimmed) return false
+
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = trimmed
+
+  // Check if any child is a list element
+  return Array.from(tempDiv.children).some(
+    (child) => child.tagName === 'UL' || child.tagName === 'OL'
+  )
+}
+
+/**
+ * Checks if HTML contains list elements (ul, ol) that should be preserved
+ */
+const containsList = (html: string): boolean => {
+  if (!html) return false
+  const trimmed = html.trim()
+  if (!trimmed) return false
+
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = trimmed
+
+  // Check if any child is a list element
+  return Array.from(tempDiv.children).some(
+    (child) => child.tagName === 'UL' || child.tagName === 'OL'
+  )
+}
+
+/**
+ * Extracts list items (li elements) from HTML, removing the ul/ol wrapper
+ * This is used when replacing content within a list to avoid creating nested lists
+ */
+const extractListItems = (html: string): string => {
+  if (!html) return ''
+
+  const trimmed = html.trim()
+  if (!trimmed) return ''
+
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = trimmed
+
+  // Find all ul or ol elements and extract their li children
+  const listItems: string[] = []
+  const lists = tempDiv.querySelectorAll('ul, ol')
+
+  lists.forEach((list) => {
+    const items = list.querySelectorAll('li')
+    items.forEach((li) => {
+      listItems.push(li.outerHTML)
+    })
+  })
+
+  // If we found list items, return them joined
+  if (listItems.length > 0) {
+    return listItems.join('')
+  }
+
+  // If no list items found, return original
+  return trimmed
+}
+
+/**
+ * Checks if the current selection is inside a list (bulletList or orderedList)
+ */
+const isSelectionInList = (): boolean => {
+  if (!editor) return false
+  return editor.isActive('bulletList') || editor.isActive('orderedList')
+}
+
+/**
+ * Finds list item boundaries for the given selection range
+ * Returns the adjusted from/to positions that include complete list items
+ * Only includes list items that actually intersect with the selection
+ */
+const findListItemBoundaries = (
+  from: number,
+  to: number
+): { from: number; to: number } | null => {
+  if (!editor) return null
+
+  const { state } = editor
+  const { doc } = state
+
+  const listItemPositions: Array<{ start: number; end: number }> = []
+
+  // Find all list items that intersect with the selection range
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type.name === 'listItem') {
+      const itemStart = pos
+      const itemEnd = pos + node.nodeSize
+
+      // Only include if the list item actually intersects with the selection
+      // and has content (not empty)
+      if (itemEnd > from && itemStart < to) {
+        // Check if the list item has actual content
+        const itemText = node.textContent.trim()
+        if (itemText.length > 0) {
+          listItemPositions.push({ start: itemStart, end: itemEnd })
+        }
+      }
+      // Don't descend into list items (they're leaf nodes in this context)
+      return false
+    }
+    return true
+  })
+
+  if (listItemPositions.length === 0) {
+    return null
+  }
+
+  // Return the boundaries of all intersecting list items
+  const listItemStart = Math.min(...listItemPositions.map((p) => p.start))
+  const listItemEnd = Math.max(...listItemPositions.map((p) => p.end))
+
+  return { from: listItemStart, to: listItemEnd }
+}
+
+/**
  * Extracts inline content from HTML, removing block-level wrappers like <p> tags
  * This is used for single block replacements to avoid creating new lines
+ * Lists (ul, ol) are preserved as-is to maintain their structure
  */
 const extractInlineContent = (html: string): string => {
   if (!html) return ''
@@ -791,23 +923,28 @@ const extractInlineContent = (html: string): string => {
   const trimmed = html.trim()
   if (!trimmed) return ''
 
+  // If the content contains lists, preserve the full structure
+  if (containsList(trimmed)) {
+    return trimmed
+  }
+
   // Create a temporary DOM element to parse HTML
   const tempDiv = document.createElement('div')
   tempDiv.innerHTML = trimmed
+
+  let extractedContent = ''
 
   // If the content is wrapped in a single <p> tag, extract its inner content
   if (tempDiv.children.length === 1) {
     const child = tempDiv.children[0]
     // Check for paragraph, heading, or other block-level wrappers
     if (child.tagName === 'P' || child.tagName.match(/^H[1-6]$/)) {
-      return child.innerHTML
+      extractedContent = child.innerHTML
+    } else {
+      extractedContent = trimmed
     }
-  }
-
-  // If there are multiple block-level children, we might need to join them
-  // But for single block replacement, we typically want just the first one's content
-  if (tempDiv.children.length > 0) {
-    // If all children are block-level, extract innerHTML from each and join
+  } else if (tempDiv.children.length > 0) {
+    // If there are multiple block-level children, extract innerHTML from each
     const blockTags = [
       'P',
       'H1',
@@ -826,13 +963,21 @@ const extractInlineContent = (html: string): string => {
     )
 
     if (allBlockLevel) {
-      // For single block replacement, just get the first block's content
-      return tempDiv.children[0].innerHTML
+      // Extract innerHTML from all block-level children and join
+      extractedContent = Array.from(tempDiv.children)
+        .map((child) => child.innerHTML)
+        .join('')
+    } else {
+      extractedContent = trimmed
     }
+  } else {
+    // No children, return the trimmed content
+    extractedContent = trimmed
   }
 
-  // If it's already inline content or mixed, return as-is
-  return trimmed
+  // Clean up: remove trailing whitespace, newlines, and empty tags
+  // Replace multiple spaces with single space, but preserve HTML structure
+  return extractedContent.trim()
 }
 
 const insertSingle = (
@@ -848,9 +993,78 @@ const insertSingle = (
     return
   }
 
-  // For single block replacement, extract inline content to avoid creating new lines
   const rawHtml = buildHtmlFromGroup(replacementGroup)
-  const htmlContent = extractInlineContent(rawHtml)
+  let htmlContent = ''
+
+  // Check if we're replacing within a list
+  const isInList = isSelectionInList()
+  const replacementIsList = groupContainsList(replacementGroup)
+
+  if (isInList && replacementIsList) {
+    // Both selection and replacement are lists - extract just the list items
+    // to avoid creating nested ul/ol structures
+    htmlContent = extractListItems(rawHtml).trim()
+
+    // Find list item boundaries to replace entire list items, not partial content
+    // This prevents leaving empty list items behind
+    const boundaries = findListItemBoundaries(
+      Math.min(targetBlock.selectionFrom, targetBlock.selectionTo),
+      Math.max(targetBlock.selectionFrom, targetBlock.selectionTo)
+    )
+
+    if (boundaries) {
+      const from = boundaries.from
+      const to = boundaries.to
+
+      // Replace the list items
+      editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
+
+      // Clean up any empty list items that might have been created
+      requestAnimationFrame(() => {
+        if (!editor) return
+        const { state } = editor
+        const { doc } = state
+
+        // Find empty list items near the replacement area
+        const emptyItems: Array<{ pos: number; size: number }> = []
+
+        doc.nodesBetween(
+          Math.max(0, from - 10),
+          Math.min(doc.content.size, to + 10),
+          (node, pos) => {
+            if (node.type.name === 'listItem') {
+              const itemText = node.textContent.trim()
+              if (itemText.length === 0) {
+                // Collect empty list items to delete
+                emptyItems.push({ pos, size: node.nodeSize })
+                return false // Don't descend
+              }
+            }
+            return true
+          }
+        )
+
+        // Delete empty list items in reverse order to maintain positions
+        if (emptyItems.length > 0) {
+          const tr = state.tr
+          emptyItems
+            .sort((a, b) => b.pos - a.pos)
+            .forEach(({ pos, size }) => {
+              tr.delete(pos, pos + size)
+            })
+          editor.view.dispatch(tr)
+        }
+      })
+
+      return
+    }
+  } else if (replacementIsList) {
+    // Replacement is a list but selection is not - preserve full structure
+    htmlContent = rawHtml.trim()
+  } else {
+    // Regular content - extract inline content to avoid creating new lines
+    htmlContent = extractInlineContent(rawHtml)
+  }
 
   if (!htmlContent) {
     return
@@ -876,18 +1090,45 @@ const insertMulti = (
   }
 
   if (selectionResult.kind === 'singleBlock' && groups.length > 1) {
+    // Multiple blocks replacing content in a single block
+    const isInList = isSelectionInList()
+
     const htmlContent = groups
-      .map((group) => buildHtmlFromGroup(group))
+      .map((group) => {
+        const rawHtml = buildHtmlFromGroup(group)
+        const replacementIsList = groupContainsList(group)
+
+        if (isInList && replacementIsList) {
+          // Extract list items to avoid nested lists
+          return extractListItems(rawHtml).trim()
+        } else if (replacementIsList) {
+          // Preserve full list structure
+          return rawHtml.trim()
+        } else {
+          // Extract inline content
+          return extractInlineContent(rawHtml).trim()
+        }
+      })
       .filter(Boolean)
       .join('')
+      .trim()
 
     if (!htmlContent) {
       return
     }
 
     const targetBlock = blocks[0]
-    const from = Math.min(targetBlock.selectionFrom, targetBlock.selectionTo)
-    const to = Math.max(targetBlock.selectionFrom, targetBlock.selectionTo)
+    let from = Math.min(targetBlock.selectionFrom, targetBlock.selectionTo)
+    let to = Math.max(targetBlock.selectionFrom, targetBlock.selectionTo)
+
+    // If replacing list items, find boundaries to replace entire items
+    if (isInList && groups.some((group) => groupContainsList(group))) {
+      const boundaries = findListItemBoundaries(from, to)
+      if (boundaries) {
+        from = boundaries.from
+        to = boundaries.to
+      }
+    }
 
     editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
 
@@ -901,27 +1142,133 @@ const insertMulti = (
     group: groups[index]
   }))
 
+  // Process pairs in reverse order to maintain correct positions
   pairs
     .sort((a, b) => b.block.selectionFrom - a.block.selectionFrom)
     .forEach(({ block, group }) => {
-      const htmlContent = buildHtmlFromGroup(group)
+      const rawHtml = buildHtmlFromGroup(group)
+      const replacementIsList = groupContainsList(group)
+
+      // Check if this specific block selection is in a list
+      // We need to check the editor state at the selection position
+      let isInList = false
+      try {
+        const { state } = editor
+        const { $from } = state.selection
+        // Check if we're inside a bulletList or orderedList
+        for (let depth = $from.depth; depth > 0; depth--) {
+          const node = $from.node(depth)
+          if (
+            node.type.name === 'bulletList' ||
+            node.type.name === 'orderedList'
+          ) {
+            isInList = true
+            break
+          }
+        }
+      } catch (e) {
+        // Fallback to global check
+        isInList = isSelectionInList()
+      }
+
+      let htmlContent = ''
+      let from = Math.min(block.selectionFrom, block.selectionTo)
+      let to = Math.max(block.selectionFrom, block.selectionTo)
+
+      if (isInList && replacementIsList) {
+        // Extract list items to avoid nested lists
+        htmlContent = extractListItems(rawHtml).trim()
+
+        // Find list item boundaries to replace entire list items
+        const boundaries = findListItemBoundaries(from, to)
+        if (boundaries) {
+          from = boundaries.from
+          to = boundaries.to
+
+          // Replace the list items
+          editor
+            .chain()
+            .focus()
+            .insertContentAt({ from, to }, htmlContent)
+            .run()
+
+          // Clean up any empty list items that might have been created
+          requestAnimationFrame(() => {
+            if (!editor) return
+            const { state } = editor
+            const { doc } = state
+
+            // Find empty list items near the replacement area
+            const emptyItems: Array<{ pos: number; size: number }> = []
+
+            doc.nodesBetween(
+              Math.max(0, from - 10),
+              Math.min(doc.content.size, to + 10),
+              (node, pos) => {
+                if (node.type.name === 'listItem') {
+                  const itemText = node.textContent.trim()
+                  if (itemText.length === 0) {
+                    emptyItems.push({ pos, size: node.nodeSize })
+                    return false
+                  }
+                }
+                return true
+              }
+            )
+
+            // Delete empty list items in reverse order
+            if (emptyItems.length > 0) {
+              const tr = state.tr
+              emptyItems
+                .sort((a, b) => b.pos - a.pos)
+                .forEach(({ pos, size }) => {
+                  tr.delete(pos, pos + size)
+                })
+              editor.view.dispatch(tr)
+            }
+          })
+
+          return
+        }
+      } else if (replacementIsList) {
+        // Preserve full list structure
+        htmlContent = rawHtml.trim()
+      } else {
+        // Extract inline content
+        htmlContent = extractInlineContent(rawHtml).trim()
+      }
 
       if (!htmlContent) {
         return
       }
 
-      const from = Math.min(block.selectionFrom, block.selectionTo)
-      const to = Math.max(block.selectionFrom, block.selectionTo)
-
       editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
     })
 
+  // Handle extra groups that don't have corresponding blocks
   if (groups.length > blocks.length) {
+    const isInList = isSelectionInList()
+
     const extraHtml = groups
       .slice(blocks.length)
-      .map((group) => buildHtmlFromGroup(group))
+      .map((group) => {
+        const rawHtml = buildHtmlFromGroup(group)
+        const replacementIsList = groupContainsList(group)
+
+        if (isInList && replacementIsList) {
+          // Extract list items to avoid nested lists
+          return extractListItems(rawHtml).trim()
+        } else if (replacementIsList) {
+          // Preserve full list structure
+          return rawHtml.trim()
+        } else {
+          // Extract inline content
+          return extractInlineContent(rawHtml).trim()
+        }
+      })
       .filter(Boolean)
       .join('')
+      .trim()
 
     if (!extraHtml) {
       return
@@ -940,18 +1287,14 @@ const insertMulti = (
 
 const fakeReplace = () => {
   rewriteResult.value = JSON.stringify({
-    replacement: [
-      '**Information on Calculation Basics:**',
-      '**Privately Used Trailer**'
-    ],
+    replacement:
+      '-   **Extended** [New Price Compensation](https://www.allianz.de/auto/kfz-versicherung/neupreisentschaedigung/): If your new car trailer suffers a total loss after an accident you caused, Allianz can cover the original price for up to 24 months after registration.\n    \n-   **Waiver of Gross Negligence**: Suppose you have a [trailer accident](https://www.allianz.de/auto/anhaengerversicherung/unfall-anhaenger/) due to a moment of inattention. The full coverage trailer insurance can also cover damages caused by gross negligence.',
     did_change: true,
     new_selection_start: 0,
-    new_selection_end: 88,
-    section_type: ['Paragraph', 'Paragraph'],
-    new_current: [
-      '**Information on Calculation Basics:**',
-      '**Privately Used Trailer**, neu erworbenes Fahrzeug bei der Allianz versichern, keine juristische Person, Geburtsdatum 01.05.1965, Halter:in ist Versicherungsnehmer:in, Postleitzahl 26789 Leer, keine besondere Berufsgruppe, 750 kg zulässiges Gesamtgewicht, offener Kasten, 740 € Kaufpreis, Erstzulassung 06/2022, nicht zugelassen, Standardkennzeichen, kein Selbstbehalt, Angebotsdatum: 08.07.2025'
-    ]
+    new_selection_end: 531,
+    section_type: 'List',
+    new_current:
+      '-   **Extended** [New Price Compensation](https://www.allianz.de/auto/kfz-versicherung/neupreisentschaedigung/): If your new car trailer suffers a total loss after an accident you caused, Allianz can cover the original price for up to 24 months after registration.\n    \n-   **Waiver of Gross Negligence**: Suppose you have a [trailer accident](https://www.allianz.de/auto/anhaengerversicherung/unfall-anhaenger/) due to a moment of inattention. The full coverage trailer insurance can also cover damages caused by gross negligence.'
   })
   replaceText()
 }
