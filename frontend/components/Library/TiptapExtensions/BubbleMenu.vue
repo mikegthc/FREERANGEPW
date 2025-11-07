@@ -180,7 +180,7 @@ import { useContentStore } from '~/store/content'
 import type { Selection } from '@tiptap/pm/state'
 import { TextSelection } from '@tiptap/pm/state'
 import { toMarkdown } from '~/utils/markdown'
-import { insertEditorContent } from '~/utils/editor'
+
 import { useToast } from '~/components/ui/toast'
 import { useBlockMapperStore } from '~/store/blockMapper'
 
@@ -348,6 +348,9 @@ watch(activeMenu, async () => {
   // force Floating UI to recalc position
   const plugin = editor.view.pluginViews.find((p: any) => p.update && p.element)
   plugin?.update(editor.view, null)
+
+  const selectedBlocksData = getCurrentSelectedBlockData()
+  console.log('selectedBlocksData:', selectedBlocksData)
 })
 
 editor.on('selectionUpdate', ({ editor }) => {
@@ -376,7 +379,7 @@ const getSelectedText = () => {
   return selectedText
 }
 
-const getCurrentCustomBlockMarkdown = (): string => {
+const deprecatedGetCurrentCustomBlockMarkdown = (): string => {
   const { $from } = editor.state.selection
   for (let depth = $from.depth; depth >= 0; depth--) {
     const nodeAtDepth = $from.node(depth)
@@ -545,32 +548,383 @@ const getSelectedBlocksData = (): Array<{
   return result.length > 0 ? result : null
 }
 
-// Computed property to track selected blocks
-const selectedBlocksData = computed(() => {
-  return getSelectedBlocksData()
-})
+type SelectionKind = 'empty' | 'singleBlock' | 'multiBlock'
+
+interface SelectionBlockInfo {
+  blockId: string | number | null
+  pos: number
+  from: number
+  to: number
+  selectionFrom: number
+  selectionTo: number
+  selection: string
+  current_content: string
+}
+
+interface SelectionDetectionResult {
+  kind: SelectionKind
+  blocks: SelectionBlockInfo[]
+}
+
+type ReplacementKind = 'empty' | 'singleBlock' | 'multiBlock'
+
+interface ReplacementBlockInfo {
+  html: string
+  markdown: string
+  type: 'heading' | 'paragraph' | 'list'
+  level?: number
+}
+
+interface ReplacementGroup {
+  raw: string
+  blocks: ReplacementBlockInfo[]
+}
+
+interface ReplacementDetectionResult {
+  kind: ReplacementKind
+  groups: ReplacementGroup[]
+}
+
+const normalizeReplacementText = (text: string): string => {
+  return text.replace(/\\n/g, '\n')
+}
+
+const getCurrentSelectedBlockData = (): SelectionDetectionResult => {
+  if (!editor) {
+    return { kind: 'empty', blocks: [] }
+  }
+
+  const { state } = editor
+  const { selection } = state
+
+  if (selection.empty) {
+    return { kind: 'empty', blocks: [] }
+  }
+
+  const { from, to } = selection
+  const blocks: SelectionBlockInfo[] = []
+  const seenBlockIds = new Set<string | number | null>()
+
+  // First, find all customBlocks that intersect with the selection
+  state.doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type.name !== 'customBlock') {
+      return true
+    }
+
+    const blockId = resolveBlockId(node.attrs.id) ?? null
+
+    // Skip if we've already processed this block
+    if (seenBlockIds.has(blockId)) {
+      return false
+    }
+    seenBlockIds.add(blockId)
+
+    // Calculate block boundaries (content area, excluding the block wrapper)
+    const blockStart = pos + 1
+    const blockEnd = pos + node.nodeSize - 1
+
+    // Calculate the actual selection range within this block
+    const selectionFrom = Math.max(from, blockStart)
+    const selectionTo = Math.min(to, blockEnd)
+
+    // Only include blocks where there's actual content selected
+    // Check if selection has meaningful range inside the block
+    if (selectionFrom >= selectionTo) {
+      return false
+    }
+
+    // Calculate the selection range size within this block
+    const selectionSize = selectionTo - selectionFrom
+
+    // Ensure there's actual text content selected within the block
+    // Get the text content in the selection range within this block
+    const selectedText = state.doc.textBetween(
+      selectionFrom,
+      selectionTo,
+      ' ',
+      ' '
+    )
+    const hasContent = selectedText.trim().length > 0
+
+    // Only include blocks where:
+    // 1. There's actual text content selected, AND
+    // 2. The selection range is meaningful (not just a single character at boundary)
+    // This prevents including blocks that are just touched by the selection
+    // but don't actually have selected content
+    if (!hasContent || selectionSize < 2) {
+      return false
+    }
+
+    // Get the full content of this block (same logic as getSelectedBlocksData)
+    const blockHTML = getHTMLFromFragment(node.content, editor.schema)
+    const blockMarkdown = toMarkdown(blockHTML)
+
+    // Get the selected content within this block
+    const selectedFragment = state.doc.slice(selectionFrom, selectionTo)
+    const selectedHTML = getHTMLFromFragment(
+      selectedFragment.content,
+      editor.schema
+    )
+    const selectedMarkdown = toMarkdown(selectedHTML)
+
+    // Use selected markdown if available, otherwise use full block markdown
+    const selectionMarkdown = selectedMarkdown || blockMarkdown
+
+    blocks.push({
+      blockId,
+      pos,
+      from: blockStart,
+      to: blockEnd,
+      selectionFrom,
+      selectionTo,
+      selection: selectionMarkdown,
+      current_content: blockMarkdown
+    })
+
+    return false
+  })
+
+  if (blocks.length === 0) {
+    return { kind: 'empty', blocks }
+  }
+
+  const kind: SelectionKind = blocks.length === 1 ? 'singleBlock' : 'multiBlock'
+
+  return { kind, blocks }
+}
+
+/* Replacement Detection */
+
+const detectReplacement = (
+  replacement: string | string[]
+): ReplacementDetectionResult => {
+  const groups: ReplacementGroup[] = []
+
+  if (
+    !replacement ||
+    (Array.isArray(replacement) && replacement.length === 0)
+  ) {
+    return { kind: 'empty', groups }
+  }
+
+  const inputs = Array.isArray(replacement) ? replacement : [replacement]
+
+  for (const entry of inputs) {
+    if (!entry) continue
+
+    const normalized = normalizeReplacementText(entry)
+    const parsedBlocks = parseMarkdownIntoBlocks(normalized)
+
+    const blocks: ReplacementBlockInfo[] = parsedBlocks.map((block) => ({
+      html: block.html,
+      markdown: block.content,
+      type: block.type,
+      level: block.level
+    }))
+
+    groups.push({ raw: normalized, blocks })
+  }
+
+  const totalBlocks = groups.reduce(
+    (sum, group) => sum + group.blocks.length,
+    0
+  )
+
+  if (totalBlocks === 0) {
+    return { kind: 'empty', groups }
+  }
+
+  const kind: ReplacementKind = totalBlocks === 1 ? 'singleBlock' : 'multiBlock'
+
+  return { kind, groups }
+}
+
+const buildHtmlFromGroup = (group: ReplacementGroup): string => {
+  if (!group.blocks.length) {
+    return ''
+  }
+
+  return group.blocks
+    .map((block) => block.html)
+    .join('')
+    .trim()
+}
+
+/**
+ * Extracts inline content from HTML, removing block-level wrappers like <p> tags
+ * This is used for single block replacements to avoid creating new lines
+ */
+const extractInlineContent = (html: string): string => {
+  if (!html) return ''
+
+  const trimmed = html.trim()
+  if (!trimmed) return ''
+
+  // Create a temporary DOM element to parse HTML
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = trimmed
+
+  // If the content is wrapped in a single <p> tag, extract its inner content
+  if (tempDiv.children.length === 1) {
+    const child = tempDiv.children[0]
+    // Check for paragraph, heading, or other block-level wrappers
+    if (child.tagName === 'P' || child.tagName.match(/^H[1-6]$/)) {
+      return child.innerHTML
+    }
+  }
+
+  // If there are multiple block-level children, we might need to join them
+  // But for single block replacement, we typically want just the first one's content
+  if (tempDiv.children.length > 0) {
+    // If all children are block-level, extract innerHTML from each and join
+    const blockTags = [
+      'P',
+      'H1',
+      'H2',
+      'H3',
+      'H4',
+      'H5',
+      'H6',
+      'DIV',
+      'UL',
+      'OL',
+      'LI'
+    ]
+    const allBlockLevel = Array.from(tempDiv.children).every((child) =>
+      blockTags.includes(child.tagName)
+    )
+
+    if (allBlockLevel) {
+      // For single block replacement, just get the first block's content
+      return tempDiv.children[0].innerHTML
+    }
+  }
+
+  // If it's already inline content or mixed, return as-is
+  return trimmed
+}
+
+const insertSingle = (
+  selectionResult: SelectionDetectionResult,
+  replacementResult: ReplacementDetectionResult
+): void => {
+  if (!editor) return
+
+  const targetBlock = selectionResult.blocks[0]
+  const replacementGroup = replacementResult.groups[0]
+
+  if (!targetBlock || !replacementGroup) {
+    return
+  }
+
+  // For single block replacement, extract inline content to avoid creating new lines
+  const rawHtml = buildHtmlFromGroup(replacementGroup)
+  const htmlContent = extractInlineContent(rawHtml)
+
+  if (!htmlContent) {
+    return
+  }
+
+  const from = Math.min(targetBlock.selectionFrom, targetBlock.selectionTo)
+  const to = Math.max(targetBlock.selectionFrom, targetBlock.selectionTo)
+
+  editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
+}
+
+const insertMulti = (
+  selectionResult: SelectionDetectionResult,
+  replacementResult: ReplacementDetectionResult
+): void => {
+  if (!editor) return
+
+  const { blocks } = selectionResult
+  const { groups } = replacementResult
+
+  if (!blocks.length || !groups.length) {
+    return
+  }
+
+  if (selectionResult.kind === 'singleBlock' && groups.length > 1) {
+    const htmlContent = groups
+      .map((group) => buildHtmlFromGroup(group))
+      .filter(Boolean)
+      .join('')
+
+    if (!htmlContent) {
+      return
+    }
+
+    const targetBlock = blocks[0]
+    const from = Math.min(targetBlock.selectionFrom, targetBlock.selectionTo)
+    const to = Math.max(targetBlock.selectionFrom, targetBlock.selectionTo)
+
+    editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
+
+    return
+  }
+
+  const pairCount = Math.min(blocks.length, groups.length)
+
+  const pairs = Array.from({ length: pairCount }, (_, index) => ({
+    block: blocks[index],
+    group: groups[index]
+  }))
+
+  pairs
+    .sort((a, b) => b.block.selectionFrom - a.block.selectionFrom)
+    .forEach(({ block, group }) => {
+      const htmlContent = buildHtmlFromGroup(group)
+
+      if (!htmlContent) {
+        return
+      }
+
+      const from = Math.min(block.selectionFrom, block.selectionTo)
+      const to = Math.max(block.selectionFrom, block.selectionTo)
+
+      editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
+    })
+
+  if (groups.length > blocks.length) {
+    const extraHtml = groups
+      .slice(blocks.length)
+      .map((group) => buildHtmlFromGroup(group))
+      .filter(Boolean)
+      .join('')
+
+    if (!extraHtml) {
+      return
+    }
+
+    const lastBlock = blocks[blocks.length - 1]
+    const insertPos = Math.max(lastBlock.selectionTo, lastBlock.to)
+
+    editor
+      .chain()
+      .focus()
+      .insertContentAt({ from: insertPos, to: insertPos }, extraHtml)
+      .run()
+  }
+}
 
 const replaceText = (newText: string | string[]) => {
   if (!editor) return false
 
-  const { state, view } = editor
-  const { selection } = state
-  const { from, to } = selection
+  const selectionResult = getCurrentSelectedBlockData()
+  const replacementResult = detectReplacement(newText)
 
-  // Delete the current selection
-  if (!selection.empty) {
-    editor.chain().focus().deleteRange({ from, to }).run()
+  if (selectionResult.kind === 'empty' || replacementResult.kind === 'empty') {
+    return false
   }
 
-  // Get document ID for multi-block insertion support
-  const documentID = contentStore.document?.id
-
-  // Handle both string and array (for multi-rewrite, but we'll process it later)
-  const textToInsert = Array.isArray(newText) ? newText[0] : newText
-
-  // Insert the markdown content using insertEditorContent
-  // This will handle markdown parsing and multi-block insertion
-  insertEditorContent(editor, textToInsert, 'markdown', documentID)
+  if (
+    selectionResult.kind === 'singleBlock' &&
+    replacementResult.kind === 'singleBlock'
+  ) {
+    insertSingle(selectionResult, replacementResult)
+  } else {
+    insertMulti(selectionResult, replacementResult)
+  }
 
   // Close the menu after insertion
   activeMenu.value = 1
@@ -642,7 +996,7 @@ const rewrite = async (operation: any) => {
     const selectionHTML = getHTMLFromFragment(fragment, editor.schema)
     const selectionMarkdown = toMarkdown(selectionHTML)
 
-    const blockMarkdown = getCurrentCustomBlockMarkdown()
+    const blockMarkdown = getCurrentSelectedBlockData()
     const blockID = getSelectionCustomBlockID()
 
     if (!blockID) return
