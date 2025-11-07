@@ -1136,7 +1136,7 @@ async def langfuse_score_validator(
 ) -> ValidationResult:
     langfuse = get_langfuse_client()
     # Example structure; replace with your real call
-    prompt = langfuse.get_prompt("rewrite/eval")
+    prompt = langfuse.get_prompt("common-snippets/eval")
     schema = """{
   "helpfulness": <float 0..1>,
   "coherence": <float 0..1>,
