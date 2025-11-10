@@ -36,6 +36,7 @@ from src.app.core.utils.html import (
     extract_plain_metadata_from_html,
     extract_twitter_metadata_from_html,
 )
+from src.app.core.utils.markdown import md_to_section_list
 from src.app.core.utils.select_querying import apply_filters_select
 from src.app.core.utils.streaming import (
     BEGIN_REPL,
@@ -47,8 +48,6 @@ from src.app.core.utils.streaming import (
     mask_text,
     restore_text,
 )
-
-from src.app.core.utils.markdown import md_to_section_list
 from src.app.crud import crud_briefs, crud_content_optimization, crud_page_content
 from src.app.models.enums import (
     GenerateOperation,
