@@ -2,6 +2,7 @@ import asyncio
 import datetime
 import json
 import math
+import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from typing import Any, TypedDict, cast
 from uuid import uuid4
@@ -39,12 +40,15 @@ from src.app.core.utils.select_querying import apply_filters_select
 from src.app.core.utils.streaming import (
     BEGIN_REPL,
     END_REPL,
+    INLINE_DECOS,
     ReplacementStreamer,
     find_selection_span,
     json_sanitize_and_load,
     mask_text,
     restore_text,
 )
+
+from src.app.core.utils.markdown import md_to_section_list
 from src.app.crud import crud_briefs, crud_content_optimization, crud_page_content
 from src.app.models.enums import (
     GenerateOperation,
@@ -1013,6 +1017,48 @@ def _render_generate_user_prompt(ctx: dict[str, Any]) -> str:
 def _strip_markers(s: str) -> str:
     return s.replace(BEGIN_REPL, "").replace(END_REPL, "")
 
+
+_RE_ATX = re.compile(r"^(#{1,6})[ \t]+")
+_RE_BQ = re.compile(r"^>+[ \t]+")
+_RE_UL = re.compile(r"^[-+*][ \t]+")
+_RE_OL = re.compile(r"^[0-9]{1,9}[.)][ \t]+")
+_RE_TASK = re.compile(r"^(?:[-+*]|[0-9]{1,9}[.)])[ \t]+\[(?: |x|X)\][ \t]+")
+_BLOCK_PREFIXES = (_RE_TASK, _RE_ATX, _RE_BQ, _RE_UL, _RE_OL)
+
+
+def _line_bounds(s: str, idx: int) -> tuple[int, int]:
+    """Return (line_start_idx, line_end_idx) around idx (end exclusive)."""
+    ls = s.rfind("\n", 0, idx) + 1
+    le = s.find("\n", idx)
+    if le == -1:
+        le = len(s)
+    return ls, le
+
+
+def _line_prefix_end(line_text: str) -> int:
+    """Return index where content starts (after any block prefix)."""
+    for rx in _BLOCK_PREFIXES:
+        m = rx.match(line_text)
+        if m:
+            return m.end()
+    return 0
+
+
+def _strip_first_line_block_prefix(text: str) -> str:
+    """If the FIRST line of text starts with a block prefix, remove it."""
+    first_line_end = text.find("\n")
+    if first_line_end == -1:
+        first_line_end = len(text)
+    first = text[:first_line_end]
+    rest = text[first_line_end:]
+    for rx in _BLOCK_PREFIXES:
+        m = rx.match(first)
+        if m:
+            first = first[m.end() :]
+            return first + rest
+    return text
+
+
 # ---------------------------
 # Validators
 # ---------------------------
@@ -1553,6 +1599,12 @@ def _sse_rewrite_stream(
             return
 
         # Apply replacement
+        line_start, line_end = _line_bounds(current_section, sel_start)
+        content_start = line_start + _line_prefix_end(
+            current_section[line_start:line_end]
+        )
+        if sel_start > content_start:
+            replacement = _strip_first_line_block_prefix(replacement)
         new_current = (
             current_section[:sel_start] + replacement + current_section[sel_end:]
         )
@@ -1806,17 +1858,20 @@ def _sse_generate_stream(
             yield b"event: stream_done\ndata: {}\n\n"
             return
 
-        new_current = replacement
+        generated_sections = md_to_section_list(replacement)
+        section_types = [s["type"] for s in generated_sections]
+        new_currents = [s["content"] for s in generated_sections]
+
         new_sel_start = 0
         new_sel_end = len(replacement)
 
         final_payload: dict[str, Any] = {
-            "replacement": replacement,
-            "did_change": True,
+            "replacement": new_currents,
+            "did_generate": True,
             "new_selection_start": new_sel_start,
             "new_selection_end": new_sel_end,
-            "section_type": section_type,
-            "new_current": new_current,
+            "section_type": section_types,
+            "new_current": new_currents,
         }
         if getattr(generate_request, "keywords", None):
             assert generate_request.keywords is not None
@@ -1834,39 +1889,28 @@ def _sse_generate_stream(
     return sse_stream()
 
 
-async def _prepare_rewrite_selection(
+def _prepare_rewrite_selection(
     selection: str,
     current_section: str,
     operation: RewriteOperation,
     selection_start: int | None = None,
     selection_end: int | None = None,
 ) -> tuple[str, int | None, int | None]:
+    # Trim inline decorators from selection for robust matching,
+    # but remember what user included to re-expand later.
     start_decorator = None
     end_decorator = None
-    decorators: tuple[str, ...] = (
-        # Prefer longer first
-        "**__",
-        "__**",
-        "**_",
-        "*__",
-        "__*",
-        "_**",
-        "*_",
-        "_*",
-        "**",
-        "__",
-        "*",
-        "_",
-    )
-    for dec in decorators:
+    for dec in INLINE_DECOS:
         if selection.startswith(dec):
             start_decorator = dec
             selection = selection[len(dec) :]
+            break
+    for dec in INLINE_DECOS:
         if selection.endswith(dec):
             end_decorator = dec
             selection = selection[: -len(dec)]
+            break
 
-    # Locate selection span
     span = find_selection_span(
         current_section=current_section,
         selection=selection,
@@ -1877,14 +1921,16 @@ async def _prepare_rewrite_selection(
         return selection, None, None
     sel_start, sel_end = span
 
-    if start_decorator and current_section[:sel_start].rsplit()[-1].endswith(
-        start_decorator
-    ):
-        selection = start_decorator + selection
-        sel_start -= len(start_decorator)
-    if end_decorator and current_section[sel_end:].split()[0].startswith(end_decorator):
-        selection = selection + end_decorator
-        sel_end += len(end_decorator)
+    # Re-expand if the original source has symmetric decorators adjacent
+    if start_decorator:
+        if current_section[:sel_start].endswith(start_decorator):
+            sel_start -= len(start_decorator)
+            selection = start_decorator + selection
+    if end_decorator:
+        if current_section[sel_end:].startswith(end_decorator):
+            sel_end += len(end_decorator)
+            selection = selection + end_decorator
+
     return selection, sel_start, sel_end
 
 
@@ -1921,7 +1967,7 @@ async def rewrite_page_content(
         else (db_page_content.content or "")
     )
     selection: str = rewrite_request.selection
-    selection, sel_start, sel_end = await _prepare_rewrite_selection(
+    selection, sel_start, sel_end = _prepare_rewrite_selection(
         selection=selection,
         current_section=current_section,
         operation=rewrite_request.operation,
@@ -2083,7 +2129,7 @@ async def rewrite_multi_page_content(
             else (db_p_content.content or "")
         )
         c_selection: str = p_content.selection
-        c_selection, c_sel_start, c_sel_end = await _prepare_rewrite_selection(
+        c_selection, c_sel_start, c_sel_end = _prepare_rewrite_selection(
             selection=c_selection,
             current_section=c_current_section,
             operation=multi_rewrite_request.operation,

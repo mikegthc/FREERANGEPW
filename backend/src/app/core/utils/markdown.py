@@ -1,6 +1,10 @@
 import html
 import re
 import unicodedata
+from collections.abc import Sequence
+from typing import TypedDict
+
+from mistletoe import Document
 
 
 # ============================================================================
@@ -169,3 +173,49 @@ def _normalise_bullets(md: str) -> str:
         out.append("")
 
     return "\n".join(out)
+
+
+def _grab_source_chunk(
+    lines: Sequence[str], start_idx: int | None, next_start_idx: int | None
+) -> str:
+    end_idx = (next_start_idx or len(lines)) - 1
+    return "\n".join(lines[start_idx : end_idx + 1]).rstrip()
+
+
+class SectionData(TypedDict):
+    type: str
+    level: int | None
+    content: str
+
+
+def md_to_section_list(md_text: str) -> list[SectionData]:
+    # --------------------- render markdown → token list -------------------
+    doc = Document(md_text)
+    lines = md_text.splitlines()
+
+    flat = []
+    # --- FAQ detection disabled ---
+    # faq_q_first = faqs[0]["question"].strip()
+    # faq_a_last = faqs[-1]["answer"].strip()
+    # is_faq_section = False
+    if doc.children is None:
+        return flat
+    for i, tok in enumerate(doc.children):
+        start = tok.line_number - 1
+        next_start = (
+            doc.children[i + 1].line_number - 1 if i + 1 < len(doc.children) else None
+        )
+        content = _grab_source_chunk(lines, start, next_start)
+
+        flat.append(
+            {
+                "type": tok.__class__.__name__,
+                "level": getattr(tok, "level", None),
+                "content": content,
+            }
+        )
+
+        # --- FAQ end toggle disabled ---
+        # if is_faq_section and fuzz.token_sort_ratio(faq_a_last, content) > 70:
+        #     is_faq_section = False
+    return flat
