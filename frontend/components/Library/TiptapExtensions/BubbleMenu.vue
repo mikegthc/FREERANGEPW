@@ -145,6 +145,7 @@
         type="rewrite"
         :result="rewriteResult"
         :is-multi-rewrite="isMultiRewrite"
+        :replace-input-enabled="replaceInputEnabled"
         @accept="replaceText"
         @tryagain="rewrite(rewritePayload)"
         @discard="discard"
