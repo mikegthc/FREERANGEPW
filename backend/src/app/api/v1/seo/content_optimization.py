@@ -177,6 +177,12 @@ async def create_content_optimization(
     if (brief := await crud_briefs.get(db, id=content_optimization.brief_id)) is None:
         raise HTTPException(status_code=404, detail="Brief not found")
 
+    if brief.status != "completed":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Content Optimization can only be created for completed briefs",
+        )
+
     selected_tenant_id = content_optimization.tenant_id or brief.tenant_id
 
     if selected_tenant_id and current_user.is_superuser:
