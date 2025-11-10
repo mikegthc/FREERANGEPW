@@ -16,11 +16,6 @@
           :stroke-width="1" />
         Ask AI
       </button>
-      <button
-        class="flex flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
-        @click="fakeReplace">
-        Fake Replace
-      </button>
 
       <!-- P-h Selector -->
 
@@ -1412,20 +1407,6 @@ const insertMulti = (
       .insertContentAt({ from: insertPos, to: insertPos }, extraHtml)
       .run()
   }
-}
-
-const fakeReplace = () => {
-  rewriteResult.value = JSON.stringify({
-    replacement:
-      '-   **Extended** [New Price Compensation](https://www.allianz.de/auto/kfz-versicherung/neupreisentschaedigung/): If your new car trailer suffers a total loss after an accident you caused, Allianz can cover the original price for up to 24 months after registration.\n    \n-   **Waiver of Gross Negligence**: Suppose you have a [trailer accident](https://www.allianz.de/auto/anhaengerversicherung/unfall-anhaenger/) due to a moment of inattention. The full coverage trailer insurance can also cover damages caused by gross negligence.',
-    did_change: true,
-    new_selection_start: 0,
-    new_selection_end: 531,
-    section_type: 'List',
-    new_current:
-      '-   **Extended** [New Price Compensation](https://www.allianz.de/auto/kfz-versicherung/neupreisentschaedigung/): If your new car trailer suffers a total loss after an accident you caused, Allianz can cover the original price for up to 24 months after registration.\n    \n-   **Waiver of Gross Negligence**: Suppose you have a [trailer accident](https://www.allianz.de/auto/anhaengerversicherung/unfall-anhaenger/) due to a moment of inattention. The full coverage trailer insurance can also cover damages caused by gross negligence.'
-  })
-  replaceText()
 }
 
 const replaceText = () => {
