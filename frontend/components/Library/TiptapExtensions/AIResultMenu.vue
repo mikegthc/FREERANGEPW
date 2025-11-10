@@ -118,7 +118,8 @@
           v-model="promptInput" />
         <Button
           class="flex shrink-0 w-7 h-7 justify-center items-center p-0 rounded-full bg-violet-800"
-          :variant="'default'">
+          :variant="'default'"
+          :disabled="promptInput.length === 0">
           <LucideArrowUp
             :size="16"
             :stroke-width="2"
@@ -128,8 +129,9 @@
       <div class="flex flex-col items-start self-stretch">
         <div class="flex flex-col items-start self-stretch p-1">
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch"
-            @click="acceptText">
+            class="flex p-1.5 items-center gap-2 self-stretch disabled:opacity-50 disabled:cursor-not-allowed"
+            @click="acceptText"
+            :disabled="!replaceInputEnabled">
             <LucideCheck
               :size="16"
               :stroke-width="2"
@@ -178,6 +180,7 @@ const props = defineProps<{
   result: string
   type: 'rewrite' | 'generate'
   isMultiRewrite?: boolean
+  replaceInputEnabled?: boolean
 }>()
 
 const promptInput = ref('')

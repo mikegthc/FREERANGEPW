@@ -233,6 +233,7 @@ const phItems: PHItem[] = [
 ]
 
 const rewriteResult = ref('')
+const replaceInputEnabled = ref(true)
 
 const phSelectOpen = ref(false)
 const phSelectedItem = computed(() =>
@@ -880,22 +881,27 @@ const findListItemBoundaries = (
 
   const listItemPositions: Array<{ start: number; end: number }> = []
 
-  // Find all list items that intersect with the selection range
+  // Find all list items that actually intersect with the selection range
+  // We need to be precise - only include items where the selection actually overlaps
   doc.nodesBetween(from, to, (node, pos) => {
     if (node.type.name === 'listItem') {
       const itemStart = pos
       const itemEnd = pos + node.nodeSize
 
-      // Only include if the list item actually intersects with the selection
-      // and has content (not empty)
-      if (itemEnd > from && itemStart < to) {
-        // Check if the list item has actual content
+      // Calculate the actual overlap between selection and list item
+      const overlapStart = Math.max(from, itemStart)
+      const overlapEnd = Math.min(to, itemEnd)
+
+      // Only include if there's meaningful overlap (at least 1 character)
+      // and the list item has content
+      if (overlapEnd > overlapStart) {
         const itemText = node.textContent.trim()
+        // Only include non-empty list items
         if (itemText.length > 0) {
           listItemPositions.push({ start: itemStart, end: itemEnd })
         }
       }
-      // Don't descend into list items (they're leaf nodes in this context)
+      // Don't descend into list items
       return false
     }
     return true
@@ -1143,21 +1149,27 @@ const insertMulti = (
   }))
 
   // Process pairs in reverse order to maintain correct positions
-  pairs
-    .sort((a, b) => b.block.selectionFrom - a.block.selectionFrom)
-    .forEach(({ block, group }) => {
+  // Use async iteration to ensure each replacement completes before the next
+  const processReplacements = async () => {
+    const sortedPairs = pairs.sort(
+      (a, b) => b.block.selectionFrom - a.block.selectionFrom
+    )
+
+    for (const { block, group } of sortedPairs) {
       const rawHtml = buildHtmlFromGroup(group)
       const replacementIsList = groupContainsList(group)
 
       // Check if this specific block selection is in a list
-      // We need to check the editor state at the selection position
+      // Check at the block's position, not the global selection
       let isInList = false
       try {
         const { state } = editor
-        const { $from } = state.selection
-        // Check if we're inside a bulletList or orderedList
-        for (let depth = $from.depth; depth > 0; depth--) {
-          const node = $from.node(depth)
+        const blockFrom = Math.min(block.selectionFrom, block.selectionTo)
+        const $pos = state.doc.resolve(blockFrom)
+
+        // Check if we're inside a bulletList or orderedList at this position
+        for (let depth = $pos.depth; depth > 0; depth--) {
+          const node = $pos.node(depth)
           if (
             node.type.name === 'bulletList' ||
             node.type.name === 'orderedList'
@@ -1192,46 +1204,64 @@ const insertMulti = (
             .insertContentAt({ from, to }, htmlContent)
             .run()
 
-          // Clean up any empty list items that might have been created
-          requestAnimationFrame(() => {
-            if (!editor) return
-            const { state } = editor
-            const { doc } = state
+          // Wait for the replacement to complete, then clean up empty items
+          await new Promise((resolve) => {
+            requestAnimationFrame(() => {
+              if (!editor) {
+                resolve(undefined)
+                return
+              }
+              const { state } = editor
+              const { doc } = state
 
-            // Find empty list items near the replacement area
-            const emptyItems: Array<{ pos: number; size: number }> = []
+              // Find empty list items near the replacement area
+              const emptyItems: Array<{ pos: number; size: number }> = []
 
-            doc.nodesBetween(
-              Math.max(0, from - 10),
-              Math.min(doc.content.size, to + 10),
-              (node, pos) => {
+              // Search a wider area to catch any empty list items
+              const searchStart = Math.max(0, from - 50)
+              const searchEnd = Math.min(doc.content.size, to + 50)
+
+              doc.nodesBetween(searchStart, searchEnd, (node, pos) => {
                 if (node.type.name === 'listItem') {
                   const itemText = node.textContent.trim()
-                  if (itemText.length === 0) {
+                  // Check if list item is empty or only contains whitespace/zero-width spaces
+                  if (itemText.length === 0 || /^[\u200B\s]*$/.test(itemText)) {
                     emptyItems.push({ pos, size: node.nodeSize })
                     return false
                   }
                 }
                 return true
-              }
-            )
+              })
 
-            // Delete empty list items in reverse order
-            if (emptyItems.length > 0) {
-              const tr = state.tr
-              emptyItems
-                .sort((a, b) => b.pos - a.pos)
-                .forEach(({ pos, size }) => {
-                  tr.delete(pos, pos + size)
-                })
-              editor.view.dispatch(tr)
-            }
+              // Delete empty list items in reverse order
+              if (emptyItems.length > 0) {
+                const tr = state.tr
+                emptyItems
+                  .sort((a, b) => b.pos - a.pos)
+                  .forEach(({ pos, size }) => {
+                    tr.delete(pos, pos + size)
+                  })
+                editor.view.dispatch(tr)
+              }
+              resolve(undefined)
+            })
           })
 
-          return
+          continue
+        }
+      } else if (isInList && !replacementIsList) {
+        // Selection is in a list but replacement is not (e.g., list -> paragraph)
+        // Need to exit the list structure and replace with paragraph content
+        htmlContent = extractInlineContent(rawHtml).trim()
+
+        // Find list item boundaries to replace entire list items
+        const boundaries = findListItemBoundaries(from, to)
+        if (boundaries) {
+          from = boundaries.from
+          to = boundaries.to
         }
       } else if (replacementIsList) {
-        // Preserve full list structure
+        // Replacement is a list but selection is not - preserve full structure
         htmlContent = rawHtml.trim()
       } else {
         // Extract inline content
@@ -1239,11 +1269,109 @@ const insertMulti = (
       }
 
       if (!htmlContent) {
-        return
+        continue
       }
 
+      // Replace the content
       editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
+
+      // Wait for replacement to complete and get fresh state
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          // Additional cleanup for any empty list items that might have been created
+          if (!editor) {
+            resolve(undefined)
+            return
+          }
+
+          const { state } = editor
+          const { doc } = state
+          const emptyItems: Array<{ pos: number; size: number }> = []
+
+          // Search around the replacement area for empty list items
+          doc.nodesBetween(
+            Math.max(0, from - 50),
+            Math.min(doc.content.size, to + 50),
+            (node, pos) => {
+              if (node.type.name === 'listItem') {
+                const itemText = node.textContent.trim()
+                if (itemText.length === 0 || /^[\u200B\s]*$/.test(itemText)) {
+                  emptyItems.push({ pos, size: node.nodeSize })
+                  return false
+                }
+              }
+              return true
+            }
+          )
+
+          if (emptyItems.length > 0) {
+            const tr = state.tr
+            emptyItems
+              .sort((a, b) => b.pos - a.pos)
+              .forEach(({ pos, size }) => {
+                tr.delete(pos, pos + size)
+              })
+            editor.view.dispatch(tr)
+          }
+
+          resolve(undefined)
+        })
+      })
+    }
+  }
+
+  processReplacements().then(() => {
+    // Final cleanup pass after all replacements are complete
+    // This catches any empty list items that might have been created during the process
+    requestAnimationFrame(() => {
+      if (!editor) return
+      const { state } = editor
+      const { doc } = state
+      const emptyItems: Array<{ pos: number; size: number }> = []
+
+      // Search the entire document for empty list items (or at least a wide range)
+      // Focus on areas where we made replacements
+      const searchStart =
+        blocks.length > 0
+          ? Math.max(
+              0,
+              Math.min(
+                ...blocks.map((b) => Math.min(b.selectionFrom, b.selectionTo))
+              ) - 100
+            )
+          : 0
+      const searchEnd =
+        blocks.length > 0
+          ? Math.min(
+              doc.content.size,
+              Math.max(
+                ...blocks.map((b) => Math.max(b.selectionFrom, b.selectionTo))
+              ) + 100
+            )
+          : doc.content.size
+
+      doc.nodesBetween(searchStart, searchEnd, (node, pos) => {
+        if (node.type.name === 'listItem') {
+          const itemText = node.textContent.trim()
+          if (itemText.length === 0 || /^[\u200B\s]*$/.test(itemText)) {
+            emptyItems.push({ pos, size: node.nodeSize })
+            return false
+          }
+        }
+        return true
+      })
+
+      if (emptyItems.length > 0) {
+        const tr = state.tr
+        emptyItems
+          .sort((a, b) => b.pos - a.pos)
+          .forEach(({ pos, size }) => {
+            tr.delete(pos, pos + size)
+          })
+        editor.view.dispatch(tr)
+      }
     })
+  })
 
   // Handle extra groups that don't have corresponding blocks
   if (groups.length > blocks.length) {
@@ -1347,7 +1475,7 @@ const rewrite = async (operation: any) => {
       response_id: responseID.value,
       page_contents: selectedBlocks
     }
-
+    replaceInputEnabled.value = false
     rewriteResult.value = ''
     activeMenu.value = 3
 
@@ -1369,6 +1497,8 @@ const rewrite = async (operation: any) => {
               ? JSON.stringify(result)
               : result.replacement
             : JSON.stringify(result)
+
+          replaceInputEnabled.value = true
         },
         onNoOp: (result: any) => {
           rewriteResult.value = ''

@@ -87,6 +87,7 @@
       <LibraryTiptapExtensionsAIResultMenu
         type="generate"
         :result="generatedResult"
+        :replace-input-enabled="replaceInputEnabled"
         @accept="acceptText"
         @tryagain="generate(generatePayload)"
         @discard="discard"
@@ -182,6 +183,7 @@ const generatedText = ref('')
 const generatePayload = ref(null)
 const responseID = ref<string | null>(null)
 const generatedResult = ref('')
+const replaceInputEnabled = ref(true)
 const newCurrent = ref<string | null>(null)
 
 const generate = async (operation: any) => {
@@ -196,6 +198,7 @@ const generate = async (operation: any) => {
     selection: ''
   }
 
+  replaceInputEnabled.value = false
   generatedResult.value = ''
   step.value = 'ai-result'
 
@@ -211,6 +214,7 @@ const generate = async (operation: any) => {
       onFinal: (result) => {
         generatedResult.value = result.replacement
         newCurrent.value = result.new_current
+        replaceInputEnabled.value = true
       },
       onDone: () => console.log('✅ stream finished')
     }
