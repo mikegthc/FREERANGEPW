@@ -805,7 +805,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
                 if not brief:
                     raise ValueError(f"Brief {document_id} not found")
 
-                brief.status = status
+                brief.status = status.replace("completed", "draft")
                 brief.analysis_metadata = metadata
                 brief.completed_at = datetime.now(UTC) if status in ["completed", "completed_with_warnings"] else None
 
