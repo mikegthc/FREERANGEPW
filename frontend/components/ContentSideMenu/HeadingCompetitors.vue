@@ -77,21 +77,10 @@
 import { ref } from 'vue'
 import { ChevronDownIcon, LucideCopy, LucideSearch } from 'lucide-vue-next'
 import { useContentStore } from '~/store/content'
-import { useToast } from '~/components/ui/toast'
-
-const { toast } = useToast()
 
 const { competitorAnalysis } = useContentStore()
 
 const searchQuery = ref('')
-
-const copyToClipboard = (text: string) => {
-  toast({
-    description: 'Copied to clipboard',
-    variant: 'default'
-  })
-  navigator.clipboard.writeText(text)
-}
 
 const getHeadingColorClasses = (type: string) => {
   const headingLevel = type.substring(1, 2)
