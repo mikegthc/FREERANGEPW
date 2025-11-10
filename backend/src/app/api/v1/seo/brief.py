@@ -3,7 +3,7 @@ import json
 import time
 import uuid
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
 from urllib.parse import urlparse
 
@@ -1582,6 +1582,7 @@ async def recalculate_placements(
 async def get_brief_processing_status(
     brief_id: int,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
@@ -1837,8 +1838,8 @@ async def get_brief_processing_status(
                     progress_data.get("progress") is not None
                     and progress_data.get("progress") == 100
                 ):
-                    # If progress is 100%, ensure status is marked as completed
-                    brief.status = "completed"
+                    # If progress is 100%, ensure status is marked as draft, and processing is completed
+                    brief.status = "draft"
                     brief.analysis_metadata["processing_progress"][
                         "status"
                     ] = "completed"
@@ -1866,6 +1867,27 @@ async def get_brief_processing_status(
             logger.error(f"Error caching response: {str(e)}")
             # If caching fails, just continue
             pass
+
+        # If the brief is stuck in an in-progress state for over an hour, re-trigger processing
+        if (
+            response_data.get("status", brief.status)
+            in ("in_progress", "processing", "running")
+        ) and (
+            datetime.now(UTC)
+            - datetime.fromtimestamp(float(response_data.get("updated_at", 0.0)), UTC)
+            > timedelta(hours=1)
+        ):
+            _ = await process_brief(
+                brief_id=brief.id,
+                request=request,
+                background_tasks=background_tasks,
+                force=True,
+                db=db,
+                current_user=current_user,
+            )
+            logger.info(
+                f"Re-triggered processing for brief {brief_id} due to stale status"
+            )
 
         return response_data
 
