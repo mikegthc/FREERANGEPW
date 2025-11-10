@@ -1833,6 +1833,17 @@ async def get_brief_processing_status(
                 and "processing_progress" in brief.analysis_metadata
             ):
                 progress_data = brief.analysis_metadata["processing_progress"]
+                if (
+                    progress_data.get("progress") is not None
+                    and progress_data.get("progress") == 100
+                ):
+                    # If progress is 100%, ensure status is marked as completed
+                    brief.status = "completed"
+                    brief.analysis_metadata["processing_progress"][
+                        "status"
+                    ] = "completed"
+                    brief.completed_at = datetime.now(UTC)
+                    await db.commit()
                 response_data.update(
                     {
                         "progress": progress_data.get("progress", 0),
