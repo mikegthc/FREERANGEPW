@@ -1558,6 +1558,7 @@ def _sse_rewrite_stream(
                         accepted_obj = outcome["obj"]  # type: ignore[index]
                         accepted_usage = outcome.get("usage")
                         accepted_response_id = outcome.get("response_id")
+                    yield f"event: validation_report\ndata: {json.dumps(outcome['report'])}\n\n".encode()
                     # exit the inner generator; proceed to next attempt or finalize
                     continue
 
@@ -1822,6 +1823,7 @@ def _sse_generate_stream(
                         accepted_obj = outcome["obj"]  # type: ignore[index]
                         accepted_usage = outcome.get("usage")
                         accepted_response_id = outcome.get("response_id")
+                    yield f"event: validation_report\ndata: {json.dumps(outcome['report'])}\n\n".encode()
                     # exit the inner generator; proceed to next attempt or finalize
                     continue
 
