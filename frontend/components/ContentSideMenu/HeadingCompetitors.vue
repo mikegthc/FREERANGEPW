@@ -2,16 +2,34 @@
   <div
     class="flex flex-col items-start self-stretch border-b border-b-zinc-200">
     <div class="w-full p-2 border-b">
-      <div class="relative">
-        <LucideSearch
-          :size="14"
-          :stroke-width="2"
-          class="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
-        <Input
-          v-model="searchQuery"
-          type="text"
-          placeholder="Search..."
-          class="h-8 text-xs pl-7 pr-2 py-1" />
+      <div class="flex gap-2">
+        <Select v-model="selectedHeadingLevel">
+          <SelectTrigger class="h-8 text-xs w-16 color-text-muted">
+            <SelectValue placeholder="ALL" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="ALL">ALL</SelectItem>
+              <SelectItem value="H1">H1</SelectItem>
+              <SelectItem value="H2">H2</SelectItem>
+              <SelectItem value="H3">H3</SelectItem>
+              <SelectItem value="H4">H4</SelectItem>
+              <SelectItem value="H5">H5</SelectItem>
+              <SelectItem value="H6">H6</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        <div class="relative flex-1">
+          <LucideSearch
+            :size="14"
+            :stroke-width="2"
+            class="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
+          <Input
+            v-model="searchQuery"
+            type="text"
+            placeholder="Search..."
+            class="h-8 text-xs pl-7 pr-2 py-1" />
+        </div>
       </div>
     </div>
     <Accordion
@@ -37,7 +55,7 @@
             <div
               class="flex gap-1 border rounded-full py-1 px-2 flex-shrink-0 flex-grow-0">
               <span class="text-xs text-zinc-500">
-                Headlines: {{ competitor.heading_structure?.length ?? 0 }}
+                Headlines: {{ filteredHeadings(competitor).length }}
               </span>
               <ChevronDownIcon
                 class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
@@ -77,10 +95,19 @@
 import { ref } from 'vue'
 import { ChevronDownIcon, LucideCopy, LucideSearch } from 'lucide-vue-next'
 import { useContentStore } from '~/store/content'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 
 const { competitorAnalysis } = useContentStore()
 
 const searchQuery = ref('')
+const selectedHeadingLevel = ref('ALL')
 
 const getHeadingColorClasses = (type: string) => {
   const headingLevel = type.substring(1, 2)
@@ -103,9 +130,22 @@ const getHeadingColorClasses = (type: string) => {
 const filteredHeadings = (competitor: any) => {
   const query = searchQuery.value.trim().toLowerCase()
   const headings = competitor?.heading_structure ?? []
-  if (!query) return headings
-  return headings.filter((h: any) =>
-    (h?.text ?? '').toLowerCase().includes(query)
-  )
+
+  let filtered = headings
+
+  // Filter by search query
+  if (query) {
+    filtered = filtered.filter((h: any) =>
+      (h?.text ?? '').toLowerCase().includes(query)
+    )
+  }
+
+  // Filter by heading level
+  if (selectedHeadingLevel.value !== 'ALL') {
+    const level = parseInt(selectedHeadingLevel.value.substring(1))
+    filtered = filtered.filter((h: any) => h?.level === level)
+  }
+
+  return filtered
 }
 </script>
