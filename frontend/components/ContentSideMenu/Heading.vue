@@ -44,10 +44,6 @@ const emit = defineEmits(['onClose'])
 
 const { keywordsAnalysis } = useContentStore()
 
-const copyToClipboard = (text: string) => {
-  navigator.clipboard.writeText(text)
-}
-
 const getHeadingColorClasses = (type: string) => {
   const headingLevel = type.substring(1, 2)
 
