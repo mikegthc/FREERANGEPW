@@ -1869,25 +1869,41 @@ async def get_brief_processing_status(
             pass
 
         # If the brief is stuck in an in-progress state for over an hour, re-trigger processing
-        if (
-            response_data.get("status", brief.status)
-            in ("in_progress", "processing", "running")
-        ) and (
-            datetime.now(UTC)
-            - datetime.fromtimestamp(float(response_data.get("updated_at", 0.0)), UTC)
-            > timedelta(hours=1)
+        if response_data.get("status", brief.status) in (
+            "in_progress",
+            "processing",
+            "running",
         ):
-            _ = await process_brief(
-                brief_id=brief.id,
-                request=request,
-                background_tasks=background_tasks,
-                force=True,
-                db=db,
-                current_user=current_user,
+            now_time = datetime.now(UTC)
+            time_since_brief_update = now_time - (
+                brief.updated_at
+                if brief.updated_at
+                else datetime(1970, 1, 1, tzinfo=UTC)
             )
-            logger.info(
-                f"Re-triggered processing for brief {brief_id} due to stale status"
+            progress_data = (
+                brief.analysis_metadata["processing_progress"]
+                if brief.analysis_metadata
+                and "processing_progress" in brief.analysis_metadata
+                else {}
             )
+            time_since_analysis_update = now_time - (
+                progress_data.get("updated_at", datetime(1970, 1, 1, tzinfo=UTC))
+                or datetime(1970, 1, 1, tzinfo=UTC)
+            )
+            if time_since_brief_update > timedelta(
+                hours=1
+            ) and time_since_analysis_update > timedelta(hours=1):
+                _ = await process_brief(
+                    brief_id=brief.id,
+                    request=request,
+                    background_tasks=background_tasks,
+                    force=True,
+                    db=db,
+                    current_user=current_user,
+                )
+                logger.info(
+                    f"Re-triggered processing for brief {brief_id} due to stale status"
+                )
 
         return response_data
 
