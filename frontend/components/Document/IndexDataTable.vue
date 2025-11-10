@@ -170,13 +170,21 @@
                           {{ row.original.focus_keyword }}
                         </span>
                       </div>
-                      <div class="flex items-center gap-2 color-text-muted">
+                      <div
+                        class="flex items-center gap-2 color-text-muted group">
                         <LucideLink
                           :size="14"
                           class="shrink-0" />
                         <span class="line-clamp-1">
                           {{ row.original.tracked_page_url }}
                         </span>
+                        <button
+                          class="invisible group-hover:visible"
+                          @click="
+                            copyToClipboard(row.original.tracked_page_url || '')
+                          ">
+                          <LucideCopy :size="14" />
+                        </button>
                       </div>
                     </div>
                   </TableCell>
@@ -383,7 +391,8 @@ import {
   LucideFileEdit,
   LucideFocus,
   LucideLink,
-  LucideCircleDotDashed
+  LucideCircleDotDashed,
+  LucideCopy
 } from 'lucide-vue-next'
 import {
   DropdownMenu,

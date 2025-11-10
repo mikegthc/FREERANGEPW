@@ -89,21 +89,10 @@
 
 <script lang="ts" setup>
 import { ChevronDownIcon, LucideChevronDown, LucideCopy } from 'lucide-vue-next'
-import { useToast } from '~/components/ui/toast'
 
 const props = defineProps<{
   competitor: Competitor
 }>()
-
-const { toast } = useToast()
-
-const copyToClipboard = (text: string) => {
-  toast({
-    description: 'Copied to clipboard',
-    variant: 'default'
-  })
-  navigator.clipboard.writeText(text)
-}
 
 const getHeadingColorClasses = (type: string) => {
   const headingLevel = type.substring(1, 2)

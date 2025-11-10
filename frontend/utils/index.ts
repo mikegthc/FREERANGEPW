@@ -1,3 +1,5 @@
+import { toast } from '~/components/ui/toast'
+
 const truncate = (text: string, length: number) => {
   if (text.length > length) {
     return text.substring(0, length) + '...'
@@ -70,10 +72,20 @@ const formatRelativeTime = (dateString: string): string => {
   return date.toLocaleDateString()
 }
 
+const copyToClipboard = async (text: string): Promise<void> => {
+  if (!text || text.trim() === '') return
+  await navigator.clipboard.writeText(text)
+  toast({
+    description: 'Copied to clipboard',
+    variant: 'default'
+  })
+}
+
 export {
   truncate,
   getInitials,
   getCalculatedScore,
   getIDString,
-  formatRelativeTime
+  formatRelativeTime,
+  copyToClipboard
 }
