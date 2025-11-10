@@ -1886,8 +1886,9 @@ async def get_brief_processing_status(
                 and "processing_progress" in brief.analysis_metadata
                 else {}
             )
+
             time_since_analysis_update = now_time - (
-                progress_data.get("updated_at", datetime(1970, 1, 1, tzinfo=UTC))
+                datetime.fromtimestamp(float(progress_data.get("updated_at", 0)))
                 or datetime(1970, 1, 1, tzinfo=UTC)
             )
             if time_since_brief_update > timedelta(
