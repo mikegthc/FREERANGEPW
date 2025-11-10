@@ -41,6 +41,13 @@ export function parseMarkdownIntoBlocks(markdown: string): MarkdownBlock[] {
   // Normalize literal \n characters to actual newlines
   let normalizedMarkdown = markdown.replace(/\\n/g, '\n')
 
+  // Clean up blank lines with only whitespace (prevents unwanted line breaks)
+  // This handles cases like "\n    \n" which can create breaks in list items
+  normalizedMarkdown = normalizedMarkdown.replace(/\n[ \t]+\n/g, '\n\n')
+
+  // Also clean up multiple consecutive newlines to prevent extra breaks
+  normalizedMarkdown = normalizedMarkdown.replace(/\n{3,}/g, '\n\n')
+
   // If no newlines exist, try to split by patterns that indicate block boundaries
   if (!normalizedMarkdown.includes('\n')) {
     // Split on patterns like **1., **2., *1., *2., etc.
@@ -145,8 +152,23 @@ export function parseMarkdownIntoBlocks(markdown: string): MarkdownBlock[] {
         if (itemMatch) {
           listItems.push(line)
         } else if (line.trim() && listItems.length > 0) {
-          // Continuation of previous list item
+          // Continuation of previous list item (skip blank lines)
           listItems[listItems.length - 1] += '\n' + line
+        } else if (!line.trim() && listItems.length > 0) {
+          // Blank line - if next line is a list item, break; otherwise skip it
+          // Look ahead to see if next non-blank line is a list item
+          let j = i + 1
+          while (j < lines.length && !lines[j].trim()) {
+            j++
+          }
+          if (
+            j < lines.length &&
+            lines[j].match(/^(\s*)([-*+]|\d+\.)\s+(.+)$/)
+          ) {
+            // Next line is a list item, so this blank line separates items - break
+            break
+          }
+          // Otherwise, it's a blank line within the list item - skip it
         } else {
           break
         }

@@ -22,6 +22,8 @@ export const ImageBlock = TiptapImage.extend({
   },
 
   parseHTML() {
+    // TODO: Remove this once we have a proper figure structure in the editor
+    return []
     // Support parsing both custom <figure> structure and plain <img>
     return [
       {

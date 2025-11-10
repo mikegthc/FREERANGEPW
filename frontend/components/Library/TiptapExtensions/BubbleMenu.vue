@@ -16,6 +16,11 @@
           :stroke-width="1" />
         Ask AI
       </button>
+      <button
+        class="flex flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
+        @click="fakeReplace">
+        Fake Replace
+      </button>
 
       <!-- P-h Selector -->
 
@@ -138,7 +143,9 @@
       class="">
       <LibraryTiptapExtensionsAIResultMenu
         type="rewrite"
-        :result="replacementResult"
+        :result="rewriteResult"
+        :is-multi-rewrite="isMultiRewrite"
+        :replace-input-enabled="replaceInputEnabled"
         @accept="replaceText"
         @tryagain="rewrite(rewritePayload)"
         @discard="discard"
@@ -179,10 +186,12 @@ import { useContentStore } from '~/store/content'
 import type { Selection } from '@tiptap/pm/state'
 import { TextSelection } from '@tiptap/pm/state'
 import { toMarkdown } from '~/utils/markdown'
-import { insertEditorContent } from '~/utils/editor'
+import { parseMarkdownIntoBlocks } from '~/utils/editor'
 import { useToast } from '~/components/ui/toast'
+import { useBlockMapperStore } from '~/store/blockMapper'
 
 const contentStore = useContentStore()
+const blockMapper = useBlockMapperStore()
 
 interface PHItem {
   value: string
@@ -224,7 +233,8 @@ const phItems: PHItem[] = [
   }
 ]
 
-const replacementResult = ref('')
+const rewriteResult = ref('')
+const replaceInputEnabled = ref(true)
 
 const phSelectOpen = ref(false)
 const phSelectedItem = computed(() =>
@@ -345,6 +355,9 @@ watch(activeMenu, async () => {
   // force Floating UI to recalc position
   const plugin = editor.view.pluginViews.find((p: any) => p.update && p.element)
   plugin?.update(editor.view, null)
+
+  const selectedBlocksData = getCurrentSelectedBlockData()
+  console.log('selectedBlocksData:', selectedBlocksData)
 })
 
 editor.on('selectionUpdate', ({ editor }) => {
@@ -373,7 +386,7 @@ const getSelectedText = () => {
   return selectedText
 }
 
-const getCurrentCustomBlockMarkdown = (): string => {
+const deprecatedGetCurrentCustomBlockMarkdown = (): string => {
   const { $from } = editor.state.selection
   for (let depth = $from.depth; depth >= 0; depth--) {
     const nodeAtDepth = $from.node(depth)
@@ -385,24 +398,1056 @@ const getCurrentCustomBlockMarkdown = (): string => {
   return ''
 }
 
-const replaceText = (newText: string) => {
-  if (!editor) return false
+const resolveBlockId = (blockId: any): number | null => {
+  if (blockId === null || blockId === undefined) return null
 
-  const { state, view } = editor
+  // Handle temp IDs (strings starting with 'temp-')
+  if (typeof blockId === 'string' && blockId.startsWith('temp-')) {
+    const resolved = blockMapper.resolveId(blockId)
+    return resolved !== null && typeof resolved === 'number' ? resolved : null
+  }
+
+  // Handle string numbers (e.g., '1127')
+  if (typeof blockId === 'string' && /^\d+$/.test(blockId)) {
+    return parseInt(blockId, 10)
+  }
+
+  // Handle actual numbers
+  if (typeof blockId === 'number') {
+    return blockId
+  }
+
+  return null
+}
+
+const getSelectedBlocksData = (): Array<{
+  id: number
+  selection: string
+  current_content: string
+}> | null => {
+  if (!editor) {
+    console.log('[getSelectedBlocksData] No editor')
+    return null
+  }
+
+  const { state } = editor
   const { selection } = state
   const { from, to } = selection
 
-  // Delete the current selection
-  if (!selection.empty) {
-    editor.chain().focus().deleteRange({ from, to }).run()
+  console.log('[getSelectedBlocksData] Selection:', {
+    from,
+    to,
+    empty: selection.empty
+  })
+
+  if (selection.empty) {
+    console.log('[getSelectedBlocksData] Selection is empty')
+    return null
   }
 
-  // Get document ID for multi-block insertion support
-  const documentID = contentStore.document?.id
+  const blocks: Map<
+    number,
+    { id: number; selection: string; current_content: string }
+  > = new Map()
 
-  // Insert the markdown content using insertEditorContent
-  // This will handle markdown parsing and multi-block insertion
-  insertEditorContent(editor, newText, 'markdown', documentID)
+  let nodesFound = 0
+  let customBlocksFound = 0
+
+  // Traverse all nodes in the selection
+  state.doc.nodesBetween(from, to, (node, pos) => {
+    nodesFound++
+    console.log(`[getSelectedBlocksData] Node found at pos ${pos}:`, {
+      type: node.type.name,
+      attrs: node.attrs,
+      nodeSize: node.nodeSize
+    })
+
+    if (node.type.name === 'customBlock') {
+      customBlocksFound++
+      console.log(`[getSelectedBlocksData] CustomBlock found at pos ${pos}:`, {
+        id: node.attrs.id,
+        type: node.attrs.type
+      })
+
+      const blockId = resolveBlockId(node.attrs.id)
+      console.log(`[getSelectedBlocksData] Resolved block ID:`, {
+        original: node.attrs.id,
+        resolved: blockId
+      })
+
+      if (blockId === null) {
+        console.log('[getSelectedBlocksData] Block ID is null, skipping')
+        return
+      }
+
+      // Get the full content of this block
+      const blockHTML = getHTMLFromFragment(node.content, editor.schema)
+      const blockMarkdown = toMarkdown(blockHTML)
+
+      // Calculate the selection within this block
+      const blockStart = pos + 1 // +1 to skip the customBlock node itself
+      const blockEnd = pos + node.nodeSize - 1
+
+      console.log(`[getSelectedBlocksData] Block bounds:`, {
+        blockStart,
+        blockEnd,
+        selectionFrom: from,
+        selectionTo: to
+      })
+
+      // Determine what part of the selection overlaps with this block
+      const selectionStart = Math.max(from, blockStart)
+      const selectionEnd = Math.min(to, blockEnd)
+
+      if (selectionStart < selectionEnd) {
+        // Get the selected content within this block
+        const selectedFragment = state.doc.slice(selectionStart, selectionEnd)
+        const selectedHTML = getHTMLFromFragment(
+          selectedFragment.content,
+          editor.schema
+        )
+        const selectedMarkdown = toMarkdown(selectedHTML)
+
+        console.log(
+          `[getSelectedBlocksData] Adding block ${blockId} with selection:`,
+          {
+            selectionMarkdown: selectedMarkdown.substring(0, 50) + '...',
+            blockMarkdown: blockMarkdown.substring(0, 50) + '...'
+          }
+        )
+
+        // If this block is already in the map, use the full block content as selection
+        if (blocks.has(blockId)) {
+          blocks.set(blockId, {
+            id: blockId,
+            selection: blockMarkdown, // Use full block if multiple selections
+            current_content: blockMarkdown
+          })
+        } else {
+          blocks.set(blockId, {
+            id: blockId,
+            selection: selectedMarkdown || blockMarkdown,
+            current_content: blockMarkdown
+          })
+        }
+      } else if (!blocks.has(blockId)) {
+        console.log(
+          `[getSelectedBlocksData] Adding block ${blockId} (full block)`
+        )
+        // Block is partially selected or fully selected, include it
+        blocks.set(blockId, {
+          id: blockId,
+          selection: blockMarkdown,
+          current_content: blockMarkdown
+        })
+      }
+    }
+  })
+
+  console.log(`[getSelectedBlocksData] Summary:`, {
+    totalNodesFound: nodesFound,
+    customBlocksFound,
+    blocksInMap: blocks.size
+  })
+
+  const result = Array.from(blocks.values())
+  console.log('[getSelectedBlocksData] Result:', result)
+  return result.length > 0 ? result : null
+}
+
+type SelectionKind = 'empty' | 'singleBlock' | 'multiBlock'
+
+interface SelectionBlockInfo {
+  blockId: string | number | null
+  pos: number
+  from: number
+  to: number
+  selectionFrom: number
+  selectionTo: number
+  selection: string
+  current_content: string
+}
+
+interface SelectionDetectionResult {
+  kind: SelectionKind
+  blocks: SelectionBlockInfo[]
+}
+
+type ReplacementKind = 'empty' | 'singleBlock' | 'multiBlock'
+
+interface ReplacementBlockInfo {
+  html: string
+  markdown: string
+  type: 'heading' | 'paragraph' | 'list'
+  level?: number
+}
+
+interface ReplacementGroup {
+  raw: string
+  blocks: ReplacementBlockInfo[]
+}
+
+interface ReplacementDetectionResult {
+  kind: ReplacementKind
+  groups: ReplacementGroup[]
+}
+
+const normalizeReplacementText = (text: string): string => {
+  return text.replace(/\\n/g, '\n')
+}
+
+const getCurrentSelectedBlockData = (): SelectionDetectionResult => {
+  if (!editor) {
+    return { kind: 'empty', blocks: [] }
+  }
+
+  const { state } = editor
+  const { selection } = state
+
+  if (selection.empty) {
+    return { kind: 'empty', blocks: [] }
+  }
+
+  const { from, to } = selection
+  const blocks: SelectionBlockInfo[] = []
+  const seenBlockIds = new Set<string | number | null>()
+
+  // First, find all customBlocks that intersect with the selection
+  state.doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type.name !== 'customBlock') {
+      return true
+    }
+
+    const blockId = resolveBlockId(node.attrs.id) ?? null
+
+    // Skip if we've already processed this block
+    if (seenBlockIds.has(blockId)) {
+      return false
+    }
+    seenBlockIds.add(blockId)
+
+    // Calculate block boundaries (content area, excluding the block wrapper)
+    const blockStart = pos + 1
+    const blockEnd = pos + node.nodeSize - 1
+
+    // Calculate the actual selection range within this block
+    const selectionFrom = Math.max(from, blockStart)
+    const selectionTo = Math.min(to, blockEnd)
+
+    // Only include blocks where there's actual content selected
+    // Check if selection has meaningful range inside the block
+    if (selectionFrom >= selectionTo) {
+      return false
+    }
+
+    // Calculate the selection range size within this block
+    const selectionSize = selectionTo - selectionFrom
+
+    // Ensure there's actual text content selected within the block
+    // Get the text content in the selection range within this block
+    const selectedText = state.doc.textBetween(
+      selectionFrom,
+      selectionTo,
+      ' ',
+      ' '
+    )
+    const hasContent = selectedText.trim().length > 0
+
+    // Only include blocks where:
+    // 1. There's actual text content selected, AND
+    // 2. The selection range is meaningful (not just a single character at boundary)
+    // This prevents including blocks that are just touched by the selection
+    // but don't actually have selected content
+    if (!hasContent || selectionSize < 2) {
+      return false
+    }
+
+    // Get the full content of this block (same logic as getSelectedBlocksData)
+    const blockHTML = getHTMLFromFragment(node.content, editor.schema)
+    const blockMarkdown = toMarkdown(blockHTML)
+
+    // Get the selected content within this block
+    const selectedFragment = state.doc.slice(selectionFrom, selectionTo)
+    const selectedHTML = getHTMLFromFragment(
+      selectedFragment.content,
+      editor.schema
+    )
+    const selectedMarkdown = toMarkdown(selectedHTML)
+
+    // Use selected markdown if available, otherwise use full block markdown
+    const selectionMarkdown = selectedMarkdown || blockMarkdown
+
+    blocks.push({
+      blockId,
+      pos,
+      from: blockStart,
+      to: blockEnd,
+      selectionFrom,
+      selectionTo,
+      selection: selectionMarkdown,
+      current_content: blockMarkdown
+    })
+
+    return false
+  })
+
+  if (blocks.length === 0) {
+    return { kind: 'empty', blocks }
+  }
+
+  const kind: SelectionKind = blocks.length === 1 ? 'singleBlock' : 'multiBlock'
+
+  return { kind, blocks }
+}
+
+/* Replacement Detection */
+
+const detectReplacement = (
+  replacement: string | string[]
+): ReplacementDetectionResult => {
+  const groups: ReplacementGroup[] = []
+
+  if (
+    !replacement ||
+    (Array.isArray(replacement) && replacement.length === 0)
+  ) {
+    return { kind: 'empty', groups }
+  }
+
+  // Handle JSON string responses (e.g., from multi-rewrite API)
+  let processedReplacement: string | string[] = replacement
+
+  if (typeof replacement === 'string' && replacement.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(replacement)
+      // If it's a JSON object with a replacement field, extract it
+      if (parsed && typeof parsed === 'object' && 'replacement' in parsed) {
+        processedReplacement = parsed.replacement
+      }
+    } catch (e) {
+      // Not valid JSON, treat as regular string
+      processedReplacement = replacement
+    }
+  }
+
+  // Normalize to array for processing
+  const inputs = Array.isArray(processedReplacement)
+    ? processedReplacement
+    : [processedReplacement]
+
+  for (const entry of inputs) {
+    if (!entry) continue
+
+    const normalized = normalizeReplacementText(entry)
+    const parsedBlocks = parseMarkdownIntoBlocks(normalized)
+
+    const blocks: ReplacementBlockInfo[] = parsedBlocks.map(
+      (block: {
+        html: string
+        content: string
+        type: 'heading' | 'paragraph' | 'list'
+        level?: number
+      }) => ({
+        html: block.html,
+        markdown: block.content,
+        type: block.type,
+        level: block.level
+      })
+    )
+
+    groups.push({ raw: normalized, blocks })
+  }
+
+  const totalBlocks = groups.reduce(
+    (sum, group) => sum + group.blocks.length,
+    0
+  )
+
+  if (totalBlocks === 0) {
+    return { kind: 'empty', groups }
+  }
+
+  const kind: ReplacementKind = totalBlocks === 1 ? 'singleBlock' : 'multiBlock'
+
+  return { kind, groups }
+}
+
+const buildHtmlFromGroup = (group: ReplacementGroup): string => {
+  if (!group.blocks.length) {
+    return ''
+  }
+
+  return group.blocks
+    .map((block) => block.html)
+    .join('')
+    .trim()
+}
+
+/**
+ * Checks if a replacement group contains list elements that should be preserved
+ */
+const groupContainsList = (group: ReplacementGroup): boolean => {
+  // First check block types
+  if (group.blocks.some((block) => block.type === 'list')) {
+    return true
+  }
+
+  // Also check HTML structure as a fallback
+  const html = buildHtmlFromGroup(group)
+  if (!html) return false
+
+  const trimmed = html.trim()
+  if (!trimmed) return false
+
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = trimmed
+
+  // Check if any child is a list element
+  return Array.from(tempDiv.children).some(
+    (child) => child.tagName === 'UL' || child.tagName === 'OL'
+  )
+}
+
+/**
+ * Checks if HTML contains list elements (ul, ol) that should be preserved
+ */
+const containsList = (html: string): boolean => {
+  if (!html) return false
+  const trimmed = html.trim()
+  if (!trimmed) return false
+
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = trimmed
+
+  // Check if any child is a list element
+  return Array.from(tempDiv.children).some(
+    (child) => child.tagName === 'UL' || child.tagName === 'OL'
+  )
+}
+
+/**
+ * Extracts list items (li elements) from HTML, removing the ul/ol wrapper
+ * This is used when replacing content within a list to avoid creating nested lists
+ */
+const extractListItems = (html: string): string => {
+  if (!html) return ''
+
+  const trimmed = html.trim()
+  if (!trimmed) return ''
+
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = trimmed
+
+  // Find all ul or ol elements and extract their li children
+  const listItems: string[] = []
+  const lists = tempDiv.querySelectorAll('ul, ol')
+
+  lists.forEach((list) => {
+    const items = list.querySelectorAll('li')
+    items.forEach((li) => {
+      listItems.push(li.outerHTML)
+    })
+  })
+
+  // If we found list items, return them joined
+  if (listItems.length > 0) {
+    return listItems.join('')
+  }
+
+  // If no list items found, return original
+  return trimmed
+}
+
+/**
+ * Checks if the current selection is inside a list (bulletList or orderedList)
+ */
+const isSelectionInList = (): boolean => {
+  if (!editor) return false
+  return editor.isActive('bulletList') || editor.isActive('orderedList')
+}
+
+/**
+ * Finds list item boundaries for the given selection range
+ * Returns the adjusted from/to positions that include complete list items
+ * Only includes list items that actually intersect with the selection
+ */
+const findListItemBoundaries = (
+  from: number,
+  to: number
+): { from: number; to: number } | null => {
+  if (!editor) return null
+
+  const { state } = editor
+  const { doc } = state
+
+  const listItemPositions: Array<{ start: number; end: number }> = []
+
+  // Find all list items that actually intersect with the selection range
+  // We need to be precise - only include items where the selection actually overlaps
+  doc.nodesBetween(from, to, (node, pos) => {
+    if (node.type.name === 'listItem') {
+      const itemStart = pos
+      const itemEnd = pos + node.nodeSize
+
+      // Calculate the actual overlap between selection and list item
+      const overlapStart = Math.max(from, itemStart)
+      const overlapEnd = Math.min(to, itemEnd)
+
+      // Only include if there's meaningful overlap (at least 1 character)
+      // and the list item has content
+      if (overlapEnd > overlapStart) {
+        const itemText = node.textContent.trim()
+        // Only include non-empty list items
+        if (itemText.length > 0) {
+          listItemPositions.push({ start: itemStart, end: itemEnd })
+        }
+      }
+      // Don't descend into list items
+      return false
+    }
+    return true
+  })
+
+  if (listItemPositions.length === 0) {
+    return null
+  }
+
+  // Return the boundaries of all intersecting list items
+  const listItemStart = Math.min(...listItemPositions.map((p) => p.start))
+  const listItemEnd = Math.max(...listItemPositions.map((p) => p.end))
+
+  return { from: listItemStart, to: listItemEnd }
+}
+
+/**
+ * Extracts inline content from HTML, removing block-level wrappers like <p> tags
+ * This is used for single block replacements to avoid creating new lines
+ * Lists (ul, ol) are preserved as-is to maintain their structure
+ */
+const extractInlineContent = (html: string): string => {
+  if (!html) return ''
+
+  const trimmed = html.trim()
+  if (!trimmed) return ''
+
+  // If the content contains lists, preserve the full structure
+  if (containsList(trimmed)) {
+    return trimmed
+  }
+
+  // Create a temporary DOM element to parse HTML
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = trimmed
+
+  let extractedContent = ''
+
+  // If the content is wrapped in a single <p> tag, extract its inner content
+  if (tempDiv.children.length === 1) {
+    const child = tempDiv.children[0]
+    // Check for paragraph, heading, or other block-level wrappers
+    if (child.tagName === 'P' || child.tagName.match(/^H[1-6]$/)) {
+      extractedContent = child.innerHTML
+    } else {
+      extractedContent = trimmed
+    }
+  } else if (tempDiv.children.length > 0) {
+    // If there are multiple block-level children, extract innerHTML from each
+    const blockTags = [
+      'P',
+      'H1',
+      'H2',
+      'H3',
+      'H4',
+      'H5',
+      'H6',
+      'DIV',
+      'UL',
+      'OL',
+      'LI'
+    ]
+    const allBlockLevel = Array.from(tempDiv.children).every((child) =>
+      blockTags.includes(child.tagName)
+    )
+
+    if (allBlockLevel) {
+      // Extract innerHTML from all block-level children and join
+      extractedContent = Array.from(tempDiv.children)
+        .map((child) => child.innerHTML)
+        .join('')
+    } else {
+      extractedContent = trimmed
+    }
+  } else {
+    // No children, return the trimmed content
+    extractedContent = trimmed
+  }
+
+  // Clean up: remove trailing whitespace, newlines, and empty tags
+  // Replace multiple spaces with single space, but preserve HTML structure
+  return extractedContent.trim()
+}
+
+const insertSingle = (
+  selectionResult: SelectionDetectionResult,
+  replacementResult: ReplacementDetectionResult
+): void => {
+  if (!editor) return
+
+  const targetBlock = selectionResult.blocks[0]
+  const replacementGroup = replacementResult.groups[0]
+
+  if (!targetBlock || !replacementGroup) {
+    return
+  }
+
+  const rawHtml = buildHtmlFromGroup(replacementGroup)
+  let htmlContent = ''
+
+  // Check if we're replacing within a list
+  const isInList = isSelectionInList()
+  const replacementIsList = groupContainsList(replacementGroup)
+
+  if (isInList && replacementIsList) {
+    // Both selection and replacement are lists - extract just the list items
+    // to avoid creating nested ul/ol structures
+    htmlContent = extractListItems(rawHtml).trim()
+
+    // Find list item boundaries to replace entire list items, not partial content
+    // This prevents leaving empty list items behind
+    const boundaries = findListItemBoundaries(
+      Math.min(targetBlock.selectionFrom, targetBlock.selectionTo),
+      Math.max(targetBlock.selectionFrom, targetBlock.selectionTo)
+    )
+
+    if (boundaries) {
+      const from = boundaries.from
+      const to = boundaries.to
+
+      // Replace the list items
+      editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
+
+      // Clean up any empty list items that might have been created
+      requestAnimationFrame(() => {
+        if (!editor) return
+        const { state } = editor
+        const { doc } = state
+
+        // Find empty list items near the replacement area
+        const emptyItems: Array<{ pos: number; size: number }> = []
+
+        doc.nodesBetween(
+          Math.max(0, from - 10),
+          Math.min(doc.content.size, to + 10),
+          (node, pos) => {
+            if (node.type.name === 'listItem') {
+              const itemText = node.textContent.trim()
+              if (itemText.length === 0) {
+                // Collect empty list items to delete
+                emptyItems.push({ pos, size: node.nodeSize })
+                return false // Don't descend
+              }
+            }
+            return true
+          }
+        )
+
+        // Delete empty list items in reverse order to maintain positions
+        if (emptyItems.length > 0) {
+          const tr = state.tr
+          emptyItems
+            .sort((a, b) => b.pos - a.pos)
+            .forEach(({ pos, size }) => {
+              tr.delete(pos, pos + size)
+            })
+          editor.view.dispatch(tr)
+        }
+      })
+
+      return
+    }
+  } else if (replacementIsList) {
+    // Replacement is a list but selection is not - preserve full structure
+    htmlContent = rawHtml.trim()
+  } else {
+    // Regular content - extract inline content to avoid creating new lines
+    htmlContent = extractInlineContent(rawHtml)
+  }
+
+  if (!htmlContent) {
+    return
+  }
+
+  const from = Math.min(targetBlock.selectionFrom, targetBlock.selectionTo)
+  const to = Math.max(targetBlock.selectionFrom, targetBlock.selectionTo)
+
+  editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
+}
+
+const insertMulti = (
+  selectionResult: SelectionDetectionResult,
+  replacementResult: ReplacementDetectionResult
+): void => {
+  if (!editor) return
+
+  const { blocks } = selectionResult
+  const { groups } = replacementResult
+
+  if (!blocks.length || !groups.length) {
+    return
+  }
+
+  if (selectionResult.kind === 'singleBlock' && groups.length > 1) {
+    // Multiple blocks replacing content in a single block
+    const isInList = isSelectionInList()
+
+    const htmlContent = groups
+      .map((group) => {
+        const rawHtml = buildHtmlFromGroup(group)
+        const replacementIsList = groupContainsList(group)
+
+        if (isInList && replacementIsList) {
+          // Extract list items to avoid nested lists
+          return extractListItems(rawHtml).trim()
+        } else if (replacementIsList) {
+          // Preserve full list structure
+          return rawHtml.trim()
+        } else {
+          // Extract inline content
+          return extractInlineContent(rawHtml).trim()
+        }
+      })
+      .filter(Boolean)
+      .join('')
+      .trim()
+
+    if (!htmlContent) {
+      return
+    }
+
+    const targetBlock = blocks[0]
+    let from = Math.min(targetBlock.selectionFrom, targetBlock.selectionTo)
+    let to = Math.max(targetBlock.selectionFrom, targetBlock.selectionTo)
+
+    // If replacing list items, find boundaries to replace entire items
+    if (isInList && groups.some((group) => groupContainsList(group))) {
+      const boundaries = findListItemBoundaries(from, to)
+      if (boundaries) {
+        from = boundaries.from
+        to = boundaries.to
+      }
+    }
+
+    editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
+
+    return
+  }
+
+  const pairCount = Math.min(blocks.length, groups.length)
+
+  const pairs = Array.from({ length: pairCount }, (_, index) => ({
+    block: blocks[index],
+    group: groups[index]
+  }))
+
+  // Process pairs in reverse order to maintain correct positions
+  // Use async iteration to ensure each replacement completes before the next
+  const processReplacements = async () => {
+    const sortedPairs = pairs.sort(
+      (a, b) => b.block.selectionFrom - a.block.selectionFrom
+    )
+
+    for (const { block, group } of sortedPairs) {
+      const rawHtml = buildHtmlFromGroup(group)
+      const replacementIsList = groupContainsList(group)
+
+      // Check if this specific block selection is in a list
+      // Check at the block's position, not the global selection
+      let isInList = false
+      try {
+        const { state } = editor
+        const blockFrom = Math.min(block.selectionFrom, block.selectionTo)
+        const $pos = state.doc.resolve(blockFrom)
+
+        // Check if we're inside a bulletList or orderedList at this position
+        for (let depth = $pos.depth; depth > 0; depth--) {
+          const node = $pos.node(depth)
+          if (
+            node.type.name === 'bulletList' ||
+            node.type.name === 'orderedList'
+          ) {
+            isInList = true
+            break
+          }
+        }
+      } catch (e) {
+        // Fallback to global check
+        isInList = isSelectionInList()
+      }
+
+      let htmlContent = ''
+      let from = Math.min(block.selectionFrom, block.selectionTo)
+      let to = Math.max(block.selectionFrom, block.selectionTo)
+
+      if (isInList && replacementIsList) {
+        // Extract list items to avoid nested lists
+        htmlContent = extractListItems(rawHtml).trim()
+
+        // Find list item boundaries to replace entire list items
+        const boundaries = findListItemBoundaries(from, to)
+        if (boundaries) {
+          from = boundaries.from
+          to = boundaries.to
+
+          // Replace the list items
+          editor
+            .chain()
+            .focus()
+            .insertContentAt({ from, to }, htmlContent)
+            .run()
+
+          // Wait for the replacement to complete, then clean up empty items
+          await new Promise((resolve) => {
+            requestAnimationFrame(() => {
+              if (!editor) {
+                resolve(undefined)
+                return
+              }
+              const { state } = editor
+              const { doc } = state
+
+              // Find empty list items near the replacement area
+              const emptyItems: Array<{ pos: number; size: number }> = []
+
+              // Search a wider area to catch any empty list items
+              const searchStart = Math.max(0, from - 50)
+              const searchEnd = Math.min(doc.content.size, to + 50)
+
+              doc.nodesBetween(searchStart, searchEnd, (node, pos) => {
+                if (node.type.name === 'listItem') {
+                  const itemText = node.textContent.trim()
+                  // Check if list item is empty or only contains whitespace/zero-width spaces
+                  if (itemText.length === 0 || /^[\u200B\s]*$/.test(itemText)) {
+                    emptyItems.push({ pos, size: node.nodeSize })
+                    return false
+                  }
+                }
+                return true
+              })
+
+              // Delete empty list items in reverse order
+              if (emptyItems.length > 0) {
+                const tr = state.tr
+                emptyItems
+                  .sort((a, b) => b.pos - a.pos)
+                  .forEach(({ pos, size }) => {
+                    tr.delete(pos, pos + size)
+                  })
+                editor.view.dispatch(tr)
+              }
+              resolve(undefined)
+            })
+          })
+
+          continue
+        }
+      } else if (isInList && !replacementIsList) {
+        // Selection is in a list but replacement is not (e.g., list -> paragraph)
+        // Need to exit the list structure and replace with paragraph content
+        htmlContent = extractInlineContent(rawHtml).trim()
+
+        // Find list item boundaries to replace entire list items
+        const boundaries = findListItemBoundaries(from, to)
+        if (boundaries) {
+          from = boundaries.from
+          to = boundaries.to
+        }
+      } else if (replacementIsList) {
+        // Replacement is a list but selection is not - preserve full structure
+        htmlContent = rawHtml.trim()
+      } else {
+        // Extract inline content
+        htmlContent = extractInlineContent(rawHtml).trim()
+      }
+
+      if (!htmlContent) {
+        continue
+      }
+
+      // Replace the content
+      editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
+
+      // Wait for replacement to complete and get fresh state
+      await new Promise((resolve) => {
+        requestAnimationFrame(() => {
+          // Additional cleanup for any empty list items that might have been created
+          if (!editor) {
+            resolve(undefined)
+            return
+          }
+
+          const { state } = editor
+          const { doc } = state
+          const emptyItems: Array<{ pos: number; size: number }> = []
+
+          // Search around the replacement area for empty list items
+          doc.nodesBetween(
+            Math.max(0, from - 50),
+            Math.min(doc.content.size, to + 50),
+            (node, pos) => {
+              if (node.type.name === 'listItem') {
+                const itemText = node.textContent.trim()
+                if (itemText.length === 0 || /^[\u200B\s]*$/.test(itemText)) {
+                  emptyItems.push({ pos, size: node.nodeSize })
+                  return false
+                }
+              }
+              return true
+            }
+          )
+
+          if (emptyItems.length > 0) {
+            const tr = state.tr
+            emptyItems
+              .sort((a, b) => b.pos - a.pos)
+              .forEach(({ pos, size }) => {
+                tr.delete(pos, pos + size)
+              })
+            editor.view.dispatch(tr)
+          }
+
+          resolve(undefined)
+        })
+      })
+    }
+  }
+
+  processReplacements().then(() => {
+    // Final cleanup pass after all replacements are complete
+    // This catches any empty list items that might have been created during the process
+    requestAnimationFrame(() => {
+      if (!editor) return
+      const { state } = editor
+      const { doc } = state
+      const emptyItems: Array<{ pos: number; size: number }> = []
+
+      // Search the entire document for empty list items (or at least a wide range)
+      // Focus on areas where we made replacements
+      const searchStart =
+        blocks.length > 0
+          ? Math.max(
+              0,
+              Math.min(
+                ...blocks.map((b) => Math.min(b.selectionFrom, b.selectionTo))
+              ) - 100
+            )
+          : 0
+      const searchEnd =
+        blocks.length > 0
+          ? Math.min(
+              doc.content.size,
+              Math.max(
+                ...blocks.map((b) => Math.max(b.selectionFrom, b.selectionTo))
+              ) + 100
+            )
+          : doc.content.size
+
+      doc.nodesBetween(searchStart, searchEnd, (node, pos) => {
+        if (node.type.name === 'listItem') {
+          const itemText = node.textContent.trim()
+          if (itemText.length === 0 || /^[\u200B\s]*$/.test(itemText)) {
+            emptyItems.push({ pos, size: node.nodeSize })
+            return false
+          }
+        }
+        return true
+      })
+
+      if (emptyItems.length > 0) {
+        const tr = state.tr
+        emptyItems
+          .sort((a, b) => b.pos - a.pos)
+          .forEach(({ pos, size }) => {
+            tr.delete(pos, pos + size)
+          })
+        editor.view.dispatch(tr)
+      }
+    })
+  })
+
+  // Handle extra groups that don't have corresponding blocks
+  if (groups.length > blocks.length) {
+    const isInList = isSelectionInList()
+
+    const extraHtml = groups
+      .slice(blocks.length)
+      .map((group) => {
+        const rawHtml = buildHtmlFromGroup(group)
+        const replacementIsList = groupContainsList(group)
+
+        if (isInList && replacementIsList) {
+          // Extract list items to avoid nested lists
+          return extractListItems(rawHtml).trim()
+        } else if (replacementIsList) {
+          // Preserve full list structure
+          return rawHtml.trim()
+        } else {
+          // Extract inline content
+          return extractInlineContent(rawHtml).trim()
+        }
+      })
+      .filter(Boolean)
+      .join('')
+      .trim()
+
+    if (!extraHtml) {
+      return
+    }
+
+    const lastBlock = blocks[blocks.length - 1]
+    const insertPos = Math.max(lastBlock.selectionTo, lastBlock.to)
+
+    editor
+      .chain()
+      .focus()
+      .insertContentAt({ from: insertPos, to: insertPos }, extraHtml)
+      .run()
+  }
+}
+
+const fakeReplace = () => {
+  rewriteResult.value = JSON.stringify({
+    replacement:
+      '-   **Extended** [New Price Compensation](https://www.allianz.de/auto/kfz-versicherung/neupreisentschaedigung/): If your new car trailer suffers a total loss after an accident you caused, Allianz can cover the original price for up to 24 months after registration.\n    \n-   **Waiver of Gross Negligence**: Suppose you have a [trailer accident](https://www.allianz.de/auto/anhaengerversicherung/unfall-anhaenger/) due to a moment of inattention. The full coverage trailer insurance can also cover damages caused by gross negligence.',
+    did_change: true,
+    new_selection_start: 0,
+    new_selection_end: 531,
+    section_type: 'List',
+    new_current:
+      '-   **Extended** [New Price Compensation](https://www.allianz.de/auto/kfz-versicherung/neupreisentschaedigung/): If your new car trailer suffers a total loss after an accident you caused, Allianz can cover the original price for up to 24 months after registration.\n    \n-   **Waiver of Gross Negligence**: Suppose you have a [trailer accident](https://www.allianz.de/auto/anhaengerversicherung/unfall-anhaenger/) due to a moment of inattention. The full coverage trailer insurance can also cover damages caused by gross negligence.'
+  })
+  replaceText()
+}
+
+const replaceText = () => {
+  if (!editor) return false
+  console.log('rewriteResult.value:', rewriteResult.value)
+  const selectionResult = getCurrentSelectedBlockData()
+  console.log('selectionResult:', selectionResult)
+  const replacementResult = detectReplacement(rewriteResult.value)
+  console.log('replacementResult:', replacementResult)
+
+  if (selectionResult.kind === 'empty' || replacementResult.kind === 'empty') {
+    return false
+  }
+
+  if (
+    selectionResult.kind === 'singleBlock' &&
+    replacementResult.kind === 'singleBlock'
+  ) {
+    insertSingle(selectionResult, replacementResult)
+  } else {
+    insertMulti(selectionResult, replacementResult)
+  }
 
   // Close the menu after insertion
   activeMenu.value = 1
@@ -414,58 +1459,112 @@ const rewritePayload = ref(null)
 const responseID = ref<string | null>(null)
 const newCurrent = ref<string | null>(null)
 const newSelection = ref<string | null>(null)
+const isMultiRewrite = ref(false)
 
 const rewrite = async (operation: any) => {
-  const selection = getSelectedText()
-  const { from, to } = editor.state.selection
-  const fragment = editor.state.doc.slice(from, to).content
-  const selectionHTML = getHTMLFromFragment(fragment, editor.schema)
-  const selectionMarkdown = toMarkdown(selectionHTML)
-
-  const blockMarkdown = getCurrentCustomBlockMarkdown()
-
-  const blockID = getSelectionCustomBlockID()
   const documentID = contentStore.document?.id
+  if (!documentID) return
 
-  if (!documentID || !blockID) return
+  // Check if multiple blocks are selected
+  const selectedBlocks = getSelectedBlocksData()
 
-  rewritePayload.value = {
-    ...operation,
-    response_id: responseID.value,
-    selection: newSelection.value ?? selectionMarkdown,
-    current_content: newCurrent.value ?? blockMarkdown
-  }
-
-  replacementResult.value = ''
-  activeMenu.value = 3
-
-  DocumentService.rewriteContentDocumentContent(
-    documentID,
-    blockID,
-    rewritePayload.value,
-    {
-      onDelta: (chunk) => {
-        replacementResult.value += chunk
-      },
-      onResponseID: (text: string) => (responseID.value = text),
-      onFinal: (result) => {
-        replacementResult.value = result.replacement
-        newCurrent.value = result.new_current
-        newSelection.value = result.replacement
-      },
-      onNoOp: (result) => {
-        replacementResult.value = ''
-        newCurrent.value = null
-        newSelection.value = null
-        activeMenu.value = 1
-        toast({
-          title: result.reason,
-          variant: 'destructive'
-        })
-      },
-      onDone: () => console.log('✅ stream finished')
+  if (selectedBlocks && selectedBlocks.length > 1) {
+    // Multi-block rewrite
+    isMultiRewrite.value = true
+    rewritePayload.value = {
+      ...operation,
+      response_id: responseID.value,
+      page_contents: selectedBlocks
     }
-  )
+    replaceInputEnabled.value = false
+    rewriteResult.value = ''
+    activeMenu.value = 3
+
+    DocumentService.rewriteMultiContentDocumentContent(
+      documentID,
+      rewritePayload.value,
+      {
+        onDelta: (chunk) => {
+          // For multi-rewrite, chunks might be JSON strings or deltas
+          // We'll accumulate and parse on final
+          rewriteResult.value += chunk
+        },
+        onResponseID: (text: string) => (responseID.value = text),
+        onFinal: (result: any) => {
+          // Handle multi-rewrite response
+          // The result should contain replacement array and other fields
+          rewriteResult.value = result.replacement
+            ? Array.isArray(result.replacement)
+              ? JSON.stringify(result)
+              : result.replacement
+            : JSON.stringify(result)
+
+          replaceInputEnabled.value = true
+        },
+        onNoOp: (result: any) => {
+          rewriteResult.value = ''
+          activeMenu.value = 1
+          toast({
+            title: result.reason || 'Operation cancelled',
+            variant: 'destructive'
+          })
+        },
+        onDone: () => console.log('✅ multi-rewrite stream finished')
+      }
+    )
+  } else {
+    // Single block rewrite (existing logic)
+    isMultiRewrite.value = false
+    const selection = getSelectedText()
+    const { from, to } = editor.state.selection
+    const fragment = editor.state.doc.slice(from, to).content
+    const selectionHTML = getHTMLFromFragment(fragment, editor.schema)
+    const selectionMarkdown = toMarkdown(selectionHTML)
+
+    const blockMarkdown = getCurrentSelectedBlockData()
+    const blockID = getSelectionCustomBlockID()
+
+    if (!blockID) return
+
+    rewritePayload.value = {
+      ...operation,
+      response_id: responseID.value,
+      selection: blockMarkdown.blocks[0].selection,
+      current_content:
+        newCurrent.value ?? blockMarkdown.blocks[0].current_content
+    }
+
+    rewriteResult.value = ''
+    activeMenu.value = 3
+
+    DocumentService.rewriteContentDocumentContent(
+      documentID,
+      blockID,
+      rewritePayload.value,
+      {
+        onDelta: (chunk) => {
+          rewriteResult.value += chunk
+        },
+        onResponseID: (text: string) => (responseID.value = text),
+        onFinal: (result: any) => {
+          rewriteResult.value = result.replacement || ''
+          newCurrent.value = result.new_current || null
+          newSelection.value = result.replacement || null
+        },
+        onNoOp: (result: any) => {
+          rewriteResult.value = ''
+          newCurrent.value = null
+          newSelection.value = null
+          activeMenu.value = 1
+          toast({
+            title: result.reason || 'Operation cancelled',
+            variant: 'destructive'
+          })
+        },
+        onDone: () => console.log('✅ stream finished')
+      }
+    )
+  }
 }
 
 onUnmounted(() => {
@@ -474,6 +1573,7 @@ onUnmounted(() => {
 
 const discard = () => {
   activeMenu.value = 1
+  isMultiRewrite.value = false
 }
 
 const handleClose = () => {
@@ -491,6 +1591,7 @@ watch(activeMenu, (newValue) => {
     responseID.value = null
     newCurrent.value = null
     newSelection.value = null
+    isMultiRewrite.value = false
   }
 })
 

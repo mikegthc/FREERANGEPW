@@ -108,11 +108,14 @@ export class BlockSyncService {
     const realId = blockMapper.resolveId(blockId)
     if (!realId) return
 
+    // Use markdown serialization (CustomMarkdownSerializer now properly handles tables)
+    const content = data?.markdown ?? data?.content ?? ''
+
     const payload = {
       level: data?.level ?? undefined,
       type: data?.type ?? undefined,
       target_id: data?.target_id ?? undefined,
-      content: data?.markdown ?? data?.content ?? ''
+      content
     }
 
     const response = await DocumentService.updateContentDocumentContent(
