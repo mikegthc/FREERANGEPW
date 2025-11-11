@@ -42,35 +42,40 @@
 
 <script setup lang="ts">
 import { LucideCircle } from 'lucide-vue-next'
+import { storeToRefs } from 'pinia'
+import { useSeoStructureStore } from '~/store/seoStructure'
 
-const props = defineProps<{
-  wordCount: number
-  headerCount: number
-  linkCount: number
-  suggestedWordCount: number
-  suggestedHeadlineCount: number
-  suggestedLinkCount: number
-}>()
+const seoStructureStore = useSeoStructureStore()
 
-const getWordCountColorClasses = (wordCount: number) => {
+// Get all data from store
+const {
+  wordCount,
+  headerCount,
+  linkCount,
+  suggestedWordCount,
+  suggestedHeadlineCount,
+  suggestedLinkCount
+} = storeToRefs(seoStructureStore)
+
+const getWordCountColorClasses = (count: number) => {
   if (
-    wordCount < props.suggestedWordCount * 1.3 &&
-    wordCount > props.suggestedWordCount * 0.7
+    count < suggestedWordCount.value * 1.3 &&
+    count > suggestedWordCount.value * 0.7
   ) {
     return 'text-emerald-600 fill-emerald-600'
   }
   return 'text-yellow-500 fill-yellow-500'
 }
 
-const getHeadlineColorClasses = (headlineCount: number) => {
-  if (headlineCount === props.suggestedHeadlineCount) {
+const getHeadlineColorClasses = (count: number) => {
+  if (count === suggestedHeadlineCount.value) {
     return 'text-emerald-600 fill-emerald-600'
   }
   return 'text-yellow-500 fill-yellow-500'
 }
 
-const getLinkColorClasses = (linkCount: number) => {
-  if (linkCount === props.suggestedLinkCount) {
+const getLinkColorClasses = (count: number) => {
+  if (count === suggestedLinkCount.value) {
     return 'text-emerald-600 fill-emerald-600'
   }
   return 'text-yellow-500 fill-yellow-500'

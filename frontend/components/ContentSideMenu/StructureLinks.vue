@@ -72,18 +72,23 @@
 
 <script setup lang="ts">
 import { LucideCheck, LucideTriangleAlert } from 'lucide-vue-next'
+import { storeToRefs } from 'pinia'
+import { useSeoStructureStore } from '~/store/seoStructure'
 
-const props = defineProps<{
-  linksIssues: any
-  internalLinkCount: number
-  externalLinkCount: number
-  suggestedInternalLinkCount: number
-  suggestedExternalLinkCount: number
-}>()
+const seoStructureStore = useSeoStructureStore()
+
+// Get data from store
+const {
+  linksIssues,
+  internalLinkCount,
+  externalLinkCount,
+  suggestedInternalLinkCount,
+  suggestedExternalLinkCount
+} = storeToRefs(seoStructureStore)
 
 const unsolvedIssueCount = computed(
   () =>
-    Object.values(props.linksIssues).filter((issue: any) => issue === false)
+    Object.values(linksIssues.value).filter((issue: any) => issue === false)
       .length
 )
 

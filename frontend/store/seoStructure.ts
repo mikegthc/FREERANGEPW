@@ -1,0 +1,550 @@
+import { defineStore } from 'pinia'
+import { useContentStore } from './content'
+
+/**
+ * Calculate median of an array of numbers
+ */
+function calculateMedian(numbers: number[]): number {
+  if (numbers.length === 0) return 0
+
+  const sorted = [...numbers].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+
+  if (sorted.length % 2 === 0) {
+    // Even number of elements - average the two middle values
+    return Math.round((sorted[mid - 1] + sorted[mid]) / 2)
+  } else {
+    // Odd number of elements - return the middle value
+    return sorted[mid]
+  }
+}
+
+export const useSeoStructureStore = defineStore('seoStructure', () => {
+  const contentStore = useContentStore()
+
+  // Constants
+  const SUGGESTED_TITLE_LENGTH = [50, 60]
+  const SUGGESTED_META_DESCRIPTION_LENGTH = [150, 160]
+  const SUGGESTED_H1_LENGTH = 60
+
+  // Suggested values based on competitor analysis
+  const suggestedWordCount = ref(0)
+  const suggestedHeadlineCount = ref(0)
+  const suggestedExternalLinkDensity = ref(0)
+  const suggestedInternalLinkDensity = ref(0)
+  const suggestedExternalLinkCount = ref(0)
+  const suggestedInternalLinkCount = ref(0)
+
+  // Content analysis state
+  const wordCount = ref(0)
+  const headerCount = ref(0)
+  const linkCount = ref(0)
+  const internalLinkCount = ref(0)
+  const externalLinkCount = ref(0)
+  const h1Length = ref(0)
+  const metaTitleLength = ref(0)
+  const metaDescriptionLength = ref(0)
+
+  // Issues state
+  const titleIssues = reactive({
+    primary_keyword_exist: false,
+    title_length: false
+  })
+
+  const metaDescriptionIssues = reactive({
+    primary_keyword_exist: false,
+    meta_description_length: false
+  })
+
+  const headlinesIssues = reactive({
+    one_h1: false,
+    primary_keyword_in_h1: false,
+    different_h1: false,
+    h1_length: false,
+    question_in_headlines: false,
+    number_of_headlines: false
+  })
+
+  const linksIssues = reactive({
+    internal_link_count: false,
+    external_link_count: false
+  })
+
+  const isIssuesCalculated = ref(false)
+
+  /**
+   * Calculate suggested word count based on competitor median
+   */
+  const calculateSuggestedWordCount = () => {
+    const competitors = contentStore.competitorAnalysis?.competitors ?? []
+
+    if (competitors.length === 0) {
+      suggestedWordCount.value = 1600 // Default fallback value
+      return
+    }
+
+    // Get word counts from each competitor
+    const wordCounts = competitors
+      .map((competitor) => competitor.word_count)
+      .filter((count) => count > 0) // Filter out invalid counts
+
+    if (wordCounts.length === 0) {
+      suggestedWordCount.value = 1600 // Default fallback value if no valid counts
+      return
+    }
+
+    suggestedWordCount.value = calculateMedian(wordCounts)
+  }
+
+  /**
+   * Calculate suggested headline count based on competitor median
+   */
+  const calculateSuggestedHeadlineCount = () => {
+    const competitors = contentStore.competitorAnalysis?.competitors ?? []
+
+    if (competitors.length === 0) {
+      suggestedHeadlineCount.value = 20 // Default fallback value
+      return
+    }
+
+    // Get heading counts from each competitor
+    const headingCounts = competitors
+      .map((competitor) => {
+        // heading_structure can be an array or string
+        if (Array.isArray(competitor.heading_structure)) {
+          return competitor.heading_structure.length
+        }
+        return 0
+      })
+      .filter((count) => count > 0) // Filter out invalid counts
+
+    if (headingCounts.length === 0) {
+      suggestedHeadlineCount.value = 20 // Default fallback value if no valid counts
+      return
+    }
+
+    suggestedHeadlineCount.value = calculateMedian(headingCounts)
+  }
+
+  /**
+   * Calculate suggested external link density based on competitor median
+   */
+  const calculateSuggestedExternalLinkDensity = () => {
+    const competitors = contentStore.competitorAnalysis?.competitors ?? []
+
+    if (competitors.length === 0) {
+      suggestedExternalLinkDensity.value = 18 // Default fallback value
+      return
+    }
+
+    // Get external link densities from each competitor
+    const externalLinkDensities = competitors
+      .map(
+        (competitor) =>
+          (competitor.external_links / competitor.word_count) * 1000
+      )
+      .filter((count) => count > 0 && isFinite(count)) // Filter out invalid counts and NaN/Infinity
+
+    if (externalLinkDensities.length === 0) {
+      suggestedExternalLinkDensity.value = 1 // Default fallback value if no valid counts
+      return
+    }
+
+    suggestedExternalLinkDensity.value = calculateMedian(externalLinkDensities)
+  }
+
+  /**
+   * Calculate suggested internal link density based on competitor median
+   */
+  const calculateSuggestedInternalLinkDensity = () => {
+    const competitors = contentStore.competitorAnalysis?.competitors ?? []
+
+    if (competitors.length === 0) {
+      suggestedInternalLinkDensity.value = 18 // Default fallback value
+      return
+    }
+
+    // Get internal link densities from each competitor
+    const internalLinkDensities = competitors
+      .map(
+        (competitor) =>
+          (competitor.internal_links / competitor.word_count) * 1000
+      )
+      .filter((count) => count > 0 && isFinite(count)) // Filter out invalid counts and NaN/Infinity
+
+    if (internalLinkDensities.length === 0) {
+      suggestedInternalLinkDensity.value = 18 // Default fallback value if no valid counts
+      return
+    }
+
+    suggestedInternalLinkDensity.value = calculateMedian(internalLinkDensities)
+  }
+
+  /**
+   * Calculate suggested link counts based on current word count and densities
+   */
+  const calculateSuggestedLinkCounts = (wordCount: number) => {
+    suggestedExternalLinkCount.value = Math.round(
+      (suggestedExternalLinkDensity.value * wordCount) / 1000
+    )
+    suggestedInternalLinkCount.value = Math.round(
+      (suggestedInternalLinkDensity.value * wordCount) / 1000
+    )
+  }
+
+  /**
+   * Check if keywords exist in meta description
+   * Checks both primary keyword and suggested keywords from keyword analysis
+   */
+  const checkKeywordsInMetaDescription = (
+    description: string | null | undefined
+  ): boolean => {
+    if (!description) {
+      return false
+    }
+
+    const lowerDescription = description.toLowerCase()
+
+    // Check primary keyword (focus_keyword)
+    const primaryKeyword = contentStore.document?.focus_keyword
+    if (
+      primaryKeyword &&
+      lowerDescription.includes(primaryKeyword.toLowerCase())
+    ) {
+      return true
+    }
+
+    // Check other keywords from keyword analysis
+    const keywords =
+      contentStore.keywordsAnalysis?.keyword_suggestions?.data.filter(
+        (item) => item.suggested === true
+      ) ?? []
+    for (const keywordData of keywords) {
+      if (
+        keywordData.keyword &&
+        lowerDescription.includes(keywordData.keyword.toLowerCase())
+      ) {
+        return true
+      }
+    }
+
+    return false
+  }
+
+  /**
+   * Check if any headline contains a question mark
+   */
+  const doesAnyHeadlineHasQuestion = (editor: HTMLElement | null): boolean => {
+    if (!editor) return false
+    // Select all heading elements h1 through h6
+    const headings = editor?.querySelectorAll('h1, h2, h3, h4, h5, h6') ?? []
+
+    // Check if any heading contains a question mark
+    return Array.from(headings).some(
+      (h) => h.textContent?.includes('?') ?? false
+    )
+  }
+
+  /**
+   * Extract base domain from URL
+   */
+  const extractBaseDomain = (url: string | null | undefined): string => {
+    if (!url) return ''
+
+    try {
+      const urlObj = new URL(url)
+      return urlObj.hostname.replace(/^www\./, '')
+    } catch (e) {
+      console.warn('Failed to parse document URL:', url)
+      return ''
+    }
+  }
+
+  /**
+   * Classify link as internal or external
+   */
+  const classifyLink = (
+    href: string,
+    baseDomain: string
+  ): 'internal' | 'external' | 'invalid' => {
+    if (!href) return 'invalid'
+
+    const lowerHref = href.toLowerCase()
+
+    // Ignore mailto:, tel:, javascript:, in-page anchors, and empty/invalid hrefs
+    if (
+      lowerHref === '#' ||
+      lowerHref.startsWith('#') ||
+      lowerHref.startsWith('mailto:') ||
+      lowerHref.startsWith('tel:') ||
+      lowerHref.startsWith('javascript:')
+    ) {
+      return 'invalid'
+    }
+
+    // Normalize protocol-relative URLs
+    let normalizedHref = href
+    if (href.startsWith('//')) {
+      normalizedHref = 'https:' + href
+    }
+
+    // Relative path => internal
+    if (normalizedHref.startsWith('/')) {
+      return 'internal'
+    }
+
+    // Absolute URL => check domain
+    if (
+      normalizedHref.startsWith('http://') ||
+      normalizedHref.startsWith('https://')
+    ) {
+      try {
+        const linkUrl = new URL(normalizedHref)
+        const linkDomain = linkUrl.hostname.replace(/^www\./, '')
+        if (baseDomain && linkDomain === baseDomain) {
+          return 'internal'
+        } else {
+          return 'external'
+        }
+      } catch (e) {
+        // Invalid absolute URL — ignore
+        return 'invalid'
+      }
+    }
+
+    // Other schemes (e.g., ftp:, data:, etc.) — ignore
+    return 'invalid'
+  }
+
+  /**
+   * Calculate word count from editor text
+   */
+  const calculateWordCount = (editor: HTMLElement | null): number => {
+    if (!editor) return 0
+    const text = editor.textContent ?? ''
+    const trimmed = text.trim()
+    return trimmed ? trimmed.split(/\s+/).length : 0
+  }
+
+  /**
+   * Calculate header count from editor
+   */
+  const calculateHeaderCount = (editor: HTMLElement | null): number => {
+    if (!editor) return 0
+    const headings = editor.querySelectorAll('h1, h2, h3, h4, h5, h6') ?? []
+    return headings.length
+  }
+
+  /**
+   * Calculate H1 length from editor
+   */
+  const calculateH1Length = (editor: HTMLElement | null): number => {
+    if (!editor) return 0
+    return editor.querySelector('h1')?.textContent?.length ?? 0
+  }
+
+  /**
+   * Calculate link counts from editor
+   */
+  const calculateLinkCounts = (editor: HTMLElement | null) => {
+    if (!editor) {
+      internalLinkCount.value = 0
+      externalLinkCount.value = 0
+      linkCount.value = 0
+      return
+    }
+
+    const allLinks = editor.querySelectorAll('a') ?? []
+    let internalCount = 0
+    let externalCount = 0
+
+    // Get base domain from document URL
+    const documentUrl = contentStore.document?.tracked_page_url
+    const baseDomain = extractBaseDomain(documentUrl)
+
+    allLinks.forEach((link) => {
+      const rawHref = link.getAttribute('href')
+      const href = rawHref ? rawHref.trim() : ''
+      const linkType = classifyLink(href, baseDomain)
+
+      if (linkType === 'internal') {
+        internalCount++
+      } else if (linkType === 'external') {
+        externalCount++
+      }
+    })
+
+    internalLinkCount.value = internalCount
+    externalLinkCount.value = externalCount
+    linkCount.value = internalCount + externalCount
+  }
+
+  /**
+   * Calculate meta title and description lengths
+   */
+  const calculateMetaLengths = () => {
+    metaTitleLength.value = contentStore.contentMetadata?.title?.length ?? 0
+    metaDescriptionLength.value =
+      contentStore.contentMetadata?.description?.length ?? 0
+  }
+
+  /**
+   * Calculate title issues
+   */
+  const calculateTitleIssues = () => {
+    const title = contentStore.contentMetadata?.title ?? ''
+    const focusKeyword = contentStore.document?.focus_keyword ?? ''
+
+    titleIssues.primary_keyword_exist = title.includes(focusKeyword)
+    titleIssues.title_length =
+      metaTitleLength.value >= SUGGESTED_TITLE_LENGTH[0] &&
+      metaTitleLength.value <= SUGGESTED_TITLE_LENGTH[1]
+  }
+
+  /**
+   * Calculate meta description issues
+   */
+  const calculateMetaDescriptionIssues = () => {
+    metaDescriptionIssues.primary_keyword_exist =
+      checkKeywordsInMetaDescription(contentStore.contentMetadata?.description)
+    metaDescriptionIssues.meta_description_length =
+      metaDescriptionLength.value >= SUGGESTED_META_DESCRIPTION_LENGTH[0] &&
+      metaDescriptionLength.value <= SUGGESTED_META_DESCRIPTION_LENGTH[1]
+  }
+
+  /**
+   * Calculate headline issues
+   */
+  const calculateHeadlineIssues = (editor: HTMLElement | null) => {
+    if (!editor) {
+      headlinesIssues.one_h1 = false
+      headlinesIssues.primary_keyword_in_h1 = false
+      headlinesIssues.different_h1 = false
+      headlinesIssues.h1_length = false
+      headlinesIssues.question_in_headlines = false
+      headlinesIssues.number_of_headlines = false
+      return
+    }
+
+    const h1Element = editor.querySelector('h1')
+    const h1Text = h1Element?.textContent ?? ''
+    const focusKeyword = contentStore.document?.focus_keyword ?? ''
+    const metaTitle = contentStore.contentMetadata?.title ?? ''
+
+    headlinesIssues.one_h1 = h1Length.value > 0
+    headlinesIssues.primary_keyword_in_h1 = h1Text.includes(focusKeyword)
+    headlinesIssues.different_h1 = h1Text !== metaTitle
+    headlinesIssues.h1_length = h1Length.value <= SUGGESTED_H1_LENGTH
+    headlinesIssues.question_in_headlines = doesAnyHeadlineHasQuestion(editor)
+    headlinesIssues.number_of_headlines =
+      headerCount.value === suggestedHeadlineCount.value
+  }
+
+  /**
+   * Calculate link issues
+   */
+  const calculateLinkIssues = () => {
+    linksIssues.internal_link_count =
+      internalLinkCount.value === suggestedInternalLinkCount.value
+    linksIssues.external_link_count =
+      externalLinkCount.value === suggestedExternalLinkCount.value
+  }
+
+  /**
+   * Calculate all issues from editor
+   */
+  const calculateIssues = (editorId: string = 'tiptap_editor') => {
+    // Reset calculation status
+    isIssuesCalculated.value = false
+
+    const editor = document.getElementById(editorId) as HTMLElement | null
+
+    // Calculate content metrics
+    wordCount.value = calculateWordCount(editor)
+    headerCount.value = calculateHeaderCount(editor)
+    h1Length.value = calculateH1Length(editor)
+
+    // Calculate suggested link counts based on current word count
+    calculateSuggestedLinkCounts(wordCount.value)
+
+    // Calculate link counts
+    calculateLinkCounts(editor)
+
+    // Calculate meta lengths
+    calculateMetaLengths()
+
+    // Calculate headline issues
+    calculateHeadlineIssues(editor)
+
+    // Calculate title issues
+    calculateTitleIssues()
+
+    // Calculate meta description issues
+    calculateMetaDescriptionIssues()
+
+    // Calculate link issues
+    calculateLinkIssues()
+
+    isIssuesCalculated.value = true
+  }
+
+  /**
+   * Get suggested link count (computed)
+   */
+  const suggestedLinkCount = computed(() => {
+    return suggestedExternalLinkCount.value + suggestedInternalLinkCount.value
+  })
+
+  /**
+   * Initialize all calculations based on competitor analysis
+   */
+  const initializeCalculations = () => {
+    calculateSuggestedWordCount()
+    calculateSuggestedHeadlineCount()
+    calculateSuggestedExternalLinkDensity()
+    calculateSuggestedInternalLinkDensity()
+  }
+
+  return {
+    // Constants
+    SUGGESTED_TITLE_LENGTH,
+    SUGGESTED_META_DESCRIPTION_LENGTH,
+    SUGGESTED_H1_LENGTH,
+
+    // Suggested values state
+    suggestedWordCount,
+    suggestedHeadlineCount,
+    suggestedExternalLinkDensity,
+    suggestedInternalLinkDensity,
+    suggestedExternalLinkCount,
+    suggestedInternalLinkCount,
+    suggestedLinkCount,
+
+    // Content analysis state
+    wordCount,
+    headerCount,
+    linkCount,
+    internalLinkCount,
+    externalLinkCount,
+    h1Length,
+    metaTitleLength,
+    metaDescriptionLength,
+
+    // Issues state
+    titleIssues,
+    metaDescriptionIssues,
+    headlinesIssues,
+    linksIssues,
+    isIssuesCalculated,
+
+    // Calculation actions
+    calculateSuggestedWordCount,
+    calculateSuggestedHeadlineCount,
+    calculateSuggestedExternalLinkDensity,
+    calculateSuggestedInternalLinkDensity,
+    calculateSuggestedLinkCounts,
+    checkKeywordsInMetaDescription,
+    calculateIssues,
+    initializeCalculations
+  }
+})

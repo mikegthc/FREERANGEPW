@@ -65,8 +65,8 @@
               char(s).
               <br />
               Suggested:
-              {{ suggestedTitleLength[0] }} -
-              {{ suggestedTitleLength[1] }} char(s)
+              {{ SUGGESTED_TITLE_LENGTH[0] }} -
+              {{ SUGGESTED_TITLE_LENGTH[1] }} char(s)
             </div>
           </div>
         </div>
@@ -77,16 +77,18 @@
 
 <script setup lang="ts">
 import { LucideCheck, LucideTriangleAlert } from 'lucide-vue-next'
+import { storeToRefs } from 'pinia'
+import { useSeoStructureStore } from '~/store/seoStructure'
 
-const props = defineProps<{
-  titleIssues: any
-  metaTitleLength: number
-  suggestedTitleLength: number[]
-}>()
+const seoStructureStore = useSeoStructureStore()
+
+// Get data from store
+const { titleIssues, metaTitleLength } = storeToRefs(seoStructureStore)
+const SUGGESTED_TITLE_LENGTH = seoStructureStore.SUGGESTED_TITLE_LENGTH
 
 const unsolvedIssueCount = computed(
   () =>
-    Object.values(props.titleIssues).filter((issue) => issue === false).length
+    Object.values(titleIssues.value).filter((issue) => issue === false).length
 )
 
 const openValue = ref<string | undefined>(undefined)
