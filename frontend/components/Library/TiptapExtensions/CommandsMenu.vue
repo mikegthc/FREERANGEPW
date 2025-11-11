@@ -20,15 +20,6 @@
             <button
               class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
               type="button"
-              @click="fakeReplace">
-              <LucideSparkles
-                :size="16"
-                class="color-icon-magic" />
-              Fake Replace
-            </button>
-            <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
-              type="button"
               @click="generate({ operation: 'continue writing' })">
               <LucidePlay
                 :size="16"
@@ -1102,68 +1093,5 @@ const acceptText = () => {
 
 const discard = () => {
   step.value = 'initial'
-}
-
-const fakeReplace = () => {
-  generatedResult.value = JSON.stringify({
-    replacement: [
-      '## Frequently Asked Questions',
-      '### What coverage options does Allianz Car Insurance offer?'
-      /*
-      'Allianz provides a range of car insurance plans, including basic, smart, and premium options. Each plan is designed to meet different needs and preferences, allowing you to choose the coverage that best suits your situation. Whether you prefer managing your policy online or through a local agent, Allianz ensures a seamless experience.',
-      '### How can I find an Allianz agent near me?',
-      'With over 8,000 agents across Germany, finding a local Allianz agent is easy. You can visit our website and use the agent locator tool to find the nearest representative who can provide personalized assistance tailored to your needs.',
-      '### Does Allianz Car Insurance support eco-friendly practices?',
-      'Yes, Allianz partners with eco-friendly repair shops to offer environmentally conscious repair options. These initiatives help reduce the carbon footprint by minimizing the need for new parts and supporting sustainable practices.',
-      '### Can I manage my Allianz Car Insurance policy online?',
-      'Absolutely. Allianz offers a comprehensive online platform where you can manage your policy, make changes, and access support 24/7. This flexibility ensures that you can handle your insurance needs at your convenience.',
-      '### What should I do in case of an accident?',
-      'In the event of an accident, Allianz recommends contacting our customer service as soon as possible. Our team will guide you through the claims process and ensure you receive the necessary support and assistance.',
-      '### How does Allianz Car Insurance cater to electric and hybrid vehicles?',
-      'Allianz provides specialized coverage for electric and hybrid vehicles, including options for battery protection. Additionally, we offer services related to e-mobility, such as partnerships for wallbox installations and special charging rates.',
-      '### Where can I learn more about Allianz Car Insurance products?',
-      'For more detailed information about our car insurance products, visit [allianz.de/auto/kfz-versicherung](http://allianz.de/auto/kfz-versicherung). Our website provides in-depth details about each product line, helping you make an informed decision.'
-    ],
-    did_generate: true,
-    new_selection_start: 0,
-    new_selection_end: 2173,
-    section_type: [
-      'Heading',
-      'Heading'
-      /*'Paragraph',
-      'Heading',
-      'Paragraph',
-      'Heading',
-      'Paragraph',
-      'Heading',
-      'Paragraph',
-      'Heading',
-      'Paragraph',
-      'Heading',
-      'Paragraph',
-      'Heading',
-      'Paragraph'*/
-    ],
-    new_current: [
-      '## Frequently Asked Questions',
-      '### What coverage options does Allianz Car Insurance offer?'
-      /*
-      'Allianz provides a range of car insurance plans, including basic, smart, and premium options. Each plan is designed to meet different needs and preferences, allowing you to choose the coverage that best suits your situation. Whether you prefer managing your policy online or through a local agent, Allianz ensures a seamless experience.',
-      '### How can I find an Allianz agent near me?',
-      'With over 8,000 agents across Germany, finding a local Allianz agent is easy. You can visit our website and use the agent locator tool to find the nearest representative who can provide personalized assistance tailored to your needs.',
-      '### Does Allianz Car Insurance support eco-friendly practices?',
-      'Yes, Allianz partners with eco-friendly repair shops to offer environmentally conscious repair options. These initiatives help reduce the carbon footprint by minimizing the need for new parts and supporting sustainable practices.',
-      '### Can I manage my Allianz Car Insurance policy online?',
-      'Absolutely. Allianz offers a comprehensive online platform where you can manage your policy, make changes, and access support 24/7. This flexibility ensures that you can handle your insurance needs at your convenience.',
-      '### What should I do in case of an accident?',
-      'In the event of an accident, Allianz recommends contacting our customer service as soon as possible. Our team will guide you through the claims process and ensure you receive the necessary support and assistance.',
-      '### How does Allianz Car Insurance cater to electric and hybrid vehicles?',
-      'Allianz provides specialized coverage for electric and hybrid vehicles, including options for battery protection. Additionally, we offer services related to e-mobility, such as partnerships for wallbox installations and special charging rates.',
-      '### Where can I learn more about Allianz Car Insurance products?',
-      'For more detailed information about our car insurance products, visit [allianz.de/auto/kfz-versicherung](http://allianz.de/auto/kfz-versicherung). Our website provides in-depth details about each product line, helping you make an informed decision.'
-      */
-    ]
-  })
-  acceptText()
 }
 </script>
