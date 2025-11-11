@@ -59,14 +59,50 @@ const linkCount = ref(0)
 const internalLinkCount = ref(0)
 const externalLinkCount = ref(0)
 const h1Length = ref(0)
-const SUGGESTED_WORD_COUNT = 1600
 const SUGGESTED_H1_LENGTH = 60
+const SUGGESTED_WORD_COUNT = ref(0)
+const SUGGESTED_HEADLINE_COUNT = ref(0)
+const SUGGESTED_EXTERNAL_LINK_DENSITY = ref(0)
+const SUGGESTED_INTERNAL_LINK_DENSITY = ref(0)
+const SUGGESTED_EXTERNAL_LINK_COUNT = ref(0)
+const SUGGESTED_INTERNAL_LINK_COUNT = ref(0)
 
-const SUGGESTED_HEADLINE_COUNT = computed(() => {
+const calculateSuggestedWordCount = () => {
   const competitors = contentStore.competitorAnalysis?.competitors ?? []
 
   if (competitors.length === 0) {
-    return 20 // Default fallback value
+    SUGGESTED_WORD_COUNT.value = 1600 // Default fallback value
+    return
+  }
+
+  // Get word counts from each competitor
+  const wordCounts = competitors
+    .map((competitor) => competitor.word_count)
+    .filter((count) => count > 0) // Filter out invalid counts
+
+  if (wordCounts.length === 0) {
+    SUGGESTED_WORD_COUNT.value = 1600 // Default fallback value if no valid counts
+    return
+  }
+
+  // Calculate median
+  const sorted = [...wordCounts].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  if (sorted.length % 2 === 0) {
+    // Even number of elements - average the two middle values
+    SUGGESTED_WORD_COUNT.value = Math.round((sorted[mid - 1] + sorted[mid]) / 2)
+  } else {
+    // Odd number of elements - return the middle value
+    SUGGESTED_WORD_COUNT.value = sorted[mid]
+  }
+}
+
+const calculateSuggestedHeadlineCount = () => {
+  const competitors = contentStore.competitorAnalysis?.competitors ?? []
+
+  if (competitors.length === 0) {
+    SUGGESTED_HEADLINE_COUNT.value = 20 // Default fallback value
+    return
   }
 
   // Get heading counts from each competitor
@@ -81,26 +117,31 @@ const SUGGESTED_HEADLINE_COUNT = computed(() => {
     .filter((count) => count > 0) // Filter out invalid counts
 
   if (headingCounts.length === 0) {
-    return 20 // Default fallback value if no valid counts
+    SUGGESTED_HEADLINE_COUNT.value = 20 // Default fallback value if no valid counts
+    return
   }
 
   // Calculate median
   const sorted = [...headingCounts].sort((a, b) => a - b)
+
+  console.log(sorted)
   const mid = Math.floor(sorted.length / 2)
   if (sorted.length % 2 === 0) {
     // Even number of elements - average the two middle values
-    return Math.round((sorted[mid - 1] + sorted[mid]) / 2)
+    SUGGESTED_HEADLINE_COUNT.value = Math.round(
+      (sorted[mid - 1] + sorted[mid]) / 2
+    )
   } else {
     // Odd number of elements - return the middle value
-
-    return sorted[mid + 1]
+    SUGGESTED_HEADLINE_COUNT.value = sorted[mid]
   }
-})
+}
 
-const SUGGESTED_EXTERNAL_LINK_DENSITY = computed(() => {
+const calculateSuggestedExternalLinkDensity = () => {
   const competitors = contentStore.competitorAnalysis?.competitors ?? []
   if (competitors.length === 0) {
-    return 18 // Default fallback value
+    SUGGESTED_EXTERNAL_LINK_DENSITY.value = 18 // Default fallback value
+    return
   }
 
   // Get external link counts from each competitor
@@ -108,10 +149,11 @@ const SUGGESTED_EXTERNAL_LINK_DENSITY = computed(() => {
     .map(
       (competitor) => (competitor.external_links / competitor.word_count) * 1000
     )
-    .filter((count) => count > 0) // Filter out invalid counts
+    .filter((count) => count > 0 && isFinite(count)) // Filter out invalid counts and NaN/Infinity
 
   if (externalLinkDensities.length === 0) {
-    return 1 // Default fallback value if no valid counts
+    SUGGESTED_EXTERNAL_LINK_DENSITY.value = 1 // Default fallback value if no valid counts
+    return
   }
 
   // Calculate median
@@ -120,17 +162,20 @@ const SUGGESTED_EXTERNAL_LINK_DENSITY = computed(() => {
 
   if (sorted.length % 2 === 0) {
     // Even number of elements - average the two middle values
-    return Math.round((sorted[mid - 1] + sorted[mid]) / 2)
+    SUGGESTED_EXTERNAL_LINK_DENSITY.value = Math.round(
+      (sorted[mid - 1] + sorted[mid]) / 2
+    )
   } else {
     // Odd number of elements - return the middle value
-    return sorted[mid + 1]
+    SUGGESTED_EXTERNAL_LINK_DENSITY.value = sorted[mid]
   }
-})
+}
 
-const SUGGESTED_INTERNAL_LINK_DENSITY = computed(() => {
+const calculateSuggestedInternalLinkDensity = () => {
   const competitors = contentStore.competitorAnalysis?.competitors ?? []
   if (competitors.length === 0) {
-    return 18 // Default fallback value
+    SUGGESTED_INTERNAL_LINK_DENSITY.value = 18 // Default fallback value
+    return
   }
 
   // Get internal link counts from each competitor
@@ -138,35 +183,36 @@ const SUGGESTED_INTERNAL_LINK_DENSITY = computed(() => {
     .map(
       (competitor) => (competitor.internal_links / competitor.word_count) * 1000
     )
-    .filter((count) => count > 0) // Filter out invalid counts
+    .filter((count) => count > 0 && isFinite(count)) // Filter out invalid counts and NaN/Infinity
 
   if (internalLinkDensities.length === 0) {
-    return 18 // Default fallback value if no valid counts
+    SUGGESTED_INTERNAL_LINK_DENSITY.value = 18 // Default fallback value if no valid counts
+    return
   }
+
   // Calculate median
   const sorted = [...internalLinkDensities].sort((a, b) => a - b)
   const mid = Math.floor(sorted.length / 2)
 
   if (sorted.length % 2 === 0) {
     // Even number of elements - average the two middle values
-    return Math.round((sorted[mid - 1] + sorted[mid]) / 2)
+    SUGGESTED_INTERNAL_LINK_DENSITY.value = Math.round(
+      (sorted[mid - 1] + sorted[mid]) / 2
+    )
   } else {
     // Odd number of elements - return the middle value
-    return sorted[mid + 1]
+    SUGGESTED_INTERNAL_LINK_DENSITY.value = sorted[mid]
   }
-})
+}
 
-const SUGGESTED_EXTERNAL_LINK_COUNT = computed(() => {
-  return Math.round(
+const calculateSuggestedLinkCounts = () => {
+  SUGGESTED_EXTERNAL_LINK_COUNT.value = Math.round(
     (SUGGESTED_EXTERNAL_LINK_DENSITY.value * wordCount.value) / 1000
   )
-})
-
-const SUGGESTED_INTERNAL_LINK_COUNT = computed(() => {
-  return Math.round(
+  SUGGESTED_INTERNAL_LINK_COUNT.value = Math.round(
     (SUGGESTED_INTERNAL_LINK_DENSITY.value * wordCount.value) / 1000
   )
-})
+}
 
 const SUGGESTED_LINK_COUNT = computed(() => {
   return (
@@ -178,6 +224,10 @@ const SUGGESTED_TITLE_LENGTH = [50, 60]
 const SUGGESTED_META_DESCRIPTION_LENGTH = [150, 160]
 
 onMounted(() => {
+  calculateSuggestedWordCount()
+  calculateSuggestedHeadlineCount()
+  calculateSuggestedExternalLinkDensity()
+  calculateSuggestedInternalLinkDensity()
   calculateIssues()
 })
 
@@ -212,6 +262,9 @@ const calculateIssues = () => {
   const text = editor?.textContent ?? ''
   const trimmed = text.trim()
   wordCount.value = trimmed ? trimmed.split(/\s+/).length : 0
+
+  // Calculate suggested link counts based on current word count
+  calculateSuggestedLinkCounts()
 
   // Count headings from editor DOM
   const headings = editor?.querySelectorAll('h1, h2, h3, h4, h5, h6') ?? []
