@@ -88,6 +88,7 @@
         type="generate"
         :result="generatedResult"
         :replace-input-enabled="replaceInputEnabled"
+        :is-multi-rewrite="true"
         @accept="acceptText"
         @tryagain="generate(generatePayload)"
         @discard="discard"
@@ -111,8 +112,10 @@ import {
 import { DocumentService } from '~/services/documentService'
 import { useContentStore } from '~/store/content'
 import { useBlockMapperStore } from '~/store/blockMapper'
-import { insertEditorContent } from '~/utils/editor'
+import { insertEditorContent, parseMarkdownIntoBlocks } from '~/utils/editor'
 import type { Editor } from '@tiptap/vue-3'
+import { TextSelection } from '@tiptap/pm/state'
+import { customMarkdownSerializer } from '~/components/Library/TiptapExtensions/CustomMarkdownSerializer'
 
 const contentStore = useContentStore()
 const blockMapper = useBlockMapperStore()
@@ -128,14 +131,16 @@ const { editor } = props
 
 const step = ref('initial')
 
-const toggleBlock = (type, level = null) => {
+const toggleBlock = (type: string, level: number | null = null) => {
   if (!deleteSlash()) return
   // Get the current suggestion range to delete the "/" trigger
 
   const chain = editor.chain().focus()
   switch (type) {
     case 'heading':
-      chain.toggleHeading({ level }).run()
+      if (level !== null) {
+        chain.toggleHeading({ level }).run()
+      }
       break
     case 'ordered-list':
       chain.toggleOrderedList().run()
@@ -148,7 +153,7 @@ const toggleBlock = (type, level = null) => {
   }
 }
 
-const selectItem = (action) => {
+const selectItem = (action: string) => {
   // Delete the "/" trigger first
   const { from, to } = editor.state.selection
   const rangeStart = Math.max(0, from - 1)
@@ -183,7 +188,7 @@ const generatedText = ref('')
 const generatePayload = ref(null)
 const responseID = ref<string | null>(null)
 const generatedResult = ref('')
-const replaceInputEnabled = ref(true)
+const replaceInputEnabled = ref(false)
 const newCurrent = ref<string | null>(null)
 
 const generate = async (operation: any) => {
@@ -211,12 +216,16 @@ const generate = async (operation: any) => {
         generatedResult.value += chunk
       },
       onResponseID: (text: string) => (responseID.value = text),
-      onFinal: (result) => {
+      onFinal: (result: any) => {
         generatedResult.value = result.replacement
+          ? Array.isArray(result.replacement)
+            ? JSON.stringify(result)
+            : result.replacement
+          : JSON.stringify(result)
         newCurrent.value = result.new_current
         replaceInputEnabled.value = true
       },
-      onDone: () => console.log('✅ stream finished')
+      onDone: () => {}
     }
   )
 }
@@ -232,30 +241,852 @@ const deleteSlash = (): boolean => {
   return true
 }
 
-const acceptText = (newText: string) => {
-  if (!deleteSlash()) return
+// Types for replacement detection (same as BubbleMenu.vue)
+type ReplacementKind = 'empty' | 'singleBlock' | 'multiBlock'
 
-  const { $from } = editor.state.selection
+interface ReplacementBlockInfo {
+  html: string
+  markdown: string
+  type: 'heading' | 'paragraph' | 'list'
+  level?: number
+}
 
-  // Find nearest customBlock ancestor depth
-  let targetDepth = -1
-  for (let d = $from.depth; d >= 0; d--) {
-    if ($from.node(d).type.name === 'customBlock') {
-      targetDepth = d
-      break
+interface ReplacementGroup {
+  raw: string
+  blocks: ReplacementBlockInfo[]
+}
+
+interface ReplacementDetectionResult {
+  kind: ReplacementKind
+  groups: ReplacementGroup[]
+}
+
+// Helper functions for content insertion
+const normalizeReplacementText = (text: string): string => {
+  return text.replace(/\\n/g, '\n')
+}
+
+const detectReplacement = (
+  replacement: string | string[]
+): ReplacementDetectionResult => {
+  const groups: ReplacementGroup[] = []
+
+  if (
+    !replacement ||
+    (Array.isArray(replacement) && replacement.length === 0)
+  ) {
+    return { kind: 'empty', groups }
+  }
+
+  // Handle JSON string responses (e.g., from multi-rewrite API)
+  let processedReplacement: string | string[] = replacement
+
+  if (typeof replacement === 'string' && replacement.trim().startsWith('{')) {
+    try {
+      const parsed = JSON.parse(replacement)
+      // If it's a JSON object with a replacement field, extract it
+      if (parsed && typeof parsed === 'object' && 'replacement' in parsed) {
+        processedReplacement = parsed.replacement
+      }
+    } catch (e) {
+      // Not valid JSON, treat as regular string
+      processedReplacement = replacement
     }
   }
-  if (targetDepth === -1) return
 
-  // Place cursor at the end of the customBlock and insert text
-  const endPos = Math.max(0, $from.end(targetDepth) - 1)
-  editor.chain().focus().setTextSelection({ from: endPos, to: endPos }).run()
+  // Normalize to array for processing
+  const inputs = Array.isArray(processedReplacement)
+    ? processedReplacement
+    : [processedReplacement]
 
-  // Get document ID for block creation
+  for (const entry of inputs) {
+    if (!entry) continue
+
+    const normalized = normalizeReplacementText(entry)
+    const parsedBlocks = parseMarkdownIntoBlocks(normalized)
+
+    const blocks: ReplacementBlockInfo[] = parsedBlocks.map(
+      (block: {
+        html: string
+        content: string
+        type: 'heading' | 'paragraph' | 'list'
+        level?: number
+      }) => ({
+        html: block.html,
+        markdown: block.content,
+        type: block.type,
+        level: block.level
+      })
+    )
+
+    groups.push({ raw: normalized, blocks })
+  }
+
+  const totalBlocks = groups.reduce(
+    (sum, group) => sum + group.blocks.length,
+    0
+  )
+
+  if (totalBlocks === 0) {
+    return { kind: 'empty', groups }
+  }
+
+  const kind: ReplacementKind = totalBlocks === 1 ? 'singleBlock' : 'multiBlock'
+
+  return { kind, groups }
+}
+
+const buildHtmlFromGroup = (group: ReplacementGroup): string => {
+  if (!group.blocks.length) {
+    return ''
+  }
+
+  return group.blocks
+    .map((block) => block.html)
+    .join('')
+    .trim()
+}
+
+const groupContainsList = (group: ReplacementGroup): boolean => {
+  // First check block types
+  if (group.blocks.some((block) => block.type === 'list')) {
+    return true
+  }
+
+  // Also check HTML structure as a fallback
+  const html = buildHtmlFromGroup(group)
+  if (!html) return false
+
+  const trimmed = html.trim()
+  if (!trimmed) return false
+
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = trimmed
+
+  // Check if any child is a list element
+  return Array.from(tempDiv.children).some(
+    (child) => child.tagName === 'UL' || child.tagName === 'OL'
+  )
+}
+
+const containsList = (html: string): boolean => {
+  if (!html) return false
+  const trimmed = html.trim()
+  if (!trimmed) return false
+
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = trimmed
+
+  // Check if any child is a list element
+  return Array.from(tempDiv.children).some(
+    (child) => child.tagName === 'UL' || child.tagName === 'OL'
+  )
+}
+
+const extractListItems = (html: string): string => {
+  if (!html) return ''
+
+  const trimmed = html.trim()
+  if (!trimmed) return ''
+
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = trimmed
+
+  // Find all ul or ol elements and extract their li children
+  const listItems: string[] = []
+  const lists = tempDiv.querySelectorAll('ul, ol')
+
+  lists.forEach((list) => {
+    const items = list.querySelectorAll('li')
+    items.forEach((li) => {
+      listItems.push(li.outerHTML)
+    })
+  })
+
+  // If we found list items, return them joined
+  if (listItems.length > 0) {
+    return listItems.join('')
+  }
+
+  // If no list items found, return original
+  return trimmed
+}
+
+const isSelectionInList = (): boolean => {
+  if (!editor) return false
+  return editor.isActive('bulletList') || editor.isActive('orderedList')
+}
+
+const extractInlineContent = (html: string): string => {
+  if (!html) return ''
+
+  const trimmed = html.trim()
+  if (!trimmed) return ''
+
+  // If the content contains lists, preserve the full structure
+  if (containsList(trimmed)) {
+    return trimmed
+  }
+
+  // Create a temporary DOM element to parse HTML
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = trimmed
+
+  let extractedContent = ''
+
+  // If the content is wrapped in a single <p> tag, extract its inner content
+  if (tempDiv.children.length === 1) {
+    const child = tempDiv.children[0]
+    // Check for paragraph, heading, or other block-level wrappers
+    if (child.tagName === 'P' || child.tagName.match(/^H[1-6]$/)) {
+      extractedContent = child.innerHTML
+    } else {
+      extractedContent = trimmed
+    }
+  } else if (tempDiv.children.length > 0) {
+    // If there are multiple block-level children, extract innerHTML from each
+    const blockTags = [
+      'P',
+      'H1',
+      'H2',
+      'H3',
+      'H4',
+      'H5',
+      'H6',
+      'DIV',
+      'UL',
+      'OL',
+      'LI'
+    ]
+    const allBlockLevel = Array.from(tempDiv.children).every((child) =>
+      blockTags.includes(child.tagName)
+    )
+
+    if (allBlockLevel) {
+      // Extract innerHTML from all block-level children and join
+      extractedContent = Array.from(tempDiv.children)
+        .map((child) => child.innerHTML)
+        .join('')
+    } else {
+      extractedContent = trimmed
+    }
+  } else {
+    // No children, return the trimmed content
+    extractedContent = trimmed
+  }
+
+  // Clean up: remove trailing whitespace, newlines, and empty tags
+  return extractedContent.trim()
+}
+
+/**
+ * Creates a new customBlock after the specified position at root level (depth 1)
+ * Ensures the block is inserted as a sibling to other customBlocks, not inside one
+ * Does NOT save to backend - that's handled by replaceMultiContentDocumentContent
+ */
+const createNewBlockAfter = (
+  editor: Editor,
+  afterPos: number,
+  htmlContent: string,
+  blockType: string = 'Paragraph',
+  level?: number,
+  tempId?: string
+): number => {
+  const { state, view } = editor
+  const blockTempId =
+    tempId || `temp-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+
+  // Ensure we're inserting at root level (depth 1)
+  // Resolve the position to check if it's inside a customBlock
+  let rootInsertPos = afterPos
+
+  try {
+    const $pos = state.doc.resolve(afterPos)
+
+    // Find the customBlock at depth 1 (root level) that contains or is before this position
+    // We need to insert after the entire customBlock, not inside it
+    for (let d = $pos.depth; d >= 1; d--) {
+      const node = $pos.node(d)
+      if (node.type.name === 'customBlock') {
+        // Found a customBlock - insert after it
+        const blockStart = $pos.start(d)
+        rootInsertPos = blockStart + node.nodeSize
+        break
+      }
+    }
+
+    // If we didn't find a customBlock at depth 1, try using $from.after(1) to get root level position
+    if (rootInsertPos === afterPos) {
+      try {
+        const { selection } = state
+        const { $from } = selection
+        // Get position after the current block at root level (depth 1)
+        rootInsertPos = $from.after(1)
+      } catch (e) {
+        // Fallback: find the last customBlock
+        let lastBlockPos = -1
+        let lastBlockNode: any = null
+
+        state.doc.descendants((node: any, pos: number) => {
+          if (node.type.name === 'customBlock') {
+            lastBlockPos = pos
+            lastBlockNode = node
+          }
+        })
+
+        if (lastBlockPos !== -1 && lastBlockNode) {
+          rootInsertPos = lastBlockPos + lastBlockNode.nodeSize
+        }
+      }
+    }
+  } catch (e) {
+    // If resolution fails, find the last block
+    let lastBlockPos = -1
+    let lastBlockNode: any = null
+
+    state.doc.descendants((node: any, pos: number) => {
+      if (node.type.name === 'customBlock') {
+        lastBlockPos = pos
+        lastBlockNode = node
+      }
+    })
+
+    if (lastBlockPos !== -1 && lastBlockNode) {
+      rootInsertPos = lastBlockPos + lastBlockNode.nodeSize
+    }
+  }
+
+  // Validate the position is within document bounds
+  if (rootInsertPos > state.doc.content.size) {
+    rootInsertPos = state.doc.content.size
+  }
+
+  // Create attributes for the new block
+  const attrs: Record<string, any> = {
+    id: blockTempId,
+    type: blockType
+  }
+
+  if (blockType === 'Heading' && level) {
+    attrs.level = level
+  }
+
+  // Create the new block node with an empty paragraph inside
+  const newNode = state.schema.nodes.customBlock.create(attrs, [
+    state.schema.nodes.paragraph.create()
+  ])
+
+  // Create transaction to insert the new block at root level
+  const tr = state.tr.insert(rootInsertPos, newNode)
+
+  // Set selection inside the new block
+  const newPos = rootInsertPos + 2 // After customBlock and paragraph
+  tr.setSelection(TextSelection.create(tr.doc, newPos))
+
+  // Apply the transaction
+  view.dispatch(tr.scrollIntoView())
+
+  // Insert content into the new block using editor chain
+  // Use requestAnimationFrame to ensure transaction is applied
+  requestAnimationFrame(() => {
+    editor
+      .chain()
+      .focus()
+      .setTextSelection({ from: newPos, to: newPos })
+      .insertContent(htmlContent)
+      .run()
+  })
+
+  return newPos
+}
+
+/**
+ * Inserts multiple blocks of content at the current cursor position
+ * For insertion (not replacement) - used in CommandsMenu
+ */
+const insertMulti = (replacementResult: ReplacementDetectionResult): void => {
+  if (!editor) return
+
+  const { groups } = replacementResult
+
+  if (!groups.length) {
+    return
+  }
+
+  const { state } = editor
+  const { selection } = state
+  const { from, to } = selection
+
+  // Check if we're in a list
+  const isInList = isSelectionInList()
+
+  if (replacementResult.kind === 'singleBlock') {
+    // Single block insertion
+    const group = groups[0]
+    const rawHtml = buildHtmlFromGroup(group)
+    const replacementIsList = groupContainsList(group)
+
+    let htmlContent = ''
+
+    if (isInList && replacementIsList) {
+      // We're in a list and inserting list items - append to the list
+      htmlContent = extractListItems(rawHtml).trim()
+      editor.chain().focus().insertContent(htmlContent).run()
+    } else if (replacementIsList) {
+      // Inserting a list but not in a list - create new block
+      htmlContent = rawHtml.trim()
+      // Find the current customBlock to insert after
+      const { $from } = state.selection
+      let currentBlockPos = -1
+      let currentBlockNode: any = null
+
+      for (let d = $from.depth; d >= 0; d--) {
+        const node = $from.node(d)
+        if (node.type.name === 'customBlock') {
+          currentBlockPos = $from.start(d)
+          currentBlockNode = node
+          break
+        }
+      }
+
+      if (currentBlockPos !== -1 && currentBlockNode) {
+        const afterPos = currentBlockPos + currentBlockNode.nodeSize
+        createNewBlockAfter(editor as Editor, afterPos, htmlContent, 'List')
+      } else {
+        // Fallback: insert inline
+        editor.chain().focus().insertContent(htmlContent).run()
+      }
+    } else {
+      // Regular content - extract inline content to insert at cursor
+      htmlContent = extractInlineContent(rawHtml)
+      editor.chain().focus().insertContent(htmlContent).run()
+    }
+  } else {
+    // Multiple blocks insertion
+    // Process all blocks using the same logic - no special handling for first block
+
+    // Find the insertion position (after the current block containing cursor)
+    const { state } = editor
+    const { selection } = state
+    const { $from } = selection
+
+    // Find the customBlock containing the cursor
+    let cursorBlockPos = -1
+    let cursorBlockNode: any = null
+
+    for (let d = $from.depth; d >= 0; d--) {
+      const node = $from.node(d)
+      if (node.type.name === 'customBlock') {
+        cursorBlockPos = $from.start(d)
+        cursorBlockNode = node
+        break
+      }
+    }
+
+    let startInsertPos: number
+    if (cursorBlockPos !== -1 && cursorBlockNode) {
+      startInsertPos = cursorBlockPos
+    } else {
+      // Fallback: find last block
+      let lastBlockPos = -1
+      let lastBlockNode: any = null
+      state.doc.descendants((node: any, pos: number) => {
+        if (node.type.name === 'customBlock') {
+          lastBlockPos = pos
+          lastBlockNode = node
+        }
+      })
+      if (lastBlockPos !== -1 && lastBlockNode) {
+        startInsertPos = lastBlockPos + lastBlockNode.nodeSize
+      } else {
+        startInsertPos = state.doc.content.size
+      }
+    }
+
+    // Process all blocks starting from the insertion position
+    processRemainingBlocks(groups, startInsertPos - 1)
+  }
+}
+
+const processRemainingBlocks = async (
+  remainingGroups: ReplacementGroup[],
+  startInsertPos: number
+) => {
+  if (remainingGroups.length === 0) return
+
+  const currentBlockID = getSelectionCustomBlockID()
+  const blocksToCreate: Array<{
+    tempId: string
+    htmlContent: string
+    blockType: string
+    level?: number
+  }> = []
+
+  // Prepare all blocks to insert
+  let currentPos = startInsertPos
+
+  for (let index = 0; index < remainingGroups.length; index++) {
+    // Get fresh state before each insertion
+    const { state: currentState } = editor
+
+    const group = remainingGroups[index]
+    const rawHtml = buildHtmlFromGroup(group)
+    const replacementIsList = groupContainsList(group)
+
+    if (!rawHtml.trim()) {
+      continue
+    }
+
+    let htmlContent = ''
+    let blockType = 'Paragraph'
+    let level: number | undefined
+
+    // Use the same content extraction logic as BubbleMenu.vue's insertMulti
+    if (replacementIsList) {
+      htmlContent = rawHtml.trim()
+      blockType = 'List'
+    } else {
+      htmlContent = extractInlineContent(rawHtml)
+      // Determine block type from first block in group (for headings)
+      if (group.blocks.length > 0) {
+        const firstBlock = group.blocks[0]
+        if (firstBlock.type === 'heading') {
+          blockType = 'Heading'
+          level = firstBlock.level
+        }
+      }
+    }
+
+    // Skip if content is empty after extraction
+    if (!htmlContent.trim()) {
+      continue
+    }
+
+    // Create temp ID
+    const tempId = `temp-${Date.now()}-${index}-${Math.random()
+      .toString(36)
+      .substr(2, 9)}`
+
+    // Ensure we're at root level using fresh state
+    try {
+      const $pos = currentState.doc.resolve(currentPos)
+      // If inside a customBlock, move after it
+      for (let d = $pos.depth; d >= 1; d--) {
+        const parentNode = $pos.node(d)
+        if (parentNode.type.name === 'customBlock') {
+          const blockStart = $pos.start(d)
+          currentPos = blockStart + parentNode.nodeSize
+          break
+        }
+      }
+    } catch (e) {
+      // If resolution fails, use position as-is
+    }
+
+    // Validate position
+    if (currentPos > currentState.doc.content.size) {
+      currentPos = currentState.doc.content.size
+    }
+
+    // Create attributes for the customBlock
+    const attrs: Record<string, any> = {
+      id: tempId,
+      type: blockType
+    }
+
+    if (blockType === 'Heading' && level) {
+      attrs.level = level
+    }
+
+    // Parse HTML to create content node
+    // Use the editor's parser to convert HTML to nodes
+    const tempDiv = document.createElement('div')
+    tempDiv.innerHTML = htmlContent
+
+    // Create content node based on block type
+    let contentNode: any
+    if (blockType === 'Heading' && level) {
+      // For headings, create a heading node with text
+      const textContent = tempDiv.textContent || ''
+      contentNode = currentState.schema.nodes.heading.create(
+        { level },
+        currentState.schema.text(textContent)
+      )
+    } else if (blockType === 'List') {
+      // For lists, parse the HTML to get list structure
+      // The HTML should contain ul/ol structure
+      // Use insertContent to parse it, then extract the nodes
+      // For now, create a paragraph and we'll update it
+      contentNode = currentState.schema.nodes.paragraph.create()
+    } else {
+      // For paragraphs, create paragraph with text
+      const textContent = tempDiv.textContent || ''
+      contentNode = currentState.schema.nodes.paragraph.create(
+        {},
+        currentState.schema.text(textContent)
+      )
+    }
+
+    // Create the customBlock node
+    const customBlockNode = currentState.schema.nodes.customBlock.create(
+      attrs,
+      [contentNode]
+    )
+
+    // Insert using insertContentAt with the node structure
+    // Tiptap's insertContentAt can accept ProseMirror nodes
+    editor
+      .chain()
+      .focus()
+      .insertContentAt({ from: currentPos, to: currentPos }, customBlockNode)
+      .run()
+
+    // Store block info for bulk save
+    blocksToCreate.push({
+      tempId,
+      htmlContent,
+      blockType,
+      level
+    })
+
+    // Update currentPos for next block - the node size is known
+    currentPos += customBlockNode.nodeSize
+
+    // Small delay to ensure insertion completes
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+
+  // Cleanup: Remove any empty custom blocks that might have been created at the end
+  requestAnimationFrame(() => {
+    if (!editor) return
+    const { state } = editor
+    const { doc } = state
+
+    // Find the last few custom blocks to check for empty ones at the end
+    const allBlocks: Array<{ pos: number; size: number; node: any }> = []
+
+    doc.descendants((node: any, pos: number) => {
+      if (node.type.name === 'customBlock') {
+        allBlocks.push({ pos, size: node.nodeSize, node })
+      }
+    })
+
+    // Sort by position descending (last blocks first)
+    allBlocks.sort((a, b) => b.pos - a.pos)
+
+    // Check the last few blocks (up to 3) for empty ones
+    const emptyBlocks: Array<{ pos: number; size: number }> = []
+    for (let i = 0; i < Math.min(3, allBlocks.length); i++) {
+      const { pos, node } = allBlocks[i]
+
+      // Check if the block is empty (only has empty paragraph or no content)
+      const hasContent =
+        node.content.size > 0 &&
+        node.content.content.some((child: any) => {
+          if (child.type.name === 'paragraph') {
+            return child.textContent.trim().length > 0
+          }
+          if (child.type.name === 'heading') {
+            return child.textContent.trim().length > 0
+          }
+          // For lists, check if there are any list items with content
+          if (
+            child.type.name === 'bulletList' ||
+            child.type.name === 'orderedList'
+          ) {
+            return child.content.size > 0
+          }
+          return true
+        })
+
+      if (!hasContent) {
+        emptyBlocks.push({ pos, size: node.nodeSize })
+      } else {
+        // Stop checking once we find a block with content
+        break
+      }
+    }
+
+    // Remove empty blocks from the end
+    if (emptyBlocks.length > 0) {
+      const tr = state.tr
+      emptyBlocks.forEach(({ pos, size }) => {
+        try {
+          tr.delete(pos, pos + size)
+        } catch (e) {
+          // Ignore errors if block was already deleted
+        }
+      })
+
+      if (tr.steps.length > 0) {
+        editor.view.dispatch(tr)
+      }
+    }
+  })
+
+  // Now save all blocks using replaceMultiContentDocumentContent
+  if (blocksToCreate.length > 0) {
+    await saveBlocksUsingReplaceMulti(blocksToCreate, currentBlockID)
+  }
+}
+
+const saveBlocksUsingReplaceMulti = async (
+  blocksToCreate: Array<{
+    tempId: string
+    htmlContent: string
+    blockType: string
+    level?: number
+  }>,
+  currentBlockId: string | number | null
+) => {
   const documentID = contentStore.document?.id
+  if (!documentID) {
+    return
+  }
 
-  // Use helper function to insert content - it will handle markdown parsing and multi-block insertion
-  insertEditorContent(editor as Editor, newText, 'markdown', documentID)
+  if (!currentBlockId) {
+    return
+  }
+
+  // Resolve the block ID using block mapper (handle temp IDs)
+  const resolvedBlockId = blockMapper.resolveId(currentBlockId)
+
+  if (!resolvedBlockId || typeof resolvedBlockId !== 'number') {
+    return
+  }
+
+  // Get block data from block mapper to get position
+  const currentBlock = blockMapper.getBlockById(resolvedBlockId)
+  if (!currentBlock) {
+    return
+  }
+
+  // Wait for all blocks to be inserted and content to be set
+  await new Promise((resolve) => setTimeout(resolve, 300))
+
+  // Get fresh state and serialize all blocks to markdown
+  const { state: freshState } = editor
+  const replacements: Array<{
+    type: string
+    content: string
+    level?: number
+  }> = []
+
+  for (const blockInfo of blocksToCreate) {
+    // Find the block by temp ID
+    let blockNode: any = null
+    freshState.doc.descendants((node: any) => {
+      if (
+        node.type.name === 'customBlock' &&
+        node.attrs.id === blockInfo.tempId &&
+        !blockNode
+      ) {
+        blockNode = node
+      }
+    })
+
+    if (blockNode) {
+      // Serialize block content to markdown
+      const markdown = customMarkdownSerializer.serialize(blockNode)
+
+      const replacement: any = {
+        type: blockInfo.blockType,
+        content: markdown
+      }
+
+      if (blockInfo.level !== undefined && blockInfo.level !== null) {
+        replacement.level = blockInfo.level
+      }
+
+      replacements.push(replacement)
+    }
+  }
+
+  if (replacements.length === 0) {
+    return
+  }
+
+  try {
+    // Call replaceMultiContentDocumentContent
+
+    const responses = await DocumentService.replaceMultiContentDocumentContent(
+      documentID,
+      {
+        page_content_ids: [resolvedBlockId],
+        replacements
+      }
+    )
+
+    // Update block mapper and editor with real IDs
+    blocksToCreate.forEach((blockInfo, index) => {
+      if (responses[index]) {
+        const response = responses[index]
+
+        // Update block mapper
+        blockMapper.setMapping(blockInfo.tempId, {
+          id: response.id,
+          position: response.position ?? null,
+          type: response.type ?? null,
+          level: response.level ?? null,
+          target_id: response.target_id ?? null
+        })
+
+        // Add to data map
+        blockMapper.setBlockData(response.id, {
+          id: response.id,
+          position: response.position,
+          type: response.type,
+          level: response.level,
+          content: response.content,
+          target_type: response.target_type,
+          target_id: response.target_id,
+          created_at: response.created_at,
+          updated_at: response.updated_at
+        })
+
+        // Update the block node's ID attribute from temp ID to real ID
+        const { state: updateState } = editor
+        let blockPos = -1
+        updateState.doc.descendants((node: any, pos: number) => {
+          if (
+            node.type.name === 'customBlock' &&
+            node.attrs.id === blockInfo.tempId &&
+            blockPos === -1
+          ) {
+            blockPos = pos
+          }
+        })
+
+        if (blockPos !== -1) {
+          const tr = updateState.tr
+          const node = updateState.doc.nodeAt(blockPos)
+          if (node) {
+            tr.setNodeMarkup(blockPos, undefined, {
+              ...node.attrs,
+              id: response.id
+            })
+            editor.view.dispatch(tr)
+          }
+        }
+      }
+    })
+  } catch (error) {
+    console.error('[saveBlocksUsingReplaceMulti] Error:', error)
+  }
+}
+
+const acceptText = () => {
+  if (!deleteSlash()) return
+
+  // Parse the generated content
+  const replacementResult = detectReplacement(generatedResult.value)
+
+  if (replacementResult.kind === 'empty') {
+    return
+  }
+
+  // Use insertMulti to handle insertion
+  insertMulti(replacementResult)
 
   step.value = 'initial'
 }

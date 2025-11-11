@@ -123,7 +123,6 @@ export const CustomBlock = Node.create({
       const sendToQueue = debounce(
         (markdown: string, firstChildTag?: string) => {
           const block_id = node.attrs.id
-          console.log(block_id)
           const type = getTagName(firstChildTag ?? node.attrs.type)
 
           syncQueue.enqueue({
@@ -729,7 +728,6 @@ export const PreventRootBlockDelete = Extension.create({
                       )
                     }
                   } catch (error) {
-                    console.error('Error parsing table:', error)
                     // Fallback to paragraph on error
                     contentNode = state.schema.nodes.paragraph.create(
                       {},
@@ -926,7 +924,6 @@ export const PreventRootBlockDelete = Extension.create({
           }
 
           if (deletedBlocks.length > 0) {
-            console.log('deletedBlocks', deletedBlocks)
             syncQueue.enqueue({
               id: `bulk-delete-${Date.now()}`,
               operation: BlockOperation.BULK_DELETE,
