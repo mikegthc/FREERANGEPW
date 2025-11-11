@@ -23,13 +23,11 @@
 
       <ContentSideMenuStructureTitle
         :titleIssues="titleIssues"
-        :metaTitleLength="contentStore.seoStructure?.meta.title?.length ?? 0"
+        :metaTitleLength="metaTitleLength"
         :suggestedTitleLength="SUGGESTED_TITLE_LENGTH" />
       <ContentSideMenuStructureMetaDescription
         :metaDescriptionIssues="metaDescriptionIssues"
-        :metaDescriptionLength="
-          contentStore.seoStructure?.meta.description?.length ?? 0
-        "
+        :metaDescriptionLength="metaDescriptionLength"
         :suggestedMetaDescriptionLength="SUGGESTED_META_DESCRIPTION_LENGTH" />
       <ContentSideMenuStructureHeadlines
         :headlinesIssues="headlinesIssues"
@@ -66,6 +64,9 @@ const SUGGESTED_EXTERNAL_LINK_DENSITY = ref(0)
 const SUGGESTED_INTERNAL_LINK_DENSITY = ref(0)
 const SUGGESTED_EXTERNAL_LINK_COUNT = ref(0)
 const SUGGESTED_INTERNAL_LINK_COUNT = ref(0)
+
+const metaTitleLength = ref(0)
+const metaDescriptionLength = ref(0)
 
 const calculateSuggestedWordCount = () => {
   const competitors = contentStore.competitorAnalysis?.competitors ?? []
@@ -212,6 +213,41 @@ const calculateSuggestedLinkCounts = () => {
   SUGGESTED_INTERNAL_LINK_COUNT.value = Math.round(
     (SUGGESTED_INTERNAL_LINK_DENSITY.value * wordCount.value) / 1000
   )
+}
+
+const checkKeywordsInMetaDescription = (
+  description: string | null | undefined
+): boolean => {
+  if (!description) {
+    return false
+  }
+
+  const lowerDescription = description.toLowerCase()
+
+  // Check primary keyword (focus_keyword)
+  const primaryKeyword = contentStore.document?.focus_keyword
+  if (
+    primaryKeyword &&
+    lowerDescription.includes(primaryKeyword.toLowerCase())
+  ) {
+    return true
+  }
+
+  // Check other keywords from keyword analysis
+  const keywords =
+    contentStore.keywordsAnalysis?.keyword_suggestions?.data.filter(
+      (item) => item.suggested === true
+    ) ?? []
+  for (const keywordData of keywords) {
+    if (
+      keywordData.keyword &&
+      lowerDescription.includes(keywordData.keyword.toLowerCase())
+    ) {
+      return true
+    }
+  }
+
+  return false
 }
 
 const SUGGESTED_LINK_COUNT = computed(() => {
@@ -367,27 +403,26 @@ const calculateIssues = () => {
   externalLinkCount.value = externalCount
   linkCount.value = internalCount + externalCount
 
+  metaTitleLength.value = contentStore.contentMetadata?.title?.length ?? 0
+  metaDescriptionLength.value =
+    contentStore.contentMetadata?.description?.length ?? 0
+
   titleIssues.primary_keyword_exist =
-    contentStore.seoStructure?.meta.title?.includes(
+    contentStore.contentMetadata?.title?.includes(
       contentStore.document?.focus_keyword ?? ''
     ) ?? false
 
   titleIssues.title_length =
-    typeof contentStore.seoStructure?.meta.title?.length === 'number' &&
-    contentStore.seoStructure.meta.title.length >= SUGGESTED_TITLE_LENGTH[0] &&
-    contentStore.seoStructure.meta.title.length <= SUGGESTED_TITLE_LENGTH[1]
+    metaTitleLength.value >= SUGGESTED_TITLE_LENGTH[0] &&
+    metaTitleLength.value <= SUGGESTED_TITLE_LENGTH[1]
 
-  metaDescriptionIssues.primary_keyword_exist =
-    contentStore.seoStructure?.meta.description?.includes(
-      contentStore.document?.focus_keyword ?? ''
-    ) ?? false
+  metaDescriptionIssues.primary_keyword_exist = checkKeywordsInMetaDescription(
+    contentStore.contentMetadata?.description
+  )
 
   metaDescriptionIssues.meta_description_length =
-    typeof contentStore.seoStructure?.meta.description?.length === 'number' &&
-    contentStore.seoStructure.meta.description.length >=
-      SUGGESTED_META_DESCRIPTION_LENGTH[0] &&
-    contentStore.seoStructure.meta.description.length <=
-      SUGGESTED_META_DESCRIPTION_LENGTH[1]
+    metaDescriptionLength.value >= SUGGESTED_META_DESCRIPTION_LENGTH[0] &&
+    metaDescriptionLength.value <= SUGGESTED_META_DESCRIPTION_LENGTH[1]
 
   isIssuesCalculated.value = true
 

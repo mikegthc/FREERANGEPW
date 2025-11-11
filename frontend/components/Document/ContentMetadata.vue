@@ -55,7 +55,7 @@
           <div class="flex-1">
             <Textarea
               type="text"
-              class="flex-1 border-0 shadow-none focus-visible:ring-0 p-1 resize-none min-h-[1.5rem] overflow-hidden"
+              class="flex-1 border-0 shadow-none focus-visible:ring-0 p-1 resize-none min-h-12 overflow-hidden"
               v-model="description"
               data-field="description"
               ref="descriptionTextarea"
@@ -145,15 +145,18 @@ const props = defineProps<{
 const isInitialLoad = ref(true)
 
 onMounted(() => {
-  console.log('mounted')
   if (props.metadata) {
-    console.log('props.metadata', props.metadata)
     title.value = props.metadata.title || ''
     description.value = props.metadata.description || ''
   }
-  // Mark initial load as complete after setting values
+  // Mark initial load as complete after setting values and resize textareas
   nextTick(() => {
+    console.log('initial load complete')
     isInitialLoad.value = false
+    // Resize textareas after initial content is loaded with a timeout to ensure DOM is ready
+    setTimeout(() => {
+      resizeAllTextareas()
+    }, 100)
   })
 })
 
@@ -168,6 +171,10 @@ const saveMetadata = async () => {
       title: title.value,
       description: description.value
     })
+    contentStore.contentMetadata = {
+      title: title.value,
+      description: description.value
+    }
   } catch (error) {
     console.error('Failed to save metadata:', error)
   }
@@ -190,8 +197,26 @@ watch([title, description], debouncedSave, { deep: true })
 watch([title, description], () => {
   // Skip auto-resize during initial load
   if (isInitialLoad.value) return
-  resizeAllTextareas()
+  nextTick(() => {
+    resizeAllTextareas()
+  })
 })
+
+// Watch for metadata prop changes to resize when content is updated externally
+watch(
+  () => props.metadata,
+  (newMetadata) => {
+    if (newMetadata) {
+      title.value = newMetadata.title || ''
+      description.value = newMetadata.description || ''
+      // Resize after content is updated
+      nextTick(() => {
+        resizeAllTextareas()
+      })
+    }
+  },
+  { deep: true }
+)
 
 // Handle AI button clicks
 const handleAIButtonClick = (field: 'title' | 'description') => {
@@ -348,6 +373,10 @@ const handleReplace = (result: string, field: 'title' | 'description') => {
     showDescriptionResult.value = false
     showDescriptionBubble.value = false
   }
+  // Resize textareas after content is replaced
+  nextTick(() => {
+    resizeAllTextareas()
+  })
 }
 
 const handleDiscard = (field: 'title' | 'description') => {
