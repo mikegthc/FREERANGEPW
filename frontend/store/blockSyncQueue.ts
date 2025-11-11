@@ -42,7 +42,6 @@ export const useBlockSyncQueueStore = defineStore('blockSyncQueue', () => {
       )
     }
     queue.value.push(op)
-    console.log('queue', ...queue.value, queue.value.length)
     processQueueThrottled()
   }
 
@@ -96,14 +95,9 @@ export const useBlockSyncQueueStore = defineStore('blockSyncQueue', () => {
           e?.response?.status === 404
 
         if (is404) {
-          console.warn(
-            'Block sync queue: 404 error - removing operation from queue:',
-            op.id
-          )
           // Don't re-queue 404 errors - the resource doesn't exist
           continue
         } else {
-          console.error('Block sync queue error:', e)
           // Re-queue non-404 errors
           failedOps.push(op)
         }
