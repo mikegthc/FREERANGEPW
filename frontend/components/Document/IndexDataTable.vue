@@ -598,7 +598,9 @@ const updateDocumentStatus = (
       documentStore.documents[docIndex].status = newStatus
     } else {
       documentStore.documents = documentStore.documents.map((doc, index) =>
-        index === docIndex ? { ...doc, status: newStatus } : doc
+        index === docIndex
+          ? { ...doc, status: newStatus === 'completed' ? 'draft' : newStatus }
+          : doc
       )
     }
 
