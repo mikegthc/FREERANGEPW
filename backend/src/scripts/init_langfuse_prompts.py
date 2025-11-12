@@ -506,7 +506,12 @@ LANGFUSE_PROMPTS = [
 def create_langfuse_prompts(client: Langfuse):
     """Create default Langfuse prompts."""
     for prompt in LANGFUSE_PROMPTS[::-1]:  # Reverse order to handle dependencies
-        client.create_prompt(name=prompt["name"], type="text", prompt=prompt["prompt"], labels=["production"])
+        client.create_prompt(
+            name=prompt["name"],
+            type="text",
+            prompt=prompt["prompt"],
+            labels=["production", "code"],
+        )
 
 def main():
     """Main function to run the initialization script."""
