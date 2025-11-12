@@ -61,6 +61,7 @@ import { useBlockMapperStore } from '~/store/blockMapper'
 import { useContentStore } from '~/store/content'
 import { useBlockSyncQueueStore } from '~/store/blockSyncQueue'
 import { first } from 'lodash-es'
+import { useSeoStructureStore } from '~/store/seoStructure'
 
 interface Props {
   content: ContentBlock[]
@@ -81,6 +82,7 @@ const editorContainer = ref<HTMLElement | null>(null)
 const tags = reactive<TagItem[]>([])
 const blockMapper = useBlockMapperStore()
 const contentStore = useContentStore()
+const seoStructureStore = useSeoStructureStore()
 const syncQueue = useBlockSyncQueueStore()
 
 function updateElementPositions() {
@@ -130,6 +132,10 @@ const saveEditorState = throttle((editor: Editor | null) => {
 
   // Update state in store
   contentStore.updateEditorState(blocks)
+
+  //Update seo structure issues
+  seoStructureStore.calculateIssues()
+  seoStructureStore.calculateKeywordDensitiesAndCounts()
 
   // Queue is already being triggered per-block via CustomBlock's addNodeView
   // This ensures the full state is also stored
