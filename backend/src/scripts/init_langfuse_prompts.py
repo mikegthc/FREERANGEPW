@@ -103,6 +103,7 @@ GENERATE_SYSTEM_PROMPT = r"""You are a precise SEO document editor.
 
 GENERATE_USER_PROMPT = r"""# OPERATION
 {{{operation}}}
+<operation_extra>@@@langfusePrompt:name=generate/operation-extra/selector|label=production@@@</operation_extra>
 
 # OUTPUT_MODE
 json
@@ -116,6 +117,7 @@ json
 # CONTEXT
 <prev>{{{prev_short}}}</prev>
 <next>{{{next_short}}}</next>
+{% if page_markdown %}<page_markdown>{{{page_markdown}}}</page_markdown>{% endif %}
 
 <rag_context>{{{rag_context}}}</rag_context>
 
@@ -162,6 +164,8 @@ GENERATE_OPERATION_EXTRA_SELECTOR_PROMPT = r"""{% if operation=="generate faq" %
 @@@langfusePrompt:name=generate/operation-extra/faqs|label=production@@@
 {% elif operation=="generate summary" %}
 @@@langfusePrompt:name=generate/operation-extra/summary|label=production@@@
+{% elif operation=="generate heading for section" %}
+@@@langfusePrompt:name=generate/operation-extra/heading|label=production@@@
 {% else %}
 @@@langfusePrompt:name=generate/operation-extra/default|label=production@@@
 {% endif %}"""
@@ -200,6 +204,21 @@ Output:
 - TL;DR: 3–5 bullets with the most actionable takeaways.
 - Optional (only if content suggests it): 1 transactional follow-up line (e.g., “Compare plans…”, “Get a quote…”)."""
 
+
+GENERATE_OPERATION_EXTRA_HEADING_PROMPT = r"""Goal: Propose ONE headline that fits the target section within the page. Use the provided context (page_markdown may include all current headings).
+
+Requirements:
+- Output exactly one candidate headline in markdown, no quote! (e.g. ## My h2 heading or ### This is a h3 heading).
+- Distinct from existing page headings; avoid near-duplicates.
+- Match the page’s topic hierarchy and the section’s intent; close the “semantic gap” with neighboring headings.
+- Skimmable and snippet-friendly; clear and concrete.
+- If keywords are provided, include one naturally (no stuffing).
+- No clickbait, emojis, or unsupported superlatives; respect compliance guardrails.
+- Use the requested language if given; otherwise mirror the page’s tone.
+
+Tips:
+- Prefer specific benefit- or task-oriented phrasing over vague marketing language.
+- If two good options exist, choose the more concise one."""
 
 GENERATE_OPERATION_EXTRA_DEFAULT_PROMPT = r"""Goal: Generate helpful, original content that advances the requested operation, grounded in the provided content (and rag_context if present).
 

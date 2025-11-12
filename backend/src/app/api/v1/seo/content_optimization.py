@@ -2422,12 +2422,19 @@ async def generate_page_content(
     if db_content_optimization is None:
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
 
-    above_page_contents, below_page_contents = await crud_page_content.get_above_below(
-        db, db_obj=db_page_content, n=5
-    )
-
     # Constraints
-    section_type = getattr(db_page_content, "type", None) or "Paragraph"
+    if generate_request.operation == GenerateOperation.GENERATE_HEADING:
+        section_type = "Heading"
+        above_page_contents, below_page_contents = (
+            await crud_page_content.get_above_below(
+                db, db_obj=db_page_content, n=5, section_type=section_type
+            )
+        )
+    else:
+        above_page_contents, below_page_contents = (
+            await crud_page_content.get_above_below(db, db_obj=db_page_content, n=5)
+        )
+        section_type = getattr(db_page_content, "type", None) or "Paragraph"
     language = (
         db_content_optimization.language.value
         if isinstance(db_content_optimization.language, LanguageEnum)
@@ -2488,6 +2495,18 @@ async def generate_page_content(
         )
         ctx["page_markdown"] = full_page_content
         rendered_user = _render_generate_user_fullpage_prompt(ctx)
+    elif generate_request.operation == GenerateOperation.GENERATE_HEADING:
+        all_db_contents = await crud_page_content.get_by_document(
+            db, document_id=content_optimization_id
+        )
+        full_page_content = "\n\n".join(
+            pc.content
+            for pc in all_db_contents
+            if pc.content is not None and pc.type == "Heading"
+        )
+        ctx["page_markdown"] = full_page_content
+        rendered_user = _render_generate_user_prompt(ctx)
+
     else:
         rendered_user = _render_generate_user_prompt(ctx)
 
