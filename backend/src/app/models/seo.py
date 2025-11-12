@@ -18,7 +18,7 @@ from sqlalchemy import (
 )
 from sqlalchemy import Enum as SQLAlchemyEnum
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, foreign, mapped_column, relationship
+from sqlalchemy.orm import Mapped, foreign, mapped_column, relationship, validates
 from sqlalchemy_utils import generic_relationship
 
 from ..core.db.base_model import Base, UserTrackedBase
@@ -325,6 +325,11 @@ class ContentOptimization(Document):
         if self.brief:
             return self.brief.language
         return None
+
+    @property
+    def focus_keyword(self) -> str | None:  # type: ignore
+        """Get the focus keyword from the associated document."""
+        return self.brief.focus_keyword if self.brief else None
 
 
 class BriefSection(Base):
