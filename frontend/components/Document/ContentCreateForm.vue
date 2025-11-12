@@ -124,10 +124,16 @@ const onSubmit = async () => {
       description: 'The document has been created and processing has started.'
     })
     isOpen.value = false
-  } catch (error) {
+  } catch (error: any) {
+    console.error('Error creating document:', error)
+    const errorMessage =
+      error?.data?.detail ||
+      error?.data?.message ||
+      error?.message ||
+      'Failed to create document'
     toast({
       title: 'Error Adding Page',
-      description: 'Failed to create document',
+      description: errorMessage,
       variant: 'destructive'
     })
   }
