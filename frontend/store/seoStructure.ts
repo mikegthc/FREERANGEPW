@@ -540,9 +540,9 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
    */
   const calculateLinkIssues = () => {
     linksIssues.internal_link_count =
-      internalLinkCount.value === suggestedInternalLinkCount.value
+      internalLinkCount.value >= suggestedInternalLinkCount.value
     linksIssues.external_link_count =
-      externalLinkCount.value === suggestedExternalLinkCount.value
+      externalLinkCount.value >= suggestedExternalLinkCount.value
   }
 
   /**
