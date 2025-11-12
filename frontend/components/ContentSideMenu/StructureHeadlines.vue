@@ -121,15 +121,18 @@
 
 <script setup lang="ts">
 import { LucideCheck, LucideTriangleAlert } from 'lucide-vue-next'
-const props = defineProps<{
-  headlinesIssues: any
-  h1Length: number
-  headerCount: number
-}>()
+import { storeToRefs } from 'pinia'
+import { useSeoStructureStore } from '~/store/seoStructure'
+
+const seoStructureStore = useSeoStructureStore()
+
+// Get data from store
+const { headlinesIssues, h1Length, headerCount } =
+  storeToRefs(seoStructureStore)
 
 const unsolvedIssueCount = computed(
   () =>
-    Object.values(props.headlinesIssues).filter((issue: any) => issue === false)
+    Object.values(headlinesIssues.value).filter((issue: any) => issue === false)
       .length
 )
 

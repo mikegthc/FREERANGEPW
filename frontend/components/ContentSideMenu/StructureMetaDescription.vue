@@ -63,8 +63,8 @@
               char(s).
               <br />
               Suggested:
-              {{ suggestedMetaDescriptionLength[0] }} -
-              {{ suggestedMetaDescriptionLength[1] }} char(s)
+              {{ SUGGESTED_META_DESCRIPTION_LENGTH[0] }} -
+              {{ SUGGESTED_META_DESCRIPTION_LENGTH[1] }} char(s)
             </div>
           </div>
         </div>
@@ -75,16 +75,20 @@
 
 <script setup lang="ts">
 import { LucideCheck, LucideTriangleAlert } from 'lucide-vue-next'
+import { storeToRefs } from 'pinia'
+import { useSeoStructureStore } from '~/store/seoStructure'
 
-const props = defineProps<{
-  metaDescriptionIssues: any
-  metaDescriptionLength: number
-  suggestedMetaDescriptionLength: number[]
-}>()
+const seoStructureStore = useSeoStructureStore()
+
+// Get data from store
+const { metaDescriptionIssues, metaDescriptionLength } =
+  storeToRefs(seoStructureStore)
+const SUGGESTED_META_DESCRIPTION_LENGTH =
+  seoStructureStore.SUGGESTED_META_DESCRIPTION_LENGTH
 
 const unsolvedIssueCount = computed(
   () =>
-    Object.values(props.metaDescriptionIssues).filter(
+    Object.values(metaDescriptionIssues.value).filter(
       (issue) => issue === false
     ).length
 )

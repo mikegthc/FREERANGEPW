@@ -102,7 +102,7 @@ const environment = runtimeConfig.public.environment
 
 const formSchema = toTypedSchema(
   z.object({
-    email: z.string().min(2).email('This is not a valid email.').max(320),
+    email: z.string().min(2).email('This is not a valid email.'),
     password: z.string().min(2).max(50)
   })
 )

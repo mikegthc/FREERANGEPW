@@ -26,6 +26,27 @@ function convertImagesToHtml(content: string): string {
   })
 }
 
+// Helper function to render markdown and clean up for table cells
+// Removes outer paragraph wrappers since table cells can contain block elements
+function renderMarkdownForCell(content: string): string {
+  const cellWithImages = convertImagesToHtml(content)
+  const rendered = md.render(cellWithImages)
+
+  // Remove outer <p> tags if the content is wrapped in them
+  // This allows block elements like headings to be rendered directly in cells
+  const trimmed = rendered.trim()
+  if (trimmed.startsWith('<p>') && trimmed.endsWith('</p>')) {
+    // Check if there's only one paragraph wrapper
+    const innerContent = trimmed.slice(3, -4).trim()
+    // Only remove if it's a simple paragraph wrapper (not multiple paragraphs)
+    if (!innerContent.includes('</p>') && !innerContent.includes('<p>')) {
+      return innerContent
+    }
+  }
+
+  return trimmed
+}
+
 // Custom table parser for your specific format
 function parseCustomTable(markdownContent: string): string {
   const lines = markdownContent.split('\n').filter((line) => line.trim())
@@ -70,7 +91,9 @@ function parseCustomTable(markdownContent: string): string {
   if (rows.length > 0) {
     html += '  <thead>\n    <tr>\n'
     rows[0].forEach((cell) => {
-      html += `      <th>${cell}</th>\n`
+      // Parse markdown inside cell content (including headings and other block elements)
+      const parsedCell = renderMarkdownForCell(cell)
+      html += `      <th>${parsedCell}</th>\n`
     })
     html += '    </tr>\n  </thead>\n'
   }
@@ -81,7 +104,9 @@ function parseCustomTable(markdownContent: string): string {
     for (let i = 1; i < rows.length; i++) {
       html += '    <tr>\n'
       rows[i].forEach((cell) => {
-        html += `      <td>${cell}</td>\n`
+        // Parse markdown inside cell content (including headings and other block elements)
+        const parsedCell = renderMarkdownForCell(cell)
+        html += `      <td>${parsedCell}</td>\n`
       })
       html += '    </tr>\n'
     }
