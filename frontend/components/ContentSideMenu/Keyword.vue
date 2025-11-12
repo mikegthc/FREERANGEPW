@@ -63,10 +63,8 @@
       <div class="flex p-2 items-start gap-3 self-stretch">
         <div
           class="flex w-12 h-7 px-1 justify-center items-center rounded-md border text-center text-sm"
-          :class="
-            getNumberColorClasses(focusKeywordCount, focusKeywordAverageUsage)
-          ">
-          {{ focusKeywordCount }}/{{ focusKeywordAverageUsage }}
+          :class="getNumberColorClasses(focusKeywordRatio, focusKeywordData)">
+          {{ focusKeywordCount }}
         </div>
         <div class="flex justify-between items-center flex-1">
           <div>{{ contentStore.document?.focus_keyword }}</div>
@@ -93,8 +91,8 @@
         :key="suggestion.id">
         <div
           class="flex w-12 h-7 px-1 justify-center items-center rounded-md border text-center text-sm"
-          :class="getNumberColorClasses(suggestion.count, suggestion.average)">
-          {{ suggestion.count }}/{{ suggestion.average }}
+          :class="getNumberColorClasses(suggestion.keyword_ratio, suggestion)">
+          {{ suggestion.keywords_in_editor }}
         </div>
         <div class="flex justify-between items-center flex-1">
           <div>{{ suggestion.keyword }}</div>
@@ -113,40 +111,57 @@ import {
   LucideTextSelect,
   LucideX
 } from 'lucide-vue-next'
+import { storeToRefs } from 'pinia'
 import { useContentStore } from '~/store/content'
+import { useSeoStructureStore } from '~/store/seoStructure'
 import type { Scoring } from '~/types/metadata'
 
 const emit = defineEmits(['onClose'])
 
 const contentStore = useContentStore()
+const seoStructureStore = useSeoStructureStore()
+
+// Get density calculated keywords from store
+const { densityCalculatedKeywords, wordCount } = storeToRefs(seoStructureStore)
 
 const isRefreshing = computed(() => !contentStore.keywordsAnalysis)
 
+// Get suggested keywords with their ratios from the store
 const keywordsMapped = computed(() => {
-  return contentStore.keywordsAnalysis?.keyword_suggestions.data
+  return densityCalculatedKeywords.value
     .filter((item) => {
       return item.suggested === true
     })
     .map((item) => {
       return {
         ...item,
-        count: countKeywordsEditor(item.keyword),
-        average: getAvarageCompetitors(item.values)
+        count: countKeywordsEditor(item.keyword)
       }
     })
 })
 
-const focusKeywordCount = computed(() => {
-  return countKeywordsEditor(contentStore.document?.focus_keyword || '')
+// Get focus keyword with its ratio from the store
+const focusKeywordData = computed(() => {
+  const focusKeyword = contentStore.document?.focus_keyword
+  if (!focusKeyword) return null
+
+  const keyword = densityCalculatedKeywords.value.find(
+    (item) => item.keyword === focusKeyword
+  )
+  if (!keyword) return null
+
+  return {
+    ...keyword,
+    count: countKeywordsEditor(keyword.keyword)
+  }
 })
 
-const focusKeywordAverageUsage = computed(() => {
-  const keyword = contentStore.keywordsAnalysis?.keyword_suggestions.data.find(
-    (item) => item.keyword === contentStore.document?.focus_keyword
-  )
-  if (!keyword) return 0
-  console.log(keyword.values)
-  return getAvarageCompetitors(keyword?.values)
+const focusKeywordCount = computed(() => {
+  return focusKeywordData.value?.count ?? 0
+})
+
+const focusKeywordRatio = computed(() => {
+  return focusKeywordData.value?.keyword_ratio ?? undefined
 })
 
 const sheetOpen = async (openState: boolean) => {
@@ -166,9 +181,9 @@ const refreshKeywordData = () => {
 
 const scoringData = computed<Scoring>(() => {
   return {
-    default:
+    defaultScoring:
       contentStore.documentMetadata?.default_keyword_scoring_weights || [],
-    weights:
+    scoring:
       contentStore.documentMetadata?.default_keyword_scoring_weights || []
   }
 })
@@ -176,37 +191,69 @@ const scoringData = computed<Scoring>(() => {
 const countKeywordsEditor = (keyword: string) => {
   const editor = document.getElementById('tiptap_editor')
   if (!editor) return 0
+  if (!keyword) return 0
 
-  let count = 0
+  // Use innerText to preserve some formatting, or fallback to textContent
+  let text = editor.innerText ?? editor.textContent ?? ''
+  if (!text) return 0
 
-  const text = editor.textContent || editor.innerText
+  // Normalize whitespace: replace all whitespace (including newlines, tabs) with spaces
+  // This ensures word boundaries work correctly even when text is split across lines
+  text = text.replace(/\s+/g, ' ').trim()
 
+  // Escape special regex characters in the keyword
   const escapedKeyword = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+  // Use word boundaries to match whole words only
+  // \b matches at word boundaries (between word characters \w and non-word characters)
   const regex = new RegExp(`\\b${escapedKeyword}\\b`, 'gi')
   const matches = text.match(regex)
-  count = matches ? matches.length : 0
 
-  return count
+  return matches ? matches.length : 0
 }
 
-const getAvarageCompetitors = (values: number[]) => {
-  return Math.round(values.reduce((a, b) => a + b) / values.length)
-}
-
-const getNumberColorClasses = (count: number, average: number) => {
-  let ratio = 0
-  if (average == 0) {
-    ratio = 1
-  } else {
-    ratio = count / average
+/**
+ * Get color classes based on keyword_ratio
+ * Red (under-used a lot): ratio < 0.5
+ * Amber (slightly low): 0.5 ≤ ratio < 0.9
+ * Green (on target): 0.9 ≤ ratio ≤ 1.3
+ * Purple (possible overuse): ratio > 1.3
+ * Grey (N/A): no benchmark available (ratio is NaN or undefined)
+ */
+const getNumberColorClasses = (
+  ratio: number | undefined,
+  keyword: KeywordData | null | undefined
+) => {
+  console.log('ratio', ratio)
+  console.log('keyword', keyword)
+  // Grey (N/A): no benchmark available
+  if (ratio === undefined || isNaN(ratio) || !isFinite(ratio)) {
+    return 'color-border color-bg-subtle'
   }
 
-  if (ratio >= 0.8) {
-    return 'text-emerald-700 border-green-200 bg-green-50' + ' ' + ratio
-  } else if (ratio < 0.4) {
-    return 'color-border color-bg-subtle'
-  } else {
+  // Red (under-used a lot): ratio < 0.5
+  if (ratio < 0.5) {
+    return 'text-red-700 border-red-200 bg-red-50'
+  }
+
+  // Amber (slightly low): 0.5 ≤ ratio < 0.9
+  if (ratio < 0.9) {
     return 'text-yellow-700 border-yellow-200 bg-yellow-50'
   }
+
+  // Green (on target): 0.9 ≤ ratio ≤ 1.3
+  if (ratio <= 1.3) {
+    return 'text-emerald-700 border-green-200 bg-green-50'
+  }
+
+  // Purple (possible overuse): ratio > 1.3
+  return 'text-purple-700 border-purple-200 bg-purple-50'
 }
+
+onMounted(() => {
+  // Ensure calculations are done
+  seoStructureStore.initializeCalculations()
+  seoStructureStore.calculateIssues()
+  seoStructureStore.calculateKeywordDensitiesAndCounts()
+})
 </script>

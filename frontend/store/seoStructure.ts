@@ -206,7 +206,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     const lowerDescription = description.toLowerCase()
 
     // Check primary keyword (focus_keyword)
-    const primaryKeyword = contentStore.document?.focus_keyword
+    const primaryKeyword = contentStore.overview?.focus_keyword
     if (
       primaryKeyword &&
       lowerDescription.includes(primaryKeyword.toLowerCase())
@@ -394,6 +394,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   const calculateTitleIssues = () => {
     const title = contentStore.contentMetadata?.title ?? ''
     const focusKeyword = contentStore.document?.focus_keyword ?? ''
+    console.log('focusKeyword', focusKeyword)
 
     titleIssues.primary_keyword_exist = title.includes(focusKeyword)
     titleIssues.title_length =
@@ -496,6 +497,86 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   })
 
   /**
+   * Calculate keyword densities and suggested counts
+   */
+
+  // Extended keyword data with ratio
+  type KeywordDataWithRatio = KeywordData & {
+    keyword_ratio?: number
+    keywords_in_editor?: number
+  }
+
+  const densityCalculatedKeywords = ref<KeywordDataWithRatio[]>([])
+  const calculateKeywordDensitiesAndCounts = () => {
+    const competitors = contentStore.competitorAnalysis?.competitors ?? []
+    const competitorsWordDensity = competitors.map(
+      (competitor) => competitor.word_count / 1000
+    )
+
+    const keywords =
+      contentStore.keywordsAnalysis?.keyword_suggestions?.data ?? []
+
+    densityCalculatedKeywords.value = keywords.map((keyword) => {
+      const densities = keyword.values.map((value, index) =>
+        competitorsWordDensity[index] > 0
+          ? value / competitorsWordDensity[index]
+          : 0
+      )
+
+      const validDensities = densities.filter((d) => isFinite(d) && d >= 0)
+      const averageDensity =
+        validDensities.length > 0
+          ? validDensities.reduce((a, b) => a + b, 0) / validDensities.length
+          : 0
+
+      const keywordInEditorCount = countKeywordsEditor(keyword.keyword)
+      const wordRatio = wordCount.value / 1000
+      const keywordDensity =
+        wordRatio > 0 ? keywordInEditorCount / wordRatio : 0
+
+      // Calculate ratio: if averageDensity is 0 or invalid, ratio is undefined (Grey/N/A)
+      const ratio =
+        averageDensity > 0 && isFinite(averageDensity)
+          ? keywordDensity / averageDensity
+          : undefined
+
+      return {
+        ...keyword,
+        keywords_in_editor: keywordInEditorCount,
+        keyword_ratio: ratio
+      }
+    })
+  }
+
+  /**
+   * Count keywords in editor (using word boundaries)
+   * Properly handles newlines and punctuation
+   */
+  const countKeywordsEditor = (keyword: string) => {
+    const editor = document.getElementById('tiptap_editor')
+    if (!editor) return 0
+    if (!keyword) return 0
+
+    // Use innerText to preserve some formatting, or fallback to textContent
+    let text = editor.innerText ?? editor.textContent ?? ''
+    if (!text) return 0
+
+    // Normalize whitespace: replace all whitespace (including newlines, tabs) with spaces
+    // This ensures word boundaries work correctly even when text is split across lines
+    text = text.replace(/\s+/g, ' ').trim()
+
+    // Escape special regex characters in the keyword
+    const escapedKeyword = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+    // Use word boundaries to match whole words only
+    // \b matches at word boundaries (between word characters \w and non-word characters)
+    const regex = new RegExp(`\\b${escapedKeyword}\\b`, 'gi')
+    const matches = text.match(regex)
+
+    return matches ? matches.length : 0
+  }
+
+  /**
    * Initialize all calculations based on competitor analysis
    */
   const initializeCalculations = () => {
@@ -537,6 +618,9 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     linksIssues,
     isIssuesCalculated,
 
+    // Keywords density computed
+    densityCalculatedKeywords,
+
     // Calculation actions
     calculateSuggestedWordCount,
     calculateSuggestedHeadlineCount,
@@ -545,6 +629,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     calculateSuggestedLinkCounts,
     checkKeywordsInMetaDescription,
     calculateIssues,
+    calculateKeywordDensitiesAndCounts,
     initializeCalculations
   }
 })
