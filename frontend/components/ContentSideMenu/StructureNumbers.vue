@@ -58,24 +58,21 @@ const {
 } = storeToRefs(seoStructureStore)
 
 const getWordCountColorClasses = (count: number) => {
-  if (
-    count < suggestedWordCount.value * 1.3 &&
-    count > suggestedWordCount.value * 0.7
-  ) {
+  if (count >= suggestedWordCount.value * 1.3) {
     return 'text-emerald-600 fill-emerald-600'
   }
   return 'text-yellow-500 fill-yellow-500'
 }
 
 const getHeadlineColorClasses = (count: number) => {
-  if (count === suggestedHeadlineCount.value) {
+  if (count >= suggestedHeadlineCount.value) {
     return 'text-emerald-600 fill-emerald-600'
   }
   return 'text-yellow-500 fill-yellow-500'
 }
 
 const getLinkColorClasses = (count: number) => {
-  if (count === suggestedLinkCount.value) {
+  if (count >= suggestedLinkCount.value) {
     return 'text-emerald-600 fill-emerald-600'
   }
   return 'text-yellow-500 fill-yellow-500'

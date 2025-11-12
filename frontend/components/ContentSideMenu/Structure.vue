@@ -18,6 +18,7 @@
       <ContentSideMenuStructureTitle v-if="isIssuesCalculated" />
       <ContentSideMenuStructureMetaDescription v-if="isIssuesCalculated" />
       <ContentSideMenuStructureHeadlines v-if="isIssuesCalculated" />
+      <ContentSideMenuStructureWords v-if="isIssuesCalculated" />
       <ContentSideMenuStructureLinks v-if="isIssuesCalculated" />
     </div>
   </div>

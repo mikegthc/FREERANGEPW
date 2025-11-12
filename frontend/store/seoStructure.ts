@@ -44,6 +44,9 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   const h1Length = ref(0)
   const metaTitleLength = ref(0)
   const metaDescriptionLength = ref(0)
+  const headingWordCount = ref(0)
+  const suggestedHeadingWordCountMin = ref(0)
+  const suggestedHeadingWordCountMax = ref(0)
 
   // Issues state
   const titleIssues = reactive({
@@ -68,6 +71,11 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   const linksIssues = reactive({
     internal_link_count: false,
     external_link_count: false
+  })
+
+  const wordsIssues = reactive({
+    word_count_exceeds_suggested: false,
+    headings_word_count_in_range: false
   })
 
   const isIssuesCalculated = ref(false)
@@ -124,6 +132,72 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     }
 
     suggestedHeadlineCount.value = calculateMedian(headingCounts)
+  }
+
+  /**
+   * Calculate suggested heading word count range based on competitors
+   * Falls back to percentage-based range (5-15% of total word count) if competitor data unavailable
+   */
+  const calculateSuggestedHeadingWordCountRange = () => {
+    const competitors = contentStore.competitorAnalysis?.competitors ?? []
+
+    // Try to extract heading word counts from competitors
+    const headingWordCounts: number[] = []
+
+    competitors.forEach((competitor) => {
+      let headingWords = 0
+
+      if (Array.isArray(competitor.heading_structure)) {
+        // If heading_structure is an array of HeadingItem objects
+        competitor.heading_structure.forEach((heading: any) => {
+          if (heading.text) {
+            const text = heading.text.trim()
+            if (text) {
+              headingWords += text.split(/\s+/).length
+            }
+          }
+        })
+      } else if (typeof competitor.heading_structure === 'string') {
+        // If heading_structure is a string like "H1: Title\nH2: Subtitle"
+        const lines = competitor.heading_structure.split('\n')
+        lines.forEach((line) => {
+          // Extract text after "H1:", "H2:", etc.
+          const match = line.match(/^H\d+:\s*(.+)$/)
+          if (match && match[1]) {
+            const text = match[1].trim()
+            if (text) {
+              headingWords += text.split(/\s+/).length
+            }
+          }
+        })
+      }
+
+      if (headingWords > 0) {
+        headingWordCounts.push(headingWords)
+      }
+    })
+
+    if (headingWordCounts.length > 0) {
+      // Calculate min and max from competitor data with some tolerance
+      const sorted = [...headingWordCounts].sort((a, b) => a - b)
+      const median = calculateMedian(headingWordCounts)
+      const minPercent = 0.8 // 80% of median as minimum
+      const maxPercent = 1.2 // 120% of median as maximum
+
+      suggestedHeadingWordCountMin.value = Math.round(median * minPercent)
+      suggestedHeadingWordCountMax.value = Math.round(median * maxPercent)
+    } else {
+      // Fallback: use percentage of suggested word count (5-15% is reasonable for headings)
+      const minPercent = 0.05
+      const maxPercent = 0.15
+
+      suggestedHeadingWordCountMin.value = Math.round(
+        suggestedWordCount.value * minPercent
+      )
+      suggestedHeadingWordCountMax.value = Math.round(
+        suggestedWordCount.value * maxPercent
+      )
+    }
   }
 
   /**
@@ -344,6 +418,25 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   }
 
   /**
+   * Calculate heading word count from editor
+   */
+  const calculateHeadingWordCount = (editor: HTMLElement | null): number => {
+    if (!editor) return 0
+    const headings = editor.querySelectorAll('h1, h2, h3, h4, h5, h6') ?? []
+    let totalWords = 0
+
+    headings.forEach((heading) => {
+      const text = heading.textContent ?? ''
+      const trimmed = text.trim()
+      if (trimmed) {
+        totalWords += trimmed.split(/\s+/).length
+      }
+    })
+
+    return totalWords
+  }
+
+  /**
    * Calculate link counts from editor
    */
   const calculateLinkCounts = (editor: HTMLElement | null) => {
@@ -438,7 +531,8 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     headlinesIssues.h1_length = h1Length.value <= SUGGESTED_H1_LENGTH
     headlinesIssues.question_in_headlines = doesAnyHeadlineHasQuestion(editor)
     headlinesIssues.number_of_headlines =
-      headerCount.value === suggestedHeadlineCount.value
+      headerCount.value >= suggestedHeadlineCount.value
+    console.log('headerCount', headerCount.value, suggestedHeadlineCount.value)
   }
 
   /**
@@ -449,6 +543,32 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
       internalLinkCount.value === suggestedInternalLinkCount.value
     linksIssues.external_link_count =
       externalLinkCount.value === suggestedExternalLinkCount.value
+  }
+
+  /**
+   * Calculate word issues
+   */
+  const calculateWordIssues = (editor: HTMLElement | null) => {
+    if (!editor) {
+      wordsIssues.word_count_exceeds_suggested = false
+      wordsIssues.headings_word_count_in_range = false
+      return
+    }
+
+    // Calculate heading word count
+    headingWordCount.value = calculateHeadingWordCount(editor)
+
+    // Issue 1: Current total word count is greater than suggested wordcount
+    // This is an issue (should be false when wordCount > suggestedWordCount)
+    wordsIssues.word_count_exceeds_suggested =
+      wordCount.value >= suggestedWordCount.value
+    console.log('wordCount', wordCount.value, suggestedWordCount.value)
+
+    // Issue 2: Current word count of the headings are in suggested range
+    // This is good (should be true when in range)
+    wordsIssues.headings_word_count_in_range =
+      headingWordCount.value >= suggestedHeadingWordCountMin.value &&
+      headingWordCount.value <= suggestedHeadingWordCountMax.value
   }
 
   /**
@@ -485,6 +605,9 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
 
     // Calculate link issues
     calculateLinkIssues()
+
+    // Calculate word issues
+    calculateWordIssues(editor)
 
     isIssuesCalculated.value = true
   }
@@ -584,6 +707,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     calculateSuggestedHeadlineCount()
     calculateSuggestedExternalLinkDensity()
     calculateSuggestedInternalLinkDensity()
+    calculateSuggestedHeadingWordCountRange()
   }
 
   return {
@@ -610,12 +734,16 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     h1Length,
     metaTitleLength,
     metaDescriptionLength,
+    headingWordCount,
+    suggestedHeadingWordCountMin,
+    suggestedHeadingWordCountMax,
 
     // Issues state
     titleIssues,
     metaDescriptionIssues,
     headlinesIssues,
     linksIssues,
+    wordsIssues,
     isIssuesCalculated,
 
     // Keywords density computed
