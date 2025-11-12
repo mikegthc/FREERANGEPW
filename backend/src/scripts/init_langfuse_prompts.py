@@ -287,7 +287,56 @@ COMMON_SNIPPETS_STYLE_GUIDELINES_BLOCKQUOTE_PROMPT = (
 )
 COMMON_SNIPPETS_STYLE_GUIDELINES_CODE_PROMPT = r"""For code blocks: do not modify code; if asked to rewrite, refuse and return no change."""
 COMMON_SNIPPETS_STYLE_GUIDELINES_LIST_PROMPT = r"""For lists: keep bullet/number structure; one idea per item; do not merge bullets; use parallel grammar; no trailing periods unless full sentences."""
-COMMON_SNIPPETS_STYLE_GUIDELINES_HEADING_PROMPT = r"""For headings: ≤ 60 characters ideally; Title Case; no ending punctuation; concise and informative."""
+COMMON_SNIPPETS_STYLE_GUIDELINES_HEADING_PROMPT = r"""For headings (H1–H4), write clear, specific, scan-friendly text. This guidance is style/structure only; it does not override OPERATION, CONSTRAINTS, or STRICT_MODE.
+
+Scope rules
+- When rewriting a single heading or a small selection: preserve the existing heading level and hierarchy; do not introduce, delete, or reorder other headings unless the OPERATION explicitly asks for structural changes.
+- When generating new headings or an outline and page context is available: apply the page-structure heuristics below to choose levels (H2/H3/H4) appropriately.
+
+Length limits (hard caps if level is known)
+- H1 ≤ 60 characters
+- H2 ≤ 80 characters
+- H3 ≤ 70 characters
+- H4 ≤ 60 characters
+(If level is unknown, keep ≤ 60 characters ideally.)
+
+Keyword strategy (only if keywords are provided)
+- H1: include the focus keyword naturally near the beginning when appropriate.
+- Lower levels (H2/H3/H4): use related variants sparingly; avoid repetition and keyword stuffing.
+
+Quality & intent
+- Distinct from existing page headings; avoid duplicates and near-duplicates.
+- Be concrete and descriptive; avoid fluff, jargon, and clickbait.
+- Match search intent:
+  • Transactional: solutions, offers, plans, benefits.
+  • Informational: clarity, definitions, how-to, comparisons, FAQs.
+- Mix descriptive and question forms where natural to capture SERP/People-Also-Ask.
+
+Page-structure heuristics (apply only when generating or when explicitly asked to adjust structure)
+- Exactly one H1 per page.
+- Aim for 3–6 H2s to segment the topic into coherent themes or question clusters.
+- Under each H2, prefer 2–3 H3s to cover key sub-topics (features, steps, comparisons, objections, FAQs, specs).
+- Use H4s sparingly for deeper breakdowns (e.g., steps inside a method, options within a feature).
+- Never orphan a sublevel: an H3 must follow an H2; an H4 must follow an H3.
+- Keep headings ordered top-down; do not skip levels (no H4 directly under H2).
+
+Decision rules (choosing levels)
+- Use H2 to introduce a major theme users might search independently or that warrants multiple sub-points.
+- Use H3 to detail a specific aspect of the current H2 (feature, benefit, step, comparison, FAQ).
+- Use H4 only when an H3 naturally decomposes into multiple parallel parts (e.g., Step 1–3, Plan A/B/C).
+- If an H2 accrues more than ~4–5 heterogeneous H3s, split into multiple H2s grouped by user task or intent.
+- Promote items to H2 when they represent distinct user intents; demote or merge near-duplicates.
+
+Coherence with existing content
+- Fit the page’s existing hierarchy and adjacent headings; maintain consistent granularity within each section.
+- Preserve existing anchors/links; do not change URL fragments.
+- Vary phrasing while preserving meaning.
+
+Checklist before finalizing
+- One H1 only (when creating an outline); no orphans; no level skips.
+- Character limits respected.
+- Headings are unique, specific, and intent-aligned.
+- Focus keyword appears in H1 (when generating); related variants distributed naturally in lower levels."""
 
 REWRITE_BRAND_VOICE_PROMPT = r"""Allianz brand voice:
 - Clear, confident, helpful; emphasize solutions and next steps
