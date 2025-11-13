@@ -10,7 +10,7 @@
       class="flex h-10 p-0.5 items-center rounded color-bg shadow-md">
       <button
         class="flex flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
-        @click="activeMenu = 2">
+        @click="handleAskAIClick">
         <LucideSparkles
           :size="16"
           :stroke-width="1" />
@@ -126,6 +126,7 @@
       v-else-if="activeMenu === 2"
       class="">
       <LibraryTiptapExtensionsAIBubbleMenu
+        ref="aiBubbleMenuRef"
         @rewrite="rewrite"
         :top-node="topLevelElement"
         @inputFocus="setSelectionState"
@@ -152,7 +153,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue'
+import { ref, nextTick } from 'vue'
 import {
   Editor,
   EditorContent,
@@ -245,6 +246,7 @@ const isSelectionOrderedList = ref(false)
 const isSelectionLink = ref(false)
 
 const topLevelElement = ref(null)
+const aiBubbleMenuRef = ref<{ focusInput: () => void } | null>(null)
 
 const applyPHSelect = (value: string) => {
   if (!editor) return
@@ -357,6 +359,10 @@ watch(activeMenu, async () => {
 
 editor.on('selectionUpdate', ({ editor }) => {
   if (editor.state.selection.empty) {
+    // Remove highlight when selection becomes empty (menu closes)
+    if (aiSelectionState.value) {
+      removeAISelectionHighlight()
+    }
     activeMenu.value = 1
   }
 })
@@ -1411,6 +1417,24 @@ const insertMulti = (
 
 const replaceText = () => {
   if (!editor) return false
+
+  // Restore the stored selection state if available
+  if (aiSelectionState.value) {
+    const { from, to } = aiSelectionState.value
+    const docSize = editor.state.doc.content.size
+
+    // Clamp to valid range to avoid errors if doc changed
+    const clampedFrom = Math.min(Math.max(0, from), docSize)
+    const clampedTo = Math.min(Math.max(0, to), docSize)
+
+    // Restore selection before getting block data
+    editor
+      .chain()
+      .focus()
+      .setTextSelection({ from: clampedFrom, to: clampedTo })
+      .run()
+  }
+
   console.log('rewriteResult.value:', rewriteResult.value)
   const selectionResult = getCurrentSelectedBlockData()
   console.log('selectionResult:', selectionResult)
@@ -1418,6 +1442,8 @@ const replaceText = () => {
   console.log('replacementResult:', replacementResult)
 
   if (selectionResult.kind === 'empty' || replacementResult.kind === 'empty') {
+    // Remove highlight even if replacement is empty
+    removeAISelectionHighlight()
     return false
   }
 
@@ -1429,6 +1455,22 @@ const replaceText = () => {
   } else {
     insertMulti(selectionResult, replacementResult)
   }
+
+  // Remove highlight after successful replacement
+  removeAISelectionHighlight()
+
+  // Collapse selection to remove it after replacement
+  nextTick(() => {
+    if (!editor) return
+    const { from } = editor.state.selection
+    const collapsedSelection = TextSelection.create(
+      editor.state.doc,
+      from,
+      from
+    )
+    const tr = editor.state.tr.setSelection(collapsedSelection)
+    editor.view.dispatch(tr)
+  })
 
   // Close the menu after insertion
   activeMenu.value = 1
@@ -1474,11 +1516,6 @@ const rewrite = async (operation: any) => {
         onFinal: (result: any) => {
           // Handle multi-rewrite response
           // The result should contain replacement array and other fields
-          rewriteResult.value = result.replacement
-            ? Array.isArray(result.replacement)
-              ? JSON.stringify(result)
-              : result.replacement
-            : JSON.stringify(result)
 
           replaceInputEnabled.value = true
         },
@@ -1553,11 +1590,16 @@ onUnmounted(() => {
 })
 
 const discard = () => {
+  // Remove highlight when discarding
+  removeAISelectionHighlight()
   activeMenu.value = 1
   isMultiRewrite.value = false
 }
 
 const handleClose = () => {
+  // Remove highlight when closing
+  removeAISelectionHighlight()
+
   // Create a collapsed selection (from === to means empty in ProseMirror)
   const { from } = editor.state.selection
   const collapsedSelection = TextSelection.create(editor.state.doc, from, from)
@@ -1573,10 +1615,20 @@ watch(activeMenu, (newValue) => {
     newCurrent.value = null
     newSelection.value = null
     isMultiRewrite.value = false
+
+    // Focus input when AI menu becomes active
+    nextTick(() => {
+      aiBubbleMenuRef.value?.focusInput()
+    })
+  } else if (newValue === 1 && aiSelectionState.value) {
+    // If returning to menu 1 and we have an AI selection, clean it up
+    // This handles cases where user navigates away without completing the operation
+    removeAISelectionHighlight()
   }
 })
 
 const selectionState = ref<{ from: number; to: number } | null>(null)
+const aiSelectionState = ref<{ from: number; to: number } | null>(null)
 
 const setSelectionState = (e?: Event) => {
   if (!editor) return
@@ -1585,6 +1637,64 @@ const setSelectionState = (e?: Event) => {
   selectionState.value = { from, to }
   // optional debug
   // console.debug('saved selection', selectionState.value)
+}
+
+const handleAskAIClick = () => {
+  if (!editor) return
+
+  const { from, to } = editor.state.selection
+
+  // Only proceed if there's a valid selection
+  if (from === to) {
+    activeMenu.value = 2
+    // Focus input after menu becomes active
+    nextTick(() => {
+      //aiBubbleMenuRef.value?.focusInput()
+    })
+    return
+  }
+
+  // Store the selection state for AI operation
+  aiSelectionState.value = { from, to }
+
+  // Apply highlight to the selected text with a distinct color
+  // extendMarkRange ensures we apply to the current selection
+  editor
+    .chain()
+    .focus()
+    .extendMarkRange('highlight')
+    .setHighlight({ color: '#eff6ff' })
+    .run()
+
+  // Switch to AI input menu
+  activeMenu.value = 2
+
+  // Focus input after menu becomes active
+  nextTick(() => {
+    aiBubbleMenuRef.value?.focusInput()
+  })
+}
+
+const removeAISelectionHighlight = () => {
+  if (!editor || !aiSelectionState.value) return
+
+  const { from, to } = aiSelectionState.value
+  const docSize = editor.state.doc.content.size
+
+  // Clamp to valid range to avoid errors if doc changed
+  const clampedFrom = Math.min(Math.max(0, from), docSize)
+  const clampedTo = Math.min(Math.max(0, to), docSize)
+
+  // Restore selection and remove highlight from that specific range
+  editor
+    .chain()
+    .focus()
+    .setTextSelection({ from: clampedFrom, to: clampedTo })
+    .unsetHighlight()
+    .run()
+
+  // Clear the stored selection state
+  aiSelectionState.value = null
 }
 
 const restoreEditorState = async () => {

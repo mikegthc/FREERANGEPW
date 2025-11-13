@@ -18,7 +18,7 @@
           @focus="emit('inputFocus')"
           @blur="emit('inputFocusOut')"
           placeholder="Ask AI to edit or generate..."
-          class="text-sm h-7 p-0 border-none outline-none shadow-none focus:border-none focus:outline-none focus-visible:ring-0"
+          class="text-sm h-7 p-0 border-none outline-none shadow-none focus:border-none focus:outline-none focus-visible:ring-0 ai-input-field"
           ref="inputRef"
           v-model="promptInput" />
         <Button
@@ -258,6 +258,7 @@
 </template>
 
 <script setup lang="ts">
+import { ref, nextTick } from 'vue'
 import {
   LucideArrowRight,
   LucideArrowUp,
@@ -275,7 +276,7 @@ import { useContentStore } from '~/store/content'
 
 const { topNode } = defineProps<{ topNode: any }>()
 
-const inputRef = ref<HTMLInputElement>()
+const inputRef = ref<any>(null)
 
 const openMenu = ref<{ [key: string]: boolean }>({})
 const closeTimers = ref<{ [key: string]: number }>({})
@@ -341,6 +342,20 @@ const emit = defineEmits<{
   (e: 'close'): void
 }>()
 
+// Expose focus method to parent
+const focusInput = () => {
+  nextTick(() => {
+    // The Input component now exposes a focus method
+    if (inputRef.value && typeof (inputRef.value as any).focus === 'function') {
+      ;(inputRef.value as any).focus()
+    }
+  })
+}
+
+defineExpose({
+  focusInput
+})
+
 const rewriteWithKeywords = () => {
   rewrite({
     operation: 'rewrite with keywords',
@@ -371,6 +386,9 @@ const handleClickOutside = () => {
 }
 
 onMounted(() => {
-  console.log('mounted', topNode)
+  // Test focus after a small delay
+  setTimeout(() => {
+    focusInput()
+  }, 100)
 })
 </script>
