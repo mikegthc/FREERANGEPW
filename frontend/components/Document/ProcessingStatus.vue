@@ -201,6 +201,7 @@ const props = defineProps({
     validator: (value: string) =>
       [
         'not_started',
+        'running',
         'processing',
         'completed',
         'completed_with_warnings',
@@ -296,6 +297,7 @@ const processingSteps = [
 const statusLabel = computed(() => {
   switch (props.status) {
     case 'processing':
+    case 'running':
       return 'Processing'
     case 'completed':
       return 'Completed'

@@ -122,10 +122,108 @@ export const useDocumentStore = defineStore('documents', () => {
   const pollingInterval = ref<NodeJS.Timeout | null>(null)
   const processingDocuments = ref<Set<string>>(new Set())
 
+  // Document progress and task tracking
+  const documentProgress = ref<Record<string, number>>({})
+  const documentTasks = ref<
+    Record<
+      string,
+      {
+        currentTask: string
+        completedTasks: number
+        totalTasks: number
+      }
+    >
+  >({})
+  const highestCompletedTasksCount = ref<Record<string, number>>({})
+
   const config = useRuntimeConfig()
   const api = useApi()
 
   const tenants = ref<Tenant[]>([])
+
+  // Helper function to extract task information from status
+  const extractTaskInfo = (
+    status: ProcessingStatus,
+    docId: string
+  ): { currentTask: string; completedTasks: number; totalTasks: number } => {
+    let currentTask = status.current_task || ''
+    let completedTasks = 0
+    const totalTasks = 7 // Fixed core task count
+
+    // Process task information from the response
+    if (status.tasks) {
+      // Count completed tasks properly
+      completedTasks = 0
+      // Filter to only count core tasks (excluding background tasks)
+      const coreTaskNames = Object.keys(status.tasks).filter(
+        (name) => !['attach_sections', 'page_performance'].includes(name)
+      )
+
+      for (const taskName of coreTaskNames) {
+        const taskInfo = status.tasks[taskName]
+        if (taskInfo.completed || taskInfo.status === 'completed') {
+          completedTasks++
+        }
+      }
+
+      // Check if we've seen a higher completed count for this document before
+      // This prevents the count from going backward
+      if (
+        !highestCompletedTasksCount.value[docId] ||
+        completedTasks > highestCompletedTasksCount.value[docId]
+      ) {
+        highestCompletedTasksCount.value[docId] = completedTasks
+      } else {
+        // Use the highest count we've seen so far to prevent going backward
+        completedTasks = highestCompletedTasksCount.value[docId]
+      }
+
+      // If no current task is specified but we have tasks, find an in-progress task
+      if (!currentTask) {
+        for (const [taskName, taskInfo] of Object.entries(status.tasks)) {
+          // Skip background tasks
+          if (['attach_sections', 'page_performance'].includes(taskName)) {
+            continue
+          }
+
+          if (
+            taskInfo.status === 'running' ||
+            (!taskInfo.completed &&
+              taskInfo.started_at &&
+              !taskInfo.completed_at)
+          ) {
+            currentTask = taskName
+            break
+          }
+        }
+
+        // If we still don't have a current task but some tasks aren't complete,
+        // find the first non-completed task
+        if (!currentTask && completedTasks < 7) {
+          for (const [taskName, taskInfo] of Object.entries(status.tasks)) {
+            if (
+              !['attach_sections', 'page_performance'].includes(taskName) &&
+              !taskInfo.completed &&
+              taskInfo.status !== 'completed'
+            ) {
+              currentTask = taskName
+              break
+            }
+          }
+        }
+      }
+
+      // Format task name for display (convert snake_case to Title Case)
+      if (currentTask) {
+        currentTask = currentTask
+          .split('_')
+          .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+          .join(' ')
+      }
+    }
+
+    return { currentTask, completedTasks, totalTasks }
+  }
 
   // Start polling for document updates
   const startPolling = () => {
@@ -150,17 +248,41 @@ export const useDocumentStore = defineStore('documents', () => {
                 (d) => d.id.toString() === docId
               )
               if (docIndex !== -1) {
-                documents.value[docIndex] = {
-                  ...documents.value[docIndex],
-                  status: status.status,
-                  brief_metadata: {
-                    ...documents.value[docIndex].brief_metadata,
-                    processing_progress: status.progress,
-                    current_task: status.current_task
-                  } as BriefMetadata
+                // Extract task information
+                const taskInfo = extractTaskInfo(status, docId)
+
+                // Update progress and task info in reactive refs
+                documentProgress.value[docId] = status.progress || 0
+                documentTasks.value[docId] = taskInfo
+
+                // Determine the document status to set
+                // If API returns "completed" or "completed_with_warnings", set to "draft"
+                let documentStatus = status.status
+                if (
+                  status.status === 'completed' ||
+                  status.status === 'completed_with_warnings'
+                ) {
+                  documentStatus = 'draft'
                 }
 
+                // Update document status in the store
+                // Create a new array to ensure Vue reactivity
+                documents.value = documents.value.map((doc, index) =>
+                  index === docIndex
+                    ? {
+                        ...doc,
+                        status: documentStatus,
+                        brief_metadata: {
+                          ...doc.brief_metadata,
+                          processing_progress: status.progress,
+                          current_task: status.current_task
+                        } as BriefMetadata
+                      }
+                    : doc
+                )
+
                 // Remove from polling if complete or failed
+                // Check the API status (not the document status) to determine if processing is done
                 if (
                   status.status === 'completed' ||
                   status.status === 'completed_with_warnings' ||
@@ -286,21 +408,50 @@ export const useDocumentStore = defineStore('documents', () => {
           tracked_page_url: doc.tracked_page_url
         }))
 
-        // Update processing status
+        // Update processing status and initialize progress/task tracking
         documents.value.forEach((doc) => {
-          if (doc.status === 'processing') {
-            processingDocuments.value.add(doc.id.toString())
-          } else if (processingDocuments.value.has(doc.id.toString())) {
-            removeFromPolling(doc.id.toString())
-            // Show success/error toast when processing completes
+          const docId = doc.id.toString()
+
+          // Initialize progress based on brief_metadata if available
+          let progress = 0
+          if (doc.brief_metadata) {
+            const metadata = doc.brief_metadata as any
+            if (metadata.processing_progress) {
+              progress = metadata.processing_progress
+            }
+          }
+          documentProgress.value[docId] = progress
+
+          // Initialize task information
+          let currentTask = ''
+          let completedTasks = 0
+          const totalTasks = 7 // Always use 7 as the fixed core task count
+
+          // Initialize highest completed task count
+          if (!highestCompletedTasksCount.value[docId]) {
+            highestCompletedTasksCount.value[docId] = completedTasks
+          }
+
+          // Store task information for display
+          documentTasks.value[docId] = {
+            currentTask,
+            completedTasks,
+            totalTasks
+          }
+
+          if (doc.status === 'processing' || doc.status === 'running') {
+            processingDocuments.value.add(docId)
+          } else if (processingDocuments.value.has(docId)) {
+            removeFromPolling(docId)
+            // Note: Documents with status "completed" from API should already be set to "draft"
+            // by the polling logic, so we check for "draft" here
             const message =
-              doc.status === 'completed'
+              doc.status === 'draft'
                 ? 'Document processing completed successfully'
                 : 'Document processing failed'
-            const variant =
-              doc.status === 'completed' ? 'default' : 'destructive'
+            const variant = doc.status === 'draft' ? 'default' : 'destructive'
             toast({
-              title: doc.status === 'completed' ? 'Success' : 'Error',
+              title: doc.status === 'draft' ? 'Success' : 'Error',
               description: message,
               variant
             })
@@ -312,7 +463,7 @@ export const useDocumentStore = defineStore('documents', () => {
           startPolling()
         }
       } else {
-        console.error('[DEBUG] Unexpected response format:', data)
+        console.error('[DEBUG] Unexpected response format:', response)
         documents.value = []
       }
     } catch (error) {
@@ -687,7 +838,20 @@ export const useDocumentStore = defineStore('documents', () => {
           (d) => d.id.toString() === document_id
         )
         if (docIndex !== -1) {
-          documents.value[docIndex].status = 'processing'
+          // Create a new array to ensure Vue reactivity
+          documents.value = documents.value.map((doc, index) =>
+            index === docIndex ? { ...doc, status: 'processing' } : doc
+          )
+
+          // Initialize progress and task tracking
+          documentProgress.value[document_id] = 0
+          documentTasks.value[document_id] = {
+            currentTask: 'initializing',
+            completedTasks: 0,
+            totalTasks: 7
+          }
+          highestCompletedTasksCount.value[document_id] = 0
+
           // Add to polling to track progress
           addToPolling(document_id)
         }
@@ -717,24 +881,36 @@ export const useDocumentStore = defineStore('documents', () => {
           (d) => d.id.toString() === document_id
         )
         if (docIndex !== -1) {
-          // Update document status to 'processing'
-          documents.value[docIndex].status = 'processing'
+          // Create a new array to ensure Vue reactivity
+          documents.value = documents.value.map((doc, index) => {
+            if (index === docIndex) {
+              // Reset any existing progress data in brief_metadata
+              const briefMetadata = doc.brief_metadata
+                ? {
+                    ...doc.brief_metadata,
+                    processing_progress: 0,
+                    current_task: 'initializing',
+                    task_chain: undefined // Clear any existing task chain
+                  }
+                : undefined
 
-          // Reset any existing progress data in brief_metadata
-          if (documents.value[docIndex].brief_metadata) {
-            // Use type casting to avoid TypeScript errors
-            const briefMetadata = documents.value[docIndex]
-              .brief_metadata as any
+              return {
+                ...doc,
+                status: 'processing',
+                brief_metadata: briefMetadata as BriefMetadata
+              }
+            }
+            return doc
+          })
 
-            // Create a new object to trigger reactivity
-            documents.value[docIndex].brief_metadata = {
-              ...documents.value[docIndex].brief_metadata,
-              // Use any type for these additional properties
-              processing_progress: 0,
-              current_task: 'initializing',
-              task_chain: undefined // Clear any existing task chain
-            } as any
+          // Reset progress and task tracking
+          documentProgress.value[document_id] = 0
+          documentTasks.value[document_id] = {
+            currentTask: 'initializing',
+            completedTasks: 0,
+            totalTasks: 7
           }
+          highestCompletedTasksCount.value[document_id] = 0
 
           // Add to polling to track progress
           addToPolling(document_id)
@@ -857,6 +1033,70 @@ export const useDocumentStore = defineStore('documents', () => {
     }
   }
 
+  // Initialize polling - checks for processing documents and starts polling
+  const initializePolling = () => {
+    // Check all documents and add processing ones to polling
+    documents.value.forEach((doc) => {
+      if (doc.status === 'processing' || doc.status === 'running') {
+        const docId = doc.id.toString()
+        if (!processingDocuments.value.has(docId)) {
+          addToPolling(docId)
+        }
+      }
+    })
+  }
+
+  // Handle document creation - automatically start processing and polling
+  const handleDocumentCreated = async (document_id: string) => {
+    console.log(`[DEBUG] Handling document creation for ID: ${document_id}`)
+
+    // Initialize task information for the new document
+    documentTasks.value[document_id] = {
+      currentTask: 'initializing',
+      completedTasks: 0,
+      totalTasks: 7
+    }
+    documentProgress.value[document_id] = 0
+    highestCompletedTasksCount.value[document_id] = 0
+
+    // Add to processing queue
+    addToPolling(document_id)
+
+    // Automatically trigger processing for the new document
+    try {
+      console.log(
+        `[DEBUG] Automatically triggering processing for new document ${document_id}`
+      )
+      const success = await processDocument(document_id)
+      if (success) {
+        console.log(
+          `[DEBUG] Processing successfully triggered for document ${document_id}`
+        )
+      } else {
+        console.error(
+          `[DEBUG] Failed to trigger processing for document ${document_id}`
+        )
+        toast({
+          title: 'Warning',
+          description:
+            'Document created but processing could not be started automatically',
+          variant: 'destructive'
+        })
+      }
+    } catch (error) {
+      console.error(
+        `[DEBUG] Error triggering processing for document ${document_id}:`,
+        error
+      )
+      toast({
+        title: 'Error',
+        description:
+          'Document created but an error occurred when starting processing',
+        variant: 'destructive'
+      })
+    }
+  }
+
   // Cleanup on component unmount
   onUnmounted(() => {
     stopPolling()
@@ -889,6 +1129,12 @@ export const useDocumentStore = defineStore('documents', () => {
     updateScoring,
     processingDocuments,
     getProcessingStatus,
-    fetchTenants
+    fetchTenants,
+    documentProgress,
+    documentTasks,
+    initializePolling,
+    handleDocumentCreated,
+    startPolling,
+    stopPolling
   }
 })
