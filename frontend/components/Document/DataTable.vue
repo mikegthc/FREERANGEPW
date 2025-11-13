@@ -726,7 +726,7 @@ const exportKeywords = (type: 'all' | 'suggested') => {
 
   const headers = [
     'Keyword',
-    // 'Score',
+    'Score',
     'Intents',
     'Volume',
     'KD',
@@ -756,7 +756,7 @@ const exportKeywords = (type: 'all' | 'suggested') => {
 
       return [
         `"${row.keyword}"`,
-        // row.score,
+        Math.round(row.score * 100),
         `"${row.intents.join(';')}"`,
         row.volume,
         row.kd,
@@ -767,7 +767,7 @@ const exportKeywords = (type: 'all' | 'suggested') => {
               row.ai_suggested ? 'true' : 'false'
             ]
           : [row.ai_suggested ? 'true' : 'false']),
-        ...row.values
+        ...row.values.slice(0, competitors.length)
       ].join(',')
     })
   ].join('\n')
