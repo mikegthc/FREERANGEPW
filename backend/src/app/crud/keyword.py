@@ -93,6 +93,22 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
+    async def get_brief_suggested_keywords(
+        self, db: AsyncSession, *, document_id: int
+    ) -> Sequence[BriefKeyword]:
+        """Get suggested keywords for a brief."""
+        query = (
+            select(self.model)
+            .options(selectinload(self.model.keyword))
+            .where(
+                self.model.document_id == document_id,
+                self.model.is_deleted.is_(False),
+                self.model.suggested.is_(True),
+            )
+        )
+        result = await db.execute(query)
+        return result.scalars().all()
+
     async def get_by_brief_and_keyword(
         self, db: AsyncSession, *, document_id: int, keyword_id: int
     ) -> BriefKeyword | None:
@@ -229,5 +245,5 @@ async def get_intent_score(
     return 0
 
 
-keyword_crud = KeywordCRUD(Keyword)
-brief_keyword = BriefKeywordCRUD(BriefKeyword)
+crud_keyword = KeywordCRUD(Keyword)
+crud_brief_keyword = BriefKeywordCRUD(BriefKeyword)

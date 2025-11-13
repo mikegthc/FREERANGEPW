@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.api.dependencies import get_current_user
 from src.app.core.db.database import get_db
-from src.app.crud.keyword import keyword_crud
+from src.app.crud.keyword import crud_keyword
 from src.app.models.seo import Keyword
 from src.app.models.user import User
 from src.app.schemas.keyword import (
@@ -25,12 +25,12 @@ async def create_keyword(
     current_user: User = Depends(get_current_user),
     keyword_in: KeywordCreate,
 ) -> Keyword:
-    """Create new keyword_crud."""
+    """Create new crud_keyword."""
     # Only superusers can create keywords
     if not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Not enough permissions")
 
-    keyword_obj = await keyword_crud.create(db=db, obj_in=keyword_in)
+    keyword_obj = await crud_keyword.create(db=db, obj_in=keyword_in)
     return keyword_obj
 
 
@@ -43,12 +43,12 @@ async def list_keywords(
     limit: int = Query(100, ge=1, le=100),
 ) -> Any:
     """List all keywords."""
-    keywords = await keyword_crud.get_multi(
+    keywords = await crud_keyword.get_multi(
         db=db,
         skip=skip,
         limit=limit,
     )
-    total = await keyword_crud.count(db=db)
+    total = await crud_keyword.count(db=db)
     return {
         "total": total,
         "items": keywords,
@@ -66,7 +66,7 @@ async def get_keyword(
     keyword_id: int,
 ) -> Any:
     """Get keyword by ID."""
-    keyword_obj = await keyword_crud.get(db=db, id=keyword_id)
+    keyword_obj = await crud_keyword.get(db=db, id=keyword_id)
     if not keyword_obj:
         raise HTTPException(status_code=404, detail="Keyword not found")
     return keyword_obj
@@ -80,7 +80,9 @@ async def get_keyword_metrics(
     keyword_id: int,
 ) -> Any:
     """Get keyword metrics."""
-    keyword_obj, metrics = await keyword_crud.get_with_metrics(db=db, keyword_id=keyword_id)
+    keyword_obj, metrics = await crud_keyword.get_with_metrics(
+        db=db, keyword_id=keyword_id
+    )
     return metrics
 
 
@@ -92,16 +94,18 @@ async def update_keyword(
     keyword_id: int,
     keyword_in: KeywordUpdate,
 ) -> Any:
-    """Update keyword_crud."""
+    """Update crud_keyword."""
     # Only superusers can update keywords
     if not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Not enough permissions")
 
-    keyword_obj = await keyword_crud.get(db=db, id=keyword_id)
+    keyword_obj = await crud_keyword.get(db=db, id=keyword_id)
     if not keyword_obj:
         raise HTTPException(status_code=404, detail="Keyword not found")
 
-    keyword_obj = await keyword_crud.update(db=db, db_obj=keyword_obj, obj_in=keyword_in)
+    keyword_obj = await crud_keyword.update(
+        db=db, db_obj=keyword_obj, obj_in=keyword_in
+    )
     return keyword_obj
 
 
@@ -112,14 +116,14 @@ async def delete_keyword(
     current_user: User = Depends(get_current_user),
     keyword_id: int,
 ) -> Any:
-    """Delete keyword_crud."""
+    """Delete crud_keyword."""
     # Only superusers can delete keywords
     if not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Not enough permissions")
 
-    keyword_obj = await keyword_crud.get(db=db, id=keyword_id)
+    keyword_obj = await crud_keyword.get(db=db, id=keyword_id)
     if not keyword_obj:
         raise HTTPException(status_code=404, detail="Keyword not found")
 
-    await keyword_crud.delete(db=db, id=keyword_id)
+    await crud_keyword.delete(db=db, id=keyword_id)
     return {"status": "success"}

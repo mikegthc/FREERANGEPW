@@ -48,7 +48,13 @@ from src.app.core.utils.streaming import (
     mask_text,
     restore_text,
 )
-from src.app.crud import crud_briefs, crud_content_optimization, crud_page_content
+from src.app.crud import (
+    crud_brief_keyword,
+    crud_briefs,
+    crud_content_optimization,
+    crud_document_resource,
+    crud_page_content,
+)
 from src.app.models.enums import (
     GenerateOperation,
     LanguageEnum,
@@ -84,6 +90,7 @@ from src.app.schemas.content_optimization import (
     RewriteMetadataRequest,
     RewriteRequest,
 )
+from src.app.schemas.document_resource import DocumentResourceCreate
 from src.app.services.ai_service import AIService
 from src.app.services.rag_service import RAGService
 
@@ -989,27 +996,9 @@ def _make_not_found_stream(meta: dict[str, Any]) -> AsyncIterator[bytes]:
     return _gen()
 
 
-def _render_rewrite_user_prompt(ctx: dict[str, Any]) -> str:
+def _render_prompt(prompt_name: str, ctx: dict[str, Any]) -> str:
     langfuse = get_langfuse_client()
-    prompt = langfuse.get_prompt("rewrite/user")
-    return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
-
-
-def _render_rewrite_user_metadata_prompt(ctx: dict[str, Any]) -> str:
-    langfuse = get_langfuse_client()
-    prompt = langfuse.get_prompt("rewrite/user-metadata")
-    return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
-
-
-def _render_generate_user_fullpage_prompt(ctx: dict[str, Any]) -> str:
-    langfuse = get_langfuse_client()
-    prompt = langfuse.get_prompt("generate/user-fullpage")
-    return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
-
-
-def _render_generate_user_prompt(ctx: dict[str, Any]) -> str:
-    langfuse = get_langfuse_client()
-    prompt = langfuse.get_prompt("generate/user")
+    prompt = langfuse.get_prompt(prompt_name)
     return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
 
 
@@ -2050,7 +2039,7 @@ async def rewrite_page_content(
         "section_type": section_type,
         "rag_context": rag_context,
     }
-    rendered_user = _render_rewrite_user_prompt(ctx)
+    rendered_user = _render_prompt("rewrite/user", ctx)
 
     return StreamingResponse(
         _sse_rewrite_stream(
@@ -2238,7 +2227,7 @@ async def rewrite_multi_page_content(
         "section_type": section_type,
         "rag_context": rag_context,
     }
-    rendered_user = _render_rewrite_user_prompt(ctx)
+    rendered_user = _render_prompt("rewrite/user", ctx)
 
     return StreamingResponse(
         _sse_rewrite_stream(
@@ -2372,7 +2361,7 @@ async def rewrite_metadata(
         "page_markdown": full_page_content,
         "rag_context": rag_context,
     }
-    rendered_user = _render_rewrite_user_metadata_prompt(ctx)
+    rendered_user = _render_prompt("rewrite/user-metadata", ctx)
 
     return StreamingResponse(
         _sse_rewrite_stream(
@@ -2494,7 +2483,7 @@ async def generate_page_content(
             pc.content for pc in all_db_contents if pc.content is not None
         )
         ctx["page_markdown"] = full_page_content
-        rendered_user = _render_generate_user_fullpage_prompt(ctx)
+        rendered_user = _render_prompt("generate/user-fullpage", ctx)
     elif generate_request.operation == GenerateOperation.GENERATE_HEADING:
         all_db_contents = await crud_page_content.get_by_document(
             db, document_id=content_optimization_id
@@ -2505,10 +2494,10 @@ async def generate_page_content(
             if pc.content is not None and pc.type == "Heading"
         )
         ctx["page_markdown"] = full_page_content
-        rendered_user = _render_generate_user_prompt(ctx)
+        rendered_user = _render_prompt("generate/user", ctx)
 
     else:
-        rendered_user = _render_generate_user_prompt(ctx)
+        rendered_user = _render_prompt("generate/user", ctx)
 
     return StreamingResponse(
         _sse_generate_stream(
@@ -2528,3 +2517,109 @@ async def generate_page_content(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.get("/{content_optimization_id}/ai_headlines")
+async def get_ai_headlines(
+    content_optimization_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+) -> dict[str, Any]:
+    db_content_optimization = await crud_content_optimization.get(
+        db, id=content_optimization_id
+    )
+    if db_content_optimization is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    if (
+        document_resource := await crud_document_resource.get_latest_by_type(
+            db,
+            document_id=content_optimization_id,
+            resource_type="ai_headlines",
+        )
+    ) is None or document_resource.content is None:
+        return await generate_ai_headlines(
+            content_optimization_id=content_optimization_id,
+            db=db,
+            current_user=current_user,
+            ai_service=ai_service,
+        )
+
+    return document_resource.content
+
+
+@router.post("/{content_optimization_id}/generate_headlines")
+@observe(name="generate_ai_headlines", as_type="generation")
+async def generate_ai_headlines(
+    content_optimization_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+) -> dict[str, Any]:
+    db_content_optimization = await crud_content_optimization.get(
+        db, id=content_optimization_id
+    )
+    if db_content_optimization is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    # Context
+    language = (
+        db_content_optimization.language.value
+        if isinstance(db_content_optimization.language, LanguageEnum)
+        else None
+    )
+    focus_keyword = db_content_optimization.focus_keyword
+    db_related_keywords = await crud_brief_keyword.get_brief_suggested_keywords(
+        db, document_id=content_optimization_id
+    )
+    related_keywords = {bk.keyword.keyword_text: bk.score for bk in db_related_keywords}
+
+    all_db_contents = await crud_page_content.get_by_document(
+        db, document_id=content_optimization_id
+    )
+    full_page_content = "\n\n".join(
+        pc.content for pc in all_db_contents if pc.content is not None
+    )
+    page_type = "Informational"
+
+    # Prompt context
+    ctx = {
+        "language": language or None,
+        "focus_keyword": focus_keyword,
+        "related_keywords": related_keywords,
+        "page_markdown": full_page_content,
+        "page_type": page_type,
+    }
+    # TODO: change prompt name on langfuse
+    rendered_user = _render_prompt("ai_headlines/user", ctx)
+
+    response = await ai_service.create_chat_completion(
+        messages=[
+            {"role": "user", "content": rendered_user},
+        ]
+    )
+    if not response.choices or response.choices[0].message.content is None:
+        raise HTTPException(status_code=500, detail="AI service returned no response")
+    content = response.choices[0].message.content
+    if content.startswith("```") and content.endswith("```"):
+        # Strip code block markers if present
+        content = "\n".join(content.split("\n")[1:-1])
+
+    json_content: dict[str, Any] = json.loads(content)
+
+    if (
+        document_resource := await crud_document_resource.create(
+            db,
+            obj_in=DocumentResourceCreate(
+                document_id=content_optimization_id,
+                resource_type="ai_headlines",
+                content=json_content,
+            ),
+        )
+    ) is None or document_resource.content is None:
+        raise HTTPException(
+            status_code=500, detail="Failed to save generated headlines"
+        )
+
+    return document_resource.content
