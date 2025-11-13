@@ -96,6 +96,7 @@
 
 <script setup lang="ts">
 import { useContentStore } from '~/store/content'
+import { useSeoStructureStore } from '~/store/seoStructure'
 import { DocumentService } from '~/services/documentService'
 import { useToast } from '~/components/ui/toast'
 import { LucideSparkles } from 'lucide-vue-next'
@@ -109,6 +110,7 @@ const title = ref('')
 const description = ref('')
 
 const contentStore = useContentStore()
+const seoStructureStore = useSeoStructureStore()
 
 // AI Bubble Menu state
 const showTitleBubble = ref(false)
@@ -175,6 +177,10 @@ const saveMetadata = async () => {
       title: title.value,
       description: description.value
     }
+    // Recalculate meta title and meta description calculations
+    seoStructureStore.calculateMetaLengths()
+    seoStructureStore.calculateTitleIssues()
+    seoStructureStore.calculateMetaDescriptionIssues()
   } catch (error) {
     console.error('Failed to save metadata:', error)
   }
