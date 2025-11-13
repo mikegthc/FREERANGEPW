@@ -28,6 +28,22 @@ class DocumentResourceCRUD(BaseCRUD[DocumentResource, DocumentResourceCreate, Do
         result = await db.execute(query)
         return result.scalars().all()
 
+    async def get_all_by_type(
+        self, db: AsyncSession, *, document_id: int, resource_type: str
+    ) -> Sequence[DocumentResource]:
+        """Get document resources by document ID."""
+        query = (
+            select(self.model)
+            .where(
+                self.model.document_id == document_id,
+                self.model.is_deleted.is_(False),
+                self.model.resource_type == resource_type,
+            )
+            .order_by(self.model.created_at.desc())
+        )
+        result = await db.execute(query)
+        return result.scalars().all()
+
     async def get_latest_by_type(
         self, db: AsyncSession, *, document_id: int, resource_type: str
     ) -> DocumentResource | None:

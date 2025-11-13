@@ -1,0 +1,85 @@
+{# share_document.html.jinja #}
+<!doctype html>
+<html lang="{{ locale or 'en' }}">
+<head>
+  <meta charset="utf-8" />
+  <title>{{ subject or ("Shared: " ~ page_title) }}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    /* Minimal, email-safe styles */
+    body { margin:0; padding:0; background:#f6f7f9; font-family:Arial,Helvetica,sans-serif; color:#111; }
+    .container { max-width:640px; margin:0 auto; padding:24px; background:#ffffff; }
+    .muted { color:#6b7280; font-size:12px; }
+    .btn {
+      display:inline-block; padding:12px 18px; border-radius:8px; text-decoration:none;
+      background:#111827; color:#ffffff; font-weight:bold;
+    }
+    .pill { display:inline-block; padding:2px 8px; border-radius:999px; background:#eef2ff; color:#3730a3; font-size:12px; }
+    .hr { height:1px; background:#e5e7eb; border:0; margin:20px 0; }
+    .footer { text-align:center; color:#6b7280; font-size:12px; margin-top:12px;}
+    .meta { background:#f9fafb; border:1px solid #e5e7eb; border-radius:8px; padding:12px; }
+    a { color:#0ea5e9; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <p class="muted" style="margin-top:0;">
+      {{ sent_at or "Just now" }}
+    </p>
+
+    <h2 style="margin:8px 0 0;">
+      {{ sender_name or "Someone" }} shared a document with you
+    </h2>
+    {% if team_name %}
+      <div class="pill" style="margin:8px 0 16px;">{{ team_name }}</div>
+    {% endif %}
+
+    {% if message %}
+      <p style="white-space:pre-wrap;">{{ message }}</p>
+    {% endif %}
+
+    <div class="meta">
+      <p style="margin:0 0 8px;"><strong>{{ page_title }}</strong></p>
+
+      {# Prefer a signed link if provided, otherwise plain URL #}
+      {% set link = secure_link or page_url %}
+      <p style="margin:0 0 12px; word-break:break-word;">
+        <a href="{{ link }}">{{ link }}</a>
+      </p>
+
+      {% if permissions or expires_at or password_protected %}
+        <ul style="margin:0; padding-left:18px;">
+          {% if permissions %}
+            <li>Access: {{ permissions }}</li>
+          {% endif %}
+          {% if expires_at %}
+            <li>Expires: {{ expires_at }}</li>
+          {% endif %}
+          {% if password_protected %}
+            <li>Password required{% if password_hint %} (hint: {{ password_hint }}){% endif %}</li>
+          {% endif %}
+        </ul>
+      {% endif %}
+    </div>
+
+    <p style="margin:16px 0 24px;">
+      <a class="btn" href="{{ link }}">Open page</a>
+    </p>
+
+    {% if cta_secondary_url and cta_secondary_label %}
+      <p style="margin:16px 0 0;">
+        <a href="{{ cta_secondary_url }}">{{ cta_secondary_label }}</a>
+      </p>
+    {% endif %}
+
+    <hr class="hr" />
+    <p class="footer">
+      You received this because {{ sender_name or "a teammate" }} shared a document with you.
+      {% if support_email %} Need help? Contact <a href="mailto:{{ support_email }}">{{ support_email }}</a>.{% endif %}
+    </p>
+    {% if legal_text %}
+      <p class="footer">{{ legal_text }}</p>
+    {% endif %}
+  </div>
+</body>
+</html>

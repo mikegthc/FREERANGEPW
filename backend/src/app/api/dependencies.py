@@ -7,6 +7,7 @@ from arq.connections import ArqRedis, RedisSettings
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from fastapi_limiter import default_identifier
+from fastapi_mail import ConnectionConfig, FastMail
 from jose import jwt
 from jose.exceptions import JWTError
 from loguru import logger
@@ -112,6 +113,24 @@ async def get_ai_service() -> AIService:
         raise HTTPException(status_code=500, detail="OpenAI API key is not configured")
 
     return AIService(api_key=settings.OPENAI_API_KEY)
+
+
+async def get_fast_mail() -> FastMail:
+    """Get FastMail instance."""
+    mail_config = ConnectionConfig(
+        MAIL_USERNAME=settings.MAIL_USERNAME,
+        MAIL_PASSWORD=settings.MAIL_PASSWORD,
+        MAIL_FROM=settings.MAIL_FROM,
+        MAIL_PORT=settings.MAIL_PORT,
+        MAIL_SERVER=settings.MAIL_SERVER,
+        MAIL_FROM_NAME=settings.MAIL_FROM_NAME,
+        MAIL_STARTTLS=settings.MAIL_STARTTLS,
+        MAIL_SSL_TLS=settings.MAIL_SSL_TLS,
+        USE_CREDENTIALS=settings.MAIL_USE_CREDENTIALS,
+        VALIDATE_CERTS=True,
+        TEMPLATE_FOLDER=settings.MAIL_TEMPLATE_FOLDER,
+    )
+    return FastMail(mail_config)
 
 
 async def get_rag_service() -> RAGService:

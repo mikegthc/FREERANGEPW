@@ -1,0 +1,28 @@
+{# share_document.txt.jinja #}
+{{ subject or ("Shared: " ~ page_title) }}
+
+{{ sender_name or "Someone" }} shared a document with you{% if team_name %} ({{ team_name }}){% endif %}.
+
+{% if message -%}
+{{ message }}
+
+{%- endif -%}
+
+Title: {{ page_title }}
+
+Link: {{ secure_link or page_url }}
+
+{% if permissions %}Access: {{ permissions }}
+{% endif -%}
+{% if expires_at %}Expires: {{ expires_at }}
+{% endif -%}
+{% if password_protected %}Password required{% if password_hint %} (hint: {{ password_hint }}){% endif %}
+{% endif %}
+
+Open the page: {{ secure_link or page_url }}
+
+{% if cta_secondary_url and cta_secondary_label -%}
+Other action: {{ cta_secondary_label }} — {{ cta_secondary_url }}
+{%- endif %}
+
+— Sent {{ sent_at or "just now" }}{% if support_email %}. Help: {{ support_email }}{% endif %}

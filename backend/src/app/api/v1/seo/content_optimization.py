@@ -8,9 +8,10 @@ from typing import Any, TypedDict, cast
 from uuid import uuid4
 
 from bs4 import BeautifulSoup
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from fastapi_limiter.depends import RateLimiter
+from fastapi_mail import FastMail, MessageSchema, MessageType
 from jinja2 import Template
 from langfuse import get_client as get_langfuse_client
 from langfuse import observe
@@ -26,6 +27,7 @@ from src.app.api.dependencies import (
     get_ai_service,
     get_current_user,
     get_default_tenant,
+    get_fast_mail,
     get_rag_service,
 )
 from src.app.core.db.database import get_db
@@ -54,6 +56,7 @@ from src.app.crud import (
     crud_content_optimization,
     crud_document_resource,
     crud_page_content,
+    crud_tenants,
 )
 from src.app.models.enums import (
     GenerateOperation,
@@ -91,6 +94,7 @@ from src.app.schemas.content_optimization import (
     RewriteRequest,
 )
 from src.app.schemas.document_resource import DocumentResourceCreate
+from src.app.schemas.mail import ShareRequest
 from src.app.services.ai_service import AIService
 from src.app.services.rag_service import RAGService
 
@@ -2623,3 +2627,88 @@ async def generate_ai_headlines(
         )
 
     return document_resource.content
+
+
+@router.post("/{content_optimization_id}/share")
+async def share_to(
+    share_request: ShareRequest,
+    content_optimization_id: int,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    fast_mail: FastMail = Depends(get_fast_mail),
+) -> dict[str, str]:
+    db_content_optimization = await crud_content_optimization.get(
+        db, id=content_optimization_id
+    )
+    if db_content_optimization is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    tenant = await crud_tenants.get(db, id=db_content_optimization.tenant_id)
+
+    message = MessageSchema(
+        subject=f"{current_user.first_name} {current_user.last_name} shared a document with you",
+        recipients=[share_request.email],
+        template_body={
+            "subject": f"{current_user.first_name} {current_user.last_name} shared: ",
+            "sender_name": f"{current_user.first_name} {current_user.last_name}",
+            "team_name": f"{tenant.name if tenant else ''}",
+            "page_title": f"{db_content_optimization.title}",
+            "page_url": f"{share_request.document_url}",
+            "message": "The following document has been shared with you:",
+            "sent_at": datetime.datetime.now().strftime("%B %d, %Y at %I:%M %p"),
+            "locale": "en",
+        },
+        subtype=MessageType.plain,
+    )
+
+    background_tasks.add_task(
+        fast_mail.send_message,
+        message,
+        html_template="share_document.html.jinja",
+        plain_template="share_document.txt.jinja",
+    )
+
+    if (
+        db_shared_to := await crud_document_resource.create(
+            db,
+            obj_in=DocumentResourceCreate(
+                document_id=content_optimization_id,
+                resource_type="shared_to",
+                content={
+                    "email": share_request.email.email,
+                    "document_url": share_request.document_url.encoded_string(),
+                },
+            ),
+        )
+    ) is None or db_shared_to.content is None:
+        raise HTTPException(status_code=500, detail="Failed to save shared_to record")
+
+    return db_shared_to.content
+
+
+@router.get("/{content_optimization_id}/shared_to")
+async def get_shared_to(
+    content_optimization_id: int,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    fast_mail: FastMail = Depends(get_fast_mail),
+) -> list[dict[str, str]]:
+    db_content_optimization = await crud_content_optimization.get(
+        db, id=content_optimization_id
+    )
+    if db_content_optimization is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    db_shared_to = await crud_document_resource.get_all_by_type(
+        db, document_id=content_optimization_id, resource_type="shared_to"
+    )
+
+    result = [
+        {"email": x["email"], "created_at": record.created_at.isoformat()}
+        for record in db_shared_to
+        if (x := record.content) is not None
+    ]
+
+    return result
