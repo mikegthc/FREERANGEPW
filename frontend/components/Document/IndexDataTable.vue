@@ -565,8 +565,20 @@ const isCreatingDocument = computed(() => {
 })
 
 // Use reactive state from store for progress and tasks
-const documentProgress = computed(() => documentStore.documentProgress)
-const documentTasks = computed(() => documentStore.documentTasks)
+const documentProgress = computed(() => {
+  if (mode.value === 'seo_brief') {
+    return documentStore.documentProgress
+  } else {
+    return contentsStore.documentProgress
+  }
+})
+const documentTasks = computed(() => {
+  if (mode.value === 'seo_brief') {
+    return documentStore.documentTasks
+  } else {
+    return contentsStore.documentTasks
+  }
+})
 
 const tenantID = ref('')
 const filteredLanguage = ref('')
@@ -988,11 +1000,8 @@ const contentDocumentCreated = async (payload: {
   const { document_id } = payload
   console.log(`[DEBUG] Content document created with ID: ${document_id}`)
 
-  // For content optimizer, we can use a similar approach but content optimizer
-  // might have different processing logic. For now, just refresh the list.
-  await contentsStore.fetchContentDocuments({
-    filters: getCurrentFilters()
-  })
+  // Use store method to handle content document creation and start fake processing
+  await contentsStore.handleContentDocumentCreated(document_id)
 }
 
 const tableRowClicked = (row: Row<ApiDocument>, event?: Event) => {
