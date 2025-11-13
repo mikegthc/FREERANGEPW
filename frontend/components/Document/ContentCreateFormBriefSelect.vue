@@ -18,7 +18,9 @@
       side="bottom"
       align="start"
       :avoid-collisions="false">
-      <Command v-model="selectedBriefID">
+      <Command
+        v-model="selectedBriefID"
+        class="max-h-52">
         <CommandInput
           placeholder="Search SEO Brief with ID, Name, URL..."
           @input="onInput" />
