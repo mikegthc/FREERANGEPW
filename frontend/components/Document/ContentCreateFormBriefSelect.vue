@@ -5,13 +5,22 @@
         variant="outline"
         role="combobox"
         :aria-expanded="popoverOpen"
-        class="w-full justify-between items-start">
+        class="w-full justify-between items-start"
+        :class="{
+          'ring-2 ring-ring ring-offset-2 ring-blue-500': popoverOpen
+        }">
         {{ selectedBriefLabel || 'Select' }}
         <LucideChevronDown class="ml-2 h-4 w-4 shrink-0 opacity-50" />
       </Button>
     </PopoverTrigger>
-    <PopoverContent class="w-[--radix-popover-trigger-width] p-0">
-      <Command v-model="selectedBriefID">
+    <PopoverContent
+      class="w-[--radix-popover-trigger-width] p-0"
+      side="bottom"
+      align="start"
+      :avoid-collisions="false">
+      <Command
+        v-model="selectedBriefID"
+        class="max-h-52">
         <CommandInput
           placeholder="Search SEO Brief with ID, Name, URL..."
           @input="onInput" />

@@ -24,6 +24,19 @@ export const useContentsStore = defineStore('contents', () => {
   const pollingInterval = ref<NodeJS.Timeout | null>(null)
   const processingDocuments = ref<Set<string>>(new Set())
 
+  // Document progress and task tracking for fake processing
+  const documentProgress = ref<Record<string, number>>({})
+  const documentTasks = ref<
+    Record<
+      string,
+      {
+        currentTask: string
+        completedTasks: number
+        totalTasks: number
+      }
+    >
+  >({})
+
   const fetchContentDocuments = async ({
     pageIndex = 0,
     pageSize = 15,
@@ -80,6 +93,109 @@ export const useContentsStore = defineStore('contents', () => {
     }
   }
 
+  // Fake processing simulation for content optimizer
+  const startFakeProcessing = (documentId: string) => {
+    const fakeTasks = [
+      { name: 'Initializing', progress: 0, duration: 1000 },
+      { name: 'Loading Content', progress: 20, duration: 1000 },
+      { name: 'Analyzing Structure', progress: 40, duration: 1000 },
+      { name: 'Generating Suggestions', progress: 70, duration: 1000 },
+      { name: 'Finalizing', progress: 100, duration: 1000 }
+    ]
+
+    let currentTaskIndex = 0
+
+    const updateProgress = () => {
+      if (currentTaskIndex < fakeTasks.length) {
+        const task = fakeTasks[currentTaskIndex]
+
+        // Update progress and task info
+        documentProgress.value[documentId] = task.progress
+        documentTasks.value[documentId] = {
+          currentTask: task.name,
+          completedTasks: currentTaskIndex,
+          totalTasks: fakeTasks.length
+        }
+
+        // Update document status in store
+        const docIndex = contentDocuments.value.findIndex(
+          (doc) => doc.id.toString() === documentId
+        )
+        if (docIndex !== -1) {
+          // Create a new array to ensure Vue reactivity
+          contentDocuments.value = contentDocuments.value.map((doc, index) =>
+            index === docIndex ? { ...doc, status: 'processing' } : doc
+          )
+        }
+
+        currentTaskIndex++
+
+        if (currentTaskIndex < fakeTasks.length) {
+          // Continue to next task
+          setTimeout(updateProgress, task.duration)
+        } else {
+          // Processing complete
+          setTimeout(() => {
+            documentProgress.value[documentId] = 100
+            documentTasks.value[documentId] = {
+              currentTask: '',
+              completedTasks: fakeTasks.length,
+              totalTasks: fakeTasks.length
+            }
+
+            // Update document status in store to 'draft' (completed)
+            if (docIndex !== -1) {
+              contentDocuments.value = contentDocuments.value.map(
+                (doc, index) =>
+                  index === docIndex ? { ...doc, status: 'draft' } : doc
+              )
+            }
+
+            // Remove from processing queue
+            processingDocuments.value.delete(documentId)
+
+            // Show completion toast
+            toast({
+              title: 'Processing Complete',
+              description: 'Content optimization has completed successfully',
+              variant: 'default'
+            })
+          }, task.duration)
+        }
+      }
+    }
+
+    // Start the fake processing
+    updateProgress()
+  }
+
+  // Handle content document creation - automatically start fake processing
+  const handleContentDocumentCreated = async (document_id: string) => {
+    console.log(
+      `[DEBUG] Handling content document creation for ID: ${document_id}`
+    )
+
+    // Initialize task information for the new document
+    documentTasks.value[document_id] = {
+      currentTask: 'Initializing',
+      completedTasks: 0,
+      totalTasks: 5 // Shorter processing for content optimizer
+    }
+    documentProgress.value[document_id] = 0
+
+    // Add to processing queue
+    processingDocuments.value.add(document_id)
+
+    // Start fake processing simulation
+    startFakeProcessing(document_id)
+  }
+
+  // Cleanup on component unmount
+  onUnmounted(() => {
+    // Clear any ongoing fake processing
+    processingDocuments.value.clear()
+  })
+
   return {
     contentDocuments,
     isLoading,
@@ -87,6 +203,9 @@ export const useContentsStore = defineStore('contents', () => {
     documentsFetched,
     documentFilterParameters,
     fetchContentDocuments,
-    deleteContentDocument
+    deleteContentDocument,
+    documentProgress,
+    documentTasks,
+    handleContentDocumentCreated
   }
 })

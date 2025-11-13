@@ -758,6 +758,9 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     checkKeywordsInMetaDescription,
     calculateIssues,
     calculateKeywordDensitiesAndCounts,
-    initializeCalculations
+    initializeCalculations,
+    calculateMetaLengths,
+    calculateTitleIssues,
+    calculateMetaDescriptionIssues
   }
 })
