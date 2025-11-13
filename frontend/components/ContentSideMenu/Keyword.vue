@@ -179,11 +179,11 @@ const refreshKeywordData = () => {
   tableDataChanged.value = true
 }
 
-const scoringData = computed<Scoring>(() => {
+const scoringData = computed<{ defaults: number[]; weights: number[] }>(() => {
   return {
-    defaultScoring:
+    defaults:
       contentStore.documentMetadata?.default_keyword_scoring_weights || [],
-    scoring:
+    weights:
       contentStore.documentMetadata?.default_keyword_scoring_weights || []
   }
 })
