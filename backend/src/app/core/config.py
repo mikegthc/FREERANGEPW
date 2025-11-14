@@ -3,10 +3,11 @@
 import datetime
 import os
 import secrets
+from pathlib import Path
 from typing import Any
 
 from loguru import logger
-from pydantic import PostgresDsn, ValidationInfo, field_validator
+from pydantic import PostgresDsn, SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings
 
 # Read backend version from version.txt file and last modified timestamp
@@ -152,6 +153,18 @@ class Settings(BaseSettings):
 
     # Mocked OAuth permissions (comma separated list with OAUTH_PERMISSION_PREFIX + ROLE + "_" + DOMAIN)
     MOCK_OAUTH_PERMISSIONS: str = ""
+
+    # Email Settings
+    MAIL_USERNAME: str = ""
+    MAIL_PASSWORD: SecretStr = SecretStr("")
+    MAIL_FROM: str = ""
+    MAIL_PORT: int = 587
+    MAIL_SERVER: str = ""
+    MAIL_FROM_NAME: str = ""
+    MAIL_STARTTLS: bool = True
+    MAIL_SSL_TLS: bool = False
+    MAIL_USE_CREDENTIALS: bool = True
+    MAIL_TEMPLATE_FOLDER: Path = Path(__file__).parents[3] / "templates" / "email"
 
     # OpenAI or Azure OpenAI API
     OPENAI_API_TYPE: str = "openai"  # "openai" (default) or "azure"

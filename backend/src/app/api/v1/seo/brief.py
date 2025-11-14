@@ -31,8 +31,7 @@ from src.app.core.worker.tasks.keyword_extraction_tasks import populate_keyword_
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_status_safely
 from src.app.crud.brief import crud_brief_competitors
 from src.app.crud.competitor_analysis import get_competitor_analysis, get_competitors_by_document, get_snapshot_analysis
-from src.app.crud.keyword import brief_keyword as brief_keyword_crud
-from src.app.crud.keyword import keyword_crud
+from src.app.crud.keyword import crud_brief_keyword, crud_keyword
 from src.app.crud.seo import crud_briefs
 from src.app.models.seo import (
     Brief,
@@ -953,7 +952,9 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
             )
 
         keyword_placement_suggestions = list(grouped_placements.values())
-    brief_keywords = await brief_keyword_crud.get_by_brief_for_frontend(db, document_id=brief_id, skip=0, limit=None)
+    brief_keywords = await crud_brief_keyword.get_by_brief_for_frontend(
+        db, document_id=brief_id, skip=0, limit=None
+    )
     if not brief_keywords:
         logger.warning(f"No brief keywords found for brief {brief_id}")
     competitors = await crud_brief_competitors.get_primary_competitors(db, document_id=brief_id)
@@ -2183,29 +2184,36 @@ async def create_brief_keyword(
     language = brief.language.value
     for keyword in keywords_in.keywords:
         try:
-            keyword_obj = await keyword_crud.get_by_text(db=db, keyword_text=keyword, language=language)
+            keyword_obj = await crud_keyword.get_by_text(
+                db=db, keyword_text=keyword, language=language
+            )
             if not keyword_obj:
                 logger.debug(f"Keyword {keyword} not found, creating...")
-                keyword_obj = await keyword_crud.create(
+                keyword_obj = await crud_keyword.create(
                     db=db, obj_in=KeywordCreate(keyword_text=keyword, language=language)
                 )
             logger.debug(f"keyword id: {keyword_obj.id}")
-            brief_keyword_obj = await brief_keyword_crud.get_by_brief_and_keyword(
+            brief_keyword_obj = await crud_brief_keyword.get_by_brief_and_keyword(
                 db=db, document_id=brief_id, keyword_id=keyword_obj.id
             )
             if brief_keyword_obj:
                 logger.debug(f"Brief keyword found, id: {brief_keyword_obj.id}")
                 logger.debug(f"Brief keyword {keyword} already exists, skipping...")
-                await brief_keyword_crud.update(
-                    db=db, db_obj=brief_keyword_obj, obj_in=BriefKeywordUpdate(suggested=True, is_deleted=False)
+                await crud_brief_keyword.update(
+                    db=db,
+                    db_obj=brief_keyword_obj,
+                    obj_in=BriefKeywordUpdate(suggested=True, is_deleted=False),
                 )
                 skipped_brief_keyword_ids.append(brief_keyword_obj.id)
                 continue
             else:
-                brief_keyword_obj = await brief_keyword_crud.create(
+                brief_keyword_obj = await crud_brief_keyword.create(
                     db=db,
                     obj_in=BriefKeywordCreate(
-                        document_id=brief_id, keyword_id=keyword_obj.id, language=language, suggested=True
+                        document_id=brief_id,
+                        keyword_id=keyword_obj.id,
+                        language=language,
+                        suggested=True,
                     ),
                 )
                 logger.debug(f"Created brief keyword {keyword}")
@@ -2237,8 +2245,10 @@ async def create_brief_keyword(
         logger.error(f"Error populating keyword data for brief {brief_id}: {e}")
         raise HTTPException(status_code=500)
 
-    keywords = await brief_keyword_crud.get_by_brief_and_id_for_frontend(
-        db, document_id=brief_id, brief_keyword_ids=brief_keyword_ids + skipped_brief_keyword_ids
+    keywords = await crud_brief_keyword.get_by_brief_and_id_for_frontend(
+        db,
+        document_id=brief_id,
+        brief_keyword_ids=brief_keyword_ids + skipped_brief_keyword_ids,
     )
 
     return keywords

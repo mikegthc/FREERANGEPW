@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.api.dependencies import get_current_user
 from src.app.core.db.database import get_db
-from src.app.crud.keyword import brief_keyword
+from src.app.crud.keyword import crud_brief_keyword
 from src.app.models.seo import BriefKeyword
 from src.app.models.user import User
 from src.app.schemas.keyword import (
@@ -29,7 +29,7 @@ async def list_brief_keywords(
     limit: int = Query(100, ge=1, le=100),
 ) -> dict[str, Any]:
     """List all keywords for a brief."""
-    keywords = await brief_keyword.get_by_brief(
+    keywords = await crud_brief_keyword.get_by_brief(
         db=db,
         document_id=brief_id,
         skip=skip,
@@ -53,7 +53,7 @@ async def get_brief_keyword(
     brief_keyword_id: int,
 ) -> BriefKeyword:
     """Get brief keyword by ID."""
-    brief_keyword_obj = await brief_keyword.get(db=db, id=brief_keyword_id)
+    brief_keyword_obj = await crud_brief_keyword.get(db=db, id=brief_keyword_id)
     if not brief_keyword_obj:
         raise HTTPException(status_code=404, detail="Brief keyword not found")
     return brief_keyword_obj
@@ -68,11 +68,11 @@ async def update_brief_keyword(
     brief_keyword_in: BriefKeywordUpdate,
 ) -> dict[str, Any]:
     """Update brief keyword."""
-    brief_keyword_obj = await brief_keyword.get(db=db, id=brief_keyword_id)
+    brief_keyword_obj = await crud_brief_keyword.get(db=db, id=brief_keyword_id)
     if not brief_keyword_obj:
         raise HTTPException(status_code=404, detail="Brief keyword not found")
 
-    brief_keyword_obj = await brief_keyword.update(
+    brief_keyword_obj = await crud_brief_keyword.update(
         db=db, db_obj=brief_keyword_obj, obj_in=brief_keyword_in
     )
     brief_keyword_dict = brief_keyword_obj.__dict__
@@ -93,11 +93,15 @@ async def batch_update_brief_keywords(
     """Update brief keywords."""
     try:
         for keyword_id in batch_keyword_in.keyword_ids:
-            brief_keyword_obj = await brief_keyword.get(db=db, id=keyword_id)
+            brief_keyword_obj = await crud_brief_keyword.get(db=db, id=keyword_id)
             if not brief_keyword_obj:
                 raise HTTPException(status_code=404, detail="Brief keyword not found")
 
-            await brief_keyword.update(db=db, db_obj=brief_keyword_obj, obj_in=batch_keyword_in.brief_keyword_data)
+            await crud_brief_keyword.update(
+                db=db,
+                db_obj=brief_keyword_obj,
+                obj_in=batch_keyword_in.brief_keyword_data,
+            )
         return {"status": "success"}
     except Exception as e:
         logger.error(f"Error updating brief keywords: {e}")
@@ -112,9 +116,9 @@ async def delete_brief_keyword(
     brief_keyword_id: int,
 ) -> dict[str, str]:
     """Delete brief keyword."""
-    brief_keyword_obj = await brief_keyword.get(db=db, id=brief_keyword_id)
+    brief_keyword_obj = await crud_brief_keyword.get(db=db, id=brief_keyword_id)
     if not brief_keyword_obj:
         raise HTTPException(status_code=404, detail="Brief keyword not found")
 
-    await brief_keyword.delete(db=db, id=brief_keyword_id)
+    await crud_brief_keyword.delete(db=db, id=brief_keyword_id)
     return {"status": "success"}

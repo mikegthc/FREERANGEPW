@@ -103,6 +103,7 @@ GENERATE_SYSTEM_PROMPT = r"""You are a precise SEO document editor.
 
 GENERATE_USER_PROMPT = r"""# OPERATION
 {{{operation}}}
+<operation_extra>@@@langfusePrompt:name=generate/operation-extra/selector|label=production@@@</operation_extra>
 
 # OUTPUT_MODE
 json
@@ -116,6 +117,7 @@ json
 # CONTEXT
 <prev>{{{prev_short}}}</prev>
 <next>{{{next_short}}}</next>
+{% if page_markdown %}<page_markdown>{{{page_markdown}}}</page_markdown>{% endif %}
 
 <rag_context>{{{rag_context}}}</rag_context>
 
@@ -162,6 +164,8 @@ GENERATE_OPERATION_EXTRA_SELECTOR_PROMPT = r"""{% if operation=="generate faq" %
 @@@langfusePrompt:name=generate/operation-extra/faqs|label=production@@@
 {% elif operation=="generate summary" %}
 @@@langfusePrompt:name=generate/operation-extra/summary|label=production@@@
+{% elif operation=="generate heading for section" %}
+@@@langfusePrompt:name=generate/operation-extra/heading|label=production@@@
 {% else %}
 @@@langfusePrompt:name=generate/operation-extra/default|label=production@@@
 {% endif %}"""
@@ -200,6 +204,21 @@ Output:
 - TL;DR: 3–5 bullets with the most actionable takeaways.
 - Optional (only if content suggests it): 1 transactional follow-up line (e.g., “Compare plans…”, “Get a quote…”)."""
 
+
+GENERATE_OPERATION_EXTRA_HEADING_PROMPT = r"""Goal: Propose ONE headline that fits the target section within the page. Use the provided context (page_markdown may include all current headings).
+
+Requirements:
+- Output exactly one candidate headline in markdown, no quote! (e.g. ## My h2 heading or ### This is a h3 heading).
+- Distinct from existing page headings; avoid near-duplicates.
+- Match the page’s topic hierarchy and the section’s intent; close the “semantic gap” with neighboring headings.
+- Skimmable and snippet-friendly; clear and concrete.
+- If keywords are provided, include one naturally (no stuffing).
+- No clickbait, emojis, or unsupported superlatives; respect compliance guardrails.
+- Use the requested language if given; otherwise mirror the page’s tone.
+
+Tips:
+- Prefer specific benefit- or task-oriented phrasing over vague marketing language.
+- If two good options exist, choose the more concise one."""
 
 GENERATE_OPERATION_EXTRA_DEFAULT_PROMPT = r"""Goal: Generate helpful, original content that advances the requested operation, grounded in the provided content (and rag_context if present).
 
@@ -268,7 +287,56 @@ COMMON_SNIPPETS_STYLE_GUIDELINES_BLOCKQUOTE_PROMPT = (
 )
 COMMON_SNIPPETS_STYLE_GUIDELINES_CODE_PROMPT = r"""For code blocks: do not modify code; if asked to rewrite, refuse and return no change."""
 COMMON_SNIPPETS_STYLE_GUIDELINES_LIST_PROMPT = r"""For lists: keep bullet/number structure; one idea per item; do not merge bullets; use parallel grammar; no trailing periods unless full sentences."""
-COMMON_SNIPPETS_STYLE_GUIDELINES_HEADING_PROMPT = r"""For headings: ≤ 60 characters ideally; Title Case; no ending punctuation; concise and informative."""
+COMMON_SNIPPETS_STYLE_GUIDELINES_HEADING_PROMPT = r"""For headings (H1–H4), write clear, specific, scan-friendly text. This guidance is style/structure only; it does not override OPERATION, CONSTRAINTS, or STRICT_MODE.
+
+Scope rules
+- When rewriting a single heading or a small selection: preserve the existing heading level and hierarchy; do not introduce, delete, or reorder other headings unless the OPERATION explicitly asks for structural changes.
+- When generating new headings or an outline and page context is available: apply the page-structure heuristics below to choose levels (H2/H3/H4) appropriately.
+
+Length limits (hard caps if level is known)
+- H1 ≤ 60 characters
+- H2 ≤ 80 characters
+- H3 ≤ 70 characters
+- H4 ≤ 60 characters
+(If level is unknown, keep ≤ 60 characters ideally.)
+
+Keyword strategy (only if keywords are provided)
+- H1: include the focus keyword naturally near the beginning when appropriate.
+- Lower levels (H2/H3/H4): use related variants sparingly; avoid repetition and keyword stuffing.
+
+Quality & intent
+- Distinct from existing page headings; avoid duplicates and near-duplicates.
+- Be concrete and descriptive; avoid fluff, jargon, and clickbait.
+- Match search intent:
+  • Transactional: solutions, offers, plans, benefits.
+  • Informational: clarity, definitions, how-to, comparisons, FAQs.
+- Mix descriptive and question forms where natural to capture SERP/People-Also-Ask.
+
+Page-structure heuristics (apply only when generating or when explicitly asked to adjust structure)
+- Exactly one H1 per page.
+- Aim for 3–6 H2s to segment the topic into coherent themes or question clusters.
+- Under each H2, prefer 2–3 H3s to cover key sub-topics (features, steps, comparisons, objections, FAQs, specs).
+- Use H4s sparingly for deeper breakdowns (e.g., steps inside a method, options within a feature).
+- Never orphan a sublevel: an H3 must follow an H2; an H4 must follow an H3.
+- Keep headings ordered top-down; do not skip levels (no H4 directly under H2).
+
+Decision rules (choosing levels)
+- Use H2 to introduce a major theme users might search independently or that warrants multiple sub-points.
+- Use H3 to detail a specific aspect of the current H2 (feature, benefit, step, comparison, FAQ).
+- Use H4 only when an H3 naturally decomposes into multiple parallel parts (e.g., Step 1–3, Plan A/B/C).
+- If an H2 accrues more than ~4–5 heterogeneous H3s, split into multiple H2s grouped by user task or intent.
+- Promote items to H2 when they represent distinct user intents; demote or merge near-duplicates.
+
+Coherence with existing content
+- Fit the page’s existing hierarchy and adjacent headings; maintain consistent granularity within each section.
+- Preserve existing anchors/links; do not change URL fragments.
+- Vary phrasing while preserving meaning.
+
+Checklist before finalizing
+- One H1 only (when creating an outline); no orphans; no level skips.
+- Character limits respected.
+- Headings are unique, specific, and intent-aligned.
+- Focus keyword appears in H1 (when generating); related variants distributed naturally in lower levels."""
 
 REWRITE_BRAND_VOICE_PROMPT = r"""Allianz brand voice:
 - Clear, confident, helpful; emphasize solutions and next steps
@@ -312,6 +380,132 @@ Only output the rewritten queries, each on its own line, with no numbering or ex
 
 User query: '{{{query}}}'
 Rewritten queries:"""
+
+AI_HEADLINES_USER_PROMPT = r"""ROLE
+You are an expert SEO manager and conversion‑oriented copywriter. Your task is to read the provided webpage markdown, understand user intent, and output a clean JSON list of heading objects that form a logical, SEO‑optimized hierarchy.
+
+INPUTS
+- FOCUS_KEYWORD: <string, one focus keyword/phrase>
+- RELATED_KEYWORDS: <array of strings with related/variant keywords>
+- PAGE_TYPE: <one of: "transactional" | "informational" | "category" | "blog" | "landing">
+- LANGUAGE: <BCP‑47 code, e.g., "en-US", "de-DE"> (optional; if omitted, infer from PAGE_MARKDOWN)
+- PAGE_MARKDOWN: <full markdown of the page content>
+
+OUTPUT_MODE
+json
+
+DELIVERABLE
+Return **only** a JSON object that validates against the schema in the “OUTPUT JSON SCHEMA” section. No prose, no markdown, no explanations—JSON only.
+
+STRUCTURE & QUANTITY
+- Exactly **one** H1 (level=1).
+- **3–6** H2s (level=2) that segment the topic and answer core user questions.
+- For **each H2**, generate **2–3** H3s (level=3) that support that H2 (features, benefits, FAQs, steps, comparisons, objections, etc.).
+- H4 (level=4) is **optional** and may be used sparingly for deeper breakdowns if clearly helpful.
+- Headings must be ordered top‑down (H1 → its H2s → their H3s → optional H4s). Never orphan an H3 or H4.
+
+CONTENT & STYLE RULES
+General
+- Write in the language indicated by LANGUAGE (or inferred from PAGE_MARKDOWN). Use capitalization norms of that language.
+- Be clear, specific, descriptive; avoid fluff, jargon, and clickbait (unless PAGE_TYPE/brand tone explicitly calls for it).
+- Each heading’s **text** must stand on its own (scan‑readable). Avoid duplicates; vary syntax and angle.
+- Length guidance (hard caps):
+  - H1 ≤ 60 characters
+  - H2 ≤ 80 characters
+  - H3 ≤ 70 characters
+  - H4 ≤ 60 characters
+- The **reason** must be one concise sentence (≤ 140 characters) explaining why the heading helps this page/section for users and SEO.
+
+Keyword Strategy
+- H1: **must** include FOCUS_KEYWORD (preferably near the beginning), used naturally.
+- H2/H3: use RELATED_KEYWORDS and natural variants of the focus keyword strategically. Aim for coverage and variety; **avoid repetition and stuffing**.
+- Maintain semantic relevance: match headings to the actual topics present or strongly implied by PAGE_MARKDOWN and user intent.
+- Balance product **features** and **advantages/benefits**; include FAQs where relevant.
+
+Intent Alignment
+- PAGE_TYPE = "transactional": emphasize solutions, plans, offers, or product name.
+- PAGE_TYPE = "informational": emphasize clarity, definitions, topic coverage, FAQs, or anwering the query.
+- Mixed pages may blend both, but keep H2s thematically distinct.
+
+RULES BY LEVEL
+H1
+- One per page; it's the main topic, summarizes the entire content and target intent.
+- Includes FOCUS_KEYWORD, natural phrasing, no stuffing.
+
+H2
+- 3–6 total; segment the topic into key themes or question clusters.
+- Mix descriptive and question‑based formats to capture SERP features and long‑tail queries.
+
+H3 (and optional H4)
+- Expand H2s with specifics: features, inclusions/exclusions, comparisons, how‑to steps, objections, eligibility, pricing factors, trust signals, or FAQs.
+- Use long‑tail keyword opportunities in phrasing where natural.
+
+QUALITY CHECKS (must pass before output)
+- Exactly one H1; required counts for H2 and H3 are satisfied.
+- No heading text duplicates; each adds new value.
+- All character limits respected.
+- H3s immediately follow their parent H2s; optional H4s follow their parent H3s.
+- H1 contains FOCUS_KEYWORD; H2/H3 show smart coverage of RELATED_KEYWORDS without stuffing.
+- For every heading object, keywords_used MUST contain only terms from RELATED_KEYWORDS that appear verbatim in the heading’s text (case-insensitive exact substring match; same singular/plural form). Does not include synonyms, stems, or related terms that aren’t present in the heading.
+
+OUTPUT JSON SCHEMA (Draft-07)
+{% raw %}
+{
+  "type": "object",
+  "required": ["headings"],
+  "additionalProperties": false,
+  "properties": {
+    "headings": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["level", "text", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "level":         { "type": "integer", "enum": [1,2,3,4] },
+          "text":          { "type": "string", "minLength": 3, "maxLength": 120 },
+          "reason":        { "type": "string", "minLength": 10, "maxLength": 200 },
+          "keywords_used": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 120 }}
+        }
+      }
+    }
+  }
+}
+{% endraw %}
+
+OUTPUT EXAMPLE (format only; content will differ)
+{% raw %}
+{
+  "headings": [
+    { "level": 1, "text": "Pet Insurance Plans: Affordable Coverage in 2025", "reason": "Sets the main topic and intent; includes the focus keyword naturally.", "keywords_used": ["pet insurance"] },
+
+    { "level": 2, "text": "What Does Pet Insurance Cover? Policies and Exclusions", "reason": "Answers a core query; aligns with informational and buying research intent.", "keywords_used": ["pet insurance", "insurance cover"] },
+    { "level": 3, "text": "Accident and Illness Coverage Explained", "reason": "Clarifies primary coverage types users compare across providers.", "keywords_used": ["illness coverage"] },
+    { "level": 3, "text": "Routine Care and Wellness Add‑Ons", "reason": "Surfaces optional benefits that influence plan selection and AOV.", "keywords_used": ["pet insurance", "insurance cover"] },
+
+    { "level": 2, "text": "Pet Insurance Costs: Premiums, Deductibles, and Reimbursements", "reason": "Addresses pricing—top conversion topic for transactional pages.", "keywords_used": ["pet insurance"] },
+    { "level": 3, "text": "How Premiums Are Calculated by Breed and Age", "reason": "Targets a common long‑tail pricing question to capture intent.", "keywords_used": ["breed and age"]},
+    { "level": 3, "text": "Choosing Deductible and Reimbursement Levels", "reason": "Guides plan configuration to reduce friction and boost conversions.", "keywords_used": ["reimbursement levels"] },
+
+    { "level": 2, "text": "Compare Pet Insurance Options for Dogs and Cats", "reason": "Supports evaluation with species‑specific considerations and variants.", "keywords_used": ["insurance options for dogs and cats"] },
+    { "level": 3, "text": "Coverage Differences: Puppies vs. Kittens", "reason": "Addresses lifecycle nuances that shape plan choice.", "keywords_used": ["coverage differences"] },
+    { "level": 3, "text": "Top Add‑Ons: Dental, Behavioral, Travel", "reason": "Highlights value‑adding features users often research.", "keywords_used": ["top add-ons"] }
+  ]
+}
+{% endraw %}
+
+INSTRUCTIONS
+- Use only information in PAGE_MARKDOWN and the provided keywords; infer sensibly but do not invent specifics not supported by the content.
+- Output valid JSON that matches the schema. Do not include markdown, commentary, or trailing commas.
+- No code tags, e.g.```, or ```python or ```json tags. Just plain text.
+
+CONTEXT
+<FOCUS_KEYWORD>{{{focus_keyword}}}</FOCUS_KEYWORD>
+<RELATED_KEYWORDS>{{{related_keywords}}}</RELATED_KEYWORDS>
+<PAGE_TYPE>{{{page_type}}}</PAGE_TYPE>
+<LANGUAGE>{{{language}}}</LANGUAGE>
+<PAGE_MARKDOWN>{{{page_markdown}}}</PAGE_MARKDOWN>"""
 
 COMMON_SNIPPETS_EVAL_PROMPT = r"""You are a strict evaluator for a text-rewrite system. Your job is to score the MODEL'S CANDIDATE REPLACEMENT against the user's task and the local context.
 
@@ -366,6 +560,10 @@ LANGFUSE_PROMPTS = [
     {
         "name": "generate/operation-extra/faqs",
         "prompt": GENERATE_OPERATION_EXTRA_FAQS_PROMPT,
+    },
+    {
+        "name": "generate/operation-extra/heading",
+        "prompt": GENERATE_OPERATION_EXTRA_HEADING_PROMPT,
     },
     {
         "name": "generate/operation-extra/summary",
@@ -431,6 +629,7 @@ LANGFUSE_PROMPTS = [
     },
     {"name": "rag/resolve_knowledge_base", "prompt": RAG_RESOLVE_KB_PROMPT},
     {"name": "rag/rewrite_queries", "prompt": RAG_REWRITE_QUERIES_PROMPT},
+    {"name": "ai_headlines/user", "prompt": AI_HEADLINES_USER_PROMPT},
     {"name": "common-snippets/eval", "prompt": COMMON_SNIPPETS_EVAL_PROMPT},
 ]
 
@@ -438,7 +637,12 @@ LANGFUSE_PROMPTS = [
 def create_langfuse_prompts(client: Langfuse):
     """Create default Langfuse prompts."""
     for prompt in LANGFUSE_PROMPTS[::-1]:  # Reverse order to handle dependencies
-        client.create_prompt(name=prompt["name"], type="text", prompt=prompt["prompt"], labels=["production"])
+        client.create_prompt(
+            name=prompt["name"],
+            type="text",
+            prompt=prompt["prompt"],
+            labels=["production", "code"],
+        )
 
 def main():
     """Main function to run the initialization script."""

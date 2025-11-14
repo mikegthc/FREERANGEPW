@@ -8,9 +8,10 @@ from typing import Any, TypedDict, cast
 from uuid import uuid4
 
 from bs4 import BeautifulSoup
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from fastapi_limiter.depends import RateLimiter
+from fastapi_mail import FastMail, MessageSchema, MessageType
 from jinja2 import Template
 from langfuse import get_client as get_langfuse_client
 from langfuse import observe
@@ -26,6 +27,7 @@ from src.app.api.dependencies import (
     get_ai_service,
     get_current_user,
     get_default_tenant,
+    get_fast_mail,
     get_rag_service,
 )
 from src.app.core.db.database import get_db
@@ -48,7 +50,14 @@ from src.app.core.utils.streaming import (
     mask_text,
     restore_text,
 )
-from src.app.crud import crud_briefs, crud_content_optimization, crud_page_content
+from src.app.crud import (
+    crud_brief_keyword,
+    crud_briefs,
+    crud_content_optimization,
+    crud_document_resource,
+    crud_page_content,
+    crud_tenants,
+)
 from src.app.models.enums import (
     GenerateOperation,
     LanguageEnum,
@@ -84,6 +93,8 @@ from src.app.schemas.content_optimization import (
     RewriteMetadataRequest,
     RewriteRequest,
 )
+from src.app.schemas.document_resource import DocumentResourceCreate
+from src.app.schemas.mail import ShareRequest
 from src.app.services.ai_service import AIService
 from src.app.services.rag_service import RAGService
 
@@ -989,27 +1000,9 @@ def _make_not_found_stream(meta: dict[str, Any]) -> AsyncIterator[bytes]:
     return _gen()
 
 
-def _render_rewrite_user_prompt(ctx: dict[str, Any]) -> str:
+def _render_prompt(prompt_name: str, ctx: dict[str, Any]) -> str:
     langfuse = get_langfuse_client()
-    prompt = langfuse.get_prompt("rewrite/user")
-    return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
-
-
-def _render_rewrite_user_metadata_prompt(ctx: dict[str, Any]) -> str:
-    langfuse = get_langfuse_client()
-    prompt = langfuse.get_prompt("rewrite/user-metadata")
-    return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
-
-
-def _render_generate_user_fullpage_prompt(ctx: dict[str, Any]) -> str:
-    langfuse = get_langfuse_client()
-    prompt = langfuse.get_prompt("generate/user-fullpage")
-    return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
-
-
-def _render_generate_user_prompt(ctx: dict[str, Any]) -> str:
-    langfuse = get_langfuse_client()
-    prompt = langfuse.get_prompt("generate/user")
+    prompt = langfuse.get_prompt(prompt_name)
     return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
 
 
@@ -2050,7 +2043,7 @@ async def rewrite_page_content(
         "section_type": section_type,
         "rag_context": rag_context,
     }
-    rendered_user = _render_rewrite_user_prompt(ctx)
+    rendered_user = _render_prompt("rewrite/user", ctx)
 
     return StreamingResponse(
         _sse_rewrite_stream(
@@ -2238,7 +2231,7 @@ async def rewrite_multi_page_content(
         "section_type": section_type,
         "rag_context": rag_context,
     }
-    rendered_user = _render_rewrite_user_prompt(ctx)
+    rendered_user = _render_prompt("rewrite/user", ctx)
 
     return StreamingResponse(
         _sse_rewrite_stream(
@@ -2372,7 +2365,7 @@ async def rewrite_metadata(
         "page_markdown": full_page_content,
         "rag_context": rag_context,
     }
-    rendered_user = _render_rewrite_user_metadata_prompt(ctx)
+    rendered_user = _render_prompt("rewrite/user-metadata", ctx)
 
     return StreamingResponse(
         _sse_rewrite_stream(
@@ -2422,12 +2415,19 @@ async def generate_page_content(
     if db_content_optimization is None:
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
 
-    above_page_contents, below_page_contents = await crud_page_content.get_above_below(
-        db, db_obj=db_page_content, n=5
-    )
-
     # Constraints
-    section_type = getattr(db_page_content, "type", None) or "Paragraph"
+    if generate_request.operation == GenerateOperation.GENERATE_HEADING:
+        section_type = "Heading"
+        above_page_contents, below_page_contents = (
+            await crud_page_content.get_above_below(
+                db, db_obj=db_page_content, n=5, section_type=section_type
+            )
+        )
+    else:
+        above_page_contents, below_page_contents = (
+            await crud_page_content.get_above_below(db, db_obj=db_page_content, n=5)
+        )
+        section_type = getattr(db_page_content, "type", None) or "Paragraph"
     language = (
         db_content_optimization.language.value
         if isinstance(db_content_optimization.language, LanguageEnum)
@@ -2487,9 +2487,21 @@ async def generate_page_content(
             pc.content for pc in all_db_contents if pc.content is not None
         )
         ctx["page_markdown"] = full_page_content
-        rendered_user = _render_generate_user_fullpage_prompt(ctx)
+        rendered_user = _render_prompt("generate/user-fullpage", ctx)
+    elif generate_request.operation == GenerateOperation.GENERATE_HEADING:
+        all_db_contents = await crud_page_content.get_by_document(
+            db, document_id=content_optimization_id
+        )
+        full_page_content = "\n\n".join(
+            pc.content
+            for pc in all_db_contents
+            if pc.content is not None and pc.type == "Heading"
+        )
+        ctx["page_markdown"] = full_page_content
+        rendered_user = _render_prompt("generate/user", ctx)
+
     else:
-        rendered_user = _render_generate_user_prompt(ctx)
+        rendered_user = _render_prompt("generate/user", ctx)
 
     return StreamingResponse(
         _sse_generate_stream(
@@ -2509,3 +2521,194 @@ async def generate_page_content(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.get("/{content_optimization_id}/ai_headlines")
+async def get_ai_headlines(
+    content_optimization_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+) -> dict[str, Any]:
+    db_content_optimization = await crud_content_optimization.get(
+        db, id=content_optimization_id
+    )
+    if db_content_optimization is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    if (
+        document_resource := await crud_document_resource.get_latest_by_type(
+            db,
+            document_id=content_optimization_id,
+            resource_type="ai_headlines",
+        )
+    ) is None or document_resource.content is None:
+        return await generate_ai_headlines(
+            content_optimization_id=content_optimization_id,
+            db=db,
+            current_user=current_user,
+            ai_service=ai_service,
+        )
+
+    return document_resource.content
+
+
+@router.post("/{content_optimization_id}/generate_headlines")
+@observe(name="generate_ai_headlines", as_type="generation")
+async def generate_ai_headlines(
+    content_optimization_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+) -> dict[str, Any]:
+    db_content_optimization = await crud_content_optimization.get(
+        db, id=content_optimization_id
+    )
+    if db_content_optimization is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    # Context
+    language = (
+        db_content_optimization.language.value
+        if isinstance(db_content_optimization.language, LanguageEnum)
+        else None
+    )
+    focus_keyword = db_content_optimization.focus_keyword
+    db_related_keywords = await crud_brief_keyword.get_brief_suggested_keywords(
+        db, document_id=content_optimization_id
+    )
+    related_keywords = {bk.keyword.keyword_text: bk.score for bk in db_related_keywords}
+
+    all_db_contents = await crud_page_content.get_by_document(
+        db, document_id=content_optimization_id
+    )
+    full_page_content = "\n\n".join(
+        pc.content for pc in all_db_contents if pc.content is not None
+    )
+    page_type = "Informational"
+
+    # Prompt context
+    ctx = {
+        "language": language or None,
+        "focus_keyword": focus_keyword,
+        "related_keywords": related_keywords,
+        "page_markdown": full_page_content,
+        "page_type": page_type,
+    }
+    # TODO: change prompt name on langfuse
+    rendered_user = _render_prompt("ai_headlines/user", ctx)
+
+    response = await ai_service.create_chat_completion(
+        messages=[
+            {"role": "user", "content": rendered_user},
+        ]
+    )
+    if not response.choices or response.choices[0].message.content is None:
+        raise HTTPException(status_code=500, detail="AI service returned no response")
+    content = response.choices[0].message.content
+    if content.startswith("```") and content.endswith("```"):
+        # Strip code block markers if present
+        content = "\n".join(content.split("\n")[1:-1])
+
+    json_content: dict[str, Any] = json.loads(content)
+
+    if (
+        document_resource := await crud_document_resource.create(
+            db,
+            obj_in=DocumentResourceCreate(
+                document_id=content_optimization_id,
+                resource_type="ai_headlines",
+                content=json_content,
+            ),
+        )
+    ) is None or document_resource.content is None:
+        raise HTTPException(
+            status_code=500, detail="Failed to save generated headlines"
+        )
+
+    return document_resource.content
+
+
+@router.post("/{content_optimization_id}/share")
+async def share_to(
+    share_request: ShareRequest,
+    content_optimization_id: int,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    fast_mail: FastMail = Depends(get_fast_mail),
+) -> dict[str, str]:
+    db_content_optimization = await crud_content_optimization.get(
+        db, id=content_optimization_id
+    )
+    if db_content_optimization is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    tenant = await crud_tenants.get(db, id=db_content_optimization.tenant_id)
+
+    message = MessageSchema(
+        subject=f"{current_user.first_name} {current_user.last_name} shared a document with you",
+        recipients=[share_request.email],
+        template_body={
+            "subject": f"{current_user.first_name} {current_user.last_name} shared: ",
+            "sender_name": f"{current_user.first_name} {current_user.last_name}",
+            "team_name": f"{tenant.name if tenant else ''}",
+            "page_title": f"{db_content_optimization.title}",
+            "page_url": f"{share_request.document_url}",
+            "message": "The following document has been shared with you:",
+            "sent_at": datetime.datetime.now().strftime("%B %d, %Y at %I:%M %p"),
+            "locale": "en",
+        },
+        subtype=MessageType.plain,
+    )
+
+    background_tasks.add_task(
+        fast_mail.send_message,
+        message,
+        html_template="share_document.html.jinja",
+        plain_template="share_document.txt.jinja",
+    )
+
+    if (
+        db_shared_to := await crud_document_resource.create(
+            db,
+            obj_in=DocumentResourceCreate(
+                document_id=content_optimization_id,
+                resource_type="shared_to",
+                content={
+                    "email": share_request.email.email,
+                    "document_url": share_request.document_url.encoded_string(),
+                },
+            ),
+        )
+    ) is None or db_shared_to.content is None:
+        raise HTTPException(status_code=500, detail="Failed to save shared_to record")
+
+    return db_shared_to.content
+
+
+@router.get("/{content_optimization_id}/shared_to")
+async def get_shared_to(
+    content_optimization_id: int,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    fast_mail: FastMail = Depends(get_fast_mail),
+) -> list[dict[str, str]]:
+    db_content_optimization = await crud_content_optimization.get(
+        db, id=content_optimization_id
+    )
+    if db_content_optimization is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    db_shared_to = await crud_document_resource.get_all_by_type(
+        db, document_id=content_optimization_id, resource_type="shared_to"
+    )
+
+    result = [
+        {"email": x["email"], "created_at": record.created_at.isoformat()}
+        for record in db_shared_to
+        if (x := record.content) is not None
+    ]
+
+    return result

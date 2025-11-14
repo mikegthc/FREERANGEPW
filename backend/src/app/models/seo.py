@@ -50,10 +50,31 @@ class Document(UserTrackedBase):
     status: Mapped[str] = mapped_column(String(30), default="draft")
     focus_keyword: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
+    resources: Mapped[list["DocumentResource"]] = relationship(
+        "DocumentResource", back_populates="document"
+    )
+
     __mapper_args__ = {
         "polymorphic_on": type,
         "with_polymorphic": "*",  # lets you query Document and get all subclasses
     }
+
+
+class DocumentResource(Base):
+    """SEO Document Resource model."""
+
+    __tablename__ = "document_resources"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("documents.id"), index=True)
+    resource_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    content: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB,
+        nullable=True,
+        default={},
+    )
+
+    document: Mapped["Document"] = relationship("Document", back_populates="resources")
 
 
 class Brief(Document):

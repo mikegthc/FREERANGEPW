@@ -125,7 +125,7 @@ class GenerateOperation(Enum):
     CONTINUE_WRITING = "continue writing"
     GENERATE_WITH_KEYWORDS = "generate with keywords"
     GENERATE_SUMMARY = "generate summary"
-    GENERATE_SECTION = "generate heading for section"
+    GENERATE_HEADING = "generate heading for section"
     GENERATE_FAQ = "generate faq"
     CUSTOM = "custom"
 

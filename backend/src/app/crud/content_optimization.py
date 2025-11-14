@@ -410,26 +410,34 @@ class PageContentCRUD(
         return restored_items
 
     async def get_above_below(
-        self, db: AsyncSession, *, db_obj: EditablePageContent, n: int = 1
+        self,
+        db: AsyncSession,
+        *,
+        db_obj: EditablePageContent,
+        n: int = 1,
+        section_type: str | None = None,
     ) -> tuple[Sequence[EditablePageContent], Sequence[EditablePageContent]]:
-        """Get the sections immediately above and below the given section."""
+        """Get the sections immediately above and below the given section.
+
+        If `section_type` is provided, restrict results to that type.
+        """
+        base_conditions = [
+            self.model.document_id == db_obj.document_id,
+            self.model.is_deleted.is_(False),
+        ]
+        if section_type is not None:
+            base_conditions.append(self.model.type == section_type)
+
         above_query = (
             select(self.model)
-            .where(
-                self.model.document_id == db_obj.document_id,
-                self.model.position < db_obj.position,
-                self.model.is_deleted.is_(False),
-            )
+            .where(*base_conditions, self.model.position < db_obj.position)
             .order_by(self.model.position.desc())
             .limit(n)
         )
+
         below_query = (
             select(self.model)
-            .where(
-                self.model.document_id == db_obj.document_id,
-                self.model.position > db_obj.position,
-                self.model.is_deleted.is_(False),
-            )
+            .where(*base_conditions, self.model.position > db_obj.position)
             .order_by(self.model.position.asc())
             .limit(n)
         )
