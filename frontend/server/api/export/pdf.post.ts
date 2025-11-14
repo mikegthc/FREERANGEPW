@@ -25,8 +25,11 @@ export default defineEventHandler(async (event) => {
         '--no-sandbox',
         '--disable-setuid-sandbox',
         '--disable-gpu',
+        '--disable-dev-shm-usage',
+        '--no-zygote',
         '--font-render-hinting=none'
-      ]
+      ],
+      executablePath: '/usr/bin/chromium-browser'
     })
 
     const page = await browser.newPage()
