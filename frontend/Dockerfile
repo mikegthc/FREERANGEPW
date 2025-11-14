@@ -5,7 +5,24 @@ FROM node:22-alpine
 WORKDIR /app
 
 # install required packages for node image
-RUN apk --no-cache add openssh g++ make python3 git
+RUN apk --no-cache add \
+    openssh \
+    g++ \
+    make \
+    python3 \
+    git \
+    chromium \
+    nss \
+    freetype \
+    harfbuzz \
+    ca-certificates \
+    ttf-freefont \
+    fontconfig \
+    udev \
+    libstdc++ \
+    # Clean up apk cache to keep image size down
+    && rm -rf /var/cache/apk/*
+
 
 # copy over dependency files
 COPY package.json /app/
