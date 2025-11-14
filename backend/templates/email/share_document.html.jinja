@@ -10,7 +10,7 @@
     body { margin:0; padding:0; background:#f6f7f9; font-family:Arial,Helvetica,sans-serif; color:#111; }
     .container { max-width:640px; margin:0 auto; padding:24px; background:#ffffff; }
     .muted { color:#6b7280; font-size:12px; }
-    .btn {
+    #document_button {
       display:inline-block; padding:12px 18px; border-radius:8px; text-decoration:none;
       background:#111827; color:#ffffff; font-weight:bold;
     }
@@ -63,7 +63,7 @@
     </div>
 
     <p style="margin:16px 0 24px;">
-      <a class="btn" href="{{ link }}">Open page</a>
+      <a id="document_button" href="{{ link }}">Open page</a>
     </p>
 
     {% if cta_secondary_url and cta_secondary_label %}
