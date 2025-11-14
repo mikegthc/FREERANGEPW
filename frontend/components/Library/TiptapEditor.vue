@@ -51,7 +51,8 @@ import throttle from 'lodash-es/throttle'
 import type { ContentBlock, ContentMetadata } from '~/types/content'
 import {
   CustomBlock,
-  PreventRootBlockDelete
+  PreventRootBlockDelete,
+  FilterHighlightFromHistory
 } from './TiptapExtensions/CustomExtensions'
 import Commands from './TiptapExtensions/commands.js'
 import createSuggestion from './TiptapExtensions/suggestion.js'
@@ -169,6 +170,7 @@ onMounted(() => {
       }),
       CustomBlock,
       PreventRootBlockDelete,
+      FilterHighlightFromHistory,
       Commands.configure({
         suggestion: createSuggestion({
           onItemSelected: (data: any, editor: any) => {

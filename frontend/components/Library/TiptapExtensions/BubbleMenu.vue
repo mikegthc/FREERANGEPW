@@ -1903,13 +1903,24 @@ const handleAskAIClick = () => {
   aiSelectionState.value = { from, to }
 
   // Apply highlight to the selected text with a distinct color
-  // extendMarkRange ensures we apply to the current selection
-  editor
-    .chain()
-    .focus()
-    .extendMarkRange('highlight')
-    .setHighlight({ color: '#eff6ff' })
-    .run()
+  // Use transaction with addToHistory: false to prevent highlights from being in undo history
+  const tr = editor.state.tr
+  const highlightMarkType = editor.state.schema.marks.highlight
+
+  if (highlightMarkType) {
+    // Set metadata BEFORE adding the mark to ensure it's not added to history
+    tr.setMeta('addToHistory', false)
+    tr.setMeta('uiEvent', true) // Also mark as UI event
+    tr.addMark(from, to, highlightMarkType.create({ color: '#eff6ff' }))
+    editor.view.dispatch(tr)
+  }
+
+  // Focus separately but also without adding to history
+  const focusTr = editor.state.tr
+  focusTr.setMeta('addToHistory', false)
+  focusTr.setMeta('uiEvent', true)
+  editor.view.dispatch(focusTr)
+  editor.view.focus()
 
   // Switch to AI input menu
   activeMenu.value = 2
@@ -1941,6 +1952,10 @@ const removeAISelectionHighlight = () => {
   if (docSize > 0) {
     // Use a transaction to remove highlights without changing selection
     const tr = state.tr
+
+    // Set metadata to prevent removal from being added to history
+    tr.setMeta('addToHistory', false)
+    tr.setMeta('uiEvent', true)
 
     // Remove all highlight marks from the document
     doc.descendants((node, pos) => {
