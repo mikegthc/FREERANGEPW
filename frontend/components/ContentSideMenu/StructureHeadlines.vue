@@ -45,7 +45,7 @@
                 v-else />
             </div>
             <div class="text-sm flex-1 color-text-muted">
-              Exactly one H1 exists
+              Exactly one H1 should be present in content.
             </div>
           </div>
           <div class="flex gap-2">
@@ -58,7 +58,7 @@
                 v-else />
             </div>
             <div class="text-sm flex-1 color-text-muted">
-              Primary keyword present in the H1
+              Primary Keyword should be present in H1
             </div>
           </div>
           <div class="flex gap-2">
@@ -71,7 +71,7 @@
                 v-else />
             </div>
             <div class="text-sm flex-1 color-text-muted">
-              H1 different from meta title
+              H1 heading should be different from the meta title
             </div>
           </div>
           <div class="flex gap-2">
@@ -84,7 +84,8 @@
                 v-else />
             </div>
             <div class="text-sm flex-1 color-text-muted">
-              H1 length is {{ h1Length ?? 0 }} char(s)
+              Current H1 length is {{ h1Length ?? 0 }} char(s). Suggested is 1 -
+              60 char(s)
             </div>
           </div>
           <div class="flex gap-2">
@@ -97,7 +98,20 @@
                 v-else />
             </div>
             <div class="text-sm flex-1 color-text-muted">
-              At least one question in headlines
+              At least one question should be present in H2-H6 headings
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <div class="pt-1 shrink-0">
+              <LucideCheck
+                class="w-4 h-4 color-icon-success"
+                v-if="headlinesIssues.focus_keywords_in_headings" />
+              <LucideTriangleAlert
+                class="w-4 h-4 color-icon-warning"
+                v-else />
+            </div>
+            <div class="text-sm flex-1 color-text-muted">
+              Focus/Related keywords should be present in H2-H6 headings
             </div>
           </div>
           <div class="flex gap-2">
@@ -110,7 +124,8 @@
                 v-else />
             </div>
             <div class="text-sm flex-1 color-text-muted">
-              Number of headlines is {{ headerCount }}
+              Current number of headings is {{ headerCount }}. Suggested is
+              {{ suggestedHeadlineCountMin }} - {{ suggestedHeadlineCountMax }}
             </div>
           </div>
         </div>
@@ -127,8 +142,13 @@ import { useSeoStructureStore } from '~/store/seoStructure'
 const seoStructureStore = useSeoStructureStore()
 
 // Get data from store
-const { headlinesIssues, h1Length, headerCount } =
-  storeToRefs(seoStructureStore)
+const {
+  headlinesIssues,
+  h1Length,
+  headerCount,
+  suggestedHeadlineCountMin,
+  suggestedHeadlineCountMax
+} = storeToRefs(seoStructureStore)
 
 const unsolvedIssueCount = computed(
   () =>
