@@ -69,7 +69,16 @@ export const useContentsStore = defineStore('contents', () => {
       paginationStatus.value.total = total
 
       if (Array.isArray(docs)) {
-        contentDocuments.value = docs
+        // Preserve processing status for documents that are currently being processed
+        const processingDocIds = new Set(processingDocuments.value)
+        contentDocuments.value = docs.map((doc) => {
+          const docId = doc.id.toString()
+          // If this document is being processed, preserve its processing status
+          if (processingDocIds.has(docId) && doc.status !== 'processing') {
+            return { ...doc, status: 'processing' }
+          }
+          return doc
+        })
       } else {
         console.error('[DEBUG] Unexpected response format:', response)
         contentDocuments.value = []
@@ -104,8 +113,14 @@ export const useContentsStore = defineStore('contents', () => {
     ]
 
     let currentTaskIndex = 0
+    let docIndex = -1
 
     const updateProgress = () => {
+      // Find document index each time in case the array was refreshed
+      docIndex = contentDocuments.value.findIndex(
+        (doc) => doc.id.toString() === documentId
+      )
+
       if (currentTaskIndex < fakeTasks.length) {
         const task = fakeTasks[currentTaskIndex]
 
@@ -117,10 +132,7 @@ export const useContentsStore = defineStore('contents', () => {
           totalTasks: fakeTasks.length
         }
 
-        // Update document status in store
-        const docIndex = contentDocuments.value.findIndex(
-          (doc) => doc.id.toString() === documentId
-        )
+        // Update document status in store if document exists
         if (docIndex !== -1) {
           // Create a new array to ensure Vue reactivity
           contentDocuments.value = contentDocuments.value.map((doc, index) =>
@@ -136,6 +148,11 @@ export const useContentsStore = defineStore('contents', () => {
         } else {
           // Processing complete
           setTimeout(() => {
+            // Find document index again in case it changed
+            docIndex = contentDocuments.value.findIndex(
+              (doc) => doc.id.toString() === documentId
+            )
+
             documentProgress.value[documentId] = 100
             documentTasks.value[documentId] = {
               currentTask: '',
@@ -183,10 +200,21 @@ export const useContentsStore = defineStore('contents', () => {
     }
     documentProgress.value[document_id] = 0
 
-    // Add to processing queue
+    // Add to processing queue FIRST - this ensures fetchContentDocuments preserves the status
     processingDocuments.value.add(document_id)
 
+    // Update document status if it exists in the list
+    const docIndex = contentDocuments.value.findIndex(
+      (doc) => doc.id.toString() === document_id
+    )
+    if (docIndex !== -1) {
+      contentDocuments.value = contentDocuments.value.map((doc, index) =>
+        index === docIndex ? { ...doc, status: 'processing' } : doc
+      )
+    }
+
     // Start fake processing simulation
+    // The processing will find the document even if fetchContentDocuments is called
     startFakeProcessing(document_id)
   }
 
