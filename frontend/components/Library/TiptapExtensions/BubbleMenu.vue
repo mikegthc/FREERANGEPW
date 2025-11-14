@@ -1418,6 +1418,13 @@ const insertMulti = (
 const replaceText = () => {
   if (!editor) return false
 
+  // Save scroll position to restore it later
+  const scrollContainer = editor.view.dom.closest('.overflow-auto') || window
+  const scrollTop =
+    scrollContainer === window
+      ? window.scrollY
+      : (scrollContainer as HTMLElement).scrollTop
+
   // Restore the stored selection state if available
   if (aiSelectionState.value) {
     const { from, to } = aiSelectionState.value
@@ -1427,12 +1434,11 @@ const replaceText = () => {
     const clampedFrom = Math.min(Math.max(0, from), docSize)
     const clampedTo = Math.min(Math.max(0, to), docSize)
 
-    // Restore selection before getting block data
-    editor
-      .chain()
-      .focus()
-      .setTextSelection({ from: clampedFrom, to: clampedTo })
-      .run()
+    // Restore selection before getting block data (without focus to prevent scroll)
+    const tr = editor.state.tr.setSelection(
+      TextSelection.create(editor.state.doc, clampedFrom, clampedTo)
+    )
+    editor.view.dispatch(tr)
   }
 
   console.log('rewriteResult.value:', rewriteResult.value)
@@ -1459,9 +1465,19 @@ const replaceText = () => {
   // Remove highlight after successful replacement
   removeAISelectionHighlight()
 
-  // Collapse selection to remove it after replacement
+  // Restore scroll position and collapse selection
   nextTick(() => {
     if (!editor) return
+
+    // Restore scroll position to prevent unwanted scrolling
+    const scrollContainer = editor.view.dom.closest('.overflow-auto') || window
+    if (scrollContainer === window) {
+      window.scrollTo({ top: scrollTop, behavior: 'instant' })
+    } else {
+      ;(scrollContainer as HTMLElement).scrollTop = scrollTop
+    }
+
+    // Collapse selection to remove it after replacement
     const { from } = editor.state.selection
     const collapsedSelection = TextSelection.create(
       editor.state.doc,
@@ -1676,22 +1692,43 @@ const handleAskAIClick = () => {
 }
 
 const removeAISelectionHighlight = () => {
-  if (!editor || !aiSelectionState.value) return
+  if (!editor) return
 
-  const { from, to } = aiSelectionState.value
-  const docSize = editor.state.doc.content.size
+  // Remove all highlights from the entire document
+  // This approach works for both single and multi-block selections
+  const { state } = editor
+  const { doc } = state
+  const highlightMarkType = state.schema.marks.highlight
 
-  // Clamp to valid range to avoid errors if doc changed
-  const clampedFrom = Math.min(Math.max(0, from), docSize)
-  const clampedTo = Math.min(Math.max(0, to), docSize)
+  if (!highlightMarkType) {
+    aiSelectionState.value = null
+    return
+  }
 
-  // Restore selection and remove highlight from that specific range
-  editor
-    .chain()
-    .focus()
-    .setTextSelection({ from: clampedFrom, to: clampedTo })
-    .unsetHighlight()
-    .run()
+  // Remove all highlights without scrolling by using transactions
+  // This avoids selecting the entire document which causes scrolling
+  const docSize = doc.content.size
+
+  if (docSize > 0) {
+    // Use a transaction to remove highlights without changing selection
+    const tr = state.tr
+
+    // Remove all highlight marks from the document
+    doc.descendants((node, pos) => {
+      if (node.isText && node.marks.length > 0) {
+        const hasHighlight = node.marks.some(
+          (mark) => mark.type === highlightMarkType
+        )
+        if (hasHighlight) {
+          // Remove highlight mark from this text node
+          tr.removeMark(pos, pos + node.nodeSize, highlightMarkType)
+        }
+      }
+    })
+
+    // Dispatch the transaction without changing selection (prevents scrolling)
+    editor.view.dispatch(tr)
+  }
 
   // Clear the stored selection state
   aiSelectionState.value = null
