@@ -17,6 +17,18 @@
         Ask AI
       </button>
 
+      <button
+        class="hidden flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
+        @click="fakePrompt">
+        FakePrompt
+      </button>
+
+      <button
+        class="hidden flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
+        @click="fakeReplace">
+        FakeReplace
+      </button>
+
       <!-- P-h Selector -->
 
       <Popover v-model:open="phSelectOpen">
@@ -185,6 +197,7 @@ import { toMarkdown } from '~/utils/markdown'
 import { parseMarkdownIntoBlocks } from '~/utils/editor'
 import { useToast } from '~/components/ui/toast'
 import { useBlockMapperStore } from '~/store/blockMapper'
+import { customMarkdownSerializer } from '~/components/Library/TiptapExtensions/CustomMarkdownSerializer'
 
 const contentStore = useContentStore()
 const blockMapper = useBlockMapperStore()
@@ -295,6 +308,47 @@ const setLink = () => {
 
 const unsetLink = () => {
   editor.chain().focus().extendMarkRange('link').unsetLink().run()
+}
+
+const fakeReplace = () => {
+  rewriteResult.value = JSON.stringify({
+    replacement: [
+      'If your buy-to-let property becomes uninhabitable due to an insured event, you can receive up to 15% of the combined Building and Contents Sum Insured for loss of rent. This support can help manage expenses during tough times. Whether you own a single property or manage a large portfolio, Allianz is dedicated to providing tailored solutions to meet your needs. With extensive experience in insuring buy-to-let and investment properties, our policies are crafted to protect your investments effectively.',
+      'From single-property landlords to those managing large portfolios, Allianz is here to support your requirements.',
+      'With years of experience in insuring buy-to-let and investment properties, our policies are designed to protect your investments effectively.'
+    ],
+    did_change: true,
+    new_selection_start: 0,
+    new_selection_end: 805,
+    section_type: ['Paragraph', 'Paragraph', 'Paragraph'],
+    new_current: [
+      'If your buy-to-let property becomes uninhabitable due to an insured event, you can receive up to 15% of the combined Building and Contents Sum Insured for loss of rent. This support can help manage expenses during tough times. Whether you own a single property or manage a large portfolio, Allianz is dedicated to providing tailored solutions to meet your needs. With extensive experience in insuring buy-to-let and investment properties, our policies are crafted to protect your investments effectively.',
+      'From single-property landlords to those managing large portfolios, Allianz is here to support your requirements.',
+      'With years of experience in insuring buy-to-let and investment properties, our policies are designed to protect your investments effectively.'
+    ]
+  })
+  replaceText()
+}
+
+const fakePrompt = () => {
+  rewriteResult.value = JSON.stringify({
+    replacement: [
+      'If your buy-to-let property becomes uninhabitable due to an insured event, you can receive up to 15% of the combined Building and Contents Sum Insured for loss of rent. This support can help manage expenses during tough times. Whether you own a single property or manage a large portfolio, Allianz is dedicated to providing tailored solutions to meet your needs. With extensive experience in insuring buy-to-let and investment properties, our policies are crafted to protect your investments effectively.',
+      'From single-property landlords to those managing large portfolios, Allianz is here to support your requirements.',
+      'With years of experience in insuring buy-to-let and investment properties, our policies are designed to protect your investments effectively.'
+    ],
+    did_change: true,
+    new_selection_start: 0,
+    new_selection_end: 805,
+    section_type: ['Paragraph', 'Paragraph', 'Paragraph'],
+    new_current: [
+      'If your buy-to-let property becomes uninhabitable due to an insured event, you can receive up to 15% of the combined Building and Contents Sum Insured for loss of rent. This support can help manage expenses during tough times. Whether you own a single property or manage a large portfolio, Allianz is dedicated to providing tailored solutions to meet your needs. With extensive experience in insuring buy-to-let and investment properties, our policies are crafted to protect your investments effectively.',
+      'From single-property landlords to those managing large portfolios, Allianz is here to support your requirements.',
+      'With years of experience in insuring buy-to-let and investment properties, our policies are designed to protect your investments effectively.'
+    ]
+  })
+  isMultiRewrite.value = true
+  activeMenu.value = 3
 }
 
 /*ASK AI*/
@@ -1415,7 +1469,175 @@ const insertMulti = (
   }
 }
 
-const replaceText = () => {
+const saveReplacedBlocksUsingReplaceMulti = async (
+  affectedBlockIds: Array<number | string | null>
+) => {
+  const documentID = contentStore.document?.id
+  if (!documentID) {
+    return
+  }
+
+  // Wait for editor state to settle after replacement
+  // Use nextTick to wait for Vue updates, then additional delay for editor transactions
+  await nextTick()
+  await new Promise((resolve) => setTimeout(resolve, 500))
+
+  // Get fresh state and serialize all affected blocks to markdown
+  // Get state after delay to ensure all updates are complete
+  const { state: freshState } = editor
+
+  const replacements: Array<{
+    type: string
+    content: string
+    level?: number
+  }> = []
+  const resolvedBlockIds: number[] = []
+
+  for (const blockId of affectedBlockIds) {
+    if (!blockId) {
+      continue
+    }
+
+    // Resolve the block ID using block mapper (handle temp IDs)
+    const resolvedBlockId = blockMapper.resolveId(blockId)
+    if (!resolvedBlockId || typeof resolvedBlockId !== 'number') {
+      continue
+    }
+
+    // Find the block node by ID - try both original and resolved IDs
+    let blockNode: any = null
+    freshState.doc.descendants((node: any) => {
+      if (node.type.name === 'customBlock' && !blockNode) {
+        const nodeId = node.attrs.id
+        // Try matching with original blockId (could be string or number)
+        const matchesOriginal =
+          nodeId === blockId ||
+          nodeId === String(blockId) ||
+          Number(nodeId) === Number(blockId)
+        // Try matching with resolved blockId
+        const matchesResolved =
+          nodeId === resolvedBlockId ||
+          nodeId === String(resolvedBlockId) ||
+          Number(nodeId) === Number(resolvedBlockId)
+
+        if (matchesOriginal || matchesResolved) {
+          blockNode = node
+        }
+      }
+    })
+
+    if (!blockNode) {
+      continue
+    }
+
+    // Serialize block content to markdown
+    const markdown = customMarkdownSerializer.serialize(blockNode)
+
+    // Get block type and level from node attributes
+    let blockType = blockNode.attrs.type || 'Paragraph'
+    let level: number | undefined = undefined
+
+    // If type is not set, try to infer from content
+    if (!blockType || blockType === 'null') {
+      if (blockNode.content.size > 0) {
+        const firstChild = blockNode.content.firstChild
+        if (firstChild) {
+          if (firstChild.type.name === 'heading') {
+            blockType = 'Heading'
+            level = firstChild.attrs.level || 1
+          } else if (
+            firstChild.type.name === 'bulletList' ||
+            firstChild.type.name === 'orderedList'
+          ) {
+            blockType = 'List'
+          } else {
+            blockType = 'Paragraph'
+          }
+        }
+      }
+    } else {
+      // Use level from attributes if available
+      level = blockNode.attrs.level || undefined
+    }
+
+    const replacement: any = {
+      type: blockType,
+      content: markdown
+    }
+
+    if (level !== undefined && level !== null) {
+      replacement.level = level
+    }
+
+    replacements.push(replacement)
+    resolvedBlockIds.push(resolvedBlockId)
+  }
+
+  if (replacements.length === 0 || resolvedBlockIds.length === 0) {
+    return
+  }
+
+  try {
+    // Call replaceMultiContentDocumentContent
+    const responses = await DocumentService.replaceMultiContentDocumentContent(
+      documentID,
+      {
+        page_content_ids: resolvedBlockIds,
+        replacements
+      }
+    )
+
+    // Update block mapper with response data
+    resolvedBlockIds.forEach((blockId, index) => {
+      if (responses[index]) {
+        const response = responses[index]
+
+        // Add to data map
+        blockMapper.setBlockData(response.id, {
+          id: response.id,
+          position: response.position,
+          type: response.type,
+          level: response.level,
+          content: response.content,
+          target_type: response.target_type,
+          target_id: response.target_id,
+          created_at: response.created_at,
+          updated_at: response.updated_at
+        })
+
+        // Update the block node's ID attribute if it changed
+        const { state: updateState } = editor
+        let blockPos = -1
+        updateState.doc.descendants((node: any, pos: number) => {
+          if (
+            node.type.name === 'customBlock' &&
+            (node.attrs.id === blockId ||
+              node.attrs.id === resolvedBlockIds[index]) &&
+            blockPos === -1
+          ) {
+            blockPos = pos
+          }
+        })
+
+        if (blockPos !== -1) {
+          const tr = updateState.tr
+          const node = updateState.doc.nodeAt(blockPos)
+          if (node && node.attrs.id !== response.id) {
+            tr.setNodeMarkup(blockPos, undefined, {
+              ...node.attrs,
+              id: response.id
+            })
+            editor.view.dispatch(tr)
+          }
+        }
+      }
+    })
+  } catch (error) {
+    console.error('[saveReplacedBlocksUsingReplaceMulti] Error:', error)
+  }
+}
+
+const replaceText = async () => {
   if (!editor) return false
 
   // Save scroll position to restore it later
@@ -1441,17 +1663,19 @@ const replaceText = () => {
     editor.view.dispatch(tr)
   }
 
-  console.log('rewriteResult.value:', rewriteResult.value)
   const selectionResult = getCurrentSelectedBlockData()
-  console.log('selectionResult:', selectionResult)
   const replacementResult = detectReplacement(rewriteResult.value)
-  console.log('replacementResult:', replacementResult)
 
   if (selectionResult.kind === 'empty' || replacementResult.kind === 'empty') {
     // Remove highlight even if replacement is empty
     removeAISelectionHighlight()
     return false
   }
+
+  // Collect affected block IDs before replacement
+  const affectedBlockIds = selectionResult.blocks
+    .map((block) => block.blockId)
+    .filter((id) => id !== null)
 
   if (
     selectionResult.kind === 'singleBlock' &&
@@ -1464,6 +1688,11 @@ const replaceText = () => {
 
   // Remove highlight after successful replacement
   removeAISelectionHighlight()
+
+  // Save replaced blocks using replace-multi endpoint
+  if (affectedBlockIds.length > 0) {
+    await saveReplacedBlocksUsingReplaceMulti(affectedBlockIds)
+  }
 
   // Restore scroll position and collapse selection
   nextTick(() => {
@@ -1532,7 +1761,7 @@ const rewrite = async (operation: any) => {
         onFinal: (result: any) => {
           // Handle multi-rewrite response
           // The result should contain replacement array and other fields
-
+          rewriteResult.value = JSON.stringify(result)
           replaceInputEnabled.value = true
         },
         onNoOp: (result: any) => {
