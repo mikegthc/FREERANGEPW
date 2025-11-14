@@ -16,6 +16,7 @@
     "@pinia/nuxt": "^0.9.0",
     "@radix-icons/vue": "^1.0.0",
     "@tanstack/vue-table": "^8.20.5",
+    "@tiptap/extension-highlight": "^3.10.7",
     "@tiptap/extension-history": "^3.4.2",
     "@tiptap/extension-image": "^3.7.0",
     "@tiptap/extension-link": "^3.2.0",

@@ -2,6 +2,7 @@
 import type { HTMLAttributes } from 'vue'
 import { cn } from '@/lib/utils'
 import { useVModel } from '@vueuse/core'
+import { ref } from 'vue'
 
 const props = defineProps<{
   defaultValue?: string | number
@@ -17,10 +18,21 @@ const modelValue = useVModel(props, 'modelValue', emits, {
   passive: true,
   defaultValue: props.defaultValue
 })
+
+const inputRef = ref<HTMLInputElement>()
+
+const focus = () => {
+  inputRef.value?.focus()
+}
+
+defineExpose({
+  focus
+})
 </script>
 
 <template>
   <input
+    ref="inputRef"
     v-model="modelValue"
     :class="
       cn(

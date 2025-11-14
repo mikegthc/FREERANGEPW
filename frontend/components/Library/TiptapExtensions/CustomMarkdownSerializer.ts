@@ -18,7 +18,7 @@ function serializeTableCellContent(state: any, node: any): string {
       return str
     }
   }
-  
+
   // Serialize each child block in the cell
   node.forEach((child: any) => {
     if (child.type.name === 'paragraph') {
@@ -51,24 +51,32 @@ function serializeTableCellContent(state: any, node: any): string {
       serializeInlineContent(cellState, child, buffer)
     }
   })
-  
+
   // Join and clean up - replace actual newlines with <br> to keep cells on one line
   return buffer.join('').replace(/\n/g, '<br>')
 }
 
 // Helper to serialize inline content (text with marks)
-function serializeInlineContent(state: any, node: any, buffer: string[], prefix = '') {
+function serializeInlineContent(
+  state: any,
+  node: any,
+  buffer: string[],
+  prefix = ''
+) {
   if (prefix) buffer.push(prefix)
-  
+
   node.forEach((child: any) => {
     if (child.isText) {
       let text = child.text
       // Apply marks to text in correct order (links wrap other marks)
       if (child.marks && child.marks.length > 0) {
         // Separate link marks from formatting marks
+        // Filter out highlight mark as it's UI-only and should not be serialized
         const linkMark = child.marks.find((m: any) => m.type.name === 'link')
-        const formatMarks = child.marks.filter((m: any) => m.type.name !== 'link')
-        
+        const formatMarks = child.marks.filter(
+          (m: any) => m.type.name !== 'link' && m.type.name !== 'highlight'
+        )
+
         // Apply formatting marks first (bold, italic)
         formatMarks.forEach((mark: any) => {
           if (mark.type.name === 'bold') {
@@ -77,7 +85,7 @@ function serializeInlineContent(state: any, node: any, buffer: string[], prefix 
             text = `*${text}*`
           }
         })
-        
+
         // Apply link mark last (wraps everything)
         if (linkMark) {
           text = `[${text}](${linkMark.attrs.href})`
@@ -159,6 +167,13 @@ export const customMarkdownSerializer = new MarkdownSerializer(
       close: '**',
       mixable: true,
       expelEnclosingWhitespace: true
+    },
+    highlight: {
+      // Highlight mark is stripped during markdown serialization (UI-only)
+      open: '',
+      close: '',
+      mixable: true,
+      expelEnclosingWhitespace: false
     }
   }
 )

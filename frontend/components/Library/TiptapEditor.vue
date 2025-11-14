@@ -44,13 +44,15 @@ import { Table } from '@tiptap/extension-table'
 import { TableRow } from '@tiptap/extension-table-row'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
+import { Highlight } from '@tiptap/extension-highlight'
 import { ImageBlock } from './TiptapExtensions/ImageBlock'
 import throttle from 'lodash-es/throttle'
 
 import type { ContentBlock, ContentMetadata } from '~/types/content'
 import {
   CustomBlock,
-  PreventRootBlockDelete
+  PreventRootBlockDelete,
+  FilterHighlightFromHistory
 } from './TiptapExtensions/CustomExtensions'
 import Commands from './TiptapExtensions/commands.js'
 import createSuggestion from './TiptapExtensions/suggestion.js'
@@ -163,8 +165,12 @@ onMounted(() => {
           openOnClick: false
         }
       }),
+      Highlight.configure({
+        multicolor: true
+      }),
       CustomBlock,
       PreventRootBlockDelete,
+      FilterHighlightFromHistory,
       Commands.configure({
         suggestion: createSuggestion({
           onItemSelected: (data: any, editor: any) => {
@@ -282,5 +288,23 @@ defineExpose({ getEditorHTML })
 
 .editor-container #tiptap_editor > .tiptap > .customBlock {
   display: block;
+}
+
+/* Match selection color with highlight color */
+.editor-container .tiptap ::selection {
+  background-color: #eff6ff;
+  color: inherit;
+}
+
+.editor-container .tiptap ::-moz-selection {
+  background-color: #eff6ff;
+  color: inherit;
+}
+
+/* Match highlight height with selection using line-height */
+.editor-container .tiptap mark[data-type='highlight'],
+.editor-container .tiptap mark[style*='background'] {
+  line-height: 1.5;
+  display: inline;
 }
 </style>

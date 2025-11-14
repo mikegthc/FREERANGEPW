@@ -947,3 +947,62 @@ export const PreventRootBlockDelete = Extension.create({
     ]
   }
 })
+
+// ------------------------------------------------
+// FilterHighlightFromHistory Extension
+// Prevents highlight marks from appearing after undo/redo operations
+// ------------------------------------------------
+export const FilterHighlightFromHistory = Extension.create({
+  name: 'filterHighlightFromHistory',
+
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('filterHighlightFromHistory'),
+        appendTransaction(transactions, oldState, newState) {
+          // Check if any of the transactions are from undo/redo
+          const isHistoryOperation = transactions.some(
+            (tr) => tr.getMeta('undo') || tr.getMeta('redo')
+          )
+
+          if (!isHistoryOperation) return null
+
+          // Check if there are highlight marks in the new state
+          const highlightMarkType = newState.schema.marks.highlight
+          if (!highlightMarkType) return null
+
+          let hasHighlights = false
+          newState.doc.descendants((node) => {
+            if (node.isText && node.marks.length > 0) {
+              if (node.marks.some((mark) => mark.type === highlightMarkType)) {
+                hasHighlights = true
+                return false // Stop traversing
+              }
+            }
+          })
+
+          // If highlights exist after undo/redo, remove them immediately
+          if (hasHighlights) {
+            const tr = newState.tr
+            newState.doc.descendants((node, pos) => {
+              if (node.isText && node.marks.length > 0) {
+                const hasHighlight = node.marks.some(
+                  (mark) => mark.type === highlightMarkType
+                )
+                if (hasHighlight) {
+                  tr.removeMark(pos, pos + node.nodeSize, highlightMarkType)
+                }
+              }
+            })
+
+            // Mark this transaction to not be added to history
+            tr.setMeta('addToHistory', false)
+            return tr
+          }
+
+          return null
+        }
+      })
+    ]
+  }
+})
