@@ -140,6 +140,7 @@ const rewrite = (options?: any) => {
 }
 
 const handleReplace = (value: string) => {
+  console.log('handleReplace', value)
   emit('replace', value)
 }
 
