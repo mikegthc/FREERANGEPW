@@ -19,18 +19,29 @@ export default defineEventHandler(async (event) => {
 
     const puppeteerMod: any = await import('puppeteer')
 
-    const browser = await puppeteerMod.launch({
+    const launchArgs = [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-gpu',
+      '--disable-dev-shm-usage',
+      '--no-zygote',
+      '--font-render-hinting=none'
+    ]
+
+    const executablePath =
+      process.env.CHROMIUM_PATH ||
+      (process.platform === 'linux' ? '/usr/bin/chromium-browser' : undefined)
+
+    const launchOptions: Record<string, any> = {
       headless: 'new',
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-gpu',
-        '--disable-dev-shm-usage',
-        '--no-zygote',
-        '--font-render-hinting=none'
-      ],
-      executablePath: '/usr/bin/chromium-browser'
-    })
+      args: launchArgs
+    }
+
+    if (executablePath) {
+      launchOptions.executablePath = executablePath
+    }
+
+    const browser = await puppeteerMod.launch(launchOptions)
 
     const page = await browser.newPage()
     await page.setViewport({ width: 816, height: 1120, deviceScaleFactor: 1 })
