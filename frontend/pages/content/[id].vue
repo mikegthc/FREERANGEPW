@@ -123,6 +123,23 @@ import {
 } from '~/components/ui/dropdown-menu'
 import { convertJsonToTiptap } from '~/utils/jsonToTiptap'
 
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+
+const formatMetadataValue = (
+  value: string | number | null | undefined
+): string => {
+  if (value === null || value === undefined) return 'N/A'
+  const stringValue = String(value).trim()
+  if (!stringValue.length) return 'N/A'
+  return escapeHtml(stringValue)
+}
+
 function cleanHtmlForWord(inputHtml: string): string {
   if (!inputHtml) return inputHtml
   let html = inputHtml
@@ -244,7 +261,92 @@ const exportEditorToPDF = async () => {
 
     const filename = generateFilename(title, contentDocumentID, 'pdf')
 
-    const styles = `body{font-family:Arial,Helvetica,sans-serif;font-size:14pt;line-height:1.35;color:#111;margin:20px;} h1,h2,h3,h4,h5,h6{margin:10px 0 6px;} p{margin:0 0 6px;} ul,ol{margin:0 0 6px 20px;padding:0;} li{margin:0 0 4px 0;} table{border-collapse:collapse;margin:6px 0;} table,th,td{border:1px solid #ccc;} th,td{padding:6px 8px;}`
+    const styles = `
+      body {
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 12pt;
+        line-height: 1.5;
+        color: #111;
+        margin: 20px;
+      }
+      * {
+        line-height: 18pt;
+      }
+      h1,
+      h2,
+      h3,
+      h4,
+      h5,
+      h6 {
+        margin: 10px 0 6px;
+        line-height: 1.5;
+      }
+      h1 {
+        margin: 18px 0 8px;
+        font-size: 28pt;
+        line-height: 42pt;
+        font-weight: bold;
+      }
+      h2 {
+        margin: 16px 0 8px;
+        font-size: 24pt;
+        line-height: 36pt;
+        font-weight: bold;
+      }
+      h3 {
+        margin: 14px 0 8px;
+        font-size: 20pt;
+        line-height: 30pt;
+        font-weight: bold;
+      }
+      h4 {
+        margin: 12px 0 8px;
+        font-size: 16pt;
+        line-height: 24pt;
+        font-weight: bold;
+      }
+      h5 {
+        margin: 10px 0 6px;
+        font-size: 12pt;
+        line-height: 18pt;
+        font-weight: bold;
+      }
+      h6 {
+        margin: 8px 0 6px;
+        font-size: 11pt;
+        line-height: 16pt;
+        font-weight: bold;
+      }
+      p {
+        margin: 0 0 6px;
+        line-height: 18pt;
+      }
+      ul,
+      ol {
+        margin: 0 0 6px 20px;
+        padding: 0;
+      }
+      li {
+        margin: 0 0 4px 0;
+      }
+      a {
+        color: #0563C1;
+        text-decoration: underline;
+      }
+      table {
+        border-collapse: collapse;
+        margin: 6px 0;
+      }
+      table,
+      th,
+      td {
+        border: 1px solid #ccc;
+      }
+      th,
+      td {
+        padding: 6px 8px;
+      }
+    `
     const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${styles}</style></head><body>${html}</body></html>`
 
     const res = await fetch('/api/export/pdf', {
@@ -295,10 +397,167 @@ const exportEditorToWord = () => {
     const filename = generateFilename(title, contentDocumentID, 'doc')
 
     // Minimal HTML Word-compatible document with tighter styles
-    const styles = `body{font-family:Arial,Helvetica,sans-serif;font-size:12pt;line-height:1.35;color:#111;margin:20px;} h1,h2,h3,h4,h5,h6{margin:10px 0 6px;} p{margin:0 0 6px;} ul,ol{margin:0 0 6px 20px;padding:0;} li{margin:0 0 4px 0;} table{border-collapse:collapse;margin:6px 0;} table,th,td{border:1px solid #ccc;} th,td{padding:6px 8px;}`
-    const fullHtml = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${
+    const styles = `
+    @page WordSection1 {
+        size: A4;
+        margin: 10mm 12mm 10mm 12mm;
+      }
+
+      div.WordSection1 {
+        page: WordSection1;
+      }
+
+      @page {
+        size: A4;
+        margin: 10mm 12mm 10mm 12mm; /* top right bottom left */
+        mso-page-border-surround-header: no;
+        mso-page-border-surround-footer: no;
+      }
+      body {
+        margin: 10mm 12mm 10mm 12mm; /* Word sometimes needs both */
+      }
+      body {
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 12pt;
+        line-height: 1.5;
+        color: #111;
+      }
+      *{
+        line-height: 18pt;
+      }
+      h1,
+      h2,
+      h3,
+      h4,
+      h5,
+      h6 {
+        margin: 10px 0 6px;
+        line-height: 1.5;
+      }
+      h1 {
+        margin: 18px 0 8px;
+        font-size: 28pt;
+        line-height: 42pt;
+        font-weight: bold;
+      }
+      h2 {
+        margin: 16px 0 8px;
+        font-size: 24pt;
+        line-height: 36pt;
+        font-weight: bold;
+      }
+      h3 {
+        margin: 14px 0 8px;
+        font-size: 20pt;
+        line-height: 30pt;
+        font-weight: bold;
+      }
+      h4 {
+        margin: 12px 0 8px;
+        font-size: 16pt;
+        line-height: 24pt;
+        font-weight: bold;
+      }
+      h5 {
+        margin: 10px 0 6px;
+        font-size: 12pt;
+        line-height: 18pt;
+        font-weight: bold;
+      }
+      h6 {
+        margin: 8px 0 6px;
+        font-size: 11pt;
+        line-height: 16pt;
+        font-weight: bold;
+      }
+      p {
+        margin: 0 0 6px;
+        line-height: 18pt;
+      }
+      ul,
+      ol {
+        margin: 0 0 6px 20px;
+        padding: 0;
+      }
+      li {
+        margin: 0 0 4px 0;
+      }
+      a {
+        color: #0563c1;
+        text-decoration: underline;
+      }
+      table {
+        border-collapse: collapse;
+        margin: 6px 0;
+      }
+      table,
+      th,
+      td {
+        border: 1px solid #ccc;
+      }
+      th,
+      td {
+        padding: 6px 8px;
+      }
+      .doc-metadata {
+        margin-bottom: 18px;
+        padding: 12px;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        background: #fafafa;
+      }
+      .doc-metadata h2 {
+        margin: 0 0 10px;
+        font-size: 14pt;
+      }
+      .doc-metadata p {
+        margin: 0 0 8px;
+        font-size: 12pt;
+      }
+      .doc-metadata strong {
+        display: inline-block;
+        min-width: 140px;
+        font-weight: bold;
+      }
+      .doc-divider {
+        display: block;
+        width: 100%;
+        margin: 16px 0 24px;
+        height: 2px;
+        background: #d1d1d1;
+      }
+    `
+
+    const metadataRows = [
+      {
+        label: 'Meta title',
+        value: formatMetadataValue(contentStore.contentMetadata?.title)
+      },
+      {
+        label: 'Meta description',
+        value: formatMetadataValue(contentStore.contentMetadata?.description)
+      },
+      {
+        label: 'Language',
+        value: formatMetadataValue(contentStore.document?.language)
+      },
+      {
+        label: 'Brief ID',
+        value: formatMetadataValue(contentStore.document?.brief_id)
+      },
+      {
+        label: 'Document ID',
+        value: formatMetadataValue(contentStore.document?.id)
+      }
+    ]
+      .map(({ label, value }) => `<p><strong>${label}:</strong> ${value}</p>`)
+      .join('')
+
+    const metadataSection = `<section class="doc-metadata"><h2>Document metadata</h2>${metadataRows}</section><hr class="doc-divider" />`
+
+    const fullHtml = `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${
       title || 'document'
-    }</title><style>${styles}</style></head><body>${html}</body></html>`
+    }</title><style>${styles}</style></head><body><div class="WordSection1">${metadataSection}${html}</div></body></html>`
 
     const blob = new Blob([fullHtml], {
       type: 'application/msword;charset=utf-8'

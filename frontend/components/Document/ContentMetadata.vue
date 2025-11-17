@@ -225,6 +225,18 @@ watch(
 )
 
 // Handle AI button clicks
+const resetBubbleState = (field: 'title' | 'description') => {
+  if (field === 'title') {
+    showTitleBubble.value = false
+    showTitleResult.value = false
+    titleReplacementResult.value = ''
+  } else {
+    showDescriptionBubble.value = false
+    showDescriptionResult.value = false
+    descriptionReplacementResult.value = ''
+  }
+}
+
 const handleAIButtonClick = (field: 'title' | 'description') => {
   const textarea =
     field === 'title' ? titleTextarea.value : descriptionTextarea.value
@@ -396,11 +408,7 @@ const handleDiscard = (field: 'title' | 'description') => {
 }
 
 const handleBubbleClose = (field: 'title' | 'description') => {
-  if (field === 'title') {
-    showTitleBubble.value = false
-  } else {
-    showDescriptionBubble.value = false
-  }
+  resetBubbleState(field)
 }
 
 const handleTryAgain = (field: 'title' | 'description') => {
@@ -455,8 +463,8 @@ onMounted(() => {
 
     // Only hide if clicking outside bubble menus, not on AI buttons, and not on textareas
     if (!clickedInsideBubble && !isAIButton && !isTextarea) {
-      showTitleBubble.value = false
-      showDescriptionBubble.value = false
+      resetBubbleState('title')
+      resetBubbleState('description')
     }
   }
 
