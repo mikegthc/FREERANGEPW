@@ -253,8 +253,15 @@ pipelines:
             - bash docker/scripts/check-health.sh
     suite-dev:
       - stage:
-          name: Allianz SEO Modular Dev
+          name: Allianz Content Optimization Dev
           deployment: suite-dev
+          steps:
+            - step:
+                <<: *deploy
+    suite-stg:
+      - stage:
+          name: Allianz Content Optimization Staging
+          deployment: suite-stg
           steps:
             - step:
                 <<: *deploy
