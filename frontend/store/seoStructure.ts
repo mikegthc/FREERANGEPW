@@ -30,6 +30,8 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   // Suggested values based on competitor analysis
   const suggestedWordCount = ref(0)
   const suggestedHeadlineCount = ref(0)
+  const suggestedHeadlineCountMin = ref(0)
+  const suggestedHeadlineCountMax = ref(0)
   const suggestedExternalLinkDensity = ref(0)
   const suggestedInternalLinkDensity = ref(0)
   const suggestedExternalLinkCount = ref(0)
@@ -65,6 +67,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     different_h1: false,
     h1_length: false,
     question_in_headlines: false,
+    focus_keywords_in_headings: false,
     number_of_headlines: false
   })
 
@@ -112,6 +115,8 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
 
     if (competitors.length === 0) {
       suggestedHeadlineCount.value = 20 // Default fallback value
+      suggestedHeadlineCountMin.value = 18
+      suggestedHeadlineCountMax.value = 22
       return
     }
 
@@ -128,10 +133,21 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
 
     if (headingCounts.length === 0) {
       suggestedHeadlineCount.value = 20 // Default fallback value if no valid counts
+      suggestedHeadlineCountMin.value = 18
+      suggestedHeadlineCountMax.value = 22
       return
     }
 
-    suggestedHeadlineCount.value = calculateMedian(headingCounts)
+    const median = calculateMedian(headingCounts)
+    suggestedHeadlineCount.value = median
+
+    // Calculate min and max range around median (similar to heading word count range)
+    const sorted = [...headingCounts].sort((a, b) => a - b)
+    const minPercent = 0.9 // 90% of median as minimum
+    const maxPercent = 1.1 // 110% of median as maximum
+
+    suggestedHeadlineCountMin.value = Math.round(median * minPercent)
+    suggestedHeadlineCountMax.value = Math.round(median * maxPercent)
   }
 
   /**
@@ -280,7 +296,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     const lowerDescription = description.toLowerCase()
 
     // Check primary keyword (focus_keyword)
-    const primaryKeyword = contentStore.overview?.focus_keyword
+    const primaryKeyword = contentStore.document?.focus_keyword
     if (
       primaryKeyword &&
       lowerDescription.includes(primaryKeyword.toLowerCase())
@@ -317,6 +333,47 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     return Array.from(headings).some(
       (h) => h.textContent?.includes('?') ?? false
     )
+  }
+
+  /**
+   * Check if focus/related keywords are present in H2-H6 headings
+   */
+  const checkKeywordsInHeadings = (editor: HTMLElement | null): boolean => {
+    if (!editor) return false
+
+    // Select only H2-H6 headings (excluding H1)
+    const headings = editor.querySelectorAll('h2, h3, h4, h5, h6') ?? []
+    if (headings.length === 0) return false
+
+    const focusKeyword = contentStore.document?.focus_keyword ?? ''
+    const lowerFocusKeyword = focusKeyword.toLowerCase()
+
+    // Check if focus keyword is in any H2-H6 heading
+    if (focusKeyword) {
+      const hasFocusKeyword = Array.from(headings).some((heading) => {
+        const text = heading.textContent ?? ''
+        return text.toLowerCase().includes(lowerFocusKeyword)
+      })
+      if (hasFocusKeyword) return true
+    }
+
+    // Check other keywords from keyword analysis
+    const keywords =
+      contentStore.keywordsAnalysis?.keyword_suggestions?.data.filter(
+        (item) => item.suggested === true
+      ) ?? []
+
+    for (const keywordData of keywords) {
+      if (!keywordData.keyword) continue
+      const lowerKeyword = keywordData.keyword.toLowerCase()
+      const hasKeyword = Array.from(headings).some((heading) => {
+        const text = heading.textContent ?? ''
+        return text.toLowerCase().includes(lowerKeyword)
+      })
+      if (hasKeyword) return true
+    }
+
+    return false
   }
 
   /**
@@ -516,6 +573,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
       headlinesIssues.different_h1 = false
       headlinesIssues.h1_length = false
       headlinesIssues.question_in_headlines = false
+      headlinesIssues.focus_keywords_in_headings = false
       headlinesIssues.number_of_headlines = false
       return
     }
@@ -530,8 +588,10 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     headlinesIssues.different_h1 = h1Text !== metaTitle
     headlinesIssues.h1_length = h1Length.value <= SUGGESTED_H1_LENGTH
     headlinesIssues.question_in_headlines = doesAnyHeadlineHasQuestion(editor)
+    headlinesIssues.focus_keywords_in_headings = checkKeywordsInHeadings(editor)
     headlinesIssues.number_of_headlines =
-      headerCount.value >= suggestedHeadlineCount.value
+      headerCount.value >= suggestedHeadlineCountMin.value &&
+      headerCount.value <= suggestedHeadlineCountMax.value
     console.log('headerCount', headerCount.value, suggestedHeadlineCount.value)
   }
 
@@ -719,6 +779,8 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     // Suggested values state
     suggestedWordCount,
     suggestedHeadlineCount,
+    suggestedHeadlineCountMin,
+    suggestedHeadlineCountMax,
     suggestedExternalLinkDensity,
     suggestedInternalLinkDensity,
     suggestedExternalLinkCount,

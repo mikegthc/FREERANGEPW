@@ -2,7 +2,9 @@
   <!-- Loader overlay -->
   <div
     v-if="!replacementResult"
-    class="relative flex flex-col items-start w-[40rem] rounded-md border color-border color-bg shadow-md py-1 px-3">
+    class="relative flex flex-col items-start w-[40rem] rounded-md border color-border color-bg shadow-md py-1 px-3"
+    @mousedown.stop
+    @click.stop>
     <div class="flex p-0 items-center gap-2 self-stretch">
       <div class="relative p-2">
         <LucideSparkles
@@ -17,7 +19,9 @@
   </div>
   <div
     class="ai-bubble-menu flex flex-col items-start w-[22rem] rounded-md border color-border color-bg shadow-md"
-    v-else>
+    v-else
+    @mousedown.stop
+    @click.stop>
     <div
       class="flex p-3 flex-col justify-center items-start gap-2 border-b color-border self-stretch text-sm">
       {{ replacementResult }}

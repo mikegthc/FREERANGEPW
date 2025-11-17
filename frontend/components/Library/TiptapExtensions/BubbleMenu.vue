@@ -1836,22 +1836,38 @@ onUnmounted(() => {
 
 const discard = () => {
   // Remove highlight when discarding
-  removeAISelectionHighlight()
+  handleClose()
   activeMenu.value = 1
   isMultiRewrite.value = false
 }
 
 const handleClose = () => {
+  if (!editor) return
+
   // Remove highlight when closing
   removeAISelectionHighlight()
 
-  // Create a collapsed selection (from === to means empty in ProseMirror)
-  const { from } = editor.state.selection
-  const collapsedSelection = TextSelection.create(editor.state.doc, from, from)
+  const docSize = editor.state.doc.content.size
+  const storedSelection = selectionState.value
 
-  // Dispatch the transaction to update the selection
+  // Use the last known cursor position when available
+  const targetPos = storedSelection
+    ? Math.min(Math.max(0, storedSelection.to), docSize)
+    : editor.state.selection.to
+
+  selectionState.value = null
+
+  // Create a collapsed selection at the stored position
+  const collapsedSelection = TextSelection.create(
+    editor.state.doc,
+    targetPos,
+    targetPos
+  )
+
+  // Dispatch the transaction to update the selection and focus the editor
   const tr = editor.state.tr.setSelection(collapsedSelection)
   editor.view.dispatch(tr)
+  editor.view.focus()
 }
 
 watch(activeMenu, (newValue) => {
