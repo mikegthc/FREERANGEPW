@@ -91,9 +91,7 @@ const unsolvedIssueCount = computed(
     Object.values(titleIssues.value).filter((issue) => issue === false).length
 )
 
-const openValue = ref<string | undefined>(undefined)
-
-watchEffect(() => {
-  openValue.value = unsolvedIssueCount.value > 0 ? 'title' : undefined
-})
+const openValue = ref<string | undefined>(
+  unsolvedIssueCount.value > 0 ? 'title' : undefined
+)
 </script>
