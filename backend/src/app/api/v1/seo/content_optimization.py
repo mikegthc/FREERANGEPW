@@ -2340,6 +2340,7 @@ async def rewrite_metadata(
         f"score: {knowledge['score']}\ntext: {knowledge['text']}"
         for knowledge in await rag_service.retrieve(current_section, ai_service)
     )
+    geo = db_content_optimization.country
 
     # Mask + prompt
     masked_selection, mask_map = mask_text(selection)
@@ -2365,6 +2366,7 @@ async def rewrite_metadata(
         "section_type": section_type,
         "page_markdown": full_page_content,
         "rag_context": rag_context,
+        "geo": geo,
     }
     rendered_user = _render_prompt("rewrite/user-metadata", ctx)
 

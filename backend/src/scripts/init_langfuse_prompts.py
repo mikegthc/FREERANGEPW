@@ -238,18 +238,42 @@ Guidance:
 - Reflect user intent across informational, transactional, and (when relevant) local queries.
 - Optimize phrasing for featured snippets and voice search (“What/How/Where/Why/Can…”), while keeping language natural."""
 
-GENERATE_OPERATION_EXTRA_SUMMARY_PROMPT = r"""Goal: Produce a concise, SEO-oriented summary of the provided content.
+GENERATE_OPERATION_EXTRA_SUMMARY_PROMPT = r"""Goal: Produce a search-optimized, snippet-ready summary of the provided content that can win featured snippets and improve CTR.
 
-Do:
-- Front-load the key answer; stay strictly grounded in the source (and rag_context if present).
-- Work in the focus keyword(s) naturally; add closely related entities where organic.
-- Reflect local/GEO intent only if relevant.
-- Skimmable and snippet-friendly.
+Must-haves (strict):
+- Focus keyword: include the FOCUS KEYWORD naturally within the first sentence and preferably within the first 8 words.
+- Snippet lead: the first sentence must be ≤ 155 characters so it can double as a meta-style one-liner without truncation.
+- Coverage: work in 1–3 RELATED_KEYWORDS naturally across the paragraph and/or bullets (no stuffing).
+- Grounding: use only facts present in <page_markdown> or <rag_context>; never invent numbers, claims, policies, or guarantees.
+- Localization: when locale/GEO is evident, reflect it (terminology, currency, units, examples). Otherwise stay neutral.
+- Readability: active voice, concrete nouns, plain language; avoid fluff and clichés.
+
+Output (schema preserved):
+- Paragraph: 2–4 sentences. Start with the ≤155-character lead sentence containing the focus keyword; follow with concise context or differentiators. If the page includes concrete figures, dates, steps, or entities, surface one high-signal fact to increase salience.
+- TL;DR: 3–5 bullets, each ≤ 12 words, action-oriented, scannable. No punctuation at line ends unless needed.
+- Optional CTA (only if transactional intent is clear from the page): one short line with a clear action + benefit (e.g., “Compare plans and get guidance.”). No promises of outcomes, savings, approvals, or prices unless explicitly present in the source.
+
+Featured-snippet alignment:
+- Front-load the direct answer; prefer definition/steps/comparison phrasing when the page supports it.
+- Keep the first 40–60 words highly self-contained and copy-pastable.
+- Avoid hedging adverbs unless required by compliance; prefer precise verbs.
+
+Compliance & safety:
+- Do not add premiums, limits, exclusions, legal/regulatory details, timeframes, or carrier names that aren’t in the source.
+- Prefer “can help”, “may include”, “typically” over absolutes when summarizing coverage or eligibility.
+- Respect the requested <language>; otherwise mirror page language. Do not translate brand names or URLs.
+
+Quality checklist before finalizing (must pass):
+- First sentence ≤155 chars, contains FOCUS KEYWORD near the beginning.
+- No hallucinated facts; any numbers/dates/entities appear in the source.
+- Bullets are parallel, ≤12 words, at least one contains a RELATED_KEYWORD.
+- Tone fits the page type (informational vs. transactional) and locale.
+- No keyword stuffing; reading flow is natural.
 
 Output:
-- Paragraph: 2–4 sentences summarizing the section/page.
-- TL;DR: 3–5 bullets with the most actionable takeaways.
-- Optional (only if content suggests it): 1 transactional follow-up line (e.g., “Compare plans…”, “Get a quote…”)."""
+- Paragraph: 2–4 sentences (first sentence ≤155 chars).
+- TL;DR: 3–5 bullets (≤12 words each).
+- Optional (only if content suggests it): 1 transactional CTA line."""
 
 
 GENERATE_OPERATION_EXTRA_HEADING_PROMPT = r"""Goal: Propose ONE headline that fits the target section within the page. Use the provided context (page_markdown may include all current headings).
