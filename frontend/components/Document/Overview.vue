@@ -8,6 +8,21 @@
         :stroke-width="1"
         :size="16" />
     </template>
+    <template
+      v-slot:button
+      v-if="showBriefId">
+      <div>
+        <a
+          :href="`/documents/${documentId}`"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="text-sm text-muted-foreground shrink-0 cursor-pointer hover:text-foreground transition-colors flex items-center gap-1 group">
+          <span>Brief ID#: SB-{{ documentId }}</span>
+          <LucideExternalLink
+            class="lucide lucide-external-link w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-opacity" />
+        </a>
+      </div>
+    </template>
     <div
       class="color-bg p-4 rounded-lg shadow-sm-strong"
       v-if="!loading && data">
@@ -31,10 +46,12 @@
 </template>
 
 <script lang="ts" setup>
-import { LucideMenuSquare } from 'lucide-vue-next'
+import { LucideExternalLink, LucideMenuSquare } from 'lucide-vue-next'
 
 const props = defineProps<{
   data: DocumentOverview | null
+  documentId: string
+  source?: string
   loading: boolean
   mode: string
 }>()
@@ -61,4 +78,10 @@ const updateSectionTitle = (newTitle: string) => {
 }
 
 const mode = computed(() => props.mode)
+
+const showBriefId = computed(() => {
+  return (
+    props.mode === 'preview' && props.documentId && props.source === 'content'
+  )
+})
 </script>
