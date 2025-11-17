@@ -2259,6 +2259,7 @@ async def rewrite_multi_page_content(
 
 
 @router.post("/{content_optimization_id}/metadata/rewrite")
+@observe(name="rewrite_metadata", as_type="generation")
 async def rewrite_metadata(
     rewrite_request: RewriteMetadataRequest,
     content_optimization_id: int,
