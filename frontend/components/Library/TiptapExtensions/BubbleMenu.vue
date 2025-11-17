@@ -1845,6 +1845,8 @@ const handleClose = () => {
   // Remove highlight when closing
   removeAISelectionHighlight()
 
+  selectionState.value = null
+
   // Create a collapsed selection (from === to means empty in ProseMirror)
   const { from } = editor.state.selection
   const collapsedSelection = TextSelection.create(editor.state.doc, from, from)
