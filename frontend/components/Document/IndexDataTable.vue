@@ -101,10 +101,11 @@
             </TableRow>
           </TableHeader>
           <TableBody>
-            <TableRow v-if="store.isLoading">
+            <TableRow v-if="store.isLoading && !store.documentsFetched">
               <TableCell :colspan="mode === 'seo_brief' ? 7 : 6">
                 <div class="flex items-center space-x-4 p-4">
                   <Skeleton class="h-12 w-12" />
+                  {{ store.isLoading }} {{ store.documentsFetched }}
                   <div class="space-y-2 flex-1">
                     <Skeleton class="h-4 w-[250px]" />
                     <Skeleton class="h-4 w-[200px]" />
@@ -305,10 +306,15 @@
           </TableBody>
         </Table>
       </div>
-      <div class="flex items-center justify-between space-x-2 py-4">
+      <div class="flex items-center justify-end space-x-2 py-4">
         <div class="flex items-center justify-end space-x-2 py-4">
-          {{ pagination.pageIndex + 1 }}-{{ pagination.pageSize }} of
-          {{ selectedStore.paginationStatus.total }}
+          Page
+          {{ pagination.pageIndex + 1 }} of
+          {{
+            Math.ceil(
+              selectedStore.paginationStatus.total / pagination.pageSize
+            )
+          }}
         </div>
 
         <div class="flex items-center justify-end space-x-2 py-4">
@@ -862,7 +868,6 @@ const onGlobalFilterChange = (value: string | number) => {
 }
 
 const onFilterChange = (value: string | number, key: string) => {
-  console.log(value)
   const filters =
     mode.value === 'seo_brief'
       ? (documentStore.documentFilterParameters.filters as Record<string, any>)
