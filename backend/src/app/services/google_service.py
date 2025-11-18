@@ -1,12 +1,16 @@
 import base64
 import json
 import os
+import typing
 from collections.abc import MutableMapping
 from typing import Any
 
 from google.oauth2 import service_account
-from googleapiclient.discovery import Resource, build
+from googleapiclient.discovery import build
 from loguru import logger
+
+if typing.TYPE_CHECKING:
+    from googleapiclient._apis.searchconsole.v1 import SearchConsoleResource
 
 from src.app.core.utils.circuit_breaker import CircuitBreaker
 
@@ -36,7 +40,7 @@ class GoogleService:
 
         logger.debug("GoogleService initialized with circuit breaker")
 
-    async def get_search_console_service(self) -> Resource | None:
+    async def get_search_console_service(self) -> "SearchConsoleResource | None":
         """Initialize and return a Google Search Console service.
 
         Args:
@@ -65,7 +69,7 @@ class GoogleService:
         cred_dict: dict[str, Any] | None = None
 
         # Define function that will be protected by circuit breaker
-        async def initialize_gsc_service() -> Resource:
+        async def initialize_gsc_service() -> "SearchConsoleResource":
             nonlocal decoded_creds, cred_dict
             # Decode and parse the credentials
             decoded_creds = base64.b64decode(secret).decode("utf-8")
@@ -80,7 +84,9 @@ class GoogleService:
                 ],
             ).with_subject("om@digital-loop.com")
 
-            service: Resource = build("searchconsole", "v1", credentials=credentials, cache_discovery=False)
+            service: "SearchConsoleResource" = build(
+                "searchconsole", "v1", credentials=credentials, cache_discovery=False
+            )
 
             return service
 

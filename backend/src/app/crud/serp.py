@@ -4,10 +4,10 @@ from typing import Any
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import joinedload
 
 from src.app.core.db.crud_base import BaseCRUD
-from src.app.models.project import Project
+from src.app.models.seo import Brief, BriefKeyword, Document
 from src.app.models.serp import SerpEntry, SerpQuery
 from src.app.schemas.serp import (
     SerpEntryCreate,
@@ -23,7 +23,7 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
     async def create_with_owner(self, db: AsyncSession, *, obj_in: SerpQueryCreate, owner_id: int) -> SerpQuery:
         """Create a new SERP query with owner."""
         # Check if project exists
-        project = await db.get(Project, obj_in.project_id)
+        project = await db.get(Brief, obj_in.brief_id)
         if not project:
             raise HTTPException(status_code=404, detail="Project not found")
 
@@ -34,15 +34,15 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
         await db.refresh(db_obj)
         return db_obj
 
-    async def get_by_project(
-        self, db: AsyncSession, *, project_id: int, skip: int = 0, limit: int = 100
+    async def get_by_document(
+        self, db: AsyncSession, *, document_id: int, skip: int = 0, limit: int = 100
     ) -> Sequence[SerpQuery]:
-        """Get SERP queries by project ID."""
+        """Get SERP queries by document ID."""
         query = (
             select(self.model)
-            .options(joinedload(self.model.entries))
-            .filter(self.model.project_id == project_id)
-            .order_by(self.model.scraped_at.desc())
+            .options(joinedload(self.model.serp_entries))
+            .filter(self.model.document_id == document_id)
+            .order_by(self.model.created_at.desc())
             .offset(skip)
             .limit(limit)
         )
@@ -55,9 +55,9 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
         """Get SERP queries by query text."""
         query = (
             select(self.model)
-            .options(joinedload(self.model.entries))
+            .options(joinedload(self.model.serp_entries))
             .filter(self.model.query == query_text)
-            .order_by(self.model.scraped_at.desc())
+            .order_by(self.model.created_at.desc())
             .offset(skip)
             .limit(limit)
         )
@@ -90,29 +90,52 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
             "competitor_analysis": competitor_analysis,
         }
 
-    async def get_by_document(
-        self, db: AsyncSession, document_id: int
-    ) -> Sequence[SerpQuery]:
-        query = select(self.model).filter(self.model.document_id == document_id)
-        result = await db.execute(query)
-        return result.scalars().all()
-
     async def get_by_keyword(
-        self, db: AsyncSession, *, keyword_id: int, skip: int = 0, limit: int = 100
+        self,
+        db: AsyncSession,
+        *,
+        keyword_id: int,
+        skip: int = 0,
+        limit: int = 100,
     ) -> Sequence[SerpQuery]:
-        """Get SERP queries by keyword ID."""
-        query = select(self.model).filter(self.model.keyword_id == keyword_id).offset(skip).limit(limit)
-        result = await db.execute(query)
-        return result.scalars().all()
-
-    async def get_latest_by_keyword(self, db: AsyncSession, *, keyword_id: int) -> SerpQuery | None:
-        """Get latest SERP query by keyword ID."""
+        """Get SERP queries for briefs whose PRIMARY brief keyword matches keyword_id."""
         query = (
             select(self.model)
-            .filter(self.model.keyword_id == keyword_id)
+            .join(Document, Document.id == self.model.document_id)
+            .join(BriefKeyword, BriefKeyword.document_id == Document.id)
+            .options(joinedload(self.model.serp_entries))
+            .where(
+                BriefKeyword.is_primary.is_(True),  # only primary keyword
+                BriefKeyword.keyword_id == keyword_id,  # match the keyword
+            )
+            .order_by(self.model.created_at.desc())
+            .offset(skip)
+            .limit(limit)
+        )
+
+        result = await db.execute(query)
+        # unique() de-duplicates SerpQuery rows if multiple joins would expand them
+        return result.unique().scalars().all()
+
+    async def get_latest_by_keyword(
+        self,
+        db: AsyncSession,
+        *,
+        keyword_id: int,
+    ) -> SerpQuery | None:
+        """Get the latest SERP query for briefs whose PRIMARY brief keyword matches keyword_id."""
+        query = (
+            select(self.model)
+            .join(Document, Document.id == self.model.document_id)
+            .join(BriefKeyword, BriefKeyword.document_id == Document.id)
+            .where(
+                BriefKeyword.is_primary.is_(True),
+                BriefKeyword.keyword_id == keyword_id,
+            )
             .order_by(self.model.created_at.desc())
             .limit(1)
         )
+
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
@@ -138,7 +161,12 @@ class SerpEntryCRUD(BaseCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
         self, db: AsyncSession, *, query_id: int, skip: int = 0, limit: int = 100
     ) -> Sequence[SerpEntry]:
         """Get SERP entries by query ID."""
-        query = select(self.model).filter(self.model.query_id == query_id).offset(skip).limit(limit)
+        query = (
+            select(self.model)
+            .filter(self.model.serp_query_id == query_id)
+            .offset(skip)
+            .limit(limit)
+        )
         result = await db.execute(query)
         return result.scalars().all()
 

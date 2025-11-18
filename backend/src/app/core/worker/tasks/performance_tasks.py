@@ -8,12 +8,12 @@ Moved from page_performance.py and performance_metrics_insights (or ai_insights_
 """
 
 import json
+import typing
 from collections.abc import MutableMapping
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, TypedDict
 
 from arq.worker import Worker
-from googleapiclient.discovery import Resource as GoogleResource
 from loguru import logger
 from sqlalchemy import func, select
 
@@ -25,11 +25,22 @@ from src.app.models.tracked_page import TrackedPage
 from src.app.services.ai_service import AIService, PerformanceMetricsInsightRequest
 from src.app.services.google_service import GoogleService
 
+if typing.TYPE_CHECKING:
+    from googleapiclient._apis.searchconsole.v1 import (
+        SearchAnalyticsQueryRequest,
+        SearchAnalyticsQueryResponse,
+        SearchConsoleResource,
+    )
+
 # Initialize Google Service
 google_service = GoogleService()
 
 
-def resolve_gsc_site_url(gsc_service: GoogleResource, main_url: str, explicit_site_url: str | None = None) -> str:
+def resolve_gsc_site_url(
+    gsc_service: "SearchConsoleResource",
+    main_url: str,
+    explicit_site_url: str | None = None,
+) -> str:
     """Return a siteUrl string that exists in GSC *and* the caller has permission for.
 
     Prefers explicit site_url, then domain property, then URL-prefix. Raises RuntimeError with a helpful message if
@@ -86,7 +97,33 @@ def resolve_gsc_site_url(gsc_service: GoogleResource, main_url: str, explicit_si
     )
 
 
-async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dict[str, Any]]:
+class MetricRow(TypedDict):
+    clicks: float
+    impressions: float
+    ctr: float
+    avg_positions: float
+
+
+class AggregatedMetricRow(MetricRow):
+    count: int
+
+
+class RawMetricRow(MetricRow):
+    month: str
+    date: str
+
+
+class MonthlyMetricRow(TypedDict):
+    month: str
+    clicks: float
+    impressions: float
+    ctr: str
+    avg_positions: str
+
+
+async def fetch_gsc_metrics(
+    brief: Brief, tracked_page: TrackedPage
+) -> list[MonthlyMetricRow]:
     """Fetch metrics from Google Search Console for a specific brief.
 
     Args:
@@ -122,7 +159,7 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
         logger.info(f"Querying GSC for site: {site_url}, keyword: {brief.focus_keyword}")
 
         # Prepare request
-        request = {
+        request: "SearchAnalyticsQueryRequest" = {
             "startDate": start_date.strftime("%Y-%m-%d"),
             "endDate": end_date.strftime("%Y-%m-%d"),
             "dimensions": ["DATE"],
@@ -134,8 +171,16 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
                             "expression": tracked_page.main_url,
                             "operator": "CONTAINS",  # Changed from EQUALS to CONTAINS for better matching
                         },
-                        {"dimension": "QUERY", "expression": brief.focus_keyword, "operator": "EQUALS"},
-                        {"dimension": "COUNTRY", "expression": brief.country.alpha3(), "operator": "EQUALS"},
+                        {
+                            "dimension": "QUERY",
+                            "expression": brief.focus_keyword or "",
+                            "operator": "EQUALS",
+                        },
+                        {
+                            "dimension": "COUNTRY",
+                            "expression": brief.country.alpha3(),
+                            "operator": "EQUALS",
+                        },
                     ]
                 }
             ],
@@ -148,7 +193,7 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
             logger.debug(f"GSC API query filters: page={tracked_page.main_url}, query={brief.focus_keyword}")
 
             # Define the function to be protected by circuit breaker
-            async def execute_gsc_query() -> dict[str, Any]:
+            async def execute_gsc_query() -> "SearchAnalyticsQueryResponse":
                 # The .execute() method is not async, need to wrap it properly
                 import asyncio
 
@@ -172,7 +217,7 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
                 logger.debug(f"GSC API response structure: {json.dumps(response, indent=2)[:500]}...")
                 return []
 
-            metrics = []
+            metrics: list[RawMetricRow] = []
             for row in response["rows"]:
                 # Parse date to get month name
                 row_date = datetime.strptime(row["keys"][0], "%Y-%m-%d")
@@ -193,7 +238,7 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
             metrics.sort(key=lambda x: x["date"])
 
             # Aggregate metrics by month
-            aggregated_metrics = {}
+            aggregated_metrics: dict[str, AggregatedMetricRow] = {}
             for metric in metrics:
                 month_year = metric["month"]
                 if month_year not in aggregated_metrics:
@@ -211,7 +256,7 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
                 aggregated_metrics[month_year]["count"] += 1
 
             # Format final metrics
-            final_metrics = []
+            final_metrics: list[MonthlyMetricRow] = []
             for month_year in sorted(aggregated_metrics.keys(), key=lambda x: datetime.strptime(x, "%B %Y")):
                 data = aggregated_metrics[month_year]
                 ctr = "-"
@@ -253,7 +298,7 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
                 # Extract HTTP error details
                 error_details.update(
                     {
-                        "status_code": gsc_api_error.resp.status,
+                        "status_code": str(gsc_api_error.resp.status),
                         "reason": gsc_api_error.resp.reason,
                     }
                 )
@@ -285,10 +330,10 @@ async def fetch_gsc_metrics(brief: Brief, tracked_page: TrackedPage) -> list[dic
         return []
 
 
-def _get_mock_metrics() -> list[dict[str, Any]]:
+def _get_mock_metrics() -> list[MonthlyMetricRow]:
     """Generate mock metrics for testing."""
     current_date = datetime.now(UTC)  # Use timezone-aware datetime for consistency
-    metrics = []
+    metrics: list[MonthlyMetricRow] = []
 
     # Generate 12 months of mock data
     for i in range(12):
@@ -450,8 +495,10 @@ async def fetch_page_performance(ctx: MutableMapping[str, Any], brief_id: int, f
                                 existing_metric = result.scalar_one_or_none()
 
                                 if existing_metric:
-                                    existing_metric.impressions = metric["impressions"]
-                                    existing_metric.clicks = metric["clicks"]
+                                    existing_metric.impressions = int(
+                                        metric["impressions"]
+                                    )
+                                    existing_metric.clicks = int(metric["clicks"])
                                     existing_metric.ctr = ctr_value
                                     existing_metric.position = position_value
                                     existing_metric.metrics = standardized_metric  # Use standardized format

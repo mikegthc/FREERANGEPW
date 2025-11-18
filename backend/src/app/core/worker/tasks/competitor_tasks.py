@@ -17,6 +17,7 @@ from urllib.parse import urlparse
 import httpx
 from arq.connections import ArqRedis
 from arq.worker import Retry, Worker
+from bs4 import Tag
 from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
@@ -270,6 +271,16 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
                     }
 
                     # Extract meta tags
+                    meta_description = cast(
+                        Tag | None,
+                        analyzer.raw_soup.find("meta", {"name": "description"}),
+                    )
+                    meta_robots = cast(
+                        Tag | None, analyzer.raw_soup.find("meta", {"name": "robots"})
+                    )
+                    link_canonical = cast(
+                        Tag | None, analyzer.raw_soup.find("link", {"rel": "canonical"})
+                    )
                     meta_tags = {
                         "title": (
                             analyzer.raw_soup.title.string
@@ -277,23 +288,11 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
                             else None
                         ),
                         "description": (
-                            analyzer.raw_soup.find("meta", {"name": "description"})[
-                                "content"
-                            ]
-                            if analyzer.raw_soup.find("meta", {"name": "description"})
-                            else None
+                            meta_description["content"] if meta_description else None
                         ),
-                        "robots": (
-                            analyzer.raw_soup.find("meta", {"name": "robots"})[
-                                "content"
-                            ]
-                            if analyzer.raw_soup.find("meta", {"name": "robots"})
-                            else None
-                        ),
+                        "robots": (meta_robots["content"] if meta_robots else None),
                         "canonical": (
-                            analyzer.raw_soup.find("link", {"rel": "canonical"})["href"]
-                            if analyzer.raw_soup.find("link", {"rel": "canonical"})
-                            else None
+                            link_canonical["href"] if link_canonical else None
                         ),
                     }
 

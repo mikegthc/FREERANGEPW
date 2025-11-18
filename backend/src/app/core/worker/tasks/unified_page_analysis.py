@@ -686,9 +686,7 @@ async def get_snapshot_info(
     """
     snapshot: PageSnapshot | CompetitorSnapshot | None
     # Try to get PageSnapshot first
-    snapshot: PageSnapshot | CompetitorSnapshot | None = await session.get(
-        PageSnapshot, snapshot_id
-    )
+    snapshot = await session.get(PageSnapshot, snapshot_id)
     is_competitor = False
 
     # If not found, try CompetitorSnapshot
@@ -1405,7 +1403,9 @@ async def analyze_snapshot(ctx: Worker | dict[str, Any], snapshot_id: int) -> st
         # Parse HTML for headings
         soup = BeautifulSoup(cleaned_html, "html.parser")
         position = 0
-        for tag in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"]):
+        for tag in cast(
+            Iterable[Tag], soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"])
+        ):
             # Skip empty headings
             text = tag.get_text(strip=True)
             if not text:
@@ -1483,11 +1483,13 @@ async def fetch_snapshot_data(snapshot_id: int) -> dict[str, Any] | str:
     """
     try:
         # Create a new session
+        session: AsyncSession | None = None
         session = async_session()
         try:
             # Begin transaction
             async with session.begin():
                 # Try to get PageSnapshot first
+                snapshot: CompetitorSnapshot | PageSnapshot | None
                 snapshot = await session.get(PageSnapshot, snapshot_id)
                 is_competitor = False
 
@@ -1517,6 +1519,7 @@ async def fetch_snapshot_data(snapshot_id: int) -> dict[str, Any] | str:
                     else:
                         return f"Error: Competitor page ID not found for snapshot {snapshot_id}"
                 else:
+                    assert isinstance(snapshot, PageSnapshot)
                     url = snapshot.url
 
                 # Create a completely detached copy of the data we need
@@ -1564,11 +1567,13 @@ async def update_snapshot_with_analysis(
         now = datetime.now(UTC)
 
         # Create a new session
+        session: AsyncSession | None = None
         session = async_session()
         try:
             # Begin transaction
             async with session.begin():
                 # Get the snapshot
+                snapshot: CompetitorSnapshot | PageSnapshot | None
                 if is_competitor:
                     snapshot = await session.get(CompetitorSnapshot, snapshot_id)
                 else:
@@ -1584,14 +1589,21 @@ async def update_snapshot_with_analysis(
                     snapshot.status = "analyzed"
 
                 # check for existing headings in db and compare with new headings
+                existing_headings: (
+                    Sequence[CompetitorHeading] | Sequence[SnapshotHeading]
+                )
                 if is_competitor:
-                    stmt = select(CompetitorHeading).where(CompetitorHeading.competitor_snapshot_id == snapshot_id)
-                    results = await session.execute(stmt)
-                    existing_headings = results.scalars().all()
+                    stmt_ch = select(CompetitorHeading).where(
+                        CompetitorHeading.competitor_snapshot_id == snapshot_id
+                    )
+                    results_ch = await session.execute(stmt_ch)
+                    existing_headings = results_ch.scalars().all()
                 else:
-                    stmt = select(SnapshotHeading).where(SnapshotHeading.snapshot_id == snapshot_id)
-                    results = await session.execute(stmt)
-                    existing_headings = results.scalars().all()
+                    stmt_sh = select(SnapshotHeading).where(
+                        SnapshotHeading.snapshot_id == snapshot_id
+                    )
+                    results_sh = await session.execute(stmt_sh)
+                    existing_headings = results_sh.scalars().all()
                 headings = []
                 if not existing_headings:
                     # Create heading records
@@ -1663,6 +1675,7 @@ async def mark_snapshot_analysis_failed(snapshot_id: int, is_competitor: bool, e
     """
     try:
         # Create a new session
+        session: AsyncSession | None = None
         session = async_session()
         try:
             # Begin transaction

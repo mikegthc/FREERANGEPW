@@ -56,16 +56,29 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
     async def get_by_timeframe(
         self, db: AsyncSession, *, tracked_page_id: int, start_date: datetime, end_date: datetime
     ) -> Sequence[PerformanceMetrics]:
-        """Get metrics within a timeframe."""
+        """Get metrics within a timeframe (monthly `date` column)."""
+        # normalize to month starts
+        start_month = start_date.replace(
+            day=1, hour=0, minute=0, second=0, microsecond=0
+        )
+
+        end_month = end_date.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        # first day of the next month (exclusive upper bound)
+        if end_month.month == 12:
+            end_month_next = end_month.replace(year=end_month.year + 1, month=1)
+        else:
+            end_month_next = end_month.replace(month=end_month.month + 1)
+
         query = (
             select(self.model)
-            .filter(
+            .where(
                 self.model.tracked_page_id == tracked_page_id,
-                self.model.timeframe_start >= start_date,
-                self.model.timeframe_end <= end_date,
+                self.model.date >= start_month,
+                self.model.date < end_month_next,  # half-open interval
             )
-            .order_by(self.model.timeframe_start)
+            .order_by(self.model.date)
         )
+
         result = await db.execute(query)
         return result.scalars().all()
 
@@ -209,7 +222,7 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
             return {}
 
         trends = {}
-        sorted_metrics = sorted(metrics, key=lambda x: x.timeframe_start)
+        sorted_metrics = sorted(metrics, key=lambda x: x.date)
 
         # Calculate trends for each metric
         for metric in sorted_metrics[0].metrics.keys():

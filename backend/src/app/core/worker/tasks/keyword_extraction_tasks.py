@@ -2034,7 +2034,7 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], document_id: in
                         f"Retrying snippet keyword extraction for document {document_id}"
                     )
                     raise
-                error_msg = f"Error extracting keywords from SERP snippets {e.__traceback__._tb_lineno}: {str(e)}"
+                error_msg = f"Error extracting keywords from SERP snippets {e.__traceback__}: {str(e)}"
                 return {"status": "error", "message": error_msg}
 
             # Step 3: Store keywords in database
@@ -2064,7 +2064,7 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], document_id: in
 
     except Exception as e:
         logger.error(f"Unexpected error in keyword extraction: {str(e)}")
-        raise Exception(f"Failed to extract keywords, line {e.__traceback__._tb_lineno}: {str(e)}")
+        raise Exception(f"Failed to extract keywords, line {e.__traceback__}: {str(e)}")
 
 
 async def calculate_competitor_usage_and_gap(

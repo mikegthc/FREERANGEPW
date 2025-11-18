@@ -10,8 +10,11 @@ from src.app.core.security import get_current_user
 from src.app.crud import crud_tracked_pages
 from src.app.models.seo import PageSnapshot
 from src.app.models.tracked_page import TrackedPage
+from src.app.schemas.snapshot import PageSnapshotCreate
 from src.app.schemas.tracked_page import (
-    PageSnapshotCreate,
+    PageSnapshotCreate as TrackedPageSnapshotCreate,
+)
+from src.app.schemas.tracked_page import (
     PageSnapshotOut,
     TrackedPageCreate,
     TrackedPageOut,
@@ -87,7 +90,7 @@ async def delete_tracked_page(page_id: int, tenant_id: int, db: AsyncSession = D
 @router.post("/tracked_pages/{page_id}/snapshots", response_model=PageSnapshotOut, status_code=status.HTTP_201_CREATED)
 async def create_page_snapshot(
     page_id: int,
-    snapshot: PageSnapshotCreate,
+    snapshot: TrackedPageSnapshotCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> PageSnapshot:
@@ -100,6 +103,7 @@ async def create_page_snapshot(
     # Create snapshot with tracked page ID
     snapshot_data = snapshot.model_dump()
     snapshot_data["tracked_page_id"] = page_id
+    snapshot_data["url"] = page.main_url
 
     # Create snapshot using CRUD operations
     from src.app.crud.snapshot import crud_snapshots
