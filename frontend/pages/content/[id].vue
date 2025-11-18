@@ -140,6 +140,14 @@ const formatMetadataValue = (
   return escapeHtml(stringValue)
 }
 
+const formatMetadataLink = (value: string | null | undefined): string => {
+  if (!value) return 'N/A'
+  const trimmed = value.trim()
+  if (!trimmed.length) return 'N/A'
+  const escaped = escapeHtml(trimmed)
+  return `<a href="${escaped}" style="color:#0563C1;text-decoration:underline;">${escaped}</a>`
+}
+
 function cleanHtmlForWord(inputHtml: string): string {
   if (!inputHtml) return inputHtml
   let html = inputHtml
@@ -548,6 +556,10 @@ const exportEditorToWord = () => {
       {
         label: 'Document ID',
         value: formatMetadataValue(contentStore.document?.id)
+      },
+      {
+        label: 'Link',
+        value: formatMetadataLink(contentStore.document?.tracked_page_url)
       }
     ]
       .map(({ label, value }) => `<p><strong>${label}:</strong> ${value}</p>`)
