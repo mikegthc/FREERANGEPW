@@ -17,10 +17,10 @@
   </div>
   <div
     v-else
-    class="relative flex flex-col items-start w-[648px] rounded-md border color-border color-bg shadow-md max-h-[80vh] overflow-y-auto">
+    class="relative flex flex-col items-start w-[648px] rounded-md border color-border color-bg shadow-md max-h-[80vh] overflow-y-auto text-sm">
     <div class="flex flex-col gap-3 p-3">
       <div
-        class="flex flex-col w-full"
+        class="flex flex-col gap-2 w-full"
         v-if="isMultiRewrite && parsedMultiResult">
         <div
           v-for="(replacement, index) in parsedMultiResult.replacement"
