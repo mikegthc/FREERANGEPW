@@ -107,7 +107,9 @@ const computedAvailableKeywords = computed(() => {
   ]
 
   return props.data!.data.filter(
-    (item1) => !toRemove.some((item2) => item1.keyword === item2.suggestion)
+    (item1) =>
+      item1.suggested &&
+      !toRemove.some((item2) => item1.keyword === item2.suggestion)
   )
 })
 
