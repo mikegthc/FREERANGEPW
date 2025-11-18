@@ -305,37 +305,57 @@
             </TableRow>
           </TableBody>
         </Table>
-      </div>
-      <div class="flex items-center justify-end space-x-2 py-4">
-        <div
-          class="flex items-center justify-end space-x-2 py-4 text-sm text-muted-foreground">
-          Page
-          {{ pagination.pageIndex + 1 }} of
-          {{
-            Math.ceil(
-              selectedStore.paginationStatus.total / pagination.pageSize
-            )
-          }}
-        </div>
+        <div class="flex items-center justify-end space-x-2 border-t p-4">
+          <div
+            class="flex items-center justify-end space-x-2 text-sm text-muted-foreground">
+            Page
+            {{ pagination.pageIndex + 1 }} of
+            {{
+              Math.ceil(
+                selectedStore.paginationStatus.total / pagination.pageSize
+              )
+            }}
+          </div>
 
-        <div class="flex items-center justify-end space-x-2 py-4">
-          <div class="space-x-2">
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="Previous page"
-              :disabled="!table.getCanPreviousPage()"
-              @click="table.previousPage()">
-              <LucideChevronLeft />
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="Next page"
-              :disabled="!table.getCanNextPage()"
-              @click="table.nextPage()">
-              <LucideChevronRight />
-            </Button>
+          <div class="flex items-center justify-end space-x-2">
+            <div class="flex items-center gap-1 text-sm">
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label="Previous page"
+                class="h-7 w-7 p-0"
+                :disabled="!table.getCanPreviousPage()"
+                @click="table.firstPage()">
+                <LucideChevronFirst class="w-4 h-4 text-muted-foreground" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label="Previous page"
+                class="h-7 w-7 p-0"
+                :disabled="!table.getCanPreviousPage()"
+                @click="table.previousPage()">
+                <LucideChevronLeft class="w-4 h-4 text-muted-foreground" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label="Next page"
+                class="h-7 w-7 p-0"
+                :disabled="!table.getCanNextPage()"
+                @click="table.nextPage()">
+                <LucideChevronRight class="w-4 h-4 text-muted-foreground" />
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label="Previous page"
+                class="h-7 w-7 p-0"
+                :disabled="!table.getCanNextPage()"
+                @click="table.lastPage()">
+                <LucideChevronLast class="w-4 h-4 text-muted-foreground" />
+              </Button>
+            </div>
           </div>
         </div>
       </div>
@@ -402,7 +422,9 @@ import {
   LucideFocus,
   LucideLink,
   LucideCircleDotDashed,
-  LucideCopy
+  LucideCopy,
+  LucideChevronFirst,
+  LucideChevronLast
 } from 'lucide-vue-next'
 import {
   DropdownMenu,
