@@ -89,6 +89,7 @@
         :result="generatedResult"
         :replace-input-enabled="replaceInputEnabled"
         :is-multi-rewrite="true"
+        :error-message="errorMessage"
         @accept="acceptText"
         @tryagain="generate(generatePayload)"
         @discard="discard"
@@ -185,6 +186,8 @@ const getSelectionCustomBlockID = () => {
 }
 
 const generatedText = ref('')
+const errorMessage = ref('')
+const lastSuccessResult = ref('')
 const generatePayload = ref(null)
 const responseID = ref<string | null>(null)
 const generatedResult = ref('')
@@ -205,6 +208,7 @@ const generate = async (operation: any) => {
 
   replaceInputEnabled.value = false
   generatedResult.value = ''
+  errorMessage.value = ''
   step.value = 'ai-result'
 
   DocumentService.generateContentDocumentContent(
@@ -223,7 +227,16 @@ const generate = async (operation: any) => {
             : result.replacement
           : JSON.stringify(result)
         newCurrent.value = result.new_current
+        lastSuccessResult.value = generatedResult.value
         replaceInputEnabled.value = true
+      },
+      onNoOp: (result: any) => {
+        if (lastSuccessResult.value) {
+          generatedResult.value = lastSuccessResult.value
+        } else {
+          generatedResult.value = ''
+        }
+        errorMessage.value = result.reason || 'Operation cancelled'
       },
       onDone: () => {}
     }

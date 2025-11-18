@@ -154,6 +154,7 @@
         :result="rewriteResult"
         :is-multi-rewrite="isMultiRewrite"
         :replace-input-enabled="replaceInputEnabled"
+        :error-message="errorMessage"
         @accept="replaceText"
         @tryagain="rewrite(rewritePayload)"
         @discard="discard"
@@ -243,8 +244,9 @@ const phItems: PHItem[] = [
 ]
 
 const rewriteResult = ref('')
+const lastSuccessResult = ref('')
 const replaceInputEnabled = ref(true)
-
+const errorMessage = ref('')
 const phSelectOpen = ref(false)
 const phSelectedItem = computed(() =>
   phItems.find((e) => e.value === phSelectCurrentType.value)
@@ -1730,6 +1732,7 @@ const newSelection = ref<string | null>(null)
 const isMultiRewrite = ref(false)
 
 const rewrite = async (operation: any) => {
+  errorMessage.value = ''
   const documentID = contentStore.document?.id
   if (!documentID) return
 
@@ -1737,12 +1740,28 @@ const rewrite = async (operation: any) => {
   const selectedBlocks = getSelectedBlocksData()
 
   if (selectedBlocks && selectedBlocks.length > 1) {
+    let pageContents = selectedBlocks
+    if (lastSuccessResult.value) {
+      try {
+        const lastSuccessResultJson = JSON.parse(lastSuccessResult.value)
+        pageContents = selectedBlocks.map((block, index) => {
+          return {
+            id: block.id,
+            selection: lastSuccessResultJson.replacement[index],
+            current_content: lastSuccessResultJson.new_current[index]
+          }
+        })
+      } catch (error) {
+        console.error('Error parsing last success result:', error)
+      }
+    }
+
     // Multi-block rewrite
     isMultiRewrite.value = true
     rewritePayload.value = {
       ...operation,
       response_id: responseID.value,
-      page_contents: selectedBlocks
+      page_contents: pageContents
     }
     replaceInputEnabled.value = false
     rewriteResult.value = ''
@@ -1763,14 +1782,15 @@ const rewrite = async (operation: any) => {
           // The result should contain replacement array and other fields
           rewriteResult.value = JSON.stringify(result)
           replaceInputEnabled.value = true
+          lastSuccessResult.value = rewriteResult.value
         },
         onNoOp: (result: any) => {
-          rewriteResult.value = ''
-          activeMenu.value = 1
-          toast({
-            title: result.reason || 'Operation cancelled',
-            variant: 'destructive'
-          })
+          if (lastSuccessResult.value) {
+            rewriteResult.value = lastSuccessResult.value
+          } else {
+            rewriteResult.value = ''
+          }
+          errorMessage.value = result.reason || 'Operation cancelled'
         },
         onDone: () => console.log('✅ multi-rewrite stream finished')
       }
@@ -1792,7 +1812,7 @@ const rewrite = async (operation: any) => {
     rewritePayload.value = {
       ...operation,
       response_id: responseID.value,
-      selection: blockMarkdown.blocks[0].selection,
+      selection: newSelection.value ?? blockMarkdown.blocks[0].selection,
       current_content:
         newCurrent.value ?? blockMarkdown.blocks[0].current_content
     }
@@ -1813,16 +1833,17 @@ const rewrite = async (operation: any) => {
           rewriteResult.value = result.replacement || ''
           newCurrent.value = result.new_current || null
           newSelection.value = result.replacement || null
+          lastSuccessResult.value = rewriteResult.value
         },
         onNoOp: (result: any) => {
           rewriteResult.value = ''
           newCurrent.value = null
           newSelection.value = null
-          activeMenu.value = 1
-          toast({
-            title: result.reason || 'Operation cancelled',
-            variant: 'destructive'
-          })
+          if (lastSuccessResult.value) {
+            rewriteResult.value = lastSuccessResult.value
+          } else {
+            rewriteResult.value = ''
+          }
         },
         onDone: () => console.log('✅ stream finished')
       }
