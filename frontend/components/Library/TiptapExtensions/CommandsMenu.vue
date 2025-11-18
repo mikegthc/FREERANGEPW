@@ -571,33 +571,90 @@ const createNewBlockAfter = (
     attrs.level = level
   }
 
-  // Create the new block node with an empty paragraph inside
-  const newNode = state.schema.nodes.customBlock.create(attrs, [
-    state.schema.nodes.paragraph.create()
-  ])
+  // Parse HTML to determine content node structure
+  const tempDiv = document.createElement('div')
+  tempDiv.innerHTML = htmlContent
+
+  let contentNode: any
+
+  if (blockType === 'List') {
+    // For lists, parse the HTML to get list structure
+    const listElement = tempDiv.querySelector('ul, ol')
+
+    if (listElement) {
+      const isOrderedList = listElement.tagName === 'OL'
+      const listItems = listElement.querySelectorAll('li')
+
+      // Create listItem nodes for each item
+      const listItemNodes = Array.from(listItems).map((li) => {
+        const liText = li.textContent || ''
+        return state.schema.nodes.listItem.create(
+          {},
+          state.schema.nodes.paragraph.create({}, state.schema.text(liText))
+        )
+      })
+
+      // Create the appropriate list node
+      if (isOrderedList) {
+        contentNode = state.schema.nodes.orderedList.create({}, listItemNodes)
+      } else {
+        contentNode = state.schema.nodes.bulletList.create({}, listItemNodes)
+      }
+    } else {
+      // Fallback: create empty paragraph if no list found
+      contentNode = state.schema.nodes.paragraph.create()
+    }
+  } else if (blockType === 'Heading' && level) {
+    // For headings, create heading node with text
+    const textContent = tempDiv.textContent || ''
+    contentNode = state.schema.nodes.heading.create(
+      { level },
+      state.schema.text(textContent)
+    )
+  } else {
+    // For paragraphs, create paragraph node
+    // We'll insert content after if needed
+    contentNode = state.schema.nodes.paragraph.create()
+  }
+
+  // Create the new block node with the appropriate content node
+  const newNode = state.schema.nodes.customBlock.create(attrs, [contentNode])
 
   // Create transaction to insert the new block at root level
   const tr = state.tr.insert(rootInsertPos, newNode)
 
-  // Set selection inside the new block
-  const newPos = rootInsertPos + 2 // After customBlock and paragraph
-  tr.setSelection(TextSelection.create(tr.doc, newPos))
-
-  // Apply the transaction
+  // Apply the transaction first
   view.dispatch(tr.scrollIntoView())
 
-  // Insert content into the new block using editor chain
-  // Use requestAnimationFrame to ensure transaction is applied
-  requestAnimationFrame(() => {
-    editor
-      .chain()
-      .focus()
-      .setTextSelection({ from: newPos, to: newPos })
-      .insertContent(htmlContent)
-      .run()
-  })
-
-  return newPos
+  // For lists and headings, content is already in the node structure
+  // For paragraphs, we need to insert the text content
+  if (blockType === 'List' || blockType === 'Heading') {
+    // Set selection at the end of the inserted block
+    const newPos = rootInsertPos + newNode.nodeSize
+    requestAnimationFrame(() => {
+      editor
+        .chain()
+        .focus()
+        .setTextSelection({ from: newPos, to: newPos })
+        .run()
+    })
+    return newPos
+  } else {
+    // For paragraphs, insert text content
+    const newPos = rootInsertPos + 2 // After customBlock and paragraph opening
+    requestAnimationFrame(() => {
+      const textContent = tempDiv.textContent || ''
+      if (textContent.trim()) {
+        editor
+          .chain()
+          .focus()
+          .setTextSelection({ from: newPos, to: newPos })
+          .insertContent(textContent)
+          .run()
+      }
+    })
+    return newPos
+  }
 }
 
 /**
@@ -814,10 +871,46 @@ const processRemainingBlocks = async (
       )
     } else if (blockType === 'List') {
       // For lists, parse the HTML to get list structure
-      // The HTML should contain ul/ol structure
-      // Use insertContent to parse it, then extract the nodes
-      // For now, create a paragraph and we'll update it
-      contentNode = currentState.schema.nodes.paragraph.create()
+      // Find ul or ol elements in the HTML
+      const listElement = tempDiv.querySelector('ul, ol')
+
+      if (listElement) {
+        const isOrderedList = listElement.tagName === 'OL'
+        const listItems = listElement.querySelectorAll('li')
+
+        // Create listItem nodes for each item
+        const listItemNodes = Array.from(listItems).map((li) => {
+          // Extract text content from list item (handles nested content)
+          const liText = li.textContent || ''
+
+          // Create paragraph node with text content
+          // For now, we'll use plain text. If you need to preserve formatting,
+          // you'd need to parse the HTML more carefully
+          return currentState.schema.nodes.listItem.create(
+            {},
+            currentState.schema.nodes.paragraph.create(
+              {},
+              currentState.schema.text(liText)
+            )
+          )
+        })
+
+        // Create the appropriate list node
+        if (isOrderedList) {
+          contentNode = currentState.schema.nodes.orderedList.create(
+            {},
+            listItemNodes
+          )
+        } else {
+          contentNode = currentState.schema.nodes.bulletList.create(
+            {},
+            listItemNodes
+          )
+        }
+      } else {
+        // Fallback: if no list element found, create empty paragraph
+        contentNode = currentState.schema.nodes.paragraph.create()
+      }
     } else {
       // For paragraphs, create paragraph with text
       const textContent = tempDiv.textContent || ''
@@ -1092,6 +1185,52 @@ const acceptText = () => {
 }
 
 const discard = () => {
+  deleteSlash()
   step.value = 'initial'
+}
+
+const fakeReplacement = () => {
+  generatedResult.value = JSON.stringify({
+    replacement: [
+      '### Enhancing Your Home Insurance Experience',
+      'Choosing the right home insurance policy is essential to ensure your home and belongings are protected against unforeseen events. With Allianz, you can enjoy a **15% discount** when purchasing a new home insurance policy online. This offer includes our **5% multi-policy discount** for existing customers, making it an ideal opportunity to secure comprehensive coverage at an attractive price.',
+      '#### Understanding Your Coverage Options',
+      "When selecting a home insurance policy, it's important to understand the different coverage options available. Allianz offers various plans that can be tailored to fit your specific needs. Consider these key aspects:",
+      '- **Basic Protection**: Covers standard risks such as fire, theft, and water damage. Ensure your policy reflects the replacement value of your belongings.\n- **Enhanced Protection**: Includes additional safeguards like natural disaster coverage and accidental damage.\n- **Valuable Items Coverage**: Protects high-value items like jewelry or art. Assess whether you need additional coverage for these assets.',
+      '#### Making the Most of Your Policy',
+      'To maximize your benefits and ensure full protection, consider the following steps:',
+      '1. **Regularly Review Your Coverage**: As your home and personal belongings change, update your policy to reflect new values.\n2. **Utilize Discounts**: Take advantage of multi-policy discounts by bundling different types of insurance.\n3. **Understand Exclusions**: Familiarize yourself with what is not covered to avoid surprises during claims.',
+      '#### Next Steps',
+      'To get started with your Allianz home insurance policy, visit our website or contact your local Allianz representative for personalized assistance. We are committed to helping you find the best insurance solutions to protect your home and lifestyle.'
+    ],
+    did_generate: true,
+    new_selection_start: 0,
+    new_selection_end: 1843,
+    section_type: [
+      'Heading',
+      'Paragraph',
+      'Heading',
+      'Paragraph',
+      'List',
+      'Heading',
+      'Paragraph',
+      'List',
+      'Heading',
+      'Paragraph'
+    ],
+    new_current: [
+      '### Enhancing Your Home Insurance Experience',
+      'Choosing the right home insurance policy is essential to ensure your home and belongings are protected against unforeseen events. With Allianz, you can enjoy a **15% discount** when purchasing a new home insurance policy online. This offer includes our **5% multi-policy discount** for existing customers, making it an ideal opportunity to secure comprehensive coverage at an attractive price.',
+      '#### Understanding Your Coverage Options',
+      "When selecting a home insurance policy, it's important to understand the different coverage options available. Allianz offers various plans that can be tailored to fit your specific needs. Consider these key aspects:",
+      '- **Basic Protection**: Covers standard risks such as fire, theft, and water damage. Ensure your policy reflects the replacement value of your belongings.\n- **Enhanced Protection**: Includes additional safeguards like natural disaster coverage and accidental damage.\n- **Valuable Items Coverage**: Protects high-value items like jewelry or art. Assess whether you need additional coverage for these assets.',
+      '#### Making the Most of Your Policy',
+      'To maximize your benefits and ensure full protection, consider the following steps:',
+      '1. **Regularly Review Your Coverage**: As your home and personal belongings change, update your policy to reflect new values.\n2. **Utilize Discounts**: Take advantage of multi-policy discounts by bundling different types of insurance.\n3. **Understand Exclusions**: Familiarize yourself with what is not covered to avoid surprises during claims.',
+      '#### Next Steps',
+      'To get started with your Allianz home insurance policy, visit our website or contact your local Allianz representative for personalized assistance. We are committed to helping you find the best insurance solutions to protect your home and lifestyle.'
+    ]
+  })
+  acceptText()
 }
 </script>
