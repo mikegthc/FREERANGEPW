@@ -13,6 +13,8 @@ from bs4 import BeautifulSoup, Tag
 from bs4.element import AttributeValueList, PageElement
 from loguru import logger
 from mistletoe import Document
+from mistletoe.block_token import Heading, Paragraph
+from mistletoe.span_token import Image
 from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1724,10 +1726,12 @@ async def generate_page_content(snapshot_id: int) -> list[PageContent]:
         # faq_a_last = faqs[-1]["answer"].strip()
         # is_faq_section = False
         rank = lexorank.middle(lexorank.Bucket.BUCEKT_0)
+        assert doc.children is not None
         for i, tok in enumerate(doc.children):
             start = tok.line_number - 1
             next_start = doc.children[i + 1].line_number - 1 if i + 1 < len(doc.children) else None
             content = _grab_source_chunk(lines, start, next_start)
+            section_type = tok.__class__.__name__
 
             # --- FAQ start toggle disabled ---
             # if fuzz.token_sort_ratio(faq_q_first, content) > 97:
@@ -1735,12 +1739,18 @@ async def generate_page_content(snapshot_id: int) -> list[PageContent]:
 
             target = None
             # Remove if not is_faq_section and ...
-            if tok.__class__.__name__ == "Heading":
+            if isinstance(tok, Heading):
                 matched_headings = [h for h in headings if h.level == getattr(tok, "level", None)]
                 heading_scores = [(h, fuzz.token_sort_ratio(h.text, content)) for h in matched_headings]
                 heading_scores.sort(key=lambda x: x[1], reverse=True)
                 if heading_scores and heading_scores[0][1] > 90:
                     target = heading_scores[0][0]
+
+            is_deleted = False
+            if isinstance(tok, Paragraph):
+                if all(isinstance(child, Image) for child in tok.children):
+                    is_deleted = True
+                    section_type = "Image"
 
             # --- FAQ disabled - Always output normal Markdown types/levels ---
             # type="FAQ" if is_faq_section else tok.__class__.__name__,
@@ -1748,11 +1758,12 @@ async def generate_page_content(snapshot_id: int) -> list[PageContent]:
             flat.append(
                 PageContent(
                     snapshot_id=snapshot_id,
-                    type=tok.__class__.__name__,
+                    type=section_type,
                     level=getattr(tok, "level", None),
                     position=str(rank),
                     content=content,
                     target=target,
+                    is_deleted=is_deleted,
                 )
             )
 
