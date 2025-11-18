@@ -1,7 +1,8 @@
 <template>
-  <div>
+  <div class="commands-menu-wrapper">
     <template v-if="step === 'initial'">
-      <div class="relative rounded-sm border color-bg shadow-md">
+      <div
+        class="relative rounded-sm border color-bg shadow-md max-h-[calc(100vh-16px)] overflow-y-auto">
         <div class="w-60 flex flex-col p-1 items-start">
           <div class="text-zinc-500 text-xs p-2 hidden self-stretch">
             Use AI to do more
@@ -1247,3 +1248,30 @@ const fakeReplacement = () => {
   acceptText()
 }
 </script>
+
+<style scoped>
+.commands-menu-wrapper {
+  /* Ensure the wrapper can grow to fit content */
+  display: flex;
+  flex-direction: column;
+}
+
+/* Ensure smooth scrolling when content overflows */
+.commands-menu-wrapper :deep(.relative) {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+}
+
+.commands-menu-wrapper :deep(.relative)::-webkit-scrollbar {
+  width: 6px;
+}
+
+.commands-menu-wrapper :deep(.relative)::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.commands-menu-wrapper :deep(.relative)::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.2);
+  border-radius: 3px;
+}
+</style>

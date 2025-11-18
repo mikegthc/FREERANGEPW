@@ -1,4 +1,4 @@
-import { computePosition, shift, offset } from '@floating-ui/dom'
+import { computePosition, shift, offset, flip, size } from '@floating-ui/dom'
 import { posToDOMRect, VueRenderer } from '@tiptap/vue-3'
 import CommandsMenu from './CommandsMenu.vue'
 
@@ -14,13 +14,40 @@ const updatePosition = (editor, element) => {
         strategy: 'absolute',
         middleware: [
             offset(4), // Small offset to space it from the slash
-            shift({ padding: 8 }) // Keep it within viewport bounds horizontally
+            flip({
+                fallbackPlacements: ['top-start', 'bottom-start'],
+                padding: 8
+            }), // Allow flipping when there's not enough space
+            shift({ padding: 8 }), // Keep it within viewport bounds horizontally
+            size({
+                apply({ availableHeight, elements }) {
+                    // When there's limited vertical space (near bottom or top of viewport),
+                    // constrain the menu height to available space and enable scrolling
+                    // This allows the menu to grow upward when positioned at the bottom
+                    if (availableHeight < 400) {
+                        elements.floating.style.maxHeight = `${Math.max(availableHeight, 200)}px`
+                        elements.floating.style.overflowY = 'auto'
+                    } else {
+                        // Plenty of space, no constraint needed
+                        elements.floating.style.maxHeight = ''
+                        elements.floating.style.overflowY = ''
+                    }
+                },
+                padding: 8
+            })
         ],
-    }).then(({ x, y, strategy }) => {
+    }).then(({ x, y, strategy, placement }) => {
         element.style.width = 'max-content'
         element.style.position = strategy
         element.style.left = `${x}px`
         element.style.top = `${y}px`
+
+        // Add data attribute to indicate placement for styling
+        if (placement?.startsWith('top')) {
+            element.setAttribute('data-placement', 'top')
+        } else {
+            element.setAttribute('data-placement', 'bottom')
+        }
     })
 }
 
