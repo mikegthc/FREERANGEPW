@@ -9,6 +9,20 @@ definitions:
       memory: 3072
 
   steps:
+    - step: &updateVersion
+        name: Update version
+        script:
+          - git fetch --tags
+          - VERSION=$(git describe --tags --abbrev=0 | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+(_stg)?')
+          - echo "${VERSION}" > backend/src/version.txt
+
+          - git add backend/src/version.txt
+          - |
+            if ! git diff --cached --quiet; then
+              git commit -m "[skip ci] Updating version.txt with latest release version"
+              git pull --rebase origin "$BITBUCKET_BRANCH"
+              git push origin HEAD:"$BITBUCKET_BRANCH"
+            fi
     - step: &deploy
         name: Deploy
         script:
@@ -253,9 +267,18 @@ pipelines:
             - bash docker/scripts/check-health.sh
     suite-dev:
       - stage:
-          name: Allianz SEO Modular Dev
+          name: Allianz Content Optimization Dev
           deployment: suite-dev
           steps:
+            - step:
+                <<: *deploy
+    suite-stg:
+      - stage:
+          name: Allianz Content Optimization Staging
+          deployment: suite-stg
+          steps:
+            - step:
+                <<: *updateVersion
             - step:
                 <<: *deploy
   custom:
