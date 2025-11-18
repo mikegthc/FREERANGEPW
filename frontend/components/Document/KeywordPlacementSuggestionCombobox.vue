@@ -23,7 +23,8 @@
               <div class="flex gap-2 w-full">
                 <Checkbox
                   :id="`kws${index}`"
-                  @update:modelValue="handleChange($event, kws)" />
+                  :model-value="pendingKeywordIds.includes(kws.id)"
+                  @update:modelValue="togglePendingKeyword($event, kws.id)" />
                 <label :for="`kws${index}`">{{ kws.keyword }}</label>
                 <label
                   :for="`kws${index}`"
@@ -35,6 +36,23 @@
           </CommandGroup>
         </CommandList>
       </Command>
+      <div
+        v-if="hasPendingSelection"
+        class="border-t p-2">
+        <Button
+          class="w-full"
+          size="sm"
+          :disabled="isSubmitting"
+          @click="applySelectedKeywords">
+          {{
+            isSubmitting
+              ? 'Adding…'
+              : `Add ${pendingKeywordIds.length} ${
+                  pendingKeywordIds.length === 1 ? 'keyword' : 'keywords'
+                }`
+          }}
+        </Button>
+      </div>
     </PopoverContent>
   </Popover>
 </template>
@@ -50,18 +68,57 @@ const props = defineProps<{
 const keywordsAdded = ref([])
 const isComboOpen = ref(false)
 const selectedKeywords = ref<KeywordPacementHeadingSuggestion[]>([])
+const pendingKeywordIds = ref<number[]>([])
+const isSubmitting = ref(false)
+const hasPendingSelection = computed(() => pendingKeywordIds.value.length > 0)
 
 const emit = defineEmits(['updateItems'])
 
 const route = useRoute()
 const document_id = route.params.id
 
-watch(isComboOpen, async (newState, oldState) => {
+watch(isComboOpen, async () => {
   selectedKeywords.value = []
+  pendingKeywordIds.value = []
 })
 
+type CheckedState = boolean | 'indeterminate'
+
+const togglePendingKeyword = (state: CheckedState, keywordId: number) => {
+  if (state === true) {
+    if (!pendingKeywordIds.value.includes(keywordId)) {
+      pendingKeywordIds.value = [...pendingKeywordIds.value, keywordId]
+    }
+  } else if (state === false) {
+    pendingKeywordIds.value = pendingKeywordIds.value.filter(
+      (id) => id !== keywordId
+    )
+  }
+}
+
+const applySelectedKeywords = async () => {
+  if (!hasPendingSelection.value || isSubmitting.value) {
+    return
+  }
+
+  isSubmitting.value = true
+  try {
+    const keywordsToAdd = props.data.filter((keyword) =>
+      pendingKeywordIds.value.includes(keyword.id)
+    )
+
+    for (const keywordData of keywordsToAdd) {
+      await handleChange(true, keywordData)
+    }
+    emit('updateItems', selectedKeywords.value)
+    pendingKeywordIds.value = []
+    isComboOpen.value = false
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
 const handleChange = async (state: boolean, keywordData: KeywordData) => {
-  console.log('change')
   if (state) {
     const body = {
       heading_id: props.headingId,
@@ -91,7 +148,6 @@ const handleChange = async (state: boolean, keywordData: KeywordData) => {
       (e) => e.suggestion != keywordData.keyword
     )
   }
-  emit('updateItems', selectedKeywords.value)
 }
 </script>
 
