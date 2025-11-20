@@ -1,7 +1,7 @@
 <template>
   <div class="flex-1 editor-container relative h-full flex flex-col">
     <LibraryTiptapExtensionsMenu
-      v-if="editor"
+      v-if="editor && false"
       :editor="(editor as Editor)" />
     <LibraryTiptapExtensionsBubbleMenu
       :editor="(editor as Editor)"
