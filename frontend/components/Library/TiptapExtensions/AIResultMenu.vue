@@ -17,7 +17,7 @@
   </div>
   <div
     v-else
-    class="relative flex flex-col items-start w-[648px] rounded-md border color-border color-bg shadow-md max-h-[80vh] overflow-y-auto text-sm">
+    class="relative flex flex-col items-start w-[50rem] rounded-md border color-border color-bg shadow-md max-h-[80vh] overflow-y-auto text-sm">
     <div class="flex flex-col gap-3 p-3">
       <div
         class="w-full bg-red-50 border border-red-200 rounded-md px-3 py-2 mb-1"
