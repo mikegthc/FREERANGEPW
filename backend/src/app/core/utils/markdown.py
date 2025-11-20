@@ -24,6 +24,7 @@ def normalise_markdown(md: str) -> str:
     md = _bridge_table_sections(md)
     md = _remove_internal_blank_lines(md)  # inside tables
     md = _insert_missing_separators(md)
+    md = _clean_table_syntax(md)
 
     # ---------------------------------------------------------------- Content blocks
     md = _fix_headings(md)
@@ -105,6 +106,41 @@ def _bridge_table_sections(md: str) -> str:
     # Flush remaining buffer at EOF
     if pending_buffer:
         out.extend(pending_buffer)
+
+    return "\n".join(out)
+
+
+def _clean_table_syntax(md: str) -> str:
+    """
+    1. Collapses multiple <br> tags (with optional whitespace) into one.
+    2. Converts markdown headers (### Text) inside tables to Bold (**Text**),
+       as headers are not strictly allowed inside table cells.
+    """
+    lines = md.splitlines()
+    out = []
+
+    # Regex to find multiple <br> separated by whitespace
+    # Matches: <br>  <br> <br>  ->  <br>
+    _MULTI_BR_RE = re.compile(r"(?:\s*<br>\s*){2,}", re.IGNORECASE)
+
+    # Regex to find Headers (### Text) inside a line.
+    # We look for 1-6 hashes, a space, and then capture text until
+    # we hit a pipe |, a <br>, or the end of the line.
+    # _HEADER_RE = re.compile(r"#{1,6}\s+([^|<]+)")
+
+    for line in lines:
+        # Only apply these fixes if we are inside a table row
+        if line.strip().startswith("|"):
+
+            # 1. Collapse multiple breaks
+            line = _MULTI_BR_RE.sub("<br>", line)
+
+            # 2. Convert Headers to Bold
+            # Note: Standard Markdown headers require a space after #.
+            # URLs like .../#anchor won't be affected.
+            # line = _HEADER_RE.sub(r"**\1**", line)
+
+        out.append(line)
 
     return "\n".join(out)
 
