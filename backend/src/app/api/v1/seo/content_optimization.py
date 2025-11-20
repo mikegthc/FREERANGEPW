@@ -1596,7 +1596,7 @@ def _sse_rewrite_stream(
         content_start = line_start + _line_prefix_end(
             current_section[line_start:line_end]
         )
-        if sel_start > content_start:
+        if sel_start >= content_start:
             replacement = _strip_first_line_block_prefix(replacement)
         new_current = (
             current_section[:sel_start] + replacement + current_section[sel_end:]
