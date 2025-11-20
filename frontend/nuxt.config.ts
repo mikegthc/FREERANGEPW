@@ -25,7 +25,13 @@ export default defineNuxtConfig({
       htmlAttrs: {
         lang: 'en'
       },
-      title: 'Allianz SEO Brief'
+      title: 'Allianz SEO Brief',
+      link: [
+        {
+          rel: 'stylesheet',
+          href: 'https://cdn.jsdelivr.net/gh/lipis/flag-icons@6.11.0/css/flag-icons.min.css'
+        }
+      ]
     }
   },
   ssr: false,

@@ -1860,13 +1860,14 @@ onUnmounted(() => {
 
 const discard = () => {
   // Remove highlight when discarding
+  if (!editor || editor.isDestroyed) return
   handleClose()
   activeMenu.value = 1
   isMultiRewrite.value = false
 }
 
 const handleClose = () => {
-  if (!editor) return
+  if (!editor || !editor.view) return
 
   // Remove highlight when closing
   removeAISelectionHighlight()
