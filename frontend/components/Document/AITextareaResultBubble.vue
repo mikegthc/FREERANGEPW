@@ -76,7 +76,7 @@
       <Button
         class="flex shrink-0 w-7 h-7 justify-center items-center p-0 rounded-full bg-violet-800"
         :variant="'default'"
-        :disabled="!promptInput">
+        :disabled="!promptInput || !replaceInputEnabled">
         <LucideArrowUp
           :size="16"
           :stroke-width="2"
