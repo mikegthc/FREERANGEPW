@@ -16,6 +16,7 @@ import numpy as np
 from arq.connections import ArqRedis
 from arq.jobs import Job
 from arq.worker import Retry
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import Table, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -197,6 +198,7 @@ class KeywordAIService:
         """
         return KeywordEmbeddingResponse(similarity_scores=np.random.uniform(0, 1, len(request.keywords)).tolist())
 
+    @observe(name="extract_keywords", as_type="generation")
     async def extract_keywords(self, request: KeywordExtractionRequest) -> KeywordExtractionResponse:
         """Extract keywords from content using OpenAI with proper circuit breaking and error handling.
 
@@ -428,6 +430,7 @@ class KeywordAIService:
             # For other errors, just return the error in the response
             return KeywordExtractionResponse(keywords=[], error=error_msg)
 
+    @observe(name="generate_keywords_from_seed", as_type="generation")
     async def generate_keywords_from_seed(self, request: KeywordGenerationRequest) -> KeywordGenerationResponse:
         """Generate keywords from a seed keyword with proper circuit breaking and error handling.
 
@@ -543,6 +546,7 @@ class KeywordAIService:
             # For other errors, just return the error in the response
             return KeywordGenerationResponse(keywords=[], error=error_msg)
 
+    @observe(name="get_keyword_intents", as_type="generation")
     async def get_keyword_intents(self, request: KeywordIntentRequest) -> KeywordIntentResponse:
         """Get keyword intents using OpenAI with proper circuit breaking and error handling.
 
@@ -1013,6 +1017,7 @@ async def store_keywords_in_database(
 
 
 # Graph-compatible workflow functions
+@observe(name="process_keyword_extraction_for_graph", as_type="span")
 async def process_keyword_extraction_for_graph(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
     """Process keyword extraction for any document type using graph-based approach with progress tracking.
 
@@ -1062,6 +1067,7 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, document_id: int
         raise ValueError(f"Unsupported document type: {doc_type}")
 
 
+@observe(name="process_keyword_extraction_for_graph_brief", as_type="span")
 async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
     """Process keyword extraction for a brief using graph-based approach with progress tracking.
 
@@ -1689,6 +1695,7 @@ async def extract_keywords(ctx: Mapping[str, Any], document_id: int, force: bool
 
 
 # Worker-compatible entry point for snapshot processing
+@observe(name="extract_keywords_from_snapshot", as_type="span")
 async def extract_keywords_from_snapshot(
     ctx: dict[str, Any], snapshot_id: int, document_id: int, source: str = "tracked_page", force: bool = False
 ) -> str:
@@ -1953,6 +1960,7 @@ async def extract_keywords_from_snapshot(
         raise Exception(f"Failed to extract keywords: {str(e)}")
 
 
+@observe(name="extract_keywords_from_snippets", as_type="span")
 async def extract_keywords_from_snippets(ctx: Mapping[str, Any], document_id: int, force: bool = False) -> dict[str, Any]:
     """Extract keywords from SERP snippets with optimized progress tracking.
 
@@ -3605,6 +3613,7 @@ async def get_related_keywords_semrush(
         return {"status": "error", "message": error_msg}
 
 
+@observe(name="get_all_keyword_intents", as_type="span")
 async def get_keyword_intents(
     ctx: MutableMapping[str, Any],
     document_id: int,

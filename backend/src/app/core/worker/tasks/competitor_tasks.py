@@ -18,6 +18,7 @@ import httpx
 from arq.connections import ArqRedis
 from arq.worker import Retry, Worker
 from bs4 import Tag
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
@@ -539,6 +540,7 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
         raise Retry(defer=RETRY_DELAY)
 
 
+@observe(name="generate_competitor_ai_insights", as_type="span")
 async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int) -> str:
     """Generate AI insights for a competitor.
 
@@ -776,6 +778,7 @@ async def process_competitors_for_competitor_analysis(redis: ArqRedis, document_
         return {"status": "error", "message": str(e)}
 
 
+@observe(name="process_competitors_for_graph_brief", as_type="span")
 async def process_competitors_for_graph_brief(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
     """Process competitors for a brief using graph-based approach (original implementation).
 

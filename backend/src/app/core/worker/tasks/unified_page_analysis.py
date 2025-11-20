@@ -11,6 +11,7 @@ import lexorank
 from arq.worker import Worker
 from bs4 import BeautifulSoup, Tag
 from bs4.element import AttributeValueList, PageElement
+from langfuse import observe
 from loguru import logger
 from mistletoe import Document
 from mistletoe.block_token import Heading, Paragraph
@@ -697,6 +698,7 @@ async def get_snapshot_info(
     return snapshot, is_competitor
 
 
+@observe(name="process_unified_content_analysis_for_graph", as_type="span")
 async def process_unified_content_analysis_for_graph(
     *args: dict[str, Any] | int, **kwargs: Redis | int | bool
 ) -> dict[str, Any]:

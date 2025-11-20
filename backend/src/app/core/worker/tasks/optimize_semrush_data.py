@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from arq.worker import Retry
+from langfuse import observe
 from loguru import logger
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -518,6 +519,7 @@ async def update_brief_metadata(document_id: int, result: Mapping[str, Any]) -> 
                 brief.analysis_metadata = metadata
 
 
+@observe(name="process_semrush_data_for_graph", as_type="span")
 async def process_semrush_data_for_graph(
     redis: Redis, document_id: int, force: bool = False, **kwargs: Any
 ) -> dict[str, Any]:

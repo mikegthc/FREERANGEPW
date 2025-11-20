@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from arq import ArqRedis
+from langfuse import observe
 from loguru import logger
 from pydantic import BaseModel, Field
 from redis.asyncio import Redis
@@ -68,6 +69,7 @@ class KeywordPlacementAnalyzer:
             name="db-keyword-placement", failure_threshold=5, recovery_timeout=30, timeout=30
         )
 
+    @observe(name="analyze_keyword_placements", as_type="generation")
     async def analyze_keyword_placements(
         self,
         keywords: list[tuple[str, int]],
@@ -1246,6 +1248,7 @@ async def _get_tracked_pages(document_id: int) -> Sequence[TrackedPage]:
             return result.scalars().all()
 
 
+@observe(name="process_competitor_insights_core", as_type="span")
 async def process_competitor_insights_core(redis: ArqRedis, document_id: int) -> dict[str, Any]:
     """Core implementation for processing competitor insights.
 
@@ -1269,6 +1272,7 @@ async def process_competitor_insights_core(redis: ArqRedis, document_id: int) ->
             return {"status": "no_competitors", "document_id": document_id}
 
         # Define how to process an individual competitor
+        @observe(name="process_competitor", as_type="span")
         async def process_competitor(competitor: BriefCompetitor) -> Any:
             # Generate deterministic job ID
             job_id = get_deterministic_job_id("competitor_insights", competitor.id)

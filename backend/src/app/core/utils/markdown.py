@@ -21,6 +21,7 @@ def normalise_markdown(md: str) -> str:
     md = _collapse_multiple_blank_lines(md)
 
     # ---------------------------------------------------------------- Tables
+    md = _bridge_table_sections(md)
     md = _remove_internal_blank_lines(md)  # inside tables
     md = _insert_missing_separators(md)
 
@@ -45,6 +46,69 @@ def _collapse_multiple_blank_lines(text: str) -> str:
 # ============================================================================
 # 2. Table helpers (your originals, unchanged)
 # ============================================================================
+def _bridge_table_sections(md: str) -> str:
+    """Detects *short* blocks of text sitting between two table rows and converts them into a single table row.
+
+    Includes a safeguard (MAX_BRIDGE_LINES): if the text block is too long, we assume it is NOT part of the table and
+    treat it as a distinct section.
+    """
+    lines = md.splitlines()
+    out = []
+    pending_buffer: list[str] = []
+    last_table_cols = 0
+
+    # How many lines of text are allowed between table rows before we decide
+    # it's actually a new section, not a broken table part?
+    MAX_BRIDGE_LINES = 10
+
+    for line in lines:
+        stripped = line.strip()
+
+        # --- 1. Is this a table row? ---
+        if stripped.startswith("|"):
+            current_cols = max(1, line.count("|") - 1)
+
+            # We hit a table row. Do we have pending text?
+            if pending_buffer:
+                # We only bridge if we are 'connected' to a previous table
+                # AND the buffer didn't overflow our safety limit.
+                if last_table_cols > 0:
+                    content_parts = [x.strip() for x in pending_buffer if x.strip()]
+
+                    if content_parts:
+                        # Join into one cell
+                        cell_content = "<br>".join(content_parts)
+                        empty_cells = " |" * (last_table_cols - 1)
+                        bridge_row = f"| {cell_content} |{empty_cells}"
+                        out.append(bridge_row)
+                    # (If buffer was only empty lines, we essentially swallow them here)
+                else:
+                    # Logic for when we aren't tracking a table or safety limit was hit previously
+                    out.extend(pending_buffer)
+
+                pending_buffer = []
+
+            out.append(line)
+            last_table_cols = current_cols
+
+        # --- 2. Not a table row ---
+        else:
+            pending_buffer.append(line)
+
+            # --- THE FIX: Circuit Breaker ---
+            # If we accumulate too much text, assume the previous table is finished.
+            if len(pending_buffer) > MAX_BRIDGE_LINES:
+                out.extend(pending_buffer)
+                pending_buffer = []
+                last_table_cols = 0  # Stop trying to bridge to the next table
+
+    # Flush remaining buffer at EOF
+    if pending_buffer:
+        out.extend(pending_buffer)
+
+    return "\n".join(out)
+
+
 def _remove_internal_blank_lines(md: str) -> str:
     lines = md.splitlines()
     out: list[str] = []

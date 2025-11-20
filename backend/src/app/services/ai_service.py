@@ -520,6 +520,7 @@ class AIService:
                 raise Retry(defer=RETRY_DELAY * 2)
             raise
 
+    @observe(name="generate_competitor_insights", as_type="generation")
     async def generate_competitor_insights(self, request: CompetitorInsightRequest) -> AIInsightResponse:
         """Generate AI insights for a competitor page.
 
@@ -613,6 +614,7 @@ class AIService:
             logger.error(f"Error generating competitor insights: {str(e)}")
             return AIInsightResponse(error=f"Failed to generate insights: {str(e)}")
 
+    @observe(name="generate_tracked_page_insights", as_type="generation")
     async def generate_tracked_page_insights(self, request: TrackedPageInsightRequest) -> AIInsightResponse:
         """Generate AI insights for a tracked page.
 
@@ -706,6 +708,7 @@ class AIService:
             logger.error(f"Error generating tracked page insights: {str(e)}")
             return AIInsightResponse(error=f"Failed to generate insights: {str(e)}")
 
+    @observe(name="generate_performance_metrics_insights", as_type="generation")
     async def generate_performance_metrics_insights(
         self, request: PerformanceMetricsInsightRequest
     ) -> AIInsightResponse:

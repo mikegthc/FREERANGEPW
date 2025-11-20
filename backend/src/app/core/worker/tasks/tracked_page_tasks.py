@@ -13,6 +13,7 @@ from typing import Any
 
 from arq import Worker
 from arq.connections import ArqRedis
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
@@ -219,6 +220,7 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = F
         return f"Critical error in tracked page scrape: {str(outer_error)}"
 
 
+@observe(name="generate_tracked_page_ai_insights", as_type="generation")
 async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -> str:
     """Generate AI insights for a tracked page.
 
@@ -409,6 +411,7 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
         return f"Error in generate_tracked_page_ai_insights: {str(e)}"
 
 
+@observe(name="process_tracked_pages_for_graph", as_type="span")
 async def process_tracked_pages_for_graph(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
     """Process tracked pages for any document type using graph-based approach.
 

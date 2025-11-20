@@ -5,6 +5,7 @@ from typing import Any
 
 from arq.connections import ArqRedis
 from arq.worker import Retry
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import select
 
@@ -321,6 +322,7 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
         raise
 
 
+@observe(name="process_serp_search_for_graph", as_type="span")
 async def process_serp_search_for_graph(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
     """Process SERP search for a document using graph-based approach.
 

@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from arq.connections import ArqRedis
+from langfuse import observe
 from loguru import logger
 from redis.asyncio import Redis
 from sqlalchemy import select
@@ -195,6 +196,7 @@ async def prepare_for_reprocessing(redis: Redis, document_id: int) -> int:
         return 0
 
 
+@observe(name="process_brief_with_graph", as_type="span")
 async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, force: bool = False) -> str:
     """Process a brief using the graph-based approach.
 
