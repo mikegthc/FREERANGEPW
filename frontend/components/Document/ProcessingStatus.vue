@@ -38,6 +38,7 @@
         class="w-full">
         <Progress
           :value="progress"
+          :class="progress === 0 ? 'opacity-0' : ''"
           class="h-1" />
       </div>
 
@@ -365,6 +366,7 @@ const getStepClass = (step: any) => {
 // Get human readable progress
 const getHumanReadableProgress = () => {
   if (props.taskInfo?.description) return props.taskInfo.description
+  if (props.progress === 0) return ''
   return `${Math.round(props.progress)}%`
 }
 
