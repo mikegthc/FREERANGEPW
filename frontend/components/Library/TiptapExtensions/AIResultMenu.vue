@@ -43,8 +43,9 @@
       </div>
       <div class="flex items-center gap-2 w-full pt-1 text-xs">
         <button
-          class="flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-md transition-colors"
-          @click="acceptText">
+          class="flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          @click="acceptText"
+          :disabled="!replaceInputEnabled">
           <LucideCheck class="w-3.5 h-3.5 text-white" />
           Accept
         </button>

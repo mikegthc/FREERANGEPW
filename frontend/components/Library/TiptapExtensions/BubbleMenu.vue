@@ -1739,6 +1739,8 @@ const rewrite = async (operation: any) => {
   // Check if multiple blocks are selected
   const selectedBlocks = getSelectedBlocksData()
 
+  replaceInputEnabled.value = false
+
   if (selectedBlocks && selectedBlocks.length > 1) {
     let pageContents = selectedBlocks
     if (lastSuccessResult.value) {
@@ -1763,7 +1765,7 @@ const rewrite = async (operation: any) => {
       response_id: responseID.value,
       page_contents: pageContents
     }
-    replaceInputEnabled.value = false
+
     rewriteResult.value = ''
     activeMenu.value = 3
 
@@ -1830,6 +1832,7 @@ const rewrite = async (operation: any) => {
         },
         onResponseID: (text: string) => (responseID.value = text),
         onFinal: (result: any) => {
+          replaceInputEnabled.value = true
           rewriteResult.value = result.replacement || ''
           newCurrent.value = result.new_current || null
           newSelection.value = result.replacement || null
