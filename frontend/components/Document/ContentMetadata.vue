@@ -23,6 +23,7 @@
               :bubblePosition="titleBubblePosition"
               :showResult="showTitleResult"
               :replacementResult="titleReplacementResult"
+              :replaceInputEnabled="replaceInputEnabled"
               @rewrite="handleAIRewrite($event, 'title')"
               @replace="handleReplace($event, 'title')"
               @discard="handleDiscard('title')"
@@ -67,6 +68,7 @@
               :bubblePosition="descriptionBubblePosition"
               :showResult="showDescriptionResult"
               :replacementResult="descriptionReplacementResult"
+              :replaceInputEnabled="replaceInputEnabled"
               @rewrite="handleAIRewrite($event, 'description')"
               @replace="handleReplace($event, 'description')"
               @discard="handleDiscard('description')"
@@ -111,6 +113,7 @@ const description = ref('')
 
 const contentStore = useContentStore()
 const seoStructureStore = useSeoStructureStore()
+const replaceInputEnabled = ref(false)
 
 // AI Bubble Menu state
 const showTitleBubble = ref(false)
@@ -344,6 +347,8 @@ const handleAIRewrite = async (
       descriptionReplacementResult.value = ''
     }
 
+    replaceInputEnabled.value = false
+
     const events = {
       onDelta: (chunk: string) => {
         // Handle streaming chunks - accumulate the result
@@ -356,6 +361,19 @@ const handleAIRewrite = async (
         }
       },
       onDone: () => {},
+      onFinal: (result: any) => {
+        if (field === 'title') {
+          titleReplacementResult.value = result.replacement || ''
+          showTitleResult.value = true
+        } else {
+          descriptionReplacementResult.value = result.replacement || ''
+          showDescriptionResult.value = true
+        }
+        replaceInputEnabled.value = true
+      },
+      onNoOp: (result: any) => {
+        replaceInputEnabled.value = true
+      },
       onError: (error: Error) => {
         console.error('AI rewrite error:', error)
         toast({

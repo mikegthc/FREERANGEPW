@@ -10,6 +10,7 @@
       <DocumentAITextareaResultBubble
         v-if="showResult"
         :replacementResult="replacementResult"
+        :replaceInputEnabled="replaceInputEnabled"
         @replace="handleReplace"
         @discard="handleDiscard"
         @tryagain="handleTryAgain"
@@ -113,11 +114,13 @@ interface Props {
   showBubble: boolean
   showResult?: boolean
   replacementResult?: string
+  replaceInputEnabled?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   showResult: false,
-  replacementResult: ''
+  replacementResult: '',
+  replaceInputEnabled: false
 })
 
 const inputRef = ref<HTMLInputElement>()
