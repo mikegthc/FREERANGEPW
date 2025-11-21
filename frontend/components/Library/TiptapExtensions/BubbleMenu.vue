@@ -171,17 +171,21 @@
           :size="48"
           class="color-icon-warning" />
       </div>
-      <div class="text-center">Do you want to discard the AI response?</div>
-      <Button
-        :variant="'secondary'"
-        @click="handleAIDiscard">
-        Discard
-      </Button>
-      <Button
-        :variant="'outline'"
-        @click="isConfirmCloseDialogOpen = false">
-        Cancel
-      </Button>
+      <div class="text-center">
+        Do want to cancel the AI response or continue?
+      </div>
+      <div class="flex flex-col gap-2">
+        <Button
+          :variant="'outline'"
+          @click="isConfirmCloseDialogOpen = false">
+          Continue
+        </Button>
+        <Button
+          :variant="'secondary'"
+          @click="handleAIDiscard">
+          Discard
+        </Button>
+      </div>
     </DialogContent>
   </Dialog>
 </template>
@@ -2125,10 +2129,6 @@ function disableBubbleClickBlocker() {
     capture: true
   })
   bubbleClickBlocker = null
-}
-
-const confirmCloseDialog = () => {
-  handleClose()
 }
 
 const handleAIDiscard = () => {
