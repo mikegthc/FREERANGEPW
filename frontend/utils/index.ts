@@ -17,6 +17,22 @@ const getInitials = (name: string) => {
     .slice(0, 2)
 }
 
+type ScoreItem = {
+  volume: number
+  kd: number
+  gap?: boolean
+  intent_score: number
+  cosine_similarity?: number | null
+}
+
+type ScoreWeights = {
+  difficulty: number
+  volume: number
+  gap: number
+  similarity: number
+  intent: number
+}
+
 function getSearchVolumeScore(volume: number, maxVolume = 1000000) {
   if (volume <= 0) return 0 // Avoid log of zero or negative
   return (Math.log10(volume + 1) / Math.log10(maxVolume)) * 100
@@ -26,7 +42,7 @@ function getKDScore(kd: number) {
   return (1 - kd / 100) * 100
 }
 
-function getCalculatedScore(item, scoreConstants) {
+function getCalculatedScore(item: ScoreItem, scoreConstants: ScoreWeights) {
   const total =
     (scoreConstants.difficulty +
       scoreConstants.volume +
@@ -81,11 +97,17 @@ const copyToClipboard = async (text: string): Promise<void> => {
   })
 }
 
+const removeHttpsFromUrl = (url?: string | null): string => {
+  if (!url) return ''
+  return url.replace(/^https?:\/\//i, '')
+}
+
 export {
   truncate,
   getInitials,
   getCalculatedScore,
   getIDString,
   formatRelativeTime,
-  copyToClipboard
+  copyToClipboard,
+  removeHttpsFromUrl
 }

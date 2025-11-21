@@ -19,7 +19,7 @@
   </div>
   <div
     v-else
-    class="ai-bubble-menu relative flex flex-col items-start w-[648px] rounded-md border color-border color-bg shadow-md max-h-[80vh] overflow-y-auto text-sm"
+    class="ai-bubble-menu relative flex flex-col items-start w-[50rem] rounded-md border color-border color-bg shadow-md max-h-[80vh] overflow-y-auto text-sm"
     @mousedown.stop
     @click.stop>
     <div class="flex flex-col gap-3 p-3">

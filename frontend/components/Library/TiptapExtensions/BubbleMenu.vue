@@ -3,11 +3,11 @@
     v-if="editor"
     :editor="editor"
     :options="floatingOpts"
-    :should-show="({ state }) => !state.selection.empty">
+    :should-show="({ state }) => !state.selection.empty || activeMenu === 3">
     <!-- Panel 1 (top) -->
     <div
       v-if="activeMenu === 1"
-      class="flex h-10 p-0.5 items-center rounded color-bg shadow-md">
+      class="flex h-10 p-0.5 items-center rounded color-bg shadow-md bubble-menu">
       <button
         class="flex flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
         @click="handleAskAIClick">
@@ -136,7 +136,7 @@
     <!-- Panel 2 (bottom) -->
     <div
       v-else-if="activeMenu === 2"
-      class="">
+      class="bubble-menu">
       <LibraryTiptapExtensionsAIBubbleMenu
         ref="aiBubbleMenuRef"
         @rewrite="rewrite"
@@ -148,7 +148,7 @@
 
     <div
       v-else-if="activeMenu === 3"
-      class="">
+      class="bubble-menu">
       <LibraryTiptapExtensionsAIResultMenu
         type="rewrite"
         :result="rewriteResult"
@@ -163,6 +163,31 @@
         @inputFocusOut="restoreEditorState" />
     </div>
   </BubbleMenu>
+
+  <Dialog v-model:open="isConfirmCloseDialogOpen">
+    <DialogContent class="max-w-sm">
+      <div class="flex flex-col items-center">
+        <LucideTriangleAlert
+          :size="48"
+          class="color-icon-warning" />
+      </div>
+      <div class="text-center">
+        Do want to cancel the AI response or continue?
+      </div>
+      <div class="flex flex-col gap-2">
+        <Button
+          :variant="'outline'"
+          @click="isConfirmCloseDialogOpen = false">
+          Continue
+        </Button>
+        <Button
+          :variant="'secondary'"
+          @click="handleAIDiscard">
+          Discard
+        </Button>
+      </div>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <script lang="ts" setup>
@@ -187,6 +212,7 @@ import {
   LucideListOrdered,
   LucideSparkles,
   LucideText,
+  LucideTriangleAlert,
   LucideUnderline,
   type LucideIcon
 } from 'lucide-vue-next'
@@ -1642,6 +1668,11 @@ const saveReplacedBlocksUsingReplaceMulti = async (
 const replaceText = async () => {
   if (!editor) return false
 
+  lastSuccessResult.value = ''
+  rewriteResult.value = ''
+  newCurrent.value = null
+  newSelection.value = null
+
   // Save scroll position to restore it later
   const scrollContainer = editor.view.dom.closest('.overflow-auto') || window
   const scrollTop =
@@ -1856,18 +1887,25 @@ const rewrite = async (operation: any) => {
 
 onUnmounted(() => {
   discard()
+  disableBubbleClickBlocker() // ADDED
 })
 
 const discard = () => {
   // Remove highlight when discarding
+  if (!editor || editor.isDestroyed) return
   handleClose()
+  lastSuccessResult.value = ''
+  rewriteResult.value = ''
+  newCurrent.value = null
+  newSelection.value = null
   activeMenu.value = 1
   isMultiRewrite.value = false
 }
 
 const handleClose = () => {
-  if (!editor) return
+  if (!editor || !editor.view) return
 
+  disableBubbleClickBlocker()
   // Remove highlight when closing
   removeAISelectionHighlight()
 
@@ -2048,5 +2086,62 @@ const restoreEditorState = async () => {
   // } catch(e) { console.error(e) }
 
   selectionState.value = null
+}
+
+let bubbleClickBlocker: any = null
+const isConfirmCloseDialogOpen = ref(false)
+
+watch(
+  () => activeMenu.value,
+  (m) => {
+    console.log('activeMenu changed to:', m)
+
+    if (m === 1 || m === 2 || m === 3) enableBubbleClickBlocker()
+    else disableBubbleClickBlocker()
+  }
+)
+
+// ADDED ↓
+function enableBubbleClickBlocker() {
+  if (bubbleClickBlocker) return
+
+  bubbleClickBlocker = (event: PointerEvent) => {
+    console.log('bubbleClickBlocker')
+    const bubble = document.querySelector('.bubble-menu')
+    console.log(bubble)
+    if (!bubble) return
+
+    // click INSIDE → allow
+
+    if (bubble.contains(event.target as Node)) return
+
+    if (activeMenu.value != 3) {
+      return
+    }
+
+    // block outside click
+    event.stopImmediatePropagation()
+    event.preventDefault()
+
+    isConfirmCloseDialogOpen.value = true
+  }
+
+  document.addEventListener('pointerdown', bubbleClickBlocker, {
+    capture: true
+  })
+}
+
+function disableBubbleClickBlocker() {
+  if (!bubbleClickBlocker) return
+
+  document.removeEventListener('pointerdown', bubbleClickBlocker, {
+    capture: true
+  })
+  bubbleClickBlocker = null
+}
+
+const handleAIDiscard = () => {
+  isConfirmCloseDialogOpen.value = false
+  handleClose()
 }
 </script>

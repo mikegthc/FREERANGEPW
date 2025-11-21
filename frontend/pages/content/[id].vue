@@ -5,23 +5,51 @@
         <div class="flex items-center gap-2 max-w-[300px]">
           <NuxtLink
             to="/?page=content_optimizer"
-            class="flex w-9 h-9 justify-center items-center rounded-md border color-border shadow-sm">
+            class="flex w-9 h-9 justify-center items-center rounded-md shadow-sm hover:bg-accent">
             <LucideArrowLeft class="w-4 h-4" />
           </NuxtLink>
-          <NuxtLink
-            to="/?page=content_optimizer"
-            class="text-xs hover:underline">
-            Documents
-          </NuxtLink>
-          <span class="text-xs">/</span>
-          <h1 class="text-xs font-semibold truncate">
-            {{
-              contentStore.document?.title ||
-              `${contentStore.document?.focus_keyword || 'Document'} (${
-                contentStore.document?.language || ''
-              })`
-            }}
-          </h1>
+          <div class="flex flex-col gap-0.5 overflow-hidden">
+            <div class="flex items-center gap-2 overflow-hidden">
+              <span class="text-xs text-muted-foreground shrink-0">
+                #CO-{{ contentStore.document?.id }}
+              </span>
+              <h1
+                class="text-xs font-medium whitespace-nowrap overflow-hidden text-ellipsis">
+                {{ contentStore.document?.title }}
+              </h1>
+              <span
+                class="text-[10px] font-medium bg-accent px-1 rounded-full text-muted-foreground shrink-0 u">
+                {{ contentStore.document?.language }}
+              </span>
+              <div
+                class="rounded-full overflow-hidden shrink-0 opacity-50 w-3.5 h-3.5"
+                data-state="closed"
+                data-slot="tooltip-trigger">
+                <span
+                  style="width: 16px; height: 16px"
+                  :class="`overflow-hidden h-4 rounded-full fi fis fi-${(
+                    contentStore.document?.country || ''
+                  ).toLowerCase()}`"
+                  :aria-label="`fi fi-${(
+                    contentStore.document?.country || ''
+                  ).toUpperCase()}`"></span>
+              </div>
+            </div>
+            <a
+              class="group flex items-center gap-1 text-[10px] text-muted-foreground whitespace-nowrap overflow-hidden hover:text-foreground transition-colors cursor-pointer"
+              target="_blank"
+              :href="contentStore.document?.tracked_page_url">
+              <span class="overflow-hidden text-ellipsis">
+                {{
+                  removeHttpsFromUrl(
+                    contentStore.document?.tracked_page_url || ''
+                  )
+                }}
+              </span>
+              <LucideExternalLink
+                class="w-2.5 h-2.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
+            </a>
+          </div>
         </div>
       </template>
       <template
@@ -35,12 +63,12 @@
             @update:model-value="">
             <TabsList class="grid w-full grid-cols-2">
               <TabsTrigger
-                class="w-32"
+                class="px-2 h-7 w-[68px] rounded text-xs transition-colors"
                 value="brief">
                 Brief
               </TabsTrigger>
               <TabsTrigger
-                class="w-32 active"
+                class="px-2 h-7 w-[68px] rounded text-xs transition-colors"
                 value="editor">
                 Editor
               </TabsTrigger>
@@ -110,6 +138,7 @@
 import {
   LucideArrowLeft,
   LucideEllipsis,
+  LucideExternalLink,
   LucideLoader,
   LucideLoaderCircle
 } from 'lucide-vue-next'
@@ -121,6 +150,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem
 } from '~/components/ui/dropdown-menu'
+import { removeHttpsFromUrl } from '~/utils'
 import { convertJsonToTiptap } from '~/utils/jsonToTiptap'
 
 const escapeHtml = (value: string): string =>

@@ -480,16 +480,6 @@ const columnHelper = createColumnHelper<ApiDocument>()
 
 const documentToDelete = ref<ApiDocument | null>(null)
 
-// Add flag-icons CSS
-useHead({
-  link: [
-    {
-      rel: 'stylesheet',
-      href: 'https://cdn.jsdelivr.net/gh/lipis/flag-icons@6.11.0/css/flag-icons.min.css'
-    }
-  ]
-})
-
 interface LanguageMap {
   [key: string]: string
 }

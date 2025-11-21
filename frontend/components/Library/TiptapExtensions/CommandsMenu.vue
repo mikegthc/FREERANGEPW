@@ -97,6 +97,31 @@
         @customPrompt="generate({ operation: 'custom', prompt: $event })" />
     </template>
   </div>
+
+  <Dialog v-model:open="isConfirmCloseDialogOpen">
+    <DialogContent class="max-w-sm">
+      <div class="flex flex-col items-center">
+        <LucideTriangleAlert
+          :size="48"
+          class="color-icon-warning" />
+      </div>
+      <div class="text-center">
+        Do want to cancel the AI response or continue?
+      </div>
+      <div class="flex flex-col gap-2">
+        <Button
+          :variant="'outline'"
+          @click="isConfirmCloseDialogOpen = false">
+          Continue
+        </Button>
+        <Button
+          :variant="'secondary'"
+          @click="handleAIDiscard">
+          Discard
+        </Button>
+      </div>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <script lang="ts" setup>
@@ -109,7 +134,8 @@ import {
   LucideListOrdered,
   LucidePencil,
   LucidePlay,
-  LucideSparkles
+  LucideSparkles,
+  LucideTriangleAlert
 } from 'lucide-vue-next'
 import { DocumentService } from '~/services/documentService'
 import { useContentStore } from '~/store/content'
@@ -1246,6 +1272,63 @@ const fakeReplacement = () => {
     ]
   })
   acceptText()
+}
+
+let bubbleClickBlocker: any = null
+const isConfirmCloseDialogOpen = ref(false)
+
+watch(
+  () => step.value,
+  (m) => {
+    console.log('activeMenu changed to:', m)
+
+    if (m === 'ai-result' || m === 'ai-suggestions') enableBubbleClickBlocker()
+    else disableBubbleClickBlocker()
+  }
+)
+
+// ADDED ↓
+function enableBubbleClickBlocker() {
+  if (bubbleClickBlocker) return
+
+  bubbleClickBlocker = (event: PointerEvent) => {
+    console.log('bubbleClickBlocker')
+    const bubble = document.querySelector('.commands-menu-wrapper')
+    console.log(bubble)
+    if (!bubble) return
+
+    // click INSIDE → allow
+
+    if (bubble.contains(event.target as Node)) return
+
+    if (step.value != 'ai-result') {
+      return
+    }
+
+    // block outside click
+    event.stopImmediatePropagation()
+    event.preventDefault()
+
+    isConfirmCloseDialogOpen.value = true
+  }
+
+  document.addEventListener('pointerdown', bubbleClickBlocker, {
+    capture: true
+  })
+}
+
+function disableBubbleClickBlocker() {
+  if (!bubbleClickBlocker) return
+
+  document.removeEventListener('pointerdown', bubbleClickBlocker, {
+    capture: true
+  })
+  bubbleClickBlocker = null
+}
+
+const handleAIDiscard = () => {
+  isConfirmCloseDialogOpen.value = false
+  discard()
 }
 </script>
 
