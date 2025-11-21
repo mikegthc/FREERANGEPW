@@ -3,7 +3,7 @@
     v-if="editor"
     :editor="editor"
     :options="floatingOpts"
-    :should-show="({ state }) => !state.selection.empty">
+    :should-show="({ state }) => !state.selection.empty || activeMenu === 3">
     <!-- Panel 1 (top) -->
     <div
       v-if="activeMenu === 1"
