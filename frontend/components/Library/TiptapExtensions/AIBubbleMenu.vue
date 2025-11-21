@@ -6,7 +6,7 @@
     <div class="space-y-2">
       <form
         @submit.prevent="formSubmit"
-        class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border color-border color-bg bubble-menu"
+        class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border color-border color-bg"
         @mousedown.stop
         @click.stop>
         <LucideSparkles
