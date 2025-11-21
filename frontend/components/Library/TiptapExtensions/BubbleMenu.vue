@@ -1668,6 +1668,11 @@ const saveReplacedBlocksUsingReplaceMulti = async (
 const replaceText = async () => {
   if (!editor) return false
 
+  lastSuccessResult.value = ''
+  rewriteResult.value = ''
+  newCurrent.value = null
+  newSelection.value = null
+
   // Save scroll position to restore it later
   const scrollContainer = editor.view.dom.closest('.overflow-auto') || window
   const scrollTop =
@@ -1889,6 +1894,10 @@ const discard = () => {
   // Remove highlight when discarding
   if (!editor || editor.isDestroyed) return
   handleClose()
+  lastSuccessResult.value = ''
+  rewriteResult.value = ''
+  newCurrent.value = null
+  newSelection.value = null
   activeMenu.value = 1
   isMultiRewrite.value = false
 }
