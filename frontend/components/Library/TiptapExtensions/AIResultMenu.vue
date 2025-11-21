@@ -35,11 +35,15 @@
           v-for="(replacement, index) in parsedMultiResult.replacement"
           :key="index"
           class="flex flex-col justify-center items-start gap-2 self-stretch text-sm break-all">
-          <VueShowdown :markdown="normalizeMarkdownText(replacement)" />
+          <VueShowdown
+            :markdown="normalizeMarkdownText(replacement)"
+            class="result-markdown" />
         </div>
       </div>
       <div v-else>
-        <VueShowdown :markdown="normalizedMarkdown" />
+        <VueShowdown
+          :markdown="normalizedMarkdown"
+          class="result-markdown" />
       </div>
       <div class="flex items-center gap-2 w-full pt-1 text-xs">
         <button
