@@ -85,25 +85,80 @@
                       @blur="emit('inputFocusOut')" />
                   </div>
                 </div>
-
-                <ul class="p-2 max-h-40 overflow-y-auto visiblescrollbar">
-                  <li
-                    v-for="item in filteredCheckboxItems"
-                    :key="item.id"
-                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
-                    <Checkbox
-                      :id="`checkbox_${item.id}`"
-                      :checked="selectedCheckboxes.includes(item.label)"
-                      @update:modelValue="
-                        (val) => toggleCheckbox(item.label, !!val)
-                      " />
-                    <label
-                      :for="`checkbox_${item.id}`"
-                      class="flex items-center h-8 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                      {{ item.label }}
-                    </label>
-                  </li>
-                </ul>
+                <div
+                  class="overflow-y-auto visiblescrollbar"
+                  v-if="
+                    filteredCheckboxItems.length > 0 ||
+                    filteredSuggestedCheckboxItems.length > 0
+                  ">
+                  <div
+                    v-if="computedCheckboxItemsSuggested.length > 0"
+                    class="border-b p-2">
+                    <div class="text-xs text-zinc-500">
+                      Suggested keywords for this headline
+                    </div>
+                    <ul
+                      class="max-h-40"
+                      v-if="filteredSuggestedCheckboxItems.length > 0">
+                      <li
+                        v-for="item in filteredSuggestedCheckboxItems"
+                        :key="item.id"
+                        class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                        <Checkbox
+                          :id="`checkbox_${item.id}`"
+                          :checked="selectedCheckboxes.includes(item.label)"
+                          @update:modelValue="
+                            (val) => toggleCheckbox(item.label, !!val)
+                          " />
+                        <label
+                          :for="`checkbox_${item.id}`"
+                          class="flex items-center h-8 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                          {{ item.label }}
+                        </label>
+                      </li>
+                    </ul>
+                    <div
+                      v-else
+                      class="text-xs color-text-muted text-center py-4">
+                      No keywords found
+                    </div>
+                  </div>
+                  <div
+                    v-if="computedCheckboxItems.length > 0"
+                    class="p-2">
+                    <div class="text-xs text-zinc-500">Other keywords</div>
+                    <ul
+                      class="max-h-40"
+                      v-if="filteredCheckboxItems.length > 0">
+                      <li
+                        v-for="item in filteredCheckboxItems"
+                        :key="item.id"
+                        class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                        <Checkbox
+                          :id="`checkbox_${item.id}`"
+                          :checked="selectedCheckboxes.includes(item.label)"
+                          @update:modelValue="
+                            (val) => toggleCheckbox(item.label, !!val)
+                          " />
+                        <label
+                          :for="`checkbox_${item.id}`"
+                          class="flex items-center h-8 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                          {{ item.label }}
+                        </label>
+                      </li>
+                    </ul>
+                    <div
+                      v-else
+                      class="text-xs color-text-muted text-center py-4">
+                      No keywords found
+                    </div>
+                  </div>
+                </div>
+                <div
+                  v-else
+                  class="text-xs color-text-muted text-center py-4">
+                  No keywords found
+                </div>
                 <hr />
                 <div
                   class="p-2"
@@ -289,23 +344,49 @@ const closeTimers = ref<{ [key: string]: number }>({})
 
 const { keywordsAnalysis } = useContentStore()
 
-const computedCheckboxItems = computed(() => {
+const computedCheckboxItemsSuggested = computed(() => {
   if (topNode.attrs.target_id) {
-    return keywordsAnalysis?.keyword_placement_suggestions
-      .find((item) => {
-        return item.heading_id.toString() === topNode.attrs.target_id.toString()
-      })
-      ?.suggestions.map((item) => {
-        return { label: item.suggestion, id: item.keyword_id }
-      })
+    return (
+      keywordsAnalysis?.keyword_placement_suggestions
+        .find((item) => {
+          return (
+            item.heading_id.toString() === topNode.attrs.target_id.toString()
+          )
+        })
+        ?.suggestions.map((item) => {
+          return { label: item.suggestion, id: item.keyword_id }
+        }) ?? []
+    )
   } else {
-    return keywordsAnalysis?.keyword_suggestions.data.map((item) => {
-      return { label: item.keyword, id: item.id }
-    })
+    return []
   }
 })
 
+const computedCheckboxItems = computed(() => {
+  const allItems =
+    keywordsAnalysis?.keyword_suggestions.data.map((item) => {
+      return { label: item.keyword, id: item.id }
+    }) || []
+
+  // Get suggested items to exclude
+  const suggestedItems = computedCheckboxItemsSuggested.value || []
+  const suggestedLabels = new Set(suggestedItems.map((item) => item.label))
+  const suggestedIds = new Set(suggestedItems.map((item) => item.id))
+
+  // Filter out items that are in the suggested list
+  return allItems.filter(
+    (item) => !suggestedLabels.has(item.label) && !suggestedIds.has(item.id)
+  )
+})
+
 const searchQuery = ref('')
+
+const filteredSuggestedCheckboxItems = computed(() => {
+  const items = computedCheckboxItemsSuggested.value || []
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return items
+  return items.filter((it: any) => it.label.toLowerCase().includes(q))
+})
 
 const filteredCheckboxItems = computed(() => {
   const items = computedCheckboxItems.value || []
