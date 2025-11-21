@@ -63,7 +63,10 @@
             </div>
 
             <!-- Flyout -->
-            <div class="absolute left-full -top-16 pl-2">
+            <div
+              class="absolute left-full -top-16 pl-2"
+              @mouseenter="open('item1')"
+              @mouseleave="close('item1')">
               <div
                 v-show="openMenu.item1"
                 class="w-[17rem] rounded-md color-bg shadow-md border">
@@ -161,7 +164,10 @@
             </div>
 
             <!-- Flyout -->
-            <div class="absolute left-full -top-16 pl-2">
+            <div
+              class="absolute left-full -top-16 pl-2"
+              @mouseenter="open('item2')"
+              @mouseleave="close('item2')">
               <div
                 v-show="openMenu.item2"
                 class="w-[17rem] rounded-md color-bg shadow-md border">
@@ -258,7 +264,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick } from 'vue'
+import { ref, nextTick, onMounted, onUnmounted } from 'vue'
 import {
   LucideArrowRight,
   LucideArrowUp,
@@ -324,10 +330,19 @@ const toggleCheckbox = (keyword: string, checked: boolean) => {
 }
 
 const open = (key: string) => {
+  // Clear any existing close timer when mouse re-enters
+  if (closeTimers.value[key]) {
+    clearTimeout(closeTimers.value[key])
+    delete closeTimers.value[key]
+  }
   openMenu.value[key] = true
 }
 
-const close = (key: string, delay = 300) => {
+const close = (key: string, delay = 200) => {
+  // Clear any existing timer first
+  if (closeTimers.value[key]) {
+    clearTimeout(closeTimers.value[key])
+  }
   closeTimers.value[key] = window.setTimeout(() => {
     openMenu.value[key] = false
     delete closeTimers.value[key]
@@ -390,5 +405,13 @@ onMounted(() => {
   setTimeout(() => {
     focusInput()
   }, 100)
+})
+
+onUnmounted(() => {
+  // Clean up any pending timers
+  Object.values(closeTimers.value).forEach((timer) => {
+    if (timer) clearTimeout(timer)
+  })
+  closeTimers.value = {}
 })
 </script>
