@@ -88,6 +88,7 @@ const seoStructureStore = useSeoStructureStore()
 const syncQueue = useBlockSyncQueueStore()
 
 function updateElementPositions() {
+  console.log('updateElementPositions')
   if (!editorContainer.value || !editor.value) return
 
   const newTags: TagItem[] = []
@@ -206,6 +207,10 @@ onMounted(() => {
         return false
       }
     }
+  })
+
+  nextTick(() => {
+    requestAnimationFrame(() => updateElementPositions())
   })
 
   // Update on content change
