@@ -2546,9 +2546,8 @@ async def get_ai_headlines(
             resource_type="ai_headlines",
         )
     ) is None or document_resource.content is None:
-        raise HTTPException(
-            status_code=404, detail="AI Headlines not found, call generate first"
-        )
+        # Return empty if no headlines generated yet
+        return {}
 
     return document_resource.content
 
