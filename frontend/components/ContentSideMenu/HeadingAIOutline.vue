@@ -30,15 +30,19 @@
         </Sheet>
         <Button
           class="h-8 text-xs color-text-muted gap-2"
-          :variant="'outline'">
-          <LucideRefreshCw class="w-4 h-4 text-purple-500" />
+          :variant="'outline'"
+          @click="generateHeadlines">
+          <LucideRefreshCw
+            class="w-4 h-4 text-purple-500"
+            :class="{ 'animate-spin': generateLoader }" />
           <span>Regenerate</span>
         </Button>
       </div>
     </div>
     <div
-      class="flex items-center gap-2 flex-1 p-2 border-b border-dashed group"
-      v-for="heading in filteredHeadings">
+      class="flex items-center gap-2 flex-1 p-2 border-b border-dashed group self-stretch"
+      v-for="heading in filteredHeadings"
+      v-if="!generateLoader">
       <div
         class="flex w-7 h-7 flex-col justify-center gap-1 rounded-sm uppercase text-center text-xs"
         :class="getHeadingColorClasses(`h${heading.level}`)">
@@ -56,6 +60,13 @@
           class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
       </Button>
     </div>
+    <div
+      v-else
+      class="flex items-center gap-2 flex-1 p-2 border-b border-dashed group self-stretch"
+      v-for="i in 8">
+      <Skeleton class="h-7 w-7 rounded-sm" />
+      <Skeleton class="h-4 flex-1" />
+    </div>
   </div>
 </template>
 
@@ -70,7 +81,7 @@ import {
 } from 'lucide-vue-next'
 import { useContentStore } from '~/store/content'
 
-const { aiOutline } = useContentStore()
+const contentStore = useContentStore()
 
 const searchQuery = ref('')
 
@@ -94,7 +105,7 @@ const getHeadingColorClasses = (type: string) => {
 
 const filteredHeadings = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
-  const headings = aiOutline?.headings ?? []
+  const headings = contentStore.aiOutline?.headings ?? []
 
   let filtered = headings
 
@@ -107,4 +118,12 @@ const filteredHeadings = computed(() => {
 
   return filtered
 })
+
+const generateLoader = ref(false)
+
+const generateHeadlines = async () => {
+  generateLoader.value = true
+  await contentStore.generateAIOutline()
+  generateLoader.value = false
+}
 </script>

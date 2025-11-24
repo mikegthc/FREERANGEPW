@@ -64,7 +64,7 @@ export const useContentStore = defineStore('content', () => {
         document.value.brief_id.toString()
       )
 
-      aiOutline.value = await DocumentService.fetchAIOutline(
+      aiOutline.value = await DocumentService.fetchAIHeadlines(
         document.value.id.toString()
       )
     } catch (error) {
@@ -120,6 +120,18 @@ export const useContentStore = defineStore('content', () => {
     editorState.value = []
   }
 
+  const generateAIOutline = async () => {
+    if (!document.value?.id) {
+      return
+    }
+
+    aiOutline.value = null
+
+    aiOutline.value = await DocumentService.generateAIHeadlines(
+      document.value.id.toString()
+    )
+  }
+
   return {
     document,
     updateDocument,
@@ -131,6 +143,7 @@ export const useContentStore = defineStore('content', () => {
     competitorAnalysis,
     seoStructure,
     aiOutline,
+    generateAIOutline,
     fetchDocument,
     resetDocument,
     contentMetadata,

@@ -251,8 +251,14 @@ const rewriteContentMetadata = (
   )
 }
 
-const fetchAIOutline = (id: string) =>
+const fetchAIHeadlines = (id: string) =>
   $fetch<AiOutline>(`/api/content-optimizations/${id}/ai_headlines`)
+
+const generateAIHeadlines = (id: string) =>
+  $fetch<AiOutline>(`/api/content-optimizations/${id}/generate_headlines`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }
+  })
 
 // ------------------------------------------------------------------------
 // EXPORT
@@ -290,5 +296,6 @@ export const DocumentService = {
   fetchContentMetadata,
   updateContentMetadata,
   rewriteContentMetadata,
-  fetchAIOutline
+  fetchAIHeadlines,
+  generateAIHeadlines
 }
