@@ -14,7 +14,7 @@
             placeholder="Search..."
             class="h-8 text-xs pl-7 pr-2 py-1" />
         </div>
-        <Sheet v-if="false">
+        <Sheet>
           <SheetTrigger as-child>
             <Button
               variant="outline"
