@@ -17,7 +17,12 @@
           <TabsTrigger
             class="flex-1"
             value="outline">
-            Outline
+            Content Outline
+          </TabsTrigger>
+          <TabsTrigger
+            class="flex-1"
+            value="ai-outline">
+            AI Outline
           </TabsTrigger>
           <TabsTrigger
             class="flex-1"
@@ -28,6 +33,9 @@
         <TabsContent value="outline">
           <ContentSideMenuHeadingOutline />
         </TabsContent>
+        <TabsContent value="ai-outline">
+          <ContentSideMenuHeadingAIOutline />
+        </TabsContent>
         <TabsContent value="competitors">
           <ContentSideMenuHeadingCompetitors />
         </TabsContent>
@@ -37,28 +45,7 @@
 </template>
 
 <script lang="ts" setup>
-import { LucideCopy, LucideHeading1, LucideX } from 'lucide-vue-next'
-import { useContentStore } from '~/store/content'
+import { LucideHeading1, LucideX } from 'lucide-vue-next'
 
 const emit = defineEmits(['onClose'])
-
-const { keywordsAnalysis } = useContentStore()
-
-const getHeadingColorClasses = (type: string) => {
-  const headingLevel = type.substring(1, 2)
-
-  switch (headingLevel) {
-    case '1':
-      return 'text-emerald-700 border-green-200 bg-green-50'
-      break
-    case '2':
-      return 'text-yellow-700 border-yellow-200 bg-yellow-50'
-      break
-    case '3':
-      return 'text-blue-600 border-blue-200 bg-blue-50'
-      break
-    default:
-      return 'color-border color-bg-subtle'
-  }
-}
 </script>

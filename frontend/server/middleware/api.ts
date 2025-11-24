@@ -87,6 +87,10 @@ export default defineEventHandler(async (event) => {
       '/api/v1/seo/content-optimizations/$1/metadata/restore',
     '/api/content-optimizations/(\\d+)/metadata/rewrite':
       '/api/v1/seo/content-optimizations/$1/metadata/rewrite',
+    '/api/content-optimizations/(\\d+)/ai_headlines':
+      '/api/v1/seo/content-optimizations/$1/ai_headlines',
+    '/api/content-optimizations/(\\d+)/generate_headlines':
+      '/api/v1/seo/content-optimizations/$1/generate_headlines',
 
     // Monitoring Dashboard routes
     '/api/monitoring/tasks/active': '/api/v1/monitoring/tasks/active',

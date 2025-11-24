@@ -251,6 +251,9 @@ const rewriteContentMetadata = (
   )
 }
 
+const fetchAIOutline = (id: string) =>
+  $fetch<AiOutline>(`/api/content-optimizations/${id}/ai_headlines`)
+
 // ------------------------------------------------------------------------
 // EXPORT
 // ------------------------------------------------------------------------
@@ -266,7 +269,6 @@ export const DocumentService = {
   fetchCompetitors,
   fetchSeoStructure,
   fetchMetadata,
-
   // Keywords
 
   //Content Documents
@@ -287,5 +289,6 @@ export const DocumentService = {
   generateContentDocumentContent,
   fetchContentMetadata,
   updateContentMetadata,
-  rewriteContentMetadata
+  rewriteContentMetadata,
+  fetchAIOutline
 }
