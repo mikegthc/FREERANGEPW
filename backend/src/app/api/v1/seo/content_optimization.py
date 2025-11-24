@@ -2546,12 +2546,8 @@ async def get_ai_headlines(
             resource_type="ai_headlines",
         )
     ) is None or document_resource.content is None:
-        return await generate_ai_headlines(
-            content_optimization_id=content_optimization_id,
-            db=db,
-            current_user=current_user,
-            ai_service=ai_service,
-        )
+        # Return empty if no headlines generated yet
+        return {}
 
     return document_resource.content
 
