@@ -65,7 +65,7 @@
                 </div>
                 <p
                   class="text-[13.125px] text-[#07153e] leading-[18.75px] truncate">
-                  Complete Guide to Project Management Software
+                  {{ heading.text }}
                 </p>
               </div>
               <span
@@ -150,7 +150,7 @@ const getHeadingColorClasses = (type: number) => {
     case 3:
       return 'bg-green-50 text-[#00a63e] border border-green-100 ml-12'
     default:
-      return 'color-border color-bg-subtle'
+      return 'color-border color-bg-subtle ml-20'
   }
 }
 </script>
