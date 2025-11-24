@@ -14,7 +14,7 @@
             placeholder="Search..."
             class="h-8 text-xs pl-7 pr-2 py-1" />
         </div>
-        <Sheet>
+        <Sheet v-if="false">
           <SheetTrigger as-child>
             <Button
               variant="outline"
@@ -25,7 +25,13 @@
           <SheetContent
             class="h-screen p-0"
             side="bottom">
-            Sheet Content for now
+            <SheetHeader class="px-3 py-3 shadow-sm border-b">
+              <SheetTitle class="flex gap-2 items-center">
+                Structure Comparison
+              </SheetTitle>
+            </SheetHeader>
+
+            <ContentSideMenuHeadingAIOutlineCompare />
           </SheetContent>
         </Sheet>
         <Button
