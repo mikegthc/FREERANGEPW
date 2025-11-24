@@ -1,6 +1,7 @@
 <template>
   <div
-    class="flex flex-col items-start self-stretch border-b border-b-zinc-200">
+    class="flex flex-col items-start self-stretch border-b border-b-zinc-200"
+    v-if="!isAIOutlineEmpty || generateLoader">
     <div class="w-full p-2 border-b">
       <div class="flex gap-2">
         <div class="relative flex-1">
@@ -74,12 +75,32 @@
       <Skeleton class="h-4 flex-1" />
     </div>
   </div>
+  <div v-else>
+    <div class="px-4 pt-8 pb-8 flex flex-col items-center justify-center">
+      <div class="bg-purple-50 rounded-full p-4 mb-4">
+        <LucideSparkles class="w-8 h-8 text-purple-600" />
+      </div>
+      <h3 class="text-sm font-semibold text-foreground mb-2">
+        Generate AI Outline
+      </h3>
+      <p class="text-xs text-muted-foreground text-center mb-4 max-w-[280px]">
+        Let AI create an optimized content structure based on your keywords and
+        competitor analysis
+      </p>
+      <Button
+        @click="generateHeadlines"
+        class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded-md text-xs font-medium transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed h-7">
+        <LucideSparkles class="w-4 h-4" />
+        Generate Outline
+      </Button>
+    </div>
+  </div>
 </template>
 
 <script lang="ts" setup>
 import { ref } from 'vue'
 import {
-  ChevronDownIcon,
+  LucideSparkles,
   LucideCopy,
   LucideGitCompare,
   LucideRefreshCw,
@@ -108,6 +129,13 @@ const getHeadingColorClasses = (type: string) => {
       return 'color-border color-bg-subtle'
   }
 }
+
+const isAIOutlineEmpty = computed(() => {
+  return (
+    !contentStore.aiOutline?.headings ||
+    contentStore.aiOutline?.headings?.length === 0
+  )
+})
 
 const filteredHeadings = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
