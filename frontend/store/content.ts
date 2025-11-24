@@ -20,6 +20,7 @@ export const useContentStore = defineStore('content', () => {
   const competitorAnalysis = ref<DocumenCompetitorAnalysis | null>()
   const seoStructure = ref<DocumentSEOStructure | null>()
   const contentMetadata = ref<ContentMetadata | null>(null)
+  const aiOutline = ref<AiOutline | null>(null)
 
   // Editor state - holds the current editor content as ContentBlock array
   const editorState = ref<ContentBlock[]>([])
@@ -62,6 +63,10 @@ export const useContentStore = defineStore('content', () => {
       documentMetadata.value = await DocumentService.fetchMetadata(
         document.value.brief_id.toString()
       )
+
+      aiOutline.value = await DocumentService.fetchAIHeadlines(
+        document.value.id.toString()
+      )
     } catch (error) {
       console.error('[DocumentStore] Failed to fetch document:', error)
       throw error
@@ -89,6 +94,7 @@ export const useContentStore = defineStore('content', () => {
     competitorAnalysis.value = null
     seoStructure.value = null
     contentMetadata.value = null
+    aiOutline.value = null
   }
 
   const refreshKeywordData = async () => {
@@ -114,6 +120,18 @@ export const useContentStore = defineStore('content', () => {
     editorState.value = []
   }
 
+  const generateAIOutline = async () => {
+    if (!document.value?.id) {
+      return
+    }
+
+    aiOutline.value = null
+
+    aiOutline.value = await DocumentService.generateAIHeadlines(
+      document.value.id.toString()
+    )
+  }
+
   return {
     document,
     updateDocument,
@@ -124,6 +142,8 @@ export const useContentStore = defineStore('content', () => {
     keywordsAnalysis,
     competitorAnalysis,
     seoStructure,
+    aiOutline,
+    generateAIOutline,
     fetchDocument,
     resetDocument,
     contentMetadata,
