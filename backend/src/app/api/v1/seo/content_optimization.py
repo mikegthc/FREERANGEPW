@@ -4,6 +4,7 @@ import json
 import math
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
+from copy import deepcopy
 from typing import Any, TypedDict, cast
 from uuid import uuid4
 
@@ -58,6 +59,7 @@ from src.app.crud import (
     crud_page_content,
     crud_tenants,
 )
+from src.app.crud.keyword import numerical_intent_to_letters
 from src.app.models.enums import (
     GenerateOperation,
     LanguageEnum,
@@ -93,7 +95,10 @@ from src.app.schemas.content_optimization import (
     RewriteMetadataRequest,
     RewriteRequest,
 )
-from src.app.schemas.document_resource import DocumentResourceCreate
+from src.app.schemas.document_resource import (
+    DocumentResourceCreate,
+    DocumentResourceUpdate,
+)
 from src.app.schemas.mail import ShareRequest
 from src.app.services.ai_service import AIService
 from src.app.services.rag_service import RAGService
@@ -2524,6 +2529,249 @@ async def generate_page_content(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.get("/{content_optimization_id}/keyword_reasoning/{brief_keyword_id}")
+async def get_keyword_reasoning(
+    content_optimization_id: int,
+    brief_keyword_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+) -> dict[str, Any]:
+    db_content_optimization = await crud_content_optimization.get(
+        db, id=content_optimization_id
+    )
+    if db_content_optimization is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    brief_id = db_content_optimization.brief_id
+    if brief_id is None:
+        raise HTTPException(status_code=400, detail="ContentOptimization has no brief")
+
+    document_resource = await crud_document_resource.get_latest_by_type(
+        db,
+        document_id=content_optimization_id,
+        resource_type="keyword_reasonings",
+    )
+
+    if document_resource is None or document_resource.content is None:
+        # No cache at all → generate fresh and return
+        return await generate_keyword_reasoning(
+            content_optimization_id=content_optimization_id,
+            brief_keyword_id=brief_keyword_id,
+            refresh=True,
+            db=db,
+            current_user=current_user,
+            ai_service=ai_service,
+        )
+
+    ref_weights = await crud_briefs.get_keyword_scoring_weights(db, brief_id=brief_id)
+    cached_weights = document_resource.content.get("weights") or None
+    cached_reasonings: dict[str, dict[str, Any]] = (
+        document_resource.content.get("reasonings") or {}
+    )
+
+    # If weights changed, rebuild from scratch.
+    if not cached_weights or cached_weights != ref_weights:
+        return await generate_keyword_reasoning(
+            content_optimization_id=content_optimization_id,
+            brief_keyword_id=brief_keyword_id,
+            refresh=True,
+            ref_weights=ref_weights,
+            db=db,
+            current_user=current_user,
+            ai_service=ai_service,
+        )
+
+    # If we don't have this keyword yet, just add it (keeping other reasonings).
+    reasoning = cached_reasonings.get(str(brief_keyword_id))
+    if reasoning is None:
+        return await generate_keyword_reasoning(
+            content_optimization_id=content_optimization_id,
+            brief_keyword_id=brief_keyword_id,
+            refresh=False,
+            ref_weights=ref_weights,
+            db=db,
+            current_user=current_user,
+            ai_service=ai_service,
+        )
+
+    # Cache hit 🎯
+    return reasoning
+
+
+@router.post("/{content_optimization_id}/generate_keyword_reasoning/{brief_keyword_id}")
+@observe(name="generate_keyword_reasoning", as_type="generation")
+async def generate_keyword_reasoning(
+    content_optimization_id: int,
+    brief_keyword_id: int,
+    refresh: bool = False,
+    ref_weights: list[float] | None = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+) -> dict[str, Any]:
+    # 1) Validate base entities
+    db_content_optimization = await crud_content_optimization.get(
+        db, id=content_optimization_id
+    )
+    if db_content_optimization is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    db_brief_keyword = await crud_brief_keyword.get(db, id=brief_keyword_id)
+    if db_brief_keyword is None:
+        raise HTTPException(status_code=404, detail="BriefKeyword not found")
+
+    # 2) Compute reference weights if not passed in
+    if ref_weights is None:
+        brief_id = db_content_optimization.brief_id
+        if brief_id is None:
+            raise HTTPException(
+                status_code=400, detail="ContentOptimization has no brief"
+            )
+        ref_weights = await crud_briefs.get_keyword_scoring_weights(
+            db, brief_id=brief_id
+        )
+
+    # 3) Load existing document_resource for this content_optimization
+    document_resource = await crud_document_resource.get_latest_by_type(
+        db,
+        document_id=content_optimization_id,
+        resource_type="keyword_reasonings",
+    )
+
+    # We will build / modify this `doc_content` dict
+    doc_content: dict[str, Any]
+
+    if document_resource is None or document_resource.content is None or refresh:
+        # Either no cache, or caller explicitly wants to refresh everything.
+        doc_content = {
+            "weights": ref_weights,
+            "reasonings": {},  # empty; we’ll start refilling
+        }
+    else:
+        # Start from existing content
+        doc_content = deepcopy(document_resource.content)
+        cached_weights = doc_content.get("weights") or []
+
+        # If weights changed, invalidate all old reasonings
+        if cached_weights != ref_weights:
+            doc_content = {
+                "weights": ref_weights,
+                "reasonings": {},
+            }
+        else:
+            # Make sure keys exist
+            doc_content.setdefault("reasonings", {})
+
+    # 4) Build prompt context for the AI
+    language = (
+        db_content_optimization.language.value
+        if isinstance(db_content_optimization.language, LanguageEnum)
+        else None
+    )
+    focus_keyword = db_content_optimization.focus_keyword
+    # Use the primary keyword intent for now
+    assert db_content_optimization.brief_id is not None
+    db_primary_keyword = await crud_brief_keyword.get_brief_primary_keyword(
+        db, document_id=db_content_optimization.brief_id
+    )
+    page_type = (
+        await numerical_intent_to_letters(db_primary_keyword.intent)
+        if db_primary_keyword and db_primary_keyword.intent
+        else "Informational"
+    )
+
+    ctx = {
+        "language": language or None,
+        "focus_keyword": focus_keyword,
+        "page_intent": ", ".join(page_type),
+        "weights": ref_weights,
+        "keyword": db_brief_keyword.keyword.keyword_text,
+        "rankability_score": db_brief_keyword.rankability_score,
+        "opportunity_score": db_brief_keyword.opportunity_score,
+        "strategic_fit_score": db_brief_keyword.strategic_fit_score,
+        "similarity": db_brief_keyword.cosine_similarity,
+        "intent_labels": ", ".join(
+            await numerical_intent_to_letters(db_brief_keyword.intent)
+        ),
+        "sv": db_brief_keyword.volume,
+        "kd": db_brief_keyword.kd,
+        "competitors_used": (
+            sum(
+                1
+                for x in db_brief_keyword.competitor_usage.get("competitor_usage", [])
+                if x > 0
+            )
+            if db_brief_keyword.competitor_usage
+            else 0
+        ),
+        "usage_counts": db_brief_keyword.competitor_usage,
+    }
+
+    rendered_user = _render_prompt("keyword_reasonings/user", ctx)
+    rendered_system = _render_prompt("keyword_reasonings/system", {})
+
+    response = await ai_service.create_chat_completion(
+        messages=[
+            {"role": "user", "content": rendered_user},
+            {"role": "system", "content": rendered_system},
+        ]
+    )
+    if not response.choices or response.choices[0].message.content is None:
+        raise HTTPException(status_code=500, detail="AI service returned no response")
+
+    content = response.choices[0].message.content
+
+    # Allow the model to wrap JSON in ``` blocks
+    if content.startswith("```") and content.endswith("```"):
+        content = "\n".join(content.split("\n")[1:-1])
+
+    content_lines = [line for line in content.split("\n") if line.strip() != ""]
+    # In this dict, even lines are keys, odd lines are values, create a dict like that
+    reasoning = {
+        content_lines[i]: content_lines[i + 1] for i in range(0, len(content_lines), 2)
+    }
+
+    # 5) Merge this reasoning into the cache
+    reasonings: dict[str, Any] = doc_content.setdefault("reasonings", {})
+    reasonings[str(brief_keyword_id)] = reasoning
+
+    # Always keep weights in sync
+    doc_content["weights"] = ref_weights
+
+    # 6) Persist to DB: create or update
+    if document_resource is None or document_resource.content is None:
+        # Create a new row
+        document_resource = await crud_document_resource.create(
+            db,
+            obj_in=DocumentResourceCreate(
+                document_id=content_optimization_id,
+                resource_type="keyword_reasonings",
+                content=doc_content,
+            ),
+        )
+    else:
+        # Update existing row
+        document_resource = await crud_document_resource.update(
+            db,
+            db_obj=document_resource,
+            obj_in=DocumentResourceUpdate(content=doc_content),
+        )
+
+    if document_resource is None or document_resource.content is None:
+        raise HTTPException(
+            status_code=500, detail="Failed to save generated keyword reasoning"
+        )
+    db_keyword_reasonings = document_resource.content
+    db_reasonings: dict[str, dict[str, Any]] = (
+        db_keyword_reasonings.get("reasonings") or {}
+    )
+    db_reasoning = db_reasonings.get(str(brief_keyword_id))
+
+    # For this endpoint, return only this keyword’s reasoning
+    return db_reasoning or {}
 
 
 @router.get("/{content_optimization_id}/ai_headlines")

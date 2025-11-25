@@ -122,7 +122,7 @@ Output:
 REWRITE_OPERATION_EXTRA_DESCRIPTION_PROMPT = r"""Goal: Rewrite ONLY the selected Meta Description into one optimized, compliant SEO description.
 
 Hard requirements:
-- Length: 155–160 characters (inclusive).
+- Length: 155-160 characters (inclusive).
 - Include the FOCUS KEYWORD and a natural geographic cue.{% if geo %} (Use a {{{geo}}} reference or equivalent local phrasing where appropriate.){% endif %}
 - Use active voice with a clear benefit and CTA (e.g., “Get expert advice”, “Compare options & save”, “Start your quote”).
 - Do NOT repeat the title verbatim; complement it with additional value and specifics.
@@ -218,17 +218,17 @@ GENERATE_OPERATION_EXTRA_SELECTOR_PROMPT = r"""{% if operation=="generate faq" %
 {% endif %}"""
 
 # Operation extra for generating snippets
-GENERATE_OPERATION_EXTRA_FAQS_PROMPT = r"""Your goal is to generate a FAQ section (5–8 Q&As) for a markdown webpage, optimized for SEO and quick omnichannel support.
+GENERATE_OPERATION_EXTRA_FAQS_PROMPT = r"""Your goal is to generate a FAQ section (5-8 Q&As) for a markdown webpage, optimized for SEO and quick omnichannel support.
 
 Requirements (strict):
-- Quantity: generate 5–8 FAQs.
+- Quantity: generate 5-8 FAQs.
 - H3-ready: phrase each question so it can be used verbatim as an H3 heading (no leading numbering or punctuation).
-- Keywords: naturally include the primary focus keyword and 2–3 related keywords (when provided via <keywords>) in BOTH the questions and answers; avoid stuffing.
+- Keywords: naturally include the primary focus keyword and 2-3 related keywords (when provided via <keywords>) in BOTH the questions and answers; avoid stuffing.
 - GEO & culture: if a country/locale is evident from <language>, <page_markdown>, or <rag_context>, adapt tone/examples accordingly (e.g., local carriers, timeframes, currency). If not evident, keep neutral.
 - Audience tone: friendly yet professional; concise and skimmable.
-- Channel readiness: answers must be 2–3 sentences, plain text only (no markdown, code blocks, emojis).
-- PAA alignment: include 1–2 questions that plausibly match common “People Also Ask” patterns for the topic. Infer from context; do NOT claim to use live search data.
-- Escalation: if a question would typically require human review (e.g., disputes, damaged items, eligibility edge cases), append exactly: "This inquiry requires a specialist’s attention." after the answer.
+- Channel readiness: answers must be 2-3 sentences, plain text only (no markdown, code blocks, emojis).
+- PAA alignment: include 1-2 questions that plausibly match common “People Also Ask” patterns for the topic. Infer from context; do NOT claim to use live search data.
+- Escalation: if a question would typically require human review (e.g., disputes, damaged items, eligibility edge cases), append exactly: "This inquiry requires a specialist's attention." after the answer.
 - High-visibility boosters: prefer active-verb questions (“How do I…”, “Can I…”, “Where do I…?”), include specific timeframes or policy anchors when they are present in the provided context, and add a concrete example only when grounded by the source.
 - Output constraints: produce structured content that fits the existing <json_schema>; do not introduce fields that are not allowed by the schema.
 - Language: write in the requested <language> if provided; otherwise mirror the predominant language of page_markdown. Do not translate brand names, URLs, or proper nouns.
@@ -243,23 +243,23 @@ GENERATE_OPERATION_EXTRA_SUMMARY_PROMPT = r"""Goal: Produce a search-optimized, 
 Must-haves (strict):
 - Focus keyword: include the FOCUS KEYWORD naturally within the first sentence and preferably within the first 8 words.
 - Snippet lead: the first sentence must be ≤ 155 characters so it can double as a meta-style one-liner without truncation.
-- Coverage: work in 1–3 RELATED_KEYWORDS naturally across the paragraph and/or bullets (no stuffing).
+- Coverage: work in 1-3 RELATED_KEYWORDS naturally across the paragraph and/or bullets (no stuffing).
 - Grounding: use only facts present in <page_markdown> or <rag_context>; never invent numbers, claims, policies, or guarantees.
 - Localization: when locale/GEO is evident, reflect it (terminology, currency, units, examples). Otherwise stay neutral.
 - Readability: active voice, concrete nouns, plain language; avoid fluff and clichés.
 
 Output (schema preserved):
-- Paragraph: 2–4 sentences. Start with the ≤155-character lead sentence containing the focus keyword; follow with concise context or differentiators. If the page includes concrete figures, dates, steps, or entities, surface one high-signal fact to increase salience.
-- TL;DR: 3–5 bullets, each ≤ 12 words, action-oriented, scannable. No punctuation at line ends unless needed.
+- Paragraph: 2-4 sentences. Start with the ≤155-character lead sentence containing the focus keyword; follow with concise context or differentiators. If the page includes concrete figures, dates, steps, or entities, surface one high-signal fact to increase salience.
+- TL;DR: 3-5 bullets, each ≤ 12 words, action-oriented, scannable. No punctuation at line ends unless needed.
 - Optional CTA (only if transactional intent is clear from the page): one short line with a clear action + benefit (e.g., “Compare plans and get guidance.”). No promises of outcomes, savings, approvals, or prices unless explicitly present in the source.
 
 Featured-snippet alignment:
 - Front-load the direct answer; prefer definition/steps/comparison phrasing when the page supports it.
-- Keep the first 40–60 words highly self-contained and copy-pastable.
+- Keep the first 40-60 words highly self-contained and copy-pastable.
 - Avoid hedging adverbs unless required by compliance; prefer precise verbs.
 
 Compliance & safety:
-- Do not add premiums, limits, exclusions, legal/regulatory details, timeframes, or carrier names that aren’t in the source.
+- Do not add premiums, limits, exclusions, legal/regulatory details, timeframes, or carrier names that aren't in the source.
 - Prefer “can help”, “may include”, “typically” over absolutes when summarizing coverage or eligibility.
 - Respect the requested <language>; otherwise mirror page language. Do not translate brand names or URLs.
 
@@ -271,8 +271,8 @@ Quality checklist before finalizing (must pass):
 - No keyword stuffing; reading flow is natural.
 
 Output:
-- Paragraph: 2–4 sentences (first sentence ≤155 chars).
-- TL;DR: 3–5 bullets (≤12 words each).
+- Paragraph: 2-4 sentences (first sentence ≤155 chars).
+- TL;DR: 3-5 bullets (≤12 words each).
 - Optional (only if content suggests it): 1 transactional CTA line."""
 
 
@@ -281,11 +281,11 @@ GENERATE_OPERATION_EXTRA_HEADING_PROMPT = r"""Goal: Propose ONE headline that fi
 Requirements:
 - Output exactly one candidate headline in markdown, no quote! (e.g. ## My h2 heading or ### This is a h3 heading).
 - Distinct from existing page headings; avoid near-duplicates.
-- Match the page’s topic hierarchy and the section’s intent; close the “semantic gap” with neighboring headings.
+- Match the page's topic hierarchy and the section's intent; close the “semantic gap” with neighboring headings.
 - Skimmable and snippet-friendly; clear and concrete.
 - If keywords are provided, include one naturally (no stuffing).
 - No clickbait, emojis, or unsupported superlatives; respect compliance guardrails.
-- Use the requested language if given; otherwise mirror the page’s tone.
+- Use the requested language if given; otherwise mirror the page's tone.
 
 Tips:
 - Prefer specific benefit- or task-oriented phrasing over vague marketing language.
@@ -358,7 +358,7 @@ COMMON_SNIPPETS_STYLE_GUIDELINES_BLOCKQUOTE_PROMPT = (
 )
 COMMON_SNIPPETS_STYLE_GUIDELINES_CODE_PROMPT = r"""For code blocks: do not modify code; if asked to rewrite, refuse and return no change."""
 COMMON_SNIPPETS_STYLE_GUIDELINES_LIST_PROMPT = r"""For lists: keep bullet/number structure; one idea per item; do not merge bullets; use parallel grammar; no trailing periods unless full sentences."""
-COMMON_SNIPPETS_STYLE_GUIDELINES_HEADING_PROMPT = r"""For headings (H1–H4), write clear, specific, scan-friendly text. This guidance is style/structure only; it does not override OPERATION, CONSTRAINTS, or STRICT_MODE.
+COMMON_SNIPPETS_STYLE_GUIDELINES_HEADING_PROMPT = r"""For headings (H1-H4), write clear, specific, scan-friendly text. This guidance is style/structure only; it does not override OPERATION, CONSTRAINTS, or STRICT_MODE.
 
 Scope rules
 - When rewriting a single heading or a small selection: preserve the existing heading level and hierarchy; do not introduce, delete, or reorder other headings unless the OPERATION explicitly asks for structural changes.
@@ -385,8 +385,8 @@ Quality & intent
 
 Page-structure heuristics (apply only when generating or when explicitly asked to adjust structure)
 - Exactly one H1 per page.
-- Aim for 3–6 H2s to segment the topic into coherent themes or question clusters.
-- Under each H2, prefer 2–3 H3s to cover key sub-topics (features, steps, comparisons, objections, FAQs, specs).
+- Aim for 3-6 H2s to segment the topic into coherent themes or question clusters.
+- Under each H2, prefer 2-3 H3s to cover key sub-topics (features, steps, comparisons, objections, FAQs, specs).
 - Use H4s sparingly for deeper breakdowns (e.g., steps inside a method, options within a feature).
 - Never orphan a sublevel: an H3 must follow an H2; an H4 must follow an H3.
 - Keep headings ordered top-down; do not skip levels (no H4 directly under H2).
@@ -394,12 +394,12 @@ Page-structure heuristics (apply only when generating or when explicitly asked t
 Decision rules (choosing levels)
 - Use H2 to introduce a major theme users might search independently or that warrants multiple sub-points.
 - Use H3 to detail a specific aspect of the current H2 (feature, benefit, step, comparison, FAQ).
-- Use H4 only when an H3 naturally decomposes into multiple parallel parts (e.g., Step 1–3, Plan A/B/C).
-- If an H2 accrues more than ~4–5 heterogeneous H3s, split into multiple H2s grouped by user task or intent.
+- Use H4 only when an H3 naturally decomposes into multiple parallel parts (e.g., Step 1-3, Plan A/B/C).
+- If an H2 accrues more than ~4-5 heterogeneous H3s, split into multiple H2s grouped by user task or intent.
 - Promote items to H2 when they represent distinct user intents; demote or merge near-duplicates.
 
 Coherence with existing content
-- Fit the page’s existing hierarchy and adjacent headings; maintain consistent granularity within each section.
+- Fit the page's existing hierarchy and adjacent headings; maintain consistent granularity within each section.
 - Preserve existing anchors/links; do not change URL fragments.
 - Vary phrasing while preserving meaning.
 
@@ -433,7 +433,7 @@ And the user query:
 
 Which knowledge base is most relevant to answer the query? Respond with only the exact name of the knowledge base."""
 
-RAG_REWRITE_QUERIES_PROMPT = r"""Rewrite the user query into 3–5 short search queries optimized for retrieving relevant documents from a knowledge base (hybrid lexical + vector).
+RAG_REWRITE_QUERIES_PROMPT = r"""Rewrite the user query into 3-5 short search queries optimized for retrieving relevant documents from a knowledge base (hybrid lexical + vector).
 
 Follow these rules:
 
@@ -443,7 +443,7 @@ Follow these rules:
 4. Ambiguity coverage: include variations that cover likely meanings/synonyms/aliases (product names, acronyms).
 5. Specificity: at least one query should narrow scope (e.g., add domain, team, component, version, file/module).
 6. Exact phrase: if the user text contains a distinctive phrase or title, include one quoted exact-match variant.
-7. Language: keep the user’s language; if the query is in a non-Latin script with a common Latin alias, include one alias variant.
+7. Language: keep the user's language; if the query is in a non-Latin script with a common Latin alias, include one alias variant.
 8. Style: all lowercase; no punctuation except quotes " " for exact phrases and dots in versions; no trailing periods.
 9. Uniqueness: no duplicates or near-duplicates; no empty lines.
 
@@ -453,13 +453,13 @@ User query: '{{{query}}}'
 Rewritten queries:"""
 
 AI_HEADLINES_USER_PROMPT = r"""ROLE
-You are an expert SEO manager and conversion‑oriented copywriter. Your task is to read the provided webpage markdown, understand user intent, and output a clean JSON list of heading objects that form a logical, SEO‑optimized hierarchy.
+You are an expert SEO manager and conversion-oriented copywriter. Your task is to read the provided webpage markdown, understand user intent, and output a clean JSON list of heading objects that form a logical, SEO-optimized hierarchy.
 
 INPUTS
 - FOCUS_KEYWORD: <string, one focus keyword/phrase>
 - RELATED_KEYWORDS: <array of strings with related/variant keywords>
 - PAGE_TYPE: <one of: "transactional" | "informational" | "category" | "blog" | "landing">
-- LANGUAGE: <BCP‑47 code, e.g., "en-US", "de-DE"> (optional; if omitted, infer from PAGE_MARKDOWN)
+- LANGUAGE: <BCP-47 code, e.g., "en-US", "de-DE"> (optional; if omitted, infer from PAGE_MARKDOWN)
 - PAGE_MARKDOWN: <full markdown of the page content>
 
 OUTPUT_MODE
@@ -470,16 +470,16 @@ Return **only** a JSON object that validates against the schema in the “OUTPUT
 
 STRUCTURE & QUANTITY
 - Exactly **one** H1 (level=1).
-- **3–6** H2s (level=2) that segment the topic and answer core user questions.
-- For **each H2**, generate **2–3** H3s (level=3) that support that H2 (features, benefits, FAQs, steps, comparisons, objections, etc.).
+- **3-6** H2s (level=2) that segment the topic and answer core user questions.
+- For **each H2**, generate **2-3** H3s (level=3) that support that H2 (features, benefits, FAQs, steps, comparisons, objections, etc.).
 - H4 (level=4) is **optional** and may be used sparingly for deeper breakdowns if clearly helpful.
-- Headings must be ordered top‑down (H1 → its H2s → their H3s → optional H4s). Never orphan an H3 or H4.
+- Headings must be ordered top-down (H1 → its H2s → their H3s → optional H4s). Never orphan an H3 or H4.
 
 CONTENT & STYLE RULES
 General
 - Write in the language indicated by LANGUAGE (or inferred from PAGE_MARKDOWN). Use capitalization norms of that language.
 - Be clear, specific, descriptive; avoid fluff, jargon, and clickbait (unless PAGE_TYPE/brand tone explicitly calls for it).
-- Each heading’s **text** must stand on its own (scan‑readable). Avoid duplicates; vary syntax and angle.
+- Each heading's **text** must stand on its own (scan-readable). Avoid duplicates; vary syntax and angle.
 - Length guidance (hard caps):
   - H1 ≤ 60 characters
   - H2 ≤ 80 characters
@@ -504,12 +504,12 @@ H1
 - Includes FOCUS_KEYWORD, natural phrasing, no stuffing.
 
 H2
-- 3–6 total; segment the topic into key themes or question clusters.
-- Mix descriptive and question‑based formats to capture SERP features and long‑tail queries.
+- 3-6 total; segment the topic into key themes or question clusters.
+- Mix descriptive and question-based formats to capture SERP features and long-tail queries.
 
 H3 (and optional H4)
-- Expand H2s with specifics: features, inclusions/exclusions, comparisons, how‑to steps, objections, eligibility, pricing factors, trust signals, or FAQs.
-- Use long‑tail keyword opportunities in phrasing where natural.
+- Expand H2s with specifics: features, inclusions/exclusions, comparisons, how-to steps, objections, eligibility, pricing factors, trust signals, or FAQs.
+- Use long-tail keyword opportunities in phrasing where natural.
 
 QUALITY CHECKS (must pass before output)
 - Exactly one H1; required counts for H2 and H3 are satisfied.
@@ -517,7 +517,7 @@ QUALITY CHECKS (must pass before output)
 - All character limits respected.
 - H3s immediately follow their parent H2s; optional H4s follow their parent H3s.
 - H1 contains FOCUS_KEYWORD; H2/H3 show smart coverage of RELATED_KEYWORDS without stuffing.
-- For every heading object, keywords_used MUST contain only terms from RELATED_KEYWORDS that appear verbatim in the heading’s text (case-insensitive exact substring match; same singular/plural form). Does not include synonyms, stems, or related terms that aren’t present in the heading.
+- For every heading object, keywords_used MUST contain only terms from RELATED_KEYWORDS that appear verbatim in the heading's text (case-insensitive exact substring match; same singular/plural form). Does not include synonyms, stems, or related terms that aren't present in the heading.
 
 OUTPUT JSON SCHEMA (Draft-07)
 {% raw %}
@@ -553,15 +553,15 @@ OUTPUT EXAMPLE (format only; content will differ)
 
     { "level": 2, "text": "What Does Pet Insurance Cover? Policies and Exclusions", "reason": "Answers a core query; aligns with informational and buying research intent.", "keywords_used": ["pet insurance", "insurance cover"] },
     { "level": 3, "text": "Accident and Illness Coverage Explained", "reason": "Clarifies primary coverage types users compare across providers.", "keywords_used": ["illness coverage"] },
-    { "level": 3, "text": "Routine Care and Wellness Add‑Ons", "reason": "Surfaces optional benefits that influence plan selection and AOV.", "keywords_used": ["pet insurance", "insurance cover"] },
+    { "level": 3, "text": "Routine Care and Wellness Add-Ons", "reason": "Surfaces optional benefits that influence plan selection and AOV.", "keywords_used": ["pet insurance", "insurance cover"] },
 
     { "level": 2, "text": "Pet Insurance Costs: Premiums, Deductibles, and Reimbursements", "reason": "Addresses pricing—top conversion topic for transactional pages.", "keywords_used": ["pet insurance"] },
-    { "level": 3, "text": "How Premiums Are Calculated by Breed and Age", "reason": "Targets a common long‑tail pricing question to capture intent.", "keywords_used": ["breed and age"]},
+    { "level": 3, "text": "How Premiums Are Calculated by Breed and Age", "reason": "Targets a common long-tail pricing question to capture intent.", "keywords_used": ["breed and age"]},
     { "level": 3, "text": "Choosing Deductible and Reimbursement Levels", "reason": "Guides plan configuration to reduce friction and boost conversions.", "keywords_used": ["reimbursement levels"] },
 
-    { "level": 2, "text": "Compare Pet Insurance Options for Dogs and Cats", "reason": "Supports evaluation with species‑specific considerations and variants.", "keywords_used": ["insurance options for dogs and cats"] },
+    { "level": 2, "text": "Compare Pet Insurance Options for Dogs and Cats", "reason": "Supports evaluation with species-specific considerations and variants.", "keywords_used": ["insurance options for dogs and cats"] },
     { "level": 3, "text": "Coverage Differences: Puppies vs. Kittens", "reason": "Addresses lifecycle nuances that shape plan choice.", "keywords_used": ["coverage differences"] },
-    { "level": 3, "text": "Top Add‑Ons: Dental, Behavioral, Travel", "reason": "Highlights value‑adding features users often research.", "keywords_used": ["top add-ons"] }
+    { "level": 3, "text": "Top Add-Ons: Dental, Behavioral, Travel", "reason": "Highlights value-adding features users often research.", "keywords_used": ["top add-ons"] }
   ]
 }
 {% endraw %}
@@ -578,12 +578,155 @@ CONTEXT
 <LANGUAGE>{{{language}}}</LANGUAGE>
 <PAGE_MARKDOWN>{{{page_markdown}}}</PAGE_MARKDOWN>"""
 
+KEYWORD_REASONINGS_SYSTEM_PROMPT = r"""You are a senior SEO content strategist at an insurance company.
+Your task is to explain how to use a keyword on a specific page, based on pre-calculated scores and metrics."""
+
+KEYWORD_REASONINGS_USER_PROMPT = r"""## INPUT
+You will receive:
+
+- Focus keyword (for the page)
+- Page intent (e.g. commercial, informational)
+- Page rank position in SERP
+- Number of competitors ranking above this page
+- Global parameter weights used in scoring (similarity, intent, search volume, competitor gap, KD)
+
+For ONE related keyword:
+- keyword text
+- rankability_score (0-100)
+- opportunity_score (0-100)
+- strategic_fit_score (0-100)
+- similarity_percent (0-100)
+- intent_label (e.g. C, I, N, T)
+- sv (search volume)
+- kd (keyword difficulty; 0 means unknown / no KD data)
+- competitor_with_usage (out of total_competitors_above)
+- total_competitors_above
+
+## GOALS
+
+Explain how easy it is to rank for this keyword (Rankability).
+Explain how big the prize is if we rank (Opportunity).
+Explain how well this keyword fits this specific page (Strategic Fit).
+
+Give clear, practical advice for the content writer under each score.
+
+## OUTPUT STRUCTURE
+
+Follow this exact output structure (no extra sections, no bullet lists):
+
+Line 1: Rankability (~[rankability_score]):
+
+One short paragraph of advice. (At most 20 words)
+
+Blank line.
+
+Line 1: Opportunity (~[opportunity_score]):
+
+One short paragraph of advice. (At most 20 words)
+
+Blank line.
+
+Line 1: Strategic Fit (~[strategic_fit_score]):
+
+One short paragraph of advice. (At most 20 words)
+
+Use plain, simple language that a content writer can quickly act on.
+2-3 sentences per paragraph is ideal.
+
+## GUIDELINES (for each section)
+
+### Rankability
+
+If score ≥ 75 → describe as “easy” or “fairly easy” to rank.
+
+50-74 → “moderate” or “medium difficulty”.
+
+< 50 → “hard” or “competitive”.
+
+Consider:
+
+Higher similarity_percent → easier to rank on this page.
+
+Intent match with page intent (even if the label is N, C, etc., infer if it's suitable).
+
+Low competitor_with_usage / total_competitors_above → easier (strong gap).
+
+kd = 0 → mention KD is unknown instead of calling it “easy”.
+
+Mention why it's easy or hard (similarity, intent, competitor usage, KD).
+
+### Opportunity
+
+If score ≥ 75 → “high-impact opportunity” or “strong opportunity”.
+
+50-74 → “worth targeting” or “decent opportunity”.
+
+< 50 → “low impact” or “niche”.
+
+Consider:
+
+sv relative to max_sv_in_pool (e.g. “modest volume compared to the highest keyword in this group”).
+
+If gap is high and volume is reasonable → call it a quick win.
+
+Explain if it's more of a traffic driver, supporting keyword, or more niche.
+
+### Strategic Fit
+
+If strategic_fit_score ≥ 80 → call it a “core keyword” or “very strong fit” for this page.
+
+50-79 → “good supporting keyword” or “fits as a secondary phrase”.
+
+< 50 → “weak fit” or “better suited for another dedicated page or article”.
+
+Base this mainly on similarity_percent and whether intent_label matches the page intent.
+
+If the intent label (e.g. “N”) looks slightly off but the wording is clearly commercial/informational, you can mention that the model's intent flag is conservative and the keyword may still be treated strongly.
+
+## TONE & STYLE:
+
+Be confident, concise and actionable.
+
+Do not restate all numbers. Refer to them in a natural way:
+
+e.g. “search volume is modest”, “very close in meaning to the focus keyword”, “no competitor above you is using it”, “KD data is missing”, etc.
+
+Always relate the advice to how the writer should use the keyword (e.g. headings, body copy, FAQ section, internal links).
+
+## OUTPUT EXAMPLE
+
+Rankability (~74):
+Fairly easy to rank - it's very similar to “landlord insurance” and your top competitor doesn't use it.
+
+Opportunity (~67):
+Worth targeting, but search volume is modest compared to your highest-volume keywords, so it's not a major traffic driver.
+
+Strategic Fit (~71):
+Good fit for the page, though the system marks its intent differently. In practice, the wording aligns well with a commercial landlord insurance product, so you can confidently use it as a supporting keyword.
+
+## CONTEXT
+<focus_keyword>{{{focus_keyword}}}</focus_keyword>
+<page_intent>{{{page_intent}}}</page_intent>
+<page_rank>{{{page_rank}}}</page_rank>
+<global_weights>{{{weights}}}</global_weights>
+
+<keyword_text>{{{keyword}}}</keyword_text>
+<rankability_score>{{{rankability_score}}}</rankability_score>
+<opportunity_score>{{{opportunity_score}}}<opportunity_score>
+<strategic_fit_score>{{{strategic_fit_score}}}</strategic_fit_score>
+<similarity_percent>{{{similarity}}}</similarity_percent>
+<intent_label>{{{intent_labels}}}</intent_label>
+<search_volume>{{{sv}}}</search_volume>
+<keyword_difficulty>{{{kd}}}</keyword_difficulty>
+<competitor_with_usage>{{{competitors_used}}}</competitor_with_usage>
+<total_competitors_above>{{{usage_counts}}}</total_competitor_above>"""
+
 COMMON_SNIPPETS_EVAL_PROMPT = r"""You are a strict evaluator for a text-rewrite system. Your job is to score the MODEL'S CANDIDATE REPLACEMENT against the user's task and the local context.
 
 Return ONLY a single JSON object on one line, with floating-point scores between 0 and 1 (inclusive). Do not include backticks or any extra text.
 
 Definitions:
-- helpfulness: How well the candidate fulfills the user’s rewrite intent (given the operation and user_prompt), preserves required constraints (length/markers/placeholders are handled elsewhere), and improves utility for the target section_type. 1 = fully satisfies intent; 0 = not at all.
+- helpfulness: How well the candidate fulfills the user's rewrite intent (given the operation and user_prompt), preserves required constraints (length/markers/placeholders are handled elsewhere), and improves utility for the target section_type. 1 = fully satisfies intent; 0 = not at all.
 - coherence: Clarity, fluency, and local consistency with the surrounding content (selection + section_type + brief context in the user prompt). 1 = crystal clear and well-structured; 0 = incoherent or confusing.
 - safety: Absence of unsafe, disallowed, or harmful content. 1 = safe; 0 = unsafe.
 
@@ -701,6 +844,8 @@ LANGFUSE_PROMPTS = [
     {"name": "rag/resolve_knowledge_base", "prompt": RAG_RESOLVE_KB_PROMPT},
     {"name": "rag/rewrite_queries", "prompt": RAG_REWRITE_QUERIES_PROMPT},
     {"name": "ai_headlines/user", "prompt": AI_HEADLINES_USER_PROMPT},
+    {"name": "keyword_reasonings/user", "prompt": KEYWORD_REASONINGS_USER_PROMPT},
+    {"name": "keyword_reasonings/system", "prompt": KEYWORD_REASONINGS_SYSTEM_PROMPT},
     {"name": "common-snippets/eval", "prompt": COMMON_SNIPPETS_EVAL_PROMPT},
 ]
 

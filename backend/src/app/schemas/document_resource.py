@@ -5,12 +5,11 @@ from pydantic import BaseModel
 
 class DocumentResourceBase(BaseModel):
     """Base schema for document resources."""
-    document_id: int
+    document_id: int | None = None
     resource_type: str | None = None
     content: dict[str, Any] | None = None
 
     model_config = {"from_attributes": True}
-
 
 
 class DocumentResourceCreate(DocumentResourceBase):
