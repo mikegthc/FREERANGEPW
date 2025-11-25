@@ -24,7 +24,7 @@
       </button>
 
       <button
-        class="hidden flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
+        class="flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
         @click="fakeReplace">
         FakeReplace
       </button>
@@ -340,20 +340,12 @@ const unsetLink = () => {
 
 const fakeReplace = () => {
   rewriteResult.value = JSON.stringify({
-    replacement: [
-      'If your buy-to-let property becomes uninhabitable due to an insured event, you can receive up to 15% of the combined Building and Contents Sum Insured for loss of rent. This support can help manage expenses during tough times. Whether you own a single property or manage a large portfolio, Allianz is dedicated to providing tailored solutions to meet your needs. With extensive experience in insuring buy-to-let and investment properties, our policies are crafted to protect your investments effectively.',
-      'From single-property landlords to those managing large portfolios, Allianz is here to support your requirements.',
-      'With years of experience in insuring buy-to-let and investment properties, our policies are designed to protect your investments effectively.'
-    ],
+    replacement: '**Save 15% on Home Insurance**',
     did_change: true,
-    new_selection_start: 0,
-    new_selection_end: 805,
-    section_type: ['Paragraph', 'Paragraph', 'Paragraph'],
-    new_current: [
-      'If your buy-to-let property becomes uninhabitable due to an insured event, you can receive up to 15% of the combined Building and Contents Sum Insured for loss of rent. This support can help manage expenses during tough times. Whether you own a single property or manage a large portfolio, Allianz is dedicated to providing tailored solutions to meet your needs. With extensive experience in insuring buy-to-let and investment properties, our policies are crafted to protect your investments effectively.',
-      'From single-property landlords to those managing large portfolios, Allianz is here to support your requirements.',
-      'With years of experience in insuring buy-to-let and investment properties, our policies are designed to protect your investments effectively.'
-    ]
+    new_selection_start: 3,
+    new_selection_end: 33,
+    section_type: 'Heading',
+    new_current: '## **Save 15% on Home Insurance**'
   })
   replaceText()
 }
@@ -797,15 +789,19 @@ const detectReplacement = (
     return { kind: 'empty', groups }
   }
 
+  console.log('replacement', replacement)
+
   // Handle JSON string responses (e.g., from multi-rewrite API)
   let processedReplacement: string | string[] = replacement
 
   if (typeof replacement === 'string' && replacement.trim().startsWith('{')) {
     try {
       const parsed = JSON.parse(replacement)
+      console.log('parsed', parsed)
+
       // If it's a JSON object with a replacement field, extract it
-      if (parsed && typeof parsed === 'object' && 'replacement' in parsed) {
-        processedReplacement = parsed.replacement
+      if (parsed && typeof parsed === 'object' && 'new_current' in parsed) {
+        processedReplacement = parsed.new_current
       }
     } catch (e) {
       // Not valid JSON, treat as regular string
@@ -818,12 +814,21 @@ const detectReplacement = (
     ? processedReplacement
     : [processedReplacement]
 
+  console.log('inputs', inputs)
+
   for (const entry of inputs) {
     if (!entry) continue
 
-    const normalized = normalizeReplacementText(entry)
-    const parsedBlocks = parseMarkdownIntoBlocks(normalized)
+    const headingLevel = entry.match(/^#+/)
+      ? entry.match(/^#+/)![0].length
+      : undefined
 
+    const normalized = normalizeReplacementText(entry)
+
+    console.log('normalized', normalized)
+
+    const parsedBlocks = parseMarkdownIntoBlocks(normalized)
+    console.log('parsedBlocks', parsedBlocks)
     const blocks: ReplacementBlockInfo[] = parsedBlocks.map(
       (block: {
         html: string
@@ -833,8 +838,8 @@ const detectReplacement = (
       }) => ({
         html: block.html,
         markdown: block.content,
-        type: block.type,
-        level: block.level
+        type: headingLevel ? 'heading' : block.type,
+        level: headingLevel ? headingLevel : undefined
       })
     )
 
@@ -1078,6 +1083,14 @@ const insertSingle = (
 
   const targetBlock = selectionResult.blocks[0]
   const replacementGroup = replacementResult.groups[0]
+  console.log('replacementGroup', replacementGroup)
+
+  console.log('replacementGroup', replacementGroup)
+
+  const replacementHeadingLevel =
+    replacementGroup.blocks[0].type === 'heading'
+      ? replacementGroup.blocks[0].level
+      : undefined
 
   if (!targetBlock || !replacementGroup) {
     return
@@ -1160,10 +1173,19 @@ const insertSingle = (
     return
   }
 
-  const from = Math.min(targetBlock.selectionFrom, targetBlock.selectionTo)
-  const to = Math.max(targetBlock.selectionFrom, targetBlock.selectionTo)
+  const from = Math.min(targetBlock.from, targetBlock.to)
+  const to = Math.max(targetBlock.from, targetBlock.to)
 
-  editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
+  const chain = editor
+    .chain()
+    .focus()
+    .insertContentAt({ from, to }, htmlContent)
+
+  if (replacementHeadingLevel) {
+    chain.setHeading({ level: replacementHeadingLevel })
+  }
+
+  chain.run()
 }
 
 const insertMulti = (
@@ -1694,6 +1716,9 @@ const replaceText = async () => {
   const selectionResult = getCurrentSelectedBlockData()
   const replacementResult = detectReplacement(rewriteResult.value)
 
+  console.log('selectionResult', selectionResult)
+  console.log('replacementResult', replacementResult)
+
   if (selectionResult.kind === 'empty' || replacementResult.kind === 'empty') {
     // Remove highlight even if replacement is empty
     removeAISelectionHighlight()
@@ -1864,7 +1889,7 @@ const rewrite = async (operation: any) => {
         onResponseID: (text: string) => (responseID.value = text),
         onFinal: (result: any) => {
           replaceInputEnabled.value = true
-          rewriteResult.value = result.replacement || ''
+          rewriteResult.value = result.new_current || ''
           newCurrent.value = result.new_current || null
           newSelection.value = result.replacement || null
           lastSuccessResult.value = rewriteResult.value
