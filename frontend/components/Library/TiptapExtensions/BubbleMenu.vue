@@ -24,7 +24,7 @@
       </button>
 
       <button
-        class="flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
+        class="hidden flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
         @click="fakeReplace">
         FakeReplace
       </button>
@@ -340,12 +340,18 @@ const unsetLink = () => {
 
 const fakeReplace = () => {
   rewriteResult.value = JSON.stringify({
-    replacement: '**Save 15% on Home Insurance**',
+    replacement: [
+      '**Save up to 17% on your pet insurance!**',
+      'Receive a 17% discount when you purchase a new pet insurance policy online today.'
+    ],
     did_change: true,
-    new_selection_start: 3,
-    new_selection_end: 33,
-    section_type: 'Heading',
-    new_current: '## **Save 15% on Home Insurance**'
+    new_selection_start: 6,
+    new_selection_end: 152,
+    section_type: ['Heading', 'Paragraph'],
+    new_current: [
+      '### ****Save up to 17% on your pet insurance!**',
+      'Receive a 17% discount when you purchase a new pet insurance policy online today.'
+    ]
   })
   replaceText()
 }
@@ -1199,6 +1205,9 @@ const insertMulti = (
     )
 
     for (const { block, group } of sortedPairs) {
+      const replacementHeadingLevel =
+        group.blocks[0].type === 'heading' ? group.blocks[0].level : undefined
+
       const rawHtml = buildHtmlFromGroup(group)
       const replacementIsList = groupContainsList(group)
 
@@ -1315,8 +1324,16 @@ const insertMulti = (
         continue
       }
 
-      // Replace the content
-      editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
+      const chain = editor
+        .chain()
+        .focus()
+        .insertContentAt({ from, to }, htmlContent)
+
+      if (replacementHeadingLevel) {
+        chain.setHeading({ level: replacementHeadingLevel })
+      }
+
+      chain.run()
 
       // Wait for replacement to complete and get fresh state
       await new Promise((resolve) => {
