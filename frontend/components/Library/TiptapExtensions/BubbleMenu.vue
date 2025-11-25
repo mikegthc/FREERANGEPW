@@ -341,18 +341,16 @@ const unsetLink = () => {
 const fakeReplace = () => {
   rewriteResult.value = JSON.stringify({
     replacement: [
-      'If your buy-to-let property becomes uninhabitable due to an insured event, you can receive up to 15% of the combined Building and Contents Sum Insured for loss of rent. This support can help manage expenses during tough times. Whether you own a single property or manage a large portfolio, Allianz is dedicated to providing tailored solutions to meet your needs. With extensive experience in insuring buy-to-let and investment properties, our policies are crafted to protect your investments effectively.',
-      'From single-property landlords to those managing large portfolios, Allianz is here to support your requirements.',
-      'With years of experience in insuring buy-to-let and investment properties, our policies are designed to protect your investments effectively.'
+      '**Save up to 17% on your pet insurance!**',
+      'Receive a 17% discount when you purchase a new pet insurance policy online today.'
     ],
     did_change: true,
-    new_selection_start: 0,
-    new_selection_end: 805,
-    section_type: ['Paragraph', 'Paragraph', 'Paragraph'],
+    new_selection_start: 6,
+    new_selection_end: 152,
+    section_type: ['Heading', 'Paragraph'],
     new_current: [
-      'If your buy-to-let property becomes uninhabitable due to an insured event, you can receive up to 15% of the combined Building and Contents Sum Insured for loss of rent. This support can help manage expenses during tough times. Whether you own a single property or manage a large portfolio, Allianz is dedicated to providing tailored solutions to meet your needs. With extensive experience in insuring buy-to-let and investment properties, our policies are crafted to protect your investments effectively.',
-      'From single-property landlords to those managing large portfolios, Allianz is here to support your requirements.',
-      'With years of experience in insuring buy-to-let and investment properties, our policies are designed to protect your investments effectively.'
+      '### ****Save up to 17% on your pet insurance!**',
+      'Receive a 17% discount when you purchase a new pet insurance policy online today.'
     ]
   })
   replaceText()
@@ -436,7 +434,6 @@ watch(activeMenu, async () => {
   plugin?.update(editor.view, null)
 
   const selectedBlocksData = getCurrentSelectedBlockData()
-  console.log('selectedBlocksData:', selectedBlocksData)
 })
 
 editor.on('selectionUpdate', ({ editor }) => {
@@ -469,18 +466,6 @@ const getSelectedText = () => {
   return selectedText
 }
 
-const deprecatedGetCurrentCustomBlockMarkdown = (): string => {
-  const { $from } = editor.state.selection
-  for (let depth = $from.depth; depth >= 0; depth--) {
-    const nodeAtDepth = $from.node(depth)
-    if (nodeAtDepth.type.name === 'customBlock') {
-      const html = getHTMLFromFragment(nodeAtDepth.content, editor.schema)
-      return toMarkdown(html)
-    }
-  }
-  return ''
-}
-
 const resolveBlockId = (blockId: any): number | null => {
   if (blockId === null || blockId === undefined) return null
 
@@ -509,7 +494,6 @@ const getSelectedBlocksData = (): Array<{
   current_content: string
 }> | null => {
   if (!editor) {
-    console.log('[getSelectedBlocksData] No editor')
     return null
   }
 
@@ -517,14 +501,7 @@ const getSelectedBlocksData = (): Array<{
   const { selection } = state
   const { from, to } = selection
 
-  console.log('[getSelectedBlocksData] Selection:', {
-    from,
-    to,
-    empty: selection.empty
-  })
-
   if (selection.empty) {
-    console.log('[getSelectedBlocksData] Selection is empty')
     return null
   }
 
@@ -539,27 +516,13 @@ const getSelectedBlocksData = (): Array<{
   // Traverse all nodes in the selection
   state.doc.nodesBetween(from, to, (node, pos) => {
     nodesFound++
-    console.log(`[getSelectedBlocksData] Node found at pos ${pos}:`, {
-      type: node.type.name,
-      attrs: node.attrs,
-      nodeSize: node.nodeSize
-    })
 
     if (node.type.name === 'customBlock') {
       customBlocksFound++
-      console.log(`[getSelectedBlocksData] CustomBlock found at pos ${pos}:`, {
-        id: node.attrs.id,
-        type: node.attrs.type
-      })
 
       const blockId = resolveBlockId(node.attrs.id)
-      console.log(`[getSelectedBlocksData] Resolved block ID:`, {
-        original: node.attrs.id,
-        resolved: blockId
-      })
 
       if (blockId === null) {
-        console.log('[getSelectedBlocksData] Block ID is null, skipping')
         return
       }
 
@@ -571,13 +534,6 @@ const getSelectedBlocksData = (): Array<{
       const blockStart = pos + 1 // +1 to skip the customBlock node itself
       const blockEnd = pos + node.nodeSize - 1
 
-      console.log(`[getSelectedBlocksData] Block bounds:`, {
-        blockStart,
-        blockEnd,
-        selectionFrom: from,
-        selectionTo: to
-      })
-
       // Determine what part of the selection overlaps with this block
       const selectionStart = Math.max(from, blockStart)
       const selectionEnd = Math.min(to, blockEnd)
@@ -585,19 +541,19 @@ const getSelectedBlocksData = (): Array<{
       if (selectionStart < selectionEnd) {
         // Get the selected content within this block
         const selectedFragment = state.doc.slice(selectionStart, selectionEnd)
+        const selectedText = selectedFragment.content
+          .textBetween(0, selectedFragment.content.size)
+          .trim()
+
+        if (selectedText.length === 0) {
+          return
+        }
+
         const selectedHTML = getHTMLFromFragment(
           selectedFragment.content,
           editor.schema
         )
         const selectedMarkdown = toMarkdown(selectedHTML)
-
-        console.log(
-          `[getSelectedBlocksData] Adding block ${blockId} with selection:`,
-          {
-            selectionMarkdown: selectedMarkdown.substring(0, 50) + '...',
-            blockMarkdown: blockMarkdown.substring(0, 50) + '...'
-          }
-        )
 
         // If this block is already in the map, use the full block content as selection
         if (blocks.has(blockId)) {
@@ -614,9 +570,6 @@ const getSelectedBlocksData = (): Array<{
           })
         }
       } else if (!blocks.has(blockId)) {
-        console.log(
-          `[getSelectedBlocksData] Adding block ${blockId} (full block)`
-        )
         // Block is partially selected or fully selected, include it
         blocks.set(blockId, {
           id: blockId,
@@ -627,14 +580,7 @@ const getSelectedBlocksData = (): Array<{
     }
   })
 
-  console.log(`[getSelectedBlocksData] Summary:`, {
-    totalNodesFound: nodesFound,
-    customBlocksFound,
-    blocksInMap: blocks.size
-  })
-
   const result = Array.from(blocks.values())
-  console.log('[getSelectedBlocksData] Result:', result)
   return result.length > 0 ? result : null
 }
 
@@ -803,9 +749,10 @@ const detectReplacement = (
   if (typeof replacement === 'string' && replacement.trim().startsWith('{')) {
     try {
       const parsed = JSON.parse(replacement)
+
       // If it's a JSON object with a replacement field, extract it
-      if (parsed && typeof parsed === 'object' && 'replacement' in parsed) {
-        processedReplacement = parsed.replacement
+      if (parsed && typeof parsed === 'object' && 'new_current' in parsed) {
+        processedReplacement = parsed.new_current
       }
     } catch (e) {
       // Not valid JSON, treat as regular string
@@ -821,9 +768,13 @@ const detectReplacement = (
   for (const entry of inputs) {
     if (!entry) continue
 
-    const normalized = normalizeReplacementText(entry)
-    const parsedBlocks = parseMarkdownIntoBlocks(normalized)
+    const headingLevel = entry.match(/^#+/)
+      ? entry.match(/^#+/)![0].length
+      : undefined
 
+    const normalized = normalizeReplacementText(entry)
+
+    const parsedBlocks = parseMarkdownIntoBlocks(normalized)
     const blocks: ReplacementBlockInfo[] = parsedBlocks.map(
       (block: {
         html: string
@@ -833,8 +784,8 @@ const detectReplacement = (
       }) => ({
         html: block.html,
         markdown: block.content,
-        type: block.type,
-        level: block.level
+        type: headingLevel ? 'heading' : block.type,
+        level: headingLevel ? headingLevel : undefined
       })
     )
 
@@ -1079,6 +1030,11 @@ const insertSingle = (
   const targetBlock = selectionResult.blocks[0]
   const replacementGroup = replacementResult.groups[0]
 
+  const replacementHeadingLevel =
+    replacementGroup.blocks[0].type === 'heading'
+      ? replacementGroup.blocks[0].level
+      : undefined
+
   if (!targetBlock || !replacementGroup) {
     return
   }
@@ -1160,10 +1116,19 @@ const insertSingle = (
     return
   }
 
-  const from = Math.min(targetBlock.selectionFrom, targetBlock.selectionTo)
-  const to = Math.max(targetBlock.selectionFrom, targetBlock.selectionTo)
+  const from = Math.min(targetBlock.from, targetBlock.to)
+  const to = Math.max(targetBlock.from, targetBlock.to)
 
-  editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
+  const chain = editor
+    .chain()
+    .focus()
+    .insertContentAt({ from, to }, htmlContent)
+
+  if (replacementHeadingLevel) {
+    chain.setHeading({ level: replacementHeadingLevel })
+  }
+
+  chain.run()
 }
 
 const insertMulti = (
@@ -1240,6 +1205,9 @@ const insertMulti = (
     )
 
     for (const { block, group } of sortedPairs) {
+      const replacementHeadingLevel =
+        group.blocks[0].type === 'heading' ? group.blocks[0].level : undefined
+
       const rawHtml = buildHtmlFromGroup(group)
       const replacementIsList = groupContainsList(group)
 
@@ -1356,8 +1324,16 @@ const insertMulti = (
         continue
       }
 
-      // Replace the content
-      editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
+      const chain = editor
+        .chain()
+        .focus()
+        .insertContentAt({ from, to }, htmlContent)
+
+      if (replacementHeadingLevel) {
+        chain.setHeading({ level: replacementHeadingLevel })
+      }
+
+      chain.run()
 
       // Wait for replacement to complete and get fresh state
       await new Promise((resolve) => {
@@ -1864,7 +1840,7 @@ const rewrite = async (operation: any) => {
         onResponseID: (text: string) => (responseID.value = text),
         onFinal: (result: any) => {
           replaceInputEnabled.value = true
-          rewriteResult.value = result.replacement || ''
+          rewriteResult.value = result.new_current || ''
           newCurrent.value = result.new_current || null
           newSelection.value = result.replacement || null
           lastSuccessResult.value = rewriteResult.value
@@ -2094,8 +2070,6 @@ const isConfirmCloseDialogOpen = ref(false)
 watch(
   () => activeMenu.value,
   (m) => {
-    console.log('activeMenu changed to:', m)
-
     if (m === 1 || m === 2 || m === 3) enableBubbleClickBlocker()
     else disableBubbleClickBlocker()
   }
@@ -2106,9 +2080,7 @@ function enableBubbleClickBlocker() {
   if (bubbleClickBlocker) return
 
   bubbleClickBlocker = (event: PointerEvent) => {
-    console.log('bubbleClickBlocker')
     const bubble = document.querySelector('.bubble-menu')
-    console.log(bubble)
     if (!bubble) return
 
     // click INSIDE → allow

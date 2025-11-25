@@ -93,6 +93,7 @@ import { useRuntimeConfig } from '#imports'
 
 const { $auth } = useNuxtApp()
 const { toast } = useToast()
+const route = useRoute()
 const showAlternativeLogin = ref(false)
 const backendVersion = useVersion()
 
@@ -114,7 +115,7 @@ const form = useForm({
 const onSubmit = form.handleSubmit(async (values) => {
   try {
     await $auth.login(values.email, values.password)
-    navigateTo('/')
+    navigateTo((route.query.redirect as string) || '/')
   } catch (error) {
     toast({
       title: 'Wrong username or password!',
