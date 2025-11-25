@@ -566,6 +566,8 @@ class AIService:
 
                 Do NOT use English unless {request.language} is English.
 
+                Make it concise and to the point. Don't go above 300 words.
+
                 Use the following structure:
                 - Main headers should NOT have bullet points and should be followed by a colon
                 - All content under headers should be bullet points at the inner level
@@ -667,6 +669,8 @@ class AIService:
                 Focus on:
                 1. Overall Content Quality
                 2. Main Strengths and Weaknesses
+
+                Make it concise and to the point. Don't go above 300 words.
 
                 Technical data about the page:
                 {json.dumps(request.tech_data, indent=2)}
@@ -777,6 +781,8 @@ Additional metrics: {json.dumps(request.additional_metrics)}
                 Focus on these sections (translate these section names to {request.language}):
                 1. Key metrics and trends
                 2. Performance issues and opportunities
+
+                Make it concise and to the point. Don't go above 300 words.
 
                 Avoid applying aggregate functions to the data such as summing up or averaging numbers. Either quote the existing numbers or speak in general and abstract terms like increase, decrease, minimum, maximum.
 

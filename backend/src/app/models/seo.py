@@ -680,6 +680,9 @@ class BriefKeyword(Base):
     volume: Mapped[int | None] = mapped_column(Integer, nullable=True)
     kd: Mapped[int | None] = mapped_column(Integer, nullable=True)  # Keyword Difficulty
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    rankability_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    opportunity_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    strategic_fit_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     cosine_similarity: Mapped[float | None] = mapped_column(Float, nullable=True)
     intent: Mapped[str | None] = mapped_column(String(100), nullable=True)
     suggested: Mapped[bool] = mapped_column(default=False)

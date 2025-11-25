@@ -7,6 +7,8 @@ from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
+from src.app.core.config import settings
+
 from ..core.db.crud_base import BaseCRUD
 from ..core.utils.common import get_nested
 from ..models.seo import Brief, BriefSection, SectionTemplate
@@ -165,6 +167,23 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
         query = select(self.model).filter(self.model.created_by_id == owner_id).offset(skip).limit(limit)
         result = await db.execute(query)
         return result.scalars().all()
+
+    async def get_keyword_scoring_weights(
+        self, db: AsyncSession, *, brief_id: int
+    ) -> list[float]:
+        """Get keyword scoring weights for a brief."""
+        query = select(self.model).where(self.model.id == brief_id)
+        result = await db.execute(query)
+        brief = result.scalar_one_or_none()
+        if not brief:
+            raise HTTPException(status_code=404, detail="Brief not found")
+        if not brief.analysis_metadata:
+            return settings.KEYWORD_SCORING_WEIGHTS
+        weights = brief.analysis_metadata.get(
+            "keyword_scoring_weights", settings.KEYWORD_SCORING_WEIGHTS
+        )
+        weights = [w / sum(weights) for w in weights]  # normalize weights just in case
+        return weights or []
 
 
 class BriefSectionCRUD(BaseCRUD[BriefSection, BriefSectionCreate, BriefSectionUpdate]):

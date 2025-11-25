@@ -8,9 +8,15 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..core.db.crud_base import BaseCRUD
-from ..models.seo import BriefKeyword, Keyword
-from ..schemas.keyword import BriefKeywordCreate, BriefKeywordUpdate, KeywordCreate, KeywordUpdate
+from src.app.core.db.crud_base import BaseCRUD
+from src.app.models.enums import OpportunityLabel, RankabilityLabel, StrategicFitLabel
+from src.app.models.seo import BriefKeyword, Keyword
+from src.app.schemas.keyword import (
+    BriefKeywordCreate,
+    BriefKeywordUpdate,
+    KeywordCreate,
+    KeywordUpdate,
+)
 
 
 class KeywordCRUD(BaseCRUD[Keyword, KeywordCreate, KeywordUpdate]):
@@ -156,6 +162,24 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
                 "suggested": brief_kw.suggested,
                 "ai_suggested": brief_kw.ai_suggested,
                 "score": brief_kw.score,
+                "rankability_score": brief_kw.rankability_score,
+                "opportunity_score": brief_kw.opportunity_score,
+                "strategic_fit_score": brief_kw.strategic_fit_score,
+                "rankability_label": (
+                    RankabilityLabel.classify(brief_kw.rankability_score)
+                    if brief_kw.rankability_score is not None
+                    else None
+                ),
+                "opportunity_label": (
+                    OpportunityLabel.classify(brief_kw.opportunity_score)
+                    if brief_kw.opportunity_score is not None
+                    else None
+                ),
+                "strategic_fit_label": (
+                    StrategicFitLabel.classify(brief_kw.strategic_fit_score)
+                    if brief_kw.strategic_fit_score is not None
+                    else None
+                ),
                 "cosine_similarity": brief_kw.cosine_similarity,
                 "intent_score": await get_intent_score(brief_kw, primary_intent),
             }

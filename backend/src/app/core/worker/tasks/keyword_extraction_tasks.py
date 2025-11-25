@@ -2305,6 +2305,73 @@ async def calculate_competitor_usage_and_gap(
         raise
 
 
+def calculate_rankability(row: dict[str, Any], weights: dict[str, float]) -> float:
+    """Rankability =
+
+    100 * (   w_sim   * sim_norm +   w_intent* intent_norm +   w_kd    * kd_norm +   w_gap   * gap_norm ) / (w_sim +
+    w_intent + w_kd + w_gap)
+    """
+    rankability_contribs: dict[str, float] = {
+        "intent": weights["intent_w"] * (row["intent"] / 100),
+        "similarity": weights["similarity_w"] * (row["similarity"] / 100),
+        "gap": weights["gap_w"] * (row["gap"] / 100),
+        "kd": weights["kd_w"] * (1 - (row["kd"] / 100)),  # Inverted KD
+    }
+    rankability_score = (
+        100
+        * sum(rankability_contribs.values())
+        / (
+            weights["intent_w"]
+            + weights["similarity_w"]
+            + weights["kd_w"]
+            + weights["gap_w"]
+        )
+    )
+    return rankability_score
+
+
+def calculate_opportunity(row: dict[str, Any], weights: dict[str, float]) -> float:
+    """Opportunity =
+
+    100 * (   w_sv    * sv_norm +   w_sim   * sim_norm +   w_intent* intent_norm +   w_gap   * gap_norm ) / (w_sv +
+    w_sim + w_intent + w_gap)
+    """
+    opportunity_contribs: dict[str, float] = {
+        "intent": weights["intent_w"] * (row["intent"] / 100),
+        "similarity": weights["similarity_w"] * (row["similarity"] / 100),
+        "sv": weights["sv_w"] * row["sv_norm"],  # Uses normalized SV
+        "gap": weights["gap_w"] * (row["gap"] / 100),
+    }
+    opportunity_score = (
+        100
+        * sum(opportunity_contribs.values())
+        / (
+            weights["intent_w"]
+            + weights["similarity_w"]
+            + weights["sv_w"]
+            + weights["gap_w"]
+        )
+    )
+    return opportunity_score
+
+
+def calculate_strategic_fit(row: dict[str, Any], weights: dict[str, float]) -> float:
+    """StrategicFit =
+
+    100 * (   w_sim   * sim_norm +   w_intent* intent_norm ) / (w_sim + w_intent)
+    """
+    strategic_fit_contribs: dict[str, float] = {
+        "intent": weights["intent_w"] * (row["intent"] / 100),
+        "similarity": weights["similarity_w"] * (row["similarity"] / 100),
+    }
+    strategic_fit_score = (
+        100
+        * sum(strategic_fit_contribs.values())
+        / (weights["intent_w"] + weights["similarity_w"])
+    )
+    return strategic_fit_score
+
+
 async def score_keywords(
     ctx: Mapping[str, Any],
     document_id: int,
@@ -2432,6 +2499,14 @@ async def score_keywords(
                 "keyword_scoring_weights", settings.KEYWORD_SCORING_WEIGHTS
             )
             weights = [w / sum(weights) for w in weights]  # normalize weights just in case
+
+            weights_dict: dict[str, float] = {
+                "intent_w": weights[0],
+                "sv_w": weights[1],
+                "gap_w": weights[2],
+                "similarity_w": weights[3],
+                "kd_w": weights[4],
+            }
             logger.info(f"Using scoring weights: {weights}")
 
             scored_keywords = []
@@ -2469,9 +2544,42 @@ async def score_keywords(
                 # Calculate final score using dot product for efficiency
                 features = [intent_score, volume_score, gap_score, similarity_score, difficulty_score]
                 score = sum(f * w for f, w in zip(features, weights))
+                rankability_score = calculate_rankability(
+                    {
+                        "intent": intent_score * 100,
+                        "similarity": similarity_score * 100,
+                        "gap": gap_score * 100,
+                        "kd": keyword.kd if keyword.kd is not None else 100,
+                    },
+                    weights_dict,
+                )
+                opportunity_score = calculate_opportunity(
+                    {
+                        "intent": intent_score * 100,
+                        "similarity": similarity_score * 100,
+                        "sv_norm": volume_score,
+                        "gap": gap_score * 100,
+                    },
+                    weights_dict,
+                )
+                strategic_fit_score = calculate_strategic_fit(
+                    {
+                        "intent": intent_score * 100,
+                        "similarity": similarity_score * 100,
+                    },
+                    weights_dict,
+                )
 
                 # Always update the score to ensure all keywords have a value
-                scored_keywords.append((keyword.id, score))
+                scored_keywords.append(
+                    (
+                        keyword.id,
+                        score,
+                        rankability_score,
+                        opportunity_score,
+                        strategic_fit_score,
+                    )
+                )
                 updated += 1
 
                 # Collect debug samples for the first few keywords
@@ -2485,6 +2593,9 @@ async def score_keywords(
                             "gap_score": f"{gap_score} × {weights[2]} = {gap_score * weights[2]:.4f}",
                             "similarity_score": f"{similarity_score:.4f} × {weights[3]} = {similarity_score * weights[3]:.4f}",
                             "final_score": f"{score:.4f}",
+                            "rankability_score": f"{rankability_score:.4f}",
+                            "opportunity_score": f"{opportunity_score:.4f}",
+                            "strategic_fit_score": f"{strategic_fit_score:.4f}",
                         }
                     )
 
@@ -2527,11 +2638,23 @@ async def score_keywords(
                 batch = scored_keywords[i : i + batch_size]
 
                 async with session.begin():
-                    for keyword_id, score in batch:
+                    for (
+                        keyword_id,
+                        score,
+                        rankability_score,
+                        opportunity_score,
+                        strategic_fit_score,
+                    ) in batch:
                         stmt_up = (
                             update(BriefKeyword)
                             .where(BriefKeyword.id == keyword_id)
-                            .values(score=score, updated_at=datetime.now(UTC))
+                            .values(
+                                score=score,
+                                rankability_score=rankability_score,
+                                opportunity_score=opportunity_score,
+                                strategic_fit_score=strategic_fit_score,
+                                updated_at=datetime.now(UTC),
+                            )
                         )
                         await session.execute(stmt_up)
 
