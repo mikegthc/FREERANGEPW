@@ -21,7 +21,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
     const refreshed = await $auth.refreshToken?.()
     if (!refreshed) {
       // If refresh fails, redirect to login
-      return navigateTo('/login')
+      const encodedRedirect = encodeURIComponent(to.fullPath)
+      return navigateTo(`/login?redirect=${encodedRedirect}`)
     }
   }
 })

@@ -19,4 +19,10 @@ const activePage = computed(() => {
     ? 'content_optimizer'
     : 'seo_brief'
 })
+
+const redirectCookie = useCookie('redirect')
+if (redirectCookie.value) {
+  navigateTo(redirectCookie.value)
+  redirectCookie.value = null
+}
 </script>

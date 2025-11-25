@@ -22,6 +22,17 @@ onMounted(() => {
       variant: 'destructive'
     })
   }
+
+  if (route.query.redirect) {
+    useCookie('redirect', {
+      path: '/',
+      maxAge: 60 * 60 * 24,
+      sameSite: 'strict',
+      secure: true
+    }).value = route.query.redirect as string
+  } else {
+    useCookie('redirect').value = null
+  }
 })
 
 function getErrorMessage(errorCode: string): string {
