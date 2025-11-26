@@ -475,6 +475,17 @@ STRUCTURE & QUANTITY
 - H4 (level=4) is **optional** and may be used sparingly for deeper breakdowns if clearly helpful.
 - Headings must be ordered top-down (H1 → its H2s → their H3s → optional H4s). Never orphan an H3 or H4.
 
+HEADING REUSE RULES
+- First, scan PAGE_MARKDOWN for existing markdown headings (#, ##, ###, ####).
+- Whenever an existing heading is suitable for the required role (H1/H2/H3/H4), REUSE it verbatim in the JSON output.
+- "Reuse" means:
+  - Keep the heading text exactly as it appears in PAGE_MARKDOWN (no rephrasing, no translation, no added words).
+  - Only set the appropriate "level", "reason", and "keywords_used" fields in the JSON.
+- Only write a NEW heading when:
+  - No existing heading covers that topic or intent, or
+  - All existing headings for that section are clearly unsuitable (off-topic, too vague, wrong language, or break length/SEO constraints).
+- Never modify an existing heading just to insert extra keywords; if needed, create a separate new heading instead.
+
 CONTENT & STYLE RULES
 General
 - Write in the language indicated by LANGUAGE (or inferred from PAGE_MARKDOWN). Use capitalization norms of that language.
