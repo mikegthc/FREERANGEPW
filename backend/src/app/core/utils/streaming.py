@@ -469,6 +469,7 @@ def json_sanitize_and_load(raw: str) -> tuple[dict[str, Any] | None, str | None]
     Returns (obj, error_message).
     """
     s = raw.strip()
+
     # Common case: the model returns extra text. Try to extract the first {...} block.
     start = s.find("{")
     end = s.rfind("}")
@@ -477,7 +478,23 @@ def json_sanitize_and_load(raw: str) -> tuple[dict[str, Any] | None, str | None]
     else:
         candidate = s
 
+    # 1) First, try as-is
     try:
         return json.loads(candidate), None
+    except json.JSONDecodeError as e:
+        # 2) If we hit invalid control characters, try to escape them
+        if "Invalid control character" in str(e):
+            # Replace *actual* control chars with JSON escapes.
+            # This does NOT touch already-correct '\\n' sequences from the LLM.
+            fixed = (
+                candidate.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t")
+            )
+            try:
+                return json.loads(fixed), None
+            except Exception as e2:
+                return None, f"invalid_json_after_control_char_fix: {e2}; original: {e}"
+
+        # Other JSON errors: just bubble up
+        return None, f"invalid_json: {e}"
     except Exception as e:
         return None, f"invalid_json: {e}"
