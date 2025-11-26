@@ -26,13 +26,15 @@
           <SheetContent
             class="h-screen p-0"
             side="bottom">
-            <SheetHeader class="px-3 py-3 shadow-sm border-b">
-              <SheetTitle class="flex gap-2 items-center">
-                Structure Comparison
-              </SheetTitle>
-            </SheetHeader>
+            <div class="bg-white w-full h-full flex flex-col">
+              <SheetHeader class="px-3 py-3 shadow-sm border-b">
+                <SheetTitle class="flex gap-2 items-center">
+                  Structure Comparison
+                </SheetTitle>
+              </SheetHeader>
 
-            <ContentSideMenuHeadingAIOutlineCompare />
+              <ContentSideMenuHeadingAIOutlineCompare class="flex-1 min-h-0" />
+            </div>
           </SheetContent>
         </Sheet>
         <Button
