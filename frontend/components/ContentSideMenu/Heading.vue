@@ -48,4 +48,36 @@
 import { LucideHeading1, LucideX } from 'lucide-vue-next'
 
 const emit = defineEmits(['onClose'])
+
+const currentHeadingStructure = ref<OutlineHeading[]>([])
+
+const collectHeadings = () => {
+  const editor = document.getElementById('tiptap_editor')
+
+  if (!editor) {
+    return
+  }
+
+  const headings: OutlineHeading[] = []
+  editor.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((node) => {
+    const text = node.textContent?.trim()
+    const level = Number(node.tagName.replace('H', ''))
+
+    if (!text || Number.isNaN(level)) {
+      return
+    }
+
+    headings.push({ text, level })
+  })
+
+  currentHeadingStructure.value = headings
+}
+
+if (import.meta.client) {
+  onMounted(() => {
+    nextTick(collectHeadings)
+  })
+}
+
+provide('currentHeadingStructure', currentHeadingStructure)
 </script>

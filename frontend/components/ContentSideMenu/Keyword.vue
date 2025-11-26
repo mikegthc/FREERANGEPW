@@ -39,6 +39,7 @@
                 :competitors="
                   contentStore.keywordsAnalysis?.keyword_suggestions.competitors
                 "
+                :briefId="contentStore.document?.brief_id"
                 :mode="'advanced'"
                 :show_similarity="true"
                 :scoring="scoringData"

@@ -138,7 +138,11 @@
 import { useToast } from '~/components/ui/toast'
 import { useDocumentStore } from '~/store/document'
 import type { DocumentItem } from '~/store/document'
-import { LucideArrowLeft, LucideRotateCw } from 'lucide-vue-next'
+import {
+  LucideArrowLeft,
+  LucideExternalLink,
+  LucideRotateCw
+} from 'lucide-vue-next'
 import { Button } from '~/components/ui/button'
 import { SEOStructure } from '~/components/Document'
 import type { DocumentMetadata } from '~/types/metadata'

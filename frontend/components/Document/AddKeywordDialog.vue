@@ -54,10 +54,14 @@ import { LucideLoader2 } from 'lucide-vue-next'
 
 const emit = defineEmits(['newKeywordsAdded'])
 
+const props = defineProps<{
+  briefId?: string | number
+}>()
+
 const { toast } = useToast()
 
 const route = useRoute()
-const document_id = route.params.id as string
+const document_id = (props.briefId as string) ?? (route.params.id as string)
 
 const loading = ref<boolean>(false)
 
