@@ -1111,7 +1111,7 @@ def make_shape_validator(
             "ok": ok,
             "required": True,
             "score": 1.0 if ok else 0.0,
-            "reason": None if ok else "invalid_shape",
+            "reason": None if ok else "LLM response did not match expected shape",
             "meta": {},
         }
 
@@ -1143,7 +1143,7 @@ def make_placeholder_validator(
             "ok": ok_final,
             "required": True,
             "score": 1.0 if ok_final else 0.0,
-            "reason": None if ok_final else "placeholder_integrity",
+            "reason": None if ok_final else "Response is missing required placeholders",
             "meta": meta,
         }
 
@@ -1172,7 +1172,7 @@ def make_keyword_validator(
             "ok": ok,
             "required": False,  # soft gate; failure contributes to score + may trigger retry by policy
             "score": float(ratio),  # already 0..1
-            "reason": None if ok else "keyword_coverage",
+            "reason": None if ok else "Insufficient keyword coverage",
             "meta": {"coverage": ratio, "missing": missing},
         }
 
@@ -1229,7 +1229,7 @@ async def langfuse_score_validator(
         "ok": ok,
         "required": False,
         "score": float(agg),
-        "reason": None if ok else "quality_below_threshold",
+        "reason": None if ok else "Quality score below threshold",
         "meta": {"scores": scores, "weighted": agg},
     }
 
@@ -1239,11 +1239,15 @@ def aggregate_results(results: list[ValidationResult]) -> dict[str, Any]:
     soft_scores = [r["score"] for r in results if not r["required"]]
     soft_mean = (sum(soft_scores) / len(soft_scores)) if soft_scores else 1.0
     accepted = (not forced_fail) and (soft_mean >= ACCEPT_THRESHOLD)
+    combined_reason = "\n".join(
+        [r["reason"] for r in results if not r["ok"] and r["reason"] is not None]
+    )
     return {
         "accepted": accepted,
         "forced_fail": forced_fail,
         "soft_mean": soft_mean,
         "results": results,
+        "details": combined_reason,
     }
 
 
@@ -1370,7 +1374,7 @@ async def _run_attempt_and_validate(
             "err": err,
             "response_id": response_id_local,
             "usage": usage_payload,
-            "obj": obj if report["accepted"] else None,
+            "obj": obj,
             "report": report,
             "accepted": bool(report["accepted"]),
         },
@@ -1520,9 +1524,13 @@ def _sse_rewrite_stream(
 
         # Attempt loop (0..STREAM_RETRY_LIMIT-1); attempt 0 = non-strict, >=1 = strict
         prev_response_id = getattr(rewrite_request, "response_id", None)
+        first_outcome: AttemptOutcome | None = None
+        accepted_outcome: AttemptOutcome | None = None
         accepted_obj: dict[str, Any] | None = None
+        first_obj: dict[str, Any] | None = None
         accepted_usage: dict[str, Any] | None = None
         accepted_response_id: str | None = None
+        response_id: str | None = None
 
         for attempt_idx in range(STREAM_RETRY_LIMIT):
             strict = attempt_idx >= 1
@@ -1552,10 +1560,16 @@ def _sse_rewrite_stream(
                 if evt_name == "__outcome__":
                     outcome: AttemptOutcome = payload  # type: ignore
                     prev_response_id = outcome.get("response_id") or prev_response_id
-                    if outcome.get("accepted") and outcome.get("obj"):
-                        accepted_obj = outcome["obj"]  # type: ignore[index]
-                        accepted_usage = outcome.get("usage")
-                        accepted_response_id = outcome.get("response_id")
+                    if outcome.get("obj"):
+                        if first_obj is None:
+                            first_outcome = outcome
+                            first_obj = outcome["obj"]  # type: ignore[index]
+
+                        if outcome.get("accepted"):
+                            accepted_outcome = outcome
+                            accepted_obj = outcome["obj"]  # type: ignore[index]
+                            accepted_usage = outcome.get("usage")
+                            accepted_response_id = outcome.get("response_id")
                     yield f"event: validation_report\ndata: {json.dumps(outcome['report'])}\n\n".encode()
                     # exit the inner generator; proceed to next attempt or finalize
                     continue
@@ -1567,8 +1581,13 @@ def _sse_rewrite_stream(
             if accepted_obj:
                 break
 
+        is_fallback = False
         # --- Finalize (keep your existing finalization logic, just use accepted_obj) ---
         obj = accepted_obj
+        if obj is None and first_outcome is not None:
+            obj = first_outcome["obj"]
+            response_id = first_outcome.get("response_id")
+            is_fallback = True
         if not obj or not _is_valid_rewrite_shape(obj):
             meta: dict[str, Any] = {
                 "reason": "invalid_or_failed_validation",
@@ -1579,6 +1598,8 @@ def _sse_rewrite_stream(
             yield f"event: no_op\ndata: {json.dumps(meta)}\n\n".encode()
             yield b"event: stream_done\ndata: {}\n\n"
             return
+
+        response_id = accepted_response_id if not response_id else response_id
 
         replacement: str = obj["replacement"]
         did_change: bool = obj.get("did_change", True)
@@ -1634,6 +1655,8 @@ def _sse_rewrite_stream(
             "new_selection_end": new_sel_end,
             "section_type": div_section_type if div_section_type else section_type,
             "new_current": div_new_current if div_new_current else new_current,
+            "response_id": response_id,
+            "is_fallback": is_fallback,
         }
         if getattr(rewrite_request, "keywords", None):
             assert rewrite_request.keywords is not None
@@ -1786,9 +1809,13 @@ def _sse_generate_stream(
 
         # Attempt loop (0..STREAM_RETRY_LIMIT-1); attempt 0 = non-strict, >=1 = strict
         prev_response_id = getattr(generate_request, "response_id", None)
+        first_outcome: AttemptOutcome | None = None
+        accepted_outcome: AttemptOutcome | None = None
         accepted_obj: dict[str, Any] | None = None
+        first_obj: dict[str, Any] | None = None
         accepted_usage: dict[str, Any] | None = None
         accepted_response_id: str | None = None
+        response_id: str | None = None
 
         for attempt_idx in range(STREAM_RETRY_LIMIT):
             strict = attempt_idx >= 1
@@ -1817,10 +1844,16 @@ def _sse_generate_stream(
                 if evt_name == "__outcome__":
                     outcome: AttemptOutcome = payload  # type: ignore
                     prev_response_id = outcome.get("response_id") or prev_response_id
-                    if outcome.get("accepted") and outcome.get("obj"):
-                        accepted_obj = outcome["obj"]  # type: ignore[index]
-                        accepted_usage = outcome.get("usage")
-                        accepted_response_id = outcome.get("response_id")
+                    if outcome.get("obj"):
+                        if first_obj is None:
+                            first_outcome = outcome
+                            first_obj = outcome["obj"]  # type: ignore[index]
+
+                        if outcome.get("accepted"):
+                            accepted_outcome = outcome
+                            accepted_obj = outcome["obj"]  # type: ignore[index]
+                            accepted_usage = outcome.get("usage")
+                            accepted_response_id = outcome.get("response_id")
                     yield f"event: validation_report\ndata: {json.dumps(outcome['report'])}\n\n".encode()
                     # exit the inner generator; proceed to next attempt or finalize
                     continue
@@ -1832,8 +1865,13 @@ def _sse_generate_stream(
             if accepted_obj:
                 break
 
+        is_fallback = False
         # --- Finalize (keep your existing finalization logic, just use accepted_obj) ---
         obj = accepted_obj
+        if obj is None and first_outcome is not None:
+            obj = first_outcome["obj"]
+            response_id = first_outcome.get("response_id")
+            is_fallback = True
         if not obj or not _is_valid_generate_shape(obj):
             meta: dict[str, Any] = {
                 "reason": "invalid_or_failed_validation",
@@ -1844,6 +1882,8 @@ def _sse_generate_stream(
             yield f"event: no_op\ndata: {json.dumps(meta)}\n\n".encode()
             yield b"event: stream_done\ndata: {}\n\n"
             return
+
+        response_id = accepted_response_id if not response_id else response_id
 
         replacement: str = obj["replacement"]
         did_generate: bool = obj.get("did_generate", True)
@@ -1871,6 +1911,8 @@ def _sse_generate_stream(
             "new_selection_end": new_sel_end,
             "section_type": section_types,
             "new_current": new_currents,
+            "response_id": response_id,
+            "is_fallback": is_fallback,
         }
         if getattr(generate_request, "keywords", None):
             assert generate_request.keywords is not None
