@@ -3,6 +3,7 @@ import json
 import time
 import uuid
 from collections.abc import Mapping, Sequence
+from copy import deepcopy
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
 from urllib.parse import urlparse
@@ -11,13 +12,21 @@ from arq import ArqRedis
 from bs4 import BeautifulSoup, Tag
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from fastapi_limiter.depends import RateLimiter
+from jinja2 import Template
+from langfuse import get_client as get_langfuse_client
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import String, func, select
 from sqlalchemy import cast as sa_cast
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from src.app.api.dependencies import get_arq_redis_pool, get_current_user, get_default_tenant
+from src.app.api.dependencies import (
+    get_ai_service,
+    get_arq_redis_pool,
+    get_current_user,
+    get_default_tenant,
+)
 from src.app.core.config import settings
 from src.app.core.db.database import get_db
 from src.app.core.utils.common import get_nested
@@ -30,9 +39,18 @@ from src.app.core.worker.tasks.graph_orchestrator import prepare_for_reprocessin
 from src.app.core.worker.tasks.keyword_extraction_tasks import populate_keyword_data, score_keywords
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_status_safely
 from src.app.crud.brief import crud_brief_competitors
+from src.app.crud.brief import crud_briefs as crud_briefs_v2
 from src.app.crud.competitor_analysis import get_competitor_analysis, get_competitors_by_document, get_snapshot_analysis
-from src.app.crud.keyword import crud_brief_keyword, crud_keyword
+from src.app.crud.document import crud_document_resource
+from src.app.crud.keyword import (
+    crud_brief_keyword,
+    crud_keyword,
+    numerical_intent_to_letters,
+)
 from src.app.crud.seo import crud_briefs
+from src.app.models.enums import (
+    LanguageEnum,
+)
 from src.app.models.seo import (
     Brief,
     BriefKeyword,
@@ -48,6 +66,10 @@ from src.app.models.tenant_user import TenantUser
 from src.app.models.tracked_page import TrackedPage
 from src.app.models.user import User
 from src.app.schemas.brief import BriefListResponse, BriefResponse
+from src.app.schemas.document_resource import (
+    DocumentResourceCreate,
+    DocumentResourceUpdate,
+)
 from src.app.schemas.keyword import BatchKeywordCreate, BriefKeywordCreate, BriefKeywordUpdate, KeywordCreate
 from src.app.schemas.seo import (
     BriefCompetitorAnalysis,
@@ -66,6 +88,7 @@ from src.app.schemas.seo import (
     SectionHeadingUpdate,
     SectionTextUpdate,
 )
+from src.app.services.ai_service import AIService
 
 router = APIRouter(tags=["briefs"])
 
@@ -2252,3 +2275,233 @@ async def create_brief_keyword(
     )
 
     return keywords
+
+
+def _render_prompt(prompt_name: str, ctx: dict[str, Any]) -> str:
+    langfuse = get_langfuse_client()
+    prompt = langfuse.get_prompt(prompt_name)
+    return Template(prompt.get_langchain_prompt()).render(**ctx).strip()
+
+
+@router.get("/{brief_id}/keyword_reasoning/{brief_keyword_id}")
+async def get_keyword_reasoning(
+    brief_id: int,
+    brief_keyword_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+) -> dict[str, Any]:
+    document_resource = await crud_document_resource.get_latest_by_type(
+        db,
+        document_id=brief_id,
+        resource_type="keyword_reasonings",
+    )
+
+    if document_resource is None or document_resource.content is None:
+        # No cache at all → generate fresh and return
+        return await generate_keyword_reasoning(
+            brief_id=brief_id,
+            brief_keyword_id=brief_keyword_id,
+            refresh=True,
+            db=db,
+            current_user=current_user,
+            ai_service=ai_service,
+        )
+
+    ref_weights = await crud_briefs_v2.get_keyword_scoring_weights(
+        db, brief_id=brief_id
+    )
+    cached_weights = document_resource.content.get("weights") or None
+    cached_reasonings: dict[str, dict[str, Any]] = (
+        document_resource.content.get("reasonings") or {}
+    )
+
+    # If weights changed, rebuild from scratch.
+    if not cached_weights or cached_weights != ref_weights:
+        return await generate_keyword_reasoning(
+            brief_id=brief_id,
+            brief_keyword_id=brief_keyword_id,
+            refresh=True,
+            ref_weights=ref_weights,
+            db=db,
+            current_user=current_user,
+            ai_service=ai_service,
+        )
+
+    # If we don't have this keyword yet, just add it (keeping other reasonings).
+    reasoning = cached_reasonings.get(str(brief_keyword_id))
+    if reasoning is None:
+        return await generate_keyword_reasoning(
+            brief_id=brief_id,
+            brief_keyword_id=brief_keyword_id,
+            refresh=False,
+            ref_weights=ref_weights,
+            db=db,
+            current_user=current_user,
+            ai_service=ai_service,
+        )
+
+    # Cache hit 🎯
+    return reasoning
+
+
+@router.post("/{brief_id}/generate_keyword_reasoning/{brief_keyword_id}")
+@observe(name="generate_keyword_reasoning", as_type="generation")
+async def generate_keyword_reasoning(
+    brief_id: int,
+    brief_keyword_id: int,
+    refresh: bool = False,
+    ref_weights: list[float] | None = None,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    ai_service: AIService = Depends(get_ai_service),
+) -> dict[str, Any]:
+    # 1) Validate base entities
+    if (db_brief := await crud_briefs.get(db, id=brief_id)) is None:
+        raise HTTPException(status_code=404, detail="Brief not found")
+
+    db_brief_keyword = await crud_brief_keyword.get(db, id=brief_keyword_id)
+    if db_brief_keyword is None:
+        raise HTTPException(status_code=404, detail="BriefKeyword not found")
+
+    # 2) Compute reference weights if not passed in
+    if ref_weights is None:
+        ref_weights = await crud_briefs_v2.get_keyword_scoring_weights(
+            db, brief_id=brief_id
+        )
+
+    # 3) Load existing document_resource for this content_optimization
+    document_resource = await crud_document_resource.get_latest_by_type(
+        db,
+        document_id=brief_id,
+        resource_type="keyword_reasonings",
+    )
+
+    # We will build / modify this `doc_content` dict
+    doc_content: dict[str, Any]
+
+    if document_resource is None or document_resource.content is None or refresh:
+        # Either no cache, or caller explicitly wants to refresh everything.
+        doc_content = {
+            "weights": ref_weights,
+            "reasonings": {},  # empty; we’ll start refilling
+        }
+    else:
+        # Start from existing content
+        doc_content = deepcopy(document_resource.content)
+        cached_weights = doc_content.get("weights") or []
+
+        # If weights changed, invalidate all old reasonings
+        if cached_weights != ref_weights:
+            doc_content = {
+                "weights": ref_weights,
+                "reasonings": {},
+            }
+        else:
+            # Make sure keys exist
+            doc_content.setdefault("reasonings", {})
+
+    # 4) Build prompt context for the AI
+    language = (
+        db_brief.language.value if isinstance(db_brief.language, LanguageEnum) else None
+    )
+    focus_keyword = db_brief.focus_keyword
+    # Use the primary keyword intent for now
+    db_primary_keyword = await crud_brief_keyword.get_brief_primary_keyword(
+        db, document_id=brief_id
+    )
+    page_type = (
+        await numerical_intent_to_letters(db_primary_keyword.intent)
+        if db_primary_keyword and db_primary_keyword.intent
+        else "Informational"
+    )
+
+    ctx = {
+        "language": language or None,
+        "focus_keyword": focus_keyword,
+        "page_intent": ", ".join(page_type),
+        "weights": ref_weights,
+        "keyword": db_brief_keyword.keyword.keyword_text,
+        "rankability_score": db_brief_keyword.rankability_score,
+        "opportunity_score": db_brief_keyword.opportunity_score,
+        "strategic_fit_score": db_brief_keyword.strategic_fit_score,
+        "similarity": db_brief_keyword.cosine_similarity,
+        "intent_labels": ", ".join(
+            await numerical_intent_to_letters(db_brief_keyword.intent)
+        ),
+        "sv": db_brief_keyword.volume,
+        "kd": db_brief_keyword.kd,
+        "competitors_used": (
+            sum(
+                1
+                for x in db_brief_keyword.competitor_usage.get("competitor_usage", [])
+                if x > 0
+            )
+            if db_brief_keyword.competitor_usage
+            else 0
+        ),
+        "usage_counts": db_brief_keyword.competitor_usage,
+    }
+
+    rendered_user = _render_prompt("keyword_reasonings/user", ctx)
+    rendered_system = _render_prompt("keyword_reasonings/system", {})
+
+    response = await ai_service.create_chat_completion(
+        messages=[
+            {"role": "user", "content": rendered_user},
+            {"role": "system", "content": rendered_system},
+        ]
+    )
+    if not response.choices or response.choices[0].message.content is None:
+        raise HTTPException(status_code=500, detail="AI service returned no response")
+
+    content = response.choices[0].message.content
+
+    # Allow the model to wrap JSON in ``` blocks
+    if content.startswith("```") and content.endswith("```"):
+        content = "\n".join(content.split("\n")[1:-1])
+
+    content_lines = [line for line in content.split("\n") if line.strip() != ""]
+    # In this dict, even lines are keys, odd lines are values, create a dict like that
+    reasoning = {
+        content_lines[i]: content_lines[i + 1] for i in range(0, len(content_lines), 2)
+    }
+
+    # 5) Merge this reasoning into the cache
+    reasonings: dict[str, Any] = doc_content.setdefault("reasonings", {})
+    reasonings[str(brief_keyword_id)] = reasoning
+
+    # Always keep weights in sync
+    doc_content["weights"] = ref_weights
+
+    # 6) Persist to DB: create or update
+    if document_resource is None or document_resource.content is None:
+        # Create a new row
+        document_resource = await crud_document_resource.create(
+            db,
+            obj_in=DocumentResourceCreate(
+                document_id=brief_id,
+                resource_type="keyword_reasonings",
+                content=doc_content,
+            ),
+        )
+    else:
+        # Update existing row
+        document_resource = await crud_document_resource.update(
+            db,
+            db_obj=document_resource,
+            obj_in=DocumentResourceUpdate(content=doc_content),
+        )
+
+    if document_resource is None or document_resource.content is None:
+        raise HTTPException(
+            status_code=500, detail="Failed to save generated keyword reasoning"
+        )
+    db_keyword_reasonings = document_resource.content
+    db_reasonings: dict[str, dict[str, Any]] = (
+        db_keyword_reasonings.get("reasonings") or {}
+    )
+    db_reasoning = db_reasonings.get(str(brief_keyword_id))
+
+    # For this endpoint, return only this keyword’s reasoning
+    return db_reasoning or {}
