@@ -91,6 +91,7 @@
         :replace-input-enabled="replaceInputEnabled"
         :is-multi-rewrite="true"
         :error-message="errorMessage"
+        :is-fallback="isFallback"
         @accept="acceptText"
         @tryagain="generate(generatePayload)"
         @discard="discard"
@@ -220,7 +221,7 @@ const responseID = ref<string | null>(null)
 const generatedResult = ref('')
 const replaceInputEnabled = ref(false)
 const newCurrent = ref<string | null>(null)
-
+const isFallback = ref(false)
 const generate = async (operation: any) => {
   const blockID = getSelectionCustomBlockID()
   const documentID = contentStore.document?.id
@@ -236,6 +237,7 @@ const generate = async (operation: any) => {
   replaceInputEnabled.value = false
   generatedResult.value = ''
   errorMessage.value = ''
+  isFallback.value = false
   step.value = 'ai-result'
 
   DocumentService.generateContentDocumentContent(
@@ -256,6 +258,12 @@ const generate = async (operation: any) => {
         newCurrent.value = result.new_current
         lastSuccessResult.value = generatedResult.value
         replaceInputEnabled.value = true
+        isFallback.value = result.is_fallback || false
+      },
+      onValidationReport: (report: any) => {
+        if (!report.accepted) {
+          errorMessage.value = report.details || 'Validation failed'
+        }
       },
       onNoOp: (result: any) => {
         if (lastSuccessResult.value) {

@@ -18,7 +18,7 @@
   <div
     v-else
     class="relative flex flex-col items-start w-[50rem] rounded-md border color-border color-bg shadow-md max-h-[80vh] overflow-y-auto text-sm">
-    <div class="flex flex-col gap-3 p-3">
+    <div class="flex flex-col gap-3 p-3 self-stretch">
       <div
         class="w-full bg-red-50 border border-red-200 rounded-md px-3 py-2 mb-1"
         v-if="errorMessage">
@@ -51,7 +51,7 @@
           @click="acceptText"
           :disabled="!replaceInputEnabled">
           <LucideCheck class="w-3.5 h-3.5 text-white" />
-          Accept
+          {{ isFallback ? 'Accept Anyway' : 'Accept' }}
         </button>
         <button
           class="flex items-center gap-1.5 px-3 py-1.5 hover:bg-accent text-foreground rounded-md transition-colors border border-border bg-white"
@@ -113,6 +113,7 @@ const props = defineProps<{
   isMultiRewrite?: boolean
   replaceInputEnabled?: boolean
   errorMessage?: string
+  isFallback?: boolean
 }>()
 
 const promptInput = ref('')

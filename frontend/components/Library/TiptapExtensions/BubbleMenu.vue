@@ -155,6 +155,7 @@
         :is-multi-rewrite="isMultiRewrite"
         :replace-input-enabled="replaceInputEnabled"
         :error-message="errorMessage"
+        :is-fallback="isFallback"
         @accept="replaceText"
         @tryagain="rewrite(rewritePayload)"
         @discard="discard"
@@ -273,6 +274,7 @@ const rewriteResult = ref('')
 const lastSuccessResult = ref('')
 const replaceInputEnabled = ref(true)
 const errorMessage = ref('')
+const isFallback = ref(false)
 const phSelectOpen = ref(false)
 const phSelectedItem = computed(() =>
   phItems.find((e) => e.value === phSelectCurrentType.value)
@@ -1775,6 +1777,7 @@ const rewrite = async (operation: any) => {
 
     rewriteResult.value = ''
     activeMenu.value = 3
+    isFallback.value = false
 
     DocumentService.rewriteMultiContentDocumentContent(
       documentID,
@@ -1786,12 +1789,18 @@ const rewrite = async (operation: any) => {
           rewriteResult.value += chunk
         },
         onResponseID: (text: string) => (responseID.value = text),
+        onValidationReport: (report: any) => {
+          if (!report.accepted) {
+            errorMessage.value = report.details || 'Validation failed'
+          }
+        },
         onFinal: (result: any) => {
           // Handle multi-rewrite response
           // The result should contain replacement array and other fields
           rewriteResult.value = JSON.stringify(result)
           replaceInputEnabled.value = true
           lastSuccessResult.value = rewriteResult.value
+          isFallback.value = result.is_fallback || false
         },
         onNoOp: (result: any) => {
           if (lastSuccessResult.value) {
@@ -1828,6 +1837,7 @@ const rewrite = async (operation: any) => {
 
     rewriteResult.value = ''
     activeMenu.value = 3
+    isFallback.value = false
 
     DocumentService.rewriteContentDocumentContent(
       documentID,
@@ -1844,6 +1854,12 @@ const rewrite = async (operation: any) => {
           newCurrent.value = result.new_current || null
           newSelection.value = result.replacement || null
           lastSuccessResult.value = rewriteResult.value
+          isFallback.value = result.is_fallback || false
+        },
+        onValidationReport: (report: any) => {
+          if (!report.accepted) {
+            errorMessage.value = report.details || 'Validation failed'
+          }
         },
         onNoOp: (result: any) => {
           rewriteResult.value = ''
