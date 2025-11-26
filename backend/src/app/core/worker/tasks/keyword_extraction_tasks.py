@@ -10,6 +10,7 @@ import json
 import re
 from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import UTC, datetime
+from json import JSONDecodeError
 from typing import Any, cast
 
 import numpy as np
@@ -18,7 +19,7 @@ from arq.jobs import Job
 from arq.worker import Retry
 from langfuse import observe
 from loguru import logger
-from sqlalchemy import Table, func, or_, select, update
+from sqlalchemy import Row, Table, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -564,30 +565,99 @@ class KeywordAIService:
 
             if self.mock:
                 return self._get_mock_intents(request)
-            prompt = """You are an expert SEO manager tasked with improving Allianz's Website pages. You are given a list of keywords in {Language} language, and your task is to identify the search intent behind each keyword. For each entry, only output the intent numbers.
-            An entry can have more than one search intent. Separate an entry's keyword intents with comma if there is more than one.
-            Do not include any additional text. Do not include any enumeration or bullet for entries. Use the following numbers instead of full intention names:
-            Navigational: 0
-            Informational: 1
-            Commercial: 2
-            Transactional: 3
-            ========
-            Example input:
+            prompt = r"""You are an expert SEO manager tasked with improving Allianz's website pages.
+You are given a list of search keywords in {Language}.
 
-            etf kosten beispiele
-            etf sparplan rechner mit prognose
-            ========
-            Example output:
+Your task:
 
-            2
-            2, 3
-            ========
+1. Determine the search intent(s) for each keyword.
+2. Use the following numeric labels (instead of full names):
 
-            Input keywords:
+   * Informational: `0`
+   * Navigational: `1`
+   * Commercial: `2`
+   * Transactional: `3`
+3. A keyword can have more than one intent.
+4. Never change the keyword text in the output:
 
-            <keywords>
-            {Keywords}
-            </keywords>""".format(Language=request.language, Keywords="\n".join(request.keywords))
+   * Do not translate, fix spelling, or change casing.
+   * Keep the keyword exactly as provided, including spaces and special characters.
+
+### Output requirements
+
+* Return **only valid JSON**.
+* The JSON must be an **array of objects**.
+* Each object must contain:
+
+  * `"keyword"`: the keyword string exactly as in the input.
+  * `"intents"`: an array of one or more intent numbers (`0`, `1`, `2`, `3`).
+
+### JSON Schema for the output
+
+Your output **must** conform to the following JSON Schema:
+
+```json
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "KeywordIntentList",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["keyword", "intents"],
+    "properties": {
+      "keyword": {
+        "type": "string",
+        "description": "The original keyword exactly as provided in the input. Must not be modified, translated, or corrected."
+      },
+      "intents": {
+        "type": "array",
+        "description": "List of search intent labels for this keyword.",
+        "items": {
+          "type": "integer",
+          "enum": [0, 1, 2, 3],
+          "description": "0=Informational, 1=Navigational, 2=Commercial, 3=Transactional"
+        },
+        "minItems": 1,
+        "uniqueItems": true
+      }
+    },
+    "additionalProperties": false
+  }
+}
+```
+
+### Example
+
+**Example input:**
+
+etf kosten beispiele
+etf sparplan rechner mit prognose
+
+**Example output:**
+
+```json
+[
+  {
+    "keyword": "etf kosten beispiele",
+    "intents": [2]
+  },
+  {
+    "keyword": "etf sparplan rechner mit prognose",
+    "intents": [2, 3]
+  }
+]
+```
+
+Now analyze the following keywords and respond **only** with JSON that conforms to the schema above:
+
+<keywords>
+{Keywords}
+</keywords>
+""".replace(
+                "{Keywords}", "\n".join(request.keywords)
+            ).replace(
+                "{Language}", request.language
+            )
 
             # Ensure AI service is initialized
             assert self._ai_service is not None, "AI service not initialized properly"
@@ -608,9 +678,9 @@ class KeywordAIService:
                 if (content := response.choices[0].message.content) is None:
                     logger.warning("Received empty response from OpenAI for keyword intents")
                     return KeywordIntentResponse(intents=[], error="Empty response from AI")
-                intents = [intent.replace(",", "").replace(" ", "") for intent in content.split("\n")]
+                intents = json.loads(content)
                 return KeywordIntentResponse(intents=intents)
-            except (IndexError, ValueError) as e:
+            except (IndexError, ValueError, JSONDecodeError) as e:
                 logger.error(f"Error parsing OpenAI response: {str(e)}")
                 return KeywordIntentResponse(intents=[], error=f"Failed to parse AI response: {str(e)}")
         except Retry:
@@ -3885,80 +3955,119 @@ async def get_keyword_intents(
             total_keywords = len(keywords_to_process)
             processed = 0
             updated = 0
+            INTENT_CONCURRENCY = 5
 
-            # Process in batches to avoid overwhelming the API
-            for i in range(0, total_keywords, batch_size):
-                batch = keywords_to_process[i : i + batch_size]
+            sem = asyncio.Semaphore(INTENT_CONCURRENCY)
 
-                # Extract keyword texts and create mapping
+            async def fetch_intents_for_batch(
+                batch_index: int, batch: Sequence[Row[tuple[BriefKeyword, str]]]
+            ) -> tuple[
+                int,
+                Sequence[Row[tuple[BriefKeyword, str]]],
+                dict[str, BriefKeyword],
+                KeywordIntentResponse | None,
+            ]:
+                """Only talks to the LLM and returns what we need to update later.
+
+                No DB access here to avoid sharing the session concurrently.
+                """
                 keyword_texts = [kw_text for _, kw_text in batch]
                 keyword_map = {kw_text: brief_kw for brief_kw, kw_text in batch}
 
-                # Create intent request
                 request = KeywordIntentRequest(
-                    keywords=keyword_texts, language=document.language.value
+                    keywords=keyword_texts,
+                    language=document.language.value,
                 )
 
-                # Get intents from AI service
-                try:
-                    logger.info(f"Getting intents for batch of {len(keyword_texts)} keywords")
-                    response = await ai_service.get_keyword_intents(request)
-
-                    if response.error:
-                        logger.error(f"Error getting intents: {response.error}")
-                        continue
-
-                    # Process results
-                    if len(response.intents) != len(keyword_texts):
-                        logger.debug(response)
-                        logger.warning(
-                            f"Intent response length mismatch: got {len(response.intents)}, expected {len(keyword_texts)}"
+                async with sem:
+                    try:
+                        logger.info(
+                            f"[batch {batch_index}] Getting intents for {len(keyword_texts)} keywords"
                         )
-                        # Try to process as many as we can
+                        response = await ai_service.get_keyword_intents(request)
+                        if response.error:
+                            logger.error(
+                                f"[batch {batch_index}] Error getting intents: {response.error}"
+                            )
+                            return batch_index, batch, keyword_map, None
+                        return batch_index, batch, keyword_map, response
+                    except Exception as e:
+                        logger.error(
+                            f"[batch {batch_index}] Error processing intent batch: {e}"
+                        )
+                        return batch_index, batch, keyword_map, None
 
-                    # Update keywords with intents
-                    async with session.begin():
-                        for idx, intent in enumerate(response.intents):
-                            if idx >= len(keyword_texts):
-                                break
+            # 1) Schedule all LLM calls in parallel (with concurrency limit)
+            tasks = []
+            for idx, i in enumerate(range(0, total_keywords, batch_size)):
+                batch = cast(
+                    Sequence[Row[tuple[BriefKeyword, str]]],
+                    keywords_to_process[i : i + batch_size],
+                )
+                tasks.append(asyncio.create_task(fetch_intents_for_batch(idx, batch)))
 
-                            keyword_text = keyword_texts[idx]
-                            brief_keyword = keyword_map.get(keyword_text)
+            # gather keeps order, but we also return batch_index just in case
+            results: list[
+                tuple[
+                    int,
+                    Sequence[Row[tuple[BriefKeyword, str]]],
+                    dict[str, BriefKeyword],
+                    KeywordIntentResponse | None,
+                ]
+            ] = await asyncio.gather(*tasks)
 
-                            if brief_keyword and intent:
-                                # Clean intent value
-                                intent_value = intent.strip()
-                                if intent_value not in ["1", "2", "3"]:
-                                    # Default to informational if invalid
-                                    intent_value = "1"
-
-                                brief_keyword.intent = intent_value
-                                brief_keyword.updated_at = datetime.now(UTC)
-                                session.add(brief_keyword)
-                                updated += 1
-
-                    # Update processed count
+            # 2) Apply DB updates & progress **sequentially**
+            #    (safe to reuse the same session)
+            for batch_index, batch, keyword_map, response in results:
+                if not response:
+                    # LLM call failed; skip this batch
                     processed += len(batch)
+                    continue
 
-                    # Update progress
-                    progress = min(10 + (80 * processed // total_keywords), 90)
-                    if redis:
-                        await update_task_status(
-                            redis=redis,
-                            task_key=task_key,
-                            status="running",
-                            progress=progress,
-                            task_name="intents",
-                            metadata={"processed": processed, "updated": updated, "total": total_keywords},
-                        )
+                keyword_texts = [kw_text for _, kw_text in batch]
 
-                    # Add a small delay between batches to avoid rate limits
-                    if i + batch_size < total_keywords:
-                        await asyncio.sleep(1)
+                if len(response.intents) != len(keyword_texts):
+                    logger.debug(response)
+                    logger.warning(
+                        f"[batch {batch_index}] Intent response length mismatch: "
+                        f"got {len(response.intents)}, expected {len(keyword_texts)}"
+                    )
+                    # still try to process what we have
 
-                except Exception as batch_error:
-                    logger.error(f"Error processing intent batch: {str(batch_error)}")
-                    # Continue with next batch instead of failing entire process
+                # Update keywords with intents in a transaction
+                async with session.begin():
+                    for keyword_intent_resp in response.intents:
+                        keyword_text = keyword_intent_resp.keyword
+                        intents = keyword_intent_resp.intents
+                        brief_keyword = keyword_map.get(keyword_text)
+                        if brief_keyword and intents:
+                            filtered_intents = [
+                                intent for intent in intents if intent in range(0, 4)
+                            ]
+                            intent_value = "".join(str(x) for x in filtered_intents)
+                            brief_keyword.intent = intent_value or "0"  # Default to "0"
+                            brief_keyword.updated_at = datetime.now(UTC)
+                            session.add(brief_keyword)
+                            updated += 1
+
+                # Update processed count
+                processed += len(batch)
+
+                # Update progress
+                progress = min(10 + (80 * processed // total_keywords), 90)
+                if redis:
+                    await update_task_status(
+                        redis=redis,
+                        task_key=task_key,
+                        status="running",
+                        progress=progress,
+                        task_name="intents",
+                        metadata={
+                            "processed": processed,
+                            "updated": updated,
+                            "total": total_keywords,
+                        },
+                    )
 
             # Update document metadata with completion information
             async with session.begin():
