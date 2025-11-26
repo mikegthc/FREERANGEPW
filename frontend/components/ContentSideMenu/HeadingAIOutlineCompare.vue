@@ -17,21 +17,20 @@
           </div>
           <div class="flex-1 overflow-y-auto">
             <div
-              v-for="heading in contentStore.keywordsAnalysis
-                ?.keyword_placement_suggestions"
+              v-for="heading in currentHeadingStructure"
               class="bg-red-50 h-[34.75px] px-[13.25px] py-[7.5px] flex items-center gap-[7.5px]">
-              <div class="flex items-center gap-[7.5px] flex-1 pl-0">
+              <div class="flex items-center gap-[7.5px] flex-1 pl-0 min-w-0">
                 <div
-                  :class="
-                    getHeadingColorClasses(Number(heading.type.substring(1, 2)))
-                  "
+                  :class="getHeadingColorClasses(heading.level)"
                   class="border rounded-[5.5px] h-[17px] px-[8.5px] py-px flex items-center justify-center text-[11.25px] font-['Geist:Medium',sans-serif] font-medium leading-[15px] shrink-0 capitalize">
-                  {{ `${heading.type}` }}
+                  {{ `h${heading.level}` }}
                 </div>
-                <p
-                  class="text-[13.125px] text-[#07153e] leading-[18.75px] truncate">
-                  {{ heading.text }}
-                </p>
+                <div class="min-w-0">
+                  <p
+                    class="text-[13.125px] text-[#07153e] leading-[18.75px] truncate">
+                    {{ heading.text }}
+                  </p>
+                </div>
               </div>
               <span
                 class="text-[#e7000b] text-[11.25px] leading-[15px] shrink-0">
@@ -57,16 +56,17 @@
             <div
               v-for="heading in contentStore.aiOutline?.headings"
               class="bg-green-50 h-[34.75px] px-[13.25px] py-[7.5px] flex items-center gap-[7.5px]">
-              <div class="flex items-center gap-[7.5px] flex-1 pl-0">
+              <div class="flex items-center gap-[7.5px] flex-1 pl-0 min-w-0">
                 <div
-                  :class="getHeadingColorClasses(heading.level)"
                   class="border rounded-[5.5px] h-[17px] px-[8.5px] py-px flex items-center justify-center text-[11.25px] font-['Geist:Medium',sans-serif] font-medium leading-[15px] shrink-0 capitalize">
                   {{ `h${heading.level}` }}
                 </div>
-                <p
-                  class="text-[13.125px] text-[#07153e] leading-[18.75px] truncate">
-                  {{ heading.text }}
-                </p>
+                <div class="min-w-0">
+                  <p
+                    class="text-[13.125px] text-[#07153e] leading-[18.75px] truncate">
+                    {{ heading.text }}
+                  </p>
+                </div>
               </div>
               <span
                 class="text-[#00a63e] text-[11.25px] leading-[15px] shrink-0">
@@ -79,7 +79,7 @@
 
       <!-- Legend -->
       <div
-        class="bg-[#fafbfd] border border-[#ebecf1] rounded-[7.5px] px-4 py-4 shrink-0 hidden">
+        class="bg-[#fafbfd] border border-[#ebecf1] rounded-[7.5px] px-4 py-4 shrink-0 invisible">
         <div class="flex items-center gap-6">
           <span class="text-[11.25px] text-[#394465] leading-[15px]">
             Legend:
@@ -140,6 +140,9 @@
 import { useContentStore } from '~/store/content'
 
 const contentStore = useContentStore()
+
+const currentHeadingStructure =
+  inject<Ref<OutlineHeading[]>>('currentHeadingStructure') ?? ref([])
 
 const getHeadingColorClasses = (type: number) => {
   switch (type) {

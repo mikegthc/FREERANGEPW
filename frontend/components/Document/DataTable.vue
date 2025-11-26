@@ -83,6 +83,9 @@
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
+                <DocumentAddKeywordDialog
+                  :briefId="props.briefId"
+                  @newKeywordsAdded="newKeywordsAdded" />
               </div>
             </div>
           </div>
@@ -344,10 +347,10 @@ import type { Scoring } from '~/types/metadata'
 
 const { toast } = useToast()
 const route = useRoute()
-const document_id = route.params.id as string
 
 const props = defineProps<{
   data: KeywordData[]
+  briefId?: string | number
   competitors: Competitor[]
   mode: string
   loading?: boolean
@@ -355,6 +358,8 @@ const props = defineProps<{
   show_similarity?: boolean
   scoring?: Scoring
 }>()
+
+const document_id = (props.briefId as string) ?? (route.params.id as string)
 
 const loading = ref(props.loading ?? false)
 watch(
@@ -395,6 +400,33 @@ const columnHelper = createColumnHelper<KeywordData>()
 let columns: any[] = []
 
 if (advancedMode) {
+  columns.push(
+    columnHelper.accessor('select', {
+      header: ({ table }) => {
+        const childElement = h(Checkbox, {
+          modelValue:
+            table.getIsAllPageRowsSelected() ||
+            (table.getIsSomePageRowsSelected() && 'indeterminate'),
+          'onUpdate:modelValue': (value) =>
+            table.toggleAllPageRowsSelected(!!value),
+
+          ariaLabel: 'Select all'
+        })
+
+        return h(
+          'div',
+          { class: 'flex h-9 items-center cursor-pointer w-8' },
+          childElement
+        )
+      },
+      cell: ({ row }) =>
+        h(Checkbox, {
+          modelValue: row.getIsSelected(),
+          'onUpdate:modelValue': (value) => row.toggleSelected(!!value),
+          ariaLabel: 'Select row'
+        })
+    })
+  )
   columns.push(
     columnHelper.accessor('suggested', {
       enablePinning: true,
