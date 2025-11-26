@@ -83,10 +83,17 @@ class KeywordIntentRequest(BaseModel):
     language: str = Field(..., min_length=2, max_length=5)
 
 
+class SingleKeywordIntentResponse(BaseModel):
+    """Response model for single keyword intent."""
+
+    keyword: str = Field(..., min_length=1)
+    intents: list[int] = Field(..., min_length=1)
+
+
 class KeywordIntentResponse(BaseModel):
     """Response model for keyword intent."""
 
-    intents: list[str] = Field(default_factory=list)
+    intents: list[SingleKeywordIntentResponse] = Field(default_factory=list)
     error: str | None = None
 
 
