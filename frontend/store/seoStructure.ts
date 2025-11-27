@@ -29,6 +29,12 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
 
   // Suggested values based on competitor analysis
   const suggestedWordCount = ref(0)
+  const suggestedWordCountMin = computed(() => {
+    return Math.round(suggestedWordCount.value * 0.85)
+  })
+  const suggestedWordCountMax = computed(() => {
+    return Math.round(suggestedWordCount.value * 1.15)
+  })
   const suggestedHeadlineCount = ref(0)
   const suggestedHeadlineCountMin = ref(0)
   const suggestedHeadlineCountMax = ref(0)
@@ -79,7 +85,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   })
 
   const wordsIssues = reactive({
-    word_count_exceeds_suggested: false,
+    word_count_in_range: false,
     headings_word_count_in_range: false
   })
 
@@ -191,10 +197,9 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
 
     if (headingWordCounts.length > 0) {
       // Calculate min and max from competitor data with some tolerance
-      const sorted = [...headingWordCounts].sort((a, b) => a - b)
       const median = calculateMedian(headingWordCounts)
-      const minPercent = 0.8 // 80% of median as minimum
-      const maxPercent = 1.2 // 120% of median as maximum
+      const minPercent = 0.85 // 85% of median as minimum
+      const maxPercent = 1.15 // 115% of median as maximum
 
       suggestedHeadingWordCountMin.value = Math.round(median * minPercent)
       suggestedHeadingWordCountMax.value = Math.round(median * maxPercent)
@@ -654,7 +659,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
    */
   const calculateWordIssues = (editor: HTMLElement | null) => {
     if (!editor) {
-      wordsIssues.word_count_exceeds_suggested = false
+      wordsIssues.word_count_in_range = false
       wordsIssues.headings_word_count_in_range = false
       return
     }
@@ -664,8 +669,9 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
 
     // Issue 1: Current total word count is greater than suggested wordcount
     // This is an issue (should be false when wordCount > suggestedWordCount)
-    wordsIssues.word_count_exceeds_suggested =
-      wordCount.value >= suggestedWordCount.value
+    wordsIssues.word_count_in_range =
+      wordCount.value >= suggestedWordCountMin.value &&
+      wordCount.value <= suggestedWordCountMax.value
 
     // Issue 2: Current word count of the headings are in suggested range
     // This is good (should be true when in range)
@@ -828,6 +834,8 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
 
     // Suggested values state
     suggestedWordCount,
+    suggestedWordCountMin,
+    suggestedWordCountMax,
     suggestedHeadlineCount,
     suggestedHeadlineCountMin,
     suggestedHeadlineCountMax,

@@ -41,7 +41,7 @@
             <div class="pt-1 shrink-0">
               <LucideCheck
                 class="w-4 h-4 color-icon-success"
-                v-if="wordsIssues.word_count_exceeds_suggested" />
+                v-if="wordsIssues.word_count_in_range" />
               <LucideTriangleAlert
                 class="w-4 h-4 color-icon-warning"
                 v-else />
@@ -49,7 +49,8 @@
             <div class="text-sm flex-1 color-text-muted">
               Current total word count is {{ wordCount }}
               <br />
-              Suggested: {{ suggestedWordCount }}
+              Suggested: {{ Math.round(suggestedWordCountMin) }} -
+              {{ Math.round(suggestedWordCountMax) }} words
             </div>
           </div>
           <div class="flex gap-2">
@@ -62,10 +63,11 @@
                 v-else />
             </div>
             <div class="text-sm flex-1 color-text-muted">
-              Current word count of the headings is {{ headingWordCount }}
+              Current word count of the headings is
+              {{ Math.round(headingWordCount) }}
               <br />
-              Suggested: {{ suggestedHeadingWordCountMin }} -
-              {{ suggestedHeadingWordCountMax }}
+              Suggested: {{ Math.round(suggestedHeadingWordCountMin) }} -
+              {{ Math.round(suggestedHeadingWordCountMax) }}
             </div>
           </div>
         </div>
@@ -85,7 +87,8 @@ const seoStructureStore = useSeoStructureStore()
 const {
   wordsIssues,
   wordCount,
-  suggestedWordCount,
+  suggestedWordCountMin,
+  suggestedWordCountMax,
   headingWordCount,
   suggestedHeadingWordCountMin,
   suggestedHeadingWordCountMax
