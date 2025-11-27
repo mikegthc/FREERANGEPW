@@ -46,7 +46,7 @@
             <div class="text-sm flex-1 color-text-muted">
               Current internal link count is {{ internalLinkCount }}
               <br />
-              Suggested: {{ suggestedInternalLinkCount }}
+              Suggested: {{ suggestedInternalLinkCount }}+
             </div>
           </div>
           <div class="flex gap-2">
@@ -61,7 +61,7 @@
             <div class="text-sm flex-1 color-text-muted">
               Current external link count is {{ externalLinkCount }}
               <br />
-              Suggested: {{ suggestedExternalLinkCount }}
+              Suggested: {{ suggestedExternalLinkCount }}+
             </div>
           </div>
         </div>
