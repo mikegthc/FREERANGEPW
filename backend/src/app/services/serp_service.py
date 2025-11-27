@@ -87,7 +87,7 @@ class SerpApiRequest(BaseModel):
             "hl": self.hl,
             "location": self.location,
             "api_key": settings.SERPAPI_KEY,
-            "engine": "google",
+            "engine": "google_light",
             "google_domain": self.google_domain,
             "start": self.offset,
             "num": self.num_results,
