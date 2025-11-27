@@ -47,7 +47,12 @@
                 v-else />
             </div>
             <div class="text-sm flex-1 color-text-muted">
-              Primary keyword should be present in the meta title
+              {{
+                !titleIssues.primary_keyword_exist &&
+                titleIssues.suggested_keyword_exist
+                  ? 'Primary keyword should be present in the meta title and but at least one suggested keyword is present in the meta title'
+                  : 'Primary keyword should be present in the meta title'
+              }}
             </div>
           </div>
           <div class="flex gap-2">
@@ -88,7 +93,10 @@ const SUGGESTED_TITLE_LENGTH = seoStructureStore.SUGGESTED_TITLE_LENGTH
 
 const unsolvedIssueCount = computed(
   () =>
-    Object.values(titleIssues.value).filter((issue) => issue === false).length
+    Object.values({
+      ...titleIssues.value,
+      suggested_keyword_exist: undefined
+    }).filter((issue) => issue === false).length
 )
 
 const openValue = ref<string | undefined>(
