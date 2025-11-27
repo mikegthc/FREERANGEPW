@@ -94,6 +94,32 @@
       </div>
     </div>
   </div>
+
+  <!-- Confirm close dialog for AI result bubbles -->
+  <Dialog v-model:open="isConfirmCloseDialogOpen">
+    <DialogContent class="max-w-sm ai-result-confirm-dialog">
+      <div class="flex flex-col items-center">
+        <LucideTriangleAlert
+          :size="48"
+          class="color-icon-warning" />
+      </div>
+      <div class="text-center">
+        Do you want to cancel the AI response or continue?
+      </div>
+      <div class="flex flex-col gap-2">
+        <Button
+          :variant="'outline'"
+          @click="handleConfirmContinue">
+          Continue
+        </Button>
+        <Button
+          :variant="'secondary'"
+          @click="handleConfirmDiscard">
+          Discard
+        </Button>
+      </div>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
@@ -101,7 +127,7 @@ import { useContentStore } from '~/store/content'
 import { useSeoStructureStore } from '~/store/seoStructure'
 import { DocumentService } from '~/services/documentService'
 import { useToast } from '~/components/ui/toast'
-import { LucideSparkles } from 'lucide-vue-next'
+import { LucideSparkles, LucideTriangleAlert } from 'lucide-vue-next'
 import { streamSSE } from '~/utils/streaming'
 import { useAutoResizeTextarea } from '~/composables/useAutoResizeTextarea'
 import type { ContentMetadata } from '~/types/content'
@@ -131,6 +157,10 @@ const lastRewritePayload = ref<any>(null)
 // Textarea refs
 const titleTextarea = ref<HTMLTextAreaElement>()
 const descriptionTextarea = ref<HTMLTextAreaElement>()
+
+// Confirm dialog state for closing AI result bubbles
+const isConfirmCloseDialogOpen = ref(false)
+const confirmField = ref<'title' | 'description' | null>(null)
 
 // Auto-resize composable
 const { autoResizeTextarea, resizeAllTextareas } = useAutoResizeTextarea([
@@ -426,6 +456,16 @@ const handleDiscard = (field: 'title' | 'description') => {
 }
 
 const handleBubbleClose = (field: 'title' | 'description') => {
+  // If result is open for this field, show confirm dialog instead of closing immediately
+  if (
+    (field === 'title' && showTitleResult.value) ||
+    (field === 'description' && showDescriptionResult.value)
+  ) {
+    confirmField.value = field
+    isConfirmCloseDialogOpen.value = true
+    return
+  }
+
   resetBubbleState(field)
 }
 
@@ -457,6 +497,15 @@ onMounted(() => {
   const handleClickOutside = (event: MouseEvent) => {
     const target = event.target as HTMLElement
 
+    // If confirm dialog is open, allow clicks inside it to work normally
+    if (isConfirmCloseDialogOpen.value) {
+      const inConfirmDialog = target.closest('.ai-result-confirm-dialog')
+      if (inConfirmDialog) {
+        // Let dialog buttons handle the click; don't close bubbles here
+        return
+      }
+    }
+
     // Check if the click is inside any bubble menu
     const bubbleMenus = document.querySelectorAll('.ai-bubble-menu')
     let clickedInsideBubble = false
@@ -481,6 +530,27 @@ onMounted(() => {
 
     // Only hide if clicking outside bubble menus, not on AI buttons, and not on textareas
     if (!clickedInsideBubble && !isAIButton && !isTextarea) {
+      // If any AI result is currently visible, open confirm dialog instead of closing immediately
+      if (
+        !isConfirmCloseDialogOpen.value &&
+        (showTitleResult.value || showDescriptionResult.value)
+      ) {
+        // Prefer the field whose result is currently shown
+        if (showTitleResult.value) {
+          confirmField.value = 'title'
+        } else if (showDescriptionResult.value) {
+          confirmField.value = 'description'
+        }
+
+        // Prevent the click from propagating further (to avoid other UI reacting)
+        event.preventDefault()
+        event.stopImmediatePropagation()
+
+        isConfirmCloseDialogOpen.value = true
+        return
+      }
+
+      // No active result – behave as before
       resetBubbleState('title')
       resetBubbleState('description')
     }
@@ -494,4 +564,20 @@ onMounted(() => {
     document.removeEventListener('click', handleClickOutside, true)
   })
 })
+
+// Confirm dialog actions
+const handleConfirmContinue = () => {
+  console.log('handleConfirmContinue')
+  isConfirmCloseDialogOpen.value = false
+  confirmField.value = null
+}
+
+const handleConfirmDiscard = () => {
+  console.log('handleConfirmDiscard')
+  if (confirmField.value) {
+    resetBubbleState(confirmField.value)
+  }
+  isConfirmCloseDialogOpen.value = false
+  confirmField.value = null
+}
 </script>

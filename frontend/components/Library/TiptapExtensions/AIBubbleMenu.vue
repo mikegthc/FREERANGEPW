@@ -64,7 +64,7 @@
 
             <!-- Flyout -->
             <div
-              class="absolute left-full -top-16 pl-2"
+              class="absolute left-full -top-40 pl-2"
               @mouseenter="open('item1')"
               @mouseleave="close('item1')">
               <div
@@ -86,7 +86,7 @@
                   </div>
                 </div>
                 <div
-                  class="overflow-y-auto visiblescrollbar"
+                  class="overflow-y-auto overflow-x-hidden visiblescrollbar max-h-80"
                   v-if="
                     filteredCheckboxItems.length > 0 ||
                     filteredSuggestedCheckboxItems.length > 0
@@ -98,7 +98,7 @@
                       Suggested keywords for this headline
                     </div>
                     <ul
-                      class="max-h-40"
+                      class=""
                       v-if="filteredSuggestedCheckboxItems.length > 0">
                       <li
                         v-for="item in filteredSuggestedCheckboxItems"
@@ -112,7 +112,7 @@
                           " />
                         <label
                           :for="`checkbox_${item.id}`"
-                          class="flex items-center h-8 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                          class="flex items-center min-h-8 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                           {{ item.label }}
                         </label>
                       </li>
@@ -128,7 +128,7 @@
                     class="p-2">
                     <div class="text-xs text-zinc-500">Other keywords</div>
                     <ul
-                      class="max-h-40"
+                      class=""
                       v-if="filteredCheckboxItems.length > 0">
                       <li
                         v-for="item in filteredCheckboxItems"
@@ -142,7 +142,7 @@
                           " />
                         <label
                           :for="`checkbox_${item.id}`"
-                          class="flex items-center h-8 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                          class="flex items-center min-h-8 py-1 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                           {{ item.label }}
                         </label>
                       </li>

@@ -8,15 +8,7 @@ import type {
 } from '~/types/content'
 import type { Document, DocumentList } from '~/types/document'
 import type { DocumentMetadata } from '~/types/metadata'
-
-type StreamingEvents = {
-  onDelta?: (chunk: string) => void
-  onFinal?: (result: object) => void
-  onNoOp?: (result: object) => void
-  onResponseID?: (text: string) => void
-  onDone?: () => void
-  onError?: (err: Error) => void
-}
+import type { StreamingEvents } from '~/utils/streaming'
 
 // ------------------------------------------------------------------------
 // 📄 DOCUMENT
