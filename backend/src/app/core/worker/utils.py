@@ -15,6 +15,7 @@ from redis.asyncio import Redis
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.app.core.exceptions.generation_exceptions import GenerationFailedError
 from src.app.core.redis_pool import get_arq_redis
 from src.app.core.utils.redis_helpers import check_key_type, get_arq_job_status, safe_hmset
 from src.app.core.worker.constants import WAIT_TIMEOUT, queue_name
@@ -359,6 +360,9 @@ async def wait_for_job_with_timeout(job: Job, timeout: float = WAIT_TIMEOUT, def
     except TimeoutError:
         logger.warning(f"Timeout waiting for job {job.job_id} after {timeout}s")
         return default_value
+    except GenerationFailedError as gen_err:
+        logger.error(f"Generation failed for job {job.job_id}: {str(gen_err)}")
+        raise gen_err
     except Exception as e:
         logger.error(f"Error getting job result for {job.job_id}: {str(e)}")
         return default_value

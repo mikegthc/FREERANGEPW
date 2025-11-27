@@ -16,6 +16,7 @@ from loguru import logger
 from redis.asyncio import Redis
 from sqlalchemy import select
 
+from src.app.core.exceptions.generation_exceptions import GenerationFailedError
 from src.app.core.utils.common import get_nested
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import (
@@ -986,6 +987,8 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
                         updated_brief = await session.get(Brief, document_id)
                         if updated_brief:
                             updated_brief.analysis_metadata = metadata
+                            if isinstance(e, GenerationFailedError):
+                                updated_brief.status = "failed"
         except Exception as metadata_error:
             logger.error(f"Error updating brief metadata with error: {str(metadata_error)}")
 

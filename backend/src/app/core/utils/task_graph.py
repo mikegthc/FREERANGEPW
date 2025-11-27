@@ -21,6 +21,7 @@ from typing import Any, cast
 from loguru import logger
 from redis.asyncio import Redis
 
+from src.app.core.exceptions.generation_exceptions import GenerationFailedError
 from src.app.core.utils.redis_helpers import (
     safe_hgetall,
     safe_hmset,
@@ -312,6 +313,16 @@ class TaskGraph:
                         if running_task == task:
                             del running_tasks[task_name]
                             break
+                    exc = task.exception()
+
+                    # If the task is done without error
+                    if exc is None:
+                        continue
+
+                    # Fatal exception
+                    if isinstance(exc, GenerationFailedError):
+                        logger.warning(f"Task failed with GenerationFailedError: {exc}")
+                        raise exc
 
             # All tasks completed successfully
             await safe_hmset(
@@ -395,6 +406,10 @@ class TaskGraph:
                         "context_id": self.context_id,
                     },
                 )
+
+                if isinstance(e, GenerationFailedError):
+                    logger.error(f"Task {task_name} generation failed: {str(e)}")
+                    raise e
 
                 logger.error(f"Task {task_name} failed: {str(e)}")
 

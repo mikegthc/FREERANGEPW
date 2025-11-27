@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from src.app.core.config import settings
+from src.app.core.exceptions.generation_exceptions import GenerationFailedError
 from src.app.core.utils.common import get_nested
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.markdown import normalise_markdown
@@ -95,6 +96,7 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = F
                     logger.info(f"Successfully scraped page {tracked_page.main_url}")
                 except Exception as e:
                     logger.error(f"Failed to scrape page {tracked_page.main_url}: {str(e)}")
+                    raise GenerationFailedError(f"Scraping failed: {str(e)}")
                     # Create failed snapshot
                     snapshot = PageSnapshot(
                         tracked_page_id=tracked_page_id,
@@ -213,10 +215,14 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = F
             except Exception as session_error:
                 logger.error(f"Error in tracked_page_scrape session: {str(session_error)}")
                 await session.rollback()
+                if isinstance(session_error, GenerationFailedError):
+                    raise session_error
                 return f"Error in tracked page scrape: {str(session_error)}"
 
     except Exception as outer_error:
         logger.error(f"Critical error in tracked_page_scrape: {str(outer_error)}")
+        if isinstance(outer_error, GenerationFailedError):
+            raise outer_error
         return f"Critical error in tracked page scrape: {str(outer_error)}"
 
 
@@ -524,6 +530,16 @@ async def process_tracked_pages_for_graph_brief(redis: ArqRedis, document_id: in
                         "status": "timeout",
                         "tracked_page_id": tracked_page.id,
                     }
+                except GenerationFailedError as gen_err:
+                    logger.error(
+                        f"Generation failed for tracked page job {job_id}: {str(gen_err)}"
+                    )
+                    results[f"tracked_page_{tracked_page.id}"] = {
+                        "status": "generation_failed",
+                        "message": str(gen_err),
+                        "tracked_page_id": tracked_page.id,
+                    }
+                    raise gen_err
                 except Exception as e:
                     logger.error(f"Error waiting for tracked page job {job_id}: {str(e)}")
                     results[f"tracked_page_{tracked_page.id}"] = {
@@ -538,6 +554,8 @@ async def process_tracked_pages_for_graph_brief(redis: ArqRedis, document_id: in
                 "message": str(e),
                 "tracked_page_id": tracked_page.id,
             }
+            if isinstance(e, GenerationFailedError):
+                raise e
 
     # Update brief metadata with tracked page processing status
     try:

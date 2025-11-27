@@ -109,7 +109,7 @@ class BriefResponse(DocumentResponseBase):
     due_date: datetime | None = None
     started_at: datetime | None = None
     completed_at: datetime | None = None
-    brief_metadata: dict[str, Any] | None = None
+    analysis_metadata: dict[str, Any] | None = None
     assigned_to_id: int | None = None
     country: CountryEnum
     language: LanguageEnum
