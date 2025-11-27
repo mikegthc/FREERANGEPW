@@ -135,6 +135,7 @@ class RAGService:
             if response.choices[0].message.content
             else []
         )
+        rewritten_queries = [q.strip() for q in rewritten_queries if q.strip()]
         for q in rewritten_queries:
             logger.info(f"Rewritten RAG query as: {q}")
         return rewritten_queries

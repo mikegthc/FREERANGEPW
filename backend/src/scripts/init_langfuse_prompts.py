@@ -230,7 +230,7 @@ Requirements (strict):
 - PAA alignment: include 1-2 questions that plausibly match common “People Also Ask” patterns for the topic. Infer from context; do NOT claim to use live search data.
 - Escalation: if a question would typically require human review (e.g., disputes, damaged items, eligibility edge cases), append exactly: "This inquiry requires a specialist's attention." after the answer.
 - High-visibility boosters: prefer active-verb questions (“How do I…”, “Can I…”, “Where do I…?”), include specific timeframes or policy anchors when they are present in the provided context, and add a concrete example only when grounded by the source.
-- Output constraints: produce structured content that fits the existing <json_schema>; do not introduce fields that are not allowed by the schema.
+- Output constraints: inside replacement, produce a structured FAQ section in markdown only. Do not output JSON or any additional schema inside replacement.
 - Language: write in the requested <language> if provided; otherwise mirror the predominant language of page_markdown. Do not translate brand names, URLs, or proper nouns.
 
 Guidance:
