@@ -55,20 +55,61 @@
         <LucideX class="w-4 h-4" />
       </button>
     </div>
+    <div class="w-full p-2 border-b">
+      <div class="flex gap-2">
+        <Select v-model="usedStatusFilter">
+          <SelectTrigger class="h-8 text-xs w-24 color-text-muted">
+            <SelectValue placeholder="ALL" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              <SelectItem value="ALL">All</SelectItem>
+              <SelectItem value="used">Used</SelectItem>
+              <SelectItem value="unused">Unused</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+        <div class="relative flex-1">
+          <LucideSearch
+            :size="14"
+            :stroke-width="2"
+            class="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
+          <Input
+            v-model="searchQuery"
+            type="text"
+            placeholder="Search..."
+            class="h-8 text-xs pl-7 pr-2 py-1" />
+        </div>
+      </div>
+    </div>
     <div class="flex p-4 flex-col items-start self-stretch overflow-auto">
       <div
-        class="flex pt-4 pb-2 items-center gap-2 self-stretch text-xs text-zinc-500">
+        class="flex pb-2 items-center gap-2 self-stretch text-xs text-zinc-500">
         Focus Keyword
       </div>
 
-      <div class="flex p-2 items-start gap-3 self-stretch">
-        <div
-          class="flex w-12 h-7 px-1 justify-center items-center rounded-md border text-center text-sm"
-          :class="getNumberColorClasses(focusKeywordRatio, focusKeywordData)">
-          {{ focusKeywordCount }}
+      <div
+        class="flex items-center gap-2 p-2 w-full relative hover:bg-muted transition-colors border-b">
+        <span
+          class="text-xs text-muted-foreground shrink-0 min-w-11 text-center">
+          {{ focusKeywordCount }} / {{ focusKeywordRecomendedCount }}
+        </span>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm text-foreground">
+            {{ contentStore.document?.focus_keyword }}
+          </p>
         </div>
-        <div class="flex justify-between items-center flex-1">
-          <div>{{ contentStore.document?.focus_keyword }}</div>
+        <div
+          class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+          <button
+            class="flex items-center justify-center rounded-md size-7 hover:bg-muted cursor-pointer"
+            data-state="closed"
+            data-slot="tooltip-trigger"
+            @click="
+              copyToClipboard(contentStore.document?.focus_keyword || '')
+            ">
+            <LucideCopy class="w-4 h-4" />
+          </button>
         </div>
       </div>
 
@@ -87,16 +128,56 @@
 
       <div
         v-else
-        class="flex p-2 items-center gap-3 self-stretch border-b color-border border-dashed"
-        v-for="suggestion in keywordsMapped"
+        class="group relative shrink-0 w-full rounded-md"
+        v-for="suggestion in filteredKeywords"
         :key="suggestion.id">
         <div
-          class="flex w-12 h-7 px-1 justify-center items-center rounded-md border text-center text-sm"
-          :class="getNumberColorClasses(suggestion.keyword_ratio, suggestion)">
-          {{ suggestion.keywords_in_editor }}
-        </div>
-        <div class="flex justify-between items-center flex-1">
-          <div>{{ suggestion.keyword }}</div>
+          class="flex items-center gap-2 p-2 w-full relative hover:bg-muted transition-colors border-b">
+          <span
+            class="text-xs text-muted-foreground shrink-0 min-w-11 text-center">
+            {{ suggestion.keywords_in_editor }} /
+            {{ suggestion.recomendedKeywordCount }}
+          </span>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm text-foreground">{{ suggestion.keyword }}</p>
+          </div>
+          <div
+            class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <button
+                    class="flex items-center justify-center rounded-md size-7 hover:bg-muted cursor-pointer"
+                    @click="removeFromSuggestions(suggestion)">
+                    <LucideListX class="w-4 h-4 text-muted-foreground" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  Remove from suggestions
+                  <TooltipArrow
+                    class="fill-black"
+                    :width="8" />
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <button
+                    class="flex items-center justify-center rounded-md size-7 hover:bg-muted cursor-pointer"
+                    @click="copyToClipboard(suggestion.keyword)">
+                    <LucideCopy class="w-4 h-4" />
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  Copy to clipboard
+                  <TooltipArrow
+                    class="fill-black"
+                    :width="8" />
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </div>
         </div>
       </div>
     </div>
@@ -106,9 +187,11 @@
 <script lang="ts" setup>
 import {
   LucideCopy,
-  LucideHeading1,
+  LucideInfo,
+  LucideListX,
   LucideLoader,
   LucideMoveDiagonal,
+  LucideSearch,
   LucideTextSelect,
   LucideX
 } from 'lucide-vue-next'
@@ -116,16 +199,24 @@ import { storeToRefs } from 'pinia'
 import { useContentStore } from '~/store/content'
 import { useSeoStructureStore } from '~/store/seoStructure'
 import type { Scoring } from '~/types/metadata'
+import { useToast } from '@/components/ui/toast'
+
+const { toast } = useToast()
 
 const emit = defineEmits(['onClose'])
 
 const contentStore = useContentStore()
 const seoStructureStore = useSeoStructureStore()
 
+const usedStatusFilter = ref('ALL')
+const searchQuery = ref('')
+
 // Get density calculated keywords from store
 const { densityCalculatedKeywords, wordCount } = storeToRefs(seoStructureStore)
 
-const isRefreshing = computed(() => !contentStore.keywordsAnalysis)
+const { removeDensityCalculatedKeyword } = seoStructureStore
+
+const isRefreshing = computed(() => !densityCalculatedKeywords)
 
 // Get suggested keywords with their ratios from the store
 const keywordsMapped = computed(() => {
@@ -139,6 +230,29 @@ const keywordsMapped = computed(() => {
         count: countKeywordsEditor(item.keyword)
       }
     })
+})
+
+const filteredKeywords = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase()
+
+  let filtered = keywordsMapped.value
+  // Filter by search query
+  if (query) {
+    filtered = filtered.filter((h: any) =>
+      (h?.keyword ?? '').toLowerCase().includes(query)
+    )
+  }
+
+  // Filter by heading level
+  if (usedStatusFilter.value !== 'ALL') {
+    if (usedStatusFilter.value === 'used') {
+      filtered = filtered.filter((k: any) => k?.keywords_in_editor > 0)
+    } else {
+      filtered = filtered.filter((k: any) => k?.keywords_in_editor === 0)
+    }
+  }
+
+  return filtered
 })
 
 // Get focus keyword with its ratio from the store
@@ -161,8 +275,8 @@ const focusKeywordCount = computed(() => {
   return focusKeywordData.value?.count ?? 0
 })
 
-const focusKeywordRatio = computed(() => {
-  return focusKeywordData.value?.keyword_ratio ?? undefined
+const focusKeywordRecomendedCount = computed(() => {
+  return focusKeywordData.value?.recomendedKeywordCount ?? 0
 })
 
 const sheetOpen = async (openState: boolean) => {
@@ -170,6 +284,7 @@ const sheetOpen = async (openState: boolean) => {
     if (tableDataChanged.value === true) {
       if (!contentStore.document?.brief_id) return
       await contentStore.refreshKeywordData()
+      await seoStructureStore.calculateKeywordDensitiesAndCounts()
     }
   }
 }
@@ -213,42 +328,29 @@ const countKeywordsEditor = (keyword: string) => {
   return matches ? matches.length : 0
 }
 
-/**
- * Get color classes based on keyword_ratio
- * Red (under-used a lot): ratio < 0.5
- * Amber (slightly low): 0.5 ≤ ratio < 0.9
- * Green (on target): 0.9 ≤ ratio ≤ 1.3
- * Purple (possible overuse): ratio > 1.3
- * Grey (N/A): no benchmark available (ratio is NaN or undefined)
- */
-const getNumberColorClasses = (
-  ratio: number | undefined,
-  keyword: KeywordData | null | undefined
-) => {
-  console.log('ratio', ratio)
-  console.log('keyword', keyword)
-  // Grey (N/A): no benchmark available
-  if (ratio === undefined || isNaN(ratio) || !isFinite(ratio)) {
-    return 'color-border color-bg-subtle'
+const removeFromSuggestions = async (suggestion: KeywordData) => {
+  let toastMessage = ''
+  try {
+    //suggestion.suggested = !suggestion.suggested
+    const data: any = await $fetch(`/api/keywords/${suggestion.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: { suggested: !suggestion.suggested }
+    })
+    await contentStore.refreshKeywordData()
+    removeDensityCalculatedKeyword(suggestion.id)
+    toastMessage = 'Keyword removed from the brief'
+    toast({
+      title: toastMessage
+    })
+  } catch (error) {
+    //suggestion.suggested = !suggestion.suggested
+    toastMessage = 'Server error'
+    toast({
+      variant: 'destructive',
+      title: toastMessage
+    })
   }
-
-  // Red (under-used a lot): ratio < 0.5
-  if (ratio < 0.5) {
-    return 'text-red-700 border-red-200 bg-red-50'
-  }
-
-  // Amber (slightly low): 0.5 ≤ ratio < 0.9
-  if (ratio < 0.9) {
-    return 'text-yellow-700 border-yellow-200 bg-yellow-50'
-  }
-
-  // Green (on target): 0.9 ≤ ratio ≤ 1.3
-  if (ratio <= 1.3) {
-    return 'text-emerald-700 border-green-200 bg-green-50'
-  }
-
-  // Purple (possible overuse): ratio > 1.3
-  return 'text-purple-700 border-purple-200 bg-purple-50'
 }
 
 onMounted(() => {

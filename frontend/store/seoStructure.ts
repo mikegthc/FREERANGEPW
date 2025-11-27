@@ -684,12 +684,12 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
    */
 
   // Extended keyword data with ratio
-  type KeywordDataWithRatio = KeywordData & {
-    keyword_ratio?: number
+  type KeywordDataWithRecomendedCount = KeywordData & {
+    recomendedKeywordCount?: number
     keywords_in_editor?: number
   }
 
-  const densityCalculatedKeywords = ref<KeywordDataWithRatio[]>([])
+  const densityCalculatedKeywords = ref<KeywordDataWithRecomendedCount[]>([])
   const calculateKeywordDensitiesAndCounts = () => {
     const competitors = contentStore.competitorAnalysis?.competitors ?? []
     const competitorsWordDensity = competitors.map(
@@ -706,7 +706,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
           : 0
       )
 
-      const validDensities = densities.filter((d) => isFinite(d) && d >= 0)
+      const validDensities = densities.filter((d) => isFinite(d) && d > 0)
       const averageDensity =
         validDensities.length > 0
           ? validDensities.reduce((a, b) => a + b, 0) / validDensities.length
@@ -714,21 +714,25 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
 
       const keywordInEditorCount = countKeywordsEditor(keyword.keyword)
       const wordRatio = wordCount.value / 1000
-      const keywordDensity =
-        wordRatio > 0 ? keywordInEditorCount / wordRatio : 0
 
-      // Calculate ratio: if averageDensity is 0 or invalid, ratio is undefined (Grey/N/A)
-      const ratio =
-        averageDensity > 0 && isFinite(averageDensity)
-          ? keywordDensity / averageDensity
-          : undefined
+      const keywordMaxLimit = wordCount.value * 0.002 // Word count * 0.2%
+
+      const recomendedKeywordCount = Math.round(
+        Math.min(averageDensity * wordRatio, keywordMaxLimit)
+      )
 
       return {
         ...keyword,
         keywords_in_editor: keywordInEditorCount,
-        keyword_ratio: ratio
+        recomendedKeywordCount: recomendedKeywordCount
       }
     })
+  }
+
+  const removeDensityCalculatedKeyword = (keywordId: number) => {
+    densityCalculatedKeywords.value = densityCalculatedKeywords.value.filter(
+      (keyword) => keyword.id !== keywordId
+    )
   }
 
   /**
@@ -820,6 +824,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     checkKeywordsInMetaDescription,
     calculateIssues,
     calculateKeywordDensitiesAndCounts,
+    removeDensityCalculatedKeyword,
     initializeCalculations,
     calculateMetaLengths,
     calculateTitleIssues,
