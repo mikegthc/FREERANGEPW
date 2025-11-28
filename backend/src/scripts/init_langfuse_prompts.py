@@ -327,6 +327,8 @@ Ensure placeholders remain unchanged.
 # Style guidelines for common snippets
 
 COMMON_SNIPPETS_STYLE_GUIDELINES_SELECTOR_PROMPT = r"""@@@langfusePrompt:name=common-snippets/brand-voice|label=production@@@
+@@@langfusePrompt:name=common-snippets/tonality|label=production@@@
+@@@langfusePrompt:name=common-snippets/gender|label=production@@@
 {% if section_type=="Heading" %}
 @@@langfusePrompt:name=common-snippets/style_guidelines/Heading|label=production@@@
 {% elif section_type=="List" %}
@@ -409,7 +411,7 @@ Checklist before finalizing
 - Headings are unique, specific, and intent-aligned.
 - Focus keyword appears in H1 (when generating); related variants distributed naturally in lower levels."""
 
-REWRITE_BRAND_VOICE_PROMPT = r"""Allianz brand voice:
+COMMON_SNIPPETS_BRAND_VOICE_PROMPT = r"""Allianz brand voice:
 - Clear, confident, helpful; emphasize solutions and next steps
 - Active voice; avoid passive constructions
 - Simple, natural vocabulary; avoid Anglicisms
@@ -417,7 +419,36 @@ REWRITE_BRAND_VOICE_PROMPT = r"""Allianz brand voice:
 - No guarantees or absolute claims; avoid superlatives unless supported
 - Respect legal/compliance tone; factual, professional, reassuring"""
 
-REWRITE_COMPLIANCE_PROMPT = r"""Compliance guardrails (insurance):
+COMMON_SNIPPETS_GENDER_PROMPT = r"""Gender-neutral language (with German examples):
+
+- Avoid the generic masculine and make wording as gender-neutral and inclusive as possible.
+- Prefer "soft gendering": neutral paraphrases or established neutral plurals, e.g. "Mitarbeitende", "Studierende", "Team".
+- If soft gendering is not possible for an individual term, use pair forms such as "Kundinnen und Kunden" or short pair forms with hyphen, e.g. "Antragstellerinnen und -steller".
+- In lists with three or more terms, prefer neutral soft-gender forms; avoid pair forms to keep sentences compact.
+- If soft gendering is not possible in lists, use the short form with colon consistently, e.g. "Techniker:innen", without mixing different patterns in one list.
+- Do not alternate feminine and masculine terms as a substitute for inclusion; aim for forms that include all genders.
+- Mixing different gendering approaches across sentences is allowed; within a list, keep the form consistent.
+- Gender adjectives, articles and similar elements only when unavoidable (e.g. "angestellte:r Arbeitnehmer:in"); otherwise paraphrase into simple neutral formulations.
+- Where it fits the sentence, prefer plural, neutral forms such as "Lehrkräfte" or "Lehrer:innen" instead of "Lehrer und Lehrerin".
+- Pay attention to gender-fair language also in subordinate and relative clauses (e.g. with "deren", "dessen", "denen")."""
+
+COMMON_SNIPPETS_TONALITY_PROMPT = r"""Allianz tonality and writing style (with German examples):
+
+- Write in an informative, precise and friendly way at eye level with the reader.
+- Use short paragraphs (aim for a maximum of about six lines) to improve readability.
+- Structure content with meaningful subheadings and, where appropriate, lists or bullet points to keep the text clear.
+- Avoid unnecessary or redundant words and filler phrases.
+- Use technical terms only when necessary and explain them briefly at first mention.
+- Avoid nested subordinate clauses; individual sentences should not exceed roughly 22 words.
+- Use active voice and verbs frequently; avoid passive constructions and nominalisations (e.g. prefer "etwas bereitstellen" to "Bereitstellung von etwas").
+- Use adjectives sparingly and purposefully; avoid strings of multiple adjectives.
+- Use simple, commonly understood vocabulary and avoid lexical and syntactic Anglicisms.
+- Pay attention to correct spelling, punctuation, capitalisation and spacing.
+- Use correct forms and articles for proper nouns and place names (e.g. "das Isartor", "Unter den Linden"); follow common local usage.
+- Emphasise solutions and benefits rather than problems; keep the tone positive, realistic and motivating.
+- When using bullet points, be consistent within one list (either full sentences or noun phrases)."""
+
+COMMON_SNIPPETS_COMPLIANCE_PROMPT = r"""Compliance guardrails (insurance):
 - Do not promise claim approvals, coverage outcomes, or guaranteed savings
 - Do not add premiums, coverage limits, or exclusions not present in the source
 - Avoid financial/legal advice and regulatory interpretations
@@ -846,8 +877,13 @@ LANGFUSE_PROMPTS = [
         "name": "common-snippets/style_guidelines/Heading",
         "prompt": COMMON_SNIPPETS_STYLE_GUIDELINES_HEADING_PROMPT,
     },
-    {"name": "common-snippets/brand-voice", "prompt": REWRITE_BRAND_VOICE_PROMPT},
-    {"name": "common-snippets/compliance", "prompt": REWRITE_COMPLIANCE_PROMPT},
+    {
+        "name": "common-snippets/brand-voice",
+        "prompt": COMMON_SNIPPETS_BRAND_VOICE_PROMPT,
+    },
+    {"name": "common-snippets/gender", "prompt": COMMON_SNIPPETS_GENDER_PROMPT},
+    {"name": "common-snippets/tonality", "prompt": COMMON_SNIPPETS_TONALITY_PROMPT},
+    {"name": "common-snippets/compliance", "prompt": COMMON_SNIPPETS_COMPLIANCE_PROMPT},
     {
         "name": "common-snippets/banned-competitors",
         "prompt": COMMON_SNIPPETS_BANNED_COMPETITORS_PROMPT,
