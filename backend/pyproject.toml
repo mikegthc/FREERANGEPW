@@ -10,14 +10,14 @@ packages = [{ include = "src" }]
 [tool.poetry.dependencies]
 python = ">=3.13,<3.14"
 python-dotenv = "^1.2.1"
-pydantic = { extras = ["email"], version = "^2.12.4" }
-fastapi = "^0.121.3"
+pydantic = { extras = ["email"], version = "^2.12.5" }
+fastapi = "^0.122.0"
 uvicorn = "^0.38.0"
 uvloop = "^0.22.1"
 httptools = "^0.7.1"
 uuid = "^1.30"
 alembic = "^1.17.2"
-asyncpg = "^0.30.0"
+asyncpg = "^0.31.0"
 SQLAlchemy-Utils = "^0.42.0"
 python-jose = { extras = ["cryptography"], version = "^3.5.0" }
 SQLAlchemy = "^2.0.38"
@@ -30,7 +30,7 @@ arq = "^0.26.3"
 gunicorn = "^23.0.0"
 passlib = { extras = ["bcrypt"], version = "^1.7.4" }
 psycopg2-binary = "^2.9.11"
-sqladmin = "^0.21.0"
+sqladmin = "^0.22.0"
 itsdangerous = "^2.2.0"
 requests = "^2.32.4"
 charset-normalizer = "^3.4.4"
@@ -56,7 +56,7 @@ prometheus_client = "^0.23.1"
 google-ads = "28.0.0"
 nh3 = "^0.3.2"
 fastapi-limiter = "^0.1.6"
-lexorank-py = "^0.1.1"
+lexorank-py = "^0.2.0"
 mistletoe = "^1.5.0"
 thefuzz = "^0.22.1"
 rapidfuzz = "3.14.3"
@@ -65,7 +65,7 @@ types-aiobotocore = { extras = ["bedrock-agent", "bedrock-agent-runtime"], versi
 fastapi-mail = "^1.5.8"
 
 [tool.poetry.group.dev.dependencies]
-mypy = "^1.18.2"
+mypy = "^1.19.0"
 # typing stubs → dev
 types-python-jose = "^3.5.0"
 types-tabulate = "^0.9.0"
@@ -79,7 +79,7 @@ pytest-mock = "^3.15.1"
 pytest-asyncio = "^1.3.0"
 ruff = "^0.14.5"
 black = "^25.11.0"
-pre-commit = "^4.4.0"
+pre-commit = "^4.5.0"
 faker = "^38.0.0"
 fakeredis = "^2.32.1"
 watchfiles = "^1.1.1"

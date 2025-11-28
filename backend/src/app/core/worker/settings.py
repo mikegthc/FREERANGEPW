@@ -29,8 +29,8 @@ from src.app.core.worker.tasks.competitor_tasks import (
 # Import job processing functions
 from src.app.core.worker.tasks.graph_orchestrator import (
     process_brief_with_graph,
-    process_keyword_analysis_with_graph,
     process_competitor_analysis_with_graph,
+    process_keyword_analysis_with_graph,
 )
 
 # Import the process_keyword_placement_for_graph from insights_tasks

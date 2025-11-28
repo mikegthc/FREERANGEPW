@@ -9,6 +9,7 @@ from langfuse import observe
 from loguru import logger
 from sqlalchemy import select
 
+from src.app.core.protocols.document import HasAnalysisMetadata, HasCountry, HasLanguage
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.worker.constants import RETRY_DELAY, WAIT_TIMEOUT, queue_name
 from src.app.core.worker.db import get_db_session
@@ -94,7 +95,9 @@ async def fetch_serp_pages(
     return merged, raw_pages
 
 
-async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> str:
+async def serp_api_search(
+    ctx: Mapping[str, Any], document_id: int, force: bool = False
+) -> str:
     """Search for SERP results for a brief.
 
     Args:
@@ -105,15 +108,23 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
     Returns:
         str: Result message
     """
-    logger.info(f"Searching SERP API for brief {brief_id} with force={force}")
+    logger.info(f"Searching SERP API for document {document_id} with force={force}")
 
     try:
         async with get_db_session() as session:
             async with session.begin():  # Create a transaction context
-                # Get and validate brief
-                document = await session.get(Document, brief_id)
+                # Get and validate document
+                document = await session.get(Document, document_id)
                 if not document:
-                    raise ValueError(f"Document with id {brief_id} not found")
+                    raise ValueError(f"Document with id {document_id} not found")
+
+                if not (
+                    isinstance(document, HasLanguage)
+                    and isinstance(document, HasCountry)
+                ):
+                    raise ValueError(
+                        f"Document with id {document_id} does not support language and country requirement"
+                    )
 
                 # Validate all required document fields
                 validation_errors = []
@@ -125,7 +136,7 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                     validation_errors.append("language is not set")
 
                 if validation_errors:
-                    error_msg = f"Document {brief_id} validation failed: {', '.join(validation_errors)}"
+                    error_msg = f"Document {document_id} validation failed: {', '.join(validation_errors)}"
                     logger.warning(error_msg)
                     raise ValidationError(error_msg)
 
@@ -150,7 +161,7 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                 tracked_page_query = (
                     select(TrackedPage)
                     .where(
-                        TrackedPage.document_id == brief_id,
+                        TrackedPage.document_id == document_id,
                         TrackedPage.is_deleted == False,
                     )
                     .limit(1)
@@ -163,7 +174,7 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                 serp_service = SerpService(worker_ctx=ctx)
                 try:
                     logger.info(
-                        f"Performing SERP search for brief {brief_id} with query: {document.focus_keyword}"
+                        f"Performing SERP search for document {document_id} with query: {document.focus_keyword}"
                     )
 
                     base_request = serp_request_dict
@@ -182,8 +193,10 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
 
                     # Get organic results with fallback
                     if not organic_results:
-                        logger.warning(f"No organic results found for brief {brief_id}")
-                        return f"No organic results found for brief {brief_id}"
+                        logger.warning(
+                            f"No organic results found for document {document_id}"
+                        )
+                        return f"No organic results found for document {document_id}"
 
                     # Find the tracked page's position in the results if available
                     tracked_page_position = None
@@ -203,9 +216,13 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                             )
                             tracked_page_position = 101
                     else:
-                        logger.error(f"tracked page url not found for brief {brief_id}")
+                        logger.error(
+                            f"tracked page url not found for document {document_id}"
+                        )
                     # Create records
-                    logger.info(f"Found {len(organic_results)} organic results for brief {brief_id}")
+                    logger.info(
+                        f"Found {len(organic_results)} organic results for document {document_id}"
+                    )
 
                     # process top 30 results for their snippets
                     top_organic_results = organic_results[:30]
@@ -222,7 +239,7 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                     )
                     session.add(serp_query)
                     await session.flush()
-                    logger.info(f"Created SERP query record for brief {brief_id}")
+                    logger.info(f"Created SERP query record for document {document_id}")
 
                     entries_created = 0
                     competitors_created = []  # Track competitors that were created
@@ -232,7 +249,9 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                     for i, result in enumerate(top_organic_results[:5], start=1):
                         competitor_url = result.get("link")
                         if not competitor_url:
-                            logger.warning(f"Missing URL in result {i} for brief {brief_id}")
+                            logger.warning(
+                                f"Missing URL in result {i} for document {document_id}"
+                            )
                             continue
 
                         # Efficient competitor lookup/creation
@@ -302,39 +321,44 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
                         logger.info(f"Created SERP entry for URL {result_url} at rank {i}")
 
                     # Update brief status to completed after SERP processing
-                    document.analysis_metadata = {
-                        **(document.analysis_metadata or {}),
-                        "serp_results": entries_created,
-                        "completed_at": datetime.now(UTC).isoformat(),
-                        "processing_time": (
-                            datetime.now(UTC) - document.created_at
-                        ).total_seconds(),
-                        "tracked_page_rank": tracked_page_position,  # Store the tracked page's position
-                        "tracked_page_url": tracked_page_url,  # Store the tracked page URL for reference
-                        "serp_date": datetime.now(
-                            UTC
-                        ).isoformat(),  # Store the date of the SERP search
-                    }
+                    if isinstance(document, HasAnalysisMetadata):
+                        document.analysis_metadata = {
+                            **(document.analysis_metadata or {}),
+                            "serp_results": entries_created,
+                            "completed_at": datetime.now(UTC).isoformat(),
+                            "processing_time": (
+                                datetime.now(UTC) - document.created_at
+                            ).total_seconds(),
+                            "tracked_page_rank": tracked_page_position,  # Store the tracked page's position
+                            "tracked_page_url": tracked_page_url,  # Store the tracked page URL for reference
+                            "serp_date": datetime.now(
+                                UTC
+                            ).isoformat(),  # Store the date of the SERP search
+                        }
 
                     await session.commit()
 
                     # REMOVED: No longer queue competitor page scraping jobs here
                     # Let process_brief handle all job orchestration
 
-                    logger.info(f"Successfully created {entries_created} SERP entries for brief {brief_id}")
-                    return f"SERP search completed for Brief ID: {brief_id}. Created {entries_created} entries."
+                    logger.info(
+                        f"Successfully created {entries_created} SERP entries for document {document_id}"
+                    )
+                    return f"SERP search completed for Document ID: {document_id}. Created {entries_created} entries."
 
                 except Exception as e:
                     await serp_service.close()
                     if isinstance(e, Retry):
                         raise
-                    logger.error(f"Error in SERP search for Brief ID {brief_id}: {str(e)}")
+                    logger.error(
+                        f"Error in SERP search for Document ID {document_id}: {str(e)}"
+                    )
                     raise
 
     except Exception as e:
         if isinstance(e, Retry):
             raise
-        logger.error(f"Error in SERP search for Brief ID {brief_id}: {str(e)}")
+        logger.error(f"Error in SERP search for Document ID {document_id}: {str(e)}")
         raise
 
 
@@ -402,7 +426,10 @@ async def process_serp_search_for_graph(redis: ArqRedis, document_id: int, force
 
                 # Step 2: Prepare metadata (without holding locks)
                 existing_metadata = {}
-                if document.analysis_metadata:
+                if (
+                    isinstance(document, HasAnalysisMetadata)
+                    and document.analysis_metadata
+                ):
                     if isinstance(document.analysis_metadata, dict):
                         existing_metadata = document.analysis_metadata
                     elif isinstance(document.analysis_metadata, str):
