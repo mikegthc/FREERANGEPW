@@ -100,16 +100,46 @@
             <DropdownMenuContent
               class="w-48"
               align="end">
-              <DropdownMenuItem @click="exportEditorToPDF">
-                <span v-if="!exportingPdf">Export as PDF</span>
-                <span v-else>Exporting PDF…</span>
-              </DropdownMenuItem>
-              <DropdownMenuItem @click="exportEditorToWord">
-                Export as Word (.doc)
-              </DropdownMenuItem>
+              <DropdownMenuGroup>
+                <DropdownMenuItem
+                  @click="shareDialogOpen = true"
+                  class="gap-2">
+                  <LucideShare2 class="w-4 h-4" />
+                  Share
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem
+                  @click="exportEditorToPDF"
+                  class="gap-2">
+                  <LucideFileDown class="w-4 h-4" />
+                  <span v-if="!exportingPdf">Export as PDF</span>
+                  <span v-else>Exporting PDF…</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  @click="exportEditorToWord"
+                  class="gap-2">
+                  <LucideFileDown class="w-4 h-4" />
+                  Export as Word (.doc)
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        <Dialog v-model:open="shareDialogOpen">
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>
+                Share "{{ contentStore.document?.title }}"
+              </DialogTitle>
+              <DialogDescription>
+                Share this document with others via link or email invitation.
+              </DialogDescription>
+            </DialogHeader>
+            <DocumentContentShareDialog />
+          </DialogContent>
+        </Dialog>
       </template>
     </AppHeader>
     <div
@@ -138,18 +168,14 @@
 import {
   LucideArrowLeft,
   LucideEllipsis,
+  LucideShare2,
   LucideExternalLink,
   LucideLoader,
-  LucideLoaderCircle
+  LucideLoaderCircle,
+  LucideFileDown
 } from 'lucide-vue-next'
 import { useToast } from '~/components/ui/toast'
 import { useContentStore } from '~/store/content'
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem
-} from '~/components/ui/dropdown-menu'
 import { removeHttpsFromUrl } from '~/utils'
 import { convertJsonToTiptap } from '~/utils/jsonToTiptap'
 
@@ -239,6 +265,8 @@ const { toast } = useToast()
 const mode = ref('editor')
 
 const contentStore = useContentStore()
+
+const shareDialogOpen = ref(false)
 
 onMounted(async () => {
   try {

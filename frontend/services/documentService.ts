@@ -4,7 +4,8 @@ import type {
   ContentBlock,
   ContentDocument,
   ContentDocumentList,
-  ContentMetadata
+  ContentMetadata,
+  SharedDocument
 } from '~/types/content'
 import type { Document, DocumentList } from '~/types/document'
 import type { DocumentMetadata } from '~/types/metadata'
@@ -252,6 +253,16 @@ const generateAIHeadlines = (id: string) =>
     headers: { 'Content-Type': 'application/json' }
   })
 
+const shareContentDocument = (id: number, payload: any) =>
+  $fetch<SharedDocument>(`/api/content-optimizations/${id}/share`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: payload
+  })
+
+const fetchSharedToContentDocument = (id: number) =>
+  $fetch<SharedDocument[]>(`/api/content-optimizations/${id}/shared_to`)
+
 // ------------------------------------------------------------------------
 // EXPORT
 // ------------------------------------------------------------------------
@@ -289,5 +300,7 @@ export const DocumentService = {
   updateContentMetadata,
   rewriteContentMetadata,
   fetchAIHeadlines,
-  generateAIHeadlines
+  generateAIHeadlines,
+  shareContentDocument,
+  fetchSharedToContentDocument
 }

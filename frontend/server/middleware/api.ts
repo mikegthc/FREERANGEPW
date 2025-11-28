@@ -91,6 +91,10 @@ export default defineEventHandler(async (event) => {
       '/api/v1/seo/content-optimizations/$1/ai_headlines',
     '/api/content-optimizations/(\\d+)/generate_headlines':
       '/api/v1/seo/content-optimizations/$1/generate_headlines',
+    '/api/content-optimizations/(\\d+)/share':
+      '/api/v1/seo/content-optimizations/$1/share',
+    '/api/content-optimizations/(\\d+)/shared_to':
+      '/api/v1/seo/content-optimizations/$1/shared_to',
 
     // Monitoring Dashboard routes
     '/api/monitoring/tasks/active': '/api/v1/monitoring/tasks/active',

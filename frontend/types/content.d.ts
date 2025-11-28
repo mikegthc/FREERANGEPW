@@ -40,3 +40,8 @@ export interface ContentMetadata {
   title: string
   description: string
 }
+
+export interface SharedDocument {
+  email: string
+  created_at: string
+}
