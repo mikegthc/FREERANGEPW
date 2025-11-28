@@ -2995,7 +2995,11 @@ async def get_shared_to(
     )
 
     result = [
-        {"email": x["email"], "created_at": record.created_at.isoformat()}
+        {
+            "id": x["id"],
+            "email": x["email"],
+            "created_at": record.created_at.isoformat(),
+        }
         for record in db_shared_to
         if (x := record.content) is not None
     ]
