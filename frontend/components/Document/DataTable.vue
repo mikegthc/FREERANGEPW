@@ -3,7 +3,7 @@
     <div class="flex gap-4">
       <!-- Score Calculator -->
       <div
-        class="w-72 flex-shrink-0 flex-grow-0"
+        class="w-[260px] flex-shrink-0 flex-grow-0"
         v-if="advancedMode">
         <div class="border rounded-lg bg-background/50 p-4">
           <h4 class="font-semibold mb-2">Score Settings</h4>
@@ -21,88 +21,17 @@
 
       <div class="flex-1">
         <!-- Filters -->
-        <div v-if="advancedMode">
-          <div class="flex gap-2 items-center py-2">
-            <div class="flex gap-6 w-full justify-between">
-              <div class="flex gap-3 w-full">
-                <div class="flex gap-6">
-                  <div class="relative w-64 max-w-sm items-center">
-                    <Input
-                      class="max-w-sm pl-10"
-                      placeholder="Search..."
-                      :model-value="table.getColumn('keyword')?.getFilterValue() as string"
-                      @update:model-value="
-                        table.getColumn('keyword')?.setFilterValue($event)
-                      " />
-                    <span
-                      class="absolute start-0 inset-y-0 flex items-center justify-center px-2">
-                      <LucideSearch
-                        :stroke-width="1"
-                        class="size-6 text-muted-foreground" />
-                    </span>
-                  </div>
-                  <div class="relative min-w-32 max-w-sm items-center">
-                    <DocumentDataTableFilterScore
-                      @applyFilter="applyCustomFilter($event, 'score')" />
-                  </div>
-                  <div class="relative min-w-32 max-w-sm items-center">
-                    <DocumentDataTableFilterIntent
-                      @applyFilter="applyCustomFilter($event, 'intents')" />
-                  </div>
-                  <div class="relative min-w-32 max-w-sm items-center">
-                    <DocumentDataTableFilterKD
-                      @applyFilter="applyCustomFilter($event, 'kd')" />
-                  </div>
-                  <div class="relative min-w-32 max-w-sm items-center">
-                    <DocumentDataTableFilterVolume
-                      @applyFilter="applyCustomFilter($event, 'volume')" />
-                  </div>
-                  <div class="relative min-w-32 max-w-sm items-center">
-                    <DocumentDataTableFilterSuggested
-                      @applyFilter="applyCustomFilter($event, 'suggested')" />
-                  </div>
-                </div>
-              </div>
-              <div class="flex gap-3 items-center">
-                <DropdownMenu>
-                  <DropdownMenuTrigger>
-                    <Button variant="outline">
-                      Export
-                      <LucideChevronDown
-                        :stroke-width="1"
-                        class="ml-1"
-                        :size="18" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent>
-                    <DropdownMenuItem @click="exportKeywords('suggested')">
-                      Export keywords on the brief (.csv)
-                    </DropdownMenuItem>
-                    <DropdownMenuItem @click="exportKeywords('all')">
-                      Export all keywords (.csv)
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <DocumentAddKeywordDialog
-                  :briefId="props.briefId"
-                  @newKeywordsAdded="newKeywordsAdded" />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div
-          class="flex items-center gap-4 mt-4 mb-2 color-text-muted border-b pb-4"
-          v-if="advancedMode">
-          <div>
-            All Keywords:
-            <span class="font-semibold">{{ totalKeywords }}</span>
-          </div>
-          <div>
-            Keywords on the brief:
-            <span class="font-semibold">{{ totalSuggestedKeywords }}</span>
-          </div>
-        </div>
+        <DocumentDataTableFilters
+          :table="table"
+          :advanced-mode="advancedMode"
+          :briefId="props.briefId"
+          :total-keywords="totalKeywords"
+          :total-suggested-keywords="totalSuggestedKeywords"
+          @apply-filter="
+            (value, columnId) => applyCustomFilter(value, columnId)
+          "
+          @export-keywords="exportKeywords"
+          @new-keywords-added="newKeywordsAdded" />
 
         <div class="relative">
           <Table
@@ -130,7 +59,7 @@
                       header.id === 'suggested' ? 'w-auto' : '',
                       header.id === 'score'
                         ? advancedMode
-                          ? 'w-24'
+                          ? 'w-16'
                           : 'w-12'
                         : '',
                       header.id === 'intents'
@@ -140,12 +69,12 @@
                         : '',
                       header.id === 'volume'
                         ? advancedMode
-                          ? 'w-28'
-                          : 'w-24'
+                          ? 'w-20'
+                          : 'w-20'
                         : '',
                       header.id === 'cosine_similarity'
                         ? advancedMode
-                          ? 'w-16'
+                          ? 'w-24'
                           : 'w-16'
                         : '',
                       header.id === 'kd'
@@ -153,7 +82,7 @@
                           ? 'w-20'
                           : 'w-16'
                         : '',
-                      header.id === 'values' ? 'w-10' : ''
+                      header.id === 'values' ? 'w-8' : ''
                     )
                   ">
                   <FlexRender
@@ -304,8 +233,6 @@ import {
   LucideChevronLast,
   LucideChevronLeft,
   LucideChevronRight,
-  LucideChevronDown,
-  LucideSearch,
   InfoIcon
 } from 'lucide-vue-next'
 import {
@@ -337,10 +264,6 @@ import DocumentDataTableCellIntent from './DataTable/Cell/Intent.vue'
 import DocumentDataTableCellScore from './DataTable/Cell/Score.vue'
 import DocumentDataTableCellKD from './DataTable/Cell/KD.vue'
 import DocumentDataTableCellSimilarity from './DataTable/Cell/Similarity.vue'
-import DocumentDataTableFilterIntent from './DataTable/Filter/Intent.vue'
-import DocumentDataTableFilterKD from './DataTable/Filter/KD.vue'
-import DocumentDataTableFilterVolume from './DataTable/Filter/Volume.vue'
-import DocumentDataTableFilterSuggested from './DataTable/Filter/Suggested.vue'
 import DocumentDataTableFilterSimilarity from './DataTable/Filter/Similarity.vue'
 import { useToast } from '@/components/ui/toast'
 import type { Scoring } from '~/types/metadata'
@@ -526,7 +449,7 @@ columns.push(
       })
       return h(
         'div',
-        { class: 'flex gap-2 text-xs cursor-pointer w-8' },
+        { class: 'flex gap-2 text-xs justify-center ' },
         childElement
       )
     },
@@ -676,7 +599,7 @@ const pagination = ref({
   pageSize: 100 //default page size
 })
 
-const applyCustomFilter = (value: [], columnId: string) => {
+const applyCustomFilter = (value: any[], columnId: string) => {
   const filters = [...table.getState().columnFilters]
   const existingFilterIndex = filters.findIndex(
     (filter) => filter.id === columnId

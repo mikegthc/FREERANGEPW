@@ -7,7 +7,7 @@
           class="flex"
           v-if="appliedOptions.length > 0">
           <span v-if="appliedOptions.length > 1">
-            Intent: {{ appliedOptions.length }} selected
+            Intent: {{ appliedOptions.length }}
           </span>
           <span v-else>Intent: {{ appliedOptions[0] }}</span>
         </div>

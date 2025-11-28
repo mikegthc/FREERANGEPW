@@ -3,7 +3,12 @@
     :open="isOpen"
     @update:open="toggleDialog">
     <DialogTrigger as-child>
-      <Button class="h-8">Add Keywords</Button>
+      <Button
+        class="h-8 px-3 py-3 gap-2"
+        variant="ghost">
+        <LucidePlus class="w-4 h-4" />
+        Add Keywords
+      </Button>
     </DialogTrigger>
     <DialogContent class="sm:max-w-[40rem] gap-6">
       <DialogHeader>
@@ -50,7 +55,7 @@
 
 <script setup lang="ts">
 import { useToast } from '@/components/ui/toast'
-import { LucideLoader2 } from 'lucide-vue-next'
+import { LucideLoader2, LucidePlus } from 'lucide-vue-next'
 
 const emit = defineEmits(['newKeywordsAdded'])
 

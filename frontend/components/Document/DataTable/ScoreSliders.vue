@@ -1,6 +1,6 @@
 <template>
   <form
-    class="space-y-8 py-6 px-4"
+    class="space-y-8 py-6"
     @submit="onSubmit">
     <!--   -->
     <FormField

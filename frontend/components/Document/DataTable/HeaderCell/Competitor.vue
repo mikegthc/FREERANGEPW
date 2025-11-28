@@ -4,7 +4,8 @@
       <TooltipTrigger as-child>
         <div
           class="flex flex-col items-around justify-end gap-4 h-24 relative font-normal">
-          <div class="w-16 -rotate-90 relative bottom-2 text-nowrap text-xs">
+          <div
+            class="w-16 h-4 -rotate-90 relative bottom-2 text-nowrap text-xs -left-4 hidden">
             <a
               :href="competitor.url"
               target="_blank">
@@ -13,7 +14,7 @@
           </div>
           <Button
             variant="ghost"
-            class="cursor-pointer text-xs color-text-muted px-1">
+            class="cursor-pointer text-xs color-text-muted px-1 w-8">
             #{{ competitor.position }}
           </Button>
         </div>

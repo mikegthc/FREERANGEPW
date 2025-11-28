@@ -6,7 +6,7 @@
           <div
             class="w-2.5 h-2.5 rounded-full"
             :class="getColorClass(kd)"></div>
-          <span>{{ kd }}</span>
+          <span>{{ kd }}%</span>
         </div>
       </TooltipTrigger>
       <TooltipContent class="w-72 py-2 px-3">

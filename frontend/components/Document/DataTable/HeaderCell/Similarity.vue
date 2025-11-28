@@ -1,6 +1,6 @@
 <template>
   <div
-    class="text-center relative"
+    class="relative"
     v-if="isVisible">
     <Button
       @click="onButtonClick"
@@ -30,4 +30,4 @@ const emit = defineEmits(['buttonClick'])
 const onButtonClick = () => {
   emit('buttonClick')
 }
-</script> 
+</script>
