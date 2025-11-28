@@ -678,6 +678,9 @@ Now analyze the following keywords and respond **only** with JSON that conforms 
                 if (content := response.choices[0].message.content) is None:
                     logger.warning("Received empty response from OpenAI for keyword intents")
                     return KeywordIntentResponse(intents=[], error="Empty response from AI")
+                if content.startswith("```") and content.endswith("```"):
+                    # Strip code block markers if present
+                    content = "\n".join(content.split("\n")[1:-1])
                 intents = json.loads(content)
                 return KeywordIntentResponse(intents=intents)
             except (IndexError, ValueError, JSONDecodeError) as e:
