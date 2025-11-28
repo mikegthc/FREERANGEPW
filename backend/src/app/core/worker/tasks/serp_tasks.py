@@ -36,6 +36,7 @@ async def fetch_serp_pages(
     base_request: dict,
     total: int = 50,
     page_size: int = 10,
+    tracked_page_url: str | None = None,
 ) -> tuple[list[dict[str, Any]], list[SerpApiResponse]]:
     """Fetches up to `total` organic results by paging with `start` offsets of size `page_size`.
 
@@ -68,11 +69,22 @@ async def fetch_serp_pages(
             break
 
         # Merge while preserving page order & global rank
+        found = False
         for item in organic:
             url = item.get("link") or ""
             if url and url not in seen:
                 seen.add(url)
                 merged.append(item)
+
+            # Stop if we found the tracked page
+            if url == tracked_page_url:
+                logger.info(f"Found tracked page: {url}")
+                found = True
+                break
+
+        if found:
+            logger.info("Stopping further SERP fetches after finding tracked page")
+            break
 
         # Stop if we've collected enough
         if len(merged) >= total:
@@ -160,7 +172,11 @@ async def serp_api_search(ctx: Mapping[str, Any], brief_id: int, force: bool = F
 
                     # Pass the modified request dictionary with increased num_results
                     organic_results, _ = await fetch_serp_pages(
-                        serp_service, base_request, total=200, page_size=10
+                        serp_service,
+                        base_request,
+                        total=200,
+                        page_size=10,
+                        tracked_page_url=tracked_page_url,
                     )
                     await serp_service.close()
 
