@@ -77,7 +77,14 @@ def downgrade() -> None:
     op.drop_table('competitor_analysis')
 
     # Add columns back to brief and content_optimization first
-    op.add_column('content_optimization', sa.Column('status', sa.VARCHAR(length=30), autoincrement=False, nullable=False))
+    op.add_column(
+        "content_optimization",
+        sa.Column("status", sa.VARCHAR(length=30), autoincrement=False, nullable=True),
+    )
+    op.add_column(
+        "content_optimization",
+        sa.Column("title", sa.VARCHAR(length=255), autoincrement=False, nullable=True),
+    )
     op.add_column('brief', sa.Column('status', sa.VARCHAR(length=30), autoincrement=False, nullable=True))
     op.add_column('brief', sa.Column('title', sa.VARCHAR(length=255), autoincrement=False, nullable=True))
     op.add_column('brief', sa.Column('description', sa.TEXT(), autoincrement=False, nullable=True))
@@ -94,10 +101,24 @@ def downgrade() -> None:
         WHERE brief.id = documents.id
         AND documents.type = 'BRIEF'
     """)
+    op.execute(
+        """
+        UPDATE content_optimization
+        SET title = documents.title,
+            status = documents.status
+        FROM documents
+        WHERE content_optimization.id = documents.id
+        AND documents.type = 'CONTENT_OPTIMIZATION'
+    """
+    )
 
     # Set brief columns to NOT NULL where appropriate
     op.alter_column('brief', 'status', nullable=False)
     op.alter_column('brief', 'title', nullable=False)
+
+    # Set content_optimization columns to NOT NULL where appropriate
+    op.alter_column("content_optimization", "status", nullable=False)
+    op.alter_column("content_optimization", "title", nullable=False)
 
     # Now drop columns from documents table
     op.drop_column('documents', 'focus_keyword')
