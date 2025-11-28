@@ -2983,7 +2983,7 @@ async def get_shared_to(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
     fast_mail: FastMail = Depends(get_fast_mail),
-) -> list[dict[str, str]]:
+) -> list[dict[str, str | int]]:
     db_content_optimization = await crud_content_optimization.get(
         db, id=content_optimization_id
     )
