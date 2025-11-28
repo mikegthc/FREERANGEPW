@@ -71,14 +71,7 @@
 
       <Toggle
         v-model="isSelectionBold"
-        @click="
-          editor
-            .chain()
-            .focus()
-            .deleteRange(editor.state.selection)
-            .toggleBold()
-            .run()
-        ">
+        @click="editor.chain().focus().toggleBold().run()">
         <LucideBold
           :size="16"
           :stroke-width="2" />
@@ -94,6 +87,7 @@
 
       <Toggle
         v-model="isSelectionUnderline"
+        class="hidden"
         @click="editor.chain().focus().toggleUnderline().run()">
         <LucideUnderline
           :size="16"
@@ -102,16 +96,8 @@
 
       <Toggle
         v-model="isSelectionList"
-        @click="editor.chain().focus().toggleItalic().run()">
+        @click="editor.chain().focus().toggleBulletList().run()">
         <LucideList
-          :size="16"
-          :stroke-width="2" />
-      </Toggle>
-
-      <Toggle
-        v-model="isSelectionOrderedList"
-        @click="editor.chain().focus().toggleOrderedList().run()">
-        <LucideListOrdered
           :size="16"
           :stroke-width="2" />
       </Toggle>
@@ -293,6 +279,7 @@ const aiBubbleMenuRef = ref<{ focusInput: () => void } | null>(null)
 
 const applyPHSelect = (value: string) => {
   if (!editor) return
+  console.log('applyPHSelect', value)
   phSelectCurrentType.value = value
   phSelectOpen.value = false
   if (value === 'p') {
