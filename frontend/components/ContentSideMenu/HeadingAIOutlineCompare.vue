@@ -58,7 +58,8 @@
               class="bg-green-50 h-[34.75px] px-[13.25px] py-[7.5px] flex items-center gap-[7.5px]">
               <div class="flex items-center gap-[7.5px] flex-1 pl-0 min-w-0">
                 <div
-                  class="border rounded-[5.5px] h-[17px] px-[8.5px] py-px flex items-center justify-center text-[11.25px] font-['Geist:Medium',sans-serif] font-medium leading-[15px] shrink-0 capitalize">
+                  class="border rounded-[5.5px] h-[17px] px-[8.5px] py-px flex items-center justify-center text-[11.25px] font-['Geist:Medium',sans-serif] font-medium leading-[15px] shrink-0 capitalize"
+                  :class="getHeadingColorClasses(heading.level)">
                   {{ `h${heading.level}` }}
                 </div>
                 <div class="min-w-0">

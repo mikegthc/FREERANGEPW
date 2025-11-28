@@ -8,7 +8,7 @@
           :class="getWordCountColorClasses(wordCount)" />
         <span>{{ wordCount }}</span>
       </div>
-      <span class="text-xs color-text-muted">
+      <span class="hidden text-xs color-text-muted">
         {{ suggestedWordCount }}
       </span>
     </div>
@@ -20,7 +20,7 @@
           :class="getHeadlineColorClasses(headerCount)" />
         {{ headerCount }}
       </div>
-      <span class="text-xs color-text-muted">
+      <span class="hidden text-xs color-text-muted">
         {{ suggestedHeadlineCount }}
       </span>
     </div>
@@ -33,7 +33,7 @@
           :class="getLinkColorClasses(linkCount)" />
         <span>{{ linkCount }}</span>
       </div>
-      <span class="text-xs color-text-muted">
+      <span class="hidden text-xs color-text-muted">
         {{ suggestedLinkCount }}
       </span>
     </div>
@@ -54,25 +54,40 @@ const {
   linkCount,
   suggestedWordCount,
   suggestedHeadlineCount,
-  suggestedLinkCount
+  suggestedLinkCount,
+  suggestedHeadlineCountMin,
+  suggestedHeadlineCountMax,
+  suggestedWordCountMin,
+  suggestedWordCountMax,
+  suggestedExternalLinkCount,
+  suggestedInternalLinkCount
 } = storeToRefs(seoStructureStore)
 
 const getWordCountColorClasses = (count: number) => {
-  if (count >= suggestedWordCount.value * 1.3) {
+  if (
+    count >= suggestedWordCountMin.value &&
+    count <= suggestedWordCountMax.value
+  ) {
     return 'text-emerald-600 fill-emerald-600'
   }
   return 'text-yellow-500 fill-yellow-500'
 }
 
 const getHeadlineColorClasses = (count: number) => {
-  if (count >= suggestedHeadlineCount.value) {
+  if (
+    count >= suggestedHeadlineCountMin.value &&
+    count <= suggestedHeadlineCountMax.value
+  ) {
     return 'text-emerald-600 fill-emerald-600'
   }
   return 'text-yellow-500 fill-yellow-500'
 }
 
 const getLinkColorClasses = (count: number) => {
-  if (count >= suggestedLinkCount.value) {
+  if (
+    count >=
+    suggestedExternalLinkCount.value + suggestedInternalLinkCount.value
+  ) {
     return 'text-emerald-600 fill-emerald-600'
   }
   return 'text-yellow-500 fill-yellow-500'
