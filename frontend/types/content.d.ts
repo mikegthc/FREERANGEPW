@@ -42,6 +42,7 @@ export interface ContentMetadata {
 }
 
 export interface SharedDocument {
+  id: number
   email: string
   created_at: string
 }
