@@ -1,5 +1,5 @@
 <template>
-  <div class="flex gap-4 text-center">
+  <div class="flex gap-4">
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger as-child>

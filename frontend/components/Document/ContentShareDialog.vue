@@ -65,29 +65,29 @@
       <div class="space-y-1 max-h-[200px] overflow-y-auto">
         <div
           v-for="(sharedDocument, sharedDocumentIndex) in sharedDocuments"
-          :key="sharedDocument.email"
+          :key="sharedDocument.id"
           class="flex items-center justify-between gap-3 px-3 py-2 bg-gray-50 rounded-md">
           <div class="flex-1 min-w-0">
             <div class="text-sm text-gray-900 truncate">
               {{ sharedDocument.email }}
             </div>
             <div class="text-xs text-gray-500">
-              Invited on {{ sharedDocument.created_at }}
+              Invited on {{ formatDate(sharedDocument.created_at) }}
             </div>
           </div>
           <button
             data-slot="button"
             class="inline-flex items-center justify-center whitespace-nowrap rounded-button transition-all disabled:pointer-events-none disabled:opacity-50 [&amp;_svg]:pointer-events-none [&amp;_svg:not([class*='size-'])]:size-4 [&amp;_svg]:shrink-0 outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive shadow-xs text-primary underline-offset-4 hover:underline rounded-button has-[&gt;svg]:px-2.5 text-xs font-normal h-auto px-0 shrink-0 gap-1.5 cursor-pointer"
-            @click="resendInvite(sharedDocument.email, sharedDocumentIndex)"
+            @click="resendInvite(sharedDocument.email, sharedDocument.id)"
             :disabled="
-              resendInviteLoadingIndex === sharedDocumentIndex ||
-              resendInviteSuccessIndex === sharedDocumentIndex
+              resendInviteLoadingIndex === sharedDocument.id ||
+              resendInviteSuccessIndex === sharedDocument.id
             ">
-            <template v-if="resendInviteLoadingIndex === sharedDocumentIndex">
+            <template v-if="resendInviteLoadingIndex === sharedDocument.id">
               <LucideLoader2 class="w-4 h-4 animate-spin" />
               <span>Resending...</span>
             </template>
-            <template v-if="resendInviteSuccessIndex === sharedDocumentIndex">
+            <template v-if="resendInviteSuccessIndex === sharedDocument.id">
               <LucideCheck class="w-4 h-4" />
               <span>Resent</span>
             </template>
@@ -209,5 +209,42 @@ const fetchSharedDocuments = async () => {
     contentStore.document?.id
   )
   sharedDocuments.value = data
+}
+
+const formatDate = (dateString: string): string => {
+  if (!dateString) return ''
+
+  try {
+    const date = new Date(dateString)
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec'
+    ]
+
+    const month = months[date.getMonth()]
+    const day = date.getDate()
+    const year = date.getFullYear()
+
+    let hours = date.getHours()
+    const minutes = date.getMinutes()
+    const ampm = hours >= 12 ? 'PM' : 'AM'
+    hours = hours % 12
+    hours = hours ? hours : 12 // the hour '0' should be '12'
+    const minutesStr = minutes < 10 ? `0${minutes}` : minutes
+
+    return `${month} ${day}, ${year}, ${hours}:${minutesStr} ${ampm}`
+  } catch (e) {
+    return dateString
+  }
 }
 </script>
