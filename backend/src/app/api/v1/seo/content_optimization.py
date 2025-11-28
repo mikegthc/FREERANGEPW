@@ -2996,7 +2996,7 @@ async def get_shared_to(
 
     result = [
         {
-            "id": x["id"],
+            "id": record.id,
             "email": x["email"],
             "created_at": record.created_at.isoformat(),
         }
