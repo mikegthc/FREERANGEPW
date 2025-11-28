@@ -53,11 +53,18 @@ const documentId = computed(
   () => contentStore.document?.brief_id?.toString() ?? ''
 )
 
-const overviewLoading = computed(() => !contentStore.overview)
-const performanceLoading = computed(() => !contentStore.performance)
-const keywordAnalysisLoading = computed(() => !contentStore.keywordsAnalysis)
-const competitorAnalysisLoading = computed(
-  () => !contentStore.competitorAnalysis
-)
-const seoStructureLoading = computed(() => !contentStore.seoStructure)
+const overviewLoading = ref(true)
+const performanceLoading = ref(true)
+const keywordAnalysisLoading = ref(true)
+
+const competitorAnalysisLoading = ref(true)
+const seoStructureLoading = ref(true)
+
+onMounted(() => {
+  overviewLoading.value = false
+  performanceLoading.value = false
+  keywordAnalysisLoading.value = false
+  competitorAnalysisLoading.value = false
+  seoStructureLoading.value = false
+})
 </script>
