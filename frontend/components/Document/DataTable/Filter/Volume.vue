@@ -75,10 +75,10 @@ const isComboOpen = ref(false)
 const selectedLabel = ref('')
 
 const data = [
-  { label: '100,001+', value: [100001] },
-  { label: '10,001-100,000', value: [10001, 100000] },
-  { label: '1,001-10,000', value: [1001, 10000] },
-  { label: '101-1,000', value: [101, 1000] },
+  { label: '100K+', value: [100001] },
+  { label: '10K-100K', value: [10001, 100000] },
+  { label: '1K-10K', value: [1001, 10000] },
+  { label: '101-1K', value: [101, 1000] },
   { label: '11-100', value: [11, 100] },
   { label: '1-10', value: [1, 10] }
 ]

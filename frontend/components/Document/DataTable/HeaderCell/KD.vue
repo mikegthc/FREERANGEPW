@@ -7,7 +7,7 @@
             variant="ghost"
             class="cursor-pointer text-xs color-text-muted px-1"
             @click="emit('buttonClick')">
-            KD %
+            KD
           </Button>
         </TooltipTrigger>
         <TooltipContent class="w-72 py-2 px-3">
