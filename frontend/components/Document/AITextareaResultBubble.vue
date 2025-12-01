@@ -35,13 +35,55 @@
       <div>
         <VueShowdown :markdown="normalizedMarkdown" />
       </div>
+      <div
+        v-if="resultStep && resultStep > 0"
+        class="flex items-center gap-2 w-full cursor-pointer hover:opacity-80 transition-opacity">
+        <template v-if="resultStep === 1">
+          <LucideLoader2 class="w-3.5 h-3.5 animate-spin shrink-0" />
+          <span class="text-xs text-muted-foreground">
+            Step 1/2 Generating text...
+          </span>
+        </template>
+        <template v-if="resultStep === 2">
+          <LucideLoader2 class="w-3.5 h-3.5 animate-spin shrink-0" />
+          <span class="text-xs text-muted-foreground">
+            Step 2/2 Validation...
+          </span>
+        </template>
+        <template v-if="resultStep === 3">
+          <Accordion
+            type="single"
+            collapsible
+            class="w-full border-0 p-0">
+            <AccordionItem
+              value="validation-failed"
+              class="border-0 p-0">
+              <AccordionTrigger
+                class="flex justify-start items-center gap-2 w-full border-0 p-0 cursor-pointer hover:opacity-80 transition-opacity">
+                <LucideTriangleAlert
+                  class="w-3.5 h-3.5 text-orange-600 shrink-0" />
+                <span class="text-xs text-muted-foreground">
+                  Step 2/2 Validation failed.
+                </span>
+              </AccordionTrigger>
+              <AccordionContent class="border-0 p-0 pt-4">
+                <div class="w-full pl-6 max-h-[120px] overflow-y-auto">
+                  <p class="text-xs text-muted-foreground">
+                    {{ errorMessage }}
+                  </p>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        </template>
+      </div>
       <div class="flex items-center gap-2 w-full pt-1 text-xs">
         <button
           class="flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           @click="replaceText"
           :disabled="!replaceInputEnabled">
           <LucideCheck class="w-3.5 h-3.5 text-white" />
-          Accept
+          {{ isFallback ? 'Accept Anyway' : 'Accept' }}
         </button>
         <button
           class="flex items-center gap-1.5 px-3 py-1.5 hover:bg-accent text-foreground rounded-md transition-colors border border-border bg-white"
@@ -93,14 +135,23 @@ import {
   LucideLoader2,
   LucideRotateCw,
   LucideSparkles,
+  LucideTriangleAlert,
   LucideX
 } from 'lucide-vue-next'
 import { VueShowdown } from 'vue-showdown'
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger
+} from '~/components/ui/accordion'
 
 const props = defineProps<{
   replacementResult: string
   errorMessage?: string
   replaceInputEnabled?: boolean
+  resultStep?: number
+  isFallback?: boolean
 }>()
 
 const promptInput = ref('')

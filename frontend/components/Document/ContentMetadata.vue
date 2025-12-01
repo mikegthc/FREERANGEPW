@@ -24,6 +24,9 @@
               :showResult="showTitleResult"
               :replacementResult="titleReplacementResult"
               :replaceInputEnabled="replaceInputEnabled"
+              :errorMessage="titleErrorMessage"
+              :resultStep="titleResultStep"
+              :isFallback="titleIsFallback"
               @rewrite="handleAIRewrite($event, 'title')"
               @replace="handleReplace($event, 'title')"
               @discard="handleDiscard('title')"
@@ -69,6 +72,9 @@
               :showResult="showDescriptionResult"
               :replacementResult="descriptionReplacementResult"
               :replaceInputEnabled="replaceInputEnabled"
+              :errorMessage="descriptionErrorMessage"
+              :resultStep="descriptionResultStep"
+              :isFallback="descriptionIsFallback"
               @rewrite="handleAIRewrite($event, 'description')"
               @replace="handleReplace($event, 'description')"
               @discard="handleDiscard('description')"
@@ -152,6 +158,12 @@ const showTitleResult = ref(false)
 const showDescriptionResult = ref(false)
 const titleReplacementResult = ref('')
 const descriptionReplacementResult = ref('')
+const titleErrorMessage = ref('')
+const descriptionErrorMessage = ref('')
+const titleResultStep = ref(0)
+const descriptionResultStep = ref(0)
+const titleIsFallback = ref(false)
+const descriptionIsFallback = ref(false)
 const lastRewritePayload = ref<any>(null)
 
 // Textarea refs
@@ -372,9 +384,15 @@ const handleAIRewrite = async (
     if (field === 'title') {
       showTitleResult.value = true
       titleReplacementResult.value = ''
+      titleErrorMessage.value = ''
+      titleResultStep.value = 1
+      titleIsFallback.value = false
     } else {
       showDescriptionResult.value = true
       descriptionReplacementResult.value = ''
+      descriptionErrorMessage.value = ''
+      descriptionResultStep.value = 1
+      descriptionIsFallback.value = false
     }
 
     replaceInputEnabled.value = false
@@ -390,18 +408,58 @@ const handleAIRewrite = async (
           showDescriptionResult.value = true
         }
       },
+      onSegmentDone: () => {
+        // Step 2/2: validation in progress
+        if (field === 'title') {
+          titleResultStep.value = 2
+        } else {
+          descriptionResultStep.value = 2
+        }
+      },
+      onValidationReport: (report: any) => {
+        const accepted = report?.accepted
+        const details = report?.details || 'Validation failed'
+
+        if (!accepted) {
+          if (field === 'title') {
+            titleErrorMessage.value = details
+            titleResultStep.value = 3
+          } else {
+            descriptionErrorMessage.value = details
+            descriptionResultStep.value = 3
+          }
+        }
+      },
       onDone: () => {},
       onFinal: (result: any) => {
         if (field === 'title') {
           titleReplacementResult.value = result.replacement || ''
+          // clear error if validation passed
+          titleErrorMessage.value = ''
           showTitleResult.value = true
+          titleResultStep.value = 0
+          titleIsFallback.value = !!result.is_fallback
         } else {
           descriptionReplacementResult.value = result.replacement || ''
+          descriptionErrorMessage.value = ''
           showDescriptionResult.value = true
+          descriptionResultStep.value = 0
+          descriptionIsFallback.value = !!result.is_fallback
         }
         replaceInputEnabled.value = true
       },
       onNoOp: (result: any) => {
+        // if backend sends a reason, surface it similarly to AIResultMenu
+        const reason = (result && (result as any).reason) || ''
+        if (reason) {
+          if (field === 'title') {
+            titleErrorMessage.value = reason
+            titleResultStep.value = 3
+          } else {
+            descriptionErrorMessage.value = reason
+            descriptionResultStep.value = 3
+          }
+        }
         replaceInputEnabled.value = true
       },
       onError: (error: Error) => {
@@ -449,9 +507,11 @@ const handleDiscard = (field: 'title' | 'description') => {
   if (field === 'title') {
     showTitleResult.value = false
     showTitleBubble.value = false
+    titleErrorMessage.value = ''
   } else {
     showDescriptionResult.value = false
     showDescriptionBubble.value = false
+    descriptionErrorMessage.value = ''
   }
 }
 

@@ -119,10 +119,11 @@ const onSubmit = async () => {
     }
 
     contentsDocumentStore.fetchContentDocuments()
+    /*
     toast({
       title: 'Page Added Successfully',
       description: 'The document has been created and processing has started.'
-    })
+    })*/
     isOpen.value = false
   } catch (error: any) {
     console.error('Error creating document:', error)

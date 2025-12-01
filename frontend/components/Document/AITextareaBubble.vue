@@ -11,6 +11,9 @@
         v-if="showResult"
         :replacementResult="replacementResult"
         :replaceInputEnabled="replaceInputEnabled"
+        :errorMessage="errorMessage"
+        :resultStep="resultStep"
+        :isFallback="isFallback"
         @replace="handleReplace"
         @discard="handleDiscard"
         @tryagain="handleTryAgain"
@@ -115,12 +118,18 @@ interface Props {
   showResult?: boolean
   replacementResult?: string
   replaceInputEnabled?: boolean
+  errorMessage?: string
+  resultStep?: number
+  isFallback?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   showResult: false,
   replacementResult: '',
-  replaceInputEnabled: false
+  replaceInputEnabled: false,
+  errorMessage: '',
+  resultStep: 0,
+  isFallback: false
 })
 
 const inputRef = ref<HTMLInputElement>()
