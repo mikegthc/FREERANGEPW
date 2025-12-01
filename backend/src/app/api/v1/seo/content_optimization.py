@@ -23,6 +23,7 @@ from sqlalchemy import cast as sa_cast
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.inspection import inspect as sa_inspect
+from thefuzz import fuzz
 
 from src.app.api.dependencies import (
     get_ai_service,
@@ -944,6 +945,41 @@ def coverage_ratio(text: str, keywords: list[str]) -> tuple[float, list[str]]:
     return ratio, missing
 
 
+def fuzzy_coverage_ratio(
+    text: str,
+    keywords: list[str],
+    *,
+    threshold: int = 75,
+    scorer: Callable[[str, str], int] = fuzz.token_set_ratio,
+) -> tuple[float, list[str]]:
+    """
+    Compute fuzzy coverage: fraction of keywords that appear in `text`
+    with similarity >= `threshold`.
+
+    Returns (ratio, missing_keywords).
+
+    - `threshold` is a 0–100 similarity score from `thefuzz`.
+    - `scorer` can be `fuzz.partial_ratio`, `fuzz.token_set_ratio`, etc.
+    """
+    if not keywords:
+        return 1.0, []
+
+    t = text.lower()
+    missing: list[str] = []
+    matched_count = 0
+
+    for k in keywords:
+        k_norm = k.lower()
+        score = scorer(k_norm, t)
+        if score >= threshold:
+            matched_count += 1
+        else:
+            missing.append(k)
+
+    ratio = matched_count / len(keywords)
+    return ratio, missing
+
+
 def build_rewrite_system_instructions(
     has_keywords: bool, use_markers: bool = True
 ) -> str:
@@ -1165,15 +1201,49 @@ def make_keyword_validator(
 
     def _v(obj: dict[str, Any]) -> ValidationResult:
         assert req.keywords is not None
-        ratio, missing = coverage_ratio(obj["replacement"], req.keywords)
-        ok = ratio >= MIN_KEYWORD_COVERAGE
+        text = obj["replacement"]
+
+        # 1) Exact coverage (same as before)
+        exact_ratio, exact_missing = coverage_ratio(text, req.keywords)
+
+        if exact_ratio >= MIN_KEYWORD_COVERAGE:
+            # Old behavior: exact match is good enough
+            return {
+                "name": "keyword_coverage",
+                "ok": True,
+                "required": False,
+                "score": float(exact_ratio),
+                "reason": None,
+                "meta": {
+                    "mode": "exact",
+                    "coverage": exact_ratio,
+                    "missing": exact_missing,
+                },
+            }
+
+        # 2) Fallback: fuzzy coverage, different messaging
+        fuzzy_ratio, fuzzy_missing = fuzzy_coverage_ratio(text, req.keywords)
+
+        ok = fuzzy_ratio >= MIN_KEYWORD_COVERAGE
+
+        if ok:
+            reason = "The selected keywords were used in broad match & semantically. Not all keywords were matched exactly."
+        else:
+            reason = "The selected keywords are not sufficiently used."
+
         return {
             "name": "keyword_coverage",
             "ok": ok,
-            "required": False,  # soft gate; failure contributes to score + may trigger retry by policy
-            "score": float(ratio),  # already 0..1
-            "reason": None if ok else "Insufficient keyword coverage",
-            "meta": {"coverage": ratio, "missing": missing},
+            "required": False,  # still a soft gate
+            "score": float(fuzzy_ratio),
+            "reason": reason,
+            "meta": {
+                "mode": "fuzzy",
+                "coverage": fuzzy_ratio,
+                "missing": fuzzy_missing,
+                "exact_coverage": exact_ratio,
+                "exact_missing": exact_missing,
+            },
         }
 
     return _v
@@ -1240,7 +1310,7 @@ def aggregate_results(results: list[ValidationResult]) -> dict[str, Any]:
     soft_mean = (sum(soft_scores) / len(soft_scores)) if soft_scores else 1.0
     accepted = (not forced_fail) and (soft_mean >= ACCEPT_THRESHOLD)
     combined_reason = "\n".join(
-        [r["reason"] for r in results if not r["ok"] and r["reason"] is not None]
+        [r["reason"] for r in results if r["reason"] is not None]
     )
     return {
         "accepted": accepted,
@@ -1661,10 +1731,15 @@ def _sse_rewrite_stream(
         if getattr(rewrite_request, "keywords", None):
             assert rewrite_request.keywords is not None
             ratio, missing = coverage_ratio(replacement, rewrite_request.keywords)
+            fuzzy_ratio, fuzzy_missing = fuzzy_coverage_ratio(
+                replacement, rewrite_request.keywords
+            )
             final_payload["keywords_used"] = {
                 "ratio": ratio,
                 "used": obj.get("keywords_used", []),
                 "missing": missing,
+                "fuzzy_ratio": fuzzy_ratio,
+                "fuzzy_missing": fuzzy_missing,
             }
 
         yield f"event: replacement\ndata: {json.dumps(final_payload)}\n\n".encode()
