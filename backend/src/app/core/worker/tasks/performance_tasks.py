@@ -26,7 +26,7 @@ from src.app.services.ai_service import AIService, PerformanceMetricsInsightRequ
 from src.app.services.google_service import GoogleService
 
 if typing.TYPE_CHECKING:
-    from googleapiclient._apis.searchconsole.v1 import (
+    from googleapiclient._apis.searchconsole.v1 import (  # type: ignore[import]
         SearchAnalyticsQueryRequest,
         SearchAnalyticsQueryResponse,
         SearchConsoleResource,

@@ -41,7 +41,7 @@ from src.app.core.worker.utils import get_deterministic_job_id, get_job_status_s
 from src.app.crud.brief import crud_brief_competitors
 from src.app.crud.brief import crud_briefs as crud_briefs_v2
 from src.app.crud.competitor_analysis import get_competitor_analysis, get_competitors_by_document, get_snapshot_analysis
-from src.app.crud.document import crud_document_resource
+from src.app.crud.document import crud_document_resources
 from src.app.crud.keyword import (
     crud_brief_keyword,
     crud_keyword,
@@ -2291,7 +2291,7 @@ async def get_keyword_reasoning(
     current_user: User = Depends(get_current_user),
     ai_service: AIService = Depends(get_ai_service),
 ) -> dict[str, Any]:
-    document_resource = await crud_document_resource.get_latest_by_type(
+    document_resource = await crud_document_resources.get_latest_by_type(
         db,
         document_id=brief_id,
         resource_type="keyword_reasonings",
@@ -2371,7 +2371,7 @@ async def generate_keyword_reasoning(
         )
 
     # 3) Load existing document_resource for this content_optimization
-    document_resource = await crud_document_resource.get_latest_by_type(
+    document_resource = await crud_document_resources.get_latest_by_type(
         db,
         document_id=brief_id,
         resource_type="keyword_reasonings",
@@ -2477,7 +2477,7 @@ async def generate_keyword_reasoning(
     # 6) Persist to DB: create or update
     if document_resource is None or document_resource.content is None:
         # Create a new row
-        document_resource = await crud_document_resource.create(
+        document_resource = await crud_document_resources.create(
             db,
             obj_in=DocumentResourceCreate(
                 document_id=brief_id,
@@ -2487,7 +2487,7 @@ async def generate_keyword_reasoning(
         )
     else:
         # Update existing row
-        document_resource = await crud_document_resource.update(
+        document_resource = await crud_document_resources.update(
             db,
             db_obj=document_resource,
             obj_in=DocumentResourceUpdate(content=doc_content),

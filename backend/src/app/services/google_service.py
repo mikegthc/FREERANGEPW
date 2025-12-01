@@ -10,7 +10,7 @@ from googleapiclient.discovery import build
 from loguru import logger
 
 if typing.TYPE_CHECKING:
-    from googleapiclient._apis.searchconsole.v1 import SearchConsoleResource
+    from googleapiclient._apis.searchconsole.v1 import SearchConsoleResource  # type: ignore[import]
 
 from src.app.core.utils.circuit_breaker import CircuitBreaker
 

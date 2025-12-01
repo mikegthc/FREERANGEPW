@@ -2,7 +2,6 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any
 
-import nh3
 from pydantic import AfterValidator, BaseModel, Field, HttpUrl, field_validator
 
 from ..core.schemas import AuditableSchema
@@ -31,6 +30,7 @@ class BriefBase(BaseModel):
     """Base schema for brief data."""
 
     tenant_id: int | None = None
+    project_id: int | None = None
     title: str | None = None
     description: str | None = None
     status: str | None = None

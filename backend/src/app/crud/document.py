@@ -58,4 +58,4 @@ class DocumentResourceCRUD(BaseCRUD[DocumentResource, DocumentResourceCreate, Do
         return result.scalar_one_or_none()
 
 
-crud_document_resource = DocumentResourceCRUD(DocumentResource)
+crud_document_resources = DocumentResourceCRUD(DocumentResource)

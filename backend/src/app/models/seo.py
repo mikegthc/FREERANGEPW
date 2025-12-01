@@ -18,7 +18,7 @@ from sqlalchemy import (
 )
 from sqlalchemy import Enum as SQLAlchemyEnum
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, foreign, mapped_column, relationship, validates
+from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from sqlalchemy_utils import generic_relationship
 
 from ..core.db.base_model import Base, UserTrackedBase
@@ -32,6 +32,28 @@ if TYPE_CHECKING:
     from .user import User
 
 
+class Project(UserTrackedBase):
+    """SEO Project model."""
+
+    __tablename__ = "projects"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    tenant: Mapped["Tenant"] = relationship("Tenant")
+    documents: Mapped[list["Document"]] = relationship(
+        "Document", back_populates="project"
+    )
+
+    @validates("title")
+    def validate_name(self, key: str, value: str) -> str:
+        if not value or not value.strip():
+            raise ValueError("Project title cannot be empty.")
+        return value.strip()
+
+
 class Document(UserTrackedBase):
     """Everything that behaves like a document lives here."""
 
@@ -43,6 +65,9 @@ class Document(UserTrackedBase):
         nullable=False,
     )  # polymorphic discriminator
     tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("projects.id"), index=True, nullable=True
+    )
 
     # Shared fields across all document types
     title: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -52,6 +77,9 @@ class Document(UserTrackedBase):
 
     resources: Mapped[list["DocumentResource"]] = relationship(
         "DocumentResource", back_populates="document"
+    )
+    project: Mapped["Project"] = relationship(
+        "Project", back_populates="documents", foreign_keys=[project_id]
     )
 
     __mapper_args__ = {

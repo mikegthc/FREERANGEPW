@@ -55,7 +55,7 @@ from src.app.crud import (
     crud_brief_keyword,
     crud_briefs,
     crud_content_optimization,
-    crud_document_resource,
+    crud_document_resources,
     crud_page_content,
     crud_tenants,
 )
@@ -2591,7 +2591,7 @@ async def get_keyword_reasoning(
     if brief_id is None:
         raise HTTPException(status_code=400, detail="ContentOptimization has no brief")
 
-    document_resource = await crud_document_resource.get_latest_by_type(
+    document_resource = await crud_document_resources.get_latest_by_type(
         db,
         document_id=content_optimization_id,
         resource_type="keyword_reasonings",
@@ -2677,7 +2677,7 @@ async def generate_keyword_reasoning(
         )
 
     # 3) Load existing document_resource for this content_optimization
-    document_resource = await crud_document_resource.get_latest_by_type(
+    document_resource = await crud_document_resources.get_latest_by_type(
         db,
         document_id=content_optimization_id,
         resource_type="keyword_reasonings",
@@ -2786,7 +2786,7 @@ async def generate_keyword_reasoning(
     # 6) Persist to DB: create or update
     if document_resource is None or document_resource.content is None:
         # Create a new row
-        document_resource = await crud_document_resource.create(
+        document_resource = await crud_document_resources.create(
             db,
             obj_in=DocumentResourceCreate(
                 document_id=content_optimization_id,
@@ -2796,7 +2796,7 @@ async def generate_keyword_reasoning(
         )
     else:
         # Update existing row
-        document_resource = await crud_document_resource.update(
+        document_resource = await crud_document_resources.update(
             db,
             db_obj=document_resource,
             obj_in=DocumentResourceUpdate(content=doc_content),
@@ -2830,7 +2830,7 @@ async def get_ai_headlines(
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
 
     if (
-        document_resource := await crud_document_resource.get_latest_by_type(
+        document_resource := await crud_document_resources.get_latest_by_type(
             db,
             document_id=content_optimization_id,
             resource_type="ai_headlines",
@@ -2902,7 +2902,7 @@ async def generate_ai_headlines(
     json_content: dict[str, Any] = json.loads(content)
 
     if (
-        document_resource := await crud_document_resource.create(
+        document_resource := await crud_document_resources.create(
             db,
             obj_in=DocumentResourceCreate(
                 document_id=content_optimization_id,
@@ -2959,7 +2959,7 @@ async def share_to(
     )
 
     if (
-        db_shared_to := await crud_document_resource.create(
+        db_shared_to := await crud_document_resources.create(
             db,
             obj_in=DocumentResourceCreate(
                 document_id=content_optimization_id,
@@ -2990,7 +2990,7 @@ async def get_shared_to(
     if db_content_optimization is None:
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
 
-    db_shared_to = await crud_document_resource.get_all_by_type(
+    db_shared_to = await crud_document_resources.get_all_by_type(
         db, document_id=content_optimization_id, resource_type="shared_to"
     )
 
