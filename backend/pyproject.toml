@@ -61,7 +61,8 @@ mistletoe = "^1.5.0"
 thefuzz = "^0.22.1"
 rapidfuzz = "3.14.3"
 aioboto3 = "^15.5.0"
-types-aiobotocore = { extras = ["bedrock-agent", "bedrock-agent-runtime"], version = "^2.26.0.post1" }
+types-aiobotocore-bedrock-agent = "^2.26.0"
+types-aiobotocore-bedrock-agent-runtime = "^2.26.0"
 fastapi-mail = "^1.5.8"
 
 [tool.poetry.group.dev.dependencies]
