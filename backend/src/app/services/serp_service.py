@@ -15,7 +15,9 @@ from pydantic import BaseModel, Field, field_validator
 from src.app.core.config import settings
 
 # Constants
-HTTP_TIMEOUT = 30.0  # seconds
+HTTP_TIMEOUT = (
+    90.0  # seconds # TODO: SerpAPI is problematic these days - consider lowering this
+)
 MAX_RETRIES = 3
 RETRY_DELAY = 5  # seconds
 
