@@ -142,6 +142,7 @@
         :replace-input-enabled="replaceInputEnabled"
         :error-message="errorMessage"
         :is-fallback="isFallback"
+        :result-step="resultStep"
         @accept="replaceText"
         @tryagain="rewrite(rewritePayload)"
         @discard="discard"
@@ -260,6 +261,7 @@ const rewriteResult = ref('')
 const lastSuccessResult = ref('')
 const replaceInputEnabled = ref(true)
 const errorMessage = ref('')
+const resultStep = ref(0) // 0: initial, 1: generating, 2: validating, 3: validation failed
 const isFallback = ref(false)
 const phSelectOpen = ref(false)
 const phSelectedItem = computed(() =>
@@ -1765,6 +1767,7 @@ const rewrite = async (operation: any) => {
     rewriteResult.value = ''
     activeMenu.value = 3
     isFallback.value = false
+    resultStep.value = 1
 
     DocumentService.rewriteMultiContentDocumentContent(
       documentID,
@@ -1776,9 +1779,15 @@ const rewrite = async (operation: any) => {
           rewriteResult.value += chunk
         },
         onResponseID: (text: string) => (responseID.value = text),
+        onSegmentDone: () => {
+          resultStep.value = 2
+        },
         onValidationReport: (report: any) => {
           if (!report.accepted) {
             errorMessage.value = report.details || 'Validation failed'
+            resultStep.value = 3
+          } else {
+            resultStep.value = 0
           }
         },
         onFinal: (result: any) => {
@@ -1796,6 +1805,7 @@ const rewrite = async (operation: any) => {
             rewriteResult.value = ''
           }
           errorMessage.value = result.reason || 'Operation cancelled'
+          resultStep.value = 0
         },
         onDone: () => console.log('✅ multi-rewrite stream finished')
       }
@@ -1825,7 +1835,7 @@ const rewrite = async (operation: any) => {
     rewriteResult.value = ''
     activeMenu.value = 3
     isFallback.value = false
-
+    resultStep.value = 1
     DocumentService.rewriteContentDocumentContent(
       documentID,
       blockID,
@@ -1835,6 +1845,9 @@ const rewrite = async (operation: any) => {
           rewriteResult.value += chunk
         },
         onResponseID: (text: string) => (responseID.value = text),
+        onSegmentDone: () => {
+          resultStep.value = 2
+        },
         onFinal: (result: any) => {
           replaceInputEnabled.value = true
           rewriteResult.value = result.new_current || ''
@@ -1846,6 +1859,9 @@ const rewrite = async (operation: any) => {
         onValidationReport: (report: any) => {
           if (!report.accepted) {
             errorMessage.value = report.details || 'Validation failed'
+            resultStep.value = 3
+          } else {
+            resultStep.value = 0
           }
         },
         onNoOp: (result: any) => {
@@ -1857,6 +1873,7 @@ const rewrite = async (operation: any) => {
           } else {
             rewriteResult.value = ''
           }
+          resultStep.value = 0
         },
         onDone: () => console.log('✅ stream finished')
       }

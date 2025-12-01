@@ -1,6 +1,7 @@
 export type StreamingEvents = {
   onDelta?: (chunk: string) => void
   onResponseID?: (text: string) => void
+  onSegmentDone?: () => void
   onFinal?: (result: object) => void
   onValidationReport?: (report: object) => void
   onNoOp?: (result: object) => void
@@ -50,6 +51,10 @@ export async function streamSSE(
 
           case 'validation_report':
             events.onValidationReport?.(JSON.parse(data))
+            break
+
+          case 'segment_done':
+            events.onSegmentDone?.()
             break
 
           case 'no_op':

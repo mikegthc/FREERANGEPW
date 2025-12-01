@@ -21,7 +21,7 @@
     <div class="flex flex-col gap-3 p-3 self-stretch">
       <div
         class="w-full bg-red-50 border border-red-200 rounded-md px-3 py-2 mb-1"
-        v-if="errorMessage">
+        v-if="resultStep != 3 && errorMessage">
         <p
           class="text-xs text-red-600"
           v-if="errorMessage">
@@ -44,6 +44,48 @@
         <VueShowdown
           :markdown="normalizedMarkdown"
           class="result-markdown" />
+      </div>
+      <div
+        v-if="resultStep && resultStep > 0"
+        class="flex items-center gap-2 w-full cursor-pointer hover:opacity-80 transition-opacity">
+        <template v-if="resultStep === 1">
+          <LucideLoader2 class="w-3.5 h-3.5 animate-spin shrink-0" />
+          <span class="text-xs text-muted-foreground">
+            Step 1/2 Generating text...
+          </span>
+        </template>
+        <template v-if="resultStep === 2">
+          <LucideLoader2 class="w-3.5 h-3.5 animate-spin shrink-0" />
+          <span class="text-xs text-muted-foreground">
+            Step 2/2 Validation...
+          </span>
+        </template>
+        <template v-if="resultStep === 3">
+          <Accordion
+            type="single"
+            collapsible
+            class="w-full border-0 p-0">
+            <AccordionItem
+              value="validation-failed"
+              class="border-0 p-0">
+              <AccordionTrigger
+                class="flex justify-start items-center gap-2 w-full border-0 p-0 cursor-pointer hover:opacity-80 transition-opacity">
+                <LucideTriangleAlert
+                  class="w-3.5 h-3.5 text-orange-600 shrink-0" />
+                <span class="text-xs text-muted-foreground">
+                  Step 2/2 Validation failed.
+                </span>
+              </AccordionTrigger>
+              <AccordionContent class="border-0 p-0 pt-4">
+                <div class="w-full pl-6 max-h-[120px] overflow-y-auto">
+                  <p class="text-xs text-muted-foreground">
+                    {{ errorMessage }}
+                  </p>
+                </div>
+              </AccordionContent>
+            </AccordionItem>
+          </Accordion>
+        </template>
       </div>
       <div class="flex items-center gap-2 w-full pt-1 text-xs">
         <button
@@ -103,6 +145,7 @@ import {
   LucideLoader2,
   LucideRotateCw,
   LucideSparkles,
+  LucideTriangleAlert,
   LucideX
 } from 'lucide-vue-next'
 import { VueShowdown } from 'vue-showdown'
@@ -114,6 +157,7 @@ const props = defineProps<{
   replaceInputEnabled?: boolean
   errorMessage?: string
   isFallback?: boolean
+  resultStep?: number
 }>()
 
 const promptInput = ref('')

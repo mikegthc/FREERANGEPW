@@ -92,6 +92,7 @@
         :is-multi-rewrite="true"
         :error-message="errorMessage"
         :is-fallback="isFallback"
+        :result-step="resultStep"
         @accept="acceptText"
         @tryagain="generate(generatePayload)"
         @discard="discard"
@@ -215,6 +216,7 @@ const getSelectionCustomBlockID = () => {
 
 const generatedText = ref('')
 const errorMessage = ref('')
+const resultStep = ref(0)
 const lastSuccessResult = ref('')
 const generatePayload = ref(null)
 const responseID = ref<string | null>(null)
@@ -239,6 +241,7 @@ const generate = async (operation: any) => {
   errorMessage.value = ''
   isFallback.value = false
   step.value = 'ai-result'
+  resultStep.value = 1
 
   DocumentService.generateContentDocumentContent(
     documentID,
@@ -249,6 +252,16 @@ const generate = async (operation: any) => {
         generatedResult.value += chunk
       },
       onResponseID: (text: string) => (responseID.value = text),
+      onSegmentDone: () => {
+        resultStep.value = 2
+      },
+      onValidationReport: (report: any) => {
+        if (!report.accepted) {
+          errorMessage.value = report.details || 'Validation failed'
+        } else {
+          resultStep.value = 0
+        }
+      },
       onFinal: (result: any) => {
         generatedResult.value = result.replacement
           ? Array.isArray(result.replacement)
@@ -260,11 +273,6 @@ const generate = async (operation: any) => {
         replaceInputEnabled.value = true
         isFallback.value = result.is_fallback || false
       },
-      onValidationReport: (report: any) => {
-        if (!report.accepted) {
-          errorMessage.value = report.details || 'Validation failed'
-        }
-      },
       onNoOp: (result: any) => {
         if (lastSuccessResult.value) {
           generatedResult.value = lastSuccessResult.value
@@ -272,6 +280,7 @@ const generate = async (operation: any) => {
           generatedResult.value = ''
         }
         errorMessage.value = result.reason || 'Operation cancelled'
+        resultStep.value = 0
       },
       onDone: () => {}
     }
