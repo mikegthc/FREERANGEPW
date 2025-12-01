@@ -263,10 +263,12 @@ const onSubmit = form.handleSubmit(async (values) => {
         document_id: data_id.toString(),
         tenant_id: values.tenant_id
       })
+      /*
       toast({
         title: 'Page Added Successfully',
         description: 'The document has been created and processing has started.'
       })
+        */
     } else {
       throw new Error('Failed to create document')
     }
