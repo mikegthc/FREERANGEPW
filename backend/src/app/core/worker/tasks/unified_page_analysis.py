@@ -1740,7 +1740,7 @@ async def generate_page_content(snapshot_id: int) -> list[PageContent]:
         # faq_q_first = faqs[0]["question"].strip()
         # faq_a_last = faqs[-1]["answer"].strip()
         # is_faq_section = False
-        rank = lexorank.middle(lexorank.Bucket.BUCEKT_0)
+        rank = lexorank.middle(lexorank.Bucket.BUCKET_0)
         assert doc.children is not None
         for i, tok in enumerate(doc.children):
             start = tok.line_number - 1

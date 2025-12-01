@@ -44,7 +44,7 @@ def get_nested(
 def get_lexorank(prev_rank: str | None = None, next_rank: str | None = None) -> str:
     """Get a lexorank between two existing ranks."""
     if prev_rank is None and next_rank is None:
-        return str(lexorank.middle(lexorank.Bucket.BUCEKT_0).next())
+        return str(lexorank.middle(lexorank.Bucket.BUCKET_0).next())
     if prev_rank is None and next_rank:
         return str(lexorank.parse(next_rank).prev())
     if next_rank is None and prev_rank:
@@ -78,7 +78,7 @@ def get_n_lexorank(
 
     # Neither bound -> start from middle and walk forward
     if prev_rank is None and next_rank is None:
-        cur = lexorank.middle(lexorank.Bucket.BUCEKT_0)
+        cur = lexorank.middle(lexorank.Bucket.BUCKET_0)
         out = []
         for _ in range(n):
             cur = cur.next()

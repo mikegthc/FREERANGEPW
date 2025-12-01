@@ -920,7 +920,9 @@ async def create_task_monitor(
                 completed_count = 0
                 for task_name in core_tasks:
                     task_key = f"task:{document_type}_{document_id}:{task_name}"
-                    task_status = await redis.hget(task_key, "status")
+                    task_status = await cast(
+                        Awaitable[str | None], redis.hget(task_key, "status")
+                    )
 
                     if task_status == "completed":
                         completed_count += 1

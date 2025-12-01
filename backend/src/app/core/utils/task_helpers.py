@@ -15,6 +15,7 @@ from loguru import logger
 from redis.asyncio import Redis
 
 from src.app.core.config import settings
+from src.app.core.protocols.document import HasAnalysisMetadata
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import update_task_status
 from src.app.core.worker.constants import WAIT_TIMEOUT
@@ -355,6 +356,11 @@ async def update_brief_metadata(
                         f"Document {document_id} not found when updating metadata"
                     )
                     return False
+                if not isinstance(document, HasAnalysisMetadata):
+                    logger.error(
+                        "Document %s does not support analysis_metadata", document_id
+                    )
+                    return False
                 # Commit happens here, releasing locks
 
             # Step 2: Prepare data (without holding locks)
@@ -391,6 +397,11 @@ async def update_brief_metadata(
                 if not document:
                     logger.error(
                         f"Document {document_id} not found when updating metadata"
+                    )
+                    return False
+                if not isinstance(document, HasAnalysisMetadata):
+                    logger.error(
+                        "Document %s does not support analysis_metadata", document_id
                     )
                     return False
 

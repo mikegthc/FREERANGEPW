@@ -25,6 +25,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.config import settings
+from src.app.core.protocols.document import HasAnalysisMetadata, HasCountry, HasLanguage
 from src.app.core.utils.circuit_breaker import CircuitBreaker
 from src.app.core.utils.db_optimization import bulk_insert_with_conflict_handling, optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import (
@@ -678,6 +679,9 @@ Now analyze the following keywords and respond **only** with JSON that conforms 
                 if (content := response.choices[0].message.content) is None:
                     logger.warning("Received empty response from OpenAI for keyword intents")
                     return KeywordIntentResponse(intents=[], error="Empty response from AI")
+                if content.startswith("```") and content.endswith("```"):
+                    # Strip code block markers if present
+                    content = "\n".join(content.split("\n")[1:-1])
                 intents = json.loads(content)
                 return KeywordIntentResponse(intents=intents)
             except (IndexError, ValueError, JSONDecodeError) as e:
@@ -1176,6 +1180,10 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
                 if not document.focus_keyword:
                     raise ValueError(
                         f"No focus keyword found for document {document_id}"
+                    )
+                if not isinstance(document, HasLanguage):
+                    raise ValueError(
+                        f"Document {document_id} does not support language requirement"
                     )
 
                 # Check for primary keyword
@@ -1885,6 +1893,11 @@ async def extract_keywords_from_snapshot(
                 if not document:
                     raise ValueError(f"Document with id {document_id} not found")
 
+                if not isinstance(document, HasLanguage):
+                    raise ValueError(
+                        f"Document with id {document_id} does not have language requirement"
+                    )
+
             # Update progress
             if redis:
                 await update_task_status(
@@ -2031,7 +2044,9 @@ async def extract_keywords_from_snapshot(
 
 
 @observe(name="extract_keywords_from_snippets", as_type="span")
-async def extract_keywords_from_snippets(ctx: Mapping[str, Any], document_id: int, force: bool = False) -> dict[str, Any]:
+async def extract_keywords_from_snippets(
+    ctx: MutableMapping[str, Any], document_id: int, force: bool = False
+) -> dict[str, Any]:
     """Extract keywords from SERP snippets with optimized progress tracking.
 
     Args:
@@ -2057,6 +2072,11 @@ async def extract_keywords_from_snippets(ctx: Mapping[str, Any], document_id: in
                 document = await session.get(Document, document_id)
                 if not document:
                     raise ValueError(f"Document with id {document_id} not found")
+
+                if not isinstance(document, HasLanguage):
+                    raise ValueError(
+                        f"Document with id {document_id} does not support language requirement"
+                    )
 
                 stmt_bk = select(BriefKeyword).where(
                     BriefKeyword.document_id == document_id,
@@ -2343,7 +2363,7 @@ async def calculate_competitor_usage_and_gap(
             try:
                 async with session.begin():
                     document = await session.get(Document, document_id)
-                    if document:
+                    if document and isinstance(document, HasAnalysisMetadata):
                         document.analysis_metadata = {
                             **(document.analysis_metadata or {}),
                             "competitor_usage_completed_at": datetime.now(
@@ -2516,6 +2536,11 @@ async def score_keywords(
                 document = await session.get(Document, document_id)
                 if not document:
                     raise ValueError(f"Document {document_id} not found")
+
+                if not isinstance(document, HasAnalysisMetadata):
+                    raise ValueError(
+                        f"Document {document_id} is missing analysis metadata"
+                    )
 
                 # Get primary keyword intent
                 stmt_bk = select(BriefKeyword).where(
@@ -2759,7 +2784,7 @@ async def score_keywords(
             # Step 5: Update document metadata
             async with session.begin():
                 document = await session.get(Document, document_id)
-                if document:
+                if document and isinstance(document, HasAnalysisMetadata):
                     metadata = document.analysis_metadata or {}
                     metadata.update(
                         {
@@ -3246,6 +3271,11 @@ async def get_keyword_data_from_semrush(
                 if not document:
                     raise ValueError(f"Document {document_id} not found")
 
+                if not isinstance(document, HasCountry):
+                    raise ValueError(
+                        f"Document {document_id} does not have country requirement"
+                    )
+
                 # Get keywords to process
                 query = (
                     select(BriefKeyword, Keyword.keyword_text)
@@ -3544,7 +3574,7 @@ async def get_keyword_data_from_semrush(
 
                 # Update document metadata with completion status
                 document = await session.get(Document, document_id)
-                if document:
+                if document and isinstance(document, HasAnalysisMetadata):
                     document.analysis_metadata = {
                         **(document.analysis_metadata or {}),
                         "semrush_data_completed_at": datetime.now(UTC).isoformat(),
@@ -3658,6 +3688,11 @@ async def get_related_keywords_semrush(
                 document = await session.get(Document, document_id)
                 if not document:
                     raise ValueError(f"Document {document_id} not found")
+
+                if not isinstance(document, HasCountry):
+                    raise ValueError(
+                        f"Document {document_id} does not have country requirement"
+                    )
 
                 # Log information about the document
                 logger.info(
@@ -3780,7 +3815,7 @@ async def get_related_keywords_semrush(
             # Update document metadata in separate transaction
             async with session.begin():
                 document = await session.get(Document, document_id)
-                if document:
+                if document and isinstance(document, HasAnalysisMetadata):
                     document.analysis_metadata = {
                         **(document.analysis_metadata or {}),
                         "semrush_completed_at": datetime.now(UTC).isoformat(),
@@ -3893,6 +3928,11 @@ async def get_keyword_intents(
                 document = await session.get(Document, document_id)
                 if not document:
                     raise ValueError(f"Document {document_id} not found")
+
+                if not isinstance(document, HasLanguage):
+                    raise ValueError(
+                        f"Document {document_id} does not have language requirement"
+                    )
 
                 # Get keywords to process
                 query = (
@@ -4072,7 +4112,7 @@ async def get_keyword_intents(
             # Update document metadata with completion information
             async with session.begin():
                 document = await session.get(Document, document_id)
-                if document:
+                if document and isinstance(document, HasAnalysisMetadata):
                     document.analysis_metadata = {
                         **(document.analysis_metadata or {}),
                         "intent_classification_completed_at": datetime.now(
@@ -4168,6 +4208,14 @@ async def get_google_autocomplete_suggestions(
                         f"No focus keyword found for document {document_id}"
                     )
 
+                if not (
+                    isinstance(document, HasLanguage)
+                    and isinstance(document, HasCountry)
+                ):
+                    raise ValueError(
+                        f"Document with id {document_id} does not support language and country requirement"
+                    )
+
                 # Get SERP service
                 service = ctx.get("serp_service")
                 if not service:
@@ -4219,7 +4267,7 @@ async def get_google_autocomplete_suggestions(
             # Step 4: Update document metadata
             async with session.begin():
                 document = await session.get(Document, document_id)
-                if document:
+                if document and isinstance(document, HasAnalysisMetadata):
                     document.analysis_metadata = {
                         **(document.analysis_metadata or {}),
                         "google_autocomplete_completed_at": datetime.now(
@@ -4441,6 +4489,11 @@ async def generate_keywords_from_seed(
                 if not document:
                     raise ValueError(f"Document {document_id} not found")
 
+                if not isinstance(document, HasLanguage):
+                    raise ValueError(
+                        f"Document {document_id} does not support language requirement"
+                    )
+
                 # Get the seed keyword
                 stmt_bkt = (
                     select(BriefKeyword, Keyword.keyword_text)
@@ -4557,7 +4610,7 @@ async def generate_keywords_from_seed(
             # Step 5: Update document metadata
             async with session.begin():
                 document = await session.get(Document, document_id)
-                if document:
+                if document and isinstance(document, HasAnalysisMetadata):
                     document.analysis_metadata = {
                         **(document.analysis_metadata or {}),
                         "seed_generation_completed_at": datetime.now(UTC).isoformat(),
