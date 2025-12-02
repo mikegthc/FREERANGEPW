@@ -413,7 +413,7 @@ async def process_serp_search_for_graph(redis: ArqRedis, document_id: int, force
             job, WAIT_TIMEOUT, {"status": "timeout", "document_id": document_id}
         )
 
-        if (result.get("status", "") or "") == "timeout":
+        if isinstance(result, dict) and result.get("status", "") == "timeout":
             logger.error(f"SERP search job for document {document_id} timed out")
             raise GenerationFailedError(
                 "SERP API is not available at the moment. Please try again later."
