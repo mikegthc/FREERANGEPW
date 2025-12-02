@@ -16,10 +16,7 @@
             :aria-describedby="undefined"
             @update:model-value="onTenantFilterChange"
             :modelValue="tenantID"
-            v-if="
-              documentStore.tenants.length > 1 ||
-              (userData && userData.is_superuser === true)
-            ">
+            v-if="isMultipleTenants">
             <SelectTrigger class="min-w-64 color-bg">
               <SelectValue placeholder="Select the team" />
             </SelectTrigger>
@@ -92,7 +89,7 @@
               <TableHead class="text-center w-24">Created by</TableHead>
               <TableHead
                 class="text-center w-24"
-                v-if="mode === 'seo_brief'">
+                v-if="mode === 'seo_brief' && isMultipleTenants">
                 Team
               </TableHead>
               <TableHead class="text-centerw-28">Updated</TableHead>
@@ -200,7 +197,7 @@
                       </Avatar>
                     </div>
                   </TableCell>
-                  <TableCell v-if="mode === 'seo_brief'">
+                  <TableCell v-if="mode === 'seo_brief' && isMultipleTenants">
                     <div>
                       {{ getTenantName(row.original.tenant_id) }}
                     </div>
@@ -574,6 +571,13 @@ const store = computed(() =>
   mode.value === 'seo_brief' ? documentStore : contentsStore
 )
 
+const isMultipleTenants = computed(() => {
+  return (
+    (userData.value && userData.value.is_superuser === true) ||
+    documentStore.tenants.length > 1
+  )
+})
+
 // Computed property for isCreatingDocument
 const isCreatingDocument = computed(() => {
   if (mode.value === 'seo_brief') {
@@ -743,14 +747,6 @@ onMounted(async () => {
     }
 
     documentStore.initializePolling()
-
-    // Update column visibility based on tenant count and superuser status
-    columnVisibility.value = {
-      ...columnVisibility.value,
-      tenant_id:
-        documentStore.tenants.length > 1 ||
-        (userData.value && userData.value.is_superuser === true)
-    }
   } else {
     // Content optimizer mode
     eventbus.on('contentDocumentCreated', contentDocumentCreated as any)
@@ -767,16 +763,6 @@ onMounted(async () => {
     })
   }
 })
-
-const sorting = ref<SortingState>([])
-// Initialize column visibility with tenant_id column hidden by default
-const columnVisibility = ref<VisibilityState>({
-  tenant_id:
-    documentStore.tenants.length > 1 ||
-    (userData.value && userData.value.is_superuser === true)
-})
-const rowSelection = ref({})
-const expanded = ref<ExpandedState>({})
 
 interface StatusIconMap {
   completed: typeof LucideCheckCircle2
