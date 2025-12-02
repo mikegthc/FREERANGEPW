@@ -144,7 +144,7 @@
         :is-fallback="isFallback"
         :result-step="resultStep"
         @accept="replaceText"
-        @tryagain="rewrite(rewritePayload)"
+        @tryagain="rewrite(rewritePayload, true)"
         @discard="discard"
         @customPrompt="rewrite({ operation: 'custom', prompt: $event })"
         @inputFocus="setSelectionState"
@@ -1729,7 +1729,7 @@ const newCurrent = ref<string | null>(null)
 const newSelection = ref<string | null>(null)
 const isMultiRewrite = ref(false)
 
-const rewrite = async (operation: any) => {
+const rewrite = async (operation: any, tryagain: boolean = false) => {
   errorMessage.value = ''
   const documentID = contentStore.document?.id
   if (!documentID) return
@@ -1758,10 +1758,15 @@ const rewrite = async (operation: any) => {
 
     // Multi-block rewrite
     isMultiRewrite.value = true
-    rewritePayload.value = {
-      ...operation,
-      response_id: responseID.value,
-      page_contents: pageContents
+
+    if (tryagain) {
+      rewritePayload.value = operation
+    } else {
+      rewritePayload.value = {
+        ...operation,
+        response_id: responseID.value,
+        page_contents: pageContents
+      }
     }
 
     rewriteResult.value = ''
@@ -1824,12 +1829,16 @@ const rewrite = async (operation: any) => {
 
     if (!blockID) return
 
-    rewritePayload.value = {
-      ...operation,
-      response_id: responseID.value,
-      selection: newSelection.value ?? blockMarkdown.blocks[0].selection,
-      current_content:
-        newCurrent.value ?? blockMarkdown.blocks[0].current_content
+    if (tryagain) {
+      rewritePayload.value = operation
+    } else {
+      rewritePayload.value = {
+        ...operation,
+        response_id: responseID.value,
+        selection: newSelection.value ?? blockMarkdown.blocks[0].selection,
+        current_content:
+          newCurrent.value ?? blockMarkdown.blocks[0].current_content
+      }
     }
 
     rewriteResult.value = ''
