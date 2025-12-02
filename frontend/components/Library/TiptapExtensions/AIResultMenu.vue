@@ -29,7 +29,7 @@
         </p>
       </div>
       <div
-        class="flex flex-col gap-2 w-full"
+        class="flex flex-col gap-2 w-full max-h-[330px] overflow-y-auto"
         v-if="isMultiRewrite && parsedMultiResult">
         <div
           v-for="(replacement, index) in parsedMultiResult.replacement"
@@ -40,7 +40,9 @@
             class="result-markdown" />
         </div>
       </div>
-      <div v-else>
+      <div
+        v-else
+        class="max-h-[330px] overflow-y-auto">
         <VueShowdown
           :markdown="normalizedMarkdown"
           class="result-markdown" />

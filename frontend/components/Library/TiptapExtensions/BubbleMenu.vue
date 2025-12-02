@@ -227,6 +227,10 @@ const { toast } = useToast()
 
 const { editor } = defineProps<{ editor: Editor }>()
 
+const emit = defineEmits<{
+  (e: 'scrollToSelection'): void
+}>()
+
 /* P-H Select */
 
 const phItems: PHItem[] = [
@@ -1937,12 +1941,17 @@ const handleClose = () => {
   editor.view.focus()
 }
 
-watch(activeMenu, (newValue) => {
+watch(activeMenu, (newValue, oldValue) => {
   if (newValue === 2) {
     responseID.value = null
     newCurrent.value = null
     newSelection.value = null
     isMultiRewrite.value = false
+
+    // Scroll to selection when transitioning from menu 1 to menu 2
+    if (oldValue === 1) {
+      emit('scrollToSelection')
+    }
 
     // Focus input when AI menu becomes active
     nextTick(() => {
