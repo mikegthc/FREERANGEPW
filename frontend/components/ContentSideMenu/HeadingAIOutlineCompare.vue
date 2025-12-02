@@ -32,10 +32,6 @@
                   </p>
                 </div>
               </div>
-              <span
-                class="text-[#e7000b] text-[11.25px] leading-[15px] shrink-0">
-                -
-              </span>
             </div>
           </div>
         </div>
@@ -69,10 +65,6 @@
                   </p>
                 </div>
               </div>
-              <span
-                class="text-[#00a63e] text-[11.25px] leading-[15px] shrink-0">
-                +
-              </span>
             </div>
           </div>
         </div>
