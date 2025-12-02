@@ -19,20 +19,45 @@
               </h1>
               <span
                 class="text-[10px] font-medium bg-accent px-1 rounded-full text-muted-foreground shrink-0">
-                {{ documentData?.language }}
+                <TooltipProvider v-if="documentData?.language">
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <span>
+                        {{ documentData?.language }}
+                      </span>
+                    </TooltipTrigger>
+
+                    <TooltipContent>
+                      <p>
+                        {{ languages[documentData?.language] }}
+                      </p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
               </span>
               <div
-                class="rounded-full overflow-hidden shrink-0 opacity-50 w-3.5 h-3.5"
-                data-state="closed"
-                data-slot="tooltip-trigger">
-                <span
-                  style="width: 16px; height: 16px"
-                  :class="`overflow-hidden h-4 rounded-full fi fis fi-${(
-                    documentData?.country || ''
-                  ).toLowerCase()}`"
-                  :aria-label="`fi fi-${(
-                    documentData?.country || ''
-                  ).toUpperCase()}`"></span>
+                class="rounded-full overflow-hidden shrink-0 opacity-50 w-3.5 h-3.5">
+                <TooltipProvider v-if="documentData?.country">
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <div>
+                        <span
+                          style="width: 16px; height: 16px"
+                          :class="`overflow-hidden h-4 rounded-full fi fis fi-${(
+                            documentData?.country || ''
+                          ).toLowerCase()}`"
+                          :aria-label="`fi fi-${(
+                            documentData?.country || ''
+                          ).toUpperCase()}`"></span>
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>
+                        {{ countries[documentData?.country.toLowerCase()] }}
+                      </p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
               </div>
             </div>
             <a
@@ -149,6 +174,7 @@ import type { DocumentMetadata } from '~/types/metadata'
 import { useSingleDocumentStore } from '~/store/singleDocument'
 import { removeHttpsFromUrl } from '~/utils'
 import type { DocumentListingItem } from '~/types/document'
+import { countries, languages } from '~/constants/general'
 
 const mode = defineModel({ default: 'edit' })
 

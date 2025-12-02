@@ -16,10 +16,7 @@
             :aria-describedby="undefined"
             @update:model-value="onTenantFilterChange"
             :modelValue="tenantID"
-            v-if="
-              documentStore.tenants.length > 1 ||
-              (userData && userData.is_superuser === true)
-            ">
+            v-if="isMultipleTenants">
             <SelectTrigger class="min-w-64 color-bg">
               <SelectValue placeholder="Select the team" />
             </SelectTrigger>
@@ -87,17 +84,27 @@
         <Table class="color-bg rounded-lg shadow-sm text-sm">
           <TableHeader>
             <TableRow class="h-14">
-              <TableHead class="text-center w-[5.5rem]">ID</TableHead>
-              <TableHead>Document</TableHead>
-              <TableHead class="text-center w-24">Created by</TableHead>
+              <TableHead class="p-4 font-medium text-muted-foreground">
+                Document
+              </TableHead>
               <TableHead
-                class="text-center w-24"
-                v-if="mode === 'seo_brief'">
+                class="text-center w-24 font-medium text-muted-foreground">
+                Created by
+              </TableHead>
+              <TableHead
+                class="text-center w-24 font-medium text-muted-foreground"
+                v-if="mode === 'seo_brief' && isMultipleTenants">
                 Team
               </TableHead>
-              <TableHead class="text-centerw-28">Updated</TableHead>
-              <TableHead class="w-36">Status</TableHead>
-              <TableHead class="w-10"></TableHead>
+              <TableHead
+                class="text-centerw-28 font-medium text-muted-foreground">
+                Created
+              </TableHead>
+              <TableHead class="w-36 font-medium text-muted-foreground">
+                Status
+              </TableHead>
+              <TableHead
+                class="w-10 font-medium text-muted-foreground"></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -124,83 +131,130 @@
                   class="h-14 hover:bg-muted/50 cursor-pointer"
                   :class="tableRowClass(row)"
                   @click="tableRowClicked(row, $event)">
-                  <TableCell>
-                    <div
-                      class="flex flex-col items-center justify-center w-full gap-2 color-text-muted py-4 px-2 text-xs">
-                      <div
-                        class="flex justify-center items-center w-6 h-6 bg-yellow-50 border border-yellow-300 text-yellow-700">
-                        <LucideFileEdit :size="20" />
-                      </div>
-                      {{
-                        getIDString(
-                          String(row.original.id),
-                          mode === 'seo_brief' ? '# SB' : '# CO'
-                        )
-                      }}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div class="flex flex-col self-stretch gap-1">
-                      <div class="font-semibold flex items-center gap-2">
-                        <span class="line-clamp-1">
-                          {{ row.original.title }}
-                        </span>
+                  <TableCell class="p-4 py-3">
+                    <div class="flex items-center gap-4 group">
+                      <div class="relative">
                         <div
-                          class="flex h-4 py-0 px-1.5 justify-center items-center text-xs color-bg-elevated rounded-3xl color-text-muted uppercase">
-                          {{ row.original.language }}
+                          class="bg-blue-50 border border-blue-100 rounded-md w-10 h-10 flex items-center justify-center shrink-0 select-text"
+                          v-if="mode === 'seo_brief'">
+                          <LucideFileChartColumn
+                            class="w-6 h-6 text-blue-600" />
                         </div>
-                        <div>
-                          <div
-                            class="relative flex items-center justify-center group">
+                        <div
+                          class="bg-amber-50 border border-amber-100 rounded-md w-10 h-10 flex items-center justify-center shrink-0 select-text"
+                          v-else>
+                          <LucideFilePen class="w-6 h-6 text-amber-700" />
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-4">
+                        <div class="flex flex-col self-stretch gap-0">
+                          <div class="text-xs text-muted-foreground">
+                            {{
+                              getIDString(
+                                String(row.original.id),
+                                mode === 'seo_brief' ? '# SB' : '# CO'
+                              )
+                            }}
+                          </div>
+                          <div class="font-semibold flex items-center gap-2">
+                            <span class="font-normal text-foreground truncate">
+                              {{ row.original.title }}
+                            </span>
+                            <div
+                              class="flex h-4 py-0 px-1.5 justify-center items-center text-xs color-bg-elevated rounded-3xl color-text-muted uppercase">
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger as-child>
+                                    <span>
+                                      {{ row.original.language }}
+                                    </span>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p>
+                                      {{ languages[row.original.language] }}
+                                    </p>
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                            </div>
+                            <div>
+                              <div
+                                class="relative flex items-center justify-center group">
+                                <TooltipProvider>
+                                  <Tooltip>
+                                    <TooltipTrigger as-child>
+                                      <span
+                                        style="width: 16px; height: 16px"
+                                        :class="`overflow-hidden h-4 rounded-full opacity-50 fi fis fi-${(
+                                          row.original.country || ''
+                                        ).toLowerCase()}`"
+                                        :aria-label="`fi fi-${(
+                                          row.original.country || ''
+                                        ).toUpperCase()}`"></span>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                      <p>
+                                        {{
+                                          countries[
+                                            row.original.country.toLowerCase()
+                                          ]
+                                        }}
+                                      </p>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                </TooltipProvider>
+                              </div>
+                            </div>
+                          </div>
+                          <div class="flex items-center gap-2 color-text-muted">
+                            <span class="line-clamp-1">
+                              {{ row.original.focus_keyword }}
+                            </span>
+                          </div>
+                          <div class="flex items-center gap-1.5 group">
                             <span
-                              style="width: 16px; height: 16px"
-                              :class="`overflow-hidden h-4 rounded-full fi fis fi-${(
-                                row.original.country || ''
-                              ).toLowerCase()}`"
-                              :aria-label="`fi fi-${(
-                                row.original.country || ''
-                              ).toUpperCase()}`"></span>
+                              class="truncate text-muted-foreground text-xs group-hover:text-foreground transition-colors">
+                              {{ row.original.tracked_page_url }}
+                            </span>
+                            <a
+                              class="invisible group-hover:visible"
+                              @click.stop
+                              :href="row.original.tracked_page_url || ''"
+                              target="_blank">
+                              <LucideExternalLink class="w-3 h-3" />
+                            </a>
                           </div>
                         </div>
                       </div>
-                      <div class="flex items-center gap-2 color-text-muted">
-                        <LucideFocus
-                          :size="14"
-                          class="shrink-0" />
-                        <span class="line-clamp-1">
-                          {{ row.original.focus_keyword }}
-                        </span>
-                      </div>
-                      <div
-                        class="flex items-center gap-2 color-text-muted group">
-                        <LucideLink
-                          :size="14"
-                          class="shrink-0" />
-                        <span class="line-clamp-1">
-                          {{ row.original.tracked_page_url }}
-                        </span>
-                        <button
-                          class="invisible group-hover:visible"
-                          @click="
-                            copyToClipboard(row.original.tracked_page_url || '')
-                          ">
-                          <LucideCopy :size="14" />
-                        </button>
-                      </div>
                     </div>
                   </TableCell>
                   <TableCell>
                     <div
                       class="flex flex-col items-center justify-center w-full gap-2 color-text-muted py-4 px-2 text-xs">
-                      <Avatar class="h-8 w-8">
-                        <AvatarFallback
-                          :title="row.original.created_by_name || ''">
-                          {{ getInitials(row.original.created_by_name || '') }}
-                        </AvatarFallback>
-                      </Avatar>
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger as-child>
+                            <Avatar class="h-8 w-8">
+                              <AvatarFallback
+                                :title="row.original.created_by_name || ''">
+                                {{
+                                  getInitials(
+                                    row.original.created_by_name || ''
+                                  )
+                                }}
+                              </AvatarFallback>
+                            </Avatar>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>
+                              {{ row.original.created_by_name }}
+                            </p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                     </div>
                   </TableCell>
-                  <TableCell v-if="mode === 'seo_brief'">
+                  <TableCell v-if="mode === 'seo_brief' && isMultipleTenants">
                     <div>
                       {{ getTenantName(row.original.tenant_id) }}
                     </div>
@@ -211,7 +265,24 @@
                       row.original.status !== 'running'
                     ">
                     <div>
-                      {{ formatRelativeTime(row.original.updated_at) }}
+                      <TooltipProvider>
+                        <Tooltip>
+                          <TooltipTrigger as-child>
+                            <span>
+                              {{ formatRelativeTime(row.original.updated_at) }}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            <p>
+                              <strong>Created:</strong>
+                              {{ formatDateTime(row.original.created_at) }}
+                              <br />
+                              <strong>Updated:</strong>
+                              {{ formatDateTime(row.original.updated_at) }}
+                            </p>
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
                     </div>
                   </TableCell>
                   <TableCell
@@ -424,7 +495,10 @@ import {
   LucideCircleDotDashed,
   LucideCopy,
   LucideChevronFirst,
-  LucideChevronLast
+  LucideChevronLast,
+  LucideFileChartColumn,
+  LucideFilePen,
+  LucideExternalLink
 } from 'lucide-vue-next'
 import {
   DropdownMenu,
@@ -456,7 +530,7 @@ import ProcessingStatus from './ProcessingStatus.vue'
 import Button from '../ui/button/Button.vue'
 import { eventbus } from '~/utils/eventbus'
 import { getIDString, getInitials, formatRelativeTime } from '~/utils'
-import { languages, statuses } from '~/constants/general'
+import { countries, languages, statuses } from '~/constants/general'
 
 // Props
 const props = defineProps<{
@@ -476,19 +550,7 @@ watch(
   { immediate: true }
 )
 
-const columnHelper = createColumnHelper<ApiDocument>()
-
 const documentToDelete = ref<ApiDocument | null>(null)
-
-interface LanguageMap {
-  [key: string]: string
-}
-
-const languageMap: LanguageMap = {
-  de: 'German',
-  en: 'English',
-  cs: 'Czech'
-}
 
 interface TaskChainState {
   progress: number
@@ -573,6 +635,13 @@ const api = useApi()
 const store = computed(() =>
   mode.value === 'seo_brief' ? documentStore : contentsStore
 )
+
+const isMultipleTenants = computed(() => {
+  return (
+    (userData.value && userData.value.is_superuser === true) ||
+    documentStore.tenants.length > 1
+  )
+})
 
 // Computed property for isCreatingDocument
 const isCreatingDocument = computed(() => {
@@ -743,14 +812,6 @@ onMounted(async () => {
     }
 
     documentStore.initializePolling()
-
-    // Update column visibility based on tenant count and superuser status
-    columnVisibility.value = {
-      ...columnVisibility.value,
-      tenant_id:
-        documentStore.tenants.length > 1 ||
-        (userData.value && userData.value.is_superuser === true)
-    }
   } else {
     // Content optimizer mode
     eventbus.on('contentDocumentCreated', contentDocumentCreated as any)
@@ -767,16 +828,6 @@ onMounted(async () => {
     })
   }
 })
-
-const sorting = ref<SortingState>([])
-// Initialize column visibility with tenant_id column hidden by default
-const columnVisibility = ref<VisibilityState>({
-  tenant_id:
-    documentStore.tenants.length > 1 ||
-    (userData.value && userData.value.is_superuser === true)
-})
-const rowSelection = ref({})
-const expanded = ref<ExpandedState>({})
 
 interface StatusIconMap {
   completed: typeof LucideCheckCircle2

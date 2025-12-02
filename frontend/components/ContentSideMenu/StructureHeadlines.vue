@@ -58,7 +58,11 @@
                 v-else />
             </div>
             <div class="text-sm flex-1 color-text-muted">
-              Primary Keyword should be present in H1
+              {{
+                headlinesIssues.suggested_keywords_exist_on_h1
+                  ? 'Primary keyword should be present in H1. However broad match also could work'
+                  : 'Primary Keyword should be present in H1'
+              }}
             </div>
           </div>
           <div class="flex gap-2">
@@ -152,8 +156,10 @@ const {
 
 const unsolvedIssueCount = computed(
   () =>
-    Object.values(headlinesIssues.value).filter((issue: any) => issue === false)
-      .length
+    Object.values({
+      ...headlinesIssues.value,
+      suggested_keywords_exist_on_h1: undefined
+    }).filter((issue) => issue === false).length
 )
 
 const openValue = ref<string | undefined>(

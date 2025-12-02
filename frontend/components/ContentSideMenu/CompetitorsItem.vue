@@ -33,8 +33,28 @@
             </div>
           </div>
           <div class="flex flex-col gap-1 p-2">
-            <div class="font-semibold text-sm">{{ competitor.title }}</div>
-            <div class="text-xs">{{ competitor.meta_description }}</div>
+            <div
+              class="font-semibold text-sm flex gap-2 items-start justify-between group">
+              <a
+                href="{{ competitor.url }}"
+                target="_blank"
+                class="hover:underline">
+                {{ competitor.title }}
+              </a>
+              <button
+                class="invisible group-hover:visible shrink-0"
+                @click.stop="copyToClipboard(competitor.title)">
+                <LucideCopy class="w-4 h-4" />
+              </button>
+            </div>
+            <div class="text-xs flex gap-2 items-start justify-between group">
+              <span>{{ competitor.meta_description }}</span>
+              <button
+                class="invisible group-hover:visible shrink-0"
+                @click.stop="copyToClipboard(competitor.meta_description)">
+                <LucideCopy class="w-4 h-4" />
+              </button>
+            </div>
           </div>
           <div class="flex flex-col">
             <div
