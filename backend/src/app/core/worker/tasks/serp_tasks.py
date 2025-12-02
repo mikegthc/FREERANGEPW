@@ -9,6 +9,7 @@ from langfuse import observe
 from loguru import logger
 from sqlalchemy import select
 
+from src.app.core.exceptions.generation_exceptions import GenerationFailedError
 from src.app.core.protocols.document import HasAnalysisMetadata, HasCountry, HasLanguage
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.worker.constants import RETRY_DELAY, WAIT_TIMEOUT, queue_name
@@ -412,6 +413,12 @@ async def process_serp_search_for_graph(redis: ArqRedis, document_id: int, force
             job, WAIT_TIMEOUT, {"status": "timeout", "document_id": document_id}
         )
 
+        if (result.get("status", "") or "") == "timeout":
+            logger.error(f"SERP search job for document {document_id} timed out")
+            raise GenerationFailedError(
+                "SERP API is not available at the moment. Please try again later."
+            )
+
         # Update brief metadata with SERP search status
         try:
             async with optimized_transaction_pattern() as session:
@@ -466,6 +473,11 @@ async def process_serp_search_for_graph(redis: ArqRedis, document_id: int, force
 
         return result
 
+    except GenerationFailedError as e:
+        logger.error(
+            f"Generation failed during SERP search for document {document_id}: {str(e)}"
+        )
+        raise e
     except Exception as e:
         logger.error(f"Error in SERP search for document {document_id}: {str(e)}")
         return {"status": "error", "message": str(e), "document_id": document_id}
