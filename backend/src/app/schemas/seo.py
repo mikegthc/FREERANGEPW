@@ -4,6 +4,8 @@ from typing import Annotated, Any
 
 from pydantic import AfterValidator, BaseModel, Field, HttpUrl, field_validator
 
+from src.app.core.utils.text import normalize_text
+
 from ..core.schemas import AuditableSchema
 from ..models.enums import CountryEnum, LanguageEnum, PageStatus, PageType
 from .validators import clean_html
@@ -75,6 +77,21 @@ class BriefCreateAPI(BriefBase):
     country: CountryEnum
     language: LanguageEnum
     url: HttpUrl
+
+    @field_validator("focus_keyword", mode="before")
+    @classmethod
+    def normalize_focus_keyword_field(cls, v: Any) -> str:
+        if v is None:
+            raise ValueError("focus_keyword is required")
+
+        if not isinstance(v, str):
+            v = str(v)
+
+        v = v.strip()
+        if not v:
+            raise ValueError("focus_keyword cannot be empty")
+
+        return normalize_text(v)
 
 
 class BriefCreateDB(BriefBase):
