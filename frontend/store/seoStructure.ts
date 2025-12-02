@@ -72,6 +72,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   const headlinesIssues = reactive({
     one_h1: false,
     primary_keyword_in_h1: false,
+    suggested_keywords_exist_on_h1: false,
     different_h1: false,
     h1_length: false,
     question_in_headlines: false,
@@ -380,6 +381,31 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   }
 
   /**
+   * Check if focus/related keywords are present in H1
+   */
+  const checkKeywordsInH1 = (editor: HTMLElement | null): boolean => {
+    if (!editor) return false
+    const h1 = editor.querySelector('h1')
+    const h1Text = h1?.textContent ?? ''
+
+    const keywords =
+      contentStore.keywordsAnalysis?.keyword_suggestions?.data.filter(
+        (item) => item.suggested === true
+      ) ?? []
+
+    for (const keywordData of keywords) {
+      if (
+        keywordData.keyword &&
+        h1Text.toLowerCase().includes(keywordData.keyword.toLowerCase())
+      ) {
+        return true
+      }
+    }
+
+    return false
+  }
+
+  /**
    * Check if focus/related keywords are present in H2-H6 headings
    */
   const checkKeywordsInHeadings = (editor: HTMLElement | null): boolean => {
@@ -620,6 +646,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     if (!editor) {
       headlinesIssues.one_h1 = false
       headlinesIssues.primary_keyword_in_h1 = false
+      headlinesIssues.suggested_keywords_exist_on_h1 = false
       headlinesIssues.different_h1 = false
       headlinesIssues.h1_length = false
       headlinesIssues.question_in_headlines = false
@@ -635,6 +662,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
 
     headlinesIssues.one_h1 = h1Length.value > 0
     headlinesIssues.primary_keyword_in_h1 = h1Text.includes(focusKeyword)
+    headlinesIssues.suggested_keywords_exist_on_h1 = checkKeywordsInH1(editor)
     headlinesIssues.different_h1 = h1Text !== metaTitle
     headlinesIssues.h1_length = h1Length.value <= SUGGESTED_H1_LENGTH
     headlinesIssues.question_in_headlines = doesAnyHeadlineHasQuestion(editor)
