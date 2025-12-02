@@ -974,6 +974,10 @@ async def get_snapshot_analysis(brief_id: int, db: AsyncSession) -> dict:
     tracked_page = results.scalar_one_or_none()
     if not tracked_page:
         raise HTTPException(status_code=404, detail="No tracked pages found for this brief")
+    if not tracked_page.snapshots:
+        raise HTTPException(
+            status_code=404, detail="No snapshots found for the tracked page"
+        )
     snapshot = tracked_page.snapshots[0]
     # logger.debug(snapshot.content_analysis)
     content_analysis = snapshot.content_analysis or {}
