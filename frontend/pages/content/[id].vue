@@ -19,20 +19,49 @@
               </h1>
               <span
                 class="text-[10px] font-medium bg-accent px-1 rounded-full text-muted-foreground shrink-0 u">
-                {{ contentStore.document?.language }}
+                <TooltipProvider v-if="contentStore.document?.language">
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <span>
+                        {{ contentStore.document?.language }}
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>
+                        {{ languages[contentStore.document?.language] }}
+                      </p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
               </span>
+
               <div
-                class="rounded-full overflow-hidden shrink-0 opacity-50 w-3.5 h-3.5"
-                data-state="closed"
-                data-slot="tooltip-trigger">
-                <span
-                  style="width: 16px; height: 16px"
-                  :class="`overflow-hidden h-4 rounded-full fi fis fi-${(
-                    contentStore.document?.country || ''
-                  ).toLowerCase()}`"
-                  :aria-label="`fi fi-${(
-                    contentStore.document?.country || ''
-                  ).toUpperCase()}`"></span>
+                class="rounded-full overflow-hidden shrink-0 opacity-50 w-3.5 h-3.5">
+                <TooltipProvider v-if="contentStore.document?.country">
+                  <Tooltip>
+                    <TooltipTrigger as-child>
+                      <div>
+                        <span
+                          style="width: 16px; height: 16px"
+                          :class="`overflow-hidden h-4 rounded-full fi fis fi-${(
+                            contentStore.document?.country || ''
+                          ).toLowerCase()}`"
+                          :aria-label="`fi fi-${(
+                            contentStore.document?.country || ''
+                          ).toUpperCase()}`"></span>
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>
+                        {{
+                          countries[
+                            contentStore.document?.country.toLowerCase()
+                          ]
+                        }}
+                      </p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
               </div>
             </div>
             <a
@@ -178,6 +207,7 @@ import { useToast } from '~/components/ui/toast'
 import { useContentStore } from '~/store/content'
 import { removeHttpsFromUrl } from '~/utils'
 import { convertJsonToTiptap } from '~/utils/jsonToTiptap'
+import { countries, languages } from '~/constants/general'
 
 const escapeHtml = (value: string): string =>
   value
