@@ -83,8 +83,8 @@
       <div class="rounded-md border">
         <Table class="color-bg rounded-lg shadow-sm text-sm">
           <TableHeader>
-            <TableRow class="h-14">
-              <TableHead class="p-4 font-medium text-muted-foreground">
+            <TableRow class="h-10">
+              <TableHead class="px-4 font-medium text-muted-foreground">
                 Document
               </TableHead>
               <TableHead
@@ -152,7 +152,7 @@
                             {{
                               getIDString(
                                 String(row.original.id),
-                                mode === 'seo_brief' ? '# SB' : '# CO'
+                                mode === 'seo_brief' ? '#SB' : '#CO'
                               )
                             }}
                           </div>
