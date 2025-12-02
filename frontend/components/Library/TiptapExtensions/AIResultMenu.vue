@@ -96,13 +96,13 @@
           {{ isFallback ? 'Accept Anyway' : 'Accept' }}
         </button>
         <button
-          class="flex items-center gap-1.5 px-3 py-1.5 hover:bg-accent text-foreground rounded-md transition-colors border border-border bg-white"
+          class="flex items-center gap-1.5 px-3 py-1.5 hover:bg-accent text-foreground rounded-md transition-colors border border-border bg-white disabled:opacity-50 disabled:cursor-not-allowed"
           @click="emit('discard')">
           <LucideX class="w-3.5 h-3.5 text-purple-600" />
           Discard
         </button>
         <button
-          class="flex items-center gap-1.5 px-3 py-1.5 hover:bg-accent text-foreground rounded-md transition-colors border border-border bg-white"
+          class="flex items-center gap-1.5 px-3 py-1.5 hover:bg-accent text-foreground rounded-md transition-colors border border-border bg-white disabled:opacity-50 disabled:cursor-not-allowed"
           @click="emit('tryagain')"
           :disabled="!replaceInputEnabled">
           <LucideRotateCw class="w-3.5 h-3.5 text-purple-600" />
