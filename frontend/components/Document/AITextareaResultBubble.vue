@@ -93,7 +93,8 @@
         </button>
         <button
           class="flex items-center gap-1.5 px-3 py-1.5 hover:bg-accent text-foreground rounded-md transition-colors border border-border bg-white"
-          @click="tryAgain">
+          @click="tryAgain"
+          :disabled="!replaceInputEnabled">
           <LucideRotateCw class="w-3.5 h-3.5 text-purple-600" />
           Try again
         </button>
@@ -108,6 +109,7 @@
         :stroke-width="2"
         class="shrink-0 w-4 h-4 text-purple-600" />
       <Input
+        :disabled="!replaceInputEnabled"
         @pointerdown.stop="emit('inputFocus')"
         @focus="emit('inputFocus')"
         @blur="emit('inputFocusOut')"
