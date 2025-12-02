@@ -26,47 +26,59 @@
       </CollapsibleTrigger>
       <CollapsibleContent class="text-xs">
         <div class="flex flex-wrap gap-y-1 gap-x-2 px-6 items-center">
-          <div
-            class="px-2 py-1 rounded-full relative"
-            :class="{
-              'color-bg-magic-muted': suggestion_word.manual != true,
-              'color-bg-info-muted': suggestion_word.manual === true
-            }"
-            v-for="(suggestion_word, index) in suggestions"
-            :key="suggestion_word.keyword_id">
+          <template
+            v-if="suggestions.length > 0 || manualSuggestions.length > 0">
             <div
-              class="flex gap-1 items-center"
-              :class="{ invisible: props.loading }">
+              class="px-2 py-1 rounded-full relative"
+              :class="{
+                'color-bg-magic-muted': suggestion_word.manual != true,
+                'color-bg-info-muted': suggestion_word.manual === true
+              }"
+              v-for="(suggestion_word, index) in suggestions"
+              :key="suggestion_word.keyword_id">
+              <div
+                class="flex gap-1 items-center"
+                :class="{ invisible: props.loading }">
+                {{ suggestion_word.suggestion }} ({{
+                  formatNumber(suggestion_word.number)
+                }})
+                <LucideX
+                  class="cursor-pointer"
+                  @click="
+                    removeSuggestionItem(suggestion_word.placement_id, true)
+                  "
+                  :size="12"
+                  v-if="mode === 'edit'" />
+              </div>
+              <div
+                v-if="props.loading"
+                class="absolute left-0 top-0 h-full w-full flex items-center p-3 color-bg-elevated rounded-full">
+                <Skeleton class="color-text w-full h-2" />
+              </div>
+            </div>
+            <div
+              class="px-2 py-1 flex gap-1 items-center rounded-full color-bg-info-muted"
+              v-for="(suggestion_word, index) in manualSuggestions"
+              :key="index">
               {{ suggestion_word.suggestion }} ({{
                 formatNumber(suggestion_word.number)
               }})
               <LucideX
                 class="cursor-pointer"
                 @click="
-                  removeSuggestionItem(suggestion_word.placement_id, true)
+                  removeSuggestionItem(suggestion_word.placement_id, false)
                 "
                 :size="12"
                 v-if="mode === 'edit'" />
             </div>
-            <div
-              v-if="props.loading"
-              class="absolute left-0 top-0 h-full w-full flex items-center p-3 color-bg-elevated rounded-full">
-              <Skeleton class="color-text w-full h-2" />
+          </template>
+          <template v-else>
+            <div class="px-2 py-1 relative">
+              <div class="flex gap-1 items-center">
+                <span>No suitable keyword found from your selected list</span>
+              </div>
             </div>
-          </div>
-          <div
-            class="px-2 py-1 flex gap-1 items-center rounded-full color-bg-info-muted"
-            v-for="(suggestion_word, index) in manualSuggestions"
-            :key="index">
-            {{ suggestion_word.suggestion }} ({{
-              formatNumber(suggestion_word.number)
-            }})
-            <LucideX
-              class="cursor-pointer"
-              @click="removeSuggestionItem(suggestion_word.placement_id, false)"
-              :size="12"
-              v-if="mode === 'edit'" />
-          </div>
+          </template>
           <DocumentKeywordPlacementSuggestionCombobox
             :data="computedAvailableKeywords"
             :heading-id="suggestion.heading_id"
