@@ -68,7 +68,9 @@ async def get_section_display_status(document_id: int, db: AsyncSession) -> dict
     return {"competitor_analysis_section": section.display}
 
 
-async def get_competitors_by_document(document_id: int, db: AsyncSession) -> CompetitorAnalysisInBrief | None:
+async def get_competitors_by_document(
+    document_id: int, db: AsyncSession
+) -> list[dict[str, Any]]:
     """Get competitors for a document with their associated data."""
     # Query brief competitors and join with competitor page and snapshot data
     query = text(

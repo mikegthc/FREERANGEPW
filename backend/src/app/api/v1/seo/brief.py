@@ -553,8 +553,8 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) 
                     if (
                         competitors := await get_competitors_by_document(brief_id, db)
                     ) is not None:
-                        for i, c in enumerate(competitors.competitors):
-                            if c.url == page_url:
+                        for i, c in enumerate(competitors):
+                            if c["url"] == page_url:
                                 tracked_page_rank = i + 1
                                 logger.warning(
                                     f"Found tracked page rank via fallback method of counting competitors for brief {brief_id}"
@@ -607,8 +607,8 @@ async def get_brief_overview(brief_id: int, db: AsyncSession = Depends(get_db)) 
                 if (
                     competitors := await get_competitors_by_document(brief_id, db)
                 ) is not None:
-                    for i, c in enumerate(competitors.competitors):
-                        if c.url == page_url:
+                    for i, c in enumerate(competitors):
+                        if c["url"] == page_url:
                             tracked_page_rank = i + 1
                             logger.warning(
                                 f"Found tracked page rank via fallback method of counting competitors for brief {brief_id}"

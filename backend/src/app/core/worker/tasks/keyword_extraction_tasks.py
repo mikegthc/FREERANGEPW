@@ -1141,7 +1141,12 @@ async def process_keyword_extraction_for_graph(redis: ArqRedis, document_id: int
         raise ValueError(f"Unsupported document type: {doc_type}")
 
 
-@observe(name="process_keyword_extraction_for_graph_brief", as_type="span")
+@observe(
+    name="process_keyword_extraction_for_graph_brief",
+    as_type="span",
+    capture_input=False,
+    capture_output=False,
+)
 async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
     """Process keyword extraction for a brief using graph-based approach with progress tracking.
 

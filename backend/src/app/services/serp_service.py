@@ -34,7 +34,7 @@ class SerpApiRequest(BaseModel):
     location: str = Field(..., min_length=1, max_length=100)  # Location string
     google_domain: str = Field(..., pattern=r"^google\.(com\.[a-z]{2}|co\.[a-z]{2}|[a-z]{2,3})$")
     offset: int = Field(default=0, ge=0)
-    num_results: int = Field(default=5, ge=1, le=100)
+    num_results: int = Field(default=10, ge=1, le=10)
 
     @field_validator("gl")
     @classmethod

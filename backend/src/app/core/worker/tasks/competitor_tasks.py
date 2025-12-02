@@ -540,7 +540,12 @@ async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
         raise Retry(defer=RETRY_DELAY)
 
 
-@observe(name="generate_competitor_ai_insights", as_type="span")
+@observe(
+    name="generate_competitor_ai_insights",
+    as_type="span",
+    capture_input=False,
+    capture_output=False,
+)
 async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int) -> str:
     """Generate AI insights for a competitor.
 
