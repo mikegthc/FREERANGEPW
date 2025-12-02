@@ -83,9 +83,11 @@
                   </SelectTrigger>
                   <SelectContent>
                     <SelectGroup>
-                      <SelectItem value="advisory">Advisory</SelectItem>
-                      <SelectItem value="product">Product</SelectItem>
-                      <SelectItem value="blog">Blog</SelectItem>
+                      <SelectItem
+                        :value="pageType as string"
+                        v-for="(pageTypeLabel, pageType) in pageTypes">
+                        {{ pageTypeLabel }}
+                      </SelectItem>
                     </SelectGroup>
                   </SelectContent>
                 </Select>
@@ -208,6 +210,7 @@ import * as z from 'zod'
 import { useForm } from 'vee-validate'
 import { useDocumentStore } from '~/store/document'
 import { eventbus } from '~/utils/eventbus'
+import { languages, countries, pageTypes } from '~/constants/general'
 
 const documentStore = useDocumentStore()
 const { createDocument, processDocument } = documentStore
@@ -230,9 +233,13 @@ const formSchema = toTypedSchema(
     url: z.string().min(2).url('This is not a valid url.'),
     focus_keyword: z.string().min(2),
     title: z.string().optional(),
-    page_type: z.enum(['product', 'advisory', 'blog']),
-    country: z.enum(['DE', 'AU', 'CZ', 'IE', 'CH']),
-    language: z.enum(['DE', 'EN', 'CS']),
+    page_type: z.enum([...Object.keys(pageTypes)] as [string, ...string[]]),
+    country: z.enum([
+      ...Object.keys(countries).map((key) => key.toUpperCase())
+    ] as [string, ...string[]]),
+    language: z.enum([
+      ...Object.keys(languages).map((key) => key.toUpperCase())
+    ] as [string, ...string[]]),
     tenant_id: z.string().optional()
   })
 )
