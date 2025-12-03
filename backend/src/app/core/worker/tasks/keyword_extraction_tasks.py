@@ -19,7 +19,7 @@ from arq.jobs import Job
 from arq.worker import Retry
 from langfuse import observe
 from loguru import logger
-from sqlalchemy import Row, Table, func, or_, select, update
+from sqlalchemy import Row, Table, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -2083,14 +2083,15 @@ async def extract_keywords_from_snippets(
                         f"Document with id {document_id} does not support language requirement"
                     )
 
-                stmt_bk = select(BriefKeyword).where(
-                    BriefKeyword.document_id == document_id,
-                    BriefKeyword.source == "snippets",
-                    BriefKeyword.is_deleted == False,
+                stmt_bk = select(
+                    exists().where(
+                        BriefKeyword.document_id == document_id,
+                        BriefKeyword.source == "snippets",
+                        BriefKeyword.is_deleted.is_(False),
+                    )
                 )
 
-                result_bk = await session.execute(stmt_bk)
-                has_extracted_keywords = result_bk.scalar_one_or_none() is not None
+                has_extracted_keywords = bool(await session.scalar(stmt_bk))
 
                 stmt_se = (
                     select(SerpEntry.snippet, SerpEntry.title)
