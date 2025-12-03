@@ -33,7 +33,7 @@
       </form>
 
       <aside
-        class="w-80 color-bg color-border border flex flex-col rounded-md"
+        class="w-80 color-bg color-border border flex flex-col rounded-md relative"
         @mousedown.stop
         @click.stop>
         <div class="text-zinc-500 text-xs p-2">Edit or review selection</div>
@@ -48,7 +48,7 @@
             Rewrite
           </button>
           <div
-            class="relative group"
+            class="group"
             @mouseenter="handleMenuEnter('item1')"
             @mouseleave="handleMenuLeave('item1')">
             <div
@@ -64,7 +64,7 @@
 
             <!-- Flyout -->
             <div
-              class="absolute left-[calc(100%-0.5rem)] -top-40 pt-24 pl-4 pointer-events-auto"
+              class="absolute left-[calc(100%-0.5rem)] top-0 pl-4 pointer-events-auto"
               @mouseenter="handleMenuEnter('item1')">
               <div
                 v-show="activeMenuKey === 'item1'"
@@ -203,7 +203,7 @@
           </button>
 
           <div
-            class="relative group"
+            class="group"
             @mouseenter="handleMenuEnter('item2')"
             @mouseleave="handleMenuLeave('item2')">
             <div
@@ -219,8 +219,7 @@
 
             <!-- Flyout -->
             <div
-              class="absolute left-full -top-0 pl-2 pointer-events-auto"
-              style="margin-left: -0.5rem; padding-left: 0.5rem"
+              class="absolute left-[calc(100%-0.5rem)] top-0 pl-4 pointer-events-auto"
               @mouseenter="handleMenuEnter('item2')">
               <div
                 v-show="activeMenuKey === 'item2'"
