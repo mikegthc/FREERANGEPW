@@ -1027,7 +1027,7 @@ def build_generate_system_instructions(
 MAX_CONTEXT_NEIGHBOR_CHARS = 500
 STREAM_RETRY_LIMIT = 3  # one strict retry on validation failure
 MIN_KEYWORD_COVERAGE = 0.30
-ACCEPT_THRESHOLD = 0.7  # only applies to non-required validators
+ACCEPT_THRESHOLD = 0.70  # only applies to non-required validators
 SECTION_DIVIDER = "<!-- SECTION_DIVIDER -->"
 
 
