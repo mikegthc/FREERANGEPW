@@ -183,62 +183,35 @@ function scrollToCursor() {
     // Get the scroll container's bounding rect
     const containerRect = scrollContainer.getBoundingClientRect()
 
-    // Calculate cursor position relative to scroll container
-    const cursorTopRelative =
-      coords.top - containerRect.top + scrollContainer.scrollTop
+    // Calculate cursor bottom position relative to scroll container
     const cursorBottomRelative =
       coords.bottom - containerRect.top + scrollContainer.scrollTop
 
-    // Padding for command menu (appears below cursor)
-    const padding = 150 // Space for command menu + margin
     const containerHeight = containerRect.height
     const currentScrollTop = scrollContainer.scrollTop
 
-    // Calculate space below cursor in visible area
-    const visibleBottom = currentScrollTop + containerHeight
-    const spaceBelow = visibleBottom - cursorBottomRelative
+    // Desired fixed distance between the bottom of the cursor and
+    // the top of the visible area (i.e. top of the browser / container)
+    const desiredOffsetFromTop = 180 // px; adjust if you want more/less space
 
-    // Calculate optimal scroll position
-    let targetScrollTop = currentScrollTop
+    // We want: (cursorBottomRelative - targetScrollTop) === desiredOffsetFromTop
+    let targetScrollTop = cursorBottomRelative - desiredOffsetFromTop
 
-    // If there's not enough space below for the menu, scroll to make room
-    if (spaceBelow < padding) {
-      targetScrollTop = cursorBottomRelative - containerHeight + padding
-    }
-    // If cursor is too high, scroll to show it better
-    else if (cursorTopRelative - currentScrollTop < 50) {
-      targetScrollTop = cursorTopRelative - 50
-    } else {
-      // Cursor is visible, but optimize position for menu
-      const idealPosition = cursorTopRelative - containerHeight * 0.25
-      if (Math.abs(currentScrollTop - idealPosition) > 30) {
-        targetScrollTop = idealPosition
-      } else {
-        // Force a small scroll to ensure menu visibility
-        targetScrollTop = cursorTopRelative - containerHeight * 0.2
-      }
-    }
-
-    // Ensure scroll position is valid
+    // Clamp scroll position to valid range
     targetScrollTop = Math.max(
       0,
       Math.min(targetScrollTop, scrollContainer.scrollHeight - containerHeight)
     )
 
-    // Only scroll if there's a meaningful difference (at least 10px)
     const scrollDifference = Math.abs(targetScrollTop - currentScrollTop)
-    if (scrollDifference > 10) {
-      scrollContainer.scrollTo({
-        top: targetScrollTop,
-        behavior: 'smooth'
-      })
-    } else {
-      // Even if difference is small, try a minimal scroll to ensure visibility
-      scrollContainer.scrollTo({
-        top: targetScrollTop,
-        behavior: 'auto'
-      })
+    if (scrollDifference < 1) {
+      return
     }
+
+    scrollContainer.scrollTo({
+      top: targetScrollTop,
+      behavior: 'smooth'
+    })
   } catch (error) {
     // Silently handle errors
   }
