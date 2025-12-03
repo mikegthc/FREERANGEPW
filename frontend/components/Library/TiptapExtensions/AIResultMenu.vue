@@ -29,23 +29,45 @@
         </p>
       </div>
       <div
-        class="result-container flex flex-col gap-2 w-full max-h-[330px] overflow-y-auto"
+        class="result-container-wrapper relative"
         v-if="isMultiRewrite && parsedMultiResult">
         <div
-          v-for="(replacement, index) in parsedMultiResult.replacement"
-          :key="index"
-          class="flex flex-col justify-center items-start gap-2 self-stretch text-sm break-all">
-          <VueShowdown
-            :markdown="normalizeMarkdownText(replacement)"
-            class="result-markdown" />
+          ref="resultContainerRef"
+          class="result-container flex flex-col gap-2 w-full max-h-[330px] overflow-y-auto"
+          @scroll="handleScroll">
+          <div
+            v-for="(replacement, index) in parsedMultiResult.replacement"
+            :key="index"
+            class="flex flex-col justify-center items-start gap-2 self-stretch text-sm break-all">
+            <VueShowdown
+              :markdown="normalizeMarkdownText(replacement)"
+              class="result-markdown" />
+          </div>
         </div>
+        <div
+          v-if="showTopFade"
+          class="fade-top"></div>
+        <div
+          v-if="showBottomFade"
+          class="fade-bottom"></div>
       </div>
       <div
         v-else
-        class="result-container max-h-[330px] overflow-y-auto">
-        <VueShowdown
-          :markdown="normalizedMarkdown"
-          class="result-markdown" />
+        class="result-container-wrapper relative">
+        <div
+          ref="resultContainerRef"
+          class="result-container max-h-[330px] overflow-y-auto"
+          @scroll="handleScroll">
+          <VueShowdown
+            :markdown="normalizedMarkdown"
+            class="result-markdown" />
+        </div>
+        <div
+          v-if="showTopFade"
+          class="fade-top"></div>
+        <div
+          v-if="showBottomFade"
+          class="fade-bottom"></div>
       </div>
       <div
         v-if="resultStep && resultStep > 0"
@@ -165,6 +187,9 @@ const props = defineProps<{
 }>()
 
 const promptInput = ref('')
+const resultContainerRef = ref<HTMLElement | null>(null)
+const showTopFade = ref(false)
+const showBottomFade = ref(false)
 
 const normalizedMarkdown = computed(() => {
   return props.result.replace(/\\n/g, '\n')
@@ -209,12 +234,61 @@ const formSubmit = () => {
   promptInput.value = ''
 }
 
+const checkScrollState = () => {
+  if (!resultContainerRef.value) {
+    showTopFade.value = false
+    showBottomFade.value = false
+    return
+  }
+
+  const container = resultContainerRef.value
+  const { scrollTop, scrollHeight, clientHeight } = container
+
+  // Check if content is scrollable
+  const isScrollable = scrollHeight > clientHeight
+
+  if (!isScrollable) {
+    showTopFade.value = false
+    showBottomFade.value = false
+    return
+  }
+
+  // Show top fade if scrolled down
+  showTopFade.value = scrollTop > 0
+
+  // Show bottom fade if not at bottom (with small threshold for rounding)
+  const isAtBottom = scrollTop + clientHeight >= scrollHeight - 1
+  showBottomFade.value = !isAtBottom
+}
+
+const handleScroll = () => {
+  checkScrollState()
+}
+
 onMounted(() => {
-  const container = document.querySelector('.result-container')
+  const container = resultContainerRef.value
   if (!container) return
 
+  // Check scroll state initially and after content loads
+  checkScrollState()
+
+  // Use nextTick to ensure content is rendered
+  nextTick(() => {
+    checkScrollState()
+
+    // Also check on resize
+    const resizeObserver = new ResizeObserver(() => {
+      checkScrollState()
+    })
+    resizeObserver.observe(container)
+
+    // Cleanup on unmount
+    onUnmounted(() => {
+      resizeObserver.disconnect()
+    })
+  })
+
   document.addEventListener('selectionchange', () => {
-    console.log('selectionchange')
     const sel = window.getSelection()
     if (!sel || sel.rangeCount === 0) return
 
@@ -240,4 +314,45 @@ onMounted(() => {
     }
   })
 })
+
+// Watch for result changes to update scroll state
+watch([() => props.result, () => props.isMultiRewrite], () => {
+  nextTick(() => {
+    checkScrollState()
+  })
+})
 </script>
+
+<style scoped>
+.result-container-wrapper {
+  width: 100%;
+}
+
+.fade-top,
+.fade-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 24px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.fade-top {
+  top: 0;
+  background: linear-gradient(
+    to bottom,
+    hsl(var(--background)) 0%,
+    transparent 100%
+  );
+}
+
+.fade-bottom {
+  bottom: 0;
+  background: linear-gradient(
+    to top,
+    hsl(var(--background)) 0%,
+    transparent 100%
+  );
+}
+</style>
