@@ -386,7 +386,37 @@ const calcEditorRect = () => {
 
 // floating options
 const floatingOpts = computed(() => ({
-  placement: 'bottom-start'
+  placement: 'bottom-start' as const,
+  middleware: [
+    // Removed flip middleware to force menu to always open at bottom
+    { name: 'offset', options: { mainAxis: 10 } }
+  ],
+  getReferenceClientRect:
+    activeMenu.value === 2
+      ? () => {
+          const sel = window.getSelection()
+          if (sel?.rangeCount) {
+            const rect = sel.getRangeAt(0).getBoundingClientRect()
+            return {
+              top: rect.bottom,
+              bottom: rect.bottom,
+              left: rect.left,
+              right: rect.right,
+              width: rect.width,
+              height: rect.height
+            }
+          }
+          calcEditorRect()
+          return {
+            top: 0,
+            bottom: 0,
+            left: editorLeft.value,
+            right: editorLeft.value + editorWidth.value,
+            width: editorWidth.value,
+            height: 0
+          }
+        }
+      : undefined
 }))
 
 watch(activeMenu, async () => {
