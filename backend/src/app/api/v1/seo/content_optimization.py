@@ -2142,6 +2142,7 @@ async def rewrite_page_content(
     masked_selection, mask_map = mask_text(selection)
 
     # Prompt context
+    focus_keyword = db_content_optimization.focus_keyword
     ctx = {
         "operation": (
             rewrite_request.operation.value if rewrite_request.operation else ""
@@ -2164,6 +2165,7 @@ async def rewrite_page_content(
         "masked_selection": masked_selection,
         "section_type": section_type,
         "rag_context": rag_context,
+        "focus_keyword": focus_keyword,
     }
     rendered_user = _render_prompt("rewrite/user", ctx)
 
@@ -2326,6 +2328,7 @@ async def rewrite_multi_page_content(
     masked_selection, mask_map = mask_text(selection)
 
     # Prompt context
+    focus_keyword = db_content_optimization.focus_keyword
     ctx = {
         "operation": (
             multi_rewrite_request.operation.value
@@ -2352,6 +2355,7 @@ async def rewrite_multi_page_content(
         "masked_selection": masked_selection,
         "section_type": section_type,
         "rag_context": rag_context,
+        "focus_keyword": focus_keyword,
     }
     rendered_user = _render_prompt("rewrite/user", ctx)
 
@@ -2466,6 +2470,7 @@ async def rewrite_metadata(
 
     # Mask + prompt
     masked_selection, mask_map = mask_text(selection)
+    focus_keyword = db_content_optimization.focus_keyword
 
     ctx = {
         "operation": (
@@ -2489,6 +2494,7 @@ async def rewrite_metadata(
         "page_markdown": full_page_content,
         "rag_context": rag_context,
         "geo": geo,
+        "focus_keyword": focus_keyword,
     }
     rendered_user = _render_prompt("rewrite/user-metadata", ctx)
 
@@ -2582,6 +2588,7 @@ async def generate_page_content(
 
     # Prompt context
     target_length = 400
+    focus_keyword = db_content_optimization.focus_keyword
     ctx = {
         "operation": (
             generate_request.operation.value if generate_request.operation else ""
@@ -2600,6 +2607,7 @@ async def generate_page_content(
         "next_short": next_short,
         "section_type": section_type,
         "rag_context": rag_context,
+        "focus_keyword": focus_keyword,
     }
     if generate_request.operation in (
         GenerateOperation.GENERATE_FAQ,

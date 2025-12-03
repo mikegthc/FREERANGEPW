@@ -30,6 +30,7 @@ json
 <current>{{{pre}}}<<SEL_START>>{{{masked_selection}}}<<SEL_END>>{{{post}}}</current>
 <next>{{{next_short}}}</next>
 
+{% if focus_keyword %}<focus_keyword>{{{focus_keyword}}}</focus_keyword>{% endif %}
 <rag_context>{{{rag_context}}}</rag_context>
 
 # SECTION_TYPE
@@ -53,6 +54,7 @@ json
 # CONTEXT
 {% if masked_selection %}<current>{{{pre}}}<<SEL_START>>{{{masked_selection}}}<<SEL_END>>{{{post}}}</current>{% endif %}
 <page_markdown>{{{page_markdown}}}</page_markdown>
+{% if focus_keyword %}<focus_keyword>{{{focus_keyword}}}</focus_keyword>{% endif %}
 
 <rag_context>{{{rag_context}}}</rag_context>
 
@@ -162,6 +164,7 @@ json
 <prev>{{{prev_short}}}</prev>
 <next>{{{next_short}}}</next>
 {% if page_markdown %}<page_markdown>{{{page_markdown}}}</page_markdown>{% endif %}
+{% if focus_keyword %}<focus_keyword>{{{focus_keyword}}}</focus_keyword>{% endif %}
 
 <rag_context>{{{rag_context}}}</rag_context>
 
@@ -186,6 +189,7 @@ json
 
 # CONTEXT
 <page_markdown>{{{page_markdown}}}</page_markdown>
+{% if focus_keyword %}<focus_keyword>{{{focus_keyword}}}</focus_keyword>{% endif %}
 
 <rag_context>{{{rag_context}}}</rag_context>
 
@@ -351,7 +355,9 @@ COMMON_SNIPPETS_STYLE_GUIDELINES_DEFAULT_PROMPT = (
     r"""Write clearly and concisely for general prose."""
 )
 COMMON_SNIPPETS_STYLE_GUIDELINES_DESCRIPTION_PROMPT = r"""For descriptions: ≤ 160 characters ideally; concise summary; no ending punctuation."""
-COMMON_SNIPPETS_STYLE_GUIDELINES_TITLE_PROMPT = r"""For titles: ≤ 60 characters ideally; Title Case; no ending punctuation; concise and informative."""
+COMMON_SNIPPETS_STYLE_GUIDELINES_TITLE_PROMPT = r"""For titles: ≤ 60 characters ideally; Title Case; no ending punctuation; concise and informative.
+Avoid suspended hyphens or shortened compounds (e.g. "Lkw-, Transporter- und Lieferwagen-Versicherung").
+Include the focus keyword where appropriate."""
 COMMON_SNIPPETS_STYLE_GUIDELINES_TABLE_PROMPT = (
     r"""For tables: preserve column structure and delimiters; do not add columns."""
 )
