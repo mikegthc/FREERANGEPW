@@ -29,7 +29,7 @@
         </p>
       </div>
       <div
-        class="flex flex-col gap-2 w-full max-h-[330px] overflow-y-auto"
+        class="result-container flex flex-col gap-2 w-full max-h-[330px] overflow-y-auto"
         v-if="isMultiRewrite && parsedMultiResult">
         <div
           v-for="(replacement, index) in parsedMultiResult.replacement"
@@ -42,7 +42,7 @@
       </div>
       <div
         v-else
-        class="max-h-[330px] overflow-y-auto">
+        class="result-container max-h-[330px] overflow-y-auto">
         <VueShowdown
           :markdown="normalizedMarkdown"
           class="result-markdown" />
@@ -208,4 +208,36 @@ const formSubmit = () => {
   emit('customPrompt', promptInput.value)
   promptInput.value = ''
 }
+
+onMounted(() => {
+  const container = document.querySelector('.result-container')
+  if (!container) return
+
+  document.addEventListener('selectionchange', () => {
+    console.log('selectionchange')
+    const sel = window.getSelection()
+    if (!sel || sel.rangeCount === 0) return
+
+    const range = sel.getRangeAt(0)
+
+    // If selection starts outside container
+    if (!container.contains(range.startContainer)) {
+      sel.removeAllRanges()
+      const newRange = document.createRange()
+      newRange.setStart(container, 0)
+      newRange.collapse(true)
+      sel.addRange(newRange)
+      return
+    }
+
+    // If selection ends outside container
+    if (!container.contains(range.endContainer)) {
+      const newRange = document.createRange()
+      newRange.setStart(range.startContainer, range.startOffset)
+      newRange.setEnd(container, container.childNodes.length)
+      sel.removeAllRanges()
+      sel.addRange(newRange)
+    }
+  })
+})
 </script>
