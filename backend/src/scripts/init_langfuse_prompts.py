@@ -423,7 +423,7 @@ COMMON_SNIPPETS_GENDER_PROMPT = r"""Gender-neutral language (with German example
 
 - Avoid the generic masculine and make wording as gender-neutral and inclusive as possible.
 - Prefer "soft gendering": neutral paraphrases or established neutral plurals, e.g. "Mitarbeitende", "Studierende", "Team".
-- If soft gendering is not possible for an individual term, use pair forms such as "Kundinnen und Kunden" or short pair forms with hyphen, e.g. "Antragstellerinnen und -steller".
+- If soft gendering is not possible for an individual term, use pair forms such as "Kundinnen und Kunden". Short pair forms with hyphen (e.g. "Antragstellerinnen und -steller") are allowed **only for gender pairings**, not for product names, SEO keywords or headings.
 - In lists with three or more terms, prefer neutral soft-gender forms; avoid pair forms to keep sentences compact.
 - If soft gendering is not possible in lists, use the short form with colon consistently, e.g. "Techniker:innen", without mixing different patterns in one list.
 - Do not alternate feminine and masculine terms as a substitute for inclusion; aim for forms that include all genders.
