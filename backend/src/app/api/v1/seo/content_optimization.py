@@ -1291,7 +1291,7 @@ async def langfuse_score_validator(
     # Suppose you get {helpfulness: 0.8, coherence: 0.7, safety: 1.0}
     scores = cast(dict[str, float], json.loads(scores_str))
 
-    weight = {"helpfulness": 0.5, "coherence": 0.4, "safety": 0.1}
+    weight = {"helpfulness": 0.2, "coherence": 0.4, "safety": 0.4}
     agg = sum(scores[k] * weight[k] for k in weight)
     ok = agg >= ACCEPT_THRESHOLD
     return {
