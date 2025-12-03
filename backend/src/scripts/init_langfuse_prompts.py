@@ -390,6 +390,7 @@ Quality & intent
   • Transactional: solutions, offers, plans, benefits.
   • Informational: clarity, definitions, how-to, comparisons, FAQs.
 - Mix descriptive and question forms where natural to capture SERP/People-Also-Ask.
+- Do not use suspended hyphens or elliptical compounds.
 
 Page-structure heuristics (apply only when generating or when explicitly asked to adjust structure)
 - Exactly one H1 per page.
