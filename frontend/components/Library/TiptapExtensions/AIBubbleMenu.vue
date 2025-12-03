@@ -49,8 +49,8 @@
           </button>
           <div
             class="relative group"
-            @mouseenter="open('item1')"
-            @mouseleave="close('item1')">
+            @mouseenter="handleMenuEnter('item1')"
+            @mouseleave="handleMenuLeave('item1')">
             <div
               class="flex p-1.5 items-center gap-2 self-stretch cursor-pointer">
               <LucideRefreshCcwDot
@@ -64,11 +64,10 @@
 
             <!-- Flyout -->
             <div
-              class="absolute left-full -top-40 pl-2"
-              @mouseenter="open('item1')"
-              @mouseleave="close('item1')">
+              class="absolute left-[calc(100%-0.5rem)] -top-40 pt-24 pl-4 pointer-events-auto"
+              @mouseenter="handleMenuEnter('item1')">
               <div
-                v-show="openMenu.item1"
+                v-show="activeMenuKey === 'item1'"
                 class="w-[17rem] rounded-md color-bg shadow-md border">
                 <div class="p-2 border-b">
                   <div class="relative">
@@ -205,8 +204,8 @@
 
           <div
             class="relative group"
-            @mouseenter="open('item2')"
-            @mouseleave="close('item2')">
+            @mouseenter="handleMenuEnter('item2')"
+            @mouseleave="handleMenuLeave('item2')">
             <div
               class="flex p-1.5 items-center gap-2 self-stretch cursor-pointer">
               <LucideRefreshCcwDot
@@ -220,11 +219,11 @@
 
             <!-- Flyout -->
             <div
-              class="absolute left-full -top-16 pl-2"
-              @mouseenter="open('item2')"
-              @mouseleave="close('item2')">
+              class="absolute left-full -top-0 pl-2 pointer-events-auto"
+              style="margin-left: -0.5rem; padding-left: 0.5rem"
+              @mouseenter="handleMenuEnter('item2')">
               <div
-                v-show="openMenu.item2"
+                v-show="activeMenuKey === 'item2'"
                 class="w-[17rem] rounded-md color-bg shadow-md border">
                 <ul class="p-2 overflow-y-auto visiblescrollbar">
                   <li
@@ -339,8 +338,9 @@ const { topNode } = defineProps<{ topNode: any }>()
 
 const inputRef = ref<any>(null)
 
-const openMenu = ref<{ [key: string]: boolean }>({})
-const closeTimers = ref<{ [key: string]: number }>({})
+// Single source of truth for which flyout menu is open
+const activeMenuKey = ref<string | null>(null)
+let activeMenuCloseTimer: number | null = null
 
 const { keywordsAnalysis } = useContentStore()
 
@@ -410,23 +410,27 @@ const toggleCheckbox = (keyword: string, checked: boolean) => {
   }
 }
 
-const open = (key: string) => {
-  // Clear any existing close timer when mouse re-enters
-  if (closeTimers.value[key]) {
-    clearTimeout(closeTimers.value[key])
-    delete closeTimers.value[key]
+const handleMenuEnter = (key: string) => {
+  // Cancel any pending close and immediately show this menu
+  if (activeMenuCloseTimer !== null) {
+    clearTimeout(activeMenuCloseTimer)
+    activeMenuCloseTimer = null
   }
-  openMenu.value[key] = true
+  activeMenuKey.value = key
 }
 
-const close = (key: string, delay = 200) => {
-  // Clear any existing timer first
-  if (closeTimers.value[key]) {
-    clearTimeout(closeTimers.value[key])
+const handleMenuLeave = (key: string, delay = 300) => {
+  // Increased delay to allow smooth transition between trigger and flyout
+  // Only close if we're still on the same menu key (hasn't changed to another)
+  if (activeMenuCloseTimer !== null) {
+    clearTimeout(activeMenuCloseTimer)
   }
-  closeTimers.value[key] = window.setTimeout(() => {
-    openMenu.value[key] = false
-    delete closeTimers.value[key]
+  activeMenuCloseTimer = window.setTimeout(() => {
+    // Only close if this is still the active menu (hasn't been changed by mouseenter)
+    if (activeMenuKey.value === key) {
+      activeMenuKey.value = null
+    }
+    activeMenuCloseTimer = null
   }, delay)
 }
 
@@ -478,6 +482,7 @@ const formSubmit = () => {
 }
 
 const handleClickOutside = () => {
+  activeMenuKey.value = null
   emit('close')
 }
 
@@ -489,10 +494,10 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  // Clean up any pending timers
-  Object.values(closeTimers.value).forEach((timer) => {
-    if (timer) clearTimeout(timer)
-  })
-  closeTimers.value = {}
+  // Clean up any pending timer
+  if (activeMenuCloseTimer !== null) {
+    clearTimeout(activeMenuCloseTimer)
+    activeMenuCloseTimer = null
+  }
 })
 </script>
