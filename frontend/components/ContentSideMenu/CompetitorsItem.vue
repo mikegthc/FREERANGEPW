@@ -52,7 +52,7 @@
             <div
               class="font-semibold text-sm flex gap-2 items-start justify-between group">
               <a
-                href="{{ competitor.url }}"
+                :href="competitor.url"
                 target="_blank"
                 class="hover:underline">
                 {{ competitor.title }}

@@ -121,7 +121,7 @@ const fetchDocuments = async (query: string = '') => {
 
     // Add search parameter only if query is provided
     if (query) {
-      params.search = encodeURIComponent(query)
+      params.search = query
     }
 
     const res = await DocumentService.fetchDocuments(params)
