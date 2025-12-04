@@ -57,6 +57,13 @@ EXCLUDED_TAGS = [
     "#iframe",
     ".c-iframe",
     "#c-iframe",
+    # ─── Nav sections ───────────────────────────────────────────────────
+    "nav",
+    ".nav",
+    "#nav",
+    "aside",
+    ".aside",
+    "#aside",
 ]
 
 
@@ -184,10 +191,9 @@ class FirecrawlService:
 
             parsed_url = urlparse(url)
             tld = parsed_url.netloc.split(".")[-1]  # top-level domain
-            if "de" in tld:
+            if "allianz" in parsed_url.netloc.lower() and "de" in tld:
                 request_data["headers"] = {"user-agent": "eCD-Tests"}
-            else:
-                request_data["headers"] = {"user-agent": "com_seo"}
+
             # Add location configuration if country is specified and use_location is True
             if origin_country is not None and use_location:
                 # Extract country code - handle enums and string values

@@ -1403,7 +1403,13 @@ async def analyze_snapshot(ctx: Worker | dict[str, Any], snapshot_id: int) -> st
         )
 
         # Parse HTML for headings
-        soup = BeautifulSoup(cleaned_html, "html.parser")
+        if is_competitor:
+            logger.info(f"Extracting headings for competitor snapshot {snapshot_id}")
+            soup = BeautifulSoup(raw_html, "html.parser")
+        else:
+            logger.info(f"Extracting headings for tracked snapshot {snapshot_id}")
+            soup = BeautifulSoup(cleaned_html, "html.parser")
+
         position = 0
         for tag in cast(
             Iterable[Tag], soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6"])
