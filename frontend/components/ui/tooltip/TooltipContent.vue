@@ -8,7 +8,6 @@ import {
   useForwardPropsEmits
 } from 'radix-vue'
 import { computed, type HTMLAttributes } from 'vue'
-import TooltipArrow from './TooltipArrow.vue'
 
 defineOptions({
   inheritAttrs: false
@@ -43,11 +42,6 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
         )
       ">
       <slot />
-      <slot name="arrow">
-        <TooltipArrow
-          class="fill-primary"
-          :width="8" />
-      </slot>
     </TooltipContent>
   </TooltipPortal>
 </template>

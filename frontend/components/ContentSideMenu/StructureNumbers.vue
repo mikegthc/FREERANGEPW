@@ -18,6 +18,9 @@
         </TooltipTrigger>
         <TooltipContent>
           <p>Total number of words in the content</p>
+          <TooltipArrow
+            class="fill-primary"
+            :width="8" />
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
@@ -40,6 +43,9 @@
         </TooltipTrigger>
         <TooltipContent>
           <p>Total number of headings in the content</p>
+          <TooltipArrow
+            class="fill-primary"
+            :width="8" />
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
@@ -62,6 +68,9 @@
         </TooltipTrigger>
         <TooltipContent>
           <p>Total number of internal and external links in the content</p>
+          <TooltipArrow
+            class="fill-primary"
+            :width="8" />
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

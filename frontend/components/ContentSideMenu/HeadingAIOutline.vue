@@ -6,22 +6,28 @@
       <div class="flex gap-2">
         <div class="relative flex-1">
           <LucideSearch
-            :size="14"
-            :stroke-width="2"
-            class="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
+            :stroke-width="1"
+            class="absolute w-4 h-4 left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
           <Input
             v-model="searchQuery"
             type="text"
             placeholder="Search..."
-            class="h-8 text-xs pl-7 pr-2 py-1" />
+            class="h-7 text-xs pl-7 pr-2 py-1" />
         </div>
         <Sheet>
           <SheetTrigger as-child>
-            <Button
-              variant="outline"
-              class="h-8 text-xs p-0 w-8 color-text-muted">
-              <LucideGitCompare class="w-4 h-4" />
-            </Button>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <Button
+                    variant="outline"
+                    class="w-7 h-7 p-0 color-text-muted">
+                    <LucideGitCompare class="w-4 h-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Compare with current outline</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </SheetTrigger>
           <SheetContent
             class="h-screen p-0"
@@ -37,15 +43,21 @@
             </div>
           </SheetContent>
         </Sheet>
-        <Button
-          class="h-8 text-xs color-text-muted gap-2"
-          :variant="'outline'"
-          @click="generateHeadlines">
-          <LucideRefreshCw
-            class="w-4 h-4 text-purple-500"
-            :class="{ 'animate-spin': generateLoader }" />
-          <span>Regenerate</span>
-        </Button>
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <Button
+                class="w-7 h-7 p-0"
+                :variant="'outline'"
+                @click="generateHeadlines">
+                <LucideRefreshCw
+                  class="w-4 h-4 text-purple-500"
+                  :class="{ 'animate-spin': generateLoader }" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Regenerate Outline</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
       </div>
     </div>
     <div
@@ -60,14 +72,21 @@
       <div class="flex-1 text-sm">
         <span class="">{{ heading.text }}</span>
       </div>
-      <Button
-        @click="copyToClipboard(heading.text)"
-        class="text-left text-xs color-text-muted px-2 py-1 h-6 flex invisible group-hover:visible"
-        size="sm"
-        variant="link">
-        <LucideCopy
-          class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
-      </Button>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button
+              @click="copyToClipboard(heading.text)"
+              class="text-left text-xs color-text-muted px-2 py-1 h-6 flex invisible group-hover:visible"
+              size="sm"
+              variant="link">
+              <LucideCopy
+                class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Copy to clipboard</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
     <div
       v-else
