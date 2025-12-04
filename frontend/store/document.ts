@@ -393,7 +393,7 @@ export const useDocumentStore = defineStore('documents', () => {
           url: doc.url,
           focus_keyword: doc.focus_keyword,
           page_type:
-            doc.brief_metadata?.market_segment?.toLowerCase() || 'advisory',
+            doc.analysis_metadata?.market_segment?.toLowerCase() || 'advisory',
           country: doc.country,
           language: doc.language,
           created_at: doc.created_at,
@@ -402,7 +402,7 @@ export const useDocumentStore = defineStore('documents', () => {
           description: doc.description,
           status: doc.status,
           priority: doc.priority,
-          brief_metadata: doc.brief_metadata,
+          analysis_metadata: doc.analysis_metadata,
           is_deleted: doc.is_deleted,
           created_by_name: doc.created_by_name,
           tracked_page_url: doc.tracked_page_url
