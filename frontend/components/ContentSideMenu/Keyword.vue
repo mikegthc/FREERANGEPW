@@ -58,7 +58,7 @@
     <div class="w-full p-2 border-b">
       <div class="flex gap-2">
         <Select v-model="usedStatusFilter">
-          <SelectTrigger class="h-8 text-xs w-24 color-text-muted">
+          <SelectTrigger class="h-7 text-xs w-24 color-text-muted">
             <SelectValue placeholder="ALL" />
           </SelectTrigger>
           <SelectContent>
@@ -78,7 +78,7 @@
             v-model="searchQuery"
             type="text"
             placeholder="Search..."
-            class="h-8 text-xs pl-7 pr-2 py-1" />
+            class="h-7 text-xs pl-7 pr-2 py-1" />
         </div>
       </div>
     </div>
@@ -89,11 +89,27 @@
       </div>
 
       <div
-        class="flex items-center gap-2 p-2 w-full relative hover:bg-muted transition-colors border-b">
-        <span
-          class="text-xs text-muted-foreground shrink-0 min-w-11 text-center">
-          {{ focusKeywordCount }} / {{ focusKeywordRecomendedCount }}
-        </span>
+        class="flex items-center gap-2 p-2 w-full relative hover:bg-muted transition-colors border-b group">
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <span
+                class="text-xs text-muted-foreground shrink-0 min-w-11 text-center">
+                {{ focusKeywordCount }} / {{ focusKeywordRecomendedCount }}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              <p>
+                Current usage: {{ focusKeywordCount }}
+                <br />
+                Average usage: {{ focusKeywordRecomendedCount }}
+              </p>
+              <TooltipArrow
+                class="fill-black"
+                :width="8" />
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
         <div class="flex-1 min-w-0">
           <p class="text-sm text-foreground">
             {{ contentStore.document?.focus_keyword }}
@@ -101,15 +117,27 @@
         </div>
         <div
           class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-          <button
-            class="flex items-center justify-center rounded-md size-7 hover:bg-muted cursor-pointer"
-            data-state="closed"
-            data-slot="tooltip-trigger"
-            @click="
-              copyToClipboard(contentStore.document?.focus_keyword || '')
-            ">
-            <LucideCopy class="w-4 h-4" />
-          </button>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <button
+                  class="flex items-center justify-center rounded-md size-7 hover:bg-muted cursor-pointer"
+                  data-state="closed"
+                  data-slot="tooltip-trigger"
+                  @click="
+                    copyToClipboard(contentStore.document?.focus_keyword || '')
+                  ">
+                  <LucideCopy class="w-4 h-4" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                Copy to clipboard
+                <TooltipArrow
+                  class="fill-black"
+                  :width="8" />
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
       </div>
 
@@ -133,11 +161,28 @@
         :key="suggestion.id">
         <div
           class="flex items-center gap-2 p-2 w-full relative hover:bg-muted transition-colors border-b">
-          <span
-            class="text-xs text-muted-foreground shrink-0 min-w-11 text-center">
-            {{ suggestion.keywords_in_editor }} /
-            {{ suggestion.recomendedKeywordCount }}
-          </span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <span
+                  class="text-xs text-muted-foreground shrink-0 min-w-11 text-center">
+                  {{ suggestion.keywords_in_editor }} /
+                  {{ suggestion.recomendedKeywordCount }}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent :side="'left'">
+                <p>
+                  Current usage: {{ suggestion.keywords_in_editor }}
+                  <br />
+                  Average usage: {{ suggestion.recomendedKeywordCount }}
+                </p>
+                <TooltipArrow
+                  class="fill-black"
+                  :width="8" />
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+
           <div class="flex-1 min-w-0">
             <p class="text-sm text-foreground">{{ suggestion.keyword }}</p>
           </div>

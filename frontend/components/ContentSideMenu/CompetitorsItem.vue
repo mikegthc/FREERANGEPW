@@ -7,15 +7,31 @@
       :value="`competitor-${competitor.id}`"
       class="border-0 mb-2">
       <AccordionTrigger
-        class="p-2 border-0 [&[data-state=open]>div>svg]:rotate-180 text-sm">
+        class="p-2 border-0 [&[data-state=open]>div>svg]:rotate-180 text-sm hover:no-underline hover:bg-muted transition-colors">
         <div class="flex items-center gap-2 truncate">
           <span
             class="flex w-7 h-7 flex-col justify-center gap-1 rounded-sm uppercase text-center text-xs text-zinc-500 color-bg-elevated">
             # {{ competitor.number }}
           </span>
-          <span class="font-semibold truncate">
-            {{ competitor.name }}
-          </span>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <span class="font-semibold truncate hover:underline">
+                  {{ competitor.name }}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>
+                  <a
+                    :href="competitor.url"
+                    target="_blank"
+                    class="hover:underline">
+                    {{ competitor.url }}
+                  </a>
+                </p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
       </AccordionTrigger>
       <AccordionContent class="border-0 px-0 py-4">
@@ -41,19 +57,35 @@
                 class="hover:underline">
                 {{ competitor.title }}
               </a>
-              <button
-                class="invisible group-hover:visible shrink-0"
-                @click.stop="copyToClipboard(competitor.title)">
-                <LucideCopy class="w-4 h-4" />
-              </button>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <button
+                      class="invisible group-hover:visible shrink-0"
+                      @click.stop="copyToClipboard(competitor.title)">
+                      <LucideCopy class="w-4 h-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Copy to clipboard</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
             </div>
             <div class="text-xs flex gap-2 items-start justify-between group">
               <span>{{ competitor.meta_description }}</span>
-              <button
-                class="invisible group-hover:visible shrink-0"
-                @click.stop="copyToClipboard(competitor.meta_description)">
-                <LucideCopy class="w-4 h-4" />
-              </button>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <button
+                      class="invisible group-hover:visible shrink-0"
+                      @click.stop="
+                        copyToClipboard(competitor.meta_description)
+                      ">
+                      <LucideCopy class="w-4 h-4" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Copy to clipboard</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
             </div>
           </div>
           <div class="flex flex-col">
@@ -68,21 +100,28 @@
               <div class="flex-1 text-sm">
                 <span class="">{{ heading.text }}</span>
               </div>
-              <Button
-                @click="copyToClipboard(heading.text)"
-                class="text-left text-xs color-text-muted px-2 py-1 h-6 flex invisible group-hover:visible"
-                size="sm"
-                variant="link">
-                <LucideCopy
-                  class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
-              </Button>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <Button
+                      @click="copyToClipboard(heading.text)"
+                      class="text-left text-xs color-text-muted px-2 py-1 h-6 flex invisible group-hover:visible"
+                      size="sm"
+                      variant="link">
+                      <LucideCopy
+                        class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Copy to clipboard</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
             </div>
 
             <div>
               <Button
                 v-if="
                   competitor.heading_structure?.length &&
-                  competitor.heading_structure?.length > 3
+                  competitor.heading_structure?.length > 10
                 "
                 @click="toggleShowMore"
                 class="text-left text-xs color-text-muted px-2 py-1 h-6 flex gap-1"
@@ -92,7 +131,7 @@
                   showMore
                     ? 'Show less headlines'
                     : `Show more headlines (${
-                        competitor.heading_structure?.length - 3
+                        competitor.heading_structure?.length - 10
                       })`
                 }}
                 <LucideChevronDown
@@ -137,7 +176,7 @@ const showMore = ref(false)
 const limitHeadings = computed(() => {
   return showMore.value
     ? props.competitor.heading_structure
-    : props.competitor.heading_structure?.slice(0, 3)
+    : props.competitor.heading_structure?.slice(0, 10)
 })
 
 const toggleShowMore = () => {
