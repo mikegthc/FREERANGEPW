@@ -290,7 +290,29 @@
                       row.original.status !== 'processing' &&
                       row.original.status !== 'running'
                     ">
+                    <TooltipProvider v-if="row.original.status === 'failed'">
+                      <Tooltip>
+                        <TooltipTrigger as-child>
+                          <div
+                            class="inline-flex items-center gap-1 py-0.5 px-2 capitalize rounded-md bg-red-50 text-red-700">
+                            <LucideXCircle
+                              v-if="row.original.status === 'failed'"
+                              :size="14" />
+                            {{ row.original.status }}
+                          </div>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>
+                            {{
+                              row.original.analysis_metadata?.process_error ||
+                              'Report creation failed'
+                            }}
+                          </p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
                     <div
+                      v-else
                       class="inline-flex items-center gap-1 py-0.5 px-2 capitalize rounded-md"
                       :class="{
                         'bg-green-50 text-green-700':
@@ -569,24 +591,13 @@ interface TaskChainState {
 }
 
 interface BriefMetadata {
-  target_url?: string
-  completed_at?: string
-  serp_results?: number
-  processing_time?: number
-  target_keywords?: string[]
-  error?: string
-  failed_at?: string
-  processing_progress?: number
-  current_task?: string
-  errors?: Array<{ task: string; error: string; timestamp: string }>
-  task_chain?: TaskChainState
-  // Legacy fields
-  competitors?: string[]
-  content_goals?: string[]
-  target_region?: string
-  market_segment?: string
-  target_audience?: string
-  created_by_name?: string
+  keyword_scoring_weights: number[]
+  process_completed_at: string
+  process_completed_with: string
+  process_error: string
+  processing_progress: any
+  processing_started_at: string
+  processing_type: string
 }
 
 interface ApiDocument {
@@ -597,7 +608,7 @@ interface ApiDocument {
   status: string
   priority?: number
   focus_keyword: string
-  brief_metadata?: BriefMetadata
+  analysis_metadata?: BriefMetadata
   country: string
   language: string
   url?: string | null
