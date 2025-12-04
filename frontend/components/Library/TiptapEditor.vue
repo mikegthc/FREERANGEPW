@@ -374,12 +374,12 @@ defineExpose({ getEditorHTML })
 
 /* Match selection color with highlight color */
 .editor-container .tiptap ::selection {
-  background-color: #eff6ff;
+  background-color: #b4d7fe;
   color: inherit;
 }
 
 .editor-container .tiptap ::-moz-selection {
-  background-color: #eff6ff;
+  background-color: #b4d7fe;
   color: inherit;
 }
 

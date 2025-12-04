@@ -2,7 +2,7 @@
   <!-- Loader overlay -->
   <div
     v-if="!result && (!isMultiRewrite || !parsedMultiResult)"
-    class="relative flex flex-col items-start w-[40rem] rounded-md border color-border color-bg shadow-md py-1 px-3">
+    class="relative flex flex-col items-start w-[40rem] rounded-md border color-border color-bg shadow-xl py-1 px-3">
     <div class="flex p-0 items-center gap-2 self-stretch">
       <div class="relative p-2">
         <LucideSparkles
@@ -17,7 +17,7 @@
   </div>
   <div
     v-else
-    class="relative flex flex-col items-start w-[50rem] rounded-md border color-border color-bg shadow-md max-h-[80vh] overflow-y-auto text-sm">
+    class="relative flex flex-col items-start w-[50rem] rounded-md border color-border color-bg shadow-xl overflow-y-auto text-sm">
     <div class="flex flex-col gap-3 p-3 self-stretch">
       <div
         class="w-full bg-red-50 border border-red-200 rounded-md px-3 py-2 mb-1"
@@ -33,7 +33,7 @@
         v-if="isMultiRewrite && parsedMultiResult">
         <div
           ref="resultContainerRef"
-          class="result-container flex flex-col gap-2 w-full max-h-[330px] overflow-y-auto"
+          class="result-container flex flex-col w-full max-h-[300px] overflow-y-auto"
           @scroll="handleScroll">
           <div
             v-for="(replacement, index) in parsedMultiResult.replacement"
@@ -56,7 +56,7 @@
         class="result-container-wrapper relative">
         <div
           ref="resultContainerRef"
-          class="result-container max-h-[330px] overflow-y-auto"
+          class="result-container max-h-[300px] overflow-y-auto"
           @scroll="handleScroll">
           <VueShowdown
             :markdown="normalizedMarkdown"

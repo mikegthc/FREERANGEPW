@@ -3,10 +3,10 @@
     class="relative w-full"
     @click="handleClickOutside"
     @mousedown="handleClickOutside">
-    <div class="space-y-2">
+    <div class="space-y-1">
       <form
         @submit.prevent="formSubmit"
-        class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border color-border color-bg"
+        class="flex w-[40rem] px-3 py-2 items-center gap-2 rounded-md border color-border color-bg shadow-xl"
         @mousedown.stop
         @click.stop>
         <LucideSparkles
@@ -33,11 +33,11 @@
       </form>
 
       <aside
-        class="w-80 color-bg color-border border flex flex-col rounded-md relative"
+        class="w-80 color-bg color-border border flex flex-col rounded-md relative shadow-xl"
         @mousedown.stop
         @click.stop>
         <div class="text-zinc-500 text-xs p-2">Edit or review selection</div>
-        <nav class="flex flex-col text-sm">
+        <nav class="flex flex-col text-sm p-1">
           <button
             class="flex p-1.5 items-center gap-2 self-stretch"
             type="button"
@@ -64,11 +64,11 @@
 
             <!-- Flyout -->
             <div
-              class="absolute left-[calc(100%-0.5rem)] top-0 pl-4 pointer-events-auto"
+              class="absolute left-[calc(100%-0.5rem)] top-0 pl-3 pointer-events-auto"
               @mouseenter="handleMenuEnter('item1')">
               <div
                 v-show="activeMenuKey === 'item1'"
-                class="w-[17rem] rounded-md color-bg shadow-md border">
+                class="w-[17rem] rounded-md color-bg shadow-xl border">
                 <div class="p-2 border-b">
                   <div class="relative">
                     <LucideSearch
@@ -111,7 +111,7 @@
                           " />
                         <label
                           :for="`checkbox_${item.id}`"
-                          class="flex items-center min-h-8 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                          class="flex items-center min-h-8 py-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                           {{ item.label }}
                         </label>
                       </li>
@@ -125,7 +125,11 @@
                   <div
                     v-if="computedCheckboxItems.length > 0"
                     class="p-2">
-                    <div class="text-xs text-zinc-500">Other keywords</div>
+                    <div
+                      class="text-xs text-zinc-500"
+                      v-if="computedCheckboxItemsSuggested.length > 0">
+                      Other keywords
+                    </div>
                     <ul
                       class=""
                       v-if="filteredCheckboxItems.length > 0">
@@ -141,7 +145,7 @@
                           " />
                         <label
                           :for="`checkbox_${item.id}`"
-                          class="flex items-center min-h-8 py-1 text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                          class="flex items-center min-h-8 py-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                           {{ item.label }}
                         </label>
                       </li>
@@ -208,7 +212,7 @@
             @mouseleave="handleMenuLeave('item2')">
             <div
               class="flex p-1.5 items-center gap-2 self-stretch cursor-pointer">
-              <LucideRefreshCcwDot
+              <LucideMic
                 :size="16"
                 class="text-purple-600" />
               Change Tone
@@ -219,82 +223,23 @@
 
             <!-- Flyout -->
             <div
-              class="absolute left-[calc(100%-0.5rem)] top-0 pl-4 pointer-events-auto"
+              class="absolute left-[calc(100%-0.5rem)] top-0 pl-3 pointer-events-auto"
               @mouseenter="handleMenuEnter('item2')">
               <div
                 v-show="activeMenuKey === 'item2'"
-                class="w-[17rem] rounded-md color-bg shadow-md border">
+                class="w-[17rem] rounded-md color-bg shadow-xl border">
                 <ul class="p-2 overflow-y-auto visiblescrollbar">
                   <li
-                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                    v-for="tone in tones"
+                    :key="tone"
+                    class="flex">
                     <button
-                      class="flex items-center justify-between py-2 px-4 w-full"
-                      @click="changeTone('Authoritative')">
-                      Authoritative
-                    </button>
-                  </li>
-                  <li
-                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
-                    <button
-                      class="flex items-center justify-between py-2 px-4 w-full"
-                      @click="changeTone('Empathetic')">
-                      Empathetic
-                    </button>
-                  </li>
-                  <li
-                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
-                    <button
-                      class="flex items-center justify-between py-2 px-4 w-full"
-                      @click="changeTone('Informative')">
-                      Informative
-                    </button>
-                  </li>
-                  <li
-                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
-                    <button
-                      class="flex items-center justify-between py-2 px-4 w-full"
-                      @click="changeTone('Informal')">
-                      Informal
-                    </button>
-                  </li>
-                  <li
-                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
-                    <button
-                      class="flex items-center justify-between py-2 px-4 w-full"
-                      @click="changeTone('Inspirational')">
-                      Inspirational
-                    </button>
-                  </li>
-                  <li
-                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
-                    <button
-                      class="flex items-center justify-between py-2 px-4 w-full"
-                      @click="changeTone('Formal')">
-                      Formal
-                    </button>
-                  </li>
-                  <li
-                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
-                    <button
-                      class="flex items-center justify-between py-2 px-4 w-full"
-                      @click="changeTone('Friendly')">
-                      Friendly
-                    </button>
-                  </li>
-                  <li
-                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
-                    <button
-                      class="flex items-center justify-between py-2 px-4 w-full"
-                      @click="changeTone('Persuasive')">
-                      Persuasive
-                    </button>
-                  </li>
-                  <li
-                    class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
-                    <button
-                      class="flex items-center justify-between py-2 px-4 w-full"
-                      @click="changeTone('Promotional')">
-                      Promotional
+                      class="flex rounded hover:bg-slate-100 items-center justify-start p-2 w-full gap-2"
+                      @click="changeTone(tone)">
+                      <LucideMic
+                        :size="16"
+                        class="text-purple-600" />
+                      {{ tone }}
                     </button>
                   </li>
                 </ul>
@@ -325,6 +270,7 @@ import {
   LucideChevronRight,
   LucideEqual,
   LucideMenu,
+  LucideMic,
   LucidePlay,
   LucideRefreshCcw,
   LucideRefreshCcwDot,
@@ -342,6 +288,18 @@ const activeMenuKey = ref<string | null>(null)
 let activeMenuCloseTimer: number | null = null
 
 const { keywordsAnalysis } = useContentStore()
+
+const tones = [
+  'Authoritative',
+  'Empathetic',
+  'Informative',
+  'Informal',
+  'Inspirational',
+  'Formal',
+  'Friendly',
+  'Persuasive',
+  'Promotional'
+]
 
 const computedCheckboxItemsSuggested = computed(() => {
   if (topNode.attrs.target_id) {

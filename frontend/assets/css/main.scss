@@ -85,7 +85,7 @@
 .editor-container .tiptap {
   h1 {
     font-size: 1.875rem;
-    font-weight: 700;
+    font-weight: 600;
     line-height: 2.625rem;
     padding: 0.5rem 0 0.5rem;
   }
@@ -112,6 +112,10 @@
   p {
     line-height: 1.5rem;
     padding: 0.5rem 0;
+  }
+
+  strong {
+    font-weight: 600;
   }
 
   a {
@@ -178,18 +182,18 @@
   h4,
   h5,
   h6 {
-    margin: 10px 0 5px;
+    margin: 2px 0;
     font-size: 16px;
     font-weight: 600;
   }
 
   p {
-    margin: 10px 0;
+    margin: 4px 0;
   }
   ul,
   ol {
     padding-left: 16px;
-    margin: 10px 0;
+    margin: 4px 0;
   }
 
   ul li,
