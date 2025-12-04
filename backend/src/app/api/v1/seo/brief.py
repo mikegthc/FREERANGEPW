@@ -860,14 +860,6 @@ async def get_brief_keyword_analysis(brief_id: int, db: AsyncSession = Depends(g
     domestic_rank = domestic_analysis.get("number") or brief.analysis_metadata.get(
         "tracked_page_rank"
     )
-    if domestic_rank == 1:
-        return BriefKeywordAnalysis(
-            section_text="Tracked Page is ranked #1, No Keyword Suggestion Generated",
-            display=False,
-            keyword_number_1=True,
-            keyword_suggestions={"competitors": [], "data": []},
-            keyword_placement_suggestions=[],
-        )
 
     domestic_url = (
         brief.analysis_metadata.get("tracked_page_url")
