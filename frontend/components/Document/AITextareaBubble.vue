@@ -229,6 +229,7 @@
 
 <script setup lang="ts">
 import {
+  LucideArrowRight,
   LucideArrowUp,
   LucideCheckCheck,
   LucideChevronRight,
