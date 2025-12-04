@@ -2946,10 +2946,16 @@ async def generate_ai_headlines(
         else None
     )
     focus_keyword = db_content_optimization.focus_keyword
-    db_related_keywords = await crud_brief_keyword.get_brief_suggested_keywords(
-        db, document_id=content_optimization_id
+    db_related_keywords = (
+        await crud_brief_keyword.get_brief_suggested_keywords(
+            db, document_id=db_content_optimization.brief_id
+        )
+        if db_content_optimization.brief_id
+        else []
     )
-    related_keywords = {bk.keyword.keyword_text: bk.score for bk in db_related_keywords}
+    related_keywords = [
+        f"{bk.keyword.keyword_text}: {bk.score:0.2f}" for bk in db_related_keywords
+    ]
 
     all_db_contents = await crud_page_content.get_by_document(
         db, document_id=content_optimization_id
@@ -2963,7 +2969,7 @@ async def generate_ai_headlines(
     ctx = {
         "language": language or None,
         "focus_keyword": focus_keyword,
-        "related_keywords": related_keywords,
+        "related_keywords": "\n".join(related_keywords),
         "page_markdown": full_page_content,
         "page_type": page_type,
     }
