@@ -229,6 +229,7 @@ const { editor } = defineProps<{ editor: Editor }>()
 
 const emit = defineEmits<{
   (e: 'scrollToSelection'): void
+  (e: 'openLinkPopover', position: { top: number; left: number }): void
 }>()
 
 /* P-H Select */
@@ -323,9 +324,34 @@ watch(
 )
 
 const setLink = () => {
-  const url = prompt('Enter URL')
-  if (url) {
-    editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run()
+  // Get selection coordinates to position the popover
+  const { state, view } = editor
+  const { selection } = state
+  
+  if (selection.empty) {
+    // If no selection, use cursor position
+    const coords = view.coordsAtPos(selection.from)
+    emit('openLinkPopover', {
+      top: coords.bottom + 8,
+      left: coords.left
+    })
+  } else {
+    // If there's a selection, use the selection's bounding rect
+    const sel = window.getSelection()
+    if (sel && sel.rangeCount > 0) {
+      const rect = sel.getRangeAt(0).getBoundingClientRect()
+      emit('openLinkPopover', {
+        top: rect.bottom + 8,
+        left: rect.left
+      })
+    } else {
+      // Fallback to cursor position
+      const coords = view.coordsAtPos(selection.from)
+      emit('openLinkPopover', {
+        top: coords.bottom + 8,
+        left: coords.left
+      })
+    }
   }
 }
 

@@ -6,7 +6,17 @@
     <LibraryTiptapExtensionsBubbleMenu
       :editor="(editor as Editor)"
       @scroll-to-selection="handleScrollToSelection"
+      @open-link-popover="handleOpenLinkPopover"
       v-if="editor" />
+
+    <LinkPopover
+      v-if="editor"
+      :editor="(editor as Editor)"
+      :is-open="isLinkPopoverOpen"
+      :link-element="clickedLinkElement"
+      :link-href="clickedLinkHref"
+      :position="linkPopoverPosition"
+      @close="closeLinkPopover" />
 
     <div
       class="overflow-auto"
@@ -67,6 +77,7 @@ import { useContentStore } from '~/store/content'
 import { useBlockSyncQueueStore } from '~/store/blockSyncQueue'
 import { first } from 'lodash-es'
 import { useSeoStructureStore } from '~/store/seoStructure'
+import LinkPopover from './TiptapExtensions/LinkPopover.vue'
 
 interface Props {
   content: ContentBlock[]
@@ -90,6 +101,46 @@ const blockMapper = useBlockMapperStore()
 const contentStore = useContentStore()
 const seoStructureStore = useSeoStructureStore()
 const syncQueue = useBlockSyncQueueStore()
+
+// Link popover state
+const isLinkPopoverOpen = ref(false)
+const clickedLinkElement = ref<HTMLElement | null>(null)
+const clickedLinkHref = ref<string | null>(null)
+const linkPopoverPosition = ref<{ top: number; left: number } | null>(null)
+
+const closeLinkPopover = () => {
+  isLinkPopoverOpen.value = false
+  clickedLinkElement.value = null
+  clickedLinkHref.value = null
+  linkPopoverPosition.value = null
+}
+
+const handleOpenLinkPopover = (position: { top: number; left: number }) => {
+  // Check if there's already a link on the selection
+  if (editor.value) {
+    const { state } = editor.value
+    const { selection } = state
+    const $pos = state.doc.resolve(selection.from)
+
+    // Check if there's a link mark
+    const linkMark = state.schema.marks.link
+    let linkHref: string | null = null
+
+    if (linkMark) {
+      const marks = $pos.marks()
+      const linkMarkInstance = marks.find((m) => m.type === linkMark)
+      if (linkMarkInstance) {
+        linkHref = linkMarkInstance.attrs.href || null
+      }
+    }
+
+    // Set up popover state
+    clickedLinkElement.value = null // No existing link element when creating new link
+    clickedLinkHref.value = linkHref
+    linkPopoverPosition.value = position
+    isLinkPopoverOpen.value = true
+  }
+}
 
 function updateElementPositions() {
   console.log('updateElementPositions')
@@ -276,9 +327,47 @@ onMounted(() => {
     editorProps: {
       handleClick(view, pos, event) {
         const target = event.target as HTMLElement
-        const link = target.closest('a')
+        const link = target.closest('a') as HTMLAnchorElement | null
+
         if (link && !event.metaKey && !event.ctrlKey) {
           event.preventDefault()
+
+          // Get link href from editor state
+          const { state } = view
+          const $pos = state.doc.resolve(pos)
+          let linkHref: string | null = null
+
+          // Try to get href from the link mark at the clicked position
+          const linkMark = state.schema.marks.link
+          if (linkMark) {
+            // Check marks at the current position
+            const marks = $pos.marks()
+            const linkMarkInstance = marks.find((m) => m.type === linkMark)
+            if (linkMarkInstance) {
+              linkHref = linkMarkInstance.attrs.href || null
+            } else {
+              // If not found at exact position, check the text node
+              const node = $pos.nodeAfter || $pos.nodeBefore
+              if (node && node.isText) {
+                const nodeMarks = node.marks
+                const nodeLinkMark = nodeMarks.find((m) => m.type === linkMark)
+                if (nodeLinkMark) {
+                  linkHref = nodeLinkMark.attrs.href || null
+                }
+              }
+            }
+          }
+
+          // Fallback to getting href from DOM element
+          if (!linkHref) {
+            linkHref = link.getAttribute('href') || link.href || null
+          }
+
+          // Show popover
+          clickedLinkElement.value = link
+          clickedLinkHref.value = linkHref
+          isLinkPopoverOpen.value = true
+
           return true
         }
         return false
@@ -310,6 +399,17 @@ onMounted(() => {
       // Save editor state on every change
       // Queue is already being triggered per-block via CustomBlock's addNodeView
       saveEditorState(currentEditor)
+    })
+
+    // Close link popover when selection changes (user clicks elsewhere)
+    currentEditor.on('selectionUpdate', () => {
+      if (isLinkPopoverOpen.value) {
+        // Only close if not clicking on a link
+        const { state } = currentEditor
+        if (!state.selection.empty && !currentEditor.isActive('link')) {
+          closeLinkPopover()
+        }
+      }
     })
   }
 
