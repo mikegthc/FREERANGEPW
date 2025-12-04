@@ -9,9 +9,9 @@
         </div>
         <div class="min-h-7 flex-1 flex gap-2 relative">
           <div class="flex-1">
-            <Textarea
+            <textarea
               type="text"
-              class="flex-1 border-0 shadow-none focus-visible:ring-0 p-1 resize-none min-h-[1.5rem] overflow-hidden"
+              class="flex w-full rounded-md border-input bg-transparent text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 flex-1 border-0 shadow-none focus-visible:ring-0 p-1 resize-none min-h-[1.5rem] overflow-hidden"
               v-model="title"
               data-field="title"
               ref="titleTextarea"
@@ -57,9 +57,9 @@
         </div>
         <div class="min-h-7 flex-1 flex">
           <div class="flex-1">
-            <Textarea
+            <textarea
               type="text"
-              class="flex-1 border-0 shadow-none focus-visible:ring-0 p-1 resize-none min-h-12 overflow-hidden"
+              class="flex w-full rounded-md border-input bg-transparent text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 flex-1 border-0 shadow-none focus-visible:ring-0 p-1 resize-none min-h-[1.5rem] overflow-hidden"
               v-model="description"
               data-field="description"
               ref="descriptionTextarea"
@@ -416,7 +416,7 @@ const handleAIRewrite = async (
           descriptionResultStep.value = 2
         }
       },
-      onValidationReport: (report: any) => {
+      /*onValidationReport: (report: any) => {
         const accepted = report?.accepted
         const details = report?.details || 'Validation failed'
 
@@ -429,7 +429,7 @@ const handleAIRewrite = async (
             descriptionResultStep.value = 3
           }
         }
-      },
+      },*/
       onDone: () => {},
       onFinal: (result: any) => {
         if (field === 'title') {
@@ -439,12 +439,28 @@ const handleAIRewrite = async (
           showTitleResult.value = true
           titleResultStep.value = 0
           titleIsFallback.value = !!result.is_fallback
+          if (titleIsFallback.value) {
+            titleErrorMessage.value =
+              result.report.details || 'Validation failed'
+            titleResultStep.value = 3
+          } else {
+            titleErrorMessage.value = ''
+            titleResultStep.value = 0
+          }
         } else {
           descriptionReplacementResult.value = result.replacement || ''
           descriptionErrorMessage.value = ''
           showDescriptionResult.value = true
           descriptionResultStep.value = 0
           descriptionIsFallback.value = !!result.is_fallback
+          if (descriptionIsFallback.value) {
+            descriptionErrorMessage.value =
+              result.report.details || 'Validation failed'
+            descriptionResultStep.value = 3
+          } else {
+            descriptionErrorMessage.value = ''
+            descriptionResultStep.value = 0
+          }
         }
         replaceInputEnabled.value = true
       },
@@ -486,14 +502,43 @@ const handleAIRewrite = async (
   }
 }
 
+// Helper function to replace text in a way that creates undoable history
+const replaceTextWithUndo = (
+  textarea: HTMLTextAreaElement | undefined,
+  newText: string
+) => {
+  if (!textarea) return
+
+  // Focus the textarea first
+  textarea.focus()
+
+  // Select all text
+  textarea.setSelectionRange(0, textarea.value.length)
+
+  // Insert the text using execCommand (creates undoable history)
+  // This is the most reliable way to create undoable history in textareas
+  // execCommand automatically triggers input events that Vue's v-model will pick up
+  const success = document.execCommand('insertText', false, newText)
+
+  // Fallback: if execCommand fails, manually update and dispatch event
+  // (though this won't create undoable history)
+  if (!success) {
+    textarea.value = newText
+    textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+}
+
 // Handle result bubble menu actions
 const handleReplace = (result: string, field: 'title' | 'description') => {
+  const textarea =
+    field === 'title' ? titleTextarea.value : descriptionTextarea.value
+
+  replaceTextWithUndo(textarea, result)
+
   if (field === 'title') {
-    title.value = result
     showTitleResult.value = false
     showTitleBubble.value = false
   } else {
-    description.value = result
     showDescriptionResult.value = false
     showDescriptionBubble.value = false
   }

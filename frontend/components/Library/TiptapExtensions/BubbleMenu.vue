@@ -229,6 +229,7 @@ const { editor } = defineProps<{ editor: Editor }>()
 
 const emit = defineEmits<{
   (e: 'scrollToSelection'): void
+  (e: 'openLinkPopover', position: { top: number; left: number }): void
 }>()
 
 /* P-H Select */
@@ -323,9 +324,34 @@ watch(
 )
 
 const setLink = () => {
-  const url = prompt('Enter URL')
-  if (url) {
-    editor.chain().focus().extendMarkRange('link').setLink({ href: url }).run()
+  // Get selection coordinates to position the popover
+  const { state, view } = editor
+  const { selection } = state
+  
+  if (selection.empty) {
+    // If no selection, use cursor position
+    const coords = view.coordsAtPos(selection.from)
+    emit('openLinkPopover', {
+      top: coords.bottom + 8,
+      left: coords.left
+    })
+  } else {
+    // If there's a selection, use the selection's bounding rect
+    const sel = window.getSelection()
+    if (sel && sel.rangeCount > 0) {
+      const rect = sel.getRangeAt(0).getBoundingClientRect()
+      emit('openLinkPopover', {
+        top: rect.bottom + 8,
+        left: rect.left
+      })
+    } else {
+      // Fallback to cursor position
+      const coords = view.coordsAtPos(selection.from)
+      emit('openLinkPopover', {
+        top: coords.bottom + 8,
+        left: coords.left
+      })
+    }
   }
 }
 
@@ -1786,17 +1812,8 @@ const rewrite = async (operation: any, tryagain: boolean = false) => {
           // We'll accumulate and parse on final
           rewriteResult.value += chunk
         },
-        onResponseID: (text: string) => (responseID.value = text),
         onSegmentDone: () => {
           resultStep.value = 2
-        },
-        onValidationReport: (report: any) => {
-          if (!report.accepted) {
-            errorMessage.value = report.details || 'Validation failed'
-            resultStep.value = 3
-          } else {
-            resultStep.value = 0
-          }
         },
         onFinal: (result: any) => {
           // Handle multi-rewrite response
@@ -1805,6 +1822,14 @@ const rewrite = async (operation: any, tryagain: boolean = false) => {
           replaceInputEnabled.value = true
           lastSuccessResult.value = rewriteResult.value
           isFallback.value = result.is_fallback || false
+          responseID.value = result.response_id || null
+          if (isFallback.value) {
+            errorMessage.value = result.report.details || 'Validation failed'
+            resultStep.value = 3
+          } else {
+            errorMessage.value = ''
+            resultStep.value = 0
+          }
         },
         onNoOp: (result: any) => {
           if (lastSuccessResult.value) {
@@ -1867,12 +1892,12 @@ const rewrite = async (operation: any, tryagain: boolean = false) => {
           newSelection.value = result.replacement || null
           lastSuccessResult.value = rewriteResult.value
           isFallback.value = result.is_fallback || false
-        },
-        onValidationReport: (report: any) => {
-          if (!report.accepted) {
-            errorMessage.value = report.details || 'Validation failed'
+          responseID.value = result.response_id || null
+          if (isFallback.value) {
+            errorMessage.value = result.report.details || 'Validation failed'
             resultStep.value = 3
           } else {
+            errorMessage.value = ''
             resultStep.value = 0
           }
         },
