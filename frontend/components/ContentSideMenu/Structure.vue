@@ -9,17 +9,18 @@
         <LucideX class="w-4 h-4" />
       </button>
     </div>
-    <div class="flex p-4 flex-col items-start self-stretch overflow-auto">
+    <div class="flex flex-col items-start self-stretch overflow-auto">
       <!-- Number of words, headers, links-->
       <ContentSideMenuStructureNumbers v-if="isIssuesCalculated" />
 
       <!-- Accordions for title, meta description, headlines, links -->
-
-      <ContentSideMenuStructureTitle v-if="isIssuesCalculated" />
-      <ContentSideMenuStructureMetaDescription v-if="isIssuesCalculated" />
-      <ContentSideMenuStructureHeadlines v-if="isIssuesCalculated" />
-      <ContentSideMenuStructureWords v-if="isIssuesCalculated" />
-      <ContentSideMenuStructureLinks v-if="isIssuesCalculated" />
+      <div class="px-4">
+        <ContentSideMenuStructureTitle v-if="isIssuesCalculated" />
+        <ContentSideMenuStructureMetaDescription v-if="isIssuesCalculated" />
+        <ContentSideMenuStructureHeadlines v-if="isIssuesCalculated" />
+        <ContentSideMenuStructureWords v-if="isIssuesCalculated" />
+        <ContentSideMenuStructureLinks v-if="isIssuesCalculated" />
+      </div>
     </div>
   </div>
 </template>

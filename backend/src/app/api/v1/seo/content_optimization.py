@@ -1279,13 +1279,26 @@ async def langfuse_score_validator(
     ai_response: ChatCompletion = await ai_service.create_chat_completion(
         messages=[{"role": "user", "content": rendered_prompt}],
     )
-    if (scores_str := ai_response.choices[0].message.content) is None:
+    if (content := ai_response.choices[0].message.content) is None:
         return {
             "name": "langfuse_quality",
             "ok": False,  # ignore if scorer failed
             "required": False,
             "score": 1.0,
-            "reason": "no_scores_returned",
+            "reason": "No response returned from quality scorer",
+            "meta": {"error": "no_response_content"},
+        }
+
+    # Allow the model to wrap JSON in ``` blocks
+    if content.startswith("```") and content.endswith("```"):
+        content = "\n".join(content.split("\n")[1:-1])
+    if (scores_str := content) is None:
+        return {
+            "name": "langfuse_quality",
+            "ok": False,  # ignore if scorer failed
+            "required": False,
+            "score": 1.0,
+            "reason": "No scores returned from quality scorer",
             "meta": {"error": "no_scores_returned"},
         }
     # Suppose you get {helpfulness: 0.8, coherence: 0.7, safety: 1.0}
@@ -1294,12 +1307,33 @@ async def langfuse_score_validator(
     weight = {"helpfulness": 0.2, "coherence": 0.4, "safety": 0.4}
     agg = sum(scores[k] * weight[k] for k in weight)
     ok = agg >= ACCEPT_THRESHOLD
+    if not ok:
+        # Sort dimensions by how much they pulled the score down
+        dims_by_impact = sorted(
+            weight.keys(),
+            key=lambda k: weight[k] * (1 - scores.get(k, 0.0)),
+            reverse=True,
+        )
+        top_dims = dims_by_impact[:2]  # show at most the top 2 weak spots
+        dim_bits = ", ".join(
+            f"{dim}={scores.get(dim, 0.0):.2f}"
+            for dim in top_dims
+            if scores.get(dim, 0.0) < ACCEPT_THRESHOLD
+        )
+
+        reason = (
+            "This suggestion didn’t pass the automatic quality check "
+            f"(overall {agg:.2f} vs required {ACCEPT_THRESHOLD:.2f}). "
+            f"It scored lower on: {dim_bits}."
+        )
+    else:
+        reason = None
     return {
         "name": "langfuse_quality",
         "ok": ok,
         "required": False,
         "score": float(agg),
-        "reason": None if ok else "Quality score below threshold",
+        "reason": reason,
         "meta": {"scores": scores, "weighted": agg},
     }
 
@@ -1540,9 +1574,6 @@ def _sse_rewrite_stream(
 
                     if event.type == "response.created":
                         response_id_local = event.response.id
-                        await queue.put(
-                            {"type": "response_id", "data": response_id_local}
-                        )
 
                     elif event.type == "response.output_text.delta":
                         token = event.delta
@@ -1595,7 +1626,7 @@ def _sse_rewrite_stream(
         # Attempt loop (0..STREAM_RETRY_LIMIT-1); attempt 0 = non-strict, >=1 = strict
         prev_response_id = getattr(rewrite_request, "response_id", None)
         first_outcome: AttemptOutcome | None = None
-        accepted_outcome: AttemptOutcome | None = None
+        selected_outcome: AttemptOutcome | None = None
         accepted_obj: dict[str, Any] | None = None
         first_obj: dict[str, Any] | None = None
         accepted_usage: dict[str, Any] | None = None
@@ -1640,7 +1671,7 @@ def _sse_rewrite_stream(
                             accepted_obj = outcome["obj"]  # type: ignore[index]
                             accepted_usage = outcome.get("usage")
                             accepted_response_id = outcome.get("response_id")
-                    yield f"event: validation_report\ndata: {json.dumps(outcome['report'])}\n\n".encode()
+                    # yield f"event: validation_report\ndata: {json.dumps(outcome['report'])}\n\n".encode()
                     # exit the inner generator; proceed to next attempt or finalize
                     continue
 
@@ -1653,8 +1684,10 @@ def _sse_rewrite_stream(
 
         is_fallback = False
         # --- Finalize (keep your existing finalization logic, just use accepted_obj) ---
-        obj = accepted_obj
+        if (obj := accepted_obj) is not None:
+            selected_outcome = accepted_outcome
         if obj is None and first_outcome is not None:
+            selected_outcome = first_outcome
             obj = first_outcome["obj"]
             response_id = first_outcome.get("response_id")
             is_fallback = True
@@ -1727,6 +1760,7 @@ def _sse_rewrite_stream(
             "new_current": div_new_current if div_new_current else new_current,
             "response_id": response_id,
             "is_fallback": is_fallback,
+            "report": selected_outcome["report"],
         }
         if getattr(rewrite_request, "keywords", None):
             assert rewrite_request.keywords is not None
@@ -1830,9 +1864,6 @@ def _sse_generate_stream(
 
                     if event.type == "response.created":
                         response_id_local = event.response.id
-                        await queue.put(
-                            {"type": "response_id", "data": response_id_local}
-                        )
 
                     elif event.type == "response.output_text.delta":
                         token = event.delta
@@ -1886,6 +1917,7 @@ def _sse_generate_stream(
         prev_response_id = getattr(generate_request, "response_id", None)
         first_outcome: AttemptOutcome | None = None
         accepted_outcome: AttemptOutcome | None = None
+        selected_outcome: AttemptOutcome | None = None
         accepted_obj: dict[str, Any] | None = None
         first_obj: dict[str, Any] | None = None
         accepted_usage: dict[str, Any] | None = None
@@ -1929,7 +1961,7 @@ def _sse_generate_stream(
                             accepted_obj = outcome["obj"]  # type: ignore[index]
                             accepted_usage = outcome.get("usage")
                             accepted_response_id = outcome.get("response_id")
-                    yield f"event: validation_report\ndata: {json.dumps(outcome['report'])}\n\n".encode()
+                    # yield f"event: validation_report\ndata: {json.dumps(outcome['report'])}\n\n".encode()
                     # exit the inner generator; proceed to next attempt or finalize
                     continue
 
@@ -1942,8 +1974,10 @@ def _sse_generate_stream(
 
         is_fallback = False
         # --- Finalize (keep your existing finalization logic, just use accepted_obj) ---
-        obj = accepted_obj
+        if (obj := accepted_obj) is not None:
+            selected_outcome = accepted_outcome
         if obj is None and first_outcome is not None:
+            selected_outcome = first_outcome
             obj = first_outcome["obj"]
             response_id = first_outcome.get("response_id")
             is_fallback = True
@@ -1988,6 +2022,7 @@ def _sse_generate_stream(
             "new_current": new_currents,
             "response_id": response_id,
             "is_fallback": is_fallback,
+            "report": selected_outcome["report"],
         }
         if getattr(generate_request, "keywords", None):
             assert generate_request.keywords is not None

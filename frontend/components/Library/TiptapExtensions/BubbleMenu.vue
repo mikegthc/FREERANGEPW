@@ -7,7 +7,7 @@
     <!-- Panel 1 (top) -->
     <div
       v-if="activeMenu === 1"
-      class="flex h-10 p-0.5 items-center rounded color-bg shadow-md bubble-menu">
+      class="flex h-10 p-0.5 items-center rounded-md color-bg shadow-xl border bubble-menu">
       <button
         class="flex flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
         @click="handleAskAIClick">
@@ -386,10 +386,9 @@ const calcEditorRect = () => {
 
 // floating options
 const floatingOpts = computed(() => ({
-  placement: 'bottom-start',
+  placement: 'bottom-start' as const,
   middleware: [
-    // ensure no flipping unless explicitly needed
-    { name: 'flip', options: { fallbackPlacements: [] } },
+    // Removed flip middleware to force menu to always open at bottom
     { name: 'offset', options: { mainAxis: 10 } }
   ],
   getReferenceClientRect:
@@ -2003,7 +2002,7 @@ const handleAskAIClick = () => {
     // Set metadata BEFORE adding the mark to ensure it's not added to history
     tr.setMeta('addToHistory', false)
     tr.setMeta('uiEvent', true) // Also mark as UI event
-    tr.addMark(from, to, highlightMarkType.create({ color: '#eff6ff' }))
+    tr.addMark(from, to, highlightMarkType.create({ color: '#EAD7FC' }))
     editor.view.dispatch(tr)
   }
 

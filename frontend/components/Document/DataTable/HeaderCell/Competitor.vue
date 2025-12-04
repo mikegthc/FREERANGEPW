@@ -3,7 +3,7 @@
     <Tooltip>
       <TooltipTrigger as-child>
         <div
-          class="flex flex-col items-around justify-end gap-4 h-24 relative font-normal">
+          class="flex flex-col items-around justify-end gap-4 h-12 relative font-normal">
           <div
             class="w-16 h-4 -rotate-90 relative bottom-2 text-nowrap text-xs -left-4 hidden">
             <a

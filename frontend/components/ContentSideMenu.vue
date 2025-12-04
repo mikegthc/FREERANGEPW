@@ -21,42 +21,93 @@
     </transition>
     <div
       class="flex p-2 flex-col flex-shrink-0 items-start gap-2 self-stretch border-l color-border">
-      <Button
-        class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
-        :class="{
-          'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white ':
-            sideMenu === 'structure'
-        }"
-        @click="toggleSideMenu('structure')">
-        <LucideShapes class="w-4 h-4 shrink-0" />
-      </Button>
-      <Button
-        class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
-        :class="{
-          'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white ':
-            sideMenu === 'heading'
-        }"
-        @click="toggleSideMenu('heading')">
-        <LucideHeading1 class="w-4 h-4 shrink-0" />
-      </Button>
-      <Button
-        @click="toggleSideMenu('keywords')"
-        class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
-        :class="{
-          'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white  ':
-            sideMenu === 'keywords'
-        }">
-        <LucideTextSelect class="w-4 h-4 shrink-0" />
-      </Button>
-      <Button
-        @click="toggleSideMenu('competitors')"
-        class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
-        :class="{
-          'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white  ':
-            sideMenu === 'competitors'
-        }">
-        <LucideGitCompare class="w-4 h-4 shrink-0" />
-      </Button>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button
+              class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
+              :class="{
+                'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white ':
+                  sideMenu === 'structure'
+              }"
+              @click="toggleSideMenu('structure')">
+              <LucideShapes class="w-4 h-4 shrink-0" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="left">
+            Structure
+            <TooltipArrow
+              class="fill-primary"
+              :width="8" />
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button
+              class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
+              :class="{
+                'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white ':
+                  sideMenu === 'heading'
+              }"
+              @click="toggleSideMenu('heading')">
+              <LucideHeading1 class="w-4 h-4 shrink-0" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="left">
+            Headings
+            <TooltipArrow
+              class="fill-primary"
+              :width="8" />
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button
+              @click="toggleSideMenu('keywords')"
+              class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
+              :class="{
+                'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white  ':
+                  sideMenu === 'keywords'
+              }">
+              <LucideTextSelect class="w-4 h-4 shrink-0" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="left">
+            Keywords
+            <TooltipArrow
+              class="fill-primary"
+              :width="8" />
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <Button
+              @click="toggleSideMenu('competitors')"
+              class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
+              :class="{
+                'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white  ':
+                  sideMenu === 'competitors'
+              }">
+              <LucideGitCompare class="w-4 h-4 shrink-0" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="left">
+            Competitors
+            <TooltipArrow
+              class="fill-primary"
+              :width="8" />
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
     </div>
   </div>
 </template>
@@ -68,6 +119,13 @@ import {
   LucideShapes,
   LucideTextSelect
 } from 'lucide-vue-next'
+import {
+  Tooltip,
+  TooltipArrow,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger
+} from '~/components/ui/tooltip'
 
 const sideMenu = ref<string | null>(null)
 const toggleSideMenu = (sidemenuName: string | null) => {
