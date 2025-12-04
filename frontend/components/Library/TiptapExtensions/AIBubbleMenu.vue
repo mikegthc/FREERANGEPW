@@ -355,7 +355,6 @@ const filteredCheckboxItems = computed(() => {
 const selectedCheckboxes = ref<string[]>([])
 
 const toggleCheckbox = (keyword: string, checked: boolean) => {
-  console.log(topNode)
   if (checked) {
     if (!selectedCheckboxes.value.includes(keyword)) {
       selectedCheckboxes.value.push(keyword)

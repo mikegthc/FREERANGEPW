@@ -54,26 +54,118 @@
 
         <!-- Quick Actions -->
         <aside
-          class="w-80 color-bg color-border border flex flex-col rounded-md shadow-md"
+          class="w-80 color-bg color-border border flex flex-col rounded-md shadow-md text-sm"
           @mousedown.stop
           @click.stop>
-          <nav class="flex flex-col items-start self-stretch">
+          <nav class="flex flex-col items-start self-stretch relative p-1">
             <div class="text-zinc-500 text-xs p-2">
               Edit or review selection
             </div>
             <button
               class="flex p-1.5 items-center gap-2 self-stretch"
               @click.stop="rewrite({ operation: 'rewrite' })">
-              <LucideSearch
+              <LucideRefreshCcw
                 :size="16"
                 class="text-purple-600" />
               Rewrite
             </button>
 
+            <div
+              class="group self-stretch"
+              @mouseenter="handleMenuEnter('item1')"
+              @mouseleave="handleMenuLeave('item1')">
+              <div
+                class="flex p-1.5 items-center gap-2 self-stretch cursor-pointer">
+                <LucideRefreshCcwDot
+                  :size="16"
+                  class="text-purple-600" />
+                Rewrite & include keywords
+                <LucideChevronRight
+                  :size="16"
+                  class="ml-auto" />
+              </div>
+
+              <!-- Flyout -->
+              <div
+                class="absolute left-[calc(100%-0.5rem)] top-0 pl-3 pointer-events-auto"
+                @mouseenter="handleMenuEnter('item1')">
+                <div
+                  v-show="activeMenuKey === 'item1'"
+                  class="w-[17rem] rounded-md color-bg shadow-xl border">
+                  <div class="p-2 border-b">
+                    <div class="relative">
+                      <LucideSearch
+                        :size="14"
+                        :stroke-width="2"
+                        class="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
+                      <Input
+                        v-model="searchQuery"
+                        placeholder="Search keywords..."
+                        class="h-8 text-xs pl-7 pr-2 py-1"
+                        @pointerdown.stop="emit('inputFocus')"
+                        @focus="emit('inputFocus')"
+                        @blur="emit('inputFocusOut')" />
+                    </div>
+                  </div>
+                  <div
+                    class="overflow-y-auto overflow-x-hidden visiblescrollbar max-h-80"
+                    v-if="filteredCheckboxItems.length > 0">
+                    <div
+                      v-if="computedCheckboxItems.length > 0"
+                      class="p-2">
+                      <ul
+                        class=""
+                        v-if="filteredCheckboxItems.length > 0">
+                        <li
+                          v-for="item in filteredCheckboxItems"
+                          :key="item.id"
+                          class="flex gap-2 px-2 rounded hover:bg-slate-100 items-center">
+                          <Checkbox
+                            :id="`checkbox_${item.id}`"
+                            :checked="selectedCheckboxes.includes(item.label)"
+                            @update:modelValue="
+                              (val) => toggleCheckbox(item.label, !!val)
+                            " />
+                          <label
+                            :for="`checkbox_${item.id}`"
+                            class="flex items-center min-h-8 py-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                            {{ item.label }}
+                          </label>
+                        </li>
+                      </ul>
+                      <div
+                        v-else
+                        class="text-xs color-text-muted text-center py-4">
+                        No keywords found
+                      </div>
+                    </div>
+                  </div>
+                  <div
+                    v-else
+                    class="text-xs color-text-muted text-center py-4">
+                    No keywords found
+                  </div>
+                  <hr />
+                  <div
+                    class="p-2"
+                    v-show="selectedCheckboxes.length > 0">
+                    <button
+                      class="flex items-center justify-between h-11 py-2 px-4 shadow rounded-md text-white bg-purple-600 w-full"
+                      @click="rewriteWithKeywords">
+                      Rewrite with selected keywords
+                      <LucideArrowRight
+                        :size="16"
+                        :stroke-width="1" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <button
               class="flex p-1.5 items-center gap-2 self-stretch"
               @click.stop="rewrite({ operation: 'make it shorter' })">
-              <LucideMinus
+              <LucideEqual
                 :size="16"
                 class="text-purple-600" />
               Make shorter
@@ -82,20 +174,52 @@
             <button
               class="flex p-1.5 items-center gap-2 self-stretch"
               @click.stop="rewrite({ operation: 'make it longer' })">
-              <LucidePlus
+              <LucideMenu
                 :size="16"
                 class="text-purple-600" />
               Make longer
             </button>
 
-            <button
-              class="flex p-1.5 items-center gap-2 self-stretch"
-              @click.stop="rewrite({ operation: 'fix grammar' })">
-              <LucideCheckCheck
-                :size="16"
-                class="text-purple-600" />
-              Fix spelling & grammar
-            </button>
+            <div
+              class="group self-stretch"
+              @mouseenter="handleMenuEnter('item2')"
+              @mouseleave="handleMenuLeave('item2')">
+              <div
+                class="flex p-1.5 items-center gap-2 self-stretch cursor-pointer">
+                <LucideMic
+                  :size="16"
+                  class="text-purple-600" />
+                Change Tone
+                <LucideChevronRight
+                  :size="16"
+                  class="ml-auto" />
+              </div>
+
+              <!-- Flyout -->
+              <div
+                class="absolute left-[calc(100%-0.5rem)] top-0 pl-3 pointer-events-auto"
+                @mouseenter="handleMenuEnter('item2')">
+                <div
+                  v-show="activeMenuKey === 'item2'"
+                  class="w-[17rem] rounded-md color-bg shadow-xl border">
+                  <ul class="p-2 overflow-y-auto visiblescrollbar">
+                    <li
+                      v-for="tone in tones"
+                      :key="tone"
+                      class="flex">
+                      <button
+                        class="flex rounded hover:bg-slate-100 items-center justify-start p-2 w-full gap-2"
+                        @click="changeTone(tone)">
+                        <LucideMic
+                          :size="16"
+                          class="text-purple-600" />
+                        {{ tone }}
+                      </button>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            </div>
           </nav>
         </aside>
       </template>
@@ -105,13 +229,21 @@
 
 <script setup lang="ts">
 import {
+  LucideArrowRight,
   LucideArrowUp,
   LucideCheckCheck,
+  LucideChevronRight,
+  LucideEqual,
+  LucideMenu,
+  LucideMic,
   LucideMinus,
   LucidePlus,
+  LucideRefreshCcw,
+  LucideRefreshCcwDot,
   LucideSearch,
   LucideSparkles
 } from 'lucide-vue-next'
+import { useContentStore } from '~/store/content'
 
 interface Props {
   showBubble: boolean
@@ -132,8 +264,22 @@ const props = withDefaults(defineProps<Props>(), {
   isFallback: false
 })
 
+const { keywordsAnalysis } = useContentStore()
+
 const inputRef = ref<HTMLInputElement>()
 const promptInput = ref('')
+
+const tones = [
+  'Authoritative',
+  'Empathetic',
+  'Informative',
+  'Informal',
+  'Inspirational',
+  'Formal',
+  'Friendly',
+  'Persuasive',
+  'Promotional'
+]
 
 const emit = defineEmits<{
   (e: 'rewrite', value: any): void
@@ -149,6 +295,19 @@ const emit = defineEmits<{
 const rewrite = (options?: any) => {
   emit('rewrite', options)
   promptInput.value = ''
+}
+
+const rewriteWithKeywords = () => {
+  rewrite({
+    operation: 'rewrite with keywords',
+    keywords: selectedCheckboxes.value
+  })
+}
+
+const changeTone = (tone: string) => {
+  rewrite({
+    operation: `change tone to ${tone.toLocaleLowerCase()}`
+  })
 }
 
 const handleReplace = (value: string) => {
@@ -177,5 +336,64 @@ const formSubmit = () => {
 
 const handleClickOutside = () => {
   emit('close')
+}
+
+const activeMenuKey = ref<string | null>(null)
+let activeMenuCloseTimer: number | null = null
+
+const handleMenuEnter = (key: string) => {
+  // Cancel any pending close and immediately show this menu
+  if (activeMenuCloseTimer !== null) {
+    clearTimeout(activeMenuCloseTimer)
+    activeMenuCloseTimer = null
+  }
+  activeMenuKey.value = key
+}
+
+const handleMenuLeave = (key: string, delay = 300) => {
+  // Increased delay to allow smooth transition between trigger and flyout
+  // Only close if we're still on the same menu key (hasn't changed to another)
+  if (activeMenuCloseTimer !== null) {
+    clearTimeout(activeMenuCloseTimer)
+  }
+  activeMenuCloseTimer = window.setTimeout(() => {
+    // Only close if this is still the active menu (hasn't been changed by mouseenter)
+    if (activeMenuKey.value === key) {
+      activeMenuKey.value = null
+    }
+    activeMenuCloseTimer = null
+  }, delay)
+}
+
+const searchQuery = ref('')
+
+const computedCheckboxItems = computed(
+  () =>
+    keywordsAnalysis?.keyword_suggestions.data
+      .filter((item) => item.suggested)
+      .map((item) => {
+        return { label: item.keyword, id: item.id }
+      }) || []
+)
+
+const filteredCheckboxItems = computed(() => {
+  const items = computedCheckboxItems.value || []
+  const q = searchQuery.value.trim().toLowerCase()
+  if (!q) return items
+  return items.filter((it: any) => it.label.toLowerCase().includes(q))
+})
+
+const selectedCheckboxes = ref<string[]>([])
+
+const toggleCheckbox = (keyword: string, checked: boolean) => {
+  if (checked) {
+    if (!selectedCheckboxes.value.includes(keyword)) {
+      selectedCheckboxes.value.push(keyword)
+    }
+  } else {
+    selectedCheckboxes.value = selectedCheckboxes.value.filter(
+      (x) => x !== keyword
+    )
+  }
 }
 </script>
