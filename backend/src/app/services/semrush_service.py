@@ -4,8 +4,9 @@ import asyncio
 import csv
 import io
 import re
-from collections.abc import Mapping
-from typing import Any, cast
+from collections.abc import Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, TypedDict, cast
+from urllib.parse import quote_plus
 
 import httpx
 from arq.worker import Retry
@@ -14,6 +15,9 @@ from pydantic import BaseModel, Field
 
 from src.app.core.config import settings
 from src.app.core.utils.circuit_breaker import CircuitBreaker
+
+if TYPE_CHECKING:
+    from src.app.models import BriefKeyword
 
 # Constants
 HTTP_TIMEOUT = 30.0  # seconds
@@ -243,9 +247,10 @@ class SemrushService:
         results = []
         errors = []
 
-        for i in range(0, len(request.keywords), batch_size):
+        batches = build_keyword_batches(request.keywords, batch_size, 3500)
+
+        for batch_index, batch in enumerate(batches):
             try:
-                batch = request.keywords[i : i + batch_size]
                 params = request.to_params()
                 params["phrase"] = ";".join(batch)
 
@@ -335,7 +340,7 @@ class SemrushService:
                     continue
 
                 # Add delay between batches to avoid rate limits
-                if i + batch_size < len(request.keywords):
+                if batch_index + 1 < len(batches):
                     logger.info("Adding delay between batches")
                     await asyncio.sleep(1)
 
@@ -378,3 +383,244 @@ class SemrushService:
             data=[{"keyword": keyword, "volume": 100, "kd": 10, "intents": "01"} for keyword in request.keywords],
             error=None,
         )
+
+
+def build_keyword_batches(
+    keywords: list[str],
+    max_batch_size: int,
+    max_encoded_len: int = 3500,
+) -> list[list[str]]:
+    """
+    Split keywords into batches obeying:
+    - max_batch_size (hard cap on keyword count)
+    - max_encoded_len (hard cap on encoded phrase length)
+    """
+    batches: list[list[str]] = []
+    current: list[str] = []
+
+    for kw in keywords:
+        tentative = current + [kw]
+
+        # 1) Enforce keyword-count cap
+        if len(tentative) > max_batch_size:
+            if current:
+                batches.append(current)
+            current = [kw]
+            continue
+
+        # 2) Enforce encoded-length cap on phrase="k1;k2;..."
+        phrase = ";".join(tentative)
+        encoded_len = len(quote_plus(phrase))
+
+        if encoded_len > max_encoded_len:
+            if not current:
+                # Edge case: even a single keyword would exceed the limit.
+                # You can decide to still send it, or log/skip.
+                batches.append([kw])
+                current = []
+            else:
+                batches.append(current)
+                current = [kw]
+        else:
+            current = tentative
+
+    if current:
+        batches.append(current)
+
+    return batches
+
+
+class KeywordMappingEntry(TypedDict):
+    brief_keyword_id: int
+    keyword_id: int
+
+
+class KeywordMapping(TypedDict):
+    keywords: list[str]
+    mapping: dict[str, list[KeywordMappingEntry]]
+
+
+def build_keyword_id_batches_with_mapping(
+    keywords_to_process: Sequence[tuple["BriefKeyword", str]],
+    max_batch_size: int,
+    max_encoded_len: int = 3500,
+) -> list[KeywordMapping]:
+    """
+    Build batches of:
+        {
+            "keywords": [str, ...],
+            "mapping": {
+                keyword_text: [
+                    {"brief_keyword_id": int, "keyword_id": int},
+                    ...
+                ]
+            }
+        }
+
+    while enforcing:
+    - max_batch_size: max number of keywords per batch
+    - max_encoded_len: max URL-encoded length of phrase="k1;k2;..."
+    """
+    batches: list[KeywordMapping] = []
+    current_keywords: list[str] = []
+    current_mapping: dict[str, list[KeywordMappingEntry]] = {}
+
+    def encoded_len_for(batch_keywords: Iterable[str]) -> int:
+        phrase = ";".join(batch_keywords)
+        return len(quote_plus(phrase))
+
+    for brief_keyword, keyword_text in keywords_to_process:
+        tentative_keywords = current_keywords + [keyword_text]
+
+        # 1) Enforce batch size cap
+        if len(tentative_keywords) > max_batch_size:
+            if current_keywords:
+                batches.append(
+                    {
+                        "keywords": current_keywords,
+                        "mapping": current_mapping,
+                    }
+                )
+            current_keywords = [keyword_text]
+            current_mapping = {
+                keyword_text: [
+                    {
+                        "brief_keyword_id": brief_keyword.id,
+                        "keyword_id": brief_keyword.keyword_id,
+                    }
+                ]
+            }
+            continue
+
+        # 2) Enforce encoded phrase length cap
+        tentative_encoded_len = encoded_len_for(tentative_keywords)
+
+        if tentative_encoded_len > max_encoded_len:
+            if not current_keywords:
+                # Single keyword already too large, still emit it as its own batch
+                batches.append(
+                    {
+                        "keywords": [keyword_text],
+                        "mapping": {
+                            keyword_text: [
+                                {
+                                    "brief_keyword_id": brief_keyword.id,
+                                    "keyword_id": brief_keyword.keyword_id,
+                                }
+                            ]
+                        },
+                    }
+                )
+                current_keywords = []
+                current_mapping = {}
+            else:
+                # Close current batch, start new with this keyword
+                batches.append(
+                    {
+                        "keywords": current_keywords,
+                        "mapping": current_mapping,
+                    }
+                )
+                current_keywords = [keyword_text]
+                current_mapping = {
+                    keyword_text: [
+                        {
+                            "brief_keyword_id": brief_keyword.id,
+                            "keyword_id": brief_keyword.keyword_id,
+                        }
+                    ]
+                }
+        else:
+            # Safe to add to current batch
+            current_keywords = tentative_keywords
+            entry: KeywordMappingEntry = {
+                "brief_keyword_id": brief_keyword.id,
+                "keyword_id": brief_keyword.keyword_id,
+            }
+            current_mapping.setdefault(keyword_text, []).append(entry)
+
+    if current_keywords:
+        batches.append(
+            {
+                "keywords": current_keywords,
+                "mapping": current_mapping,
+            }
+        )
+
+    return batches
+
+
+def build_keyword_batches_with_mapping(
+    keywords_to_process: Sequence[tuple["BriefKeyword", str]],
+    max_batch_size: int,
+    max_encoded_len: int = 3500,
+) -> list[dict[str, Any]]:
+    """
+    Build batches of:
+        {"keywords": [str, ...], "mapping": {keyword_text: [BriefKeyword, ...]}}
+    while enforcing:
+    - max_batch_size: max number of keywords per batch
+    - max_encoded_len: max URL-encoded length of phrase="k1;k2;..."
+    """
+    batches: list[dict[str, Any]] = []
+    current_keywords: list[str] = []
+    current_mapping: dict[str, list["BriefKeyword"]] = {}
+
+    def encoded_len_for(batch_keywords: Iterable[str]) -> int:
+        phrase = ";".join(batch_keywords)
+        return len(quote_plus(phrase))
+
+    for brief_keyword, keyword_text in keywords_to_process:
+        tentative_keywords = current_keywords + [keyword_text]
+
+        # 1) Enforce batch size cap
+        if len(tentative_keywords) > max_batch_size:
+            if current_keywords:
+                batches.append(
+                    {
+                        "keywords": current_keywords,
+                        "mapping": current_mapping,
+                    }
+                )
+            current_keywords = [keyword_text]
+            current_mapping = {keyword_text: [brief_keyword]}
+            continue
+
+        # 2) Enforce encoded phrase length cap
+        tentative_encoded_len = encoded_len_for(tentative_keywords)
+
+        if tentative_encoded_len > max_encoded_len:
+            if not current_keywords:
+                # Single keyword already too large, still emit it as its own batch
+                batches.append(
+                    {
+                        "keywords": [keyword_text],
+                        "mapping": {keyword_text: [brief_keyword]},
+                    }
+                )
+                current_keywords = []
+                current_mapping = {}
+            else:
+                # Close current batch, start new with this keyword
+                batches.append(
+                    {
+                        "keywords": current_keywords,
+                        "mapping": current_mapping,
+                    }
+                )
+                current_keywords = [keyword_text]
+                current_mapping = {keyword_text: [brief_keyword]}
+        else:
+            # Safe to add to current batch
+            current_keywords = tentative_keywords
+            current_mapping.setdefault(keyword_text, []).append(brief_keyword)
+
+    if current_keywords:
+        batches.append(
+            {
+                "keywords": current_keywords,
+                "mapping": current_mapping,
+            }
+        )
+
+    return batches

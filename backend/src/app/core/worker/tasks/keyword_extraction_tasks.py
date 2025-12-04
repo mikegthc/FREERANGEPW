@@ -85,6 +85,7 @@ from src.app.services.google_ads_service import GoogleAdsService
 from src.app.services.semrush_service import (
     SemrushKeywordDataRequest,
     SemrushKeywordRequest,
+    build_keyword_batches_with_mapping,
 )
 from src.app.services.serp_service import SerpApiKeywordRequest
 
@@ -3340,21 +3341,15 @@ async def get_keyword_data_from_semrush(
             successful = 0
 
             # Prepare keyword texts for API
-            batches: list[dict[str, Any]] = []
-            current_batch = []
-            batch_mapping: dict[str, list[BriefKeyword]] = {}  # Maps keyword text to brief_keyword for each batch
+            batches = build_keyword_batches_with_mapping(
+                keywords_to_process=keywords_to_process,
+                max_batch_size=batch_size,
+                max_encoded_len=3500,  # 3500
+            )
 
-            for i, (brief_keyword, keyword_text) in enumerate(keywords_to_process):
-                current_batch.append(keyword_text)
-                if keyword_text not in batch_mapping:
-                    batch_mapping[keyword_text] = []
-                batch_mapping[keyword_text].append(brief_keyword)
-
-                # When batch is full or this is the last item, add to batches
-                if len(current_batch) >= batch_size or i == total_keywords - 1:
-                    batches.append({"keywords": current_batch.copy(), "mapping": batch_mapping.copy()})
-                    current_batch = []
-                    batch_mapping = {}
+            total_keywords = len(keywords_to_process)
+            processed = 0
+            successful = 0
 
             # Update progress to 20%
             if redis:

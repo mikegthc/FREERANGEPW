@@ -216,7 +216,7 @@ class Settings(BaseSettings):
         0.7,
         0.0,
     ]  # Weights for [intent, volume, gap, similarity, difficulty]
-    SEMRUSH_DATA_BATCH_SIZE: int = 50
+    SEMRUSH_DATA_BATCH_SIZE: int = 100
 
     DOMAIN_BLACKLIST: list[str] = [
         "check24",
