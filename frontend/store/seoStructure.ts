@@ -656,9 +656,10 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     }
 
     const h1Element = editor.querySelector('h1')
-    const h1Text = h1Element?.textContent ?? ''
-    const focusKeyword = contentStore.document?.focus_keyword ?? ''
-    const metaTitle = contentStore.contentMetadata?.title ?? ''
+    const h1Text = h1Element?.textContent.toLowerCase() ?? ''
+    const focusKeyword =
+      contentStore.document?.focus_keyword.toLowerCase() ?? ''
+    const metaTitle = contentStore.contentMetadata?.title.toLowerCase() ?? ''
 
     headlinesIssues.one_h1 = h1Length.value > 0
     headlinesIssues.primary_keyword_in_h1 = h1Text.includes(focusKeyword)
