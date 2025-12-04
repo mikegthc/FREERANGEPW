@@ -1786,17 +1786,8 @@ const rewrite = async (operation: any, tryagain: boolean = false) => {
           // We'll accumulate and parse on final
           rewriteResult.value += chunk
         },
-        onResponseID: (text: string) => (responseID.value = text),
         onSegmentDone: () => {
           resultStep.value = 2
-        },
-        onValidationReport: (report: any) => {
-          if (!report.accepted) {
-            errorMessage.value = report.details || 'Validation failed'
-            resultStep.value = 3
-          } else {
-            resultStep.value = 0
-          }
         },
         onFinal: (result: any) => {
           // Handle multi-rewrite response
@@ -1805,6 +1796,14 @@ const rewrite = async (operation: any, tryagain: boolean = false) => {
           replaceInputEnabled.value = true
           lastSuccessResult.value = rewriteResult.value
           isFallback.value = result.is_fallback || false
+          responseID.value = result.response_id || null
+          if (isFallback.value) {
+            errorMessage.value = result.report.details || 'Validation failed'
+            resultStep.value = 3
+          } else {
+            errorMessage.value = ''
+            resultStep.value = 0
+          }
         },
         onNoOp: (result: any) => {
           if (lastSuccessResult.value) {
@@ -1867,12 +1866,12 @@ const rewrite = async (operation: any, tryagain: boolean = false) => {
           newSelection.value = result.replacement || null
           lastSuccessResult.value = rewriteResult.value
           isFallback.value = result.is_fallback || false
-        },
-        onValidationReport: (report: any) => {
-          if (!report.accepted) {
-            errorMessage.value = report.details || 'Validation failed'
+          responseID.value = result.response_id || null
+          if (isFallback.value) {
+            errorMessage.value = result.report.details || 'Validation failed'
             resultStep.value = 3
           } else {
+            errorMessage.value = ''
             resultStep.value = 0
           }
         },

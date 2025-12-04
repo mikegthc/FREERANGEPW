@@ -416,7 +416,7 @@ const handleAIRewrite = async (
           descriptionResultStep.value = 2
         }
       },
-      onValidationReport: (report: any) => {
+      /*onValidationReport: (report: any) => {
         const accepted = report?.accepted
         const details = report?.details || 'Validation failed'
 
@@ -429,7 +429,7 @@ const handleAIRewrite = async (
             descriptionResultStep.value = 3
           }
         }
-      },
+      },*/
       onDone: () => {},
       onFinal: (result: any) => {
         if (field === 'title') {
@@ -439,12 +439,28 @@ const handleAIRewrite = async (
           showTitleResult.value = true
           titleResultStep.value = 0
           titleIsFallback.value = !!result.is_fallback
+          if (titleIsFallback.value) {
+            titleErrorMessage.value =
+              result.report.details || 'Validation failed'
+            titleResultStep.value = 3
+          } else {
+            titleErrorMessage.value = ''
+            titleResultStep.value = 0
+          }
         } else {
           descriptionReplacementResult.value = result.replacement || ''
           descriptionErrorMessage.value = ''
           showDescriptionResult.value = true
           descriptionResultStep.value = 0
           descriptionIsFallback.value = !!result.is_fallback
+          if (descriptionIsFallback.value) {
+            descriptionErrorMessage.value =
+              result.report.details || 'Validation failed'
+            descriptionResultStep.value = 3
+          } else {
+            descriptionErrorMessage.value = ''
+            descriptionResultStep.value = 0
+          }
         }
         replaceInputEnabled.value = true
       },

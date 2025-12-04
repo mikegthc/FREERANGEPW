@@ -311,13 +311,6 @@ const generate = async (operation: any) => {
       onSegmentDone: () => {
         resultStep.value = 2
       },
-      onValidationReport: (report: any) => {
-        if (!report.accepted) {
-          errorMessage.value = report.details || 'Validation failed'
-        } else {
-          resultStep.value = 0
-        }
-      },
       onFinal: (result: any) => {
         generatedResult.value = result.replacement
           ? Array.isArray(result.replacement)
@@ -328,6 +321,13 @@ const generate = async (operation: any) => {
         lastSuccessResult.value = generatedResult.value
         replaceInputEnabled.value = true
         isFallback.value = result.is_fallback || false
+        if (isFallback.value) {
+          errorMessage.value = result.report.details || 'Validation failed'
+          resultStep.value = 3
+        } else {
+          errorMessage.value = ''
+          resultStep.value = 0
+        }
       },
       onNoOp: (result: any) => {
         if (lastSuccessResult.value) {
