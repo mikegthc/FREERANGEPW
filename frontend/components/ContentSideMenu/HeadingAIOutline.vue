@@ -15,20 +15,20 @@
             class="h-7 text-xs pl-7 pr-2 py-1" />
         </div>
         <Sheet>
-          <SheetTrigger as-child>
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger as-child>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <SheetTrigger as-child>
                   <Button
                     variant="outline"
                     class="w-7 h-7 p-0 color-text-muted">
                     <LucideGitCompare class="w-4 h-4" />
                   </Button>
-                </TooltipTrigger>
-                <TooltipContent>Compare with current outline</TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          </SheetTrigger>
+                </SheetTrigger>
+              </TooltipTrigger>
+              <TooltipContent>Compare with current outline</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
           <SheetContent
             class="h-screen p-0"
             side="bottom">
