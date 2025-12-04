@@ -4,7 +4,7 @@
     <div class="w-full p-2 border-b">
       <div class="flex gap-2">
         <Select v-model="selectedHeadingLevel">
-          <SelectTrigger class="h-8 text-xs w-16 color-text-muted">
+          <SelectTrigger class="h-7 text-xs w-16 color-text-muted">
             <SelectValue placeholder="ALL" />
           </SelectTrigger>
           <SelectContent>
@@ -21,14 +21,12 @@
         </Select>
         <div class="relative flex-1">
           <LucideSearch
-            :size="14"
-            :stroke-width="2"
-            class="absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
+            class="absolute w-4 h-4 left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
           <Input
             v-model="searchQuery"
             type="text"
             placeholder="Search..."
-            class="h-8 text-xs pl-7 pr-2 py-1" />
+            class="h-7 text-xs pl-7 pr-2 py-1" />
         </div>
       </div>
     </div>
@@ -41,15 +39,34 @@
         class="border-0 mb-2"
         v-for="competitor in competitorAnalysis?.competitors">
         <AccordionTrigger
-          class="p-2 border-0 [&[data-state=open]>div>svg]:rotate-180 text-sm">
+          class="p-2 border-0 [&[data-state=open]>div>svg]:rotate-180 text-sm hover:no-underline hover:bg-muted transition-colors">
           <div class="flex items-center gap-2 truncate">
             <span
               class="flex w-7 h-7 flex-col justify-center gap-1 rounded-sm uppercase text-center text-xs text-zinc-500 color-bg-elevated">
               # {{ competitor.number }}
             </span>
-            <span class="font-semibold truncate">
-              {{ competitor.name }}
-            </span>
+            <div class="font-semibold truncate text-sm flex items-center gap-1">
+              <span class="text-muted-foreground font-normal">From:</span>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <button class="hover:underline">
+                      {{ competitor.name }}
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p>
+                      <a
+                        :href="competitor.url"
+                        target="_blank"
+                        class="hover:underline">
+                        {{ competitor.url }}
+                      </a>
+                    </p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </div>
           </div>
           <template v-slot:icon>
             <div
@@ -75,14 +92,21 @@
               <div class="flex-1 text-sm">
                 <span class="">{{ heading.text }}</span>
               </div>
-              <Button
-                @click="copyToClipboard(heading.text)"
-                class="text-left text-xs color-text-muted px-2 py-1 h-6 flex invisible group-hover:visible"
-                size="sm"
-                variant="link">
-                <LucideCopy
-                  class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
-              </Button>
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger as-child>
+                    <Button
+                      @click="copyToClipboard(heading.text)"
+                      class="text-left text-xs color-text-muted px-2 py-1 h-6 flex invisible group-hover:visible"
+                      size="sm"
+                      variant="link">
+                      <LucideCopy
+                        class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Copy to clipboard</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
             </div>
           </div>
         </AccordionContent>

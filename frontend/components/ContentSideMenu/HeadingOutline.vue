@@ -19,7 +19,24 @@
       <div
         class="flex px-0 pt-1 pb-2 items-center gap-0.5 self-stretch text-xs color-text-muted">
         Suggested keywords
-        <LucideInfo class="w-3 h-3" />
+        <Popover>
+          <PopoverTrigger as-child>
+            <button
+              class="flex items-center cursor-pointer text-muted-foreground hover:text-foreground transition-colors">
+              <LucideInfo class="w-3.5 h-3.5" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent
+            :side="'top'"
+            class="p-3 w-80 text-xs text-muted-foreground p-3">
+            <p class="text-xs m-0">
+              Keywords pulled from the AI SEO brief and approved by your SEO
+              manager. If no brief is approved, we auto-select the top-scoring
+              keywords.
+            </p>
+          </PopoverContent>
+        </Popover>
+        :
       </div>
       <div
         class="flex pb-2 items-center content-center gap-1 self-stretch flex-wrap">
@@ -28,10 +45,17 @@
           v-for="suggestion in headings.suggestions"
           :class="suggestion.manual ? 'bg-green-50' : 'color-bg-elevated'">
           <span class="text-xs">{{ suggestion.suggestion }}</span>
-          <LucideCopy
-            :stroke-width="1"
-            @click="copyToClipboard(suggestion.suggestion)"
-            class="w-3 h-3 cursor-pointer text-gray-500" />
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <LucideCopy
+                  :stroke-width="1"
+                  @click="copyToClipboard(suggestion.suggestion)"
+                  class="w-3 h-3 cursor-pointer text-gray-500" />
+              </TooltipTrigger>
+              <TooltipContent>Copy to clipboard</TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
       </div>
     </div>

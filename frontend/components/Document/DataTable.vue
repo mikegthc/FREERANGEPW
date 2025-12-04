@@ -264,6 +264,7 @@ import DocumentDataTableCellIntent from './DataTable/Cell/Intent.vue'
 import DocumentDataTableCellScore from './DataTable/Cell/Score.vue'
 import DocumentDataTableCellKD from './DataTable/Cell/KD.vue'
 import DocumentDataTableCellSimilarity from './DataTable/Cell/Similarity.vue'
+import DocumentDataTableCellCompetitor from './DataTable/Cell/Competitor.vue'
 import DocumentDataTableFilterSimilarity from './DataTable/Filter/Similarity.vue'
 import { useToast } from '@/components/ui/toast'
 import type { Scoring } from '~/types/metadata'
@@ -574,11 +575,11 @@ competitors.forEach((item: Competitor, index: number) => {
       },
       cell: ({ row }) => {
         const values: number[] = row.getValue('values')
-        return h(
-          'div',
-          { class: 'text-center w-4 flex items-center justify-center' },
-          values[index]
-        )
+        return h(DocumentDataTableCellCompetitor, {
+          value: values[index],
+          keyword: row.getValue('keyword'),
+          competitor: item
+        })
       }
     })
   )

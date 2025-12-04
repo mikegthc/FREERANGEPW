@@ -16,7 +16,7 @@
       <div class="flex flex-col flex-1 px-px color-bg">
         <div class="flex justify-center">
           <div
-            class="mx-auto max-w-[932px] px-4 py-6 flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px] print:min-w-[816px] relative"
+            class="mx-auto max-w-[932px] px-4 py-6 pb-[500px] flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px] print:min-w-[816px] relative"
             ref="editorContainer">
             <div class="pl-12">
               <EditorContent
@@ -139,168 +139,35 @@ function scrollToSelection() {
   const { state, view } = editor.value
   const { selection } = state
 
-  // Only scroll if there's a text selection (not empty)
+  // Only scroll when there is an actual (non-collapsed) selection
   if (selection.empty) {
     return
   }
 
   try {
-    // Get the DOM node at the selection start position
-    const dom = view.dom
-    const startPos = view.domAtPos(selection.from)
-    const endPos = view.domAtPos(selection.to)
+    // Use ProseMirror's coordinates for the end of the selection.
+    // This is more reliable than window.getSelection(), especially when focus
+    // moves to the AI input field.
+    const coords = view.coordsAtPos(selection.to)
 
-    // Find the actual text node or element containing the selection
-    let targetElement: HTMLElement | null = null
-
-    // Try to get selection from DOM first
-    const domSelection = window.getSelection()
-    if (domSelection && domSelection.rangeCount > 0) {
-      const range = domSelection.getRangeAt(0)
-
-      // Get the common ancestor container
-      const container = range.commonAncestorContainer
-      if (container.nodeType === Node.TEXT_NODE) {
-        targetElement = container.parentElement as HTMLElement
-      } else {
-        targetElement = container as HTMLElement
-      }
-
-      // Try using scrollIntoView on the element (simpler approach)
-      if (targetElement) {
-        try {
-          // Always scroll to ensure bubble menu has space below selection
-          const elementRect = targetElement.getBoundingClientRect()
-          const containerRect = scrollContainer.value.getBoundingClientRect()
-
-          // Calculate scroll position relative to container
-          const elementTopRelative =
-            elementRect.top -
-            containerRect.top +
-            scrollContainer.value.scrollTop
-          const elementBottomRelative =
-            elementRect.bottom -
-            containerRect.top +
-            scrollContainer.value.scrollTop
-
-          // Padding for bubble menu (appears below selection)
-          const padding = 120
-          const containerHeight = containerRect.height
-          const currentScrollTop = scrollContainer.value.scrollTop
-
-          // Calculate space below selection in visible area
-          const visibleTop = currentScrollTop
-          const visibleBottom = currentScrollTop + containerHeight
-          const elementBottomInViewport = elementBottomRelative
-          const spaceBelow = visibleBottom - elementBottomInViewport
-
-          // Calculate optimal scroll position to show selection with menu space
-          let targetScrollTop = currentScrollTop
-
-          // If there's not enough space below for the menu, scroll to make room
-          if (spaceBelow < padding) {
-            // Scroll so that selection bottom + padding fits in container
-            targetScrollTop = elementBottomRelative - containerHeight + padding
-          }
-          // If selection is too high, scroll to show it better
-          else if (elementTopRelative - currentScrollTop < 50) {
-            targetScrollTop = elementTopRelative - 50
-          } else {
-            // Selection is visible, but let's ensure optimal positioning for menu
-            // Position selection in upper-middle area to leave room below
-            const idealPosition = elementTopRelative - containerHeight * 0.25
-            if (Math.abs(currentScrollTop - idealPosition) > 30) {
-              targetScrollTop = idealPosition
-            } else {
-              // Force a small scroll to ensure menu visibility
-              targetScrollTop = elementTopRelative - containerHeight * 0.2
-            }
-          }
-
-          // Ensure scroll position is valid
-          targetScrollTop = Math.max(
-            0,
-            Math.min(
-              targetScrollTop,
-              scrollContainer.value.scrollHeight - containerHeight
-            )
-          )
-
-          // Only scroll if there's a meaningful difference (at least 10px)
-          const scrollDifference = Math.abs(targetScrollTop - currentScrollTop)
-          if (scrollDifference > 10) {
-            scrollContainer.value.scrollTo({
-              top: targetScrollTop,
-              behavior: 'smooth'
-            })
-          } else {
-            // Even if difference is small, try a minimal scroll to ensure visibility
-            scrollContainer.value.scrollTo({
-              top: targetScrollTop,
-              behavior: 'auto' // Use instant scroll for small adjustments
-            })
-          }
-          return
-        } catch (e) {
-          // Fall through to manual calculation
-        }
-      }
-    }
-
-    // Fallback: use the node from the editor's DOM position
-    if (!targetElement) {
-      if (startPos.node) {
-        targetElement =
-          startPos.node.nodeType === Node.TEXT_NODE
-            ? (startPos.node.parentElement as HTMLElement)
-            : (startPos.node as HTMLElement)
-      }
-    }
-
-    // If we still don't have a target, try to find the ProseMirror element
-    if (!targetElement) {
-      const proseMirror = dom.querySelector('.ProseMirror')
-      if (proseMirror) {
-        targetElement = proseMirror as HTMLElement
-      }
-    }
-
-    if (!targetElement) {
-      return
-    }
-
-    // Get the selection's bounding rect relative to viewport
-    const selectionRect = targetElement.getBoundingClientRect()
+    // Work relative to the scroll container (the element with overflow-auto)
     const containerRect = scrollContainer.value.getBoundingClientRect()
 
-    // Calculate the position relative to the scroll container
-    const selectionTopRelative =
-      selectionRect.top - containerRect.top + scrollContainer.value.scrollTop
+    // Position of the selection bottom in the editor "content coordinates"
     const selectionBottomRelative =
-      selectionRect.bottom - containerRect.top + scrollContainer.value.scrollTop
+      coords.bottom - containerRect.top + scrollContainer.value.scrollTop
 
-    // Add padding for the bubble menu (appears below selection)
-    const padding = 120 // Space for bubble menu + margin
     const containerHeight = containerRect.height
     const currentScrollTop = scrollContainer.value.scrollTop
-    const visibleTop = currentScrollTop
-    const visibleBottom = currentScrollTop + containerHeight
 
-    // Calculate desired scroll position
-    let targetScrollTop = currentScrollTop
+    // Desired fixed distance between the bottom of the selection and
+    // the top of the visible area (i.e. top of the browser / container)
+    const desiredOffsetFromTop = 180 // px; adjust if you want more/less space
 
-    // If selection is above visible area (with padding)
-    if (selectionTopRelative < visibleTop + padding) {
-      targetScrollTop = selectionTopRelative - padding
-    }
-    // If selection is below visible area (with padding)
-    else if (selectionBottomRelative > visibleBottom - padding) {
-      targetScrollTop = selectionBottomRelative - containerHeight + padding
-    } else {
-      return
-    }
+    // We want: (selectionBottomRelative - targetScrollTop) === desiredOffsetFromTop
+    let targetScrollTop = selectionBottomRelative - desiredOffsetFromTop
 
-    // Ensure scroll position is valid
+    // Clamp scroll position to valid range
     targetScrollTop = Math.max(
       0,
       Math.min(
@@ -309,7 +176,11 @@ function scrollToSelection() {
       )
     )
 
-    // Perform the scroll
+    const scrollDifference = Math.abs(targetScrollTop - currentScrollTop)
+    if (scrollDifference < 1) {
+      return
+    }
+
     scrollContainer.value.scrollTo({
       top: targetScrollTop,
       behavior: 'smooth'
@@ -503,12 +374,12 @@ defineExpose({ getEditorHTML })
 
 /* Match selection color with highlight color */
 .editor-container .tiptap ::selection {
-  background-color: #eff6ff;
+  background-color: #b4d7fe;
   color: inherit;
 }
 
 .editor-container .tiptap ::-moz-selection {
-  background-color: #eff6ff;
+  background-color: #b4d7fe;
   color: inherit;
 }
 

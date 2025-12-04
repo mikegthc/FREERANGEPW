@@ -1,4 +1,4 @@
-import { computePosition, shift, offset, flip, size } from '@floating-ui/dom'
+import { computePosition, shift, offset, size } from '@floating-ui/dom'
 import { posToDOMRect, VueRenderer } from '@tiptap/vue-3'
 import CommandsMenu from './CommandsMenu.vue'
 
@@ -14,10 +14,7 @@ const updatePosition = (editor, element) => {
         strategy: 'absolute',
         middleware: [
             offset(4), // Small offset to space it from the slash
-            flip({
-                fallbackPlacements: ['top-start', 'bottom-start'],
-                padding: 8
-            }), // Allow flipping when there's not enough space
+            // Removed flip middleware to force menu to always open at bottom
             shift({ padding: 8 }), // Keep it within viewport bounds horizontally
             size({
                 apply({ availableHeight, elements }) {
@@ -42,12 +39,8 @@ const updatePosition = (editor, element) => {
         element.style.left = `${x}px`
         element.style.top = `${y}px`
 
-        // Add data attribute to indicate placement for styling
-        if (placement?.startsWith('top')) {
-            element.setAttribute('data-placement', 'top')
-        } else {
-            element.setAttribute('data-placement', 'bottom')
-        }
+        // Always set to bottom since we're forcing bottom placement
+        element.setAttribute('data-placement', 'bottom')
     })
 }
 
