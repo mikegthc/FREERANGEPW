@@ -265,6 +265,7 @@ import DocumentDataTableCellScore from './DataTable/Cell/Score.vue'
 import DocumentDataTableCellKD from './DataTable/Cell/KD.vue'
 import DocumentDataTableCellSimilarity from './DataTable/Cell/Similarity.vue'
 import DocumentDataTableCellCompetitor from './DataTable/Cell/Competitor.vue'
+import DocumentDataTableCellVolume from './DataTable/Cell/Volume.vue'
 import DocumentDataTableFilterSimilarity from './DataTable/Filter/Similarity.vue'
 import { useToast } from '@/components/ui/toast'
 import type { Scoring } from '~/types/metadata'
@@ -472,8 +473,18 @@ columns.push(
           column.toggleSorting(column.getIsSorted() === 'asc')
       })
     },
-    cell: ({ row }) =>
-      h('div', { class: 'text-center' }, row.getValue('volume')),
+    cell: ({ row }) => {
+      const rowValue = row.getValue('volume')
+      const childElement = h(DocumentDataTableCellVolume, {
+        class: '',
+        volume: rowValue
+      })
+      return h(
+        'div',
+        { class: 'flex gap-2 text-xs justify-center ' },
+        childElement
+      )
+    },
     filterFn: (row, columnId, filterValue: number[]) => {
       const cellValue: number = row.getValue(columnId)
       if (filterValue.length === 0) {
@@ -501,7 +512,7 @@ columns.push(
         class: '',
         kd: rowValue
       })
-      return h('div', { class: 'flex gap-2 cursor-pointer w-8' }, childElement)
+      return h('div', { class: 'flex gap-2 cursor-pointer w-12' }, childElement)
     }
   })
 )
