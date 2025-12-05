@@ -88,8 +88,8 @@
                 v-else />
             </div>
             <div class="text-sm flex-1 color-text-muted">
-              Current H1 length is {{ h1Length ?? 0 }} char(s). Suggested is 1 -
-              60 char(s)
+              Current H1 length is {{ h1Length ?? 0 }} char(s). Suggested is
+              less than 60 char(s)
             </div>
           </div>
           <div class="flex gap-2">

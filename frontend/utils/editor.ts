@@ -623,3 +623,13 @@ export function insertEditorContent(
 
   editor.chain().focus().insertContent(transformedContent).run()
 }
+
+export function looksLikeHtml(str: string): boolean {
+  return /<[^>]+>/.test(str)
+}
+
+export const decodeStringForNonHTML = (str: string): string => {
+  const textarea = document.createElement('textarea')
+  textarea.innerHTML = str
+  return textarea.value
+}

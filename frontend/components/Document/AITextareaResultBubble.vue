@@ -32,7 +32,7 @@
           {{ errorMessage }}
         </p>
       </div>
-      <div>
+      <div ref="resultContainerRef">
         <VueShowdown :markdown="normalizedMarkdown" />
       </div>
       <div
@@ -157,10 +157,47 @@ const props = defineProps<{
 }>()
 
 const promptInput = ref('')
+const resultContainerRef = ref<HTMLElement | null>(null)
 
 const normalizedMarkdown = computed(() => {
   return props.replacementResult.replace(/\\n/g, '\n')
 })
+
+onMounted(() => {
+  document.addEventListener('selectionchange', handleSelectionChange)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('selectionchange', handleSelectionChange)
+})
+
+const handleSelectionChange = () => {
+  const container = resultContainerRef.value
+  if (!container) return
+  const sel = window.getSelection()
+  if (!sel || sel.rangeCount === 0) return
+
+  const range = sel.getRangeAt(0)
+
+  // If selection starts outside container
+  if (!container.contains(range.startContainer)) {
+    sel.removeAllRanges()
+    const newRange = document.createRange()
+    newRange.setStart(container, 0)
+    newRange.collapse(true)
+    sel.addRange(newRange)
+    return
+  }
+
+  // If selection ends outside container
+  if (!container.contains(range.endContainer)) {
+    const newRange = document.createRange()
+    newRange.setStart(range.startContainer, range.startOffset)
+    newRange.setEnd(container, container.childNodes.length)
+    sel.removeAllRanges()
+    sel.addRange(newRange)
+  }
+}
 
 const emit = defineEmits<{
   (e: 'replace', value: string): void

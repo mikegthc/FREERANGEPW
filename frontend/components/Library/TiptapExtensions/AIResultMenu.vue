@@ -1,5 +1,4 @@
 <template>
-  <!-- Loader overlay -->
   <div
     v-if="!result && (!isMultiRewrite || !parsedMultiResult)"
     class="relative flex flex-col items-start w-[40rem] rounded-md border color-border color-bg shadow-xl py-1 px-3">
@@ -266,6 +265,8 @@ const handleScroll = () => {
 }
 
 onMounted(() => {
+  document.addEventListener('selectionchange', handleSelectionChange)
+
   const container = resultContainerRef.value
   if (!container) return
 
@@ -287,32 +288,6 @@ onMounted(() => {
       resizeObserver.disconnect()
     })
   })
-
-  document.addEventListener('selectionchange', () => {
-    const sel = window.getSelection()
-    if (!sel || sel.rangeCount === 0) return
-
-    const range = sel.getRangeAt(0)
-
-    // If selection starts outside container
-    if (!container.contains(range.startContainer)) {
-      sel.removeAllRanges()
-      const newRange = document.createRange()
-      newRange.setStart(container, 0)
-      newRange.collapse(true)
-      sel.addRange(newRange)
-      return
-    }
-
-    // If selection ends outside container
-    if (!container.contains(range.endContainer)) {
-      const newRange = document.createRange()
-      newRange.setStart(range.startContainer, range.startOffset)
-      newRange.setEnd(container, container.childNodes.length)
-      sel.removeAllRanges()
-      sel.addRange(newRange)
-    }
-  })
 })
 
 // Watch for result changes to update scroll state
@@ -320,6 +295,40 @@ watch([() => props.result, () => props.isMultiRewrite], () => {
   nextTick(() => {
     checkScrollState()
   })
+
+  //document.addEventListener('selectstart', handleSelectStart, true)
+})
+
+const handleSelectionChange = () => {
+  const container = resultContainerRef.value
+  if (!container) return
+  const sel = window.getSelection()
+  if (!sel || sel.rangeCount === 0) return
+
+  const range = sel.getRangeAt(0)
+
+  // If selection starts outside container
+  if (!container.contains(range.startContainer)) {
+    sel.removeAllRanges()
+    const newRange = document.createRange()
+    newRange.setStart(container, 0)
+    newRange.collapse(true)
+    sel.addRange(newRange)
+    return
+  }
+
+  // If selection ends outside container
+  if (!container.contains(range.endContainer)) {
+    const newRange = document.createRange()
+    newRange.setStart(range.startContainer, range.startOffset)
+    newRange.setEnd(container, container.childNodes.length)
+    sel.removeAllRanges()
+    sel.addRange(newRange)
+  }
+}
+
+onUnmounted(() => {
+  document.removeEventListener('selectionchange', handleSelectionChange)
 })
 </script>
 
