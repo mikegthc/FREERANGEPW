@@ -23,7 +23,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   const contentStore = useContentStore()
 
   // Constants
-  const SUGGESTED_TITLE_LENGTH = [50, 60]
+  const SUGGESTED_TITLE_LENGTH = [45, 60]
   const SUGGESTED_META_DESCRIPTION_LENGTH = [150, 160]
   const SUGGESTED_H1_LENGTH = 60
 
