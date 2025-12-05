@@ -272,6 +272,13 @@ export const useDocumentStore = defineStore('documents', () => {
                     ? {
                         ...doc,
                         status: documentStatus,
+                        analysis_metadata:
+                          status.status === 'failed' && status.errors.length > 0
+                            ? {
+                                process_error:
+                                  status.errors[status.errors.length - 1].error
+                              }
+                            : undefined,
                         brief_metadata: {
                           ...doc.brief_metadata,
                           processing_progress: status.progress,
