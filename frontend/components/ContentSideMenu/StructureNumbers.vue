@@ -96,8 +96,10 @@ const {
   suggestedHeadlineCountMax,
   suggestedWordCountMin,
   suggestedWordCountMax,
-  suggestedExternalLinkCount,
-  suggestedInternalLinkCount
+  suggestedExternalLinkMinCount,
+  suggestedExternalLinkMaxCount,
+  suggestedInternalLinkMinCount,
+  suggestedInternalLinkMaxCount
 } = storeToRefs(seoStructureStore)
 
 const getWordCountColorClasses = (count: number) => {
@@ -123,7 +125,10 @@ const getHeadlineColorClasses = (count: number) => {
 const getLinkColorClasses = (count: number) => {
   if (
     count >=
-    suggestedExternalLinkCount.value + suggestedInternalLinkCount.value
+      suggestedExternalLinkMinCount.value +
+        suggestedInternalLinkMinCount.value &&
+    count <=
+      suggestedExternalLinkMaxCount.value + suggestedInternalLinkMaxCount.value
   ) {
     return 'text-emerald-600 fill-emerald-600'
   }

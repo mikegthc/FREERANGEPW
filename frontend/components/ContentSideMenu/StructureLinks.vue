@@ -46,7 +46,8 @@
             <div class="text-sm flex-1 color-text-muted">
               Current internal link count is {{ internalLinkCount }}
               <br />
-              Suggested: {{ suggestedInternalLinkCount }}+
+              Suggested: {{ suggestedInternalLinkMinCount }} -
+              {{ suggestedInternalLinkMaxCount }}
             </div>
           </div>
           <div class="flex gap-2">
@@ -61,7 +62,8 @@
             <div class="text-sm flex-1 color-text-muted">
               Current external link count is {{ externalLinkCount }}
               <br />
-              Suggested: {{ suggestedExternalLinkCount }}+
+              Suggested: {{ suggestedExternalLinkMinCount }} -
+              {{ suggestedExternalLinkMaxCount }}
             </div>
           </div>
         </div>
@@ -82,8 +84,10 @@ const {
   linksIssues,
   internalLinkCount,
   externalLinkCount,
-  suggestedInternalLinkCount,
-  suggestedExternalLinkCount
+  suggestedInternalLinkMinCount,
+  suggestedInternalLinkMaxCount,
+  suggestedExternalLinkMinCount,
+  suggestedExternalLinkMaxCount
 } = storeToRefs(seoStructureStore)
 
 const unsolvedIssueCount = computed(

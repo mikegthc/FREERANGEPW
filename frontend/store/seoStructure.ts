@@ -41,9 +41,10 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   const suggestedHeadlineDensity = ref(0)
   const suggestedExternalLinkDensity = ref(0)
   const suggestedInternalLinkDensity = ref(0)
-  const suggestedExternalLinkCount = ref(0)
-  const suggestedInternalLinkCount = ref(0)
-
+  const suggestedExternalLinkMinCount = ref(0)
+  const suggestedExternalLinkMaxCount = ref(0)
+  const suggestedInternalLinkMinCount = ref(0)
+  const suggestedInternalLinkMaxCount = ref(0)
   // Content analysis state
   const wordCount = ref(0)
   const headerCount = ref(0)
@@ -210,7 +211,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     const competitors = contentStore.competitorAnalysis?.competitors ?? []
 
     if (competitors.length === 0) {
-      suggestedExternalLinkDensity.value = 18 // Default fallback value
+      suggestedExternalLinkDensity.value = 0 // Default fallback value
       return
     }
 
@@ -220,10 +221,10 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
         (competitor) =>
           (competitor.external_links / competitor.word_count) * 1000
       )
-      .filter((count) => count > 0 && isFinite(count)) // Filter out invalid counts and NaN/Infinity
+      .filter((density) => density > 0 && density < 50 && isFinite(density)) // Filter out invalid counts and NaN/Infinity
 
     if (externalLinkDensities.length === 0) {
-      suggestedExternalLinkDensity.value = 1 // Default fallback value if no valid counts
+      suggestedExternalLinkDensity.value = 0 // Default fallback value if no valid counts
       return
     }
 
@@ -237,7 +238,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     const competitors = contentStore.competitorAnalysis?.competitors ?? []
 
     if (competitors.length === 0) {
-      suggestedInternalLinkDensity.value = 18 // Default fallback value
+      suggestedInternalLinkDensity.value = 0 // Default fallback value
       return
     }
 
@@ -247,10 +248,10 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
         (competitor) =>
           (competitor.internal_links / competitor.word_count) * 1000
       )
-      .filter((count) => count > 0 && isFinite(count)) // Filter out invalid counts and NaN/Infinity
+      .filter((density) => density > 0 && density < 50 && isFinite(density)) // Filter out invalid counts and NaN/Infinity
 
     if (internalLinkDensities.length === 0) {
-      suggestedInternalLinkDensity.value = 18 // Default fallback value if no valid counts
+      suggestedInternalLinkDensity.value = 0 // Default fallback value if no valid counts
       return
     }
 
@@ -276,11 +277,35 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
    * Calculate suggested link counts based on current word count and densities
    */
   const calculateSuggestedLinkCounts = (wordCount: number) => {
-    suggestedExternalLinkCount.value = Math.round(
-      (suggestedExternalLinkDensity.value * wordCount) / 1000
+    const minPercent = 0.85 // 85% of median as minimum
+    const maxPercent = 1.15 // 115% of median as maximum
+
+    suggestedExternalLinkMinCount.value = Math.round(
+      (suggestedExternalLinkDensity.value > 0
+        ? suggestedExternalLinkDensity.value * minPercent
+        : 1) *
+        (wordCount / 1000)
     )
-    suggestedInternalLinkCount.value = Math.round(
-      (suggestedInternalLinkDensity.value * wordCount) / 1000
+
+    suggestedExternalLinkMaxCount.value = Math.round(
+      (suggestedExternalLinkDensity.value > 0
+        ? suggestedExternalLinkDensity.value * maxPercent
+        : 3) *
+        (wordCount / 1000)
+    )
+
+    suggestedInternalLinkMinCount.value = Math.round(
+      (suggestedInternalLinkDensity.value > 0
+        ? suggestedInternalLinkDensity.value * minPercent
+        : 4) *
+        (wordCount / 1000)
+    )
+
+    suggestedInternalLinkMaxCount.value = Math.round(
+      (suggestedInternalLinkDensity.value > 0
+        ? suggestedInternalLinkDensity.value * maxPercent
+        : 8) *
+        (wordCount / 1000)
     )
   }
 
@@ -678,9 +703,11 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
    */
   const calculateLinkIssues = () => {
     linksIssues.internal_link_count =
-      internalLinkCount.value >= suggestedInternalLinkCount.value
+      internalLinkCount.value >= suggestedInternalLinkMinCount.value &&
+      internalLinkCount.value <= suggestedInternalLinkMaxCount.value
     linksIssues.external_link_count =
-      externalLinkCount.value >= suggestedExternalLinkCount.value
+      externalLinkCount.value >= suggestedExternalLinkMinCount.value &&
+      externalLinkCount.value <= suggestedExternalLinkMaxCount.value
   }
 
   /**
@@ -760,7 +787,9 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
    * Get suggested link count (computed)
    */
   const suggestedLinkCount = computed(() => {
-    return suggestedExternalLinkCount.value + suggestedInternalLinkCount.value
+    return (
+      suggestedExternalLinkMinCount.value + suggestedInternalLinkMinCount.value
+    )
   })
 
   /**
@@ -876,8 +905,10 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     suggestedHeadlineCountMax,
     suggestedExternalLinkDensity,
     suggestedInternalLinkDensity,
-    suggestedExternalLinkCount,
-    suggestedInternalLinkCount,
+    suggestedExternalLinkMinCount,
+    suggestedExternalLinkMaxCount,
+    suggestedInternalLinkMinCount,
+    suggestedInternalLinkMaxCount,
     suggestedLinkCount,
 
     // Content analysis state
