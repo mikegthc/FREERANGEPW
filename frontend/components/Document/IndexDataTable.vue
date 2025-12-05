@@ -269,7 +269,7 @@
                         <Tooltip>
                           <TooltipTrigger as-child>
                             <span>
-                              {{ formatRelativeTime(row.original.updated_at) }}
+                              {{ formatRelativeTime(row.original.created_at) }}
                             </span>
                           </TooltipTrigger>
                           <TooltipContent>
