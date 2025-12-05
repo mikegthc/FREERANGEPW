@@ -96,7 +96,15 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = F
                     logger.info(f"Successfully scraped page {tracked_page.main_url}")
                 except Exception as e:
                     logger.error(f"Failed to scrape page {tracked_page.main_url}: {str(e)}")
-                    raise GenerationFailedError(f"Scraping failed: {str(e)}")
+                    error_msg = (
+                        "Given website could not be scraped. Please try again later."
+                    )
+                    if "DNS resolution failed" in str(e):
+                        error_msg = (
+                            "DNS resolution failed when scraping. Please check the URL."
+                        )
+
+                    raise GenerationFailedError(error_msg)
                     # Create failed snapshot
                     snapshot = PageSnapshot(
                         tracked_page_id=tracked_page_id,
