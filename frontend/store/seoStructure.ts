@@ -54,6 +54,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   const metaTitleLength = ref(0)
   const metaDescriptionLength = ref(0)
   const headingWordCount = ref(0)
+  const suggestedHeadingWordCountDensity = ref(0)
   const suggestedHeadingWordCountMin = ref(0)
   const suggestedHeadingWordCountMax = ref(0)
 
@@ -154,14 +155,11 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   }
 
   /**
-   * Calculate suggested heading word count range based on competitors
-   * Falls back to percentage-based range (5-15% of total word count) if competitor data unavailable
+   * Calculate suggested heading word count density based on competitors
    */
-  const calculateSuggestedHeadingWordCountRange = () => {
+  const calculateSuggestedHeadingWordCountDensity = () => {
     const competitors = contentStore.competitorAnalysis?.competitors ?? []
-
-    // Try to extract heading word counts from competitors
-    const headingWordCounts: number[] = []
+    const headingWordCountDensities: number[] = []
 
     competitors.forEach((competitor) => {
       let headingWords = 0
@@ -192,29 +190,16 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
       }
 
       if (headingWords > 0) {
-        headingWordCounts.push(headingWords)
+        const headingWordCountDensity =
+          (headingWords / competitor.word_count) * 1000
+        headingWordCountDensities.push(headingWordCountDensity)
       }
     })
 
-    if (headingWordCounts.length > 0) {
+    if (headingWordCountDensities.length > 0) {
       // Calculate min and max from competitor data with some tolerance
-      const median = calculateMedian(headingWordCounts)
-      const minPercent = 0.85 // 85% of median as minimum
-      const maxPercent = 1.15 // 115% of median as maximum
-
-      suggestedHeadingWordCountMin.value = Math.round(median * minPercent)
-      suggestedHeadingWordCountMax.value = Math.round(median * maxPercent)
-    } else {
-      // Fallback: use percentage of suggested word count (5-15% is reasonable for headings)
-      const minPercent = 0.05
-      const maxPercent = 0.15
-
-      suggestedHeadingWordCountMin.value = Math.round(
-        suggestedWordCount.value * minPercent
-      )
-      suggestedHeadingWordCountMax.value = Math.round(
-        suggestedWordCount.value * maxPercent
-      )
+      const median = calculateMedian(headingWordCountDensities)
+      suggestedHeadingWordCountDensity.value = median
     }
   }
 
@@ -270,6 +255,21 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     }
 
     suggestedInternalLinkDensity.value = calculateMedian(internalLinkDensities)
+  }
+
+  /**
+   * Calculate suggested heading word count based on current word count
+   */
+  const calculateSuggestedHeadingWordCounts = (wordCount: number) => {
+    const minPercent = 0.85 // 85% of median as minimum
+    const maxPercent = 1.15 // 115% of median as maximum
+
+    suggestedHeadingWordCountMin.value = Math.round(
+      (suggestedHeadingWordCountDensity.value * wordCount * minPercent) / 1000
+    )
+    suggestedHeadingWordCountMax.value = Math.round(
+      (suggestedHeadingWordCountDensity.value * wordCount * maxPercent) / 1000
+    )
   }
 
   /**
@@ -723,6 +723,9 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     headerCount.value = calculateHeaderCount(editor)
     h1Length.value = calculateH1Length(editor)
 
+    // Calculate suggested heading word count
+    calculateSuggestedHeadingWordCounts(wordCount.value)
+
     // Calculate suggested link counts based on current word count
     calculateSuggestedLinkCounts(wordCount.value)
 
@@ -852,7 +855,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     calculateSuggestedHeadlineDensity()
     calculateSuggestedExternalLinkDensity()
     calculateSuggestedInternalLinkDensity()
-    calculateSuggestedHeadingWordCountRange()
+    calculateSuggestedHeadingWordCountDensity()
   }
 
   return {
@@ -865,6 +868,9 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     suggestedWordCount,
     suggestedWordCountMin,
     suggestedWordCountMax,
+    suggestedHeadingWordCountDensity,
+    suggestedHeadingWordCountMin,
+    suggestedHeadingWordCountMax,
     suggestedHeadlineCount,
     suggestedHeadlineCountMin,
     suggestedHeadlineCountMax,
@@ -884,8 +890,6 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     metaTitleLength,
     metaDescriptionLength,
     headingWordCount,
-    suggestedHeadingWordCountMin,
-    suggestedHeadingWordCountMax,
 
     // Issues state
     titleIssues,
