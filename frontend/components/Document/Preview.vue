@@ -37,7 +37,6 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
 import DocumentOverview from '~/components/Document/Overview.vue'
 import DocumentPerformance from '~/components/Document/Performance.vue'
 import DocumentAIKeywordAnalysis from '~/components/Document/AIKeywordAnalysis.vue'
@@ -60,11 +59,26 @@ const keywordAnalysisLoading = ref(true)
 const competitorAnalysisLoading = ref(true)
 const seoStructureLoading = ref(true)
 
+watch(
+  () => contentStore.initialLoading,
+  (newValue) => {
+    if (!newValue) {
+      overviewLoading.value = false
+      performanceLoading.value = false
+      keywordAnalysisLoading.value = false
+      competitorAnalysisLoading.value = false
+      seoStructureLoading.value = false
+    }
+  }
+)
+
 onMounted(() => {
-  overviewLoading.value = false
-  performanceLoading.value = false
-  keywordAnalysisLoading.value = false
-  competitorAnalysisLoading.value = false
-  seoStructureLoading.value = false
+  if (!contentStore.initialLoading) {
+    overviewLoading.value = false
+    performanceLoading.value = false
+    keywordAnalysisLoading.value = false
+    competitorAnalysisLoading.value = false
+    seoStructureLoading.value = false
+  }
 })
 </script>

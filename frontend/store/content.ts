@@ -21,6 +21,7 @@ export const useContentStore = defineStore('content', () => {
   const seoStructure = ref<DocumentSEOStructure | null>()
   const contentMetadata = ref<ContentMetadata | null>(null)
   const aiOutline = ref<AiOutline | null>(null)
+  const initialLoading = ref(true)
 
   // Editor state - holds the current editor content as ContentBlock array
   const editorState = ref<ContentBlock[]>([])
@@ -70,6 +71,8 @@ export const useContentStore = defineStore('content', () => {
     } catch (error) {
       console.error('[DocumentStore] Failed to fetch document:', error)
       throw error
+    } finally {
+      initialLoading.value = false
     }
   }
 
@@ -137,6 +140,7 @@ export const useContentStore = defineStore('content', () => {
     updateDocument,
     documentContent,
     documentMetadata,
+    initialLoading,
     overview,
     performance,
     keywordsAnalysis,
