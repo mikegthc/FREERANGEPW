@@ -301,7 +301,7 @@
                             {{ row.original.status }}
                           </div>
                         </TooltipTrigger>
-                        <TooltipContent>
+                        <TooltipContent class="max-w-sm">
                           <p>
                             {{
                               row.original.analysis_metadata?.process_error ||
