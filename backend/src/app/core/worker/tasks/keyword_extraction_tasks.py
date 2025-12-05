@@ -3407,7 +3407,7 @@ async def get_keyword_data_from_semrush(
                                 continue
 
                             # Parse numeric values with error handling
-                            volume = keyword_data.get("volume", 0)
+                            volume = keyword_data.get("volume", None)
                             if isinstance(volume, str):
                                 if volume == "0-10":
                                     volume = 5  # Use average for range
@@ -3416,27 +3416,27 @@ async def get_keyword_data_from_semrush(
                                         volume = int(volume.replace(",", ""))
                                     except (ValueError, AttributeError):
                                         logger.warning(f"Invalid volume format: {volume}")
-                                        volume = 0
+                                        volume = None
                             elif isinstance(volume, (int, float)):
                                 # Already a number, use as is
                                 volume = int(volume)
                             else:
                                 logger.warning(f"Unexpected volume type: {type(volume).__name__}, value: {volume}")
-                                volume = 0
+                                volume = None
 
-                            kd = keyword_data.get("kd", 0)
+                            kd = keyword_data.get("kd", None)
                             if isinstance(kd, str):
                                 try:
                                     kd = float(kd.replace("%", ""))
                                 except (ValueError, AttributeError):
                                     logger.warning(f"Invalid KD format: {kd}")
-                                    kd = 0
+                                    kd = None
                             elif isinstance(kd, (int, float)):
                                 # Already a number, use as is
                                 kd = float(kd)
                             else:
                                 logger.warning(f"Unexpected KD type: {type(kd).__name__}, value: {kd}")
-                                kd = 0
+                                kd = None
 
                             intents: str | None = keyword_data.get("intents", None) or None
                             if intents is not None:

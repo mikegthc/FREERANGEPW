@@ -306,15 +306,23 @@ class SemrushService:
 
                         # Safe conversion for volume
                         try:
-                            volume = int(row_values[1]) if len(row_values) > 1 and row_values[1] else 0
+                            volume = (
+                                int(row_values[1])
+                                if len(row_values) > 1 and row_values[1]
+                                else None
+                            )
                         except (ValueError, TypeError):
-                            volume = 0
+                            volume = None
 
                         # Safe conversion for KD
                         try:
-                            kd = int(row_values[2]) if len(row_values) > 2 and row_values[2] else 0
+                            kd = (
+                                int(row_values[2])
+                                if len(row_values) > 2 and row_values[2]
+                                else None
+                            )
                         except (ValueError, TypeError):
-                            kd = 0
+                            kd = None
 
                         # Safe handling for intents
                         intents = (

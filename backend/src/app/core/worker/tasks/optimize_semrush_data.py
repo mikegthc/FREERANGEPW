@@ -356,7 +356,7 @@ async def process_batch_results(
         keyword = item.get("keyword", "").lower().strip()
         if keyword:
             # Handle volume conversion
-            volume = item.get("volume", 0)
+            volume = item.get("volume", None)
             if isinstance(volume, str):
                 if volume == "0-10":
                     volume = 5  # Use average for range
@@ -364,23 +364,23 @@ async def process_batch_results(
                     try:
                         volume = int(volume.replace(",", ""))
                     except (ValueError, AttributeError):
-                        volume = 0
+                        volume = None
             elif isinstance(volume, (int, float)):
                 volume = int(volume)
             else:
-                volume = 0
+                volume = None
 
             # Handle KD conversion
-            kd = item.get("kd", 0)
+            kd = item.get("kd", None)
             if isinstance(kd, str):
                 try:
                     kd = int(kd.replace("%", ""))
                 except (ValueError, AttributeError):
-                    kd = 0
+                    kd = None
             elif isinstance(kd, (int, float)):
                 kd = int(kd)
             else:
-                kd = 0
+                kd = None
 
             # Store processed data
             keyword_data_map[keyword] = {"volume": volume, "kd": kd, "intents": item.get("intents", "")}
@@ -449,11 +449,11 @@ async def process_batch_results(
                         result = await session.execute(stmt)
                         brief_keyword = result.scalar_one()
 
-                        brief_keyword.volume = 0
-                        brief_keyword.kd = 0
+                        brief_keyword.volume = None
+                        brief_keyword.kd = None
                         brief_keyword.semrush_data = {
-                            "volume": 0,
-                            "kd": 0,
+                            "volume": None,
+                            "kd": None,
                             "intents": "",
                             "updated_at": datetime.now(UTC).isoformat(),
                             "no_data": True,
