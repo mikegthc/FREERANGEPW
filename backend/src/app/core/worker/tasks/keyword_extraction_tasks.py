@@ -1623,7 +1623,8 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
             async with optimized_transaction_pattern() as session:
                 async with session.begin():
                     stmt_ic = select(func.count(BriefKeyword.id)).where(
-                        BriefKeyword.document_id == document_id, BriefKeyword.intent.isnot(None)
+                        BriefKeyword.document_id == document_id,
+                        BriefKeyword.intent.is_(None),
                     )
                     result_ic = await session.execute(stmt_ic)
                     intent_count = result_ic.scalar_one()
@@ -2907,7 +2908,7 @@ async def get_keywords_to_process(
 
         if log_context:
             logger.info(
-                "Found %d keywords to process for %s",
+                "Found {} keywords to process for {}",
                 len(keywords_to_process),
                 log_context,
             )
