@@ -131,60 +131,48 @@ class GenerateOperation(Enum):
 
 
 class RankabilityLabel(str, Enum):
-    QUICK_WIN = "Quick Win"
-    FAIRLY_MODERATE = "Fairly Moderate"
-    MODERATE = "Moderate"
-    FAIRLY_COMPETITIVE = "Fairly Competitive"
-    COMPETITIVE = "Competitive"
+    LOW = "Low"
+    MEDIUM = "Medium"
+    HIGH = "High"
 
     @classmethod
     def classify(cls, score: float) -> "RankabilityLabel":
         if score >= 75:
-            return cls.QUICK_WIN
-        elif score >= 73:
-            return cls.FAIRLY_MODERATE
+            return cls.HIGH
         elif score >= 50:
-            return cls.MODERATE
-        elif score >= 48:
-            return cls.FAIRLY_COMPETITIVE
+            return cls.MEDIUM
         else:
-            return cls.COMPETITIVE
+            return cls.LOW
 
 
 class OpportunityLabel(str, Enum):
-    HIGH_IMPACT_OPPORTUNITY = "High Impact Opportunity"
-    FAIR_IMPACT_OPPORTUNITY = "Fair Impact Opportunity"
-    GOOD_SUPPORTING_KEYWORD = "Good Supporting Keyword"
-    FAIRLY_GOOD_SUPPORTING_KEYWORD = "Fairly Good Supporting Keyword"
-    NICHE_LOW_IMPACT_OPPORTUNITY = "Niche / Low Impact"
+    LOW = "Low"
+    MEDIUM = "Medium"
+    HIGH = "High"
 
     @classmethod
     def classify(cls, score: float) -> "OpportunityLabel":
         if score >= 75:
-            return cls.HIGH_IMPACT_OPPORTUNITY
-        elif score >= 73:
-            return cls.FAIR_IMPACT_OPPORTUNITY
+            return cls.HIGH
         elif score >= 50:
-            return cls.GOOD_SUPPORTING_KEYWORD
-        elif score >= 48:
-            return cls.FAIRLY_GOOD_SUPPORTING_KEYWORD
+            return cls.MEDIUM
         else:
-            return cls.NICHE_LOW_IMPACT_OPPORTUNITY
+            return cls.LOW
 
 
 class StrategicFitLabel(str, Enum):
-    CORE_KEYWORD = "Core Keyword For This Page"
-    SUPPORTING_KEYWORD = "Supporting / Subtopic Keyword"
-    NOT_RECOMMENDED_KEYWORD = "Consider Another Page / Article"
+    LOW = "Low"
+    MEDIUM = "Medium"
+    HIGH = "High"
 
     @classmethod
     def classify(cls, score: float) -> "StrategicFitLabel":
         if score >= 80:
-            return cls.CORE_KEYWORD
+            return cls.HIGH
         elif score >= 50:
-            return cls.SUPPORTING_KEYWORD
+            return cls.MEDIUM
         else:
-            return cls.NOT_RECOMMENDED_KEYWORD
+            return cls.LOW
 
 
 class MetadataType(str, Enum):
