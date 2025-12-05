@@ -23,7 +23,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   const contentStore = useContentStore()
 
   // Constants
-  const SUGGESTED_TITLE_LENGTH = [50, 60]
+  const SUGGESTED_TITLE_LENGTH = [45, 60]
   const SUGGESTED_META_DESCRIPTION_LENGTH = [150, 160]
   const SUGGESTED_H1_LENGTH = 60
 
@@ -41,9 +41,10 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   const suggestedHeadlineDensity = ref(0)
   const suggestedExternalLinkDensity = ref(0)
   const suggestedInternalLinkDensity = ref(0)
-  const suggestedExternalLinkCount = ref(0)
-  const suggestedInternalLinkCount = ref(0)
-
+  const suggestedExternalLinkMinCount = ref(0)
+  const suggestedExternalLinkMaxCount = ref(0)
+  const suggestedInternalLinkMinCount = ref(0)
+  const suggestedInternalLinkMaxCount = ref(0)
   // Content analysis state
   const wordCount = ref(0)
   const headerCount = ref(0)
@@ -54,6 +55,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   const metaTitleLength = ref(0)
   const metaDescriptionLength = ref(0)
   const headingWordCount = ref(0)
+  const suggestedHeadingWordCountDensity = ref(0)
   const suggestedHeadingWordCountMin = ref(0)
   const suggestedHeadingWordCountMax = ref(0)
 
@@ -154,14 +156,11 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   }
 
   /**
-   * Calculate suggested heading word count range based on competitors
-   * Falls back to percentage-based range (5-15% of total word count) if competitor data unavailable
+   * Calculate suggested heading word count density based on competitors
    */
-  const calculateSuggestedHeadingWordCountRange = () => {
+  const calculateSuggestedHeadingWordCountDensity = () => {
     const competitors = contentStore.competitorAnalysis?.competitors ?? []
-
-    // Try to extract heading word counts from competitors
-    const headingWordCounts: number[] = []
+    const headingWordCountDensities: number[] = []
 
     competitors.forEach((competitor) => {
       let headingWords = 0
@@ -192,29 +191,16 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
       }
 
       if (headingWords > 0) {
-        headingWordCounts.push(headingWords)
+        const headingWordCountDensity =
+          (headingWords / competitor.word_count) * 1000
+        headingWordCountDensities.push(headingWordCountDensity)
       }
     })
 
-    if (headingWordCounts.length > 0) {
+    if (headingWordCountDensities.length > 0) {
       // Calculate min and max from competitor data with some tolerance
-      const median = calculateMedian(headingWordCounts)
-      const minPercent = 0.85 // 85% of median as minimum
-      const maxPercent = 1.15 // 115% of median as maximum
-
-      suggestedHeadingWordCountMin.value = Math.round(median * minPercent)
-      suggestedHeadingWordCountMax.value = Math.round(median * maxPercent)
-    } else {
-      // Fallback: use percentage of suggested word count (5-15% is reasonable for headings)
-      const minPercent = 0.05
-      const maxPercent = 0.15
-
-      suggestedHeadingWordCountMin.value = Math.round(
-        suggestedWordCount.value * minPercent
-      )
-      suggestedHeadingWordCountMax.value = Math.round(
-        suggestedWordCount.value * maxPercent
-      )
+      const median = calculateMedian(headingWordCountDensities)
+      suggestedHeadingWordCountDensity.value = median
     }
   }
 
@@ -225,7 +211,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     const competitors = contentStore.competitorAnalysis?.competitors ?? []
 
     if (competitors.length === 0) {
-      suggestedExternalLinkDensity.value = 18 // Default fallback value
+      suggestedExternalLinkDensity.value = 0 // Default fallback value
       return
     }
 
@@ -235,10 +221,10 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
         (competitor) =>
           (competitor.external_links / competitor.word_count) * 1000
       )
-      .filter((count) => count > 0 && isFinite(count)) // Filter out invalid counts and NaN/Infinity
+      .filter((density) => density > 0 && density < 50 && isFinite(density)) // Filter out invalid counts and NaN/Infinity
 
     if (externalLinkDensities.length === 0) {
-      suggestedExternalLinkDensity.value = 1 // Default fallback value if no valid counts
+      suggestedExternalLinkDensity.value = 0 // Default fallback value if no valid counts
       return
     }
 
@@ -252,7 +238,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     const competitors = contentStore.competitorAnalysis?.competitors ?? []
 
     if (competitors.length === 0) {
-      suggestedInternalLinkDensity.value = 18 // Default fallback value
+      suggestedInternalLinkDensity.value = 0 // Default fallback value
       return
     }
 
@@ -262,10 +248,10 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
         (competitor) =>
           (competitor.internal_links / competitor.word_count) * 1000
       )
-      .filter((count) => count > 0 && isFinite(count)) // Filter out invalid counts and NaN/Infinity
+      .filter((density) => density > 0 && density < 50 && isFinite(density)) // Filter out invalid counts and NaN/Infinity
 
     if (internalLinkDensities.length === 0) {
-      suggestedInternalLinkDensity.value = 18 // Default fallback value if no valid counts
+      suggestedInternalLinkDensity.value = 0 // Default fallback value if no valid counts
       return
     }
 
@@ -273,14 +259,53 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   }
 
   /**
+   * Calculate suggested heading word count based on current word count
+   */
+  const calculateSuggestedHeadingWordCounts = (wordCount: number) => {
+    const minPercent = 0.85 // 85% of median as minimum
+    const maxPercent = 1.15 // 115% of median as maximum
+
+    suggestedHeadingWordCountMin.value = Math.round(
+      (suggestedHeadingWordCountDensity.value * wordCount * minPercent) / 1000
+    )
+    suggestedHeadingWordCountMax.value = Math.round(
+      (suggestedHeadingWordCountDensity.value * wordCount * maxPercent) / 1000
+    )
+  }
+
+  /**
    * Calculate suggested link counts based on current word count and densities
    */
   const calculateSuggestedLinkCounts = (wordCount: number) => {
-    suggestedExternalLinkCount.value = Math.round(
-      (suggestedExternalLinkDensity.value * wordCount) / 1000
+    const minPercent = 0.85 // 85% of median as minimum
+    const maxPercent = 1.15 // 115% of median as maximum
+
+    suggestedExternalLinkMinCount.value = Math.round(
+      (suggestedExternalLinkDensity.value > 0
+        ? suggestedExternalLinkDensity.value * minPercent
+        : 1) *
+        (wordCount / 1000)
     )
-    suggestedInternalLinkCount.value = Math.round(
-      (suggestedInternalLinkDensity.value * wordCount) / 1000
+
+    suggestedExternalLinkMaxCount.value = Math.round(
+      (suggestedExternalLinkDensity.value > 0
+        ? suggestedExternalLinkDensity.value * maxPercent
+        : 3) *
+        (wordCount / 1000)
+    )
+
+    suggestedInternalLinkMinCount.value = Math.round(
+      (suggestedInternalLinkDensity.value > 0
+        ? suggestedInternalLinkDensity.value * minPercent
+        : 4) *
+        (wordCount / 1000)
+    )
+
+    suggestedInternalLinkMaxCount.value = Math.round(
+      (suggestedInternalLinkDensity.value > 0
+        ? suggestedInternalLinkDensity.value * maxPercent
+        : 8) *
+        (wordCount / 1000)
     )
   }
 
@@ -678,9 +703,11 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
    */
   const calculateLinkIssues = () => {
     linksIssues.internal_link_count =
-      internalLinkCount.value >= suggestedInternalLinkCount.value
+      internalLinkCount.value >= suggestedInternalLinkMinCount.value &&
+      internalLinkCount.value <= suggestedInternalLinkMaxCount.value
     linksIssues.external_link_count =
-      externalLinkCount.value >= suggestedExternalLinkCount.value
+      externalLinkCount.value >= suggestedExternalLinkMinCount.value &&
+      externalLinkCount.value <= suggestedExternalLinkMaxCount.value
   }
 
   /**
@@ -723,6 +750,9 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     headerCount.value = calculateHeaderCount(editor)
     h1Length.value = calculateH1Length(editor)
 
+    // Calculate suggested heading word count
+    calculateSuggestedHeadingWordCounts(wordCount.value)
+
     // Calculate suggested link counts based on current word count
     calculateSuggestedLinkCounts(wordCount.value)
 
@@ -757,7 +787,9 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
    * Get suggested link count (computed)
    */
   const suggestedLinkCount = computed(() => {
-    return suggestedExternalLinkCount.value + suggestedInternalLinkCount.value
+    return (
+      suggestedExternalLinkMinCount.value + suggestedInternalLinkMinCount.value
+    )
   })
 
   /**
@@ -852,7 +884,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     calculateSuggestedHeadlineDensity()
     calculateSuggestedExternalLinkDensity()
     calculateSuggestedInternalLinkDensity()
-    calculateSuggestedHeadingWordCountRange()
+    calculateSuggestedHeadingWordCountDensity()
   }
 
   return {
@@ -865,13 +897,18 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     suggestedWordCount,
     suggestedWordCountMin,
     suggestedWordCountMax,
+    suggestedHeadingWordCountDensity,
+    suggestedHeadingWordCountMin,
+    suggestedHeadingWordCountMax,
     suggestedHeadlineCount,
     suggestedHeadlineCountMin,
     suggestedHeadlineCountMax,
     suggestedExternalLinkDensity,
     suggestedInternalLinkDensity,
-    suggestedExternalLinkCount,
-    suggestedInternalLinkCount,
+    suggestedExternalLinkMinCount,
+    suggestedExternalLinkMaxCount,
+    suggestedInternalLinkMinCount,
+    suggestedInternalLinkMaxCount,
     suggestedLinkCount,
 
     // Content analysis state
@@ -884,8 +921,6 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     metaTitleLength,
     metaDescriptionLength,
     headingWordCount,
-    suggestedHeadingWordCountMin,
-    suggestedHeadingWordCountMax,
 
     // Issues state
     titleIssues,

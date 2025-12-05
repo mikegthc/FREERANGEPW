@@ -269,7 +269,7 @@
                         <Tooltip>
                           <TooltipTrigger as-child>
                             <span>
-                              {{ formatRelativeTime(row.original.updated_at) }}
+                              {{ formatRelativeTime(row.original.created_at) }}
                             </span>
                           </TooltipTrigger>
                           <TooltipContent>
@@ -301,7 +301,7 @@
                             {{ row.original.status }}
                           </div>
                         </TooltipTrigger>
-                        <TooltipContent>
+                        <TooltipContent class="max-w-sm">
                           <p>
                             {{
                               row.original.analysis_metadata?.process_error ||

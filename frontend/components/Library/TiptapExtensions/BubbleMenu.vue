@@ -327,7 +327,7 @@ const setLink = () => {
   // Get selection coordinates to position the popover
   const { state, view } = editor
   const { selection } = state
-  
+
   if (selection.empty) {
     // If no selection, use cursor position
     const coords = view.coordsAtPos(selection.from)
@@ -1134,6 +1134,10 @@ const insertSingle = (
 
   if (!htmlContent) {
     return
+  }
+
+  if (!looksLikeHtml(htmlContent)) {
+    htmlContent = decodeStringForNonHTML(htmlContent)
   }
 
   const from = Math.min(targetBlock.from, targetBlock.to)
