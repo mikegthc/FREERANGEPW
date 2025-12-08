@@ -19,7 +19,13 @@ from src.app.core.config import settings
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import update_task_status
 from src.app.models.seo import Brief, BriefKeyword, Keyword
-from src.app.services.semrush_service import SemrushKeywordDataRequest, SemrushService
+from src.app.services.semrush_service import (
+    KeywordMapping,
+    SemrushKeywordDataRequest,
+    SemrushService,
+    build_keyword_batches_with_mapping,
+    build_keyword_id_batches_with_mapping,
+)
 
 # Constants
 RETRY_DELAY = 5  # seconds
@@ -223,30 +229,16 @@ async def process_keyword_batches(
     # Get batch size from settings or use default
     batch_size = getattr(settings, "SEMRUSH_DATA_BATCH_SIZE", BATCH_SIZE)
 
+    batches = build_keyword_id_batches_with_mapping(
+        keywords_to_process=keywords_to_process,
+        max_batch_size=batch_size,
+        max_encoded_len=3500,  # 3500
+    )
+
     # Initialize counters
     total_keywords = len(keywords_to_process)
     successful = 0
     failed = 0
-
-    # Prepare batches
-    batches: list[dict[str, Any]] = []
-    current_batch = []
-    batch_mapping: dict[str, list[dict[str, int]]] = {}  # Maps keyword text to brief_keyword for each batch
-
-    for i, (brief_keyword, keyword_text) in enumerate(keywords_to_process):
-        current_batch.append(keyword_text)
-        if keyword_text not in batch_mapping:
-            batch_mapping[keyword_text] = []
-        # Store the IDs, not the objects themselves
-        batch_mapping[keyword_text].append(
-            {"brief_keyword_id": brief_keyword.id, "keyword_id": brief_keyword.keyword_id}
-        )
-
-        # When batch is full or this is the last item, add to batches
-        if len(current_batch) >= batch_size or i == total_keywords - 1:
-            batches.append({"keywords": current_batch.copy(), "mapping": batch_mapping.copy()})
-            current_batch = []
-            batch_mapping = {}
 
     # Update progress
     if redis and task_key:
@@ -341,7 +333,9 @@ async def process_keyword_batches(
 
 
 async def process_batch_results(
-    session: AsyncSession, batch: Mapping[str, Any], response_data: Sequence[Mapping[str, Any]]
+    session: AsyncSession,
+    batch: KeywordMapping,
+    response_data: Sequence[Mapping[str, Any]],
 ) -> tuple[int, int]:
     """Process a batch of SEMrush API results and update the database.
 
@@ -362,7 +356,7 @@ async def process_batch_results(
         keyword = item.get("keyword", "").lower().strip()
         if keyword:
             # Handle volume conversion
-            volume = item.get("volume", 0)
+            volume = item.get("volume", None)
             if isinstance(volume, str):
                 if volume == "0-10":
                     volume = 5  # Use average for range
@@ -370,23 +364,23 @@ async def process_batch_results(
                     try:
                         volume = int(volume.replace(",", ""))
                     except (ValueError, AttributeError):
-                        volume = 0
+                        volume = None
             elif isinstance(volume, (int, float)):
                 volume = int(volume)
             else:
-                volume = 0
+                volume = None
 
             # Handle KD conversion
-            kd = item.get("kd", 0)
+            kd = item.get("kd", None)
             if isinstance(kd, str):
                 try:
                     kd = int(kd.replace("%", ""))
                 except (ValueError, AttributeError):
-                    kd = 0
+                    kd = None
             elif isinstance(kd, (int, float)):
                 kd = int(kd)
             else:
-                kd = 0
+                kd = None
 
             # Store processed data
             keyword_data_map[keyword] = {"volume": volume, "kd": kd, "intents": item.get("intents", "")}
@@ -455,11 +449,11 @@ async def process_batch_results(
                         result = await session.execute(stmt)
                         brief_keyword = result.scalar_one()
 
-                        brief_keyword.volume = 0
-                        brief_keyword.kd = 0
+                        brief_keyword.volume = None
+                        brief_keyword.kd = None
                         brief_keyword.semrush_data = {
-                            "volume": 0,
-                            "kd": 0,
+                            "volume": None,
+                            "kd": None,
                             "intents": "",
                             "updated_at": datetime.now(UTC).isoformat(),
                             "no_data": True,

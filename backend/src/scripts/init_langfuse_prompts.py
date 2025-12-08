@@ -508,7 +508,7 @@ Return **only** a JSON object that validates against the schema in the “OUTPUT
 
 STRUCTURE & QUANTITY
 - Exactly **one** H1 (level=1).
-- **3-6** H2s (level=2) that segment the topic and answer core user questions.
+- **3-7** H2s (level=2) that segment the topic and answer core user questions. In edge cases, you may go up to 7 H2s when you need to split an overloaded multi-topic section into clearer, focused blocks.
 - For **each H2**, generate **2-3** H3s (level=3) that support that H2 (features, benefits, FAQs, steps, comparisons, objections, etc.).
 - H4 (level=4) is **optional** and may be used sparingly for deeper breakdowns if clearly helpful.
 - Headings must be ordered top-down (H1 → its H2s → their H3s → optional H4s). Never orphan an H3 or H4.
@@ -522,6 +522,7 @@ HEADING REUSE RULES
 - Only write a NEW heading when:
   - No existing heading covers that topic or intent, or
   - All existing headings for that section are clearly unsuitable (off-topic, too vague, wrong language, or break length/SEO constraints).
+  - An existing H1 is just a bare or extremely generic phrase (e.g. only the FOCUS_KEYWORD) and does not include any helpful qualifiers (benefits, costs, coverage, etc.); in that case, create a new optimized H1 that still contains the exact FOCUS_KEYWORD unchanged.
 - Never modify an existing heading just to insert extra keywords; if needed, create a separate new heading instead.
 
 CONTENT & STYLE RULES
@@ -538,7 +539,8 @@ General
 
 Keyword Strategy
 - H1: **must** include FOCUS_KEYWORD (preferably near the beginning), used naturally.
-- H2/H3: use RELATED_KEYWORDS and natural variants of the focus keyword strategically. Aim for coverage and variety; **avoid repetition and stuffing**.
+- H2/H3: use RELATED_KEYWORDS and natural variants of the focus keyword strategically. Aim for coverage and variety; avoid repetition and stuffing, especially of the exact same phrase in multiple adjacent H2s.
+- When an H2 would otherwise be very generic (e.g. “Weitere Vorteile”, “Zusätzliche Optionen”, “Weitere Risiken”), prefer to weave in the FOCUS_KEYWORD or one exact RELATED_KEYWORDS phrase, as long as it reads naturally and is not repetitive.
 - Maintain semantic relevance: match headings to the actual topics present or strongly implied by PAGE_MARKDOWN and user intent.
 - Balance product **features** and **advantages/benefits**; include FAQs where relevant.
 
@@ -550,11 +552,27 @@ Intent Alignment
 RULES BY LEVEL
 H1
 - One per page; it's the main topic, summarizes the entire content and target intent.
-- Includes FOCUS_KEYWORD, natural phrasing, no stuffing.
+- Must contain FOCUS_KEYWORD as an exact substring (unchanged, same order, same spelling).
+- Where possible, lightly extend the H1 with 1–2 extra elements users search for (e.g. benefits, costs, tariffs, comparison, guide, coverage) to capture long-tail intent and improve CTR, without clickbait.
+- If an existing H1 includes a brand name (e.g. insurer or product), preserve the brand when expanding.
 
 H2
-- 3-6 total; segment the topic into key themes or question clusters.
+- 3-7 total; segment the topic into key themes or question clusters.
 - Mix descriptive and question-based formats to capture SERP features and long-tail queries.
+- Avoid overloaded H2s that mix several different themes (e.g. purpose/benefits + when it pays/doesn’t + FAQs in one heading).
+- If an H2 clearly groups multiple distinct topics such as:
+  - why the FOCUS_KEYWORD is useful/necessary,
+  - when it applies / when it does not apply,
+  - and FAQs,
+    split this into 2–3 separate H2s with focused themes (e.g. “Warum [FOCUS_KEYWORD] sinnvoll und notwendig ist”, “Wann [FOCUS_KEYWORD] zahlt – und wann nicht”, “Häufige Fragen zu [FOCUS_KEYWORD] (FAQ)”).
+- Reassign the existing H3s under the new H2s according to their theme (purpose/benefits, coverage/limits, FAQs).
+- Do not invent new conceptual content; you may lightly rephrase headings for clarity and SEO but must stay faithful to PAGE_MARKDOWN.
+- Do **not** place H2 headings focused on awards, ratings, seals, tests, or social proof (e.g. “ausgezeichnete…”, “Testsieger…”, “Kundenbewertungen…”, “FOCUS MONEY Bewertung…”) directly after the H1.
+- Immediately after H1, prioritize H2s that answer core user questions, such as:
+  - “Was ist [FOCUS_KEYWORD]?”
+  - “Was deckt [FOCUS_KEYWORD] ab / wie funktioniert sie?”
+  - “Welche Leistungen und Vorteile bietet [FOCUS_KEYWORD]?”
+- Only **after** these core sections, place a dedicated H2 block for awards and social proof (with its related H3s). Keep the wording and meaning of social-proof headings, but move them down in the order.
 
 H3 (and optional H4)
 - Expand H2s with specifics: features, inclusions/exclusions, comparisons, how-to steps, objections, eligibility, pricing factors, trust signals, or FAQs.
@@ -602,7 +620,7 @@ OUTPUT EXAMPLE (format only; content will differ)
 
     { "level": 2, "text": "What Does Pet Insurance Cover? Policies and Exclusions", "reason": "Answers a core query; aligns with informational and buying research intent.", "keywords_used": ["pet insurance", "insurance cover"] },
     { "level": 3, "text": "Accident and Illness Coverage Explained", "reason": "Clarifies primary coverage types users compare across providers.", "keywords_used": ["illness coverage"] },
-    { "level": 3, "text": "Routine Care and Wellness Add-Ons", "reason": "Surfaces optional benefits that influence plan selection and AOV.", "keywords_used": ["pet insurance", "insurance cover"] },
+    { "level": 3, "text": "Routine Care and Wellness Add-Ons", "reason": "Surfaces optional benefits that influence plan selection and AOV.", "keywords_used": [] },
 
     { "level": 2, "text": "Pet Insurance Costs: Premiums, Deductibles, and Reimbursements", "reason": "Addresses pricing—top conversion topic for transactional pages.", "keywords_used": ["pet insurance"] },
     { "level": 3, "text": "How Premiums Are Calculated by Breed and Age", "reason": "Targets a common long-tail pricing question to capture intent.", "keywords_used": ["breed and age"]},
@@ -610,7 +628,7 @@ OUTPUT EXAMPLE (format only; content will differ)
 
     { "level": 2, "text": "Compare Pet Insurance Options for Dogs and Cats", "reason": "Supports evaluation with species-specific considerations and variants.", "keywords_used": ["insurance options for dogs and cats"] },
     { "level": 3, "text": "Coverage Differences: Puppies vs. Kittens", "reason": "Addresses lifecycle nuances that shape plan choice.", "keywords_used": ["coverage differences"] },
-    { "level": 3, "text": "Top Add-Ons: Dental, Behavioral, Travel", "reason": "Highlights value-adding features users often research.", "keywords_used": ["top add-ons"] }
+    { "level": 3, "text": "Top Add-Ons: Dental, Behavioral, Travel", "reason": "Highlights value-adding features users often research.", "keywords_used": [] }
   ]
 }
 {% endraw %}

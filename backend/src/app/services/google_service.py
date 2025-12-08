@@ -33,7 +33,7 @@ class GoogleService:
                 name="gsc-api",
                 failure_threshold=3,
                 recovery_timeout=120,
-                timeout=60.0,  # Lower the timeout from 60s to 45s to fail faster
+                timeout=90.0,  # Lower the timeout from 60s to 45s to fail faster
             )
             if worker_ctx:
                 worker_ctx["gsc_circuit"] = self.circuit_breaker
