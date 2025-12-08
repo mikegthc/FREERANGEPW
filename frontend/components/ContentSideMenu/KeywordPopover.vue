@@ -6,14 +6,17 @@
         class="p-0">
         <div class="flex flex-col gap-0.5">
           <div
-            class="w-3 h-[3px] rounded bg-amber-500"
-            title="Rankability: Medium"></div>
+            class="w-3 h-[3px] rounded"
+            :class="getButtonColorClass(suggestion.rankability_label)"
+            title="Rankability: {{ suggestion.rankability_label }}"></div>
           <div
-            class="w-3 h-[3px] rounded bg-amber-500"
-            title="Opportunity: Medium"></div>
+            class="w-3 h-[3px] rounded"
+            :class="getButtonColorClass(suggestion.opportunity_label)"
+            title="Opportunity: {{ suggestion.opportunity_label }}"></div>
           <div
-            class="w-3 h-[3px] rounded bg-red-500"
-            title="Strategic Fit: Low"></div>
+            class="w-3 h-[3px] rounded"
+            :class="getButtonColorClass(suggestion.strategic_fit_label)"
+            title="Strategic Fit: {{ suggestion.strategic_fit_label }}"></div>
         </div>
       </Button>
     </PopoverTrigger>
@@ -23,14 +26,14 @@
       <div class="space-y-0">
         <div class="bg-white px-3 pt-4 pb-4 relative">
           <h3 class="text-base font-semibold text-foreground mb-4 text-center">
-            elektrofahrzeug versicherung
+            {{ suggestion.keyword }}
           </h3>
           <div class="flex items-center justify-between gap-1 px-1">
             <div class="flex flex-col items-center flex-1">
               <span
                 class="text-2xl font-semibold mb-0.5"
-                :class="getScoreInfo(20).color">
-                79
+                :class="getScoreInfo(suggestion.score * 100).color">
+                {{ Math.round(suggestion.score * 100) }}%
               </span>
               <span
                 class="text-[10px] text-muted-foreground uppercase tracking-wide">
@@ -39,7 +42,7 @@
             </div>
             <div class="flex flex-col items-center flex-1">
               <span class="text-2xl font-semibold text-foreground mb-0.5">
-                0
+                {{ suggestion.count }}
               </span>
               <span
                 class="text-[10px] text-muted-foreground uppercase tracking-wide">
@@ -48,7 +51,7 @@
             </div>
             <div class="flex flex-col items-center flex-1">
               <span class="text-2xl font-semibold text-foreground mb-0.5">
-                6
+                {{ suggestion.recomendedKeywordCount }}
               </span>
               <span
                 class="text-[10px] text-muted-foreground uppercase tracking-wide">
@@ -86,12 +89,23 @@
                 </TooltipProvider>
               </div>
               <span
-                class="px-2 py-0.5 rounded text-xs font-medium border w-[46px] flex items-center justify-center text-green-600 bg-green-50 border-green-200">
-                High
+                class="px-2 py-0.5 rounded text-xs font-medium border w-[46px] flex items-center justify-center"
+                :class="getScoreClass(suggestion.rankability_label)">
+                {{ getScoreLabel(suggestion.rankability_label) }}
               </span>
             </div>
             <div>
-              <span class="text-sm text-muted-foreground">🚀 Quick win</span>
+              <span class="text-sm text-muted-foreground">
+                {{
+                  suggestion.rankability_label === 'High' ? '🚀 Quick win' : ''
+                }}
+                {{
+                  suggestion.rankability_label === 'Medium' ? '🌤️ Moderate' : ''
+                }}
+                {{
+                  suggestion.rankability_label === 'Low' ? '🥊 Competitive' : ''
+                }}
+              </span>
             </div>
           </div>
           <div>
@@ -119,12 +133,29 @@
                 </TooltipProvider>
               </div>
               <span
-                class="px-2 py-0.5 rounded text-xs font-medium border w-[46px] flex items-center justify-center text-green-600 bg-green-50 border-green-200">
-                High
+                class="px-2 py-0.5 rounded text-xs font-medium border w-[46px] flex items-center justify-center"
+                :class="getScoreClass(suggestion.opportunity_label)">
+                {{ getScoreLabel(suggestion.opportunity_label) }}
               </span>
             </div>
             <div>
-              <span class="text-sm text-muted-foreground">🎯 High-impact</span>
+              <span class="text-sm text-muted-foreground">
+                {{
+                  suggestion.opportunity_label === 'High'
+                    ? '🎯 High-impact'
+                    : ''
+                }}
+                {{
+                  suggestion.opportunity_label === 'Medium'
+                    ? '📌 Good supporting keyword'
+                    : ''
+                }}
+                {{
+                  suggestion.opportunity_label === 'Low'
+                    ? '🌱 Niche keyword'
+                    : ''
+                }}
+              </span>
             </div>
           </div>
           <div>
@@ -152,13 +183,28 @@
                 </TooltipProvider>
               </div>
               <span
-                class="px-2 py-0.5 rounded text-xs font-medium border w-[46px] flex items-center justify-center text-red-600 bg-red-50 border-red-200">
-                Low
+                class="px-2 py-0.5 rounded text-xs font-medium border w-[46px] flex items-center justify-center"
+                :class="getScoreClass(suggestion.strategic_fit_label)">
+                {{ getScoreLabel(suggestion.strategic_fit_label) }}
               </span>
             </div>
             <div>
               <span class="text-sm text-muted-foreground">
-                🔄 Consider another page
+                {{
+                  suggestion.strategic_fit_label === 'High'
+                    ? '🏆 Core keyword'
+                    : ''
+                }}
+                {{
+                  suggestion.strategic_fit_label === 'Medium'
+                    ? '🤝 Supporting keyword'
+                    : ''
+                }}
+                {{
+                  suggestion.strategic_fit_label === 'Low'
+                    ? '🔄 Consider another page'
+                    : ''
+                }}
               </span>
             </div>
           </div>
@@ -183,7 +229,7 @@
                 <div class="flex justify-between text-xs">
                   <span class="text-foreground">Similarity:</span>
                   <span class="font-medium text-muted-foreground">
-                    {{ Math.round(keyword.cosine_similarity * 100) }}% •
+                    {{ Math.round(suggestion.cosine_similarity * 100) }}% •
                     {{ Math.round(scoring.weights[3] * 100) }}%
                     <sup>*</sup>
                   </span>
@@ -192,9 +238,14 @@
                   <span class="text-foreground">Intent:</span>
                   <span class="font-medium text-muted-foreground">
                     <template
-                      v-for="intent in keyword.intents"
+                      v-for="intent in suggestion.intents"
                       :key="intent">
-                      {{ intentTitleObject[intent] ?? intent }} •
+                      {{
+                        intentTitleObject[
+                          intent as keyof typeof intentTitleObject
+                        ] ?? intent
+                      }}
+                      •
                     </template>
                     {{ Math.round(scoring.weights[0] * 100) }}%
                     <sup>*</sup>
@@ -203,7 +254,7 @@
                 <div class="flex justify-between text-xs">
                   <span class="text-foreground">Difficulty:</span>
                   <span class="font-medium text-muted-foreground">
-                    {{ Math.round(keyword.kd) }}% •
+                    {{ Math.round(suggestion.kd) }}% •
                     {{ Math.round(scoring.weights[4] * 100) }}%
                     <sup>*</sup>
                   </span>
@@ -211,7 +262,7 @@
                 <div class="flex justify-between text-xs">
                   <span class="text-foreground">Volume:</span>
                   <span class="font-medium text-muted-foreground">
-                    {{ formatAbbreviatedNumber(keyword.volume) }} •
+                    {{ formatAbbreviatedNumber(suggestion.volume) }} •
                     {{ Math.round(scoring.weights[1] * 100) }}%
                     <sup>*</sup>
                   </span>
@@ -219,7 +270,7 @@
                 <div class="flex justify-between text-xs">
                   <span class="text-foreground">Competitor Gap:</span>
                   <span class="font-medium text-muted-foreground">
-                    {{ keyword.gap ? 'High' : 'Low' }} •
+                    {{ suggestion.gap ? 'High' : 'Low' }} •
                     {{ Math.round(scoring.weights[2] * 100) }}%
                     <sup>*</sup>
                   </span>
@@ -245,15 +296,31 @@
 <script setup lang="ts">
 import { LucideInfo } from 'lucide-vue-next'
 import { getScoreInfo } from '~/utils/metricUtils'
+type MetricLevel = 'High' | 'Medium' | 'Low'
 
-const { keyword, scoring } = defineProps(['keyword', 'scoring'])
-
-console.log(keyword)
+const { suggestion, scoring } = defineProps(['suggestion', 'scoring'])
 
 const intentTitleObject = {
   I: 'Informational',
   N: 'Navigational',
   T: 'Transactional',
   C: 'Commercial'
+}
+
+const getScoreClass = (score: string) => {
+  if (score === 'High') return 'text-green-600 bg-green-50 border-green-200'
+  if (score === 'Medium')
+    return 'text-yellow-600 bg-yellow-50 border-yellow-200'
+  if (score === 'Low') return 'text-red-600 bg-red-50 border-red-200'
+}
+
+const getScoreLabel = (score: string) => {
+  return score === 'Medium' ? 'Med' : score
+}
+
+const getButtonColorClass = (level: MetricLevel) => {
+  if (level === 'High') return 'bg-emerald-500'
+  if (level === 'Medium') return 'bg-amber-500'
+  return 'bg-red-500' // Low
 }
 </script>

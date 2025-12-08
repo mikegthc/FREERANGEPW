@@ -184,8 +184,9 @@
           </TooltipProvider>
 
           <div class="flex items-center gap-2">
-            <ContentSideMenuKeywordPopover :keyword="suggestion"
-            :scoring="scoringData"" />
+            <ContentSideMenuKeywordPopover
+              :suggestion="suggestion"
+              :scoring="scoringData" />
           </div>
           <div class="flex-1 min-w-0">
             <p class="text-sm text-foreground">{{ suggestion.keyword }}</p>
