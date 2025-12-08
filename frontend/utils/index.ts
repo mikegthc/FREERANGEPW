@@ -139,6 +139,15 @@ const removeHttpsFromUrl = (url?: string | null): string => {
   return url.replace(/^https?:\/\//i, '')
 }
 
+const formatAbbreviatedNumber = (volume: number, decimals = 1): string => {
+  const formatWithDecimals = (value: number, suffix: string): string =>
+    `${Number(value.toFixed(decimals))}${suffix}`
+
+  if (volume >= 1000000) return formatWithDecimals(volume / 1000000, 'M')
+  if (volume >= 1000) return formatWithDecimals(volume / 1000, 'K')
+  return volume.toString()
+}
+
 export {
   truncate,
   getInitials,
@@ -147,5 +156,6 @@ export {
   formatDateTime,
   formatRelativeTime,
   copyToClipboard,
-  removeHttpsFromUrl
+  removeHttpsFromUrl,
+  formatAbbreviatedNumber
 }
