@@ -8,12 +8,15 @@
         class="flex h-14 px-6 py-3 justify-between items-center self-stretch border-b color-border">
         <div>{{ 'Projects' }}</div>
         <div class="flex justify-end items-center gap-2">
-          <ProjectCreateForm />
+          <ProjectCreateForm
+            ref="projectCreateFormRef"
+            @modal-closed="clearRename"
+            :project="projectToEdit" />
           <ThemeToggle />
         </div>
       </div>
       <div class="p-6 self-stretch">
-        <ProjectIndexDataTable />
+        <ProjectIndexDataTable @rename="handleRename" />
       </div>
     </div>
   </div>
@@ -31,5 +34,14 @@ const redirectCookie = useCookie('redirect')
 if (redirectCookie.value) {
   navigateTo(redirectCookie.value)
   redirectCookie.value = null
+}
+
+const projectToEdit = ref<Project | null>(null)
+const handleRename = (project: Project) => {
+  projectToEdit.value = project
+}
+
+const clearRename = () => {
+  projectToEdit.value = null
 }
 </script>

@@ -74,7 +74,9 @@ export const useProjectsStore = defineStore('projects', () => {
   const updateProject = async (id: number, project: { title: string }) => {
     try {
       const response = await ProjectService.updateProject(id, project)
-      projects.value.push(response)
+      projects.value = projects.value.map((p) =>
+        p.id === id ? { ...p, title: project.title } : p
+      )
     } catch (error) {
       console.error('[DEBUG] Error creating project:', error)
       throw error

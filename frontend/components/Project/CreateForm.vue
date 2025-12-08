@@ -8,9 +8,15 @@
     <DialogContent class="sm:max-w-[600px]">
       <form @submit="onSubmit">
         <DialogHeader>
-          <DialogTitle class="text-xl">Create New Project</DialogTitle>
+          <DialogTitle class="text-xl">
+            {{ project ? 'Rename Project' : 'Create New Project' }}
+          </DialogTitle>
           <DialogDescription>
-            Enter a name for your new project
+            {{
+              project
+                ? 'Enter a new name for your project'
+                : 'Enter a name for your new project'
+            }}
           </DialogDescription>
         </DialogHeader>
         <div class="grid gap-4 py-4">
@@ -37,7 +43,9 @@
             @click="toggleDialog">
             Cancel
           </Button>
-          <Button type="submit">Create Project</Button>
+          <Button type="submit">
+            {{ project ? 'Rename' : 'Create' }}
+          </Button>
         </DialogFooter>
       </form>
     </DialogContent>
@@ -53,11 +61,37 @@ import { useForm } from 'vee-validate'
 import { eventbus } from '~/utils/eventbus'
 import { useProjectsStore } from '~/store/projects'
 
-const { createProject } = useProjectsStore()
+const { createProject, updateProject } = useProjectsStore()
 
 const isOpen = ref<boolean>(false)
 
 const { toast } = useToast()
+
+const props = defineProps<{
+  project: Project | null
+}>()
+
+const emit = defineEmits<{
+  (e: 'modal-closed'): void
+}>()
+
+watch(
+  () => props.project,
+  (newVal: Project | null, oldVal: Project | null) => {
+    if (newVal) {
+      isOpen.value = true
+      form.setValues({
+        title: newVal.title
+      })
+    }
+  }
+)
+
+watch(isOpen, (newVal: boolean, oldVal: boolean) => {
+  if (!newVal && oldVal) {
+    emit('modal-closed')
+  }
+})
 
 const formSchema = toTypedSchema(
   z.object({
@@ -73,18 +107,32 @@ const onSubmit = form.handleSubmit(async (values) => {
   console.log('Form submit with values:', values)
   isOpen.value = false
   try {
-    await createProject(values)
+    if (props.project) {
+      await updateProject(props.project.id, values)
+    } else {
+      await createProject(values)
+    }
 
     toast({
-      title: 'Project Added Successfully'
+      title: props.project
+        ? 'Project Updated Successfully'
+        : 'Project Added Successfully'
     })
   } catch (error) {
     console.error('Error creating project:', error)
-    toast({
-      title: 'Error Adding Project',
-      description: 'Failed to create project',
-      variant: 'destructive'
-    })
+    if (props.project) {
+      toast({
+        title: 'Error Updating Project',
+        description: 'Failed to update project',
+        variant: 'destructive'
+      })
+    } else {
+      toast({
+        title: 'Error Adding Project',
+        description: 'Failed to create project',
+        variant: 'destructive'
+      })
+    }
   }
 })
 

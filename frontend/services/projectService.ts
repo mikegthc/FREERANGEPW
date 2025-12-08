@@ -20,13 +20,13 @@ const fetchProjects = (query: any) =>
 
 const fetchProject = (id: string) => $fetch<Project>(`/api/projects/${id}`)
 
-const createProject = (project: { name: string }) =>
+const createProject = (project: { title: string }) =>
   $fetch<Project>(`/api/projects`, {
     method: 'POST',
     body: project
   })
 
-const updateProject = (id: string, project: Project) =>
+const updateProject = (id: string, project: { title: string }) =>
   $fetch<Project>(`/api/projects/${id}`, {
     method: 'PUT',
     body: project

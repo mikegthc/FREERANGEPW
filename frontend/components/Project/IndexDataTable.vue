@@ -77,6 +77,10 @@
                         <LucideMoreHorizontal class="w-4 h-4" />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent>
+                        <DropdownMenuItem @click="renameProject(row.original)">
+                          <LucideFileEdit class="mr-2 h-4 w-4" />
+                          Rename
+                        </DropdownMenuItem>
                         <DropdownMenuItem
                           @click="projectToDelete = row.original"
                           class="text-red-600">
@@ -248,6 +252,10 @@ const { toast } = useToast()
 
 const projectStore = useProjectsStore()
 
+const emit = defineEmits<{
+  (e: 'rename', project: Project): void
+}>()
+
 const filteredLanguage = ref('')
 const filteredStatus = ref('')
 const searchQuery = ref('')
@@ -287,7 +295,6 @@ const pagination = ref<PaginationState>({
 // Create a computed property for table data to ensure reactivity
 // Return a new array reference to ensure Vue detects changes
 const tableData = computed(() => {
-  console.log('projectStore.projects', projectStore.projects)
   return [...projectStore.projects] as Project[]
 })
 
@@ -393,6 +400,10 @@ const dialogDescription = computed(() => {
   if (!projectToDelete.value) return ''
   return `Are you sure you want to delete "${projectToDelete.value.title}"? This action cannot be undone.`
 })
+
+const renameProject = (project: Project) => {
+  emit('rename', project)
+}
 
 const tableRowClicked = (row: Row<ApiDocument>, event?: Event) => {
   console.log('row clicked', row)
