@@ -1780,7 +1780,12 @@ async def extract_keywords(ctx: Mapping[str, Any], document_id: int, force: bool
 
 
 # Worker-compatible entry point for snapshot processing
-@observe(name="extract_keywords_from_snapshot", as_type="span")
+@observe(
+    name="extract_keywords_from_snapshot",
+    as_type="span",
+    capture_input=False,
+    capture_output=False,
+)
 async def extract_keywords_from_snapshot(
     ctx: dict[str, Any], snapshot_id: int, document_id: int, source: str = "tracked_page", force: bool = False
 ) -> str:
@@ -2050,7 +2055,12 @@ async def extract_keywords_from_snapshot(
         raise Exception(f"Failed to extract keywords: {str(e)}")
 
 
-@observe(name="extract_keywords_from_snippets", as_type="span")
+@observe(
+    name="extract_keywords_from_snippets",
+    as_type="span",
+    capture_input=False,
+    capture_output=False,
+)
 async def extract_keywords_from_snippets(
     ctx: MutableMapping[str, Any], document_id: int, force: bool = False
 ) -> dict[str, Any]:
