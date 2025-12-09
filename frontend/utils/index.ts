@@ -18,8 +18,8 @@ const getInitials = (name: string) => {
 }
 
 type ScoreItem = {
-  volume: number
-  kd: number
+  volume?: number | null
+  kd?: number | null
   gap?: boolean
   intent_score: number
   cosine_similarity?: number | null
@@ -43,25 +43,35 @@ function getKDScore(kd: number) {
 }
 
 function getCalculatedScore(item: ScoreItem, scoreConstants: ScoreWeights) {
-  const total =
-    (scoreConstants.difficulty +
-      scoreConstants.volume +
-      scoreConstants.gap +
-      scoreConstants.similarity +
-      scoreConstants.intent) *
-    100
-  const volumeScore = getSearchVolumeScore(item.volume)
-  const kdScore = getKDScore(item.kd)
+  let totalConstants = 0
+  let scoreTotal = 0
 
-  const score =
-    total === 0
-      ? 0
-      : (scoreConstants.difficulty * kdScore +
-          scoreConstants.volume * volumeScore +
-          scoreConstants.gap * (item.gap ? 100 : 0) +
-          scoreConstants.intent * item.intent_score * 100 +
-          scoreConstants.similarity * (item.cosine_similarity ?? 0) * 100) /
-        total
+  if (item.kd !== null && item.kd !== undefined) {
+    scoreTotal += scoreConstants.difficulty * getKDScore(item.kd)
+    totalConstants += scoreConstants.difficulty
+  }
+
+  if (item.volume !== null && item.volume !== undefined) {
+    scoreTotal += scoreConstants.volume * getSearchVolumeScore(item.volume)
+    totalConstants += scoreConstants.volume
+  }
+
+  if (item.gap !== null && item.gap !== undefined) {
+    scoreTotal += scoreConstants.gap * (item.gap ? 100 : 0)
+    totalConstants += scoreConstants.gap
+  }
+
+  if (item.intent_score !== null && item.intent_score !== undefined) {
+    scoreTotal += scoreConstants.intent * item.intent_score * 100
+    totalConstants += scoreConstants.intent
+  }
+
+  if (item.cosine_similarity !== null && item.cosine_similarity !== undefined) {
+    scoreTotal += scoreConstants.similarity * item.cosine_similarity * 100
+    totalConstants += scoreConstants.similarity
+  }
+
+  const score = totalConstants === 0 ? 0 : scoreTotal / totalConstants / 100
 
   return score
 }

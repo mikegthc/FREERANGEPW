@@ -253,17 +253,59 @@
                 </div>
                 <div class="flex justify-between text-xs">
                   <span class="text-foreground">Difficulty:</span>
-                  <span class="font-medium text-muted-foreground">
-                    {{ Math.round(suggestion.kd) }}% •
-                    {{ Math.round(scoring.weights[4] * 100) }}%
+                  <span
+                    class="flex items-center font-medium text-muted-foreground">
+                    <template
+                      v-if="
+                        suggestion.kd !== null && suggestion.kd !== undefined
+                      ">
+                      {{ Math.round(suggestion.kd) }}%
+                    </template>
+                    <TooltipProvider v-else>
+                      <Tooltip>
+                        <TooltipTrigger as-child>
+                          <div
+                            class="inline justify-center cursor-pointer text-base">
+                            <LucideMinus
+                              className="w-3 h-3"
+                              :strokeWidth="1" />
+                          </div>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>This data is not available.</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                    • {{ Math.round(scoring.weights[4] * 100) }}%
                     <sup>*</sup>
                   </span>
                 </div>
                 <div class="flex justify-between text-xs">
                   <span class="text-foreground">Volume:</span>
-                  <span class="font-medium text-muted-foreground">
-                    {{ formatAbbreviatedNumber(suggestion.volume) }} •
-                    {{ Math.round(scoring.weights[1] * 100) }}%
+                  <span
+                    class="flex items-center font-medium text-muted-foreground">
+                    <template
+                      v-if="
+                        suggestion.volume !== null &&
+                        suggestion.volume !== undefined
+                      ">
+                      {{ formatAbbreviatedNumber(suggestion.volume) }}%
+                    </template>
+                    <TooltipProvider v-else>
+                      <Tooltip>
+                        <TooltipTrigger as-child>
+                          <div class="inline-block cursor-pointer text-base">
+                            <LucideMinus
+                              className="w-4 h-4"
+                              :strokeWidth="1" />
+                          </div>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          <p>This data is not available.</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                    • {{ Math.round(scoring.weights[1] * 100) }}%
                     <sup>*</sup>
                   </span>
                 </div>
@@ -294,9 +336,9 @@
 </template>
 
 <script setup lang="ts">
-import { LucideInfo } from 'lucide-vue-next'
+import { LucideInfo, LucideMinus } from 'lucide-vue-next'
 import { getScoreInfo } from '~/utils/metricUtils'
-type MetricLevel = 'High' | 'Medium' | 'Low'
+type MetricLevel = 'High' | 'Medium' | 'Low' | 'Unknown'
 
 const { suggestion, scoring } = defineProps(['suggestion', 'scoring'])
 
@@ -312,6 +354,7 @@ const getScoreClass = (score: string) => {
   if (score === 'Medium')
     return 'text-yellow-600 bg-yellow-50 border-yellow-200'
   if (score === 'Low') return 'text-red-600 bg-red-50 border-red-200'
+  return 'text-gray-600 bg-gray-50 border-gray-200'
 }
 
 const getScoreLabel = (score: string) => {
@@ -321,6 +364,7 @@ const getScoreLabel = (score: string) => {
 const getButtonColorClass = (level: MetricLevel) => {
   if (level === 'High') return 'bg-emerald-500'
   if (level === 'Medium') return 'bg-amber-500'
-  return 'bg-red-500' // Low
+  if (level === 'Low') return 'bg-red-500'
+  return 'bg-gray-500' // Low
 }
 </script>
