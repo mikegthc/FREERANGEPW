@@ -407,6 +407,7 @@ export const useDocumentStore = defineStore('documents', () => {
           updated_at: doc.updated_at,
           tenant_id: doc.tenant_id,
           description: doc.description,
+          project_id: doc.project_id,
           status: doc.status,
           priority: doc.priority,
           analysis_metadata: doc.analysis_metadata,

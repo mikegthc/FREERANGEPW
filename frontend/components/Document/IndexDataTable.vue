@@ -88,6 +88,10 @@
                 Document
               </TableHead>
               <TableHead
+                class="text-center w-36 font-medium text-muted-foreground">
+                Project
+              </TableHead>
+              <TableHead
                 class="text-center w-24 font-medium text-muted-foreground">
                 Created by
               </TableHead>
@@ -109,7 +113,8 @@
           </TableHeader>
           <TableBody>
             <TableRow v-if="store.isLoading && !store.documentsFetched">
-              <TableCell :colspan="mode === 'seo_brief' ? 7 : 6">
+              <TableCell
+                :colspan="mode === 'seo_brief' && isMultipleTenants ? 8 : 7">
                 <div class="flex items-center space-x-4 p-4">
                   <Skeleton class="h-12 w-12" />
                   {{ store.isLoading }} {{ store.documentsFetched }}
@@ -226,6 +231,15 @@
                           </div>
                         </div>
                       </div>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div
+                      class="flex flex-col items-center justify-center w-full gap-2 color-text-muted py-4 px-2 text-sm min-w-[140px]">
+                      <DocumentIndexDataTableCellProject
+                        :project-id="row.original.project_id"
+                        :document-id="row.original.id.toString()"
+                        :mode="mode" />
                     </div>
                   </TableCell>
                   <TableCell>
@@ -391,7 +405,7 @@
             <TableRow
               v-if="!table.getRowModel().rows?.length && !isCreatingDocument">
               <TableCell
-                :colspan="mode === 'seo_brief' ? 7 : 6"
+                :colspan="mode === 'seo_brief' && isMultipleTenants ? 8 : 7"
                 class="h-24 text-center">
                 No results.
               </TableCell>
@@ -538,6 +552,7 @@ import {
 } from '~/components/ui/dialog'
 import { useDocumentStore } from '~/store/document'
 import { useContentsStore } from '~/store/contents'
+import { useProjectsStore } from '~/store/projects'
 import { useToast } from '~/components/ui/toast'
 import { useHead } from '#imports'
 import { navigateTo } from '#app'
@@ -603,6 +618,7 @@ interface BriefMetadata {
 interface ApiDocument {
   id: string | number
   tenant_id: number
+  project_id?: number | null
   title: string
   description?: string
   status: string
@@ -634,6 +650,7 @@ const TENANT_FILTER_KEY = 'tenant_filter'
 
 const documentStore = useDocumentStore()
 const contentsStore = useContentsStore()
+const projectsStore = useProjectsStore()
 
 const selectedStore = computed(() =>
   mode.value === 'seo_brief' ? documentStore : contentsStore
@@ -791,6 +808,7 @@ onUnmounted(() => {
 onMounted(async () => {
   // Fetch tenants for both modes (needed for tenant filter)
   await documentStore.fetchTenants()
+  await projectsStore.fetchProjects()
 
   if (mode.value === 'seo_brief') {
     eventbus.on('documentCreated', documentCreated as any)
