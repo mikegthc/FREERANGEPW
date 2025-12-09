@@ -69,7 +69,7 @@ async def get_documents(
                 ContentOptimization.brief_id == BriefForCO.id,
             ),
         )
-        .where(Doc.is_deleted.is_(False))
+        .where(Doc.is_deleted.is_(False), Doc.display.is_(True))
     )
 
     # 3️⃣ permissions

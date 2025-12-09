@@ -8,6 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.inspection import inspect as sa_inspect
+from sqlalchemy.orm import attributes
 
 from src.app.core.db.crud_base import BaseCRUD
 from src.app.core.utils.common import get_lexorank, get_n_lexorank
@@ -49,7 +50,7 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
             raise HTTPException(status_code=404, detail="Tenant not found")
 
         brief_query = select(Brief).where(
-            Brief.id == obj_in.brief_id and Brief.tenant_id == obj_in.tenant_id
+            Brief.id == obj_in.brief_id, Brief.tenant_id == obj_in.tenant_id
         )
         brief = (await db.execute(brief_query)).scalar_one_or_none()
         if not brief:
@@ -61,6 +62,8 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
             obj_data["title"] = brief.title
         if not obj_data.get("description"):
             obj_data["description"] = brief.description
+
+        obj_data.pop("brief", None)
 
         # Create brief without URL
         db_obj = self.model(**obj_data)
@@ -74,6 +77,24 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
         if not db_obj.created_by_id:
             raise HTTPException(status_code=400, detail="created_by_id is required")
 
+        # Add to session and flush to get ID
+        db.add(db_obj)
+        await db.commit()
+        return db_obj
+
+    async def initialize_from_brief(
+        self,
+        db: AsyncSession,
+        db_obj: ContentOptimization,
+    ) -> ContentOptimization:
+        """Ensure page_snapshot_id and page_contents are populated from the brief's latest snapshot.
+
+        Safe to call multiple times (idempotent).
+        """
+        # If already initialized, nothing to do
+        if db_obj.page_snapshot_id and db_obj.page_contents:
+            return db_obj
+
         stmt_psidx = (
             select(PageSnapshot.id)
             .join(PageSnapshot.tracked_page)
@@ -81,21 +102,33 @@ class ContentOptimizationCRUD(BaseCRUD[ContentOptimization, ContentOptimizationC
             .order_by(PageSnapshot.created_at.desc())
             .limit(1)
         )
+        page_snapshot_id = (await db.execute(stmt_psidx)).scalar_one_or_none()
 
-        if (page_snapshot_id := (await db.execute(stmt_psidx)).scalar_one_or_none()) is None:
-            raise HTTPException(status_code=404, detail="No page snapshot found for the tracked page")
+        if not page_snapshot_id:
+            # Brief may still be processing or something failed; just return as-is
+            return db_obj
 
         db_obj.page_snapshot_id = page_snapshot_id
 
         initial_page_contents = await self._get_initial_page_contents(
-            db, content_optimization_id=db_obj.id, snapshot_id=db_obj.page_snapshot_id
+            db,
+            content_optimization_id=db_obj.id,
+            snapshot_id=page_snapshot_id,
         )
         if initial_page_contents:
-            db_obj.page_contents = initial_page_contents
+            # 1) persist the children
+            db.add_all(initial_page_contents)
 
-        # Add to session and flush to get ID
-        db.add(db_obj)
+            # 2) tell SQLAlchemy "this relationship is loaded with these values"
+            #    without triggering lazy load:
+            attributes.set_committed_value(
+                db_obj, "page_contents", initial_page_contents
+            )
+        # Set status to draft
+        db_obj.status = "draft"
+
         await db.commit()
+        await db.refresh(db_obj)
         return db_obj
 
     async def get_by_tenant(

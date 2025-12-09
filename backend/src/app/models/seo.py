@@ -74,6 +74,7 @@ class Document(UserTrackedBase):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(30), default="draft")
     focus_keyword: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    display: Mapped[bool] = mapped_column(Boolean, default=True)
 
     resources: Mapped[list["DocumentResource"]] = relationship(
         "DocumentResource", back_populates="document"
@@ -326,8 +327,8 @@ class ContentOptimization(Document):
     brief_id: Mapped[int | None] = mapped_column(
         ForeignKey("brief.id"), index=True, nullable=True
     )
-    page_snapshot_id: Mapped[int] = mapped_column(
-        ForeignKey("page_snapshot.id"), index=True
+    page_snapshot_id: Mapped[int | None] = mapped_column(
+        ForeignKey("page_snapshot.id"), index=True, nullable=True
     )
 
     meta_title: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -359,6 +360,13 @@ class ContentOptimization(Document):
         elif self.page_snapshot and self.page_snapshot.tracked_page:
             # TODO: This part might be problematic
             return self.page_snapshot.tracked_page.main_url
+        return None
+
+    @property
+    def brief_display(self) -> bool | None:
+        """Get the display status from the associated brief."""
+        if self.brief:
+            return self.brief.display
         return None
 
     @property

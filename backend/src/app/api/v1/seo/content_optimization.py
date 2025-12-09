@@ -32,6 +32,11 @@ from src.app.api.dependencies import (
     get_fast_mail,
     get_rag_service,
 )
+from src.app.api.v1.seo.brief import (
+    create_brief,
+    get_brief_processing_status,
+    process_brief,
+)
 from src.app.core.db.database import get_db
 from src.app.core.utils.common import get_n_lexorank
 from src.app.core.utils.html import (
@@ -194,14 +199,24 @@ async def create_content_optimization(
     """Create a new Content Optimization for a tenant."""
     tenant_id = None
 
-    if (brief := await crud_briefs.get(db, id=content_optimization.brief_id)) is None:
-        raise HTTPException(status_code=404, detail="Brief not found")
+    brief: Brief | None
 
-    if brief.status != "completed":
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Content Optimization can only be created for completed briefs",
-        )
+    if content_optimization.brief is not None:
+        if (
+            brief := await create_brief(content_optimization.brief, db, current_user)
+        ) is None:
+            raise HTTPException(status_code=500, detail="Failed to create brief")
+    else:
+        if (
+            brief := await crud_briefs.get(db, id=content_optimization.brief_id)
+        ) is None:
+            raise HTTPException(status_code=404, detail="Brief not found")
+
+        if brief.status != "completed":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Content Optimization can only be created for completed briefs",
+            )
 
     selected_tenant_id = content_optimization.tenant_id or brief.tenant_id
 
@@ -242,12 +257,15 @@ async def create_content_optimization(
 
     # Get the data without tenant_id
     content_optimization_data = content_optimization.model_dump(
-        exclude={"tenant_id", "created_by_id"}
+        exclude={"tenant_id", "created_by_id", "brief_id", "brief"}
     )
 
     # Create internal content optimization object with required fields
     content_optimization_db = ContentOptimizationCreate(
-        **content_optimization_data, created_by_id=current_user.id, tenant_id=tenant_id
+        **content_optimization_data,
+        created_by_id=current_user.id,
+        tenant_id=tenant_id,
+        brief_id=brief.id,
     )
 
     # Create the content optimization
@@ -258,6 +276,105 @@ async def create_content_optimization(
         f"Created content optimization for tenant {tenant_id} with data: {db_content_opt}"
     )
     return db_content_opt
+
+
+@router.get(
+    "/{content_optimization_id}/process", response_model=ContentOptimizationResponse
+)
+async def process_content_optimization(
+    content_optimization_id: int,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    force: bool = False,  # Add force parameter with default False
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ContentOptimizationResponse:
+    """Get a specific content optimization by ID."""
+    if (
+        db_content_optimization := await crud_content_optimization.get(
+            db, id=content_optimization_id
+        )
+    ) is None:
+        raise HTTPException(status_code=404, detail="Content optimization not found")
+
+    if (
+        db_content_optimization.brief_id is None
+        or db_content_optimization.brief is None
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Content optimization has no associated brief to process",
+        )
+
+    if (
+        not db_content_optimization.brief.display
+        and db_content_optimization.brief.status == "initialized"
+    ):
+        brief = await process_brief(
+            db_content_optimization.brief_id,
+            request=request,
+            background_tasks=background_tasks,
+            force=force,
+            db=db,
+            current_user=current_user,
+        )
+    else:
+        db_content_optimization = await crud_content_optimization.initialize_from_brief(
+            db=db, db_obj=db_content_optimization
+        )
+
+    return ContentOptimizationResponse.model_validate(db_content_optimization)
+
+
+@router.get(
+    "/{content_optimization_id}/processing-status", response_model=dict[str, Any]
+)
+async def get_content_optimization_processing_status(
+    content_optimization_id: int,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Get detailed processing status for content optimization."""
+    if (
+        (
+            db_content_optimization := await crud_content_optimization.get(
+                db, id=content_optimization_id
+            )
+        )
+        is None
+        or db_content_optimization.brief is None
+        or db_content_optimization.brief_id is None
+    ):
+        raise HTTPException(status_code=404, detail="Content optimization not found")
+
+    if db_content_optimization.brief.status in [
+        "draft",
+        "completed",
+    ] and db_content_optimization.status in ["draft", "completed"]:
+        return {"status": "completed"}
+
+    if db_content_optimization.brief.status not in ["draft", "completed"]:
+        brief_processing_status = await get_brief_processing_status(
+            db_content_optimization.brief_id,
+            request=request,
+            background_tasks=background_tasks,
+            db=db,
+            current_user=current_user,
+        )
+        return brief_processing_status.update({"content_optimization_id": db_content_optimization.id})
+    db_content_optimization = await crud_content_optimization.initialize_from_brief(
+        db=db, db_obj=db_content_optimization
+    )
+    return {
+        "brief_id": db_content_optimization.brief_id,
+        "content_optimization_id": db_content_optimization.id,
+        "status": "completed",
+        "progress": 100.0,
+        "current_task": "initialize_page_contents",
+        "errors": [],
+    }
 
 
 @router.get("/{content_optimization_id}", response_model=ContentOptimizationResponse)
