@@ -2,7 +2,7 @@ from .brief import crud_brief_competitors, crud_brief_sections, crud_briefs
 from .content_optimization import crud_content_optimization, crud_page_content
 from .crud_tenant_users import crud_tenant_users
 from .crud_users import crud_users
-from .document import crud_document_resources
+from .document import crud_document_resources, crud_documents
 from .document_analysis import crud_competitor_analyses, crud_keyword_analyses
 from .keyword import crud_brief_keyword, crud_keyword
 from .project import crud_projects
@@ -25,4 +25,5 @@ __all__ = [
     "crud_keyword_analyses",
     "crud_document_resources",
     "crud_projects",
+    "crud_documents",
 ]

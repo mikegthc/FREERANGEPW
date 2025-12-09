@@ -24,3 +24,18 @@ class DocumentResponseBase(BaseModel):
     created_by_name: str | None = None
 
     model_config = {"from_attributes": True}
+
+
+class DocumentUpdate(BaseModel):
+    """Schema for updating a document."""
+
+    project_id: int | None = None
+    title: str | None = None
+    description: str | None = None
+    status: str | None = None
+
+
+class DocumentCreate(DocumentResponseBase):
+    """Schema for creating a document."""
+
+    ...
