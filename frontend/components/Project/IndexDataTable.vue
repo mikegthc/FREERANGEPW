@@ -49,7 +49,8 @@
                 :key="row.original.id">
                 <TableRow
                   :data-state="row.getIsSelected() && 'selected'"
-                  class="h-14 hover:bg-muted/50 cursor-pointer">
+                  class="h-14 hover:bg-muted/50 cursor-pointer"
+                  @click="tableRowClicked(row, $event)">
                   <TableCell
                     class="text-foreground px-4 whitespace-nowrap w-12">
                     <LucideFolder class="w-5 h-5 text-muted-foreground" />
@@ -160,6 +161,10 @@
     </div>
   </div>
 
+  <ProjectDocumentListSheet
+    :project="projectToDisplaySheet"
+    @close="projectToDisplaySheet = null" />
+
   <Dialog
     :open="!!projectToDelete"
     @update:open="projectToDelete = null">
@@ -261,6 +266,7 @@ const filteredStatus = ref('')
 const searchQuery = ref('')
 
 const projectToDelete = ref<Project | null>(null)
+const projectToDisplaySheet = ref<Project | null>(null)
 
 // Helper function to get current filter state
 const getCurrentFilters = () => {
@@ -373,9 +379,7 @@ const confirmDelete = async () => {
 
   try {
     let success
-    success = await projectStore.deleteProject(
-      projectToDelete.value.id.toString()
-    )
+    success = await projectStore.deleteProject(projectToDelete.value.id)
     if (success) {
       await projectStore.fetchProjects()
       toast({
@@ -406,6 +410,6 @@ const renameProject = (project: Project) => {
 }
 
 const tableRowClicked = (row: Row<ApiDocument>, event?: Event) => {
-  console.log('row clicked', row)
+  projectToDisplaySheet.value = row.original
 }
 </script>

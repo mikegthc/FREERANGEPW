@@ -1,18 +1,5 @@
-// ~/services/documentService.ts
-
-import type {
-  ContentBlock,
-  ContentDocument,
-  ContentDocumentList,
-  ContentMetadata,
-  SharedDocument
-} from '~/types/content'
-import type { Document, DocumentList } from '~/types/document'
-import type { DocumentMetadata } from '~/types/metadata'
-import type { StreamingEvents } from '~/utils/streaming'
-
 // ------------------------------------------------------------------------
-// 📄 DOCUMENT
+// 📄 PROJECT
 // ------------------------------------------------------------------------
 
 const fetchProjects = (query: any) =>
@@ -26,13 +13,13 @@ const createProject = (project: { title: string }) =>
     body: project
   })
 
-const updateProject = (id: string, project: { title: string }) =>
+const updateProject = (id: number, project: { title: string }) =>
   $fetch<Project>(`/api/projects/${id}`, {
     method: 'PUT',
     body: project
   })
 
-const deleteProject = (id: string) =>
+const deleteProject = (id: number) =>
   $fetch<Project>(`/api/projects/${id}`, {
     method: 'DELETE'
   })

@@ -83,7 +83,7 @@ export const useProjectsStore = defineStore('projects', () => {
     }
   }
 
-  const deleteProject = async (id: string) => {
+  const deleteProject = async (id: number) => {
     try {
       const response = await ProjectService.deleteProject(id)
       projects.value = projects.value.filter((p) => p.id !== id)
