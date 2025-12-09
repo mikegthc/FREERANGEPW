@@ -134,9 +134,12 @@ class RankabilityLabel(str, Enum):
     LOW = "Low"
     MEDIUM = "Medium"
     HIGH = "High"
+    NA = "N/A"
 
     @classmethod
-    def classify(cls, score: float) -> "RankabilityLabel":
+    def classify(cls, score: float | None) -> "RankabilityLabel":
+        if score is None:
+            return cls.NA
         if score >= 75:
             return cls.HIGH
         elif score >= 50:
@@ -149,9 +152,12 @@ class OpportunityLabel(str, Enum):
     LOW = "Low"
     MEDIUM = "Medium"
     HIGH = "High"
+    NA = "N/A"
 
     @classmethod
-    def classify(cls, score: float) -> "OpportunityLabel":
+    def classify(cls, score: float | None) -> "OpportunityLabel":
+        if score is None:
+            return cls.NA
         if score >= 75:
             return cls.HIGH
         elif score >= 50:
@@ -164,9 +170,12 @@ class StrategicFitLabel(str, Enum):
     LOW = "Low"
     MEDIUM = "Medium"
     HIGH = "High"
+    NA = "N/A"
 
     @classmethod
-    def classify(cls, score: float) -> "StrategicFitLabel":
+    def classify(cls, score: float | None) -> "StrategicFitLabel":
+        if score is None:
+            return cls.NA
         if score >= 80:
             return cls.HIGH
         elif score >= 50:

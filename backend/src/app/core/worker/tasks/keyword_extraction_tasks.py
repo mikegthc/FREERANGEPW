@@ -2403,70 +2403,79 @@ async def calculate_competitor_usage_and_gap(
         raise
 
 
-def calculate_rankability(row: dict[str, Any], weights: dict[str, float]) -> float:
+def calculate_rankability(
+    row: dict[str, Any], weights: dict[str, float]
+) -> float | None:
     """Rankability =
 
     100 * (   w_sim   * sim_norm +   w_intent* intent_norm +   w_kd    * kd_norm +   w_gap   * gap_norm ) / (w_sim +
     w_intent + w_kd + w_gap)
     """
+    if any(metric is None for metric in row.values()):
+        return None
     rankability_contribs: dict[str, float] = {
         "intent": weights["intent_w"] * (row["intent"] / 100),
         "similarity": weights["similarity_w"] * (row["similarity"] / 100),
         "gap": weights["gap_w"] * (row["gap"] / 100),
         "kd": weights["kd_w"] * (1 - (row["kd"] / 100)),  # Inverted KD
     }
-    rankability_score = (
-        100
-        * sum(rankability_contribs.values())
-        / (
-            weights["intent_w"]
-            + weights["similarity_w"]
-            + weights["kd_w"]
-            + weights["gap_w"]
-        )
+    divider = (
+        weights["intent_w"]
+        + weights["similarity_w"]
+        + weights["kd_w"]
+        + weights["gap_w"]
     )
+    if divider <= 0.01:
+        return None
+    rankability_score = 100 * sum(rankability_contribs.values()) / divider
     return rankability_score
 
 
-def calculate_opportunity(row: dict[str, Any], weights: dict[str, float]) -> float:
+def calculate_opportunity(
+    row: dict[str, Any], weights: dict[str, float]
+) -> float | None:
     """Opportunity =
 
     100 * (   w_sv    * sv_norm +   w_sim   * sim_norm +   w_intent* intent_norm +   w_gap   * gap_norm ) / (w_sv +
     w_sim + w_intent + w_gap)
     """
+    if any(metric is None for metric in row.values()):
+        return None
     opportunity_contribs: dict[str, float] = {
         "intent": weights["intent_w"] * (row["intent"] / 100),
         "similarity": weights["similarity_w"] * (row["similarity"] / 100),
         "sv": weights["sv_w"] * row["sv_norm"],  # Uses normalized SV
         "gap": weights["gap_w"] * (row["gap"] / 100),
     }
-    opportunity_score = (
-        100
-        * sum(opportunity_contribs.values())
-        / (
-            weights["intent_w"]
-            + weights["similarity_w"]
-            + weights["sv_w"]
-            + weights["gap_w"]
-        )
+    divider = (
+        weights["intent_w"]
+        + weights["similarity_w"]
+        + weights["sv_w"]
+        + weights["gap_w"]
     )
+    if divider <= 0.01:
+        return 0.0
+    opportunity_score = 100 * sum(opportunity_contribs.values()) / divider
     return opportunity_score
 
 
-def calculate_strategic_fit(row: dict[str, Any], weights: dict[str, float]) -> float:
+def calculate_strategic_fit(
+    row: dict[str, Any], weights: dict[str, float]
+) -> float | None:
     """StrategicFit =
 
     100 * (   w_sim   * sim_norm +   w_intent* intent_norm ) / (w_sim + w_intent)
     """
+    if any(metric is None for metric in row.values()):
+        return None
     strategic_fit_contribs: dict[str, float] = {
         "intent": weights["intent_w"] * (row["intent"] / 100),
         "similarity": weights["similarity_w"] * (row["similarity"] / 100),
     }
-    strategic_fit_score = (
-        100
-        * sum(strategic_fit_contribs.values())
-        / (weights["intent_w"] + weights["similarity_w"])
-    )
+    divider = weights["intent_w"] + weights["similarity_w"]
+    if divider <= 0.01:
+        return None
+    strategic_fit_score = 100 * sum(strategic_fit_contribs.values()) / divider
     return strategic_fit_score
 
 
@@ -2625,8 +2634,8 @@ async def score_keywords(
                     intent_score = 1 if any(intent in keyword.intent for intent in primary_intent) else 0
 
                 # Calculate volume score (normalized logarithmic scale)
-                volume_score = 0
-                if hasattr(keyword, "volume") and keyword.volume:
+                volume_score: float | None = None
+                if hasattr(keyword, "volume") and keyword.volume is not None:
                     volume_score = np.log10(keyword.volume + 1) / 6  # Normalized log scale
 
                 # Calculate gap score (0 or 1)
@@ -2642,17 +2651,48 @@ async def score_keywords(
                 similarity_score = keyword.cosine_similarity if keyword.cosine_similarity is not None else 0
 
                 # get keyword difficulty
-                difficulty_score = 1 - (keyword.kd / 100) if keyword.kd is not None else 0
+                difficulty_score: float | None = None
+                if keyword.kd is not None:
+                    difficulty_score = 1 - (keyword.kd / 100)
 
                 # Calculate final score using dot product for efficiency
-                features = [intent_score, volume_score, gap_score, similarity_score, difficulty_score]
-                score = sum(f * w for f, w in zip(features, weights))
+                # Build feature list, using None for missing features so we can drop them
+                raw_features: list[float | None] = [
+                    intent_score,  # always 0 or 1
+                    volume_score,  # None if volume is unknown
+                    gap_score,  # always 0 or 1
+                    similarity_score,  # 0–1
+                    difficulty_score,  # None if kd is unknown
+                ]
+
+                effective_features: list[float] = []
+                effective_weights: list[float] = []
+
+                for f, w in zip(raw_features, weights):
+                    # skip missing features or zero-weight dimensions
+                    if f is None or w == 0:
+                        continue
+                    effective_features.append(f)
+                    effective_weights.append(w)
+
+                if effective_weights:
+                    # re-normalize weights so they sum to 1 over *present* features
+                    weight_sum = sum(effective_weights)
+                    normalized_weights = [w / weight_sum for w in effective_weights]
+
+                    # score on 0–100
+                    score = sum(
+                        f * w for f, w in zip(effective_features, normalized_weights)
+                    )
+                else:
+                    # no usable features; fall back to 0
+                    score = 0.0
                 rankability_score = calculate_rankability(
                     {
                         "intent": intent_score * 100,
                         "similarity": similarity_score * 100,
                         "gap": gap_score * 100,
-                        "kd": keyword.kd if keyword.kd is not None else 100,
+                        "kd": keyword.kd,
                     },
                     weights_dict,
                 )
@@ -2692,13 +2732,29 @@ async def score_keywords(
                         {
                             "keyword": keyword_text,
                             "intent_score": f"{intent_score} × {weights[0]} = {intent_score * weights[0]:.4f}",
-                            "volume_score": f"{volume_score:.4f} × {weights[1]} = {volume_score * weights[1]:.4f}",
+                            "volume_score": (
+                                f"{volume_score:.4f} × {weights[1]} = {volume_score * weights[1]:.4f}"
+                                if volume_score
+                                else "N/A"
+                            ),
                             "gap_score": f"{gap_score} × {weights[2]} = {gap_score * weights[2]:.4f}",
                             "similarity_score": f"{similarity_score:.4f} × {weights[3]} = {similarity_score * weights[3]:.4f}",
                             "final_score": f"{score:.4f}",
-                            "rankability_score": f"{rankability_score:.4f}",
-                            "opportunity_score": f"{opportunity_score:.4f}",
-                            "strategic_fit_score": f"{strategic_fit_score:.4f}",
+                            "rankability_score": (
+                                f"{rankability_score:.4f}"
+                                if rankability_score is not None
+                                else "N/A"
+                            ),
+                            "opportunity_score": (
+                                f"{opportunity_score:.4f}"
+                                if opportunity_score is not None
+                                else "N/A"
+                            ),
+                            "strategic_fit_score": (
+                                f"{strategic_fit_score:.4f}"
+                                if strategic_fit_score is not None
+                                else "N/A"
+                            ),
                         }
                     )
 

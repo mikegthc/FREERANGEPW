@@ -167,18 +167,12 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
                 "strategic_fit_score": brief_kw.strategic_fit_score,
                 "rankability_label": (
                     RankabilityLabel.classify(brief_kw.rankability_score)
-                    if brief_kw.rankability_score is not None
-                    else None
                 ),
                 "opportunity_label": (
                     OpportunityLabel.classify(brief_kw.opportunity_score)
-                    if brief_kw.opportunity_score is not None
-                    else None
                 ),
                 "strategic_fit_label": (
                     StrategicFitLabel.classify(brief_kw.strategic_fit_score)
-                    if brief_kw.strategic_fit_score is not None
-                    else None
                 ),
                 "cosine_similarity": brief_kw.cosine_similarity,
                 "intent_score": await get_intent_score(brief_kw, primary_intent),
