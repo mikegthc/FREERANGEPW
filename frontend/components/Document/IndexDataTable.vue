@@ -2,81 +2,115 @@
   <div v-if="store.documentsFetched">
     <div>
       <div class="flex items-center justify-between py-4">
-        <div class="flex gap-4">
-          <Input
-            class="min-w-64 max-w-md"
-            placeholder="Search..."
-            aria-label="Search documents"
-            v-model="searchQuery"
-            @update:model-value="onGlobalFilterChange" />
+        <div class="flex items-center gap-2">
+          <div class="relative w-[360px]">
+            <LucideSearch
+              class="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+            <Input
+              class="pl-10"
+              placeholder="Search..."
+              aria-label="Search documents"
+              v-model="searchQuery"
+              @update:model-value="onGlobalFilterChange" />
+          </div>
 
           <!-- Tenant Filter (for both modes) -->
-          <Select
-            aria-description="Team of the brief"
-            :aria-describedby="undefined"
-            @update:model-value="onTenantFilterChange"
-            :modelValue="tenantID"
-            v-if="isMultipleTenants">
-            <SelectTrigger class="min-w-64 color-bg">
-              <SelectValue placeholder="Select the team" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="0">Any team</SelectItem>
-                <SelectItem
-                  v-for="tenant in documentStore.tenants"
-                  :key="tenant.id"
-                  :value="tenant.id.toString()">
-                  {{ tenant.name }}
-                  ({{ tenant.domain }})
-                </SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <div class="relative w-40">
+            <Select
+              aria-description="Team of the brief"
+              :aria-describedby="undefined"
+              @update:model-value="onTenantFilterChange"
+              :modelValue="tenantID"
+              v-if="isMultipleTenants">
+              <SelectTrigger class="color-bg">
+                <SelectValue placeholder="Select the team" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="0">Any team</SelectItem>
+                  <SelectItem
+                    v-for="tenant in documentStore.tenants"
+                    :key="tenant.id"
+                    :value="tenant.id.toString()">
+                    {{ tenant.name }}
+                    ({{ tenant.domain }})
+                  </SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <!-- Project Filter (for both modes) -->
+          <div class="w-40">
+            <Select
+              aria-description="Project of the document"
+              :aria-describedby="undefined"
+              @update:model-value="onProjectFilterChange"
+              v-model:model-value="filteredProject">
+              <SelectTrigger class="bg-white">
+                <SelectValue placeholder="Project" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="0">Any project</SelectItem>
+                  <SelectItem
+                    v-for="project in projectsStore.projects"
+                    :key="project.id"
+                    :value="String(project.id)">
+                    {{ project.title }}
+                  </SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
 
           <!-- Language Filter (for both modes) -->
-          <Select
-            aria-description="Language of the document"
-            :aria-describedby="undefined"
-            @update:model-value="onFilterChange($event, 'language')"
-            v-model:model-value="filteredLanguage">
-            <SelectTrigger class="min-w-40 bg-white">
-              <SelectValue placeholder="Language" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="0">Any language</SelectItem>
-                <SelectItem
-                  v-for="(language, languageKey) in languages"
-                  :key="languageKey"
-                  :value="String(languageKey)">
-                  {{ language }}({{ languageKey }})
-                </SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <div class="w-40">
+            <Select
+              aria-description="Language of the document"
+              :aria-describedby="undefined"
+              @update:model-value="onFilterChange($event, 'language')"
+              v-model:model-value="filteredLanguage">
+              <SelectTrigger class="bg-white">
+                <SelectValue placeholder="Language" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="0">Any language</SelectItem>
+                  <SelectItem
+                    v-for="(language, languageKey) in languages"
+                    :key="languageKey"
+                    :value="String(languageKey)">
+                    {{ language }}({{ languageKey }})
+                  </SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
 
           <!-- Status Filter (for both modes) -->
-          <Select
-            aria-description="Status of the document"
-            :aria-describedby="undefined"
-            @update:model-value="onFilterChange($event, 'status')"
-            v-model:model-value="filteredStatus">
-            <SelectTrigger class="min-w-40 bg-white">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                <SelectItem value="0">Any status</SelectItem>
-                <SelectItem
-                  v-for="(status, statusKey) in statuses"
-                  :key="statusKey"
-                  :value="String(statusKey)">
-                  {{ status }}
-                </SelectItem>
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <div class="w-40">
+            <Select
+              aria-description="Status of the document"
+              :aria-describedby="undefined"
+              @update:model-value="onFilterChange($event, 'status')"
+              v-model:model-value="filteredStatus">
+              <SelectTrigger class="bg-white">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="0">Any status</SelectItem>
+                  <SelectItem
+                    v-for="(status, statusKey) in statuses"
+                    :key="statusKey"
+                    :value="String(statusKey)">
+                    {{ status }}
+                  </SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </div>
 
@@ -533,7 +567,8 @@ import {
   LucideChevronLast,
   LucideFileChartColumn,
   LucideFilePen,
-  LucideExternalLink
+  LucideExternalLink,
+  LucideSearch
 } from 'lucide-vue-next'
 import {
   DropdownMenu,
@@ -698,6 +733,7 @@ const documentTasks = computed(() => {
 const tenantID = ref('')
 const filteredLanguage = ref('')
 const filteredStatus = ref('')
+const filteredProject = ref('')
 const searchQuery = ref('')
 
 // Helper function to get current filter state
@@ -722,6 +758,15 @@ const getCurrentFilters = () => {
   // Add status filter if not "Any status"
   if (filteredStatus.value && filteredStatus.value !== '0') {
     filters.status = filteredStatus.value
+  }
+
+  // Add project filter if not "Any project"
+  if (filteredProject.value && filteredProject.value !== '0') {
+    if (filteredProject.value === 'null') {
+      filters.project_id = null
+    } else {
+      filters.project_id = filteredProject.value
+    }
   }
 
   return filters
@@ -779,6 +824,28 @@ watch(
         }
       }
 
+      // Initialize project filter from current store state (only if not already set)
+      if (!filteredProject.value) {
+        const currentFilters =
+          newMode === 'seo_brief'
+            ? (documentStore.documentFilterParameters.filters as Record<
+                string,
+                any
+              >)
+            : (contentsStore.documentFilterParameters.filters as Record<
+                string,
+                any
+              >)
+
+        if (currentFilters.project_id !== undefined) {
+          if (currentFilters.project_id === null) {
+            filteredProject.value = 'null'
+          } else {
+            filteredProject.value = String(currentFilters.project_id)
+          }
+        }
+      }
+
       // Fetch data for the new mode with current filters
       if (newMode === 'seo_brief') {
         await documentStore.fetchDocuments({
@@ -828,6 +895,13 @@ onMounted(async () => {
     if (currentFilters.search) {
       searchQuery.value = String(currentFilters.search)
     }
+    if (currentFilters.project_id !== undefined) {
+      if (currentFilters.project_id === null) {
+        filteredProject.value = 'null'
+      } else {
+        filteredProject.value = String(currentFilters.project_id)
+      }
+    }
 
     if (tenantID.value == '0') {
       await documentStore.fetchDocuments({
@@ -849,6 +923,13 @@ onMounted(async () => {
       .filters as Record<string, any>
     if (currentFilters.search) {
       searchQuery.value = String(currentFilters.search)
+    }
+    if (currentFilters.project_id !== undefined) {
+      if (currentFilters.project_id === null) {
+        filteredProject.value = 'null'
+      } else {
+        filteredProject.value = String(currentFilters.project_id)
+      }
     }
 
     await contentsStore.fetchContentDocuments({
@@ -997,6 +1078,34 @@ const onTenantFilterChange = (value: string | number) => {
 
   const numericValue = typeof value === 'string' ? parseInt(value) : value
   localStorage.setItem(TENANT_FILTER_KEY, String(numericValue))
+
+  if (mode.value === 'seo_brief') {
+    documentStore.fetchDocuments({
+      filters: filters
+    })
+  } else {
+    contentsStore.fetchContentDocuments({
+      filters: filters
+    })
+  }
+
+  pagination.value.pageIndex = 0
+}
+
+const onProjectFilterChange = (value: string | number) => {
+  filteredProject.value = String(value)
+  const filters =
+    mode.value === 'seo_brief'
+      ? (documentStore.documentFilterParameters.filters as Record<string, any>)
+      : (contentsStore.documentFilterParameters.filters as Record<string, any>)
+
+  if (value === '0') {
+    delete filters['project_id']
+  } else if (value === 'null') {
+    filters['project_id'] = null
+  } else {
+    filters['project_id'] = value
+  }
 
   if (mode.value === 'seo_brief') {
     documentStore.fetchDocuments({
