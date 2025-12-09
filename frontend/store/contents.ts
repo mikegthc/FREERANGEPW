@@ -187,7 +187,10 @@ export const useContentsStore = defineStore('contents', () => {
   }
 
   // Handle content document creation - automatically start fake processing
-  const handleContentDocumentCreated = async (document_id: string) => {
+  const handleContentDocumentCreated = async (
+    document_id: string,
+    with_brief: boolean = false
+  ) => {
     console.log(
       `[DEBUG] Handling content document creation for ID: ${document_id}`
     )

@@ -1075,13 +1075,13 @@ const documentCreated = async (payload: {
 
 const contentDocumentCreated = async (payload: {
   document_id: string
-  brief_id: string
+  with_brief?: boolean
 }) => {
-  const { document_id } = payload
+  const { document_id, with_brief } = payload
   console.log(`[DEBUG] Content document created with ID: ${document_id}`)
 
   // Use store method to handle content document creation and start fake processing
-  await contentsStore.handleContentDocumentCreated(document_id)
+  await contentsStore.handleContentDocumentCreated(document_id, with_brief)
 }
 
 const tableRowClicked = (row: Row<ApiDocument>, event?: Event) => {
