@@ -64,18 +64,26 @@
                     class="text-foreground px-4 whitespace-nowrap w-12">
                     <ProjectIndexDataTableCellElements
                       :elements="row.original.document_histogram"
-                      type="seo_brief" />
+                      :project-id="row.original.id"
+                      type="brief" />
                   </TableCell>
                   <TableCell>
                     <ProjectIndexDataTableCellElements
                       :elements="row.original.document_histogram"
+                      :project-id="row.original.id"
                       type="content_optimization" />
                   </TableCell>
 
                   <TableCell class="w-10">
                     <DropdownMenu>
-                      <DropdownMenuTrigger as-child>
-                        <LucideMoreHorizontal class="w-4 h-4" />
+                      <DropdownMenuTrigger
+                        as-child
+                        @click.stop>
+                        <button
+                          class="p-1 hover:bg-muted rounded-md"
+                          @click.stop>
+                          <LucideMoreHorizontal class="w-4 h-4" />
+                        </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent>
                         <DropdownMenuItem @click="renameProject(row.original)">
@@ -409,7 +417,7 @@ const renameProject = (project: Project) => {
   emit('rename', project)
 }
 
-const tableRowClicked = (row: Row<ApiDocument>, event?: Event) => {
+const tableRowClicked = (row: Row<Project>, event?: Event) => {
   projectToDisplaySheet.value = row.original
 }
 </script>

@@ -2,14 +2,19 @@
 // 📄 PROJECT
 // ------------------------------------------------------------------------
 
+import type {
+  MasterDocument,
+  MasterDocumentList
+} from '~/types/master_document'
+
 const fetchMasterDocuments = (query: any) =>
-  $fetch(`/api/master-documents`, { query })
+  $fetch<MasterDocumentList>(`/api/master-documents`, { query })
 
 const fetchMasterDocument = (id: string) =>
-  $fetch(`/api/master-documents/${id}`)
+  $fetch<MasterDocument>(`/api/master-documents/${id}`)
 
 const updateMasterDocument = (id: number, masterDocument: { title: string }) =>
-  $fetch(`/api/master-documents/${id}`, {
+  $fetch<MasterDocument>(`/api/master-documents/${id}`, {
     method: 'PUT',
     body: masterDocument
   })

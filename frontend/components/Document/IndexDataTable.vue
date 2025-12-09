@@ -588,8 +588,7 @@ import { useDocumentStore } from '~/store/document'
 import { useContentsStore } from '~/store/contents'
 import { useProjectsStore } from '~/store/projects'
 import { useToast } from '~/components/ui/toast'
-import { useHead } from '#imports'
-import { navigateTo } from '#app'
+
 import CreateForm from '~/components/Document/CreateForm.vue'
 import Skeleton from '~/components/ui/skeleton/Skeleton.vue'
 import { Avatar, AvatarFallback } from '~/components/ui/avatar'
@@ -730,6 +729,7 @@ const documentTasks = computed(() => {
   }
 })
 
+const route = useRoute()
 const tenantID = ref('')
 const filteredLanguage = ref('')
 const filteredStatus = ref('')
@@ -876,6 +876,16 @@ onMounted(async () => {
   await documentStore.fetchTenants()
   await projectsStore.fetchProjects()
 
+  // Check for project_id query parameter and set as default filter
+  const projectIdParam = route.query.project_id
+  if (projectIdParam) {
+    const projectId =
+      typeof projectIdParam === 'string' ? projectIdParam : projectIdParam[0]
+    if (projectId && projectId !== '0') {
+      filteredProject.value = projectId
+    }
+  }
+
   if (mode.value === 'seo_brief') {
     eventbus.on('documentCreated', documentCreated as any)
 
@@ -895,7 +905,8 @@ onMounted(async () => {
     if (currentFilters.search) {
       searchQuery.value = String(currentFilters.search)
     }
-    if (currentFilters.project_id !== undefined) {
+    // Only set project filter from store if not already set from query parameter
+    if (!filteredProject.value && currentFilters.project_id !== undefined) {
       if (currentFilters.project_id === null) {
         filteredProject.value = 'null'
       } else {
@@ -924,7 +935,8 @@ onMounted(async () => {
     if (currentFilters.search) {
       searchQuery.value = String(currentFilters.search)
     }
-    if (currentFilters.project_id !== undefined) {
+    // Only set project filter from store if not already set from query parameter
+    if (!filteredProject.value && currentFilters.project_id !== undefined) {
       if (currentFilters.project_id === null) {
         filteredProject.value = 'null'
       } else {
@@ -995,12 +1007,14 @@ const tableOptions: TableOptions<ApiDocument> = {
     if (mode.value === 'seo_brief') {
       documentStore.fetchDocuments({
         pageIndex: newPagination.pageIndex,
-        pageSize: newPagination.pageSize
+        pageSize: newPagination.pageSize,
+        filters: getCurrentFilters()
       })
     } else {
       contentsStore.fetchContentDocuments({
         pageIndex: newPagination.pageIndex,
-        pageSize: newPagination.pageSize
+        pageSize: newPagination.pageSize,
+        filters: getCurrentFilters()
       })
     }
   },

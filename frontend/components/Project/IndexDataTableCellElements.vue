@@ -6,6 +6,7 @@
           <Button
             variant="outline"
             class="h-7 gap-1.5 px-2 text-muted-foreground cursor-pointer"
+            @click.stop="navigateToProject()"
             size="sm">
             <component
               :is="computedIcon"
@@ -35,12 +36,14 @@ import {
   LucideTextSelect
 } from 'lucide-vue-next'
 
-const { elements, type } = defineProps<{
+const { elements, type, projectId } = defineProps<{
   elements?: DocumentHistogramData[]
-  type: 'seo_brief' | 'content_optimization'
+  type: 'brief' | 'content_optimization'
+  projectId: number
 }>()
 
 const computedElementCount = computed(() => {
+  console.log(elements, type, projectId)
   if (!elements || elements.length === 0) return 0
   const element = elements.find(
     (element) => element.document_type.toLowerCase() === type.toLowerCase()
@@ -77,7 +80,7 @@ const DOCUMENT_TYPES = {
     iconBorderColor: 'border-teal-100',
     iconColor: 'text-teal-600'
   },
-  seo_brief: {
+  brief: {
     icon: LucideFileChartColumn,
     name: 'SEO Brief',
     iconBgColor: 'bg-blue-50',
@@ -93,4 +96,13 @@ const computedIcon = computed(() => {
 const computedElementName = computed(() => {
   return DOCUMENT_TYPES[type as keyof typeof DOCUMENT_TYPES]?.name
 })
+
+const navigateToProject = () => {
+  if (type === 'content_optimization') {
+    navigateTo(`/?page=content_optimizer&project_id=${projectId}`)
+  }
+  if (type === 'brief') {
+    navigateTo(`/?page=seo_brief&project_id=${projectId}`)
+  }
+}
 </script>
