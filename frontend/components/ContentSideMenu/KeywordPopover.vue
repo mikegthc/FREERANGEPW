@@ -236,7 +236,7 @@
                 </div>
                 <div class="flex justify-between text-xs">
                   <span class="text-foreground">Intent:</span>
-                  <span class="font-medium text-muted-foreground">
+                  <span class="font-medium text-muted-foreground gap-1">
                     <template
                       v-for="intent in suggestion.intents"
                       :key="intent">
@@ -254,7 +254,7 @@
                 <div class="flex justify-between text-xs">
                   <span class="text-foreground">Difficulty:</span>
                   <span
-                    class="flex items-center font-medium text-muted-foreground">
+                    class="flex items-center font-medium text-muted-foreground gap-1">
                     <template
                       v-if="
                         suggestion.kd !== null && suggestion.kd !== undefined
@@ -267,7 +267,7 @@
                           <div
                             class="inline justify-center cursor-pointer text-base">
                             <LucideMinus
-                              className="w-3 h-3"
+                              class="w-4 h-4"
                               :strokeWidth="1" />
                           </div>
                         </TooltipTrigger>
@@ -283,7 +283,7 @@
                 <div class="flex justify-between text-xs">
                   <span class="text-foreground">Volume:</span>
                   <span
-                    class="flex items-center font-medium text-muted-foreground">
+                    class="flex items-center font-medium text-muted-foreground gap-1">
                     <template
                       v-if="
                         suggestion.volume !== null &&
@@ -296,7 +296,7 @@
                         <TooltipTrigger as-child>
                           <div class="inline-block cursor-pointer text-base">
                             <LucideMinus
-                              className="w-4 h-4"
+                              class="w-4 h-4"
                               :strokeWidth="1" />
                           </div>
                         </TooltipTrigger>

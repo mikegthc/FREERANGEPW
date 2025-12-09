@@ -13,7 +13,7 @@
               class="w-4 h-4"
               :strokeWidth="1.5" />
             {{ computedElementCount ?? '-' }}
-            <span className="text-sm"></span>
+            <span class="text-sm"></span>
           </Button>
         </TooltipTrigger>
         <TooltipContent>

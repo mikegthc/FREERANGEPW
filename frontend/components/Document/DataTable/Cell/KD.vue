@@ -28,9 +28,7 @@
     <Tooltip>
       <TooltipTrigger as-child>
         <div class="flex justify-center w-full text-base">
-          <LucideMinus
-            className="w-4 h-4"
-            :strokeWidth="1" />
+          <LucideMinus :strokeWidth="1" />
         </div>
       </TooltipTrigger>
       <TooltipContent><p>This data is not available.</p></TooltipContent>
