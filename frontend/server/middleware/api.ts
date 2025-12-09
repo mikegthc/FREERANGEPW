@@ -19,6 +19,11 @@ export default defineEventHandler(async (event) => {
   const incomingHeaders = getRequestHeaders(event)
   // Map frontend routes to backend routes
   const routeMap = {
+    // Master Document routes
+
+    '/api/master-documents': '/api/v1/seo/documents',
+    '/api/master-documents/(\\d+)': '/api/v1/seo/documents/$1',
+
     // Documents = Briefs mapping
     '/api/documents': '/api/v1/seo/briefs',
     '/api/documents/(\\d+)': '/api/v1/seo/briefs/$1',
@@ -95,6 +100,10 @@ export default defineEventHandler(async (event) => {
       '/api/v1/seo/content-optimizations/$1/share',
     '/api/content-optimizations/(\\d+)/shared_to':
       '/api/v1/seo/content-optimizations/$1/shared_to',
+
+    // Projects
+    '/api/projects': '/api/v1/seo/projects',
+    '/api/projects/(\\d+)': '/api/v1/seo/projects/$1',
 
     // Monitoring Dashboard routes
     '/api/monitoring/tasks/active': '/api/v1/monitoring/tasks/active',

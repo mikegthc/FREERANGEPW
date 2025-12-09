@@ -35,6 +35,15 @@
             class="shrink-0" />
           Content Optimizer
         </NuxtLink>
+        <NuxtLink
+          to="/projects"
+          class="flex py-2 px-3 items-center self-stretch gap-2 rounded-md hover:color-bg-elevated"
+          :class="{ 'color-bg-elevated': activePage === 'projects' }">
+          <LucideFolder
+            :size="16"
+            class="shrink-0" />
+          Projects
+        </NuxtLink>
       </nav>
     </div>
 
@@ -47,7 +56,11 @@
 </template>
 
 <script setup lang="ts">
-import { LucideFileChartColumn, LucideFileEdit } from 'lucide-vue-next'
+import {
+  LucideFileChartColumn,
+  LucideFileEdit,
+  LucideFolder
+} from 'lucide-vue-next'
 
 /* Logo */
 const runtimeConfig = useRuntimeConfig()
@@ -76,6 +89,10 @@ const logoText = computed(() => {
 /*Active page */
 const route = useRoute()
 const activePage = computed(() => {
+  if (route.name === 'projects') {
+    return 'projects'
+  }
+
   return route.query.page === 'content_optimizer'
     ? 'content_optimizer'
     : 'seo_brief'

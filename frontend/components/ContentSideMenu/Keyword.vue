@@ -165,7 +165,7 @@
             <Tooltip>
               <TooltipTrigger as-child>
                 <span
-                  class="text-xs text-muted-foreground shrink-0 min-w-11 text-center">
+                  class="text-xs text-muted-foreground shrink-0 min-w-11 text-right">
                   {{ suggestion.keywords_in_editor }} /
                   {{ suggestion.recomendedKeywordCount }}
                 </span>
@@ -183,6 +183,11 @@
             </Tooltip>
           </TooltipProvider>
 
+          <div class="flex items-center gap-2">
+            <ContentSideMenuKeywordPopover
+              :suggestion="suggestion"
+              :scoring="scoringData" />
+          </div>
           <div class="flex-1 min-w-0">
             <p class="text-sm text-foreground">{{ suggestion.keyword }}</p>
           </div>

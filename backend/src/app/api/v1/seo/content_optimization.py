@@ -133,12 +133,6 @@ async def get_content_optimizations(
 
     base_q = base_q.join(Brief, Brief.id == ContentOptimization.brief_id)
 
-    if tenant_id:
-        base_q = base_q.where(ContentOptimization.tenant_id == tenant_id)
-
-    if status:
-        base_q = base_q.where(ContentOptimization.status == status)
-
     if search:
         search = search.strip()
         if search:
@@ -156,6 +150,23 @@ async def get_content_optimizations(
 
     base_q = apply_filters_select(
         base_q,
+        ContentOptimization,
+        request.query_params,
+        reserved_keys={
+            "order_by",
+            "limit",
+            "skip",
+            "offset",
+            "page",
+            "size",
+            "search",
+            "language",
+            "country",
+        },
+    )
+
+    base_q = apply_filters_select(
+        base_q,
         Brief,
         request.query_params,
         reserved_keys={
@@ -166,6 +177,7 @@ async def get_content_optimizations(
             "page",
             "size",
             "tenant_id",
+            "project_id",
             "search",
             "status",
         },
