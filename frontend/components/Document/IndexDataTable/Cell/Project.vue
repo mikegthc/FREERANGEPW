@@ -90,6 +90,7 @@
 <script setup lang="ts">
 import { LucideCheck, LucideFolder, LucidePlus } from 'lucide-vue-next'
 import { DocumentService } from '~/services/documentService'
+import { MasterDocumentService } from '~/services/masterDocumentService'
 import { ProjectService } from '~/services/projectService'
 import { useProjectsStore } from '~/store/projects'
 
@@ -97,8 +98,7 @@ const projectsStore = useProjectsStore()
 
 const props = defineProps<{
   projectId?: number | null
-  documentId?: string | number | null
-  mode: 'seo_brief' | 'content_optimizer'
+  documentId?: number
 }>()
 
 const projectID = ref<number | null>(props.projectId ?? null)
@@ -151,15 +151,9 @@ const handleSelectProject = async (project_id: number | null) => {
   isOpen.value = false
   projectID.value = project_id
   if (props.documentId) {
-    if (props.mode === 'seo_brief') {
-      await DocumentService.updateDocument(String(props.documentId), {
-        project_id: project_id
-      })
-    } else {
-      await DocumentService.updateContentDocument(Number(props.documentId), {
-        project_id: project_id
-      })
-    }
+    await MasterDocumentService.updateMasterDocument(props.documentId, {
+      project_id: project_id
+    } as any)
   }
 }
 

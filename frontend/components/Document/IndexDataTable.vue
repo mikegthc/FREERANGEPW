@@ -238,8 +238,7 @@
                       class="flex flex-col items-center justify-center w-full gap-2 color-text-muted py-4 px-2 text-sm min-w-[140px]">
                       <DocumentIndexDataTableCellProject
                         :project-id="row.original.project_id"
-                        :document-id="row.original.id.toString()"
-                        :mode="mode" />
+                        :document-id="Number(row.original.id)" />
                     </div>
                   </TableCell>
                   <TableCell>

@@ -19,6 +19,11 @@ export default defineEventHandler(async (event) => {
   const incomingHeaders = getRequestHeaders(event)
   // Map frontend routes to backend routes
   const routeMap = {
+    // Master Document routes
+
+    '/api/master-documents': '/api/v1/seo/documents',
+    '/api/master-documents/(\\d+)': '/api/v1/seo/documents/$1',
+
     // Documents = Briefs mapping
     '/api/documents': '/api/v1/seo/briefs',
     '/api/documents/(\\d+)': '/api/v1/seo/briefs/$1',
