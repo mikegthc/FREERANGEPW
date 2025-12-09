@@ -5,12 +5,23 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.db.crud_base import BaseCRUD
 from src.app.models.seo import (
+    Document,
     DocumentResource,
+)
+from src.app.schemas.document_base import (
+    DocumentCreate,
+    DocumentUpdate,
 )
 from src.app.schemas.document_resource import (
     DocumentResourceCreate,
     DocumentResourceUpdate,
 )
+
+
+class DocumentCRUD(BaseCRUD[Document, DocumentCreate, DocumentUpdate]):
+    """CRUD for document model."""
+
+    ...
 
 
 class DocumentResourceCRUD(BaseCRUD[DocumentResource, DocumentResourceCreate, DocumentResourceUpdate]):
@@ -59,3 +70,4 @@ class DocumentResourceCRUD(BaseCRUD[DocumentResource, DocumentResourceCreate, Do
 
 
 crud_document_resources = DocumentResourceCRUD(DocumentResource)
+crud_documents = DocumentCRUD(Document)
