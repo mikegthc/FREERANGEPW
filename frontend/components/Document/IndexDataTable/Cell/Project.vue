@@ -7,9 +7,16 @@
         @click.stop=""
         class="flex items-center gap-1.5 px-2 py-1 -mx-2 -my-1 rounded-md text-muted-foreground hover:text-zinc-950 hover:bg-zinc-200 transition-colors cursor-pointer">
         <span
+          v-if="projectID !== null"
           class="truncate"
           :title="getProjectTitle(projectID)">
           {{ getProjectTitle(projectID) }}
+        </span>
+        <span
+          v-else
+          class="flex items-center gap-1.5">
+          <LucidePlus class="w-3.5 h-3.5" />
+          <span>Project</span>
         </span>
       </button>
     </PopoverTrigger>
@@ -61,18 +68,6 @@
 
           <CommandGroup>
             <CommandItem
-              v-if="showDefaultOption"
-              value="default-project"
-              class="flex items-center gap-2"
-              @select="handleSelectProject(null)">
-              <LucideFolder class="w-4 h-4 text-muted-foreground" />
-              <span class="flex-1">Default Project</span>
-
-              <LucideCheck
-                v-if="projectID === null"
-                class="w-4 h-4 text-primary" />
-            </CommandItem>
-            <CommandItem
               v-for="project in projects as Project[]"
               :key="project.id"
               :value="project.id"
@@ -102,7 +97,7 @@ const projectsStore = useProjectsStore()
 
 const props = defineProps<{
   projectId?: number | null
-  documentId?: string | null
+  documentId?: string | number | null
   mode: 'seo_brief' | 'content_optimizer'
 }>()
 
@@ -157,11 +152,11 @@ const handleSelectProject = async (project_id: number | null) => {
   projectID.value = project_id
   if (props.documentId) {
     if (props.mode === 'seo_brief') {
-      await DocumentService.updateDocument(props.documentId, {
+      await DocumentService.updateDocument(String(props.documentId), {
         project_id: project_id
       })
     } else {
-      await DocumentService.updateContentDocument(props.documentId, {
+      await DocumentService.updateContentDocument(Number(props.documentId), {
         project_id: project_id
       })
     }
@@ -200,10 +195,9 @@ const handleCancelCreateProject = () => {
 }
 
 const getProjectTitle = (projectId?: number | null) => {
-  if (!projectId) return 'Default Project'
   const project = projectsStore.projects.find(
     (project) => project.id === projectId
   )
-  return project ? project.title : 'Default Project'
+  return project ? project.title : '-'
 }
 </script>
