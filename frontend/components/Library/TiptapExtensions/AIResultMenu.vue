@@ -265,7 +265,7 @@ const handleScroll = () => {
 }
 
 onMounted(() => {
-  document.addEventListener('selectionchange', handleSelectionChange)
+  //document.addEventListener('selectionchange', handleSelectionChange)
 
   const container = resultContainerRef.value
   if (!container) return
