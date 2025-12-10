@@ -328,7 +328,7 @@ const handleSelectionChange = () => {
 }
 
 onUnmounted(() => {
-  document.removeEventListener('selectionchange', handleSelectionChange)
+  // document.removeEventListener('selectionchange', handleSelectionChange)
 })
 </script>
 
