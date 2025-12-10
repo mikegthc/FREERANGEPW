@@ -7,10 +7,8 @@
             <Input
               class="max-w-sm pl-10"
               placeholder="Search..."
-              :model-value="table.getColumn('keyword')?.getFilterValue() as string"
-              @update:model-value="
-                table.getColumn('keyword')?.setFilterValue($event)
-              " />
+              :model-value="keywordFilterValue"
+              @update:model-value="handleKeywordFilter($event)" />
             <span
               class="absolute start-0 inset-y-0 flex items-center justify-center px-2">
               <LucideSearch
@@ -122,10 +120,18 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  applyFilter: [value: any[], columnId: string]
+  applyFilter: [value: any[] | string, columnId: string]
   exportKeywords: [type: 'all' | 'suggested']
   newKeywordsAdded: [keywords: any[]]
 }>()
+
+// Check the current filter state for the 'keyword' column
+const keywordFilterValue = computed(() => {
+  const filter = props.table
+    .getState()
+    .columnFilters.find((f: any) => f.id === 'keyword')
+  return (filter?.value as string) || ''
+})
 
 // Check the current filter state for the 'suggested' column
 const suggestedFilterValue = computed(() => {
@@ -150,6 +156,10 @@ const isSuggestedKeywordsActive = computed(() => {
 
 const handleApplyFilter = (value: any[], columnId: string) => {
   emit('applyFilter', value, columnId)
+}
+
+const handleKeywordFilter = (value: string) => {
+  emit('applyFilter', value, 'keyword')
 }
 
 const handleExportKeywords = (type: 'all' | 'suggested') => {
