@@ -4934,6 +4934,22 @@ async def populate_keyword_data(
                     logger.info(f"Keyword scoring job already running with status: {job_status}")
             except Exception as e:
                 logger.error(f"Error waiting for keyword scoring job: {str(e)}")
+        async with optimized_transaction_pattern() as session:
+            async with session.begin():
+                # Update added keywords status to completed
+                stmt_uk = (
+                    update(BriefKeyword)
+                    .where(
+                        BriefKeyword.document_id == document_id,
+                        BriefKeyword.id.in_(keyword_ids),
+                        BriefKeyword.status != "completed",
+                    )
+                    .values(status="completed", updated_at=datetime.now(UTC))
+                )
+                result_uk = await session.execute(stmt_uk)
+                logger.info(
+                    f"Updated {result_uk.rowcount} manually added keywords to completed status"
+                )
         logger.info(f"Successfully populated added keywords for document {document_id}")
         return {"status": "success"}
 

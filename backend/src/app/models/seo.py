@@ -722,6 +722,7 @@ class BriefKeyword(Base):
     source: Mapped[str | None] = mapped_column(
         String(50), nullable=True
     )  # e.g., "semrush", "tracked_page", "competitor"
+    status: Mapped[str] = mapped_column(String(30), default="completed")
 
     # Relationships
     document: Mapped[Document] = relationship("Document", foreign_keys=[document_id])

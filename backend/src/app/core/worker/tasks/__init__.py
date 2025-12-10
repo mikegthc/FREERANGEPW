@@ -27,6 +27,7 @@ from .keyword_extraction_tasks import (
     get_keyword_embeddings,
     get_keyword_intents,
     get_related_keywords_semrush,
+    populate_keyword_data,
     process_keyword_extraction_for_graph,
     score_keywords,
 )
@@ -52,6 +53,7 @@ __all__ = [
     "calculate_competitor_usage_and_gap",
     "score_keywords",
     "get_related_keywords_semrush",
+    "populate_keyword_data",
     "get_google_autocomplete_suggestions",
     "get_google_ads_keywords",
     "get_keyword_intents",

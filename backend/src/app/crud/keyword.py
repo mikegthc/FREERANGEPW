@@ -176,6 +176,7 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
                 ),
                 "cosine_similarity": brief_kw.cosine_similarity,
                 "intent_score": await get_intent_score(brief_kw, primary_intent),
+                "status": brief_kw.status,
             }
 
         tasks = [_format_one(brief_kw, kw_text) for brief_kw, kw_text in rows]
