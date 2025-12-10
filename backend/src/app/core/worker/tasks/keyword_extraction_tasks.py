@@ -2421,6 +2421,8 @@ def calculate_rankability(
     100 * (   w_sim   * sim_norm +   w_intent* intent_norm +   w_kd    * kd_norm +   w_gap   * gap_norm ) / (w_sim +
     w_intent + w_kd + w_gap)
     """
+    if row["kd"] is None:
+        row["kd"] = 50.0  # Default KD if missing
     if any(metric is None for metric in row.values()):
         return None
     rankability_contribs: dict[str, float] = {
@@ -2664,6 +2666,8 @@ async def score_keywords(
                 difficulty_score: float | None = None
                 if keyword.kd is not None:
                     difficulty_score = 1 - (keyword.kd / 100)
+                else:
+                    difficulty_score = 0.5
 
                 # Calculate final score using dot product for efficiency
                 # Build feature list, using None for missing features so we can drop them
