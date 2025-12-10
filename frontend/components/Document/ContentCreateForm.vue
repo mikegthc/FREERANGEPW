@@ -36,10 +36,10 @@
             </div>
             <div>
               <div class="font-semibold">Start with SEO Brief</div>
-              <div>
+              <p class="text-muted-foreground text-sm">
                 Use an existing SEO Brief as a structured foundation to refine
                 and improve your content strategy.
-              </div>
+              </p>
               <div
                 v-if="selectedType === 'with_brief'"
                 class="mt-2">
@@ -60,11 +60,11 @@
                 value="without_brief" />
             </div>
             <div>
-              <div class="font-semibold">Start with SEO Brief</div>
-              <div>
-                Use an existing SEO Brief as a structured foundation to refine
-                and improve your content strategy.
-              </div>
+              <div class="font-semibold">Start without SEO Brief</div>
+              <p class="text-muted-foreground text-sm">
+                No SEO Brief selected. Keywords selection and placement will be
+                AI generated and may require SEO approval before publishing
+              </p>
             </div>
           </div>
         </RadioGroup>

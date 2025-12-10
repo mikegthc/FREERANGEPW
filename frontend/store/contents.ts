@@ -216,9 +216,15 @@ export const useContentsStore = defineStore('contents', () => {
       )
     }
 
-    // Start fake processing simulation
-    // The processing will find the document even if fetchContentDocuments is called
-    startFakeProcessing(document_id)
+    console.log('with_brief', with_brief)
+
+    if (with_brief) {
+      // Start fake processing simulation
+      startFakeProcessing(document_id)
+    } else {
+      // Start fake processing simulation
+      DocumentService.processContentDocument(Number(document_id))
+    }
   }
 
   // Cleanup on component unmount
