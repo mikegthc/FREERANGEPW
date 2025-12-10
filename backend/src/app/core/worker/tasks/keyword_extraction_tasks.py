@@ -2451,20 +2451,23 @@ def calculate_opportunity(
     100 * (   w_sv    * sv_norm +   w_sim   * sim_norm +   w_intent* intent_norm +   w_gap   * gap_norm ) / (w_sv +
     w_sim + w_intent + w_gap)
     """
-    if any(metric is None for metric in row.values()):
+    # Allow sv_norm to be None, but no other metric
+    if any(value is None for key, value in row.items() if key != "sv_norm"):
         return None
+
     opportunity_contribs: dict[str, float] = {
         "intent": weights["intent_w"] * (row["intent"] / 100),
         "similarity": weights["similarity_w"] * (row["similarity"] / 100),
-        "sv": weights["sv_w"] * row["sv_norm"],  # Uses normalized SV
         "gap": weights["gap_w"] * (row["gap"] / 100),
     }
-    divider = (
-        weights["intent_w"]
-        + weights["similarity_w"]
-        + weights["sv_w"]
-        + weights["gap_w"]
-    )
+
+    divider = weights["intent_w"] + weights["similarity_w"] + weights["gap_w"]
+
+    sv_norm = row.get("sv_norm")
+    if sv_norm is not None:
+        opportunity_contribs["sv"] = weights["sv_w"] * sv_norm
+        divider += weights["sv_w"]
+
     if divider <= 0.01:
         return 0.0
     opportunity_score = 100 * sum(opportunity_contribs.values()) / divider
