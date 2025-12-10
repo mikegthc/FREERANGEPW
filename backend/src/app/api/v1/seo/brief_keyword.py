@@ -45,6 +45,21 @@ async def list_brief_keywords(
     }
 
 
+@router.post("/statuses", response_model=dict[int, str])
+async def get_brief_keyword_statuses(
+    *,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    brief_keyword_ids: list[int],
+) -> dict[int, str]:
+    """Get statuses of brief keywords."""
+    statuses = await crud_brief_keyword.get_statuses(
+        db=db,
+        brief_keyword_ids=brief_keyword_ids,
+    )
+    return statuses
+
+
 @router.get("/{brief_keyword_id}", response_model=BriefKeywordResponse)
 async def get_brief_keyword(
     *,

@@ -55,6 +55,7 @@ class BriefKeywordBase(BaseModel):
     ai_suggested: bool = Field(default=False)
     competitor_usage: dict[str, Any] | None = None
     is_primary: bool = Field(default=False)
+    status: str | None = None  # e.g., "processing", "completed", "failed"
 
     model_config = {"extra": "allow"}
 
@@ -185,7 +186,6 @@ class BriefKeywordResponse(BriefKeywordBase):
 
     id: int
     keyword: KeywordResponse
-    values: list[Any]
 
     model_config = {"from_attributes": True}
 

@@ -89,6 +89,16 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         result = await db.execute(query)
         return result.scalars().all()
 
+    async def get_statuses(
+        self, db: AsyncSession, *, brief_keyword_ids: Sequence[int]
+    ) -> dict[int, str]:
+        """Get statuses of brief keywords for a brief."""
+        query = select(self.model.id, self.model.status).where(
+            self.model.id.in_(brief_keyword_ids), self.model.is_deleted.is_(False)
+        )
+        result = await db.execute(query)
+        return {row[0]: row[1] for row in result.all()}
+
     async def get_brief_primary_keyword(self, db: AsyncSession, *, document_id: int) -> BriefKeyword | None:
         """Get primary keyword for a brief."""
         query = (
