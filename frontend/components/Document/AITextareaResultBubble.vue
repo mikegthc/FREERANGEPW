@@ -164,11 +164,11 @@ const normalizedMarkdown = computed(() => {
 })
 
 onMounted(() => {
-  document.addEventListener('selectionchange', handleSelectionChange)
+  //document.addEventListener('selectionchange', handleSelectionChange)
 })
 
 onUnmounted(() => {
-  document.removeEventListener('selectionchange', handleSelectionChange)
+  //document.removeEventListener('selectionchange', handleSelectionChange)
 })
 
 const handleSelectionChange = () => {
