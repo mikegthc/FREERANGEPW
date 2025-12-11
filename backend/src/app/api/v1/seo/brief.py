@@ -2247,7 +2247,7 @@ async def create_brief_keyword(
             job = await arq_redis.enqueue_job(
                 "populate_keyword_data",
                 document_id=brief_id,
-                keyword_ids=brief_keyword_ids,
+                brief_keyword_ids=brief_keyword_ids,
                 _job_id=populate_data_job_id,
                 _queue_name=settings.WORKER_QUEUE_NAME,
             )

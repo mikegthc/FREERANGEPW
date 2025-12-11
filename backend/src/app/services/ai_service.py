@@ -87,7 +87,7 @@ class SingleKeywordIntentResponse(BaseModel):
     """Response model for single keyword intent."""
 
     keyword: str = Field(..., min_length=1)
-    intents: list[int] = Field(..., min_length=1)
+    intents: list[int] = Field(..., min_length=0)
 
 
 class KeywordIntentResponse(BaseModel):
