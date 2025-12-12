@@ -55,6 +55,9 @@ class BriefKeywordBase(BaseModel):
     ai_suggested: bool = Field(default=False)
     competitor_usage: dict[str, Any] | None = None
     is_primary: bool = Field(default=False)
+    status: str | None = None  # e.g., "processing", "completed", "failed"
+
+    model_config = {"extra": "allow"}
 
     @field_validator("competitor_usage")
     def validate_competitor_usage(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -82,13 +85,13 @@ class BriefKeywordBase(BaseModel):
 class KeywordCreate(KeywordBase):
     """Schema for creating a keyword."""
 
-    pass
+    ...
 
 
 class BriefKeywordCreate(BriefKeywordBase):
     """Schema for creating a brief keyword."""
 
-    pass
+    ...
 
 
 # Update Schemas
@@ -183,7 +186,6 @@ class BriefKeywordResponse(BriefKeywordBase):
 
     id: int
     keyword: KeywordResponse
-    values: list[Any]
 
     model_config = {"from_attributes": True}
 

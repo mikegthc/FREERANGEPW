@@ -23,6 +23,7 @@ from sqlalchemy import Row, Table, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from src.app.core.config import settings
 from src.app.core.protocols.document import HasAnalysisMetadata, HasCountry, HasLanguage
@@ -911,7 +912,11 @@ async def extract_keywords_from_content(
 
 # Storage and processing functions
 async def store_keywords_in_database(
-    keywords: list[str], document_id: int, snapshot_id: int, source: str, language: str
+    keywords: list[str],
+    document_id: int,
+    snapshot_id: int | None,
+    source: str,
+    language: str,
 ) -> int:
     """Store keywords in the database with optimized transaction patterns.
 
@@ -926,26 +931,29 @@ async def store_keywords_in_database(
         int: Number of keywords processed
     """
     # Update snapshot metadata with extraction timestamp
-    async with optimized_transaction_pattern() as session:
-        async with session.begin():
-            # Update snapshot metadata with extraction timestamp
-            refreshed_snapshot: PageSnapshot | CompetitorSnapshot | None = None
-            if source == "competitor":
-                refreshed_snapshot = await session.get(CompetitorSnapshot, snapshot_id)
-            else:
-                refreshed_snapshot = await session.get(PageSnapshot, snapshot_id)
+    if snapshot_id is not None:
+        async with optimized_transaction_pattern() as session:
+            async with session.begin():
+                # Update snapshot metadata with extraction timestamp
+                refreshed_snapshot: PageSnapshot | CompetitorSnapshot | None = None
+                if source == "competitor":
+                    refreshed_snapshot = await session.get(
+                        CompetitorSnapshot, snapshot_id
+                    )
+                else:
+                    refreshed_snapshot = await session.get(PageSnapshot, snapshot_id)
 
-            if refreshed_snapshot:
-                refreshed_snapshot.page_metadata = {
-                    **(refreshed_snapshot.page_metadata or {}),
-                    "keyword_extraction_timestamp": datetime.now(UTC).isoformat(),
-                }
+                if refreshed_snapshot:
+                    refreshed_snapshot.page_metadata = {
+                        **(refreshed_snapshot.page_metadata or {}),
+                        "keyword_extraction_timestamp": datetime.now(UTC).isoformat(),
+                    }
 
     # Use batch insert for better performance
     try:
         # Get snapshot for competitor keyword associations separately if needed
         snapshot: CompetitorSnapshot | None = None
-        if source == "competitor":
+        if source == "competitor" and snapshot_id is not None:
             async with get_db_session() as snapshot_session:
                 snapshot = await snapshot_session.get(CompetitorSnapshot, snapshot_id)
 
@@ -1221,7 +1229,13 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
                             updated_at=datetime.now(UTC),
                             is_deleted=False,
                         )
-                        .on_conflict_do_nothing(constraint="uq_keyword_text_language")
+                        .on_conflict_do_update(
+                            constraint="uq_keyword_text_language",
+                            set_={
+                                "updated_at": datetime.now(UTC),
+                                "is_deleted": False,
+                            },
+                        )
                         .returning(Keyword.id)
                     )
                     db_keyword_id = (await session.execute(stmt)).scalar_one_or_none()
@@ -1247,6 +1261,12 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
         await update_task_status(
             redis=redis, task_key=task_key, status="running", progress=20, task_name="keyword_extraction"
         )
+
+        # Extra Step: Add previously manual added keywords for this focus keyword
+        if focus_keyword and document:
+            await add_manual_keywords_for_focus_keyword(
+                document_id=document_id, focus_keyword_text=document.focus_keyword
+            )
 
         # Step 2: Get tracked pages and competitors efficiently
         # Using optimized utility function from worker.utils
@@ -2994,6 +3014,7 @@ async def get_keyword_embeddings(
     document_id: int,
     force: bool = False,
     keyword_ids: list[int] | None = None,
+    is_brief_keyword: bool = True,
 ) -> dict[str, Any]:
     """Get keyword embeddings and calculate cosine similarity to focus keyword.
 
@@ -3067,7 +3088,7 @@ async def get_keyword_embeddings(
                 session,
                 document_id,
                 keyword_ids=keyword_ids,
-                is_brief_keyword=True,  # ids are BriefKeyword.id
+                is_brief_keyword=is_brief_keyword,  # ids are BriefKeyword.id
                 log_context="embeddings",
             )
 
@@ -3084,16 +3105,15 @@ async def get_keyword_embeddings(
             # Filter by keyword_ids if provided
             if keyword_ids:
                 broad_query = query
-                query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
-                result = await session.execute(query)
-                keywords_to_process = result.all()
-                if not keywords_to_process:
-                    logger.info(
-                        f"No keywords found for document {document_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id"
-                    )
+                if is_brief_keyword:
                     query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
                     result = await session.execute(query)
                     keywords_to_process = result.all()
+                else:
+                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
+                    result = await session.execute(query)
+                    keywords_to_process = result.all()
+
             else:
                 result = await session.execute(query)
                 keywords_to_process = result.all()
@@ -3240,6 +3260,7 @@ async def get_keyword_data_from_semrush(
     document_id: int,
     force: bool = False,
     keyword_ids: list[int] | None = None,
+    is_brief_keyword: bool = False,
 ) -> dict[str, Any]:
     """Get keyword data from SEMrush API for difficulty and volume.
 
@@ -3367,14 +3388,14 @@ async def get_keyword_data_from_semrush(
                 # Filter by keyword_ids if provided
                 if keyword_ids:
                     broad_query = query
-                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
-                    result = await session.execute(query)
-                    keywords_to_process = result.all()
-                    if not keywords_to_process:
-                        logger.info(
-                            f"No keywords found for document {document_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id"
-                        )
+                    if is_brief_keyword:
                         query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
+                        result = await session.execute(query)
+                        keywords_to_process = result.all()
+                    else:
+                        query = broad_query.where(
+                            BriefKeyword.keyword_id.in_(keyword_ids)
+                        )
                         result = await session.execute(query)
                         keywords_to_process = result.all()
                 else:
@@ -3922,6 +3943,7 @@ async def get_keyword_intents(
     document_id: int,
     force: bool = False,
     keyword_ids: list[int] | None = None,
+    is_brief_keyword: bool = False,
 ) -> dict[str, Any]:
     """Get keyword intents for a list of keywords using AI.
 
@@ -4022,16 +4044,17 @@ async def get_keyword_intents(
                 # Filter by keyword_ids if provided
                 if keyword_ids:
                     broad_query = query
-                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
-                    result = await session.execute(query)
-                    keywords_to_process = result.all()
-                    if not keywords_to_process:
-                        logger.info(
-                            f"No keywords found for brief {document_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id"
-                        )
+                    if is_brief_keyword:
                         query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
                         result = await session.execute(query)
                         keywords_to_process = result.all()
+                    else:
+                        query = broad_query.where(
+                            BriefKeyword.keyword_id.in_(keyword_ids)
+                        )
+                        result = await session.execute(query)
+                        keywords_to_process = result.all()
+
                 else:
                     result = await session.execute(query)
                     keywords_to_process = result.all()
@@ -4735,7 +4758,7 @@ async def generate_keywords_from_seed(
 
 
 async def populate_keyword_data(
-    ctx: Mapping[str, Any], document_id: int, keyword_ids: list[int]
+    ctx: Mapping[str, Any], document_id: int, brief_keyword_ids: list[int]
 ) -> dict[str, Any]:
     """Populate keyword data for a brief with given keywords.
 
@@ -4748,13 +4771,13 @@ async def populate_keyword_data(
         dict with status and message
     """
     logger.info(
-        f"Getting keyword data for document {document_id} for keywords {keyword_ids}"
+        f"Getting keyword data for document {document_id} for brief keywords {brief_keyword_ids}"
     )
     try:
         redis = ctx.get("redis")
         assert isinstance(redis, ArqRedis), "Redis connection not found in context"
         keyword_list_hash = hashlib.md5(
-            (str(document_id) + str(keyword_ids)).encode()
+            (str(document_id) + str(brief_keyword_ids)).encode()
         ).hexdigest()
         task_key = (
             f"task:document_{document_id}:populate_keyword_data:{keyword_list_hash}"
@@ -4783,7 +4806,8 @@ async def populate_keyword_data(
                     "get_keyword_data_from_semrush",
                     document_id,
                     force=True,
-                    keyword_ids=keyword_ids,
+                    keyword_ids=brief_keyword_ids,
+                    is_brief_keyword=True,
                     _queue_name=queue_name,
                     _job_id=semrush_data_job_id,
                 )
@@ -4810,7 +4834,8 @@ async def populate_keyword_data(
                     "get_keyword_intents",
                     document_id,
                     force=True,
-                    keyword_ids=keyword_ids,
+                    keyword_ids=brief_keyword_ids,
+                    is_brief_keyword=True,
                     _queue_name=queue_name,
                     _job_id=intent_job_id,
                 )
@@ -4837,7 +4862,8 @@ async def populate_keyword_data(
                     "get_keyword_embeddings",
                     document_id,
                     force=True,
-                    keyword_ids=keyword_ids,
+                    keyword_ids=brief_keyword_ids,
+                    is_brief_keyword=True,
                     _queue_name=queue_name,
                     _job_id=embedding_job_id,
                 )
@@ -4904,7 +4930,11 @@ async def populate_keyword_data(
                     logger.error(f"Error waiting for manual data jobs: {str(e)}")
 
             try:
-                scoring_job_id = get_deterministic_job_id("score_keywords", document_id, "manual_addition")
+                scoring_job_id = get_deterministic_job_id(
+                    "score_keywords",
+                    document_id,
+                    f"manual_addition_{keyword_list_hash}",
+                )
                 job_status = await get_job_status_safely(scoring_job_id, redis)
 
                 if job_status not in ["queued", "in_progress"]:
@@ -4934,6 +4964,22 @@ async def populate_keyword_data(
                     logger.info(f"Keyword scoring job already running with status: {job_status}")
             except Exception as e:
                 logger.error(f"Error waiting for keyword scoring job: {str(e)}")
+        async with optimized_transaction_pattern() as session:
+            async with session.begin():
+                # Update added keywords status to completed
+                stmt_uk = (
+                    update(BriefKeyword)
+                    .where(
+                        BriefKeyword.document_id == document_id,
+                        BriefKeyword.id.in_(brief_keyword_ids),
+                        BriefKeyword.status != "completed",
+                    )
+                    .values(status="completed", updated_at=datetime.now(UTC))
+                )
+                result_uk = await session.execute(stmt_uk)
+                logger.info(
+                    f"Updated {result_uk.rowcount} manually added keywords to completed status"
+                )
         logger.info(f"Successfully populated added keywords for document {document_id}")
         return {"status": "success"}
 
@@ -4941,3 +4987,98 @@ async def populate_keyword_data(
         error_msg = f"Error populating added keywords: {str(e)}"
         logger.error(error_msg)
         return {"status": "error", "message": error_msg}
+
+
+async def add_manual_keywords_for_focus_keyword(
+    document_id: int,
+    focus_keyword_text: str,
+) -> None:
+    """Add manually added keywords to the given document based on other documents that have the same primary focus
+    keyword.
+
+    Rules:
+    - Do NOT take keywords from this document itself.
+    - If the same keyword appears in multiple BriefKeyword rows across those
+      documents, only use the latest one (by BriefKeyword.id).
+    """
+    logger.info(
+        f"Adding previously manually added keywords for focus keyword '{focus_keyword_text}' to document {document_id}",
+    )
+
+    async with optimized_transaction_pattern() as session:
+        # 1) Load document and ensure it has a language
+        document = await session.get(Document, document_id)
+        if not document or not isinstance(document, HasLanguage):
+            raise ValueError(
+                f"Document with id {document_id} not found or has no language"
+            )
+
+        BK = BriefKeyword
+        KW = Keyword
+
+        # 2) Build an EXISTS condition that checks whether the document
+        #     of a given BriefKeyword has the focus keyword as primary.
+        bk_focus = aliased(BriefKeyword, name="bk_focus")
+        kw_focus = aliased(Keyword, name="kw_focus")
+
+        focus_exists = (
+            select(1)
+            .select_from(bk_focus)
+            .join(kw_focus, bk_focus.keyword_id == kw_focus.id)
+            .where(
+                bk_focus.document_id == BK.document_id,
+                bk_focus.is_primary.is_(True),
+                kw_focus.keyword_text == focus_keyword_text,
+            )
+            .correlate(BK)
+            .exists()
+        )
+
+        # 3) Subquery:
+        #    - Take all manual_addition BriefKeywords from *other* documents
+        #      (document_id != current one)
+        #    - Only from documents that have the primary focus keyword
+        #    - Use row_number() over keyword_text ordered by BK.id desc
+        #      so rn = 1 is the "latest" row for that keyword.
+        subq = (
+            select(
+                KW.keyword_text,
+                func.row_number()
+                .over(
+                    partition_by=KW.keyword_text,
+                    order_by=BK.id.desc(),
+                )
+                .label("rn"),
+            )
+            .select_from(BK)
+            .join(KW, BK.keyword_id == KW.id)
+            .where(
+                BK.source == "manual_addition",
+                BK.document_id != document_id,  # never pull from the current document
+                focus_exists,  # only docs with the same primary focus keyword
+            )
+        ).subquery()
+
+        # 4) Take only the latest keyword_text per keyword (rn == 1)
+        stmt = select(subq.c.keyword_text).where(subq.c.rn == 1)
+        result = await session.execute(stmt)
+        manual_keywords = result.scalars().all()
+
+        if not manual_keywords:
+            logger.info(
+                f"No manually added keywords found for focus keyword '{focus_keyword_text}' (other documents only)",
+            )
+            return
+
+        # 5) Insert these keywords into the current document
+        await store_keywords_in_database(
+            keywords=list(manual_keywords),
+            document_id=document_id,
+            snapshot_id=None,
+            source="manual_addition",
+            language=document.language.value.lower() if document.language else "de",
+        )
+
+        logger.info(
+            f"Successfully added {len(manual_keywords)} manually added keywords for focus keyword '{focus_keyword_text}' to document {document_id}",
+        )

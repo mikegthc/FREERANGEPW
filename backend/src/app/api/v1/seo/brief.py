@@ -2227,8 +2227,9 @@ async def create_brief_keyword(
                     obj_in=BriefKeywordCreate(
                         document_id=brief_id,
                         keyword_id=keyword_obj.id,
-                        language=language,
                         suggested=True,
+                        status="processing",
+                        source="manual_addition",
                     ),
                 )
                 logger.debug(f"Created brief keyword {keyword}")
@@ -2254,6 +2255,13 @@ async def create_brief_keyword(
                 progress_update_interval=5,
                 should_update_metadata=True,
             )
+            # job = await arq_redis.enqueue_job(
+            #     "populate_keyword_data",
+            #     document_id=brief_id,
+            #     brief_keyword_ids=brief_keyword_ids,
+            #     _job_id=populate_data_job_id,
+            #     _queue_name=settings.WORKER_QUEUE_NAME,
+            # )
         if result["status"] == "error":
             raise HTTPException(status_code=500, detail=result["message"])
     except Exception as e:
