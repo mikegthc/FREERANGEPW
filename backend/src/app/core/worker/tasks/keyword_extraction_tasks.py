@@ -2441,7 +2441,7 @@ def calculate_rankability(
     100 * (   w_sim   * sim_norm +   w_intent* intent_norm +   w_kd    * kd_norm +   w_gap   * gap_norm ) / (w_sim +
     w_intent + w_kd + w_gap)
     """
-    if row["kd"] is None:
+    if row["kd"] is None or row["kd"] == 0:
         row["kd"] = 50.0  # Default KD if missing
     if any(metric is None for metric in row.values()):
         return None
@@ -2688,7 +2688,10 @@ async def score_keywords(
                 # get keyword difficulty
                 difficulty_score: float | None = None
                 if keyword.kd is not None:
-                    difficulty_score = 1 - (keyword.kd / 100)
+                    if keyword.kd == 0:
+                        difficulty_score = 0.5
+                    else:
+                        difficulty_score = 1 - (keyword.kd / 100)
                 else:
                     difficulty_score = 0.5
 
