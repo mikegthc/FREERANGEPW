@@ -2244,15 +2244,26 @@ async def create_brief_keyword(
         )
         job_status = await get_job_status_safely(populate_data_job_id, arq_redis)
         if job_status not in ["queued", "in_progress"]:
-            job = await arq_redis.enqueue_job(
-                "populate_keyword_data",
+            result = await execute_task_with_progress(
+                redis=arq_redis,
+                task_key=populate_data_job_id,
+                task_name="populate_keyword_data",
                 document_id=brief_id,
-                brief_keyword_ids=brief_keyword_ids,
-                _job_id=populate_data_job_id,
-                _queue_name=settings.WORKER_QUEUE_NAME,
+                task_function=populate_keyword_data,
+                function_args=[{"redis": arq_redis}, brief_id, brief_keyword_ids],
+                timeout=600,
+                progress_update_interval=5,
+                should_update_metadata=True,
             )
-        if job is None:
-            raise HTTPException(status_code=500, detail="lalala")
+            # job = await arq_redis.enqueue_job(
+            #     "populate_keyword_data",
+            #     document_id=brief_id,
+            #     brief_keyword_ids=brief_keyword_ids,
+            #     _job_id=populate_data_job_id,
+            #     _queue_name=settings.WORKER_QUEUE_NAME,
+            # )
+        if result["status"] == "error":
+            raise HTTPException(status_code=500, detail=result["message"])
     except Exception as e:
         logger.error(f"Error populating keyword data for brief {brief_id}: {e}")
         raise HTTPException(status_code=500)
