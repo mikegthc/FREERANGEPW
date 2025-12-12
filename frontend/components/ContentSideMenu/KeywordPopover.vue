@@ -289,7 +289,7 @@
                         suggestion.volume !== null &&
                         suggestion.volume !== undefined
                       ">
-                      {{ formatAbbreviatedNumber(suggestion.volume) }}%
+                      {{ formatAbbreviatedNumber(suggestion.volume) }}
                     </template>
                     <TooltipProvider v-else>
                       <Tooltip>
