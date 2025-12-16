@@ -8,7 +8,8 @@ import asyncio
 import hashlib
 import json
 import re
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Iterable, Mapping, MutableMapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from json import JSONDecodeError
 from typing import Any, cast
@@ -2514,6 +2515,159 @@ def calculate_strategic_fit(
     return strategic_fit_score
 
 
+def normalize_weights(
+    weights: Sequence[float], dims: int = 5
+) -> list[float]:
+    # dims: intent, sv, gap, similarity, kd
+    if len(weights) != dims:
+        raise ValueError(f"Expected {dims} weights, got {len(weights)}")
+
+    cleaned = [max(0.0, float(w)) for w in weights]
+    s = sum(cleaned)
+    if s <= 0:
+        # fallback: equal weights if user sends all zeros
+        return [1.0 / dims] * dims
+    return [w / s for w in cleaned]
+
+
+def _as_set(x: Any) -> set[str]:
+    if x is None:
+        return set()
+    if isinstance(x, str):
+        return {str(v) for v in x}
+    if isinstance(x, (list, tuple, set)):
+        return {str(v) for v in x if v is not None}
+    return {str(x)}
+
+
+def intent_match(primary_intent: str | None, keyword_intent: str | None) -> float:
+    p = _as_set(primary_intent)
+    k = _as_set(keyword_intent)
+    return 1.0 if (p and k and (p & k)) else 0.0
+
+
+def volume_norm(volume: int | None) -> float | None:
+    if volume is None:
+        return None
+    # your current /6 normalization can exceed 1 if volume is huge; clamp
+    v: float = np.log10(volume + 1) / 6.0
+    return max(0.0, min(1.0, v))
+
+
+def difficulty_norm(kd: float | None) -> float | None:
+    if kd is None:
+        return 0.5
+    if kd == 0:
+        return 0.5
+    v = 1.0 - (kd / 100.0)
+    return max(0.0, min(1.0, v))
+
+
+def gap_flag(competitor_usage: dict | None) -> float:
+    if not competitor_usage or not isinstance(competitor_usage, dict):
+        return 0.0
+    comp_usage = competitor_usage.get("competitor_usage", [])
+    dom_usage = competitor_usage.get("domestic_usage", 0)
+    return 1.0 if (comp_usage and any(comp_usage) and dom_usage == 0) else 0.0
+
+@dataclass(frozen=True)
+class KeywordScoringRow:
+    brief_keyword_id: int
+    keyword_id: int
+    intent: Any
+    volume: int | None
+    competitor_usage: dict | None
+    cosine_similarity: float | None
+    kd: float | None  # 0..100 expected
+
+
+@dataclass(frozen=True)
+class KeywordScoringResult:
+    brief_keyword_id: int
+    score: float
+    rankability_score: float | None
+    opportunity_score: float | None
+    strategic_fit_score: float | None
+    # optionally include feature breakdown for UI/debug:
+    intent_score: float
+    volume_score: float | None
+    gap_score: float
+    similarity_score: float
+    difficulty_score: float | None
+
+def compute_scores(
+    rows: Iterable[KeywordScoringRow],
+    primary_intent: str | None,
+    weights_raw: Sequence[float],
+) -> list[KeywordScoringResult]:
+    weights = normalize_weights(weights_raw)
+
+    weights_dict = {
+        "intent_w": weights[0],
+        "sv_w": weights[1],
+        "gap_w": weights[2],
+        "similarity_w": weights[3],
+        "kd_w": weights[4],
+    }
+
+    out: list[KeywordScoringResult] = []
+
+    for r in rows:
+        i = intent_match(primary_intent, r.intent)
+        sv = volume_norm(r.volume)
+        g = gap_flag(r.competitor_usage)
+        sim = float(r.cosine_similarity or 0.0)
+        kd_norm = difficulty_norm(r.kd)
+
+        raw_features: list[float | None] = [i, sv, g, sim, kd_norm]
+
+        effective_features: list[float] = []
+        effective_weights: list[float] = []
+        for f, w in zip(raw_features, weights):
+            if f is None or w == 0:
+                continue
+            effective_features.append(float(f))
+            effective_weights.append(float(w))
+
+        if effective_weights:
+            wsum = sum(effective_weights)
+            nw = [w / wsum for w in effective_weights]
+            score = sum(f * w for f, w in zip(effective_features, nw))
+        else:
+            score = 0.0
+
+        # keep your derived scores consistent
+        rankability_score = calculate_rankability(
+            {"intent": i * 100, "similarity": sim * 100, "gap": g * 100, "kd": r.kd},
+            weights_dict,
+        )
+        opportunity_score = calculate_opportunity(
+            {"intent": i * 100, "similarity": sim * 100, "sv_norm": sv, "gap": g * 100},
+            weights_dict,
+        )
+        strategic_fit_score = calculate_strategic_fit(
+            {"intent": i * 100, "similarity": sim * 100},
+            weights_dict,
+        )
+
+        out.append(
+            KeywordScoringResult(
+                brief_keyword_id=r.brief_keyword_id,
+                score=score,
+                rankability_score=rankability_score,
+                opportunity_score=opportunity_score,
+                strategic_fit_score=strategic_fit_score,
+                intent_score=i,
+                volume_score=sv,
+                gap_score=g,
+                similarity_score=sim,
+                difficulty_score=kd_norm,
+            )
+        )
+
+    return out
+
+
 async def score_keywords(
     ctx: Mapping[str, Any],
     document_id: int,
@@ -2645,160 +2799,92 @@ async def score_keywords(
             weights = document.analysis_metadata.get(
                 "keyword_scoring_weights", settings.KEYWORD_SCORING_WEIGHTS
             )
-            weights = [w / sum(weights) for w in weights]  # normalize weights just in case
-
-            weights_dict: dict[str, float] = {
-                "intent_w": weights[0],
-                "sv_w": weights[1],
-                "gap_w": weights[2],
-                "similarity_w": weights[3],
-                "kd_w": weights[4],
-            }
+            # keep your existing normalization to avoid behaviour changes
+            weights = [
+                w / sum(weights) for w in weights
+            ]  # normalize weights just in case
             logger.info(f"Using scoring weights: {weights}")
 
-            scored_keywords = []
-            total_keywords = len(keywords)
-            processed = 0
-            updated = 0
-            debug_samples = []
+            # quick index for debug logging later
+            keyword_by_id = {kw.id: kw for kw in keywords}
 
-            for keyword in keywords:
-                # Calculate intent score (0 or 1)
-                intent_score = 0
-                if primary_intent and keyword.intent:
-                    intent_score = 1 if any(intent in keyword.intent for intent in primary_intent) else 0
-
-                # Calculate volume score (normalized logarithmic scale)
-                volume_score: float | None = None
-                if hasattr(keyword, "volume") and keyword.volume is not None:
-                    volume_score = np.log10(keyword.volume + 1) / 6  # Normalized log scale
-
-                # Calculate gap score (0 or 1)
-                gap_score = 0
-                if keyword.competitor_usage and isinstance(keyword.competitor_usage, dict):
-                    comp_usage = keyword.competitor_usage.get("competitor_usage", [])
-                    dom_usage = keyword.competitor_usage.get("domestic_usage", 0)
-
-                    # Gap exists if any competitor uses keyword but tracked page doesn't
-                    gap_score = 1 if (comp_usage and any(comp_usage) and dom_usage == 0) else 0
-
-                # Calculate similarity score (0-1)
-                similarity_score = keyword.cosine_similarity if keyword.cosine_similarity is not None else 0
-
-                # get keyword difficulty
-                difficulty_score: float | None = None
-                if keyword.kd is not None:
-                    if keyword.kd == 0:
-                        difficulty_score = 0.5
-                    else:
-                        difficulty_score = 1 - (keyword.kd / 100)
-                else:
-                    difficulty_score = 0.5
-
-                # Calculate final score using dot product for efficiency
-                # Build feature list, using None for missing features so we can drop them
-                raw_features: list[float | None] = [
-                    intent_score,  # always 0 or 1
-                    volume_score,  # None if volume is unknown
-                    gap_score,  # always 0 or 1
-                    similarity_score,  # 0–1
-                    difficulty_score,  # None if kd is unknown
-                ]
-
-                effective_features: list[float] = []
-                effective_weights: list[float] = []
-
-                for f, w in zip(raw_features, weights):
-                    # skip missing features or zero-weight dimensions
-                    if f is None or w == 0:
-                        continue
-                    effective_features.append(f)
-                    effective_weights.append(w)
-
-                if effective_weights:
-                    # re-normalize weights so they sum to 1 over *present* features
-                    weight_sum = sum(effective_weights)
-                    normalized_weights = [w / weight_sum for w in effective_weights]
-
-                    # score on 0–100
-                    score = sum(
-                        f * w for f, w in zip(effective_features, normalized_weights)
+            rows: list[KeywordScoringRow] = []
+            for kw in keywords:
+                rows.append(
+                    KeywordScoringRow(
+                        brief_keyword_id=kw.id,
+                        keyword_id=kw.keyword_id,
+                        intent=kw.intent,
+                        volume=getattr(kw, "volume", None),
+                        competitor_usage=kw.competitor_usage,
+                        cosine_similarity=kw.cosine_similarity,
+                        kd=kw.kd,
                     )
-                else:
-                    # no usable features; fall back to 0
-                    score = 0.0
-                rankability_score = calculate_rankability(
-                    {
-                        "intent": intent_score * 100,
-                        "similarity": similarity_score * 100,
-                        "gap": gap_score * 100,
-                        "kd": keyword.kd,
-                    },
-                    weights_dict,
-                )
-                opportunity_score = calculate_opportunity(
-                    {
-                        "intent": intent_score * 100,
-                        "similarity": similarity_score * 100,
-                        "sv_norm": volume_score,
-                        "gap": gap_score * 100,
-                    },
-                    weights_dict,
-                )
-                strategic_fit_score = calculate_strategic_fit(
-                    {
-                        "intent": intent_score * 100,
-                        "similarity": similarity_score * 100,
-                    },
-                    weights_dict,
                 )
 
-                # Always update the score to ensure all keywords have a value
+            # use shared pure function (this internally calls calculate_* too)
+            results: list[KeywordScoringResult] = compute_scores(
+                rows=rows,
+                primary_intent=primary_intent,
+                weights_raw=weights,  # already normalized, but re-normalization is a no-op
+            )
+
+            scored_keywords: list[
+                tuple[int, float, float | None, float | None, float | None]
+            ] = []
+            total_keywords = len(results)
+            processed = total_keywords
+            updated = total_keywords
+            debug_samples: list[dict[str, str]] = []
+
+            # convert results into the exact tuple format used later for DB updates
+            for res in results:
                 scored_keywords.append(
                     (
-                        keyword.id,
-                        score,
-                        rankability_score,
-                        opportunity_score,
-                        strategic_fit_score,
+                        res.brief_keyword_id,
+                        res.score,
+                        res.rankability_score,
+                        res.opportunity_score,
+                        res.strategic_fit_score,
                     )
                 )
-                updated += 1
 
-                # Collect debug samples for the first few keywords
-                if len(debug_samples) < 10:
-                    keyword_text = keyword_texts.get(keyword.keyword_id, f"ID: {keyword.keyword_id}")
-                    debug_samples.append(
-                        {
-                            "keyword": keyword_text,
-                            "intent_score": f"{intent_score} × {weights[0]} = {intent_score * weights[0]:.4f}",
-                            "volume_score": (
-                                f"{volume_score:.4f} × {weights[1]} = {volume_score * weights[1]:.4f}"
-                                if volume_score
-                                else "N/A"
-                            ),
-                            "gap_score": f"{gap_score} × {weights[2]} = {gap_score * weights[2]:.4f}",
-                            "similarity_score": f"{similarity_score:.4f} × {weights[3]} = {similarity_score * weights[3]:.4f}",
-                            "final_score": f"{score:.4f}",
-                            "rankability_score": (
-                                f"{rankability_score:.4f}"
-                                if rankability_score is not None
-                                else "N/A"
-                            ),
-                            "opportunity_score": (
-                                f"{opportunity_score:.4f}"
-                                if opportunity_score is not None
-                                else "N/A"
-                            ),
-                            "strategic_fit_score": (
-                                f"{strategic_fit_score:.4f}"
-                                if strategic_fit_score is not None
-                                else "N/A"
-                            ),
-                        }
-                    )
+            # Collect debug samples for the first few keywords (same logging semantics)
+            for res in results[:10]:
+                kw = keyword_by_id[res.brief_keyword_id]
+                keyword_text = keyword_texts.get(kw.keyword_id, f"ID: {kw.keyword_id}")
 
-                processed += 1
+                debug_samples.append(
+                    {
+                        "keyword": keyword_text,
+                        "intent_score": f"{res.intent_score} × {weights[0]} = {res.intent_score * weights[0]:.4f}",
+                        "volume_score": (
+                            f"{res.volume_score:.4f} × {weights[1]} = {res.volume_score * weights[1]:.4f}"
+                            if res.volume_score is not None
+                            else "N/A"
+                        ),
+                        "gap_score": f"{res.gap_score} × {weights[2]} = {res.gap_score * weights[2]:.4f}",
+                        "similarity_score": (
+                            f"{res.similarity_score:.4f} × {weights[3]} = {res.similarity_score * weights[3]:.4f}"
+                        ),
+                        "final_score": f"{res.score:.4f}",
+                        "rankability_score": (
+                            f"{res.rankability_score:.4f}"
+                            if res.rankability_score is not None
+                            else "N/A"
+                        ),
+                        "opportunity_score": (
+                            f"{res.opportunity_score:.4f}"
+                            if res.opportunity_score is not None
+                            else "N/A"
+                        ),
+                        "strategic_fit_score": (
+                            f"{res.strategic_fit_score:.4f}"
+                            if res.strategic_fit_score is not None
+                            else "N/A"
+                        ),
+                    }
+                )
 
             # Log debug samples
             if debug_samples:

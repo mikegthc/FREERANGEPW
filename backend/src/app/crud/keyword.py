@@ -1,7 +1,7 @@
 """CRUD operations for Keyword model."""
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from sqlalchemy import func, select
@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from src.app.core.db.crud_base import BaseCRUD
+from src.app.core.worker.tasks.keyword_extraction_tasks import KeywordScoringResult
 from src.app.models.enums import OpportunityLabel, RankabilityLabel, StrategicFitLabel
 from src.app.models.seo import BriefKeyword, Keyword
 from src.app.schemas.keyword import (
@@ -149,18 +150,38 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
-    async def _format_keywords_for_frontend(
+    async def format_keywords_for_frontend(
         self,
         db: "AsyncSession",
         *,
         document_id: int,
         rows: Sequence[tuple[BriefKeyword, str]],
+        overrides: Mapping[int, KeywordScoringResult] | None = None,
     ) -> list[dict[str, Any]]:
         """Turn (BriefKeyword, keyword_text) rows into the frontend shape."""
         primary_keyword = await self.get_brief_primary_keyword(db, document_id=document_id)
         primary_intent = getattr(primary_keyword, "intent", None)
 
         async def _format_one(brief_kw: BriefKeyword, kw_text: str) -> dict[str, Any]:
+            override = overrides.get(brief_kw.id) if overrides else None
+
+            # use override if present, otherwise DB values
+            score = override.score if override is not None else brief_kw.score
+            rankability_score = (
+                override.rankability_score
+                if override is not None
+                else brief_kw.rankability_score
+            )
+            opportunity_score = (
+                override.opportunity_score
+                if override is not None
+                else brief_kw.opportunity_score
+            )
+            strategic_fit_score = (
+                override.strategic_fit_score
+                if override is not None
+                else brief_kw.strategic_fit_score
+            )
             return {
                 "keyword": kw_text,
                 "volume": brief_kw.volume,
@@ -171,18 +192,14 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
                 "gap": await has_gap(brief_kw),
                 "suggested": brief_kw.suggested,
                 "ai_suggested": brief_kw.ai_suggested,
-                "score": brief_kw.score,
-                "rankability_score": brief_kw.rankability_score,
-                "opportunity_score": brief_kw.opportunity_score,
-                "strategic_fit_score": brief_kw.strategic_fit_score,
-                "rankability_label": (
-                    RankabilityLabel.classify(brief_kw.rankability_score)
-                ),
-                "opportunity_label": (
-                    OpportunityLabel.classify(brief_kw.opportunity_score)
-                ),
+                "score": score,
+                "rankability_score": rankability_score,
+                "opportunity_score": opportunity_score,
+                "strategic_fit_score": strategic_fit_score,
+                "rankability_label": (RankabilityLabel.classify(rankability_score)),
+                "opportunity_label": (OpportunityLabel.classify(opportunity_score)),
                 "strategic_fit_label": (
-                    StrategicFitLabel.classify(brief_kw.strategic_fit_score)
+                    StrategicFitLabel.classify(strategic_fit_score)
                 ),
                 "cosine_similarity": brief_kw.cosine_similarity,
                 "intent_score": await get_intent_score(brief_kw, primary_intent),
@@ -208,7 +225,7 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         )
         result = await db.execute(query)
         rows = result.tuples().all()
-        return await self._format_keywords_for_frontend(
+        return await self.format_keywords_for_frontend(
             db, document_id=document_id, rows=rows
         )
 
@@ -226,7 +243,7 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         )
         result = await db.execute(query.execution_options(populate_existing=True))
         rows = result.tuples().all()
-        return await self._format_keywords_for_frontend(
+        return await self.format_keywords_for_frontend(
             db, document_id=document_id, rows=rows
         )
 

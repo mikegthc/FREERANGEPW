@@ -47,7 +47,7 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
         query = (
             select(self.model)
             .filter(self.model.tracked_page_id == tracked_page_id)
-            .order_by(self.model.created_at.desc())
+            .order_by(self.model.date.desc())
             .limit(1)
         )
         result = await db.execute(query)

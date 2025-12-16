@@ -38,28 +38,33 @@ function getSearchVolumeScore(volume: number, maxVolume = 1000000) {
   return (Math.log10(volume + 1) / Math.log10(maxVolume)) * 100
 }
 
-function getKDScore(kd: number) {
-  return (1 - kd / 100) * 100
+function getKDScore(kd: number | null | undefined) {
+  if (kd == null || kd === 0) {
+    return 0.5 * 100
+  }
+
+  const raw = 1 - kd / 100
+  const clamped = Math.max(0, Math.min(1, raw)) // safety
+  return clamped * 100
 }
 
 function getCalculatedScore(item: ScoreItem, scoreConstants: ScoreWeights) {
   let totalConstants = 0
   let scoreTotal = 0
 
-  if (item.kd !== null && item.kd !== undefined) {
-    scoreTotal += scoreConstants.difficulty * getKDScore(item.kd)
-    totalConstants += scoreConstants.difficulty
-  }
+  const kdScore = getKDScore(item.kd)
+  scoreTotal += scoreConstants.difficulty * kdScore
+  totalConstants += scoreConstants.difficulty
+
 
   if (item.volume !== null && item.volume !== undefined) {
     scoreTotal += scoreConstants.volume * getSearchVolumeScore(item.volume)
     totalConstants += scoreConstants.volume
   }
 
-  if (item.gap !== null && item.gap !== undefined) {
-    scoreTotal += scoreConstants.gap * (item.gap ? 100 : 0)
-    totalConstants += scoreConstants.gap
-  }
+  const gapScore = item.gap ? 100 : 0
+  scoreTotal += scoreConstants.gap * gapScore
+  totalConstants += scoreConstants.gap
 
   if (item.intent_score !== null && item.intent_score !== undefined) {
     scoreTotal += scoreConstants.intent * item.intent_score * 100
