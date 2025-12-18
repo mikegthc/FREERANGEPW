@@ -726,7 +726,9 @@ class BriefKeyword(Base):
 
     # Relationships
     document: Mapped[Document] = relationship("Document", foreign_keys=[document_id])
-    keyword: Mapped[Keyword] = relationship("Keyword", back_populates="brief_keywords")
+    keyword: Mapped[Keyword] = relationship(
+        "Keyword", back_populates="brief_keywords", lazy="selectin"
+    )
     placements: Mapped[list["Placement"]] = relationship(
         "Placement", back_populates="brief_keyword"
     )

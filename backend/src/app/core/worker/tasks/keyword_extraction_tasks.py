@@ -4111,49 +4111,6 @@ async def get_keyword_intents(
                 only_without_intent=True,
                 log_context="intent classification",
             )
-            document = None
-            keywords_to_process = []
-
-            async with session.begin():
-                # Get the document
-                document = await session.get(Document, document_id)
-                if not document:
-                    raise ValueError(f"Document {document_id} not found")
-
-                if not isinstance(document, HasLanguage):
-                    raise ValueError(
-                        f"Document {document_id} does not have language requirement"
-                    )
-
-                # Get keywords to process
-                query = (
-                    select(BriefKeyword, Keyword.keyword_text)
-                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(
-                        BriefKeyword.document_id == document_id,
-                        BriefKeyword.intent.is_(None),  # Only process keywords without intent
-                    )
-                )
-
-                # Filter by keyword_ids if provided
-                if keyword_ids:
-                    broad_query = query
-                    if is_brief_keyword:
-                        query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
-                        result = await session.execute(query)
-                        keywords_to_process = result.all()
-                    else:
-                        query = broad_query.where(
-                            BriefKeyword.keyword_id.in_(keyword_ids)
-                        )
-                        result = await session.execute(query)
-                        keywords_to_process = result.all()
-
-                else:
-                    result = await session.execute(query)
-                    keywords_to_process = result.all()
-
-                logger.info(f"Found {len(keywords_to_process)} keywords to process for intent classification")
 
             # Update progress to 10%
             if redis:
@@ -4279,6 +4236,9 @@ async def get_keyword_intents(
                             intent_value = "".join(str(x) for x in filtered_intents)
                             brief_keyword.intent = intent_value or "0"  # Default to "0"
                             brief_keyword.updated_at = datetime.now(UTC)
+
+                            brief_keyword.keyword.intent = intent_value or "0"
+                            brief_keyword.keyword.updated_at = datetime.now(UTC)
                             session.add(brief_keyword)
                             updated += 1
 

@@ -409,14 +409,9 @@ async def process_batch_results(
                         # Update BriefKeyword fields
                         brief_keyword.volume = data["volume"]
                         brief_keyword.kd = data["kd"]
-
-                        # Store all data in semrush_data JSON field too
-                        brief_keyword.semrush_data = {
-                            "volume": data["volume"],
-                            "kd": data["kd"],
-                            "intents": data["intents"],
-                            "updated_at": datetime.now(UTC).isoformat(),
-                        }
+                        brief_keyword.intent = (
+                            data["intents"] if data["intents"] else brief_keyword.intent
+                        )
 
                         # Also update the Keyword record
                         try:
@@ -427,6 +422,9 @@ async def process_batch_results(
 
                             keyword.volume = data["volume"]
                             keyword.kd = data["kd"]
+                            keyword.intent = (
+                                data["intents"] if data["intents"] else keyword.intent
+                            )
                         except Exception as keyword_err:
                             logger.error(f"Error updating Keyword record {keyword_id}: {str(keyword_err)}")
 
@@ -449,15 +447,10 @@ async def process_batch_results(
                         result = await session.execute(stmt)
                         brief_keyword = result.scalar_one()
 
-                        brief_keyword.volume = None
-                        brief_keyword.kd = None
-                        brief_keyword.semrush_data = {
-                            "volume": None,
-                            "kd": None,
-                            "intents": "",
-                            "updated_at": datetime.now(UTC).isoformat(),
-                            "no_data": True,
-                        }
+                        brief_keyword.volume = brief_keyword.volume or None
+                        brief_keyword.kd = brief_keyword.volume or None
+                        brief_keyword.intent = brief_keyword.intent or None
+
                         failed += 1
                     except NoResultFound:
                         logger.error(f"BriefKeyword with ID {brief_keyword_id} not found")
