@@ -84,8 +84,8 @@ class GoogleAdsService:
         self,
         customer_id: str,
         language: str = "de",
-        keyword_texts: str = "",
-        page_url: str = "",
+        keyword_texts: list[str] | None = None,
+        page_url: str | None = None,
         country_code: str = "DE",
     ) -> GenerateKeywordIdeasPager:
         keyword_plan_idea_service: KeywordPlanIdeaServiceClient = (
@@ -134,7 +134,7 @@ class GoogleAdsService:
         # "keywords" fields.
         if keyword_texts and page_url:
             request.keyword_and_url_seed.url = page_url
-            request.keyword_and_url_seed.keywords.append(keyword_texts)
+            request.keyword_and_url_seed.keywords = keyword_texts
 
         keyword_ideas = keyword_plan_idea_service.generate_keyword_ideas(request=request)
 

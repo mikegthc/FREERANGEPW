@@ -7,6 +7,7 @@ from .document_analysis import crud_competitor_analyses, crud_keyword_analyses
 from .keyword import crud_brief_keyword, crud_keyword
 from .project import crud_projects
 from .seo import crud_tenants
+from .serp import crud_serp_entries, crud_serp_queries
 from .tracked_page import crud_tracked_pages
 
 __all__ = [
@@ -26,4 +27,6 @@ __all__ = [
     "crud_document_resources",
     "crud_projects",
     "crud_documents",
+    "crud_serp_queries",
+    "crud_serp_entries",
 ]

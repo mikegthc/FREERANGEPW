@@ -55,6 +55,7 @@ from src.app.core.worker.tasks import (
     process_unified_content_analysis_for_graph,
     score_keywords,
     serp_api_search,
+    serp_api_search_on_demand,
     tracked_page_scrape,
 )
 from src.app.core.worker.tasks.graph_orchestrator import (
@@ -199,6 +200,7 @@ async def main():
             generate_performance_metrics_insights,
             # SERP tasks
             serp_api_search,
+            serp_api_search_on_demand,
             # Tracked page tasks
             tracked_page_scrape,
             generate_tracked_page_ai_insights,

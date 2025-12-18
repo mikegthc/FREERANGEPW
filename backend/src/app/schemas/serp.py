@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import Enum
 from typing import Any
 
@@ -73,9 +74,9 @@ class SerpEntryResponse(BaseModel):
     url: str
     domain: str
     snippet: str | None
-    created_at: str | None = None
+    created_at: datetime | None = None
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = {"from_attributes": True}
 
 
 class SerpQueryResponse(BaseModel):

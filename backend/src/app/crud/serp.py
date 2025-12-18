@@ -49,6 +49,29 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
         result = await db.execute(query)
         return result.unique().scalars().all()
 
+    async def get_latest_entries_by_document(
+        self, db: AsyncSession, *, document_id: int, skip: int = 0, limit: int = 100
+    ) -> Sequence[SerpEntry]:
+        """Get SERP entries for the latest SERP query by document ID."""
+        subquery = (
+            select(self.model.id)
+            .filter(self.model.document_id == document_id)
+            .order_by(self.model.created_at.desc())
+            .limit(1)
+            .subquery()
+        )
+
+        query = (
+            select(SerpEntry)
+            .filter(SerpEntry.serp_query_id == subquery.c.id)
+            .order_by(SerpEntry.rank)
+            .offset(skip)
+            .limit(limit)
+        )
+
+        result = await db.execute(query)
+        return result.scalars().all()
+
     async def get_by_query_text(
         self, db: AsyncSession, *, query_text: str, skip: int = 0, limit: int = 100
     ) -> Sequence[SerpQuery]:
@@ -142,6 +165,14 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
 
 class SerpEntryCRUD(BaseCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
     """CRUD operations for SerpEntry model."""
+
+    async def get_multi_by_ids(
+        self, db: AsyncSession, *, ids: list[int]
+    ) -> Sequence[SerpEntry]:
+        """Get multiple SERP entries by their IDs."""
+        query = select(self.model).filter(self.model.id.in_(ids))
+        result = await db.execute(query)
+        return result.scalars().all()
 
     async def create_with_owner(self, db: AsyncSession, *, obj_in: SerpEntryCreate, owner_id: int) -> SerpEntry:
         """Create a new SERP entry with owner."""
@@ -237,5 +268,5 @@ class SerpEntryCRUD(BaseCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
         return score / len(entries)
 
 
-serp_query = SerpQueryCRUD(SerpQuery)
-serp_entry = SerpEntryCRUD(SerpEntry)
+crud_serp_queries = SerpQueryCRUD(SerpQuery)
+crud_serp_entries = SerpEntryCRUD(SerpEntry)

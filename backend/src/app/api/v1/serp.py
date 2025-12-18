@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.api.dependencies import get_db
-from src.app.crud.serp import serp_query
+from src.app.crud.serp import crud_serp_queries
 from src.app.models.serp import SerpQuery
 from src.app.schemas.serp import SerpQueryCreate, SerpQueryInDB
 
@@ -16,7 +16,7 @@ router = APIRouter()
 async def read_serp_queries_by_brief(
     brief_id: int, db: AsyncSession = Depends(get_db)
 ) -> Sequence[SerpQuery]:
-    serp_queries = await serp_query.get_by_document(db, document_id=brief_id)
+    serp_queries = await crud_serp_queries.get_by_document(db, document_id=brief_id)
     if not serp_queries:
         raise HTTPException(status_code=404, detail="Serp queries not found for the given brief")
     return serp_queries
@@ -27,4 +27,4 @@ async def read_serp_queries_by_brief(
 async def create_serp_query(
     serp_in: SerpQueryCreate, db: AsyncSession = Depends(get_db)
 ) -> SerpQuery:
-    return await serp_query.create(db, obj_in=serp_in)
+    return await crud_serp_queries.create(db, obj_in=serp_in)

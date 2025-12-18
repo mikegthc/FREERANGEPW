@@ -155,6 +155,7 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         db: "AsyncSession",
         *,
         document_id: int,
+        domestic_available: bool = True,
         rows: Sequence[tuple[BriefKeyword, str]],
         overrides: Mapping[int, KeywordScoringResult] | None = None,
     ) -> list[dict[str, Any]]:
@@ -188,7 +189,9 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
                 "id": brief_kw.id,
                 "kd": brief_kw.kd,
                 "intents": await numerical_intent_to_letters(brief_kw.intent),
-                "values": await usage_to_single_vector(brief_kw),
+                "values": await usage_to_single_vector(
+                    brief_kw, domestic_available=domestic_available
+                ),
                 "gap": await has_gap(brief_kw),
                 "suggested": brief_kw.suggested,
                 "ai_suggested": brief_kw.ai_suggested,
@@ -210,7 +213,13 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         return await asyncio.gather(*tasks)
 
     async def get_by_brief_for_frontend(
-        self, db: AsyncSession, *, document_id: int, skip: int = 0, limit: int | None = 100
+        self,
+        db: AsyncSession,
+        *,
+        document_id: int,
+        domestic_available: bool = True,
+        skip: int = 0,
+        limit: int | None = 100,
     ) -> list[dict[str, Any]]:
         """Get keywords for a brief with formatting for frontend."""
         query = (
@@ -226,11 +235,19 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         result = await db.execute(query)
         rows = result.tuples().all()
         return await self.format_keywords_for_frontend(
-            db, document_id=document_id, rows=rows
+            db,
+            document_id=document_id,
+            rows=rows,
+            domestic_available=domestic_available,
         )
 
     async def get_by_brief_and_id_for_frontend(
-        self, db: AsyncSession, *, document_id: int, brief_keyword_ids: Sequence[int]
+        self,
+        db: AsyncSession,
+        *,
+        document_id: int,
+        brief_keyword_ids: Sequence[int],
+        domestic_available: bool = True,
     ) -> list[dict[str, Any]]:
         query = (
             select(self.model, Keyword.keyword_text)
@@ -244,7 +261,10 @@ class BriefKeywordCRUD(BaseCRUD[BriefKeyword, BriefKeywordCreate, BriefKeywordUp
         result = await db.execute(query.execution_options(populate_existing=True))
         rows = result.tuples().all()
         return await self.format_keywords_for_frontend(
-            db, document_id=document_id, rows=rows
+            db,
+            document_id=document_id,
+            rows=rows,
+            domestic_available=domestic_available,
         )
 
 
@@ -255,12 +275,16 @@ async def numerical_intent_to_letters(intent: str | Sequence[str] | None) -> lis
     return [numerical_to_letter_mapping.get(i, "I") for i in intent]
 
 
-async def usage_to_single_vector(brief_keyword: BriefKeyword) -> list[int]:
+async def usage_to_single_vector(
+    brief_keyword: BriefKeyword, domestic_available: bool = True
+) -> list[int]:
     if brief_keyword.competitor_usage:
         try:
             competitor_usage: list[int] = brief_keyword.competitor_usage[
                 "competitor_usage"
             ]
+            if not domestic_available:
+                return competitor_usage
             domestic_usage: int = brief_keyword.competitor_usage["domestic_usage"]
             return competitor_usage + [domestic_usage]
         except:

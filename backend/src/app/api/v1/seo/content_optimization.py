@@ -1772,7 +1772,7 @@ def _sse_rewrite_stream(
             "new_current": div_new_current if div_new_current else new_current,
             "response_id": response_id,
             "is_fallback": is_fallback,
-            "report": selected_outcome["report"],
+            "report": selected_outcome["report"] if selected_outcome else {},
         }
         if getattr(rewrite_request, "keywords", None):
             assert rewrite_request.keywords is not None
@@ -2034,7 +2034,7 @@ def _sse_generate_stream(
             "new_current": new_currents,
             "response_id": response_id,
             "is_fallback": is_fallback,
-            "report": selected_outcome["report"],
+            "report": selected_outcome["report"] if selected_outcome else {},
         }
         if getattr(generate_request, "keywords", None):
             assert generate_request.keywords is not None

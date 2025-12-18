@@ -35,7 +35,10 @@ from src.app.core.worker.tasks.keyword_extraction_tasks import (
     score_keywords,
 )
 from src.app.core.worker.tasks.performance_tasks import fetch_page_performance, generate_performance_metrics_insights
-from src.app.core.worker.tasks.serp_tasks import serp_api_search
+from src.app.core.worker.tasks.serp_tasks import (
+    serp_api_search,
+    serp_api_search_on_demand,
+)
 from src.app.core.worker.tasks.tracked_page_tasks import generate_tracked_page_ai_insights, tracked_page_scrape
 from src.app.core.worker.tasks.unified_page_analysis import process_unified_content_analysis_for_graph
 from src.app.services.ai_service import AIService
@@ -87,6 +90,7 @@ async def startup(ctx: MutableMapping[str, Any]) -> dict[str, Any]:
         # Task-specific functions
         "tracked_page_scrape": tracked_page_scrape,
         "serp_api_search": serp_api_search,
+        "serp_api_search_on_demand": serp_api_search_on_demand,
         "competitor_page_scrape": competitor_page_scrape,
         "scrape_competitor": scrape_competitor,
         "analyze_competitor_content": analyze_competitor_content,

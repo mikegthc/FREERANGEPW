@@ -27,7 +27,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from src.app.core.config import settings
-from src.app.core.protocols.document import HasAnalysisMetadata, HasCountry, HasLanguage
+from src.app.core.protocols.document import (
+    HasAnalysisMetadata,
+    HasCountry,
+    HasLanguage,
+    HasUrl,
+)
 from src.app.core.utils.circuit_breaker import CircuitBreaker
 from src.app.core.utils.db_optimization import bulk_insert_with_conflict_handling, optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import (
@@ -4522,9 +4527,15 @@ async def get_google_ads_keywords(
 
         async with optimized_transaction_pattern() as session:
             # Step 1: Get the brief
-            brief = await session.get(Brief, document_id)
-            if not brief:
-                raise ValueError(f"Brief with id {document_id} not found")
+            document = await session.get(Document, document_id)
+            if not document:
+                raise ValueError(f"Document with id {document_id} not found")
+            if not isinstance(document, HasLanguage) or not isinstance(
+                document, HasCountry
+            ):
+                raise ValueError(
+                    f"Document with id {document_id} does not have required attributes"
+                )
 
             # Get Google Ads service
             service = ctx.get("google_ads_service")
@@ -4538,10 +4549,14 @@ async def get_google_ads_keywords(
 
             response = await service.get_keyword_ideas(
                 customer_id=settings.GOOGLE_ADS_CUSTOMER_ID,
-                language=brief.language.value,
-                keyword_texts=brief.focus_keyword,
-                page_url=await brief.get_url(),
-                country_code=brief.country.value,
+                language=document.language.value,
+                keyword_texts=(
+                    [document.focus_keyword] if document.focus_keyword else []
+                ),
+                page_url=(
+                    await document.get_url() if isinstance(document, HasUrl) else None
+                ),
+                country_code=document.country.value,
             )
 
             # Step 3: Store keywords in database
@@ -4564,7 +4579,7 @@ async def get_google_ads_keywords(
                         db=session,
                         keywords=keywords_to_store,
                         document_id=document_id,
-                        language=brief.language.value.lower(),
+                        language=document.language.value.lower(),
                         source="google_ads",
                         ai_suggested=False,
                     )
@@ -4577,10 +4592,10 @@ async def get_google_ads_keywords(
                 keyword_ids = []
 
             # Step 4: Update brief metadata
-            await session.refresh(brief)
-            if brief:
-                brief.analysis_metadata = {
-                    **(brief.analysis_metadata or {}),
+            await session.refresh(document)
+            if document:
+                document.analysis_metadata = {
+                    **(document.analysis_metadata or {}),
                     "google_ads_completed_at": datetime.now(UTC).isoformat(),
                     "google_ads_stats": {
                         "keywords_processed": total_count,
@@ -4599,7 +4614,7 @@ async def get_google_ads_keywords(
         logger.error(
             f"Error getting Google Ads suggestions for document {document_id}: {str(e)}"
         )
-        logger.error(f"Request: {brief.focus_keyword}")
+        logger.error(f"Request: {document.focus_keyword}")
         # Check if it's a retryable error
         if "rate limit" in str(e).lower() or "timeout" in str(e).lower():
             raise Retry(defer=RETRY_DELAY)

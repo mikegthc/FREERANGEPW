@@ -4,10 +4,8 @@ import time
 import uuid
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal, cast
-from urllib.parse import urlparse
 
 from arq import ArqRedis
 from bs4 import BeautifulSoup, Tag
@@ -45,7 +43,6 @@ from src.app.core.worker.tasks.keyword_extraction_tasks import (
     score_keywords,
 )
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_status_safely
-from src.app.crud.brief import crud_brief_competitors
 from src.app.crud.brief import crud_briefs as crud_briefs_v2
 from src.app.crud.competitor_analysis import get_competitor_analysis, get_competitors_by_document, get_snapshot_analysis
 from src.app.crud.document import crud_document_resources
@@ -98,6 +95,7 @@ from src.app.schemas.seo import (
     SectionTextUpdate,
 )
 from src.app.services.ai_service import AIService
+from src.app.services.keyword_analysis import get_keyword_analysis_base
 
 router = APIRouter(tags=["briefs"])
 
@@ -853,218 +851,13 @@ def normalize_metric(metric: Mapping[str, Any]) -> dict[str, Any]:
     return normalized
 
 
-@dataclass
-class KeywordAnalysisBase:
-    section_text: str
-    display: bool
-    keyword_number_1: bool
-    competitors: list[dict[str, Any]]
-    keyword_placement_suggestions: list[dict[str, Any]]
-    has_tracked_pages: bool
-
-
-async def get_keyword_analysis_base(
-    brief_id: int,
-    db: AsyncSession,
-) -> KeywordAnalysisBase:
-    # Get brief
-    stmt_b = (
-        select(Brief)
-        .where(Brief.id == brief_id, Brief.is_deleted == False)
-        .options(selectinload(Brief.tracked_pages))
-    )
-    result_b = await db.execute(stmt_b)
-    brief = result_b.scalar_one_or_none()
-    if not brief:
-        raise HTTPException(status_code=404, detail="Brief not found")
-    if not brief.analysis_metadata:
-        raise HTTPException(status_code=404, detail="Brief metadata not found")
-
-    # Domestic analysis / rank / url / name
-    domestic_analysis = await get_snapshot_analysis(brief_id, db)
-    domestic_rank = domestic_analysis.get("number") or brief.analysis_metadata.get(
-        "tracked_page_rank"
-    )
-    domestic_url = (
-        brief.analysis_metadata.get("tracked_page_url")
-        or brief.tracked_pages[0].main_url
-        if brief.tracked_pages
-        else None
-    )
-
-    try:
-        domestic_name = urlparse(domestic_url).netloc if domestic_url else "Allianz"
-    except Exception:
-        domestic_name = "Allianz"
-
-    # Section text/display
-    stmt_bs = select(BriefSection).where(
-        BriefSection.document_id == brief_id,
-        BriefSection.name == "keyword_analysis",
-    )
-    result_bs = await db.execute(stmt_bs)
-    section = result_bs.scalar_one_or_none()
-
-    section_text = (
-        section.content if section else f"Keyword analysis for '{brief.focus_keyword}'"
-    )
-    display = section.display if section else True
-
-    # Tracked pages
-    tracked_pages = await brief.awaitable_attrs.tracked_pages
-    if not tracked_pages:
-        # no placements, no competitors
-        return KeywordAnalysisBase(
-            section_text=section_text,
-            display=display,
-            keyword_number_1=False,
-            competitors=[],
-            keyword_placement_suggestions=[],
-            has_tracked_pages=False,
-        )
-
-    tracked_page = tracked_pages[0]
-
-    # Latest snapshot
-    stmt_ps = (
-        select(PageSnapshot)
-        .where(PageSnapshot.tracked_page_id == tracked_page.id)
-        .order_by(PageSnapshot.scraped_at.desc())
-        .limit(1)
-    )
-    result_ps = await db.execute(stmt_ps)
-    snapshot = result_ps.scalar_one_or_none()
-
-    # Keyword placement suggestions (copied from your current code)
-    keyword_placement_suggestions: list[dict[str, Any]] = []
-    if snapshot:
-        grouped_placements: dict[int, dict[str, Any]] = {}
-
-        stmt_p = (
-            select(Placement)
-            .join(SnapshotHeading, Placement.snapshot_heading_id == SnapshotHeading.id)
-            .join(PageSnapshot, SnapshotHeading.snapshot_id == PageSnapshot.id)
-            .where(PageSnapshot.tracked_page_id == tracked_page.id)
-            .order_by(SnapshotHeading.position, Placement.position)
-        )
-        result_p = await db.execute(stmt_p)
-        all_placements = result_p.scalars().all()
-
-        if all_placements:
-            stmt_ps = (
-                select(PageSnapshot)
-                .join(SnapshotHeading, PageSnapshot.id == SnapshotHeading.snapshot_id)
-                .where(SnapshotHeading.id == all_placements[0].snapshot_heading_id)
-            )
-            results_ps = await db.execute(stmt_ps)
-            snapshot_with_placements = results_ps.scalar_one_or_none()
-            if not snapshot_with_placements:
-                logger.warning(
-                    f"No snapshot found for snapshot heading {all_placements[0].snapshot_heading_id}"
-                )
-            else:
-                stmt_sh = (
-                    select(SnapshotHeading)
-                    .join(PageSnapshot, SnapshotHeading.snapshot_id == PageSnapshot.id)
-                    .where(
-                        PageSnapshot.tracked_page_id == tracked_page.id,
-                        PageSnapshot.id == snapshot_with_placements.id,
-                    )
-                    .order_by(SnapshotHeading.position)
-                )
-                result_sh = await db.execute(stmt_sh)
-                headings = result_sh.scalars().all()
-                for heading in headings:
-                    if heading.id not in grouped_placements:
-                        grouped_placements[heading.id] = {
-                            "heading_id": heading.id,
-                            "text": heading.text,
-                            "type": f"h{heading.level}",
-                            "suggestions": [],
-                        }
-
-        for placement in all_placements:
-            heading = await placement.awaitable_attrs.heading
-            brief_keyword = await placement.awaitable_attrs.brief_keyword
-            keyword = await brief_keyword.awaitable_attrs.keyword
-
-            if heading.id not in grouped_placements:
-                grouped_placements[heading.id] = {
-                    "heading_id": heading.id,
-                    "text": heading.text,
-                    "type": f"h{heading.level}",
-                    "suggestions": [],
-                }
-
-            grouped_placements[heading.id]["suggestions"].append(
-                {
-                    "suggestion": keyword.keyword_text,
-                    "number": keyword.volume or 0,
-                    "keyword_id": brief_keyword.id,
-                    "manual": placement.manual,
-                    "placement_id": placement.id,
-                }
-            )
-
-        keyword_placement_suggestions = list(grouped_placements.values())
-
-    # Competitors (same logic as current endpoint)
-    competitors = await crud_brief_competitors.get_primary_competitors(
-        db, document_id=brief_id
-    )
-    if not competitors:
-        logger.warning(f"No competitors found for brief {brief_id}")
-
-    competitors_dicts = [
-        {
-            "position": c.competitor_page.page_metadata.get("position"),
-            "name": c.competitor_page.domain,
-            "url": c.competitor_page.url,
-            "domestic": False,
-        }
-        for c in competitors
-    ]
-    competitors_dicts = sorted(
-        competitors_dicts, key=lambda c: c["position"] or float("inf")
-    )[: min(5, max(1, domestic_rank - 1 if domestic_rank else 1))]
-
-    domestic_is_in_competitors = False
-    if domestic_url:
-        for i, competitor in enumerate(competitors_dicts):
-            if (
-                domestic_name.lower() == competitor["name"].lower()
-                or competitor["url"] == domestic_url
-            ):
-                competitor["domestic"] = True
-                domestic_is_in_competitors = True
-                competitors_dicts = competitors_dicts[: i + 1]
-                break
-
-    if not domestic_is_in_competitors and domestic_url and domestic_rank:
-        competitors_dicts.append(
-            {
-                "position": domestic_rank,
-                "name": domestic_name,
-                "url": domestic_url,
-                "domestic": True,
-            }
-        )
-
-    return KeywordAnalysisBase(
-        section_text=section_text,
-        display=display,
-        keyword_number_1=False,
-        competitors=competitors_dicts,
-        keyword_placement_suggestions=keyword_placement_suggestions,
-        has_tracked_pages=True,
-    )
-
-
 @router.get("/{brief_id}/keyword_analysis", response_model=BriefKeywordAnalysis)
 async def get_brief_keyword_analysis(
     brief_id: int, db: AsyncSession = Depends(get_db)
 ) -> BriefKeywordAnalysis:
-    base = await get_keyword_analysis_base(brief_id, db)
+    if (brief := await crud_briefs.get(db, id=brief_id)) is None:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    base = await get_keyword_analysis_base(brief, db)
 
     # if no tracked pages, behave exactly as before:
     if not base.has_tracked_pages:
@@ -1078,7 +871,7 @@ async def get_brief_keyword_analysis(
 
     # existing behaviour for keywords
     brief_keywords = await crud_brief_keyword.get_by_brief_for_frontend(
-        db, document_id=brief_id, skip=0, limit=None
+        db, document_id=brief_id, domestic_available=True, skip=0, limit=None
     )
     if not brief_keywords:
         logger.warning(f"No brief keywords found for brief {brief_id}")
@@ -1103,7 +896,9 @@ async def preview_brief_keyword_analysis(
     payload: KeywordScoringPreviewRequest,
     db: AsyncSession = Depends(get_db),
 ) -> BriefKeywordAnalysis:
-    base = await get_keyword_analysis_base(brief_id, db)
+    if (brief := await crud_briefs.get(db, id=brief_id)) is None:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    base = await get_keyword_analysis_base(brief, db)
 
     if not base.has_tracked_pages:
         # mirror real endpoint behaviour
@@ -2461,6 +2256,7 @@ async def create_brief_keyword(
         db,
         document_id=brief_id,
         brief_keyword_ids=brief_keyword_ids + skipped_brief_keyword_ids,
+        domestic_available=True,
     )
 
     return keywords

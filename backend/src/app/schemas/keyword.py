@@ -93,7 +93,6 @@ class BriefKeywordCreate(BriefKeywordBase):
 
     ...
 
-
 # Update Schemas
 class KeywordUpdate(KeywordBase):
     """Schema for updating a keyword."""

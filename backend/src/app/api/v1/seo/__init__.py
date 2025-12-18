@@ -25,6 +25,12 @@ router.include_router(tenant_router, prefix="/tenants", tags=["tenants"])
 router.include_router(tenant_user_router, prefix="/tenant-users", tags=["tenant-users"])
 router.include_router(tracked_page_router, prefix="/tracked-pages", tags=["tracked-pages"])
 # Standalone analysis endpoints
-router.include_router(keyword_analysis_router, prefix="/keyword-analysis", tags=["keyword-analysis"])
-router.include_router(competitor_analysis_standalone_router, prefix="/competitor-analysis", tags=["competitor-analysis"])
+router.include_router(
+    keyword_analysis_router, prefix="/keyword-analyses", tags=["keyword-analyses"]
+)
+router.include_router(
+    competitor_analysis_standalone_router,
+    prefix="/competitor-analyses",
+    tags=["competitor-analyses"],
+)
 # router.include_router(keyword_router, prefix="/keywords", tags=["keywords"])

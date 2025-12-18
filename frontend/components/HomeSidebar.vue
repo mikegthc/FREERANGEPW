@@ -18,6 +18,15 @@
     <div class="flex flex-col items-start flex-1 self-stretch pt-2">
       <nav class="flex flex-col items-start gap-1 self-stretch p-4 pb-4">
         <NuxtLink
+          to="/projects"
+          class="flex py-2 px-3 items-center self-stretch gap-2 rounded-md hover:color-bg-elevated"
+          :class="{ 'color-bg-elevated': activePage === 'projects' }">
+          <LucideFolder
+            :size="16"
+            class="shrink-0" />
+          Projects
+        </NuxtLink>
+        <NuxtLink
           to="/?page=seo_brief"
           class="flex py-2 px-3 items-center self-stretch gap-2 rounded-md hover:color-bg-elevated"
           :class="{ 'color-bg-elevated': activePage === 'seo_brief' }">
@@ -34,15 +43,6 @@
             :size="16"
             class="shrink-0" />
           Content Optimizer
-        </NuxtLink>
-        <NuxtLink
-          to="/projects"
-          class="flex py-2 px-3 items-center self-stretch gap-2 rounded-md hover:color-bg-elevated"
-          :class="{ 'color-bg-elevated': activePage === 'projects' }">
-          <LucideFolder
-            :size="16"
-            class="shrink-0" />
-          Projects
         </NuxtLink>
       </nav>
     </div>
