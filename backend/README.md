@@ -114,7 +114,7 @@
 1. [License](#10-license)
 1. [Contact](#11-contact)
 
----
+______________________________________________________________________
 
 ## 3. Prerequisites
 
@@ -335,7 +335,7 @@ So you may skip to [5. Extending](#5-extending).
 In the `root` directory (`FastAPI-boilerplate` if you didn't change anything), run to install required packages:
 
 ```sh
-poetry install
+uv install
 ```
 
 Ensuring it ran without any problem.
