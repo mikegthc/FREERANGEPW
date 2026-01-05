@@ -780,7 +780,7 @@ def start_worker_process(startup_wait=15):
     try:
         # Start the worker in a new process
         process = subprocess.Popen(
-            ["poetry", "run", "python", "src/scripts/run_graph_worker.py"],
+            ["uv", "run", "--no-dev", "python", "src/scripts/run_graph_worker.py"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
