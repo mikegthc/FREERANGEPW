@@ -48,7 +48,8 @@ RUN apt-get update && \
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    PATH="/app/.venv/bin:$PATH"
+    PATH="/app/.venv/bin:$PATH" \
+    PYTHONPATH="/app/src"
 
 # Copy uv, site‑packages and wheels produced in builder
 COPY --from=builder /bin/uv /bin/uv
@@ -65,6 +66,6 @@ USER appuser
 
 EXPOSE 8000
 
-CMD ["uv", "run", "--no-dev", "--locked","uvicorn", "src.app.main:app", \
+CMD ["uvicorn", "app.main:app", \
     "--host", "0.0.0.0", "--port", "8000", \
     "--loop", "uvloop", "--reload"]
