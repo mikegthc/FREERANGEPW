@@ -47,7 +47,8 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PYTHONDONTWRITEBYTECODE=1 \
+    PATH="/app/.venv/bin:$PATH"
 
 # Copy uv, site‑packages and wheels produced in builder
 COPY --from=builder /bin/uv /bin/uv
