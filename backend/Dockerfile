@@ -65,6 +65,6 @@ USER appuser
 
 EXPOSE 8000
 
-CMD ["uv", "run", "--no-dev", "--locked","uvicorn", "app.main:app", \
+CMD ["uv", "run", "--no-dev", "--locked","uvicorn", "src.app.main:app", \
     "--host", "0.0.0.0", "--port", "8000", \
     "--loop", "uvloop", "--reload"]
