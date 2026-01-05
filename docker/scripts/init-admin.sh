@@ -46,7 +46,7 @@ if [ "$TABLE_COUNT" -eq 0 ]; then
       local script_name=$1
       echo "Executing script: $script_name"
 
-      if docker exec -i "$CONTAINER_NAME" uv run python -m "src.scripts.${script_name}"; then
+      if docker exec -i "$CONTAINER_NAME" python -m "src.scripts.${script_name}"; then
         echo "Success: $script_name executed successfully."
         return 0 # Indicate success
       else
