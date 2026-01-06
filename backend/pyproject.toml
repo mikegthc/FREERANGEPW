@@ -1,133 +1,128 @@
-[tool.poetry]
+[project]
 name = "allianz-seo-brief"
 version = "3.3.2"
 description = "Human in the loop AI SEO Briefing Generator"
-authors = ["Engin Al <e.al.r@digital-loop.com>"]
-license = "Proprietary"
+authors = [{ name = "Engin Al", email = "e.al.r@digital-loop.com" }]
+license = { text = "Proprietary" }
 readme = "README.md"
-packages = [{ include = "src" }]
-
-[tool.poetry.dependencies]
-python = ">=3.13,<3.14"
-python-dotenv = "^1.2.1"
-pydantic = { extras = ["email"], version = "^2.12.5" }
-fastapi = "^0.125.0"
-uvicorn = "^0.38.0"
-uvloop = "^0.22.1"
-httptools = "^0.7.1"
-uuid = "^1.30"
-alembic = "^1.17.2"
-asyncpg = "^0.31.0"
-SQLAlchemy-Utils = "^0.42.0"
-python-jose = { extras = ["cryptography"], version = "^3.5.0" }
-SQLAlchemy = "^2.0.38"
-python-multipart = "^0.0.21"
-greenlet = "^3.3.0"
-httpx = "^0.28.1"
-pydantic-settings = "^2.12.0"
-redis = "^5.2.1"
-arq = "^0.26.3"
-gunicorn = "^23.0.0"
-passlib = { extras = ["bcrypt"], version = "^1.7.4" }
-psycopg2-binary = "^2.9.11"
-sqladmin = "^0.22.0"
-itsdangerous = "^2.2.0"
-requests = "^2.32.4"
-charset-normalizer = "^3.4.4"
-urllib3 = "^2.6.2"
-google-search-results = "^2.4.2"
-firecrawl-py = "^4.11.3"
-openai = "^2.13.0"
-psutil = "^7.1.3"
-langfuse = "^3.11.0"
-bs4 = "^0.0.2"
-w3lib = "^2.3.1"
-colorlog = "^6.10.1"
-loguru = "^0.7.3"
-numpy = "^2.3.5"
-extruct = "^0.18.0"
-google-api-python-client = "^2.187.0"
-google-auth-httplib2 = "^0.2.1"
-google-auth-oauthlib = "^1.2.3"
-tabulate = "^0.9.0"
-oauthlib = "^3.2.2"
-authlib = "^1.6.6"
-prometheus_client = "^0.23.1"
-google-ads = "28.0.0"
-nh3 = "^0.3.2"
-fastapi-limiter = "^0.1.6"
-lexorank-py = "^0.2.0"
-mistletoe = "^1.5.1"
-thefuzz = "^0.22.1"
-rapidfuzz = "3.14.3"
-aioboto3 = "^15.5.0"
-types-aiobotocore-bedrock-agent = "^2.26.0"
-types-aiobotocore-bedrock-agent-runtime = "^2.26.0"
-fastapi-mail = "^1.6.1"
-
-[tool.poetry.group.dev.dependencies]
-mypy = "^1.19.1"
-# typing stubs → dev
-types-python-jose = "^3.5.0"
-types-tabulate = "^0.9.0"
-types-authlib = "^1.6.6"
-google-api-python-client-stubs = "^1.31.0"
-google-ads-stubs = "^23.0.0"
-
-# test & tooling → dev
-pytest = "^9.0.2"
-pytest-mock = "^3.15.1"
-pytest-asyncio = "^1.3.0"
-ruff = "^0.14.9"
-black = "^25.12.0"
-pre-commit = "^4.5.1"
-faker = "^39.0.0"
-fakeredis = "^2.33.0"
-watchfiles = "^1.1.1"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "python-dotenv~=1.2.1",
+    "pydantic[email]~=2.12.5",
+    "fastapi~=0.128.0",
+    "uvicorn~=0.40.0",
+    "uvloop~=0.22.1",
+    "httptools~=0.7.1",
+    "uuid~=1.30",
+    "alembic~=1.17.2",
+    "asyncpg~=0.31.0",
+    "SQLAlchemy-Utils~=0.42.0",
+    "python-jose[cryptography]~=3.5.0",
+    "SQLAlchemy~=2.0.38",
+    "python-multipart~=0.0.21",
+    "greenlet~=3.3.0",
+    "httpx~=0.28.1",
+    "pydantic-settings~=2.12.0",
+    "redis~=5.2.1",
+    "arq~=0.26.3",
+    "gunicorn~=23.0.0",
+    "passlib[bcrypt]~=1.7.4",
+    "psycopg2-binary~=2.9.11",
+    "sqladmin~=0.22.0",
+    "itsdangerous~=2.2.0",
+    "requests~=2.32.4",
+    "charset-normalizer~=3.4.4",
+    "urllib3~=2.6.2",
+    "google-search-results~=2.4.2",
+    "firecrawl-py~=4.12.0",
+    "openai~=2.14.0",
+    "psutil~=7.2.1",
+    "langfuse~=3.11.0",
+    "bs4~=0.0.2",
+    "w3lib~=2.3.1",
+    "colorlog~=6.10.1",
+    "loguru~=0.7.3",
+    "numpy~=2.4.0",
+    "extruct~=0.18.0",
+    "google-api-python-client~=2.187.0",
+    "google-auth-httplib2~=0.2.1",
+    "google-auth-oauthlib~=1.2.3",
+    "tabulate~=0.9.0",
+    "oauthlib~=3.3.1",
+    "authlib~=1.6.6",
+    "prometheus_client~=0.23.1",
+    "google-ads==28.0.0",
+    "nh3~=0.3.2",
+    "fastapi-limiter~=0.1.6",
+    "lexorank-py~=0.2.0",
+    "mistletoe~=1.5.1",
+    "thefuzz~=0.22.1",
+    "rapidfuzz==3.14.3",
+    "aioboto3~=15.5.0",
+    "types-aiobotocore-bedrock-agent~=2.26.0",
+    "types-aiobotocore-bedrock-agent-runtime~=2.26.0",
+    "fastapi-mail~=1.6.1",
+]
 
 [build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.19.1",
+    "types-python-jose>=3.5.0",
+    "types-tabulate>=0.9.0",
+    "types-authlib>=1.6.6",
+    "google-api-python-client-stubs>=1.31.0",
+    "google-ads-stubs~=23.0.0",
+    "pytest>=9.0.2",
+    "pytest-mock>=3.15.1",
+    "pytest-asyncio>=1.3.0",
+    "ruff>=0.14.9",
+    "black>=25.12.0",
+    "pre-commit>=4.5.1",
+    "faker>=39.0.0",
+    "fakeredis>=2.33.0",
+    "watchfiles>=1.1.1",
+]
 
 [tool.ruff]
 target-version = "py313"
 line-length = 120
 fix = true
+
+[tool.ruff.lint]
 select = [
-    # https://docs.astral.sh/ruff/rules/#pyflakes-f
-    "F", # Pyflakes
-    # https://docs.astral.sh/ruff/rules/#pycodestyle-e-w
-    "E", # pycodestyle
-    "W", # Warning
-    # https://docs.astral.sh/ruff/rules/#flake8-comprehensions-c4
-    # https://docs.astral.sh/ruff/rules/#mccabe-c90
-    "C", # Complexity (mccabe+) & comprehensions
-    # https://docs.astral.sh/ruff/rules/#pyupgrade-up
+    "F",  # Pyflakes
+    "E",  # pycodestyle
+    "W",  # Warning
+    "C",  # Complexity (mccabe+) & comprehensions
     "UP", # pyupgrade
-    # https://docs.astral.sh/ruff/rules/#isort-i
-    "I", # isort
+    "I",  # isort
 ]
 ignore = [
-    # https://docs.astral.sh/ruff/rules/#pycodestyle-e-w
     "E402", # module level import not at top of file
-    # https://docs.astral.sh/ruff/rules/#pyupgrade-up
     "UP006", # use-pep585-annotation
     "UP007", # use-pep604-annotation
     "E741",  # Ambiguous variable name
-    # "UP035", # deprecated-assertion
     "E712",  # comparison-to-true-false-none
-    "E501",  # line-too-long #TODO: maybe remove later
+    "E501",  # line-too-long
 ]
-[tool.ruff.per-file-ignores]
+
+[tool.ruff.lint.per-file-ignores]
 "__init__.py" = [
     "F401", # unused import
     "F403", # star imports
 ]
 
-[tool.ruff.mccabe]
+[tool.ruff.lint.mccabe]
 max-complexity = 24
 
-[tool.ruff.pydocstyle]
+[tool.ruff.lint.pydocstyle]
 convention = "numpy"
 
 [tool.pytest.ini_options]
@@ -137,37 +132,36 @@ python_files = ["test_*.py"]
 python_classes = ["Test*"]
 python_functions = ["test_*"]
 addopts = [
-  "-v",
-  "--tb=short",
-  "--strict-markers",
-  "--strict-config",
-  "--disable-warnings",
-  "--color=yes",
+    "-v",
+    "--tb=short",
+    "--strict-markers",
+    "--strict-config",
+    "--disable-warnings",
+    "--color=yes",
 ]
 markers = [
-  "slow: marks tests as slow (deselect with '-m \"not slow\"')",
-  "integration: marks tests as integration tests",
-  "unit: marks tests as unit tests",
-  "api: marks tests as API tests",
-  "database: marks tests as database tests",
-  "auth: marks tests as authentication tests",
-  "external: marks tests that require external services",
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks tests as integration tests",
+    "unit: marks tests as unit tests",
+    "api: marks tests as API tests",
+    "database: marks tests as database tests",
+    "auth: marks tests as authentication tests",
+    "external: marks tests that require external services",
 ]
 filterwarnings = [
-  "ignore::DeprecationWarning",
-  "ignore::PendingDeprecationWarning",
+    "ignore::DeprecationWarning",
+    "ignore::PendingDeprecationWarning",
 ]
 
-
 [tool.coverage.run]
-source = "src/"
+source = ["src/"]
 omit = [
     "*/tests/*",
     "*/venv/*",
     "*/migrations/*",
     "*/scripts/*",
     "*/__pycache__/*",
-    "*/node_modules/*"
+    "*/node_modules/*",
 ]
 
 [tool.coverage.report]
@@ -177,7 +171,7 @@ exclude_lines = [
     "raise AssertionError",
     "raise NotImplementedError",
     "if __name__ == .__main__.:",
-    "if TYPE_CHECKING:"
+    "if TYPE_CHECKING:",
 ]
 
 [tool.coverage.html]

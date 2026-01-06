@@ -7,7 +7,7 @@ This script:
 3. This triggers the entire graph-based process including cosine similarity and SEMrush data
 
 Usage:
-    poetry run python src/scripts/test_keyword_embedding_and_semrush.py --brief-id <brief_id> [--force]
+    uv run python src/scripts/test_keyword_embedding_and_semrush.py --brief-id <brief_id> [--force]
 """
 
 import argparse

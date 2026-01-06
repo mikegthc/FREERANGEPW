@@ -1,33 +1,71 @@
-# --------- requirements ---------
+# syntax=docker/dockerfile:1.7
+##################################
+# 1. builder – compile & install #
+##################################
+FROM python:3.13-slim AS builder
 
-FROM python:3.13 AS requirements-stage
+# ---- tooling & flags (build‑only) ----
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=on \
+    PIP_NO_CACHE_DIR=1 \
+    # compile .py to .pyc during install – speeds up cold‑start in containers
+    UV_COMPILE_BYTECODE=1
 
-WORKDIR /tmp
+# Build requirements that we *do not* want in the final image
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+    build-essential \
+    libpq-dev \
+    curl && \
+    rm -rf /var/lib/apt/lists/*
 
-RUN pip install poetry poetry-plugin-export
+# Static uv binaries (≈1.5 MB)
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/uv
 
-COPY ./pyproject.toml ./poetry.lock* /tmp/
+WORKDIR /app
 
-RUN poetry export -f requirements.txt --output requirements.txt --without-hashes
+# ---- install locked dependencies first (better layer‑cache hit rate) ----
+COPY pyproject.toml uv.lock ./
 
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-install-project --no-dev  # prod deps only  :contentReference[oaicite:1]{index=1}
 
-# --------- final image build ---------
-FROM python:3.13
+# ---- now add the rest of the source & install the project itself ----
+COPY . /app
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-dev
 
-WORKDIR /src
+##################################
+# 2. runtime – minimal footprint #
+##################################
+FROM python:3.13-slim AS runtime
 
-COPY --from=requirements-stage /tmp/requirements.txt /src/requirements.txt
+# Runtime libs only (psycopg2 needs libpq5 but **not** the headers)
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends libpq5 curl && \
+    rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir --upgrade -r /src/requirements.txt
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PATH="/app/.venv/bin:$PATH" \
+    PYTHONPATH="/app/src"
 
-COPY . .
+# Copy uv, site‑packages and wheels produced in builder
+COPY --from=builder /bin/uv /bin/uv
+COPY --from=builder /usr/local/lib/python3.13 /usr/local/lib/python3.13
+COPY --from=builder /usr/local/bin /usr/local/bin
 
-# Set environment variables
-ENV PYTHONUNBUFFERED=1
+# Copy application source (already contains `.venv` metadata from uv)
+WORKDIR /app
+COPY --from=builder /app /app
 
-# Add /src to PYTHONPATH so it can find 'app'
-ENV PYTHONPATH="/src/src"
+# ---- non‑root user ----
+RUN useradd -m -u 10001 appuser && chown -R appuser:appuser /app
+USER appuser
 
-# -------- replace with comment to run with gunicorn --------
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
-# CMD ["gunicorn", "app.main:app", "-w", "4", "-k", "uvicorn.workers.UvicornWorker". "-b", "0.0.0.0:8000"]
+EXPOSE 8000
+
+CMD ["uvicorn", "app.main:app", \
+    "--host", "0.0.0.0", "--port", "8000", \
+    "--loop", "uvloop", "--reload"]
