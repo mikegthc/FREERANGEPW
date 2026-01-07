@@ -85,7 +85,9 @@
         name="header_center"
         v-if="contentStore.document"
         v-slot:header_center>
-        <div class="flex justify-center w-full min-w-[300px]">
+        <div
+          class="flex justify-center w-full min-w-[300px]"
+          v-if="contentStore.document?.brief_display">
           <Tabs
             default-value="account"
             v-model="mode"

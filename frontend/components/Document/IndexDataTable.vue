@@ -183,6 +183,42 @@
                           class="bg-amber-50 border border-amber-100 rounded-md w-10 h-10 flex items-center justify-center shrink-0 select-text"
                           v-else>
                           <LucideFilePen class="w-6 h-6 text-amber-700" />
+                          <TooltipProvider v-if="row.original.brief_display">
+                            <Tooltip>
+                              <TooltipTrigger as-child>
+                                <button class="absolute -bottom-1 -right-1">
+                                  <IconFileAnalyticsFilled
+                                    stroke-width="1"
+                                    class="w-4 h-4 text-blue-700" />
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent>
+                                <p>
+                                  Uses SEO Brief:
+                                  <br />
+                                  #{{
+                                    getIDString(
+                                      String(row.original.brief_id),
+                                      'SB'
+                                    )
+                                  }}
+                                  - SEO Brief
+                                  {{
+                                    getIDString(
+                                      String(row.original.brief_id),
+                                      'SB'
+                                    )
+                                  }}
+                                  <br />
+                                  <NuxtLink
+                                    :to="`/documents/${row.original.brief_id}`"
+                                    class="text-white">
+                                    Go to SEO Brief →
+                                  </NuxtLink>
+                                </p>
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
                         </div>
                       </div>
                       <div class="flex items-center gap-4">
@@ -570,6 +606,8 @@ import {
   LucideExternalLink,
   LucideSearch
 } from 'lucide-vue-next'
+import { IconFileAnalytics, IconFileAnalyticsFilled } from '@tabler/icons-vue'
+
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -650,6 +688,7 @@ interface BriefMetadata {
 
 interface ApiDocument {
   id: string | number
+  brief_display?: boolean
   tenant_id: number
   project_id?: number | null
   title: string
