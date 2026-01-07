@@ -284,8 +284,9 @@ async def create_content_optimization(
     db_content_opt = await crud_content_optimization.create(
         db, obj_in=content_optimization_db
     )
+    # Fix logging of db_content_opt
     logger.info(
-        f"Created content optimization for tenant {tenant_id} with data: {db_content_opt}"
+        f"Created content optimization for tenant {tenant_id} with id {db_content_opt.id}"
     )
     return db_content_opt
 
@@ -375,7 +376,10 @@ async def get_content_optimization_processing_status(
             db=db,
             current_user=current_user,
         )
-        return brief_processing_status.update({"content_optimization_id": db_content_optimization.id})
+        brief_processing_status.update(
+            {"content_optimization_id": db_content_optimization.id}
+        )
+        return brief_processing_status
     db_content_optimization = await crud_content_optimization.initialize_from_brief(
         db=db, db_obj=db_content_optimization
     )
