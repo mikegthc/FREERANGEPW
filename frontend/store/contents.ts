@@ -466,14 +466,13 @@ export const useContentsStore = defineStore('contents', () => {
       )
     }
 
-    console.log('with_brief', with_brief)
-
+    DocumentService.processContentDocument(Number(document_id))
     if (with_brief) {
       // Start fake processing simulation
       startFakeProcessing(document_id)
     } else {
       // Start fake processing simulation
-      DocumentService.processContentDocument(Number(document_id))
+
       startPolling()
     }
   }
