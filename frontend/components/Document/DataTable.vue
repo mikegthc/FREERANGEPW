@@ -269,6 +269,7 @@ import DocumentDataTableCellVolume from './DataTable/Cell/Volume.vue'
 import DocumentDataTableFilterSimilarity from './DataTable/Filter/Similarity.vue'
 import { useToast } from '@/components/ui/toast'
 import type { Scoring } from '~/types/metadata'
+import { DocumentService } from '~/services/documentService'
 
 const { toast } = useToast()
 const route = useRoute()
@@ -788,20 +789,29 @@ const newKeywordsAdded = (keywords: KeywordData[]) => {
   refreshTable()
 }
 
-const scoreSlidersChange = (event: any) => {
+const scoreSlidersChange = async (event: any) => {
   loading.value = true
 
-  setTimeout(() => {
-    const scoreConstants = Object.fromEntries(
-      Object.keys(event).map((key) => [key, event[key][0]])
-    )
+  const scoreConstants = Object.fromEntries(
+    Object.keys(event).map((key) => [key, event[key][0]])
+  )
 
-    tableData.value = tableData.value.map((item) => {
-      const score = getCalculatedScore(item, scoreConstants)
-      return { ...item, score: score }
-    })
-    refreshTable()
-  }, 100)
+  const weights = [
+    (scoreConstants.intent / 100).toFixed(2),
+    (scoreConstants.volume / 100).toFixed(2),
+    (scoreConstants.gap / 100).toFixed(2),
+    (scoreConstants.similarity / 100).toFixed(2),
+    (scoreConstants.difficulty / 100).toFixed(2)
+  ]
+
+  //ADD BE Call here to update the scoring
+  const preview = await DocumentService.fetchKeywordAnalysisPreview(
+    document_id,
+    weights
+  )
+
+  tableData.value = [...preview.keyword_suggestions.data]
+  refreshTable()
 }
 
 const scoreValuesSave = (event: any) => {
