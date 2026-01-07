@@ -7,7 +7,7 @@
     </DialogTrigger>
     <DialogContent class="sm:max-w-[600px]">
       <form
-        @submit.prevent="onSubmit1"
+        @submit.prevent="onSubmitWithBrief"
         class="flex flex-col gap-8"
         v-if="step === 1">
         <DialogHeader>
@@ -84,7 +84,7 @@
         </DialogFooter>
       </form>
       <form
-        @submit="onSubmit2"
+        @submit="onSubmitWithoutBrief"
         class="flex flex-col gap-8"
         v-if="step === 2">
         <DialogHeader>
@@ -187,7 +187,7 @@ const form = useForm({
   }
 })
 
-const onSubmit1 = async () => {
+const onSubmitWithBrief = async () => {
   if (selectedType.value === 'without_brief') {
     step.value = 2
     form.setFieldValue('tenant_id', getDefaultTenantId())
@@ -231,7 +231,7 @@ const onSubmit1 = async () => {
   }
 }
 
-const onSubmit2 = form.handleSubmit(async (values) => {
+const onSubmitWithoutBrief = form.handleSubmit(async (values) => {
   console.log('Form submit with values:', values)
   isOpen.value = false
   try {
@@ -239,6 +239,7 @@ const onSubmit2 = form.handleSubmit(async (values) => {
 
     if (!payload.brief.title) {
       payload.brief.title = payload.brief.focus_keyword
+      payload.brief.display = false
     }
 
     const response = await DocumentService.addContentDocument(payload)
