@@ -41,6 +41,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 ##################################
 FROM python:3.13-slim AS runtime
 
+RUN useradd -m -u 1000 appuser && \
+    mkdir -p /home/appuser/.cache/uv && \
+    chown -R appuser:appuser /home/appuser
+
 # Runtime libs only (psycopg2 needs libpq5 but **not** the headers)
 RUN apt-get update && \
     apt-get install -y --no-install-recommends libpq5 curl && \
@@ -59,9 +63,9 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 # Copy application source (already contains `.venv` metadata from uv)
 WORKDIR /app
 COPY --from=builder /app /app
+RUN chown -R appuser:appuser /app
 
 # ---- non‑root user ----
-RUN useradd -m -u 10001 appuser && chown -R appuser:appuser /app
 USER appuser
 
 EXPOSE 8000
