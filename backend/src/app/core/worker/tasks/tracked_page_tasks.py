@@ -281,7 +281,12 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
 
                 # Collect technical SEO data
                 tech_data: dict[str, Any] = {}
-                content_analysis = latest_snapshot.content_analysis
+                if (content_analysis := latest_snapshot.content_analysis) is None:
+                    logger.warning(
+                        f"No content analysis found for snapshot {latest_snapshot.id}, using empty analysis"
+                    )
+                    content_analysis = {}
+
                 # Include page meta data - safely handle None values
                 title = tracked_page.title or latest_snapshot.title or ""
                 description = tracked_page.description or get_nested(
@@ -333,7 +338,7 @@ async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -
 
                         for heading in headings:
                             if heading and heading.level in heading_counts:
-                                heading_counts[heading.level] += 1
+                                heading_counts[f"h{heading.level}"] += 1
 
                         tech_data["headings"] = heading_counts
                     else:

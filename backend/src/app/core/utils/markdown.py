@@ -180,6 +180,9 @@ def _insert_missing_separators(md: str) -> str:
 # 3. Headings
 # ============================================================================
 _SETEXT_TOP_RE = re.compile(r"^\s*(?:={3,}|-{3,})\s*$")  # ≥3 chars
+_DUP_ATX_PREFIX_RE = re.compile(
+    r"^(\s*)(#{1,6})(?:\s+\2)+\s*(.*)$"
+)  #  ^indent hashes, one-or-more repeats of the same hashes  ## ## text, ### ### text
 
 
 def _fix_headings(md: str) -> str:
@@ -189,6 +192,10 @@ def _fix_headings(md: str) -> str:
 
         # ATX: add missing space after hash-run (but leave '## ' alone)
         if line.lstrip().startswith("#"):
+            # 0) Collapse "## ## Heading" -> "## Heading" (also works for "## ## ## Heading")
+            line = _DUP_ATX_PREFIX_RE.sub(r"\1\2 \3", line)
+
+            # 1) Ensure a space after the hash-run
             line = re.sub(r"^(#+)([^\s#])", r"\1 \2", line)
             fixed.append(line)
             i += 1

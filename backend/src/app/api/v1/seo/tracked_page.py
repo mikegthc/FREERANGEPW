@@ -22,7 +22,7 @@ from src.app.schemas.tracked_page import (
 )
 from src.app.schemas.user import UserRead as User
 
-router = APIRouter()
+router = APIRouter(tags=["tracked-pages"])
 
 # TODO: Maybe use adapter functions, or return response models directly.
 # Giving the responsibility to pydantic models to convert from db models to response models is not the best idea.

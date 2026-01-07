@@ -18,8 +18,8 @@ const getInitials = (name: string) => {
 }
 
 type ScoreItem = {
-  volume: number
-  kd: number
+  volume?: number | null
+  kd?: number | null
   gap?: boolean
   intent_score: number
   cosine_similarity?: number | null
@@ -38,30 +38,45 @@ function getSearchVolumeScore(volume: number, maxVolume = 1000000) {
   return (Math.log10(volume + 1) / Math.log10(maxVolume)) * 100
 }
 
-function getKDScore(kd: number) {
-  return (1 - kd / 100) * 100
+function getKDScore(kd: number | null | undefined) {
+  if (kd == null || kd === 0) {
+    return 0.5 * 100
+  }
+
+  const raw = 1 - kd / 100
+  const clamped = Math.max(0, Math.min(1, raw)) // safety
+  return clamped * 100
 }
 
 function getCalculatedScore(item: ScoreItem, scoreConstants: ScoreWeights) {
-  const total =
-    (scoreConstants.difficulty +
-      scoreConstants.volume +
-      scoreConstants.gap +
-      scoreConstants.similarity +
-      scoreConstants.intent) *
-    100
-  const volumeScore = getSearchVolumeScore(item.volume)
-  const kdScore = getKDScore(item.kd)
+  let totalConstants = 0
+  let scoreTotal = 0
 
-  const score =
-    total === 0
-      ? 0
-      : (scoreConstants.difficulty * kdScore +
-          scoreConstants.volume * volumeScore +
-          scoreConstants.gap * (item.gap ? 100 : 0) +
-          scoreConstants.intent * item.intent_score * 100 +
-          scoreConstants.similarity * (item.cosine_similarity ?? 0) * 100) /
-        total
+  const kdScore = getKDScore(item.kd)
+  scoreTotal += scoreConstants.difficulty * kdScore
+  totalConstants += scoreConstants.difficulty
+
+
+  if (item.volume !== null && item.volume !== undefined) {
+    scoreTotal += scoreConstants.volume * getSearchVolumeScore(item.volume)
+    totalConstants += scoreConstants.volume
+  }
+
+  const gapScore = item.gap ? 100 : 0
+  scoreTotal += scoreConstants.gap * gapScore
+  totalConstants += scoreConstants.gap
+
+  if (item.intent_score !== null && item.intent_score !== undefined) {
+    scoreTotal += scoreConstants.intent * item.intent_score * 100
+    totalConstants += scoreConstants.intent
+  }
+
+  if (item.cosine_similarity !== null && item.cosine_similarity !== undefined) {
+    scoreTotal += scoreConstants.similarity * item.cosine_similarity * 100
+    totalConstants += scoreConstants.similarity
+  }
+
+  const score = totalConstants === 0 ? 0 : scoreTotal / totalConstants / 100
 
   return score
 }
@@ -139,6 +154,15 @@ const removeHttpsFromUrl = (url?: string | null): string => {
   return url.replace(/^https?:\/\//i, '')
 }
 
+const formatAbbreviatedNumber = (volume: number, decimals = 1): string => {
+  const formatWithDecimals = (value: number, suffix: string): string =>
+    `${Number(value.toFixed(decimals))}${suffix}`
+
+  if (volume >= 1000000) return formatWithDecimals(volume / 1000000, 'M')
+  if (volume >= 1000) return formatWithDecimals(volume / 1000, 'K')
+  return volume.toString()
+}
+
 export {
   truncate,
   getInitials,
@@ -147,5 +171,6 @@ export {
   formatDateTime,
   formatRelativeTime,
   copyToClipboard,
-  removeHttpsFromUrl
+  removeHttpsFromUrl,
+  formatAbbreviatedNumber
 }

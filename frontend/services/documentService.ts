@@ -45,6 +45,15 @@ const fetchSeoStructure = (id: string) =>
 const fetchMetadata = (id: string) =>
   $fetch<DocumentMetadata>(`/api/documents/${id}/metadata`)
 
+const updateScoring = (id: string, scoreConstants: number[]) =>
+  $fetch<DocumentMetadata>(`/api/documents/${id}/metadata`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: {
+      keyword_scoring_weights: scoreConstants
+    }
+  })
+
 // ------------------------------------------------------------------------
 // 📄 CONTENT DOCUMENT
 // ------------------------------------------------------------------------
@@ -284,6 +293,7 @@ export const DocumentService = {
   fetchCompetitors,
   fetchSeoStructure,
   fetchMetadata,
+  updateScoring,
   // Keywords
 
   //Content Documents

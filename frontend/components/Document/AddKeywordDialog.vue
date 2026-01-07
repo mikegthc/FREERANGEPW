@@ -77,7 +77,10 @@ const toggleDialog = () => {
 const keywords = defineModel('keywords', { type: String, default: '' })
 
 const keywordSubmit = async () => {
-  const keywordsBody = keywords.value.split('\n')
+  const keywordsBody = keywords.value
+    .split('\n')
+    .map((k) => k.trim())
+    .filter((k) => k !== '')
   loading.value = true
 
   try {
@@ -99,6 +102,7 @@ const keywordSubmit = async () => {
       title: 'Server error'
     })
   } finally {
+    keywords.value = ''
     loading.value = false
   }
 }

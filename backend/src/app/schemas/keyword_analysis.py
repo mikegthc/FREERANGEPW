@@ -1,7 +1,8 @@
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
+from src.app.core.utils.text import normalize_text
 from src.app.models.enums import CountryEnum, LanguageEnum
 from src.app.schemas.document_base import DocumentResponseBase
 
@@ -27,11 +28,29 @@ class KeywordAnalysisBase(BaseModel):
 class KeywordAnalysisCreate(KeywordAnalysisBase):
     """Schema for creating a keyword analysis."""
 
-    title: str
-    tenant_id: int
-    focus_keyword: str
+    title: str = Field(..., min_length=1, max_length=255)
+    status: str = "draft"
+    focus_keyword: Annotated[str, Field(min_length=1, max_length=100)]
+    analysis_metadata: dict[str, Any] = Field(default_factory=dict)
+    country: CountryEnum
+    language: LanguageEnum
 
     model_config = {"extra": "allow"}
+
+    @field_validator("focus_keyword", mode="before")
+    @classmethod
+    def normalize_focus_keyword_field(cls, v: Any) -> str:
+        if v is None:
+            raise ValueError("focus_keyword is required")
+
+        if not isinstance(v, str):
+            v = str(v)
+
+        v = v.strip()
+        if not v:
+            raise ValueError("focus_keyword cannot be empty")
+
+        return normalize_text(v)
 
 
 class KeywordAnalysisUpdate(KeywordAnalysisBase):
@@ -45,45 +64,3 @@ class KeywordAnalysisResponse(DocumentResponseBase):
 
     # KeywordAnalysis-specific fields
     analysis_metadata: dict[str, Any] | None = None
-
-
-# Competitor Selection Schemas
-class CompetitorInfo(BaseModel):
-    """Schema for competitor information from SERP results."""
-
-    id: int
-    url: str
-    domain: str
-    title: str | None = None
-    snippet: str | None = None
-    rank: int
-
-    model_config = {"from_attributes": True}
-
-
-class CompetitorSelectionResponse(BaseModel):
-    """Schema for competitor selection response."""
-
-    focus_keyword: str
-    competitors: list[CompetitorInfo]
-    total_found: int
-
-    model_config = {"from_attributes": True}
-
-
-class CompetitorSelectionRequest(BaseModel):
-    """Schema for competitor selection request."""
-
-    selected_competitor_ids: list[int]
-
-    model_config = {"from_attributes": True}
-
-
-class ProcessWithCompetitorsRequest(BaseModel):
-    """Schema for processing keyword analysis with selected competitors."""
-
-    selected_competitor_ids: list[int] | None = (
-        None  # If None, will fetch and return competitors for selection
-    )
-
-    model_config = {"from_attributes": True}

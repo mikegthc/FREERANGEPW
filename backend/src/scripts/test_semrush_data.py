@@ -7,7 +7,7 @@ This script:
 3. Verifies that keyword volume and KD data is properly saved to both Keyword and BriefKeyword tables
 
 Usage:
-    poetry run python src/scripts/test_semrush_data.py --brief-id <brief_id> [--force] [--verify]
+    uv run python src/scripts/test_semrush_data.py --brief-id <brief_id> [--force] [--verify]
 """
 
 import argparse

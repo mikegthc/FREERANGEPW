@@ -43,6 +43,7 @@
                 :mode="'advanced'"
                 :show_similarity="true"
                 :scoring="scoringData"
+                @scoreValuesSave="scoreValuesSave($event)"
                 @suggestion-status-change="refreshKeywordData"
                 @newKeywordsAdded="refreshKeywordData" />
             </div>
@@ -165,7 +166,7 @@
             <Tooltip>
               <TooltipTrigger as-child>
                 <span
-                  class="text-xs text-muted-foreground shrink-0 min-w-11 text-center">
+                  class="text-xs text-muted-foreground shrink-0 min-w-11 text-right">
                   {{ suggestion.keywords_in_editor }} /
                   {{ suggestion.recomendedKeywordCount }}
                 </span>
@@ -183,6 +184,11 @@
             </Tooltip>
           </TooltipProvider>
 
+          <div class="flex items-center gap-2">
+            <ContentSideMenuKeywordPopover
+              :suggestion="suggestion"
+              :scoring="scoringData" />
+          </div>
           <div class="flex-1 min-w-0">
             <p class="text-sm text-foreground">{{ suggestion.keyword }}</p>
           </div>
@@ -245,6 +251,7 @@ import { useContentStore } from '~/store/content'
 import { useSeoStructureStore } from '~/store/seoStructure'
 import type { Scoring } from '~/types/metadata'
 import { useToast } from '@/components/ui/toast'
+import { DocumentService } from '~/services/documentService'
 
 const { toast } = useToast()
 
@@ -344,8 +351,7 @@ const scoringData = computed<{ defaults: number[]; weights: number[] }>(() => {
   return {
     defaults:
       contentStore.documentMetadata?.default_keyword_scoring_weights || [],
-    weights:
-      contentStore.documentMetadata?.default_keyword_scoring_weights || []
+    weights: contentStore.documentMetadata?.keyword_scoring_weights || []
   }
 })
 
@@ -394,6 +400,41 @@ const removeFromSuggestions = async (suggestion: KeywordData) => {
     toast({
       variant: 'destructive',
       title: toastMessage
+    })
+  }
+}
+
+const scoreValuesSave = async (scoreConstants) => {
+  tableDataChanged.value = true
+  try {
+    // Then try to save to the backend
+    if (!contentStore.document?.brief_id) return
+
+    const payload = [
+      scoreConstants.intent / 100,
+      scoreConstants.volume / 100,
+      scoreConstants.gap / 100,
+      scoreConstants.similarity / 100,
+      scoreConstants.difficulty / 100
+    ]
+
+    await DocumentService.updateScoring(
+      contentStore.document?.brief_id.toString(),
+      payload
+    )
+
+    // Show success toast
+    toast({
+      title: 'Scoring updated'
+    })
+  } catch (error) {
+    console.error('Error toggling preview:', error)
+
+    // Show error toast
+    toast({
+      title: 'Error',
+      description: 'Failed to update section display. Please try again.',
+      variant: 'destructive'
     })
   }
 }

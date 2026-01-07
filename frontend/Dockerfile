@@ -1,16 +1,40 @@
-# use node 16 alpine image
-FROM node:22-alpine
+# syntax=docker/dockerfile:1.7
 
-# create work directory in app folder
-WORKDIR /app
+##############################
+# 1. Builder stage           #
+##############################
+FROM node:22-alpine AS builder
 
-# install required packages for node image
-RUN apk --no-cache add \
-    openssh \
+# Build-time tools only
+RUN apk add --no-cache \
     g++ \
     make \
     python3 \
-    git \
+    git
+
+WORKDIR /app
+
+# Install deps with good cache usage
+COPY package.json package-lock.json ./
+COPY nuxt.config.ts tailwind.config.js tsconfig.json ./
+
+# Install ALL deps (incl. dev) for build
+RUN npm ci && npm cache clean --force
+
+# Copy the rest of the source
+COPY . .
+
+# Build Nuxt & then drop dev deps
+RUN npm run build && npm prune --omit=dev
+
+##############################
+# 2. Runtime stage           #
+##############################
+FROM node:22-alpine AS runtime
+
+# Only runtime libraries here
+# Keep Chromium & fonts *only* if you actually need them for SSR/Puppeteer
+RUN apk add --no-cache \
     chromium \
     nss \
     freetype \
@@ -20,29 +44,22 @@ RUN apk --no-cache add \
     fontconfig \
     udev \
     libstdc++ \
-    # Clean up apk cache to keep image size down
-    && rm -rf /var/cache/apk/*
+  && rm -rf /var/cache/apk/*
 
+WORKDIR /app
 
-# copy over dependency files
-COPY package.json /app/
-COPY package-lock.json /app/
-COPY nuxt.config.ts /app/
-COPY tailwind.config.js /app/
-COPY tsconfig.json /app/
+ENV NODE_ENV=production \
+    # Nitro / Nuxt usually respect PORT / HOST
+    PORT=3000 \
+    HOST=0.0.0.0
 
+# Copy built output and runtime deps only
+COPY --from=builder /app/.output ./.output
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/package.json ./package.json
+COPY --from=builder /app/package-lock.json ./package-lock.json
 
-# install all depencies
-RUN npm ci && npm cache clean --force
-
-# copy over all files to the work directory
-ADD . /app
-
-# build the project
-RUN npm run build
-
-# expose the host and port 3000 to the server
 EXPOSE 3000
 
-# run the app in development mode
-ENTRYPOINT ["node", ".output/server/index.mjs", "--host", "0.0.0.0"]
+# Production server
+CMD ["node", ".output/server/index.mjs"]

@@ -265,7 +265,7 @@ const handleScroll = () => {
 }
 
 onMounted(() => {
-  document.addEventListener('selectionchange', handleSelectionChange)
+  //document.addEventListener('selectionchange', handleSelectionChange)
 
   const container = resultContainerRef.value
   if (!container) return
@@ -328,7 +328,7 @@ const handleSelectionChange = () => {
 }
 
 onUnmounted(() => {
-  document.removeEventListener('selectionchange', handleSelectionChange)
+  // document.removeEventListener('selectionchange', handleSelectionChange)
 })
 </script>
 

@@ -212,9 +212,9 @@ class Settings(BaseSettings):
     KEYWORD_SCORING_WEIGHTS: list[float] = [
         0.1,
         0.1,
-        0.1,
+        0.05,
         0.7,
-        0.0,
+        0.05,
     ]  # Weights for [intent, volume, gap, similarity, difficulty]
     SEMRUSH_DATA_BATCH_SIZE: int = 100
 

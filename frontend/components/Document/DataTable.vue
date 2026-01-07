@@ -611,7 +611,7 @@ const pagination = ref({
   pageSize: 100 //default page size
 })
 
-const applyCustomFilter = (value: any[], columnId: string) => {
+const applyCustomFilter = (value: any[] | string, columnId: string) => {
   const filters = [...table.getState().columnFilters]
   const existingFilterIndex = filters.findIndex(
     (filter) => filter.id === columnId
@@ -626,6 +626,15 @@ const applyCustomFilter = (value: any[], columnId: string) => {
   }
   // Update table state with new filters
   columnFilters.value = filters
+
+  // Set page size to 1000 if filtering by suggested = 'B', otherwise use default 100
+  const pageSize =
+    columnId === 'suggested' && Array.isArray(value) && value.includes('B')
+      ? 1000
+      : 100
+
+  // Reset pagination to first page when filter changes
+  pagination.value = { pageIndex: 0, pageSize }
 }
 
 const table = useVueTable({

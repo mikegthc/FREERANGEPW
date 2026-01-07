@@ -1,30 +1,42 @@
 """KeywordAnalysis API endpoints."""
 
-import logging
-from datetime import UTC, datetime
+from typing import Any
 
 from arq.connections import ArqRedis
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.api.dependencies import get_arq_redis_pool, get_current_user
 from src.app.core.db.database import get_db
+from src.app.core.utils.task_helpers import execute_task_with_progress
+from src.app.core.worker.tasks.serp_tasks import (
+    persist_competitors,
+    serp_api_search_on_demand,
+)
 from src.app.core.worker.utils import (
     get_analysis_processing_status,
+    get_deterministic_job_id,
+    get_job_status_safely,
     process_analysis_document,
 )
-from src.app.crud import crud_keyword_analyses
+from src.app.crud import (
+    crud_brief_keyword,
+    crud_keyword_analyses,
+    crud_serp_entries,
+    crud_serp_queries,
+)
 from src.app.models.user import User
 from src.app.schemas.keyword_analysis import (
-    CompetitorSelectionResponse,
     KeywordAnalysisCreate,
     KeywordAnalysisResponse,
     KeywordAnalysisUpdate,
-    ProcessWithCompetitorsRequest,
 )
+from src.app.schemas.seo import BriefKeywordAnalysis
+from src.app.schemas.serp import SerpEntryListResponse, SerpEntryResponse
+from src.app.services.keyword_analysis import get_keyword_analysis_base
 
-router = APIRouter(tags=["keyword-analysis"])
-logger = logging.getLogger(__name__)
+router = APIRouter(tags=["keyword-analyses"])
 
 
 @router.post(
@@ -92,6 +104,139 @@ async def update_keyword_analysis(
         )
 
 
+@router.get(
+    "/{keyword_analysis_id}/keyword_analysis", response_model=BriefKeywordAnalysis
+)
+async def get_document_keyword_analysis(
+    keyword_analysis_id: int, db: AsyncSession = Depends(get_db)
+) -> BriefKeywordAnalysis:
+    if (
+        keyword_analysis := await crud_keyword_analyses.get(db, id=keyword_analysis_id)
+    ) is None:
+        raise HTTPException(status_code=404, detail="KeywordAnalysis not found")
+    base = await get_keyword_analysis_base(keyword_analysis, db)
+
+    # existing behaviour for keywords
+    brief_keywords = await crud_brief_keyword.get_by_brief_for_frontend(
+        db,
+        document_id=keyword_analysis_id,
+        domestic_available=False,
+        skip=0,
+        limit=None,
+    )
+    if not brief_keywords:
+        logger.warning(f"No brief keywords found for brief {keyword_analysis_id}")
+
+    return BriefKeywordAnalysis(
+        section_text=base.section_text,
+        display=base.display,
+        keyword_number_1=base.keyword_number_1,
+        keyword_suggestions={
+            "competitors": base.competitors,
+            "data": brief_keywords,
+        },
+        keyword_placement_suggestions=base.keyword_placement_suggestions,
+    )
+
+
+@router.get("/{keyword_analysis_id}/serp")
+async def search_serp_results(
+    keyword_analysis_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    arq_redis: ArqRedis = Depends(get_arq_redis_pool),
+) -> SerpEntryListResponse:
+    """Get SERP results for a KeywordAnalysis document."""
+    ka = await crud_keyword_analyses.get(db, keyword_analysis_id)
+    if not ka:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="KeywordAnalysis not found"
+        )
+
+    try:
+        serp_api_search_job_id = get_deterministic_job_id(
+            "serp_api_search_on_demand",
+            keyword_analysis_id,
+            "manual_search",
+        )
+        job_status = await get_job_status_safely(serp_api_search_job_id, arq_redis)
+        if job_status not in ["queued", "in_progress"]:
+            result = await execute_task_with_progress(
+                redis=arq_redis,
+                task_key=serp_api_search_job_id,
+                task_name="serp_api_search_on_demand",
+                document_id=keyword_analysis_id,
+                task_function=serp_api_search_on_demand,
+                function_args=[
+                    {"redis": arq_redis},
+                    keyword_analysis_id,
+                ],
+                timeout=600,
+                progress_update_interval=5,
+                should_update_metadata=True,
+            )
+        if result["status"] == "error":
+            raise HTTPException(status_code=500, detail=result["message"])
+    except Exception as e:
+        logger.error(
+            f"Error executing SERP search for KeywordAnalysis {keyword_analysis_id}: {str(e)}"
+        )
+        raise HTTPException(status_code=500)
+
+    serp_data = await crud_serp_queries.get_latest_entries_by_document(
+        db, document_id=keyword_analysis_id
+    )
+    return SerpEntryListResponse(
+        items=[SerpEntryResponse.model_validate(item) for item in serp_data],
+        total=len(serp_data),
+        page=1,
+        size=len(serp_data),
+        pages=1,
+    )
+
+
+@router.post("/{keyword_analysis_id}/select_competitors")
+async def select_competitors_for_keyword_analysis(
+    keyword_analysis_id: int,
+    serp_entry_ids: list[int],
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Select competitors for a KeywordAnalysis document."""
+    ka = await crud_keyword_analyses.get(db, keyword_analysis_id)
+    if not ka:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="KeywordAnalysis not found"
+        )
+
+    # Here you would implement the logic to associate the selected SERP entries
+    # with the KeywordAnalysis document. This is a placeholder implementation.
+    serp_results = await crud_serp_entries.get_multi_by_ids(db, ids=serp_entry_ids)
+
+    try:
+        competitor_ids = await persist_competitors(
+            db,
+            ka,
+            [
+                {"link": entry.url, "title": entry.title, "snippet": entry.snippet}
+                for entry in serp_results
+            ],
+            tracked_page_position=None,
+            has_tracked_page=False,
+        )
+        await db.commit()
+        return {
+            "message": f"Selected {len(competitor_ids)} competitors.",
+            "competitor_ids": competitor_ids,
+        }
+    except Exception as e:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error selecting competitors: {str(e)}",
+        )
+
+
 @router.post("/{keyword_analysis_id}/process", status_code=status.HTTP_202_ACCEPTED)
 async def process_keyword_analysis(
     keyword_analysis_id: int,
@@ -151,210 +296,4 @@ async def delete_keyword_analysis(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error deleting KeywordAnalysis: {str(e)}",
-        )
-
-
-@router.put("/{keyword_analysis_id}/processWithCompetitors")
-async def process_keyword_analysis_with_competitors(
-    keyword_analysis_id: int,
-    request_data: ProcessWithCompetitorsRequest,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-    arq_redis: ArqRedis = Depends(get_arq_redis_pool),
-) -> CompetitorSelectionResponse | dict[str, str]:
-    """Process keyword analysis with competitor selection (similar to addKeywords flow).
-
-    If selected_competitor_ids is None/empty:
-        - Fetch SERP results and return competitor list for selection
-    If selected_competitor_ids is provided:
-        - Use selected competitors and start processing
-        - Return processing status
-    """
-    try:
-        # Get keyword analysis document
-        ka = await crud_keyword_analyses.get(db, keyword_analysis_id)
-        if not ka:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="KeywordAnalysis not found",
-            )
-
-        if not ka.focus_keyword:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Focus keyword is required",
-            )
-
-        # If no competitors selected, fetch and return competitor list
-        if not request_data.selected_competitor_ids:
-            logger.info(
-                f"Fetching competitors for keyword analysis {keyword_analysis_id}"
-            )
-
-            # Run SERP search to get competitors
-            from src.app.services.serp_service import SerpApiRequest, SerpService
-            from src.app.utils import extract_domain
-
-            # Use KeywordAnalysis country/language fields or defaults
-            country = ka.country.value if ka.country else "us"  # Default to US
-            language = ka.language.value if ka.language else "en"  # Default to English
-
-            # Create SERP request
-            serp_request = SerpApiRequest(
-                query=ka.focus_keyword,
-                gl=country,
-                hl=language,
-                google_domain=SerpApiRequest.get_google_domain(country),
-                location=SerpApiRequest.get_location(country),
-            )
-
-            # Get SERP results
-            serp_service = SerpService(worker_ctx={})
-            try:
-                logger.info(
-                    f"Fetching SERP results for keyword analysis {keyword_analysis_id} with query: {ka.focus_keyword}"
-                )
-                response = await serp_service.search(serp_request)
-                await serp_service.close()
-
-                if response.error:
-                    raise HTTPException(
-                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                        detail=f"SERP API error: {response.error}",
-                    )
-
-                # Extract competitors from organic results
-                competitors = []
-                organic_results = response.organic_results
-
-                for i, result in enumerate(
-                    organic_results[:10], start=1
-                ):  # Top 10 results
-                    url = result.get("link", "")
-                    domain = extract_domain(url) if url else ""
-
-                    competitors.append(
-                        {
-                            "id": i,  # Temporary ID for selection
-                            "url": url,
-                            "domain": domain,
-                            "title": result.get("title"),
-                            "snippet": result.get("snippet"),
-                            "rank": i,
-                        }
-                    )
-
-                # Store SERP results in analysis_metadata for later use
-                if not ka.analysis_metadata:
-                    ka.analysis_metadata = {}
-
-                ka.analysis_metadata["serp_search"] = {
-                    "query": ka.focus_keyword,
-                    "results": organic_results,
-                    "fetched_at": datetime.now(UTC).isoformat(),
-                }
-
-                logger.info(
-                    f"Stored SERP results for keyword analysis {keyword_analysis_id}"
-                )
-                await db.commit()
-
-                return CompetitorSelectionResponse(
-                    focus_keyword=ka.focus_keyword,
-                    competitors=competitors,
-                    total_found=len(competitors),
-                )
-
-            except Exception as e:
-                await serp_service.close()
-                logger.error(f"Error fetching SERP results: {str(e)}")
-                raise HTTPException(
-                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                    detail=f"Error fetching competitors: {str(e)}",
-                )
-
-        # If competitors are selected, process them and start analysis
-        else:
-            logger.info(
-                f"Processing keyword analysis {keyword_analysis_id} with selected competitors"
-            )
-
-            # Get stored SERP results
-            serp_results = (
-                ka.analysis_metadata.get("serp_search", {}).get("results", [])
-                if ka.analysis_metadata
-                else []
-            )
-
-            if not serp_results:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="No SERP results found. Please fetch competitors first by calling this endpoint without selected_competitor_ids.",
-                )
-
-            # Filter selected competitors
-            from src.app.utils import extract_domain
-
-            selected_competitors = []
-            for competitor_id in request_data.selected_competitor_ids:
-                if 1 <= competitor_id <= len(serp_results):
-                    result = serp_results[competitor_id - 1]  # Convert to 0-based index
-                    url = result.get("link", "")
-                    domain = extract_domain(url) if url else ""
-
-                    selected_competitors.append(
-                        {
-                            "id": competitor_id,
-                            "url": url,
-                            "domain": domain,
-                            "title": result.get("title"),
-                            "snippet": result.get("snippet"),
-                            "rank": competitor_id,
-                        }
-                    )
-
-            if not selected_competitors:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="No valid competitors selected",
-                )
-
-            # Update analysis_metadata with selected competitors
-            if not ka.analysis_metadata:
-                ka.analysis_metadata = {}
-
-            ka.analysis_metadata["selected_competitors"] = selected_competitors
-            ka.analysis_metadata["competitor_selection_completed_at"] = datetime.now(
-                UTC
-            ).isoformat()
-
-            logger.info(
-                f"Selected {len(selected_competitors)} competitors for keyword analysis {keyword_analysis_id}"
-            )
-
-            # Clear full SERP results to save space, keep only selected ones
-            ka.analysis_metadata["serp_search"]["results"] = [
-                serp_results[i - 1] for i in request_data.selected_competitor_ids
-            ]
-
-            await db.commit()
-
-            # Now start the processing (similar to addKeywords)
-            return await process_analysis_document(
-                document_id=keyword_analysis_id,
-                document_type="KeywordAnalysis",
-                task_name="process_keyword_analysis_with_graph",
-                force=False,
-                get_document_func=crud_keyword_analyses.get,
-                db=db,
-            )
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        await db.rollback()
-        logger.error(f"Error in process_keyword_analysis_with_competitors: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Internal server error: {str(e)}",
         )

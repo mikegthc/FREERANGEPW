@@ -1127,7 +1127,6 @@ async def enqueue_page_performance(redis: ArqRedis, document_id: int, force: boo
 
 # Define core processing tasks for KeywordAnalysis (these count toward progress)
 keyword_analysis_core_tasks = [
-    "serp_search",
     "competitor_scraping",
     "keyword_extraction",
     "semrush_data",
@@ -1136,7 +1135,6 @@ keyword_analysis_core_tasks = [
 
 # Define task priority for KeywordAnalysis workflow
 keyword_analysis_task_priority = [
-    "serp_search",
     "competitor_scraping",
     "keyword_extraction",
     "semrush_data",
@@ -1201,16 +1199,10 @@ async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_an
         from src.app.core.worker.tasks.competitor_tasks import (
             process_competitors_for_graph_brief,
         )
-        from src.app.core.worker.tasks.keyword_extraction_tasks import process_keyword_extraction_for_graph
-        from src.app.core.worker.tasks.serp_tasks import process_serp_search_for_graph
-
-        task_graph.add_task(
-            "serp_search",
-            process_serp_search_for_graph,
-            redis,
-            keyword_analysis_id,
-            force,
+        from src.app.core.worker.tasks.keyword_extraction_tasks import (
+            process_keyword_extraction_for_graph,
         )
+
         task_graph.add_task(
             "competitor_scraping",
             process_competitors_for_graph_brief,
@@ -1223,7 +1215,6 @@ async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_an
         task_graph.add_task("ai_insights", process_ai_insights_generic, redis, keyword_analysis_id, force)
 
         # Dependencies
-        task_graph.add_dependency("competitor_scraping", "serp_search")
         task_graph.add_dependency("keyword_extraction", "competitor_scraping")
         task_graph.add_dependency("semrush_data", "keyword_extraction")
         task_graph.add_dependency("ai_insights", "semrush_data")
@@ -1398,7 +1389,6 @@ async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_an
 
 # Define core processing tasks for CompetitorAnalysis (these count toward progress)
 competitor_analysis_core_tasks = [
-    "serp_search",
     "competitor_scraping",
     "content_analysis",
     "ai_insights",
@@ -1406,7 +1396,6 @@ competitor_analysis_core_tasks = [
 
 # Define task priority for CompetitorAnalysis workflow
 competitor_analysis_task_priority = [
-    "serp_search",
     "competitor_scraping",
     "content_analysis",
     "ai_insights",
@@ -1468,18 +1457,10 @@ async def process_competitor_analysis_with_graph(ctx: Mapping[str, Any], competi
 
         # Define CompetitorAnalysis workflow using generic tasks
         from src.app.core.worker.tasks.competitor_tasks import process_competitors_for_graph
-        from src.app.core.worker.tasks.serp_tasks import process_serp_search_for_graph
         from src.app.core.worker.tasks.unified_page_analysis import (
             process_unified_content_analysis_for_graph,
         )
 
-        task_graph.add_task(
-            "serp_search",
-            process_serp_search_for_graph,
-            redis,
-            competitor_analysis_id,
-            force,
-        )
         task_graph.add_task("competitor_scraping", process_competitors_for_graph, redis, competitor_analysis_id, force)
         task_graph.add_task(
             "content_analysis",
@@ -1492,7 +1473,6 @@ async def process_competitor_analysis_with_graph(ctx: Mapping[str, Any], competi
         task_graph.add_task("ai_insights", process_ai_insights_generic, redis, competitor_analysis_id, force)
 
         # Dependencies
-        task_graph.add_dependency("competitor_scraping", "serp_search")
         task_graph.add_dependency("content_analysis", "competitor_scraping")
         task_graph.add_dependency("ai_insights", "content_analysis")
 

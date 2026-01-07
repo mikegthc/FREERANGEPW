@@ -138,12 +138,6 @@ async def get_content_optimizations(
 
     base_q = base_q.join(Brief, Brief.id == ContentOptimization.brief_id)
 
-    if tenant_id:
-        base_q = base_q.where(ContentOptimization.tenant_id == tenant_id)
-
-    if status:
-        base_q = base_q.where(ContentOptimization.status == status)
-
     if search:
         search = search.strip()
         if search:
@@ -161,6 +155,23 @@ async def get_content_optimizations(
 
     base_q = apply_filters_select(
         base_q,
+        ContentOptimization,
+        request.query_params,
+        reserved_keys={
+            "order_by",
+            "limit",
+            "skip",
+            "offset",
+            "page",
+            "size",
+            "search",
+            "language",
+            "country",
+        },
+    )
+
+    base_q = apply_filters_select(
+        base_q,
         Brief,
         request.query_params,
         reserved_keys={
@@ -171,6 +182,7 @@ async def get_content_optimizations(
             "page",
             "size",
             "tenant_id",
+            "project_id",
             "search",
             "status",
         },
@@ -1877,7 +1889,7 @@ def _sse_rewrite_stream(
             "new_current": div_new_current if div_new_current else new_current,
             "response_id": response_id,
             "is_fallback": is_fallback,
-            "report": selected_outcome["report"],
+            "report": selected_outcome["report"] if selected_outcome else {},
         }
         if getattr(rewrite_request, "keywords", None):
             assert rewrite_request.keywords is not None
@@ -2139,7 +2151,7 @@ def _sse_generate_stream(
             "new_current": new_currents,
             "response_id": response_id,
             "is_fallback": is_fallback,
-            "report": selected_outcome["report"],
+            "report": selected_outcome["report"] if selected_outcome else {},
         }
         if getattr(generate_request, "keywords", None):
             assert generate_request.keywords is not None

@@ -645,8 +645,8 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
       .includes(focusKeyword.toLowerCase())
 
     titleIssues.title_length =
-      metaTitleLength.value >= SUGGESTED_TITLE_LENGTH[0] &&
-      metaTitleLength.value <= SUGGESTED_TITLE_LENGTH[1]
+      metaTitleLength.value >= SUGGESTED_TITLE_LENGTH[0] - 2 &&
+      metaTitleLength.value <= SUGGESTED_TITLE_LENGTH[1] + 2
 
     titleIssues.suggested_keyword_exist = checkKeywordsInTitle(
       contentStore.contentMetadata?.title
@@ -660,8 +660,8 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     metaDescriptionIssues.primary_keyword_exist =
       checkKeywordsInMetaDescription(contentStore.contentMetadata?.description)
     metaDescriptionIssues.meta_description_length =
-      metaDescriptionLength.value >= SUGGESTED_META_DESCRIPTION_LENGTH[0] &&
-      metaDescriptionLength.value <= SUGGESTED_META_DESCRIPTION_LENGTH[1]
+      metaDescriptionLength.value >= SUGGESTED_META_DESCRIPTION_LENGTH[0] - 2 &&
+      metaDescriptionLength.value <= SUGGESTED_META_DESCRIPTION_LENGTH[1] + 2
   }
 
   /**
@@ -690,7 +690,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     headlinesIssues.primary_keyword_in_h1 = h1Text.includes(focusKeyword)
     headlinesIssues.suggested_keywords_exist_on_h1 = checkKeywordsInH1(editor)
     headlinesIssues.different_h1 = h1Text !== metaTitle
-    headlinesIssues.h1_length = h1Length.value <= SUGGESTED_H1_LENGTH
+    headlinesIssues.h1_length = h1Length.value <= SUGGESTED_H1_LENGTH + 2
     headlinesIssues.question_in_headlines = doesAnyHeadlineHasQuestion(editor)
     headlinesIssues.focus_keywords_in_headings = checkKeywordsInHeadings(editor)
     headlinesIssues.number_of_headlines =

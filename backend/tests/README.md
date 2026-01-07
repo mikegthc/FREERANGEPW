@@ -212,7 +212,7 @@ async def test_service_method(self, db_session: AsyncSession):
 ### Import Errors
 
 - Make sure you're running tests from the backend directory
-- Check that all dependencies are installed (`poetry install`)
+- Check that all dependencies are installed (`uv install`)
 - Verify Python path includes the src directory
 
 ### Slow Tests

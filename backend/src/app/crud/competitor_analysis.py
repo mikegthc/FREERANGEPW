@@ -10,14 +10,22 @@ from sqlalchemy.orm import selectinload
 
 from src.app.core.schemas import ErrorCode, ErrorDetail
 from src.app.core.utils.common import get_nested
-from src.app.models.seo import Brief, BriefSection, PerformanceMetrics, SnapshotHeading
+from src.app.models.seo import (
+    Brief,
+    BriefSection,
+    Document,
+    PerformanceMetrics,
+    SnapshotHeading,
+)
 from src.app.models.tracked_page import TrackedPage
 from src.app.schemas.competitor_analysis import Competitor, CompetitorAnalysisInBrief
 
 
 async def get_document_by_id(document_id: int, db: AsyncSession) -> dict[str, Any] | None:
     """Get document by ID."""
-    result = await db.execute(select(Brief).where(Brief.id == document_id, Brief.is_deleted == False))
+    result = await db.execute(
+        select(Document).where(Document.id == document_id, Document.is_deleted == False)
+    )
     document = result.scalar_one_or_none()
 
     if not document:

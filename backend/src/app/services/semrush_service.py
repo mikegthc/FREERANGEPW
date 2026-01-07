@@ -369,6 +369,19 @@ class SemrushService:
         if not results:
             error_msg = "Failed to get any keyword data"
             if errors:
+                if all(err.endswith("NOTHING FOUND") for err in errors):
+                    return SemrushKeywordResponse(
+                        data=[
+                            {
+                                "keyword": keyword,
+                                "volume": None,
+                                "kd": None,
+                                "intents": None,
+                            }
+                            for keyword in request.keywords
+                        ],
+                        error=None,
+                    )
                 error_msg += f": {'; '.join(errors[:3])}"  # Include first 3 errors only to avoid massive log entries
                 if len(errors) > 3:
                     error_msg += f" (and {len(errors) - 3} more errors)"

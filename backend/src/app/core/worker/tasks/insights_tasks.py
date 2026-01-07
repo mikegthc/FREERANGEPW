@@ -7,7 +7,7 @@ Moved from keyword_placement.py.
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 
 from arq import ArqRedis
 from langfuse import observe
@@ -32,6 +32,7 @@ from src.app.core.worker.utils import (
     get_deterministic_job_id,
     get_task_status_safely,
 )
+from src.app.models.enums import LanguageEnum
 from src.app.models.seo import (
     Brief,
     BriefKeyword,
@@ -75,6 +76,10 @@ class KeywordPlacementAnalyzer:
         keywords: list[tuple[str, int]],
         headings: list[tuple[str, int]],
         only_missing: bool = False,
+        tracked_page_url: str | None = None,
+        language: str | None = None,
+        focus_keyword: str | None = None,
+        focus_keyword_intents: str | None = None,  # 0-3
         timeout: float = HTTP_TIMEOUT,
     ) -> list[dict[str, Any]]:
         """Analyze keyword placements in headlines using AI with proper timeouts and circuit breaker.
@@ -163,55 +168,91 @@ class KeywordPlacementAnalyzer:
         keywords: list[tuple[str, int]],
         headings: list[tuple[str, int]],
         only_missing: bool,
+        tracked_page_url: str | None = None,
+        language: str | None = "de",
+        focus_keyword: str | None = None,
+        focus_keyword_intents: str | None = None,  # 0-3
     ) -> str:
         """Build the prompt for OpenAI API based on keywords and headings.
 
         Args:
-            keywords: list of tuples (keyword_text, keyword_id)
-            headings: list of tuples (heading_text, heading_id)
-            only_missing: bool indicating whether to include only missing keywords
-
+            keywords: list of tuples (keyword_text, keyword_id), sorted by SEO value (highest first)
+            headings: list of tuples (heading_text, heading_id), sorted by page order; heading_text includes level (H1-H6)
+            only_missing: whether to include only missing keywords (downstream logic decides what is "missing")
+            page_url: optional page URL (helps infer page intent / context)
+            focus_keyword: optional primary keyword for the page
+            focus_keyword_intent: optional intent code for the focus keyword (0-3)
 
         Returns:
             Prompt string for OpenAI API
         """
+
+        # Optional context block (only included if provided)
+        context_lines = []
+        if tracked_page_url:
+            context_lines.append(f"- Page URL: {tracked_page_url}")
+        if focus_keyword:
+            context_lines.append(f"- Focus Keyword: {focus_keyword}")
+        if focus_keyword_intents is not None:
+            context_lines.append(
+                f"- Focus Keyword Intent (0-3): {", ".join(focus_keyword_intents)}"
+            )
+
+        context_block = ""
+        if context_lines:
+            context_block = "PAGE CONTEXT:\n" + "\n".join(context_lines) + "\n\n"
+
+        # Preserve your existing behavior for only_missing
         optional_block = (
-            "- re-using same keywords for different headlines is allowed if they are distributed logically. "
-            "Aim for less repetitions and more specific focus.\n"
-            "- make sure every headline has at least 1 suggestion\n"
+            "- Re-using the same keywords for different headlines is allowed ONLY if it is logically justified "
+            "by distinct subtopics and you keep repetition low. Prefer ONE primary placement per keyword.\n"
+            "- Make sure every headline has at least 1 suggestion.\n"
             if not only_missing
             else ""
         )
-        return f"""You are an experienced SEO manager.
-        You are mapping researched SEO keywords to webpage headlines for Allianz brand and products.
-        You are given a list of headlines and their ids in tuple format, as well as a list of keywords and their ids in tuple format. Headlines are sorted by their order of occurrence within the webpage, and they are labeled by their level h1-h6. Keywords are sorted based on their value for the SEO manager.
 
-For each headline, distribute keywords based on:
-- Topic focus and subject matter
-- the Consumer journey stage it addresses
-- Content hierarchy importance (H1/H2/H3)
+        return f"""You are an expert Senior SEO Manager optimizing for {language}-language search.
+You are mapping researched SEO keywords to webpage headlines for Allianz brand and products.
 
-Consider the following rules:
-1. Prioritize higher-value keywords for higher level headlines.
-2. Assign informational keywords to question-based headlines.
-3. Match coverage keywords to benefit-focused headlines.
-4. Ensure even distribution of high-value terms across major sections.
-5. Limit any single headline with level lower than h2 (h3, h4, ...) to max 3 keyword suggestions.
+You are given:
+- HEADLINES as tuples (headline_text, headline_id), sorted by occurrence on the page. Headline text is labeled with its level (H1-H6).
+- KEYWORDS as tuples (keyword_text, keyword_id), sorted by SEO value (highest priority first).
 
-Output format:
+{context_block}WORKFLOW (do this internally, but do NOT output intermediate steps):
+1) Infer keyword intent code(s) for each keyword (use only for decision-making; do not output it):
+   0 = Navigational (brand, company pages)
+   1 = Informational (how-to, definitions, research)
+   2 = Commercial (comparisons, reviews, evaluation)
+   3 = Transactional (buy, signup, apply, request quote)
+
+2) Distribute keywords to headlines (final output is only the mapping lines):
+   - Match keyword meaning and intent to the most semantically relevant headline and the likely page intent.
+   - Cluster closely related keywords under the same headline when they represent the same subtopic.
+   - Secondary-intent keywords are acceptable if they expand topical coverage without changing the subtopic.
+   - Do NOT rewrite, paraphrase, or “improve” any headline text (headlines are fixed).
+   - Prefer assigning each keyword to ONE primary headline. Re-use a keyword only when it serves clearly distinct subtopics
+     or is necessary to provide coverage across the page (keep repetition minimal).
+   - Balance distribution: avoid concentrating too many keywords in a single headline (aim that no headline exceeds ~15–20%
+     of total provided keywords, unless the page has very few headlines and this is impossible).
+   - Respect hierarchy:
+     * Prioritize higher-value keywords for higher-level headlines (H1/H2).
+     * Assign informational keywords to question-based headlines when relevant.
+     * Match coverage/benefit keywords to benefit-focused headlines.
+   - For any headline level lower than H2 (H3, H4, H5, H6), output MAX 3 keyword suggestions.
+   - Reject keywords fundamentally misaligned with the page purpose by not assigning them anywhere.
+
+OUTPUT FORMAT (strict):
 headline_id; keyword_id1, keyword_id2, keyword_id3, ...
 
-IMPORTANT:
-- Only output the list of keyword IDs, no other text or comments.
-- Make sure the suggestions are lists of keyword IDs, not a list of keyword texts.
-- Do not apply any markdown nor html formatting or tags. Just plain text according to the given format.
-{optional_block}- Do not leave out any given headlines. The input and output counts should match.
-- No code tags, e.g.```, or ```python or ```json tags. Just plain text.
-
----------------------
+IMPORTANT OUTPUT RULES:
+- Output ONLY the mapping lines in the specified format. No section headers. No explanations. No commentary.
+- Output keyword IDs ONLY (never keyword text).
+- Do not apply markdown or HTML. No code fences. No code tags, e.g.```, or ```python or ```json tags. Just plain text.
+- Do not leave out any given headlines. Output MUST have exactly the same number of lines as HEADLINES.
+{optional_block}---------------------
 HEADLINES: {headings}
 KEYWORDS: {keywords}
-        """
+"""
 
     def _clean_response_content(self, content: str) -> str:
         """Clean up the response content by removing markdown code blocks.
@@ -423,6 +464,71 @@ async def fetch_keyword_and_heading_data(
     return keyword_data, heading_data, tracked_page_id
 
 
+async def fetch_document_basic_data(
+    document_id: int, db: AsyncSession
+) -> tuple[str | None, str | None, str | None, str | None]:
+    """Fetch tracked_page_url, language, focus_keyword, focus_keyword_intent for a brief.
+
+    Args:
+        document_id: ID of the brief.
+        db: Database session.
+
+    Returns:
+        A tuple of (tracked_page_url, language, focus_keyword, focus_keyword_intent)
+        or None if the brief is not found.
+    """
+    stmt = (
+        select(
+            # URL of (effectively) the "first" tracked page
+            TrackedPage.main_url,
+            Brief.language,
+            Brief.focus_keyword,
+            Keyword.intent,
+        )
+        .select_from(Brief)
+        .outerjoin(
+            TrackedPage,
+            TrackedPage.document_id == Brief.id,
+        )
+        .outerjoin(
+            BriefKeyword,
+            and_(
+                BriefKeyword.document_id == Brief.id,
+                BriefKeyword.is_primary.is_(True),
+                BriefKeyword.is_deleted.is_(False),
+            ),
+        )
+        .outerjoin(
+            Keyword,
+            and_(
+                Keyword.id == BriefKeyword.keyword_id,
+                # keep same semantics as before: must match focus_keyword
+                Keyword.keyword_text == Brief.focus_keyword,
+            ),
+        )
+        .where(Brief.id == document_id)
+        # Ensure we pick a deterministic "first" tracked page
+        .order_by(TrackedPage.id)
+        .limit(1)
+    )
+
+    result = await db.execute(stmt)
+    row = result.one_or_none()
+
+    if row is None:
+        logger.warning("Document %s not found in database", document_id)
+        return (None, None, None, None)
+
+    tracked_page_url, language_enum, focus_keyword, focus_keyword_intent = cast(
+        tuple[str | None, LanguageEnum, str | None, str | None],
+        row,
+    )
+
+    language = language_enum.value if language_enum else None
+
+    return tracked_page_url, language, focus_keyword, focus_keyword_intent
+
+
 async def get_keyword_suggestions(
     document_id: int,
     only_missing: bool = False,
@@ -457,11 +563,22 @@ async def get_keyword_suggestions(
         logger.warning(f"No headings found for brief {document_id}")
         return []
 
+    async with optimized_transaction_pattern() as db:
+        tracked_page_url, language, focus_keyword, focus_keyword_intents = (
+            await fetch_document_basic_data(document_id, db)
+        )
+
     # Get AI suggestions using the AIService
     analyzer = KeywordPlacementAnalyzer(worker_ctx)
     try:
         suggestions = await analyzer.analyze_keyword_placements(
-            keyword_data, heading_data, only_missing
+            keyword_data,
+            heading_data,
+            only_missing,
+            tracked_page_url=tracked_page_url,
+            language=language,
+            focus_keyword=focus_keyword,
+            focus_keyword_intents=focus_keyword_intents,
         )
 
         if not suggestions:
@@ -1542,9 +1659,20 @@ async def get_keyword_placements(document_id: int, db: AsyncSession) -> list[dic
         logger.warning(f"No headings found for brief {document_id}")
         return []
 
+    tracked_page_url, language, focus_keyword, focus_keyword_intents = (
+        await fetch_document_basic_data(document_id, db)
+    )
+
     # Get AI suggestions
     analyzer = KeywordPlacementAnalyzer()
-    suggestions = await analyzer.analyze_keyword_placements(keyword_data, heading_data)
+    suggestions = await analyzer.analyze_keyword_placements(
+        keyword_data,
+        heading_data,
+        tracked_page_url=tracked_page_url,
+        language=language,
+        focus_keyword=focus_keyword,
+        focus_keyword_intents=focus_keyword_intents,
+    )
     return suggestions
 
 

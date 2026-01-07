@@ -27,6 +27,7 @@ from .keyword_extraction_tasks import (
     get_keyword_embeddings,
     get_keyword_intents,
     get_related_keywords_semrush,
+    populate_keyword_data,
     process_keyword_extraction_for_graph,
     score_keywords,
 )
@@ -34,7 +35,7 @@ from .keyword_extraction_tasks import (
 # Import the optimized semrush data module
 from .optimize_semrush_data import process_semrush_data, process_semrush_data_for_graph
 from .performance_tasks import fetch_page_performance, generate_performance_metrics_insights
-from .serp_tasks import serp_api_search
+from .serp_tasks import serp_api_search, serp_api_search_on_demand
 from .tracked_page_tasks import generate_tracked_page_ai_insights, tracked_page_scrape
 from .unified_page_analysis import ContentAnalyzer, analyze_snapshot, process_unified_content_analysis_for_graph
 
@@ -52,6 +53,7 @@ __all__ = [
     "calculate_competitor_usage_and_gap",
     "score_keywords",
     "get_related_keywords_semrush",
+    "populate_keyword_data",
     "get_google_autocomplete_suggestions",
     "get_google_ads_keywords",
     "get_keyword_intents",
@@ -75,6 +77,7 @@ __all__ = [
     "generate_tracked_page_ai_insights",
     # SERP tasks
     "serp_api_search",
+    "serp_api_search_on_demand",
     # Brief tasks
     "attach_missing_sections",
     # Performance tasks

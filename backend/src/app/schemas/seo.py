@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, Field, HttpUrl, field_validator
+from pydantic import AfterValidator, BaseModel, Field, HttpUrl, conlist, field_validator
 
 from src.app.core.utils.text import normalize_text
 
@@ -224,6 +224,10 @@ class BriefPerformance(BriefSectionBase):
     metrics: list[dict[str, Any]] = Field(default_factory=list)
     insights: str = ""
     ai_insights: str | None = None
+
+
+class KeywordScoringPreviewRequest(BaseModel):
+    weights: conlist(float, min_length=5, max_length=5)  # type: ignore
 
 
 class BriefKeywordAnalysis(BriefSectionBase):

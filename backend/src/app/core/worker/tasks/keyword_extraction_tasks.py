@@ -8,7 +8,8 @@ import asyncio
 import hashlib
 import json
 import re
-from collections.abc import Mapping, MutableMapping, Sequence
+from collections.abc import Iterable, Mapping, MutableMapping, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from json import JSONDecodeError
 from typing import Any, cast
@@ -23,9 +24,15 @@ from sqlalchemy import Row, Table, exists, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from src.app.core.config import settings
-from src.app.core.protocols.document import HasAnalysisMetadata, HasCountry, HasLanguage
+from src.app.core.protocols.document import (
+    HasAnalysisMetadata,
+    HasCountry,
+    HasLanguage,
+    HasUrl,
+)
 from src.app.core.utils.circuit_breaker import CircuitBreaker
 from src.app.core.utils.db_optimization import bulk_insert_with_conflict_handling, optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import (
@@ -911,7 +918,11 @@ async def extract_keywords_from_content(
 
 # Storage and processing functions
 async def store_keywords_in_database(
-    keywords: list[str], document_id: int, snapshot_id: int, source: str, language: str
+    keywords: list[str],
+    document_id: int,
+    snapshot_id: int | None,
+    source: str,
+    language: str,
 ) -> int:
     """Store keywords in the database with optimized transaction patterns.
 
@@ -926,26 +937,29 @@ async def store_keywords_in_database(
         int: Number of keywords processed
     """
     # Update snapshot metadata with extraction timestamp
-    async with optimized_transaction_pattern() as session:
-        async with session.begin():
-            # Update snapshot metadata with extraction timestamp
-            refreshed_snapshot: PageSnapshot | CompetitorSnapshot | None = None
-            if source == "competitor":
-                refreshed_snapshot = await session.get(CompetitorSnapshot, snapshot_id)
-            else:
-                refreshed_snapshot = await session.get(PageSnapshot, snapshot_id)
+    if snapshot_id is not None:
+        async with optimized_transaction_pattern() as session:
+            async with session.begin():
+                # Update snapshot metadata with extraction timestamp
+                refreshed_snapshot: PageSnapshot | CompetitorSnapshot | None = None
+                if source == "competitor":
+                    refreshed_snapshot = await session.get(
+                        CompetitorSnapshot, snapshot_id
+                    )
+                else:
+                    refreshed_snapshot = await session.get(PageSnapshot, snapshot_id)
 
-            if refreshed_snapshot:
-                refreshed_snapshot.page_metadata = {
-                    **(refreshed_snapshot.page_metadata or {}),
-                    "keyword_extraction_timestamp": datetime.now(UTC).isoformat(),
-                }
+                if refreshed_snapshot:
+                    refreshed_snapshot.page_metadata = {
+                        **(refreshed_snapshot.page_metadata or {}),
+                        "keyword_extraction_timestamp": datetime.now(UTC).isoformat(),
+                    }
 
     # Use batch insert for better performance
     try:
         # Get snapshot for competitor keyword associations separately if needed
         snapshot: CompetitorSnapshot | None = None
-        if source == "competitor":
+        if source == "competitor" and snapshot_id is not None:
             async with get_db_session() as snapshot_session:
                 snapshot = await snapshot_session.get(CompetitorSnapshot, snapshot_id)
 
@@ -1221,7 +1235,13 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
                             updated_at=datetime.now(UTC),
                             is_deleted=False,
                         )
-                        .on_conflict_do_nothing(constraint="uq_keyword_text_language")
+                        .on_conflict_do_update(
+                            constraint="uq_keyword_text_language",
+                            set_={
+                                "updated_at": datetime.now(UTC),
+                                "is_deleted": False,
+                            },
+                        )
                         .returning(Keyword.id)
                     )
                     db_keyword_id = (await session.execute(stmt)).scalar_one_or_none()
@@ -1247,6 +1267,12 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
         await update_task_status(
             redis=redis, task_key=task_key, status="running", progress=20, task_name="keyword_extraction"
         )
+
+        # Extra Step: Add previously manual added keywords for this focus keyword
+        if focus_keyword and document:
+            await add_manual_keywords_for_focus_keyword(
+                document_id=document_id, focus_keyword_text=document.focus_keyword
+            )
 
         # Step 2: Get tracked pages and competitors efficiently
         # Using optimized utility function from worker.utils
@@ -1780,7 +1806,12 @@ async def extract_keywords(ctx: Mapping[str, Any], document_id: int, force: bool
 
 
 # Worker-compatible entry point for snapshot processing
-@observe(name="extract_keywords_from_snapshot", as_type="span")
+@observe(
+    name="extract_keywords_from_snapshot",
+    as_type="span",
+    capture_input=False,
+    capture_output=False,
+)
 async def extract_keywords_from_snapshot(
     ctx: dict[str, Any], snapshot_id: int, document_id: int, source: str = "tracked_page", force: bool = False
 ) -> str:
@@ -2050,7 +2081,12 @@ async def extract_keywords_from_snapshot(
         raise Exception(f"Failed to extract keywords: {str(e)}")
 
 
-@observe(name="extract_keywords_from_snippets", as_type="span")
+@observe(
+    name="extract_keywords_from_snippets",
+    as_type="span",
+    capture_input=False,
+    capture_output=False,
+)
 async def extract_keywords_from_snippets(
     ctx: MutableMapping[str, Any], document_id: int, force: bool = False
 ) -> dict[str, Any]:
@@ -2403,71 +2439,238 @@ async def calculate_competitor_usage_and_gap(
         raise
 
 
-def calculate_rankability(row: dict[str, Any], weights: dict[str, float]) -> float:
+def calculate_rankability(
+    row: dict[str, Any], weights: dict[str, float]
+) -> float | None:
     """Rankability =
 
     100 * (   w_sim   * sim_norm +   w_intent* intent_norm +   w_kd    * kd_norm +   w_gap   * gap_norm ) / (w_sim +
     w_intent + w_kd + w_gap)
     """
+    if row["kd"] is None or row["kd"] == 0:
+        row["kd"] = 50.0  # Default KD if missing
+    if any(metric is None for metric in row.values()):
+        return None
     rankability_contribs: dict[str, float] = {
         "intent": weights["intent_w"] * (row["intent"] / 100),
         "similarity": weights["similarity_w"] * (row["similarity"] / 100),
         "gap": weights["gap_w"] * (row["gap"] / 100),
         "kd": weights["kd_w"] * (1 - (row["kd"] / 100)),  # Inverted KD
     }
-    rankability_score = (
-        100
-        * sum(rankability_contribs.values())
-        / (
-            weights["intent_w"]
-            + weights["similarity_w"]
-            + weights["kd_w"]
-            + weights["gap_w"]
-        )
+    divider = (
+        weights["intent_w"]
+        + weights["similarity_w"]
+        + weights["kd_w"]
+        + weights["gap_w"]
     )
+    if divider <= 0.01:
+        return None
+    rankability_score = 100 * sum(rankability_contribs.values()) / divider
     return rankability_score
 
 
-def calculate_opportunity(row: dict[str, Any], weights: dict[str, float]) -> float:
+def calculate_opportunity(
+    row: dict[str, Any], weights: dict[str, float]
+) -> float | None:
     """Opportunity =
 
     100 * (   w_sv    * sv_norm +   w_sim   * sim_norm +   w_intent* intent_norm +   w_gap   * gap_norm ) / (w_sv +
     w_sim + w_intent + w_gap)
     """
+    # Allow sv_norm to be None, but no other metric
+    if any(value is None for key, value in row.items() if key != "sv_norm"):
+        return None
+
     opportunity_contribs: dict[str, float] = {
         "intent": weights["intent_w"] * (row["intent"] / 100),
         "similarity": weights["similarity_w"] * (row["similarity"] / 100),
-        "sv": weights["sv_w"] * row["sv_norm"],  # Uses normalized SV
         "gap": weights["gap_w"] * (row["gap"] / 100),
     }
-    opportunity_score = (
-        100
-        * sum(opportunity_contribs.values())
-        / (
-            weights["intent_w"]
-            + weights["similarity_w"]
-            + weights["sv_w"]
-            + weights["gap_w"]
-        )
-    )
+
+    divider = weights["intent_w"] + weights["similarity_w"] + weights["gap_w"]
+
+    sv_norm = row.get("sv_norm")
+    if sv_norm is not None:
+        opportunity_contribs["sv"] = weights["sv_w"] * sv_norm
+        divider += weights["sv_w"]
+
+    if divider <= 0.01:
+        return 0.0
+    opportunity_score = 100 * sum(opportunity_contribs.values()) / divider
     return opportunity_score
 
 
-def calculate_strategic_fit(row: dict[str, Any], weights: dict[str, float]) -> float:
+def calculate_strategic_fit(
+    row: dict[str, Any], weights: dict[str, float]
+) -> float | None:
     """StrategicFit =
 
     100 * (   w_sim   * sim_norm +   w_intent* intent_norm ) / (w_sim + w_intent)
     """
+    if any(metric is None for metric in row.values()):
+        return None
     strategic_fit_contribs: dict[str, float] = {
         "intent": weights["intent_w"] * (row["intent"] / 100),
         "similarity": weights["similarity_w"] * (row["similarity"] / 100),
     }
-    strategic_fit_score = (
-        100
-        * sum(strategic_fit_contribs.values())
-        / (weights["intent_w"] + weights["similarity_w"])
-    )
+    divider = weights["intent_w"] + weights["similarity_w"]
+    if divider <= 0.01:
+        return None
+    strategic_fit_score = 100 * sum(strategic_fit_contribs.values()) / divider
     return strategic_fit_score
+
+
+def normalize_weights(
+    weights: Sequence[float], dims: int = 5
+) -> list[float]:
+    # dims: intent, sv, gap, similarity, kd
+    if len(weights) != dims:
+        raise ValueError(f"Expected {dims} weights, got {len(weights)}")
+
+    cleaned = [max(0.0, float(w)) for w in weights]
+    s = sum(cleaned)
+    if s <= 0:
+        # fallback: equal weights if user sends all zeros
+        return [1.0 / dims] * dims
+    return [w / s for w in cleaned]
+
+
+def _as_set(x: Any) -> set[str]:
+    if x is None:
+        return set()
+    if isinstance(x, str):
+        return {str(v) for v in x}
+    if isinstance(x, (list, tuple, set)):
+        return {str(v) for v in x if v is not None}
+    return {str(x)}
+
+
+def intent_match(primary_intent: str | None, keyword_intent: str | None) -> float:
+    p = _as_set(primary_intent)
+    k = _as_set(keyword_intent)
+    return 1.0 if (p and k and (p & k)) else 0.0
+
+
+def volume_norm(volume: int | None) -> float | None:
+    if volume is None:
+        return None
+    # your current /6 normalization can exceed 1 if volume is huge; clamp
+    v: float = np.log10(volume + 1) / 6.0
+    return max(0.0, min(1.0, v))
+
+
+def difficulty_norm(kd: float | None) -> float | None:
+    if kd is None:
+        return 0.5
+    if kd == 0:
+        return 0.5
+    v = 1.0 - (kd / 100.0)
+    return max(0.0, min(1.0, v))
+
+
+def gap_flag(competitor_usage: dict | None) -> float:
+    if not competitor_usage or not isinstance(competitor_usage, dict):
+        return 0.0
+    comp_usage = competitor_usage.get("competitor_usage", [])
+    dom_usage = competitor_usage.get("domestic_usage", 0)
+    return 1.0 if (comp_usage and any(comp_usage) and dom_usage == 0) else 0.0
+
+@dataclass(frozen=True)
+class KeywordScoringRow:
+    brief_keyword_id: int
+    keyword_id: int
+    intent: Any
+    volume: int | None
+    competitor_usage: dict | None
+    cosine_similarity: float | None
+    kd: float | None  # 0..100 expected
+
+
+@dataclass(frozen=True)
+class KeywordScoringResult:
+    brief_keyword_id: int
+    score: float
+    rankability_score: float | None
+    opportunity_score: float | None
+    strategic_fit_score: float | None
+    # optionally include feature breakdown for UI/debug:
+    intent_score: float
+    volume_score: float | None
+    gap_score: float
+    similarity_score: float
+    difficulty_score: float | None
+
+def compute_scores(
+    rows: Iterable[KeywordScoringRow],
+    primary_intent: str | None,
+    weights_raw: Sequence[float],
+) -> list[KeywordScoringResult]:
+    weights = normalize_weights(weights_raw)
+
+    weights_dict = {
+        "intent_w": weights[0],
+        "sv_w": weights[1],
+        "gap_w": weights[2],
+        "similarity_w": weights[3],
+        "kd_w": weights[4],
+    }
+
+    out: list[KeywordScoringResult] = []
+
+    for r in rows:
+        i = intent_match(primary_intent, r.intent)
+        sv = volume_norm(r.volume)
+        g = gap_flag(r.competitor_usage)
+        sim = float(r.cosine_similarity or 0.0)
+        kd_norm = difficulty_norm(r.kd)
+
+        raw_features: list[float | None] = [i, sv, g, sim, kd_norm]
+
+        effective_features: list[float] = []
+        effective_weights: list[float] = []
+        for f, w in zip(raw_features, weights):
+            if f is None or w == 0:
+                continue
+            effective_features.append(float(f))
+            effective_weights.append(float(w))
+
+        if effective_weights:
+            wsum = sum(effective_weights)
+            nw = [w / wsum for w in effective_weights]
+            score = sum(f * w for f, w in zip(effective_features, nw))
+        else:
+            score = 0.0
+
+        # keep your derived scores consistent
+        rankability_score = calculate_rankability(
+            {"intent": i * 100, "similarity": sim * 100, "gap": g * 100, "kd": r.kd},
+            weights_dict,
+        )
+        opportunity_score = calculate_opportunity(
+            {"intent": i * 100, "similarity": sim * 100, "sv_norm": sv, "gap": g * 100},
+            weights_dict,
+        )
+        strategic_fit_score = calculate_strategic_fit(
+            {"intent": i * 100, "similarity": sim * 100},
+            weights_dict,
+        )
+
+        out.append(
+            KeywordScoringResult(
+                brief_keyword_id=r.brief_keyword_id,
+                score=score,
+                rankability_score=rankability_score,
+                opportunity_score=opportunity_score,
+                strategic_fit_score=strategic_fit_score,
+                intent_score=i,
+                volume_score=sv,
+                gap_score=g,
+                similarity_score=sim,
+                difficulty_score=kd_norm,
+            )
+        )
+
+    return out
 
 
 async def score_keywords(
@@ -2601,108 +2804,92 @@ async def score_keywords(
             weights = document.analysis_metadata.get(
                 "keyword_scoring_weights", settings.KEYWORD_SCORING_WEIGHTS
             )
-            weights = [w / sum(weights) for w in weights]  # normalize weights just in case
-
-            weights_dict: dict[str, float] = {
-                "intent_w": weights[0],
-                "sv_w": weights[1],
-                "gap_w": weights[2],
-                "similarity_w": weights[3],
-                "kd_w": weights[4],
-            }
+            # keep your existing normalization to avoid behaviour changes
+            weights = [
+                w / sum(weights) for w in weights
+            ]  # normalize weights just in case
             logger.info(f"Using scoring weights: {weights}")
 
-            scored_keywords = []
-            total_keywords = len(keywords)
-            processed = 0
-            updated = 0
-            debug_samples = []
+            # quick index for debug logging later
+            keyword_by_id = {kw.id: kw for kw in keywords}
 
-            for keyword in keywords:
-                # Calculate intent score (0 or 1)
-                intent_score = 0
-                if primary_intent and keyword.intent:
-                    intent_score = 1 if any(intent in keyword.intent for intent in primary_intent) else 0
-
-                # Calculate volume score (normalized logarithmic scale)
-                volume_score = 0
-                if hasattr(keyword, "volume") and keyword.volume:
-                    volume_score = np.log10(keyword.volume + 1) / 6  # Normalized log scale
-
-                # Calculate gap score (0 or 1)
-                gap_score = 0
-                if keyword.competitor_usage and isinstance(keyword.competitor_usage, dict):
-                    comp_usage = keyword.competitor_usage.get("competitor_usage", [])
-                    dom_usage = keyword.competitor_usage.get("domestic_usage", 0)
-
-                    # Gap exists if any competitor uses keyword but tracked page doesn't
-                    gap_score = 1 if (comp_usage and any(comp_usage) and dom_usage == 0) else 0
-
-                # Calculate similarity score (0-1)
-                similarity_score = keyword.cosine_similarity if keyword.cosine_similarity is not None else 0
-
-                # get keyword difficulty
-                difficulty_score = 1 - (keyword.kd / 100) if keyword.kd is not None else 0
-
-                # Calculate final score using dot product for efficiency
-                features = [intent_score, volume_score, gap_score, similarity_score, difficulty_score]
-                score = sum(f * w for f, w in zip(features, weights))
-                rankability_score = calculate_rankability(
-                    {
-                        "intent": intent_score * 100,
-                        "similarity": similarity_score * 100,
-                        "gap": gap_score * 100,
-                        "kd": keyword.kd if keyword.kd is not None else 100,
-                    },
-                    weights_dict,
-                )
-                opportunity_score = calculate_opportunity(
-                    {
-                        "intent": intent_score * 100,
-                        "similarity": similarity_score * 100,
-                        "sv_norm": volume_score,
-                        "gap": gap_score * 100,
-                    },
-                    weights_dict,
-                )
-                strategic_fit_score = calculate_strategic_fit(
-                    {
-                        "intent": intent_score * 100,
-                        "similarity": similarity_score * 100,
-                    },
-                    weights_dict,
+            rows: list[KeywordScoringRow] = []
+            for kw in keywords:
+                rows.append(
+                    KeywordScoringRow(
+                        brief_keyword_id=kw.id,
+                        keyword_id=kw.keyword_id,
+                        intent=kw.intent,
+                        volume=getattr(kw, "volume", None),
+                        competitor_usage=kw.competitor_usage,
+                        cosine_similarity=kw.cosine_similarity,
+                        kd=kw.kd,
+                    )
                 )
 
-                # Always update the score to ensure all keywords have a value
+            # use shared pure function (this internally calls calculate_* too)
+            results: list[KeywordScoringResult] = compute_scores(
+                rows=rows,
+                primary_intent=primary_intent,
+                weights_raw=weights,  # already normalized, but re-normalization is a no-op
+            )
+
+            scored_keywords: list[
+                tuple[int, float, float | None, float | None, float | None]
+            ] = []
+            total_keywords = len(results)
+            processed = total_keywords
+            updated = total_keywords
+            debug_samples: list[dict[str, str]] = []
+
+            # convert results into the exact tuple format used later for DB updates
+            for res in results:
                 scored_keywords.append(
                     (
-                        keyword.id,
-                        score,
-                        rankability_score,
-                        opportunity_score,
-                        strategic_fit_score,
+                        res.brief_keyword_id,
+                        res.score,
+                        res.rankability_score,
+                        res.opportunity_score,
+                        res.strategic_fit_score,
                     )
                 )
-                updated += 1
 
-                # Collect debug samples for the first few keywords
-                if len(debug_samples) < 10:
-                    keyword_text = keyword_texts.get(keyword.keyword_id, f"ID: {keyword.keyword_id}")
-                    debug_samples.append(
-                        {
-                            "keyword": keyword_text,
-                            "intent_score": f"{intent_score} × {weights[0]} = {intent_score * weights[0]:.4f}",
-                            "volume_score": f"{volume_score:.4f} × {weights[1]} = {volume_score * weights[1]:.4f}",
-                            "gap_score": f"{gap_score} × {weights[2]} = {gap_score * weights[2]:.4f}",
-                            "similarity_score": f"{similarity_score:.4f} × {weights[3]} = {similarity_score * weights[3]:.4f}",
-                            "final_score": f"{score:.4f}",
-                            "rankability_score": f"{rankability_score:.4f}",
-                            "opportunity_score": f"{opportunity_score:.4f}",
-                            "strategic_fit_score": f"{strategic_fit_score:.4f}",
-                        }
-                    )
+            # Collect debug samples for the first few keywords (same logging semantics)
+            for res in results[:10]:
+                kw = keyword_by_id[res.brief_keyword_id]
+                keyword_text = keyword_texts.get(kw.keyword_id, f"ID: {kw.keyword_id}")
 
-                processed += 1
+                debug_samples.append(
+                    {
+                        "keyword": keyword_text,
+                        "intent_score": f"{res.intent_score} × {weights[0]} = {res.intent_score * weights[0]:.4f}",
+                        "volume_score": (
+                            f"{res.volume_score:.4f} × {weights[1]} = {res.volume_score * weights[1]:.4f}"
+                            if res.volume_score is not None
+                            else "N/A"
+                        ),
+                        "gap_score": f"{res.gap_score} × {weights[2]} = {res.gap_score * weights[2]:.4f}",
+                        "similarity_score": (
+                            f"{res.similarity_score:.4f} × {weights[3]} = {res.similarity_score * weights[3]:.4f}"
+                        ),
+                        "final_score": f"{res.score:.4f}",
+                        "rankability_score": (
+                            f"{res.rankability_score:.4f}"
+                            if res.rankability_score is not None
+                            else "N/A"
+                        ),
+                        "opportunity_score": (
+                            f"{res.opportunity_score:.4f}"
+                            if res.opportunity_score is not None
+                            else "N/A"
+                        ),
+                        "strategic_fit_score": (
+                            f"{res.strategic_fit_score:.4f}"
+                            if res.strategic_fit_score is not None
+                            else "N/A"
+                        ),
+                    }
+                )
 
             # Log debug samples
             if debug_samples:
@@ -2921,6 +3108,7 @@ async def get_keyword_embeddings(
     document_id: int,
     force: bool = False,
     keyword_ids: list[int] | None = None,
+    is_brief_keyword: bool = True,
 ) -> dict[str, Any]:
     """Get keyword embeddings and calculate cosine similarity to focus keyword.
 
@@ -2994,7 +3182,7 @@ async def get_keyword_embeddings(
                 session,
                 document_id,
                 keyword_ids=keyword_ids,
-                is_brief_keyword=True,  # ids are BriefKeyword.id
+                is_brief_keyword=is_brief_keyword,  # ids are BriefKeyword.id
                 log_context="embeddings",
             )
 
@@ -3011,16 +3199,15 @@ async def get_keyword_embeddings(
             # Filter by keyword_ids if provided
             if keyword_ids:
                 broad_query = query
-                query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
-                result = await session.execute(query)
-                keywords_to_process = result.all()
-                if not keywords_to_process:
-                    logger.info(
-                        f"No keywords found for document {document_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id"
-                    )
+                if is_brief_keyword:
                     query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
                     result = await session.execute(query)
                     keywords_to_process = result.all()
+                else:
+                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
+                    result = await session.execute(query)
+                    keywords_to_process = result.all()
+
             else:
                 result = await session.execute(query)
                 keywords_to_process = result.all()
@@ -3167,6 +3354,7 @@ async def get_keyword_data_from_semrush(
     document_id: int,
     force: bool = False,
     keyword_ids: list[int] | None = None,
+    is_brief_keyword: bool = False,
 ) -> dict[str, Any]:
     """Get keyword data from SEMrush API for difficulty and volume.
 
@@ -3294,14 +3482,14 @@ async def get_keyword_data_from_semrush(
                 # Filter by keyword_ids if provided
                 if keyword_ids:
                     broad_query = query
-                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
-                    result = await session.execute(query)
-                    keywords_to_process = result.all()
-                    if not keywords_to_process:
-                        logger.info(
-                            f"No keywords found for document {document_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id"
-                        )
+                    if is_brief_keyword:
                         query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
+                        result = await session.execute(query)
+                        keywords_to_process = result.all()
+                    else:
+                        query = broad_query.where(
+                            BriefKeyword.keyword_id.in_(keyword_ids)
+                        )
                         result = await session.execute(query)
                         keywords_to_process = result.all()
                 else:
@@ -3849,6 +4037,7 @@ async def get_keyword_intents(
     document_id: int,
     force: bool = False,
     keyword_ids: list[int] | None = None,
+    is_brief_keyword: bool = False,
 ) -> dict[str, Any]:
     """Get keyword intents for a list of keywords using AI.
 
@@ -3922,48 +4111,6 @@ async def get_keyword_intents(
                 only_without_intent=True,
                 log_context="intent classification",
             )
-            document = None
-            keywords_to_process = []
-
-            async with session.begin():
-                # Get the document
-                document = await session.get(Document, document_id)
-                if not document:
-                    raise ValueError(f"Document {document_id} not found")
-
-                if not isinstance(document, HasLanguage):
-                    raise ValueError(
-                        f"Document {document_id} does not have language requirement"
-                    )
-
-                # Get keywords to process
-                query = (
-                    select(BriefKeyword, Keyword.keyword_text)
-                    .join(Keyword, BriefKeyword.keyword_id == Keyword.id)
-                    .where(
-                        BriefKeyword.document_id == document_id,
-                        BriefKeyword.intent.is_(None),  # Only process keywords without intent
-                    )
-                )
-
-                # Filter by keyword_ids if provided
-                if keyword_ids:
-                    broad_query = query
-                    query = broad_query.where(BriefKeyword.keyword_id.in_(keyword_ids))
-                    result = await session.execute(query)
-                    keywords_to_process = result.all()
-                    if not keywords_to_process:
-                        logger.info(
-                            f"No keywords found for brief {document_id} with BriefKeyword.keyword_id {keyword_ids}, trying with BriefKeyword.id"
-                        )
-                        query = broad_query.where(BriefKeyword.id.in_(keyword_ids))
-                        result = await session.execute(query)
-                        keywords_to_process = result.all()
-                else:
-                    result = await session.execute(query)
-                    keywords_to_process = result.all()
-
-                logger.info(f"Found {len(keywords_to_process)} keywords to process for intent classification")
 
             # Update progress to 10%
             if redis:
@@ -4089,6 +4236,9 @@ async def get_keyword_intents(
                             intent_value = "".join(str(x) for x in filtered_intents)
                             brief_keyword.intent = intent_value or "0"  # Default to "0"
                             brief_keyword.updated_at = datetime.now(UTC)
+
+                            brief_keyword.keyword.intent = intent_value or "0"
+                            brief_keyword.keyword.updated_at = datetime.now(UTC)
                             session.add(brief_keyword)
                             updated += 1
 
@@ -4337,9 +4487,15 @@ async def get_google_ads_keywords(
 
         async with optimized_transaction_pattern() as session:
             # Step 1: Get the brief
-            brief = await session.get(Brief, document_id)
-            if not brief:
-                raise ValueError(f"Brief with id {document_id} not found")
+            document = await session.get(Document, document_id)
+            if not document:
+                raise ValueError(f"Document with id {document_id} not found")
+            if not isinstance(document, HasLanguage) or not isinstance(
+                document, HasCountry
+            ):
+                raise ValueError(
+                    f"Document with id {document_id} does not have required attributes"
+                )
 
             # Get Google Ads service
             service = ctx.get("google_ads_service")
@@ -4353,10 +4509,14 @@ async def get_google_ads_keywords(
 
             response = await service.get_keyword_ideas(
                 customer_id=settings.GOOGLE_ADS_CUSTOMER_ID,
-                language=brief.language.value,
-                keyword_texts=brief.focus_keyword,
-                page_url=await brief.get_url(),
-                country_code=brief.country.value,
+                language=document.language.value,
+                keyword_texts=(
+                    [document.focus_keyword] if document.focus_keyword else []
+                ),
+                page_url=(
+                    await document.get_url() if isinstance(document, HasUrl) else None
+                ),
+                country_code=document.country.value,
             )
 
             # Step 3: Store keywords in database
@@ -4379,7 +4539,7 @@ async def get_google_ads_keywords(
                         db=session,
                         keywords=keywords_to_store,
                         document_id=document_id,
-                        language=brief.language.value.lower(),
+                        language=document.language.value.lower(),
                         source="google_ads",
                         ai_suggested=False,
                     )
@@ -4392,10 +4552,10 @@ async def get_google_ads_keywords(
                 keyword_ids = []
 
             # Step 4: Update brief metadata
-            await session.refresh(brief)
-            if brief:
-                brief.analysis_metadata = {
-                    **(brief.analysis_metadata or {}),
+            await session.refresh(document)
+            if document:
+                document.analysis_metadata = {
+                    **(document.analysis_metadata or {}),
                     "google_ads_completed_at": datetime.now(UTC).isoformat(),
                     "google_ads_stats": {
                         "keywords_processed": total_count,
@@ -4414,7 +4574,7 @@ async def get_google_ads_keywords(
         logger.error(
             f"Error getting Google Ads suggestions for document {document_id}: {str(e)}"
         )
-        logger.error(f"Request: {brief.focus_keyword}")
+        logger.error(f"Request: {document.focus_keyword}")
         # Check if it's a retryable error
         if "rate limit" in str(e).lower() or "timeout" in str(e).lower():
             raise Retry(defer=RETRY_DELAY)
@@ -4662,7 +4822,7 @@ async def generate_keywords_from_seed(
 
 
 async def populate_keyword_data(
-    ctx: Mapping[str, Any], document_id: int, keyword_ids: list[int]
+    ctx: Mapping[str, Any], document_id: int, brief_keyword_ids: list[int]
 ) -> dict[str, Any]:
     """Populate keyword data for a brief with given keywords.
 
@@ -4675,13 +4835,13 @@ async def populate_keyword_data(
         dict with status and message
     """
     logger.info(
-        f"Getting keyword data for document {document_id} for keywords {keyword_ids}"
+        f"Getting keyword data for document {document_id} for brief keywords {brief_keyword_ids}"
     )
     try:
         redis = ctx.get("redis")
         assert isinstance(redis, ArqRedis), "Redis connection not found in context"
         keyword_list_hash = hashlib.md5(
-            (str(document_id) + str(keyword_ids)).encode()
+            (str(document_id) + str(brief_keyword_ids)).encode()
         ).hexdigest()
         task_key = (
             f"task:document_{document_id}:populate_keyword_data:{keyword_list_hash}"
@@ -4710,7 +4870,8 @@ async def populate_keyword_data(
                     "get_keyword_data_from_semrush",
                     document_id,
                     force=True,
-                    keyword_ids=keyword_ids,
+                    keyword_ids=brief_keyword_ids,
+                    is_brief_keyword=True,
                     _queue_name=queue_name,
                     _job_id=semrush_data_job_id,
                 )
@@ -4737,7 +4898,8 @@ async def populate_keyword_data(
                     "get_keyword_intents",
                     document_id,
                     force=True,
-                    keyword_ids=keyword_ids,
+                    keyword_ids=brief_keyword_ids,
+                    is_brief_keyword=True,
                     _queue_name=queue_name,
                     _job_id=intent_job_id,
                 )
@@ -4764,7 +4926,8 @@ async def populate_keyword_data(
                     "get_keyword_embeddings",
                     document_id,
                     force=True,
-                    keyword_ids=keyword_ids,
+                    keyword_ids=brief_keyword_ids,
+                    is_brief_keyword=True,
                     _queue_name=queue_name,
                     _job_id=embedding_job_id,
                 )
@@ -4831,7 +4994,11 @@ async def populate_keyword_data(
                     logger.error(f"Error waiting for manual data jobs: {str(e)}")
 
             try:
-                scoring_job_id = get_deterministic_job_id("score_keywords", document_id, "manual_addition")
+                scoring_job_id = get_deterministic_job_id(
+                    "score_keywords",
+                    document_id,
+                    f"manual_addition_{keyword_list_hash}",
+                )
                 job_status = await get_job_status_safely(scoring_job_id, redis)
 
                 if job_status not in ["queued", "in_progress"]:
@@ -4861,6 +5028,22 @@ async def populate_keyword_data(
                     logger.info(f"Keyword scoring job already running with status: {job_status}")
             except Exception as e:
                 logger.error(f"Error waiting for keyword scoring job: {str(e)}")
+        async with optimized_transaction_pattern() as session:
+            async with session.begin():
+                # Update added keywords status to completed
+                stmt_uk = (
+                    update(BriefKeyword)
+                    .where(
+                        BriefKeyword.document_id == document_id,
+                        BriefKeyword.id.in_(brief_keyword_ids),
+                        BriefKeyword.status != "completed",
+                    )
+                    .values(status="completed", updated_at=datetime.now(UTC))
+                )
+                result_uk = await session.execute(stmt_uk)
+                logger.info(
+                    f"Updated {result_uk.rowcount} manually added keywords to completed status"
+                )
         logger.info(f"Successfully populated added keywords for document {document_id}")
         return {"status": "success"}
 
@@ -4868,3 +5051,98 @@ async def populate_keyword_data(
         error_msg = f"Error populating added keywords: {str(e)}"
         logger.error(error_msg)
         return {"status": "error", "message": error_msg}
+
+
+async def add_manual_keywords_for_focus_keyword(
+    document_id: int,
+    focus_keyword_text: str,
+) -> None:
+    """Add manually added keywords to the given document based on other documents that have the same primary focus
+    keyword.
+
+    Rules:
+    - Do NOT take keywords from this document itself.
+    - If the same keyword appears in multiple BriefKeyword rows across those
+      documents, only use the latest one (by BriefKeyword.id).
+    """
+    logger.info(
+        f"Adding previously manually added keywords for focus keyword '{focus_keyword_text}' to document {document_id}",
+    )
+
+    async with optimized_transaction_pattern() as session:
+        # 1) Load document and ensure it has a language
+        document = await session.get(Document, document_id)
+        if not document or not isinstance(document, HasLanguage):
+            raise ValueError(
+                f"Document with id {document_id} not found or has no language"
+            )
+
+        BK = BriefKeyword
+        KW = Keyword
+
+        # 2) Build an EXISTS condition that checks whether the document
+        #     of a given BriefKeyword has the focus keyword as primary.
+        bk_focus = aliased(BriefKeyword, name="bk_focus")
+        kw_focus = aliased(Keyword, name="kw_focus")
+
+        focus_exists = (
+            select(1)
+            .select_from(bk_focus)
+            .join(kw_focus, bk_focus.keyword_id == kw_focus.id)
+            .where(
+                bk_focus.document_id == BK.document_id,
+                bk_focus.is_primary.is_(True),
+                kw_focus.keyword_text == focus_keyword_text,
+            )
+            .correlate(BK)
+            .exists()
+        )
+
+        # 3) Subquery:
+        #    - Take all manual_addition BriefKeywords from *other* documents
+        #      (document_id != current one)
+        #    - Only from documents that have the primary focus keyword
+        #    - Use row_number() over keyword_text ordered by BK.id desc
+        #      so rn = 1 is the "latest" row for that keyword.
+        subq = (
+            select(
+                KW.keyword_text,
+                func.row_number()
+                .over(
+                    partition_by=KW.keyword_text,
+                    order_by=BK.id.desc(),
+                )
+                .label("rn"),
+            )
+            .select_from(BK)
+            .join(KW, BK.keyword_id == KW.id)
+            .where(
+                BK.source == "manual_addition",
+                BK.document_id != document_id,  # never pull from the current document
+                focus_exists,  # only docs with the same primary focus keyword
+            )
+        ).subquery()
+
+        # 4) Take only the latest keyword_text per keyword (rn == 1)
+        stmt = select(subq.c.keyword_text).where(subq.c.rn == 1)
+        result = await session.execute(stmt)
+        manual_keywords = result.scalars().all()
+
+        if not manual_keywords:
+            logger.info(
+                f"No manually added keywords found for focus keyword '{focus_keyword_text}' (other documents only)",
+            )
+            return
+
+        # 5) Insert these keywords into the current document
+        await store_keywords_in_database(
+            keywords=list(manual_keywords),
+            document_id=document_id,
+            snapshot_id=None,
+            source="manual_addition",
+            language=document.language.value.lower() if document.language else "de",
+        )
+
+        logger.info(
+            f"Successfully added {len(manual_keywords)} manually added keywords for focus keyword '{focus_keyword_text}' to document {document_id}",
+        )
