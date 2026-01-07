@@ -1,7 +1,7 @@
 """Add display column to documents table.
 
 Revision ID: e0d6f9887fda
-Revises: a8f9503e5358
+Revises: 3c9fa778be44
 Create Date: 2025-12-08 19:36:28.614147
 """
 from collections.abc import Sequence
@@ -12,7 +12,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = 'e0d6f9887fda'
-down_revision: str | None = 'a8f9503e5358'
+down_revision: str | None = '3c9fa778be44'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
