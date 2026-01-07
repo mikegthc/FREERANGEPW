@@ -245,7 +245,8 @@ const onSubmitWithoutBrief = form.handleSubmit(async (values) => {
     const response = await DocumentService.addContentDocument(payload)
 
     if (response && response.id) {
-      // Emit event to trigger fake processing
+      contentsDocumentStore.fetchContentDocuments()
+      // Emit event to trigger processing
       eventbus.emit('contentDocumentCreated', {
         document_id: response.id.toString(),
         with_brief: selectedType.value === 'with_brief'
