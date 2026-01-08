@@ -112,7 +112,11 @@ async def get_briefs(
     default_tenant: Tenant = Depends(get_default_tenant),
     current_user: User = Depends(get_current_user),
 ) -> BriefListResponse:
-    base_q = select(Brief).outerjoin(User, Brief.created_by_id == User.id).where(Brief.is_deleted.is_(False))
+    base_q = (
+        select(Brief)
+        .outerjoin(User, Brief.created_by_id == User.id)
+        .where(Brief.is_deleted.is_(False), Brief.display.is_(True))
+    )
 
     if not current_user.is_superuser:
         base_q = base_q.join(TenantUser, Brief.tenant_id == TenantUser.tenant_id).where(
@@ -214,7 +218,11 @@ async def create_brief(
         brief_data = brief.model_dump(exclude={"tenant_id"})
 
         # Create internal brief object with required fields
-        brief_db = BriefCreateDB(**brief_data, created_by_id=current_user.id, tenant_id=tenant_id)
+        brief_db = BriefCreateDB(
+            **brief_data,
+            created_by_id=current_user.id,
+            tenant_id=tenant_id,
+        )
 
         # Create the brief
         db_brief = await crud_briefs.create(db, obj_in=brief_db)

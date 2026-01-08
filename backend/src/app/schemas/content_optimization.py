@@ -13,6 +13,7 @@ from src.app.models.enums import (
     RewriteOperation,
 )
 from src.app.schemas.document_base import DocumentResponseBase
+from src.app.schemas.seo import BriefCreateAPI
 from src.app.schemas.validators import clean_html
 
 
@@ -35,10 +36,22 @@ class ContentOptimizationBase(BaseModel):
 
 class ContentOptimizationCreate(ContentOptimizationBase):
     """Schema for creating a content optimization."""
-
-    brief_id: int
+    # either this:
+    brief_id: int | None = None
+    # or this:
+    brief: BriefCreateAPI | None = None
+    status: str = "initialized"
 
     model_config = {"extra": "allow"}
+
+    # + other content optimization fields...
+
+    @model_validator(mode="after")
+    def check_brief_or_brief_id(self) -> Self:
+        if bool(self.brief_id) == bool(self.brief):
+            # both set or both None
+            raise ValueError("Exactly one of brief_id or brief must be provided")
+        return self
 
 
 class ContentOptimizationUpdate(ContentOptimizationBase):
@@ -52,6 +65,7 @@ class ContentOptimizationResponse(DocumentResponseBase):
 
     # ContentOptimization-specific fields
     brief_id: int | None = None
+    brief_display: bool | None = None
     page_snapshot_id: int | None = None
     country: CountryEnum
     language: LanguageEnum

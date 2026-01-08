@@ -100,6 +100,10 @@ export default defineEventHandler(async (event) => {
       '/api/v1/seo/content-optimizations/$1/share',
     '/api/content-optimizations/(\\d+)/shared_to':
       '/api/v1/seo/content-optimizations/$1/shared_to',
+    '/api/content-optimizations/(\\d+)/process':
+      '/api/v1/seo/content-optimizations/$1/process',
+    '/api/content-optimizations/(\\d+)/processing-status':
+      '/api/v1/seo/content-optimizations/$1/processing-status',
 
     // Projects
     '/api/projects': '/api/v1/seo/projects',

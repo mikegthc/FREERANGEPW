@@ -272,6 +272,12 @@ const shareContentDocument = (id: number, payload: any) =>
 const fetchSharedToContentDocument = (id: number) =>
   $fetch<SharedDocument[]>(`/api/content-optimizations/${id}/shared_to`)
 
+const processContentDocument = (id: number) =>
+  $fetch<ContentDocument>(`/api/content-optimizations/${id}/process`)
+
+const processingStatusContentDocument = (id: number) =>
+  $fetch<ContentDocument>(`/api/content-optimizations/${id}/processing-status`)
+
 // ------------------------------------------------------------------------
 // EXPORT
 // ------------------------------------------------------------------------
@@ -312,5 +318,7 @@ export const DocumentService = {
   fetchAIHeadlines,
   generateAIHeadlines,
   shareContentDocument,
-  fetchSharedToContentDocument
+  fetchSharedToContentDocument,
+  processContentDocument,
+  processingStatusContentDocument
 }

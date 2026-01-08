@@ -44,6 +44,7 @@ class BriefBase(BaseModel):
     country: CountryEnum | None = None
     language: LanguageEnum | None = None
     url: HttpUrl | None = None
+    display: bool | None = None
 
     model_config = {"from_attributes": True}
 
@@ -71,12 +72,13 @@ class BriefCreateAPI(BriefBase):
     """Schema for creating a new brief through the API."""
 
     title: str = Field(..., min_length=1, max_length=255)
-    status: str = "draft"
+    status: str = "initialized"
     focus_keyword: Annotated[str, Field(min_length=1, max_length=100)]
     brief_metadata: dict[str, Any] = Field(default_factory=dict)
     country: CountryEnum
     language: LanguageEnum
     url: HttpUrl
+    display: bool = True
 
     @field_validator("focus_keyword", mode="before")
     @classmethod
