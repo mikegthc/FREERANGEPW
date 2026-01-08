@@ -31,6 +31,8 @@ export default defineEventHandler(async (event) => {
     '/api/documents/(\\d+)/performance': '/api/v1/seo/briefs/$1/performance',
     '/api/documents/(\\d+)/keyword_analysis':
       '/api/v1/seo/briefs/$1/keyword_analysis',
+    '/api/documents/(\\d+)/keyword_analysis/preview':
+      '/api/v1/seo/briefs/$1/keyword_analysis/preview',
     '/api/documents/(\\d+)/metadata': '/api/v1/seo/briefs/$1/metadata',
     '/api/documents/(\\d+)/competitor_analysis':
       '/api/v1/seo/briefs/$1/competitor_analysis',
