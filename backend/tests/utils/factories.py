@@ -169,7 +169,7 @@ class KeywordAnalysisFactory:
             created_by_id=created_by_id,
             title=title or f"Keyword Analysis: {fake.words(nb=2)}",
             description=description or fake.text(max_nb_chars=200),
-            focus_keyword=focus_keyword or fake.words(nb=2),
+            focus_keyword=focus_keyword or " ".join(fake.words(nb=2)),  # Fixed: join words into string
             analysis_metadata={},
             **kwargs,
         )
@@ -197,7 +197,7 @@ class CompetitorAnalysisFactory:
             created_by_id=created_by_id,
             title=title or f"Competitor Analysis: {fake.words(nb=2)}",
             description=description or fake.text(max_nb_chars=200),
-            focus_keyword=focus_keyword or fake.words(nb=2),
+            focus_keyword=focus_keyword or " ".join(fake.words(nb=2)),  # Fixed: join words into string
             analysis_metadata={},
             **kwargs,
         )

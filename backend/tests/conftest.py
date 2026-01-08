@@ -17,9 +17,15 @@ from tests.utils.database import TestDatabase
 
 
 @pytest.fixture(scope="session")
-def event_loop() -> Generator[asyncio.AbstractEventLoop]:
-    """Create an instance of the default event loop for the test session."""
-    loop = asyncio.get_event_loop_policy().new_event_loop()
+def event_loop_policy():
+    """Set event loop policy for the session."""
+    return asyncio.get_event_loop_policy()
+
+
+@pytest.fixture(scope="session")
+def event_loop(event_loop_policy):
+    """Create an event loop for the session."""
+    loop = event_loop_policy.new_event_loop()
     yield loop
     loop.close()
 
@@ -87,14 +93,20 @@ async def test_database(test_settings: Settings) -> AsyncGenerator[TestDatabase]
         pytest.skip(f"PostgreSQL not available: {e}")
 
 
-@pytest_asyncio.fixture(scope="session")
+@pytest_asyncio.fixture  # Changed to function scope to fix event loop issues
 async def test_engine(test_database: TestDatabase):
-    """Create async test engine."""
+    """Create async test engine.
+
+    Function-scoped to ensure each test gets an engine in its own event loop, avoiding 'Task attached to a different
+    loop' errors.
+    """
+    from sqlalchemy.pool import NullPool
+
     engine = create_async_engine(
         str(test_database.settings.SQLALCHEMY_DATABASE_URI),
         echo=False,
+        poolclass=NullPool,  # Avoid connection pooling issues across tests
         pool_pre_ping=True,
-        pool_recycle=300,
     )
     yield engine
     await engine.dispose()
@@ -137,10 +149,104 @@ async def fake_redis_server() -> AsyncGenerator[FakeServer]:
     yield server
 
 
+@pytest_asyncio.fixture
+async def worker_ctx() -> AsyncGenerator[dict]:
+    """Create ARQ worker context with initialized services for testing.
+
+    This fixture mimics the startup() function from run_graph_worker.py, initializing all services that background tasks
+    depend on.
+    """
+    from src.app.core.utils.circuit_breaker import CircuitBreaker
+    from src.app.core.worker.constants import HTTP_TIMEOUT
+    from src.app.services.ai_service import AIService
+    from src.app.services.firecrawl import FirecrawlService
+    from src.app.services.google_ads_service import GoogleAdsService
+    from src.app.services.semrush_service import SemrushService
+    from src.app.services.serp_service import SerpService
+
+    ctx = {}
+
+    # Initialize circuit breakers
+    ctx["openai_circuit"] = CircuitBreaker(
+        name="openai-api-test", failure_threshold=5, recovery_timeout=30, timeout=HTTP_TIMEOUT
+    )
+    ctx["serp_circuit"] = CircuitBreaker(
+        name="serp-api-test", failure_threshold=5, recovery_timeout=30, timeout=HTTP_TIMEOUT
+    )
+    ctx["semrush_circuit"] = CircuitBreaker(
+        name="semrush-api-test", failure_threshold=5, recovery_timeout=30, timeout=HTTP_TIMEOUT
+    )
+
+    # Initialize services with mock=True for testing
+    ctx["ai_service"] = AIService(mock=True, worker_ctx=ctx)
+    ctx["serp_service"] = SerpService(mock=True, worker_ctx=ctx)
+    ctx["semrush_service"] = SemrushService(mock=True, worker_ctx=ctx)
+    ctx["firecrawl_service"] = FirecrawlService(mock=True)
+    ctx["google_ads_service"] = GoogleAdsService(worker_ctx=ctx)
+
+    yield ctx
+
+    # Cleanup
+    if "serp_service" in ctx:
+        await ctx["serp_service"].close()
+
+
+@pytest_asyncio.fixture
+async def arq_redis(fake_redis_server) -> AsyncGenerator:
+    """Create ARQ Redis connection using fakeredis for testing.
+
+    This provides a Redis connection that background tasks can use for job enqueueing and result retrieval.
+    """
+    import fakeredis.aioredis
+    from arq import ArqRedis
+    from arq.connections import RedisSettings
+
+    # Create fakeredis connection
+    redis = fakeredis.aioredis.FakeRedis(server=fake_redis_server)
+
+    # Wrap it as ArqRedis for compatibility
+    arq_redis = ArqRedis(pool_or_conn=redis)
+
+    yield arq_redis
+
+    # Cleanup
+    await arq_redis.close(close_pool=True)
+
+
 @pytest.fixture
-def client(test_database: TestDatabase) -> Generator[TestClient]:
+def run_arq_task(worker_ctx):
+    """Helper fixture to run ARQ tasks synchronously in tests.
+
+    This allows tests to execute task functions directly with the worker context,
+    without needing to enqueue jobs and wait for a worker to process them.
+
+    Usage:
+        async def test_my_task(run_arq_task):
+            result = await run_arq_task(my_task_function, arg1, arg2, kwarg1=value1)
+    """
+
+    async def _run_task(task_func, *args, **kwargs):
+        """Execute an ARQ task function directly with worker context.
+
+        Args:
+            task_func: The task function to execute
+            *args: Positional arguments for the task
+            **kwargs: Keyword arguments for the task
+
+        Returns:
+            The task result
+        """
+        # ARQ tasks receive ctx as first argument
+        return await task_func(worker_ctx, *args, **kwargs)
+
+    return _run_task
+
+
+@pytest.fixture
+def client(test_database: TestDatabase, monkeypatch) -> Generator[TestClient]:
     """Create test client with overridden dependencies."""
     import importlib
+    from unittest.mock import AsyncMock, MagicMock
 
     import src.app.main as app_module
     from src.app.core.config import settings as app_settings
@@ -149,6 +255,25 @@ def client(test_database: TestDatabase) -> Generator[TestClient]:
     # Override settings
     for key, value in test_database.settings.model_dump().items():
         setattr(app_settings, key, value)
+
+    # Mock Redis connections for testing
+    mock_redis = AsyncMock()
+    mock_redis.close = AsyncMock()
+    mock_redis.ping = AsyncMock(return_value=True)
+
+    async def mock_get_arq_redis(*args, **kwargs):
+        return mock_redis
+
+    async def mock_fastapi_limiter_init(*args, **kwargs):
+        pass
+
+    async def mock_close_redis_connections(*args, **kwargs):
+        pass
+
+    # Apply mocks before reloading
+    monkeypatch.setattr("src.app.core.redis_pool.get_arq_redis", mock_get_arq_redis)
+    monkeypatch.setattr("fastapi_limiter.FastAPILimiter.init", mock_fastapi_limiter_init)
+    monkeypatch.setattr("src.app.core.redis_pool.close_redis_connections", mock_close_redis_connections)
 
     # Create test client
     # IMPORTANT: reload the app module so it picks up the overridden settings
@@ -205,6 +330,43 @@ def setup_test_environment(test_settings: Settings):
 @pytest.fixture(autouse=True)
 def mock_external_apis(monkeypatch):
     """Mock external API calls."""
+    from unittest.mock import AsyncMock, MagicMock
+
+    # Mock FastAPILimiter to avoid rate limiting in tests
+    mock_redis = AsyncMock()
+    mock_redis.close = AsyncMock()
+    # Mock evalsha to return time window not exceeded (returns None or 0)
+    mock_redis.evalsha = AsyncMock(return_value=None)
+
+    # Create a mock FastAPILimiter class
+    async def mock_identifier(request):
+        """Mock identifier function for rate limiting."""
+        return "test_identifier"
+
+    async def mock_http_callback(request, response, pexpire):
+        """Mock HTTP callback for rate limiting."""
+        return
+
+    class MockFastAPILimiter:
+        redis = mock_redis
+        http_callback = mock_http_callback
+        identifier = mock_identifier
+        prefix = "fastapi_limiter"
+        lua_sha = "mock_lua_sha"  # Mock lua script SHA
+
+        @classmethod
+        async def init(cls, *args, **kwargs):
+            # Accept identifier as kwargs and set it
+            if "identifier" in kwargs:
+                cls.identifier = kwargs["identifier"]
+            pass
+
+        @classmethod
+        async def close(cls):
+            pass
+
+    # Patch FastAPILimiter
+    monkeypatch.setattr("fastapi_limiter.FastAPILimiter", MockFastAPILimiter)
 
     # Mock OpenAI
     async def mock_openai_create(*args, **kwargs):

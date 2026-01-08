@@ -195,7 +195,13 @@ class KeywordAIService:
         Returns:
             KeywordIntentResponse with mock data
         """
-        return KeywordIntentResponse(intents=["1"] * len(request.keywords))
+        from src.app.services.ai_service import SingleKeywordIntentResponse
+
+        mock_intents = [
+            SingleKeywordIntentResponse(keyword=kw, intents=[1, 2])  # Mock: informational + commercial
+            for kw in request.keywords
+        ]
+        return KeywordIntentResponse(intents=mock_intents)
 
     def _get_mock_embeddings(self, request: KeywordEmbeddingRequest) -> KeywordEmbeddingResponse:
         """Generate mock embeddings for testing.

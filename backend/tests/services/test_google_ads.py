@@ -9,6 +9,7 @@ from src.app.services.google_ads_service import GoogleAdsService
 
 
 # Integration test with Google Ads API
+@pytest.mark.external  # Requires real Google Ads credentials
 @pytest.mark.asyncio
 async def test_google_ads_keywords():
     """Integration test for getting real keyword suggestions from Google Ads."""
