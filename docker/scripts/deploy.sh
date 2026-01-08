@@ -3,6 +3,8 @@ cd "$REMOTE_PATH"
 
 cd docker
 
+export DOCKER_BUILDKIT=1
+
 # Define the .env file path
 ENV_FILE=".env"
 
