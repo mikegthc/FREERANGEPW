@@ -3,6 +3,7 @@
 import asyncio
 import os
 from collections.abc import AsyncGenerator, Generator
+from typing import Any
 
 import pytest
 import pytest_asyncio
@@ -164,7 +165,7 @@ async def worker_ctx() -> AsyncGenerator[dict]:
     from src.app.services.semrush_service import SemrushService
     from src.app.services.serp_service import SerpService
 
-    ctx = {}
+    ctx: dict[str, Any] = {}
 
     # Initialize circuit breakers
     ctx["openai_circuit"] = CircuitBreaker(
@@ -199,13 +200,12 @@ async def arq_redis(fake_redis_server) -> AsyncGenerator:
     """
     import fakeredis.aioredis
     from arq import ArqRedis
-    from arq.connections import RedisSettings
 
     # Create fakeredis connection
     redis = fakeredis.aioredis.FakeRedis(server=fake_redis_server)
 
     # Wrap it as ArqRedis for compatibility
-    arq_redis = ArqRedis(pool_or_conn=redis)
+    arq_redis = ArqRedis(pool_or_conn=redis.connection_pool)
 
     yield arq_redis
 
@@ -246,11 +246,10 @@ def run_arq_task(worker_ctx):
 def client(test_database: TestDatabase, monkeypatch) -> Generator[TestClient]:
     """Create test client with overridden dependencies."""
     import importlib
-    from unittest.mock import AsyncMock, MagicMock
+    from unittest.mock import AsyncMock
 
     import src.app.main as app_module
     from src.app.core.config import settings as app_settings
-    from src.app.core.deps import get_db
 
     # Override settings
     for key, value in test_database.settings.model_dump().items():
@@ -330,7 +329,7 @@ def setup_test_environment(test_settings: Settings):
 @pytest.fixture(autouse=True)
 def mock_external_apis(monkeypatch):
     """Mock external API calls."""
-    from unittest.mock import AsyncMock, MagicMock
+    from unittest.mock import AsyncMock
 
     # Mock FastAPILimiter to avoid rate limiting in tests
     mock_redis = AsyncMock()
