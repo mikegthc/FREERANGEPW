@@ -80,6 +80,29 @@ export const useContentsStore = defineStore('contents', () => {
           }
           return doc
         })
+
+        console.log('Content Documents', contentDocuments.value)
+        contentDocuments.value.forEach((doc) => {
+          const docId = doc.id.toString()
+
+          if (doc.status === 'initialized') {
+            DocumentService.processContentDocument(Number(doc.id))
+            documentTasks.value[doc.id] = {
+              currentTask: 'Initializing',
+              completedTasks: 0,
+              totalTasks: 5 // Shorter processing for content optimizer
+            }
+            documentProgress.value[doc.id] = 0
+
+            // Add to processing queue FIRST - this ensures fetchContentDocuments preserves the status
+            processingDocuments.value.add(doc.id.toString())
+          }
+        })
+
+        // Start polling if there are processing documents
+        if (processingDocuments.value.size > 0) {
+          startPolling()
+        }
       } else {
         console.error('[DEBUG] Unexpected response format:', response)
         contentDocuments.value = []
