@@ -56,8 +56,7 @@ class BriefKeywordBase(BaseModel):
     competitor_usage: dict[str, Any] | None = None
     is_primary: bool = Field(default=False)
     status: str | None = None  # e.g., "processing", "completed", "failed"
-
-    model_config = {"extra": "allow"}
+    source: str | None = None  # e.g., "user", "ai", "import"
 
     @field_validator("competitor_usage")
     def validate_competitor_usage(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
