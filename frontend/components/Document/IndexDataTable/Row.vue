@@ -310,8 +310,20 @@ import type { ApiDocument } from '../IndexDataTable.vue'
 
 import { usePolling } from '~/composables/usePolling'
 import { DocumentService } from '~/services/documentService'
+import { useContentsStore } from '~/store/contents'
 
 const documentStore = useDocumentStore()
+const contentsStore = useContentsStore()
+
+const fakeProcessingStep = ref(0)
+const fakeProcessingSteps = [
+  { name: 'Initializing', progress: 0, status: 'processing' },
+  { name: 'Loading Content', progress: 20, status: 'processing' },
+  { name: 'Analyzing Structure', progress: 40, status: 'processing' },
+  { name: 'Generating Suggestions', progress: 60, status: 'processing' },
+  { name: 'Finalizing', progress: 80, status: 'processing' },
+  { name: 'Finalizing', progress: 100, status: 'completed' }
+]
 
 const { row, mode, isMultipleTenants } = defineProps<{
   row: any
@@ -343,19 +355,46 @@ const tableRowClicked = (row: Row<ApiDocument>, event?: Event) => {
     return
   }
 
-  if (mode === 'seo_brief') {
-    if (['completed', 'draft'].includes(row.original.status)) {
+  if (['completed', 'draft'].includes(row.original.status)) {
+    if (mode === 'seo_brief') {
       navigateTo(`/documents/${row.original.id.toString()}`)
+    } else {
+      navigateTo(`/content/${row.original.id.toString()}`)
     }
-  } else {
-    navigateTo(`/content/${row.original.id.toString()}`)
   }
 }
 
 const pollFn = async () => {
-  const response = await DocumentService.getDocumentProcessingStatus(
-    row.original.id.toString()
-  )
+  let response: any = null
+  if (mode === 'seo_brief') {
+    response = await DocumentService.getDocumentProcessingStatus(
+      row.original.id.toString()
+    )
+  } else {
+    // Fake processing if mode is not seo_brief and brief_display is true
+    if (row.original.brief_display) {
+      fakeProcessingStep.value++
+      response =
+        fakeProcessingStep.value < fakeProcessingSteps.length
+          ? fakeProcessingSteps[fakeProcessingStep.value]
+          : null
+    } else {
+      response = await DocumentService.processingStatusContentDocument(
+        row.original.id.toString()
+      )
+    }
+
+    if (
+      response &&
+      (response.status === 'completed' || response.status === 'failed')
+    ) {
+      contentsStore.changeContentDocumentStatus(
+        row.original.id.toString(),
+        response.status === 'completed' ? 'draft' : 'failed'
+      )
+    }
+  }
+
   if (
     response &&
     (response.status === 'completed' || response.status === 'failed')
@@ -376,17 +415,35 @@ const { data, start, stop, isPolling, error } = usePolling(pollFn, 2000, {
 watch(
   () => row.original.status,
   async (status) => {
-    if (status === 'initializing') {
-      const success = await DocumentService.processDocument(
-        row.original.id.toString()
-      )
-      if (success) {
-        documentStore.changeDocumentStatus(
-          row.original.id.toString(),
-          'processing'
+    if (status === 'initializing' || status === 'initialized') {
+      let success: any = null
+      if (mode === 'seo_brief') {
+        success = await DocumentService.processDocument(
+          row.original.id.toString()
         )
+
+        if (success) {
+          documentStore.changeDocumentStatus(
+            row.original.id.toString(),
+            'processing'
+          )
+        } else {
+          documentStore.changeDocumentStatus(
+            row.original.id.toString(),
+            'failed'
+          )
+        }
       } else {
-        documentStore.changeDocumentStatus(row.original.id.toString(), 'failed')
+        success = await DocumentService.processContentDocument(
+          row.original.id.toString()
+        )
+
+        if (success) {
+          contentsStore.changeContentDocumentStatus(
+            row.original.id.toString(),
+            'processing'
+          )
+        }
       }
     } else if (status === 'processing' || status === 'running') {
       start()
