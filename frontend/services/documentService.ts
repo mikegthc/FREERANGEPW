@@ -27,6 +27,15 @@ const updateDocument = (id: string, payload: any) =>
     body: payload
   })
 
+const processDocument = (id: string) =>
+  $fetch<Document>(`/api/documents/${id}/process`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }
+  })
+
+const getDocumentProcessingStatus = (id: string) =>
+  $fetch<DocumentProcessingStatus>(`/api/documents/${id}/processing-status`)
+
 const fetchOverview = (id: string) =>
   $fetch<DocumentOverview>(`/api/documents/${id}/overview`)
 
@@ -295,6 +304,8 @@ export const DocumentService = {
   // Document
   fetchDocuments,
   fetchDocument,
+  processDocument,
+  getDocumentProcessingStatus,
   updateDocument,
   fetchOverview,
   fetchPerformance,
