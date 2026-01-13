@@ -17,7 +17,7 @@
           <TabsTrigger
             class="flex-1"
             value="outline">
-            Content Outline
+            Current Page
           </TabsTrigger>
           <TabsTrigger
             class="flex-1"
