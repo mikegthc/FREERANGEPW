@@ -96,6 +96,15 @@ from src.app.schemas.seo import (
 )
 from src.app.services.ai_service import AIService
 from src.app.services.keyword_analysis import get_keyword_analysis_base
+from src.app.services.processing_status_service import (
+    ProcessingStatusResponse,
+    ProcessingStatusService,
+    StatusCache,
+    check_and_recover_stale_job,
+)
+from src.app.services.processing_status_service import (
+    RateLimiter as StatusRateLimiter,
+)
 
 router = APIRouter(tags=["briefs"])
 
@@ -287,14 +296,55 @@ async def delete_brief(
     return
 
 
-@router.post("/{brief_id}/process", response_model=BriefInDB)
-async def process_brief(
+async def get_authorized_brief(
     brief_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: "User" = Depends(get_current_user),
+) -> "Brief":
+    """Get a brief and verify the user has access to it.
+
+    Args:
+        brief_id: The brief ID to retrieve.
+        db: Database session.
+        current_user: The authenticated user.
+
+    Returns:
+        The Brief model instance.
+
+    Raises:
+        HTTPException: 404 if brief not found, 403 if access denied.
+    """
+    brief = await crud_briefs.get(db=db, id=brief_id)
+
+    if not brief:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Brief {brief_id} not found",
+        )
+
+    # Superusers can access any brief
+    if current_user.is_superuser:
+        return brief
+
+    # Check tenant access
+    user_tenant_ids = {t.id for t in current_user.tenants}
+    if brief.tenant_id not in user_tenant_ids:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not enough permissions to access this brief",
+        )
+
+    return brief
+
+
+@router.post("/{document_id}/process", response_model=BriefInDB)
+async def process_brief(
+    document_id: int,
     request: Request,
-    background_tasks: BackgroundTasks,
     force: bool = False,  # Add force parameter with default False
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    brief: Brief = Depends(get_authorized_brief),
 ) -> Brief:
     """
     Process a brief by triggering the content analysis pipeline:
@@ -322,21 +372,12 @@ async def process_brief(
         HTTPException: If brief not found or user doesn't have permission
     """
     try:
-        # Verify brief exists and user has access
-        brief = await crud_briefs.get(db=db, id=brief_id)
-        if not brief:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Brief {brief_id} not found")
-
-        # Check if user has access to this brief
-        if not current_user.is_superuser and brief.tenant_id not in [t.id for t in current_user.tenants]:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions to process this brief"
-            )
-
         # Clear previous job results before reprocessing
         redis = request.app.state.arq_redis
-        cleared_jobs = await prepare_for_reprocessing(redis, brief_id)
-        logger.info(f"Cleared {cleared_jobs} previous job results for brief {brief_id}")
+        cleared_jobs = await prepare_for_reprocessing(redis, document_id)
+        logger.info(
+            f"Cleared {cleared_jobs} previous job results for brief {document_id}"
+        )
 
         # Set processing status and started_at timestamp
         brief.status = "processing"
@@ -357,7 +398,7 @@ async def process_brief(
         task_name = "process_brief_with_graph"
 
         # Create a deterministic job ID
-        job_id = get_deterministic_job_id("brief_graph", brief_id)
+        job_id = get_deterministic_job_id("brief_graph", document_id)
 
         # If force is True, we need to delete any existing job first
         if force:
@@ -366,7 +407,9 @@ async def process_brief(
             result_exists = await redis.exists(f"arq:result:{job_id}")
 
             if job_exists or result_exists:
-                logger.info(f"Force parameter used - removing existing job {job_id} for brief {brief_id}")
+                logger.info(
+                    f"Force parameter used - removing existing job {job_id} for brief {document_id}"
+                )
 
                 # Try to cancel the job if it's still running
                 if job_exists:
@@ -385,40 +428,54 @@ async def process_brief(
         # Start the processing pipeline
         job = await redis.enqueue_job(
             task_name,
-            brief_id,
+            document_id,
             force=force,  # Pass force parameter
             _queue_name="arq:queue",
             _job_id=job_id,
         )
 
         if job is None and not force:
-            logger.info(f"Brief {brief_id} is already being processed with job ID {job_id}")
+            logger.info(
+                f"Brief {document_id} is already being processed with job ID {job_id}"
+            )
         elif job is None and force:
             # This shouldn't happen after deleting the existing job, but handle it just in case
-            logger.warning(f"Force parameter used but couldn't create new job for brief {brief_id}")
+            logger.warning(
+                f"Force parameter used but couldn't create new job for brief {document_id}"
+            )
             # Try once more with a unique job ID as a fallback
             fallback_job_id = f"{job_id}_{uuid.uuid4().hex[:8]}"
             job = await redis.enqueue_job(
                 task_name,
-                brief_id,
+                document_id,
                 force=force,  # Pass force parameter to fallback job too
                 _queue_name="arq:queue",
                 _job_id=fallback_job_id,
             )
             if job is not None:
-                logger.info(f"Successfully created fallback job {fallback_job_id} for brief {brief_id}")
+                logger.info(
+                    f"Successfully created fallback job {fallback_job_id} for brief {document_id}"
+                )
             else:
-                logger.error(f"Failed to create fallback job for brief {brief_id}")
+                logger.error(f"Failed to create fallback job for brief {document_id}")
         else:
             if force:
-                logger.info(f"Force reprocessing started for brief {brief_id} with job ID {job_id}")
+                logger.info(
+                    f"Force reprocessing started for brief {document_id} with job ID {job_id}"
+                )
             else:
-                logger.info(f"Started graph-based processing for brief {brief_id} with job ID {job_id}")
+                logger.info(
+                    f"Started graph-based processing for brief {document_id} with job ID {job_id}"
+                )
 
         return brief
 
+    except HTTPException:
+        # Re-raise HTTP exceptions as-is
+        raise
+
     except Exception as e:
-        logger.error(f"Error processing brief {brief_id}: {str(e)}")
+        logger.error(f"Error processing brief {document_id}: {str(e)}")
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error processing brief")
 
 
@@ -1586,339 +1643,97 @@ async def recalculate_placements(
     }
 
 
-@router.get("/{brief_id}/processing-status", response_model=dict[str, Any])
+@router.get(
+    "/{brief_id}/processing-status",
+    response_model=ProcessingStatusResponse,
+    summary="Get brief processing status",
+    responses={
+        200: {"description": "Processing status retrieved successfully"},
+        404: {"description": "Brief not found"},
+        403: {"description": "Access denied"},
+        500: {"description": "Internal server error"},
+    },
+)
 async def get_brief_processing_status(
     brief_id: int,
     request: Request,
-    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    brief: Brief = Depends(get_authorized_brief),
 ) -> dict[str, Any]:
     """Get detailed processing status for a brief.
 
-    Returns status information for each step in the processing pipeline with percentage completion and current operation
-    details.
+    Returns status information for each step in the processing pipeline
+    with percentage completion and current operation details.
+
+    The endpoint implements:
+    - Rate limiting to prevent excessive polling
+    - Two-tier caching for performance
+    - Automatic recovery of stale jobs
+
+    Args:
+        brief_id: The ID of the brief to check.
+        request: FastAPI request object.
+        background_tasks: FastAPI background tasks.
+        db: Database session.
+        current_user: The authenticated user.
+        brief: The authorized brief (injected by dependency).
+
+    Returns:
+        Processing status including progress percentage, current task,
+        individual task statuses, and any errors.
     """
-    # Get polling frequency from Redis to detect potential connection issues
     redis = request.app.state.arq_redis
-    poll_key = f"brief_status_poll:{brief_id}"
-    rate_limit_cache_key = f"brief_status_cache:{brief_id}"
 
     try:
-        # Track polling frequency
-        tr = redis.pipeline()
-        tr.incr(poll_key)
-        tr.expire(poll_key, 10)  # Reset after 10 seconds
-        poll_results = await tr.execute()
-        poll_count = poll_results[0]
+        # Check rate limiting
+        rate_limiter = StatusRateLimiter(redis, brief_id)
+        is_rate_limited, _ = await rate_limiter.check_and_increment()
 
-        # Rate limit - if more than 5 requests in 10 seconds, use cached data
-        if poll_count > 5:
-            logger.warning(f"Excessive polling detected for brief {brief_id}: {poll_count} requests in 10 seconds")
+        cache = StatusCache(redis, brief_id)
 
-            # Try to retrieve cached response first
-            cached_data = await redis.get(rate_limit_cache_key)
-            if cached_data:
-                try:
-                    return json.loads(cached_data.decode("utf-8") if isinstance(cached_data, bytes) else cached_data)
-                except Exception as e:
-                    logger.error(f"Error parsing cached data: {str(e)}")
-                    # Fall through to normal processing if cache fails
+        # If rate limited, return cached data if available
+        if is_rate_limited:
+            if cached := await cache.get_rate_limited():
+                return cached
 
-    except Exception as e:
-        logger.error(f"Redis rate limiting error: {str(e)}")
-        # Don't block the main functionality if this monitoring fails
-        pass
+        # Try normal cache
+        if cached := await cache.get():
+            return cached
 
-    try:
-        # Verify brief exists and user has access
-        brief = await crud_briefs.get(db=db, id=brief_id)
-        if not brief:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Brief {brief_id} not found")
+        # Fetch fresh status from best available source
+        status_service = ProcessingStatusService(redis)
+        processing_status = await status_service.get_status(brief_id, brief)
 
-        # Check if user has access to this brief
-        if not current_user.is_superuser and brief.tenant_id not in [t.id for t in current_user.tenants]:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions to access this brief"
-            )
+        # Convert to response dict
+        response_data = processing_status.to_dict()
 
-        # Get shared Redis connection from app state
-        redis = request.app.state.arq_redis
+        # Cache the response
+        await cache.set(response_data)
 
-        # Use the brief_id as a cache key to reduce Redis operations
-        cache_key = f"brief_status_cache:{brief_id}"
-
-        # Try to get cached data first (cache for 2 seconds to reduce Redis load)
-        tr = redis.pipeline()
-        tr.get(cache_key)
-        tr.ttl(cache_key)
-        cache_results = await tr.execute()
-        cached_data = cache_results[0]
-        ttl = cache_results[1]
-
-        # If cached data exists and TTL is greater than 0, use it
-        if cached_data and ttl > 0:
-            try:
-                return json.loads(cached_data.decode("utf-8") if isinstance(cached_data, bytes) else cached_data)
-            except:
-                # If cache parsing fails, continue with normal flow
-                pass
-
-        # Look for graph-based processing status key first
-        graph_key = f"brief:{brief_id}:task_chain"
-        task_graph_key = f"task_graph:brief_{brief_id}"
-
-        # Check if graph keys exist
-        tr = redis.pipeline()
-        tr.exists(graph_key)
-        tr.exists(task_graph_key)
-        key_results = await tr.execute()
-
-        graph_key_exists = key_results[0]
-        task_graph_exists = key_results[1]
-
-        # Initialize response data with brief status
-        response_data = {
-            "brief_id": brief_id,
-            "status": brief.status,
-            "progress": 0,
-            "current_task": "",
-            "tasks": {},
-            "errors": [],
-            "started_at": None,
-            "updated_at": None,
-        }
-
-        if graph_key_exists:
-            # Use the graph-based status format
-            try:
-                # Get all data from the graph key
-                graph_data = await redis.hgetall(graph_key)
-
-                # Convert bytes to strings if needed
-                graph_data = {
-                    k.decode("utf-8") if isinstance(k, bytes) else k: v.decode("utf-8") if isinstance(v, bytes) else v
-                    for k, v in graph_data.items()
-                }
-
-                # Extract task data
-                tasks_str = graph_data.get("tasks", "{}")
-                tasks = json.loads(tasks_str) if tasks_str else {}
-
-                # Extract errors
-                errors_str = graph_data.get("errors", "[]")
-                errors = json.loads(errors_str) if errors_str else []
-
-                # Format task data to match expected format
-                formatted_tasks = {}
-                for task_name, task_data in tasks.items():
-                    formatted_tasks[task_name] = {
-                        "completed": task_data.get("completed", False),
-                        "started_at": task_data.get("started_at"),
-                        "completed_at": task_data.get("completed_at"),
-                        "status": "completed" if task_data.get("completed") else "in_progress",
-                    }
-
-                # Calculate progress based on completed tasks
-                completed_tasks = sum(1 for t in tasks.values() if t.get("completed", False))
-                total_tasks = len(tasks) if tasks else 1
-                overall_progress = (completed_tasks / total_tasks) * 100 if total_tasks > 0 else 0
-
-                # Build the response
-                response_data.update(
-                    {
-                        "current_task": graph_data.get("current_task", ""),
-                        "progress": round(float(graph_data.get("progress", overall_progress)), 2),
-                        "tasks": formatted_tasks,
-                        "errors": errors,
-                        "started_at": graph_data.get("started_at"),
-                        "updated_at": graph_data.get("updated_at"),
-                    }
-                )
-            except Exception as e:
-                logger.error(f"Error parsing graph data: {str(e)}")
-                # Fall back to brief metadata if available
-                if (
-                    brief.analysis_metadata
-                    and "processing_progress" in brief.analysis_metadata
-                ):
-                    progress_data = brief.analysis_metadata["processing_progress"]
-                    response_data.update(
-                        {
-                            "progress": progress_data.get("progress", 0),
-                            "current_task": progress_data.get("current_task", ""),
-                            "status": progress_data.get("status", brief.status),
-                            "started_at": progress_data.get("started_at"),
-                            "updated_at": progress_data.get("updated_at"),
-                        }
-                    )
-
-        elif task_graph_exists:
-            # If task graph exists but not the brief key, get data from task graph
-            try:
-                # Get task graph status
-                graph_status = await redis.hget(task_graph_key, "status")
-                graph_status = graph_status.decode("utf-8") if isinstance(graph_status, bytes) else graph_status
-
-                # Get error if any
-                graph_error = await redis.hget(task_graph_key, "error")
-                error_str = graph_error.decode("utf-8") if isinstance(graph_error, bytes) and graph_error else ""
-
-                # Get task count and start/end times
-                task_count = await redis.hget(task_graph_key, "task_count")
-                task_count = int(task_count.decode("utf-8")) if isinstance(task_count, bytes) else int(task_count or 0)
-
-                start_time = await redis.hget(task_graph_key, "start_time")
-                start_time = start_time.decode("utf-8") if isinstance(start_time, bytes) else start_time
-
-                end_time = await redis.hget(task_graph_key, "end_time")
-                end_time = end_time.decode("utf-8") if isinstance(end_time, bytes) else end_time
-
-                # Find task keys for this graph
-                task_pattern = f"task:brief_{brief_id}:*"
-                task_keys = await redis.keys(task_pattern)
-
-                # Get status of each task
-                formatted_tasks = {}
-                completed_count = 0
-                current_task = ""
-
-                for task_key in task_keys:
-                    task_key_str = task_key.decode("utf-8") if isinstance(task_key, bytes) else task_key
-                    task_name = task_key_str.split(":")[-1]
-
-                    task_data = await redis.hgetall(task_key)
-                    task_data = {
-                        k.decode("utf-8") if isinstance(k, bytes) else k: v.decode("utf-8")
-                        if isinstance(v, bytes)
-                        else v
-                        for k, v in task_data.items()
-                    }
-
-                    task_status = task_data.get("status", "pending")
-
-                    if task_status == "running":
-                        current_task = task_name
-
-                    if task_status == "completed":
-                        completed_count += 1
-
-                    formatted_tasks[task_name] = {
-                        "completed": task_status == "completed",
-                        "started_at": task_data.get("start_time"),
-                        "completed_at": task_data.get("end_time"),
-                        "status": task_status,
-                    }
-
-                # Calculate progress
-                progress = (completed_count / max(task_count, 1)) * 100
-
-                # Build errors list
-                errors = []
-                if error_str:
-                    errors.append(
-                        {"task": "overall_processing", "error": error_str, "timestamp": end_time or start_time}
-                    )
-
-                # Update response
-                response_data.update(
-                    {
-                        "current_task": current_task,
-                        "progress": round(progress, 2),
-                        "tasks": formatted_tasks,
-                        "errors": errors,
-                        "started_at": start_time,
-                        "updated_at": end_time or start_time,
-                        "status": graph_status,
-                    }
-                )
-            except Exception as e:
-                logger.error(f"Error parsing task graph data: {str(e)}")
-
-        else:
-            # Fallback to brief metadata if available
-            if (
-                brief.analysis_metadata
-                and "processing_progress" in brief.analysis_metadata
-            ):
-                progress_data = brief.analysis_metadata["processing_progress"]
-                if (
-                    progress_data.get("progress") is not None
-                    and progress_data.get("progress") == 100
-                ):
-                    # If progress is 100%, ensure status is marked as draft, and processing is completed
-                    brief.status = "draft"
-                    brief.analysis_metadata["processing_progress"][
-                        "status"
-                    ] = "completed"
-                    brief.completed_at = datetime.now(UTC)
-                    await db.commit()
-                response_data.update(
-                    {
-                        "progress": progress_data.get("progress", 0),
-                        "current_task": progress_data.get("current_task", ""),
-                        "status": progress_data.get("status", brief.status),
-                        "started_at": progress_data.get("started_at"),
-                        "updated_at": progress_data.get("updated_at"),
-                    }
-                )
-
-        # Cache the response for future use
-        try:
-            # Regular cache for normal operation
-            await redis.setex(cache_key, 2, json.dumps(response_data))
-
-            # Also store in the rate limit cache with longer duration
-            # This ensures we have a valid response even when rate limited
-            await redis.setex(rate_limit_cache_key, 10, json.dumps(response_data))
-        except Exception as e:
-            logger.error(f"Error caching response: {str(e)}")
-            # If caching fails, just continue
-            pass
-
-        # If the brief is stuck in an in-progress state for over an hour, re-trigger processing
-        if response_data.get("status", brief.status) in (
-            "in_progress",
-            "processing",
-            "running",
-        ):
-            now_time = datetime.now(UTC)
-            time_since_brief_update = now_time - (
-                brief.updated_at
-                if brief.updated_at
-                else datetime(1970, 1, 1, tzinfo=UTC)
-            )
-            progress_data = (
-                brief.analysis_metadata["processing_progress"]
-                if brief.analysis_metadata
-                and "processing_progress" in brief.analysis_metadata
-                else {}
-            )
-
-            time_since_analysis_update = now_time - (
-                datetime.fromtimestamp(float(progress_data.get("updated_at", 0)), UTC)
-                or datetime(1970, 1, 1, tzinfo=UTC)
-            )
-            if time_since_brief_update > timedelta(
-                hours=1
-            ) and time_since_analysis_update > timedelta(hours=1):
-                _ = await process_brief(
-                    brief_id=brief.id,
-                    request=request,
-                    background_tasks=background_tasks,
-                    force=True,
-                    db=db,
-                    current_user=current_user,
-                )
-                logger.info(
-                    f"Re-triggered processing for brief {brief_id} due to stale status"
-                )
+        # Check for and recover stale jobs (fire-and-forget)
+        # Note: This is a side effect in a GET endpoint. Consider moving
+        # to a scheduled task if this causes issues.
+        await check_and_recover_stale_job(
+            document=brief,
+            current_status=response_data.get("status", brief.status),
+            request=request,
+            db=db,
+        )
 
         return response_data
 
+    except HTTPException:
+        # Re-raise HTTP exceptions as-is
+        raise
     except Exception as e:
-        logger.error(f"Error getting processing status for brief {brief_id}: {str(e)}")
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to get processing status")
+        logger.error(
+            f"Error getting processing status for brief {brief_id}: {e}",
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to get processing status",
+        ) from e
 
 
 @router.post("/{brief_id}/attach_missing_sections", response_model=dict)

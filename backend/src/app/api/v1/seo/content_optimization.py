@@ -297,7 +297,6 @@ async def create_content_optimization(
 async def process_content_optimization(
     content_optimization_id: int,
     request: Request,
-    background_tasks: BackgroundTasks,
     force: bool = False,  # Add force parameter with default False
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -323,13 +322,12 @@ async def process_content_optimization(
         not db_content_optimization.brief.display
         and db_content_optimization.brief.status == "initialized"
     ):
-        brief = await process_brief(
+        _ = await process_brief(
             db_content_optimization.brief_id,
             request=request,
-            background_tasks=background_tasks,
             force=force,
             db=db,
-            current_user=current_user,
+            brief=db_content_optimization.brief,
         )
     else:
         db_content_optimization = await crud_content_optimization.initialize_from_brief(
@@ -345,9 +343,7 @@ async def process_content_optimization(
 async def get_content_optimization_processing_status(
     content_optimization_id: int,
     request: Request,
-    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     """Get detailed processing status for content optimization."""
     if (
@@ -372,9 +368,8 @@ async def get_content_optimization_processing_status(
         brief_processing_status = await get_brief_processing_status(
             db_content_optimization.brief_id,
             request=request,
-            background_tasks=background_tasks,
             db=db,
-            current_user=current_user,
+            brief=db_content_optimization.brief,
         )
         brief_processing_status.update(
             {"content_optimization_id": db_content_optimization.id}

@@ -414,7 +414,9 @@ class BriefSection(Base):
     )
 
     # Relationships
-    document: Mapped[Document] = relationship("Document", foreign_keys=[document_id])
+    document: Mapped[Document] = relationship(
+        "Document", foreign_keys=[document_id], overlaps="sections"
+    )
     template: Mapped["SectionTemplate"] = relationship(
         "SectionTemplate", back_populates="sections"
     )
@@ -636,7 +638,9 @@ class EditablePageContent(Base):
     target_id = mapped_column(Integer, nullable=True)
 
     # Relationships
-    document: Mapped[Document] = relationship("Document", foreign_keys=[document_id])
+    document: Mapped[Document] = relationship(
+        "Document", foreign_keys=[document_id], overlaps="page_contents"
+    )
 
     # Convenience property to access Content Optimization when document is a Content Optimization
     @property
@@ -733,7 +737,9 @@ class BriefKeyword(Base):
     status: Mapped[str] = mapped_column(String(30), default="completed")
 
     # Relationships
-    document: Mapped[Document] = relationship("Document", foreign_keys=[document_id])
+    document: Mapped[Document] = relationship(
+        "Document", foreign_keys=[document_id], overlaps="keywords"
+    )
     keyword: Mapped[Keyword] = relationship(
         "Keyword", back_populates="brief_keywords", lazy="selectin"
     )

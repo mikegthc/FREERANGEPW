@@ -23,7 +23,9 @@ class SerpQuery(Base):
     device: Mapped[str] = mapped_column(String, nullable=False)
 
     # Relationships
-    document: Mapped["Document"] = relationship("Document", foreign_keys=[document_id])
+    document: Mapped["Document"] = relationship(
+        "Document", foreign_keys=[document_id], overlaps="serp_queries"
+    )
     serp_entries: Mapped[list["SerpEntry"]] = relationship(
         "SerpEntry", back_populates="serp_query", cascade="all, delete-orphan"
     )
@@ -101,7 +103,9 @@ class BriefCompetitor(Base):
     )
 
     # Relationships
-    document: Mapped["Document"] = relationship("Document", foreign_keys=[document_id])
+    document: Mapped["Document"] = relationship(
+        "Document", foreign_keys=[document_id], overlaps="competitors"
+    )
     competitor_page: Mapped["CompetitorPage"] = relationship("CompetitorPage", back_populates="briefs")
 
     # Convenience property to access brief when document is a Brief

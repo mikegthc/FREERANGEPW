@@ -37,7 +37,9 @@ class TrackedPage(Base):
 
     # Relationships
     tenant: Mapped["Tenant"] = relationship("app.models.tenant.Tenant", back_populates="tracked_pages")
-    document: Mapped["Document"] = relationship("app.models.seo.Document", foreign_keys=[document_id])
+    document: Mapped["Document"] = relationship(
+        "app.models.seo.Document", foreign_keys=[document_id], overlaps="tracked_pages"
+    )
     snapshots: Mapped[list["PageSnapshot"]] = relationship(
         "app.models.seo.PageSnapshot", back_populates="tracked_page", cascade="all, delete-orphan"
     )
