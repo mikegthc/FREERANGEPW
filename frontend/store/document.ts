@@ -580,7 +580,7 @@ export const useDocumentStore = defineStore('documents', () => {
       console.log(
         `[DEBUG] Automatically triggering processing for new document ${document_id}`
       )
-      const success = await processDocument(document_id)
+      /*const success = await processDocument(document_id)
       if (success) {
         console.log(
           `[DEBUG] Processing successfully triggered for document ${document_id}`
@@ -595,7 +595,7 @@ export const useDocumentStore = defineStore('documents', () => {
             'Document created but processing could not be started automatically',
           variant: 'destructive'
         })
-      }
+      }*/
     } catch (error) {
       console.error(
         `[DEBUG] Error triggering processing for document ${document_id}:`,

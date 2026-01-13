@@ -453,22 +453,6 @@ const isCreatingDocument = computed(() => {
   }
 })
 
-// Use reactive state from store for progress and tasks
-const documentProgress = computed(() => {
-  if (mode.value === 'seo_brief') {
-    return documentStore.documentProgress
-  } else {
-    return contentsStore.documentProgress
-  }
-})
-const documentTasks = computed(() => {
-  if (mode.value === 'seo_brief') {
-    return documentStore.documentTasks
-  } else {
-    return contentsStore.documentTasks
-  }
-})
-
 const route = useRoute()
 const tenantID = ref('')
 const filteredLanguage = ref('')
@@ -663,8 +647,6 @@ onMounted(async () => {
         filters: { ...getCurrentFilters(), tenant_id: tenantID.value }
       })
     }
-
-    documentStore.initializePolling()
   } else {
     // Content optimizer mode
     eventbus.on('contentDocumentCreated', contentDocumentCreated as any)
@@ -918,23 +900,6 @@ const dialogDescription = computed(() => {
   if (!documentToDelete.value) return ''
   return `Are you sure you want to delete "${documentToDelete.value.title}"? This action cannot be undone.`
 })
-
-const reprocessDocument = async (document_id: string) => {
-  try {
-    console.log(`[DEBUG] Starting reprocessing for document ${document_id}`)
-    const success = await documentStore.reprocessDocument(document_id)
-    console.log(`[DEBUG] Reprocess success:`, success)
-    return success
-  } catch (error) {
-    console.error('[DEBUG] Error reprocessing document:', error)
-    toast({
-      title: 'Error',
-      description: 'Failed to reprocess document',
-      variant: 'destructive'
-    })
-    return false
-  }
-}
 
 const documentCreated = async (payload: {
   document_id: string

@@ -257,7 +257,17 @@
       v-if="
         row.original.status === 'processing' ||
         row.original.status === 'running'
-      "></TableCell>
+      ">
+      <ProcessingStatus
+        :status="data?.status"
+        :progress="data?.progress"
+        :currentTask="data?.current_task"
+        :taskInfo="data?.task_info"
+        :compact="true"
+        :showSteps="false"
+        :showActions="false"
+        :showLabel="true" />
+    </TableCell>
   </TableRow>
 </template>
 
@@ -346,14 +356,44 @@ const pollFn = async () => {
   const response = await DocumentService.getDocumentProcessingStatus(
     row.original.id.toString()
   )
+  if (
+    response &&
+    (response.status === 'completed' || response.status === 'failed')
+  ) {
+    documentStore.changeDocumentStatus(
+      row.original.id.toString(),
+      response.status === 'completed' ? 'draft' : 'failed'
+    )
+  }
   return response
 }
 
-const { data, error, isPolling, stop } = usePolling(pollFn, 2000, {
-  immediate: true,
+const { data, start, stop, isPolling, error } = usePolling(pollFn, 2000, {
+  immediate: false,
   stopWhen: (data) => data.status === 'completed' || data.status === 'failed'
 })
 
-const isCompleted = computed(() => data.value?.status === 'completed')
-const isFailed = computed(() => data.value?.status === 'failed')
+watch(
+  () => row.original.status,
+  async (status) => {
+    if (status === 'initializing') {
+      const success = await DocumentService.processDocument(
+        row.original.id.toString()
+      )
+      if (success) {
+        documentStore.changeDocumentStatus(
+          row.original.id.toString(),
+          'processing'
+        )
+      } else {
+        documentStore.changeDocumentStatus(row.original.id.toString(), 'failed')
+      }
+    } else if (status === 'processing' || status === 'running') {
+      start()
+    } else if (status === 'completed' || status === 'draft') {
+      stop()
+    }
+  },
+  { immediate: true }
+)
 </script>
