@@ -33,7 +33,7 @@
               <span
                 class="text-2xl font-semibold mb-0.5"
                 :class="getScoreInfo(suggestion.score * 100).color">
-                {{ Math.round(suggestion.score * 100) }}%
+                {{ Math.round(suggestion.score * 100) }}
               </span>
               <span
                 class="text-[10px] text-muted-foreground uppercase tracking-wide">
@@ -84,6 +84,9 @@
                         difficulty and competitor gap, based on your global
                         weights.
                       </p>
+                      <TooltipArrow
+                        class="fill-primary"
+                        :width="8" />
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
@@ -128,6 +131,9 @@
                         keyword. Uses search volume, similarity, intent and
                         competitor gap, based on your global weights.
                       </p>
+                      <TooltipArrow
+                        class="fill-primary"
+                        :width="8" />
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
@@ -178,6 +184,9 @@
                         instead of another. Uses similarity and intent, based on
                         your global weights.
                       </p>
+                      <TooltipArrow
+                        class="fill-primary"
+                        :width="8" />
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
