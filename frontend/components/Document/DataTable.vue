@@ -612,7 +612,10 @@ const pagination = ref({
   pageSize: 100 //default page size
 })
 
-const applyCustomFilter = (value: any[] | string, columnId: string) => {
+const applyCustomFilter = async (value: any[] | string, columnId: string) => {
+  // Use the existing table loading skeleton while filters are applied
+  loading.value = true
+
   const filters = [...table.getState().columnFilters]
   const existingFilterIndex = filters.findIndex(
     (filter) => filter.id === columnId
@@ -636,6 +639,13 @@ const applyCustomFilter = (value: any[] | string, columnId: string) => {
 
   // Reset pagination to first page when filter changes
   pagination.value = { pageIndex: 0, pageSize }
+
+  await nextTick()
+
+  // Brief delay so users can perceive the skeleton when filters change quickly
+  setTimeout(() => {
+    loading.value = false
+  }, 150)
 }
 
 const table = useVueTable({
