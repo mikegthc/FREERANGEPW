@@ -81,6 +81,7 @@
             placeholder="Search..."
             class="h-7 text-xs pl-7 pr-2 py-1" />
         </div>
+        <ContentSideMenuKeywordFilterPopover @applyFilters="applyFilters" />
       </div>
     </div>
     <div class="flex p-4 flex-col items-start self-stretch overflow-auto">
@@ -238,7 +239,7 @@
 <script lang="ts" setup>
 import {
   LucideCopy,
-  LucideInfo,
+  LucideSlidersHorizontal,
   LucideListX,
   LucideLoader,
   LucideMoveDiagonal,
@@ -262,6 +263,12 @@ const seoStructureStore = useSeoStructureStore()
 
 const usedStatusFilter = ref('ALL')
 const searchQuery = ref('')
+
+// Filter state for advanced filters
+type MetricLevel = 'High' | 'Medium' | 'Low'
+const rankabilityFilters = ref<MetricLevel[]>([])
+const opportunityFilters = ref<MetricLevel[]>([])
+const strategicFitFilters = ref<MetricLevel[]>([])
 
 // Get density calculated keywords from store
 const { densityCalculatedKeywords, wordCount } = storeToRefs(seoStructureStore)
@@ -295,13 +302,39 @@ const filteredKeywords = computed(() => {
     )
   }
 
-  // Filter by heading level
+  // Filter by usage status
   if (usedStatusFilter.value !== 'ALL') {
     if (usedStatusFilter.value === 'used') {
       filtered = filtered.filter((k: any) => k?.keywords_in_editor > 0)
     } else {
       filtered = filtered.filter((k: any) => k?.keywords_in_editor === 0)
     }
+  }
+
+  console.log(filtered)
+  console.log(rankabilityFilters.value)
+  console.log(opportunityFilters.value)
+  console.log(strategicFitFilters.value)
+
+  // Filter by rankability
+  if (rankabilityFilters.value.length > 0) {
+    filtered = filtered.filter((k: any) =>
+      rankabilityFilters.value.includes(k?.rankability_label as MetricLevel)
+    )
+  }
+
+  // Filter by opportunity
+  if (opportunityFilters.value.length > 0) {
+    filtered = filtered.filter((k: any) =>
+      opportunityFilters.value.includes(k?.opportunity_label as MetricLevel)
+    )
+  }
+
+  // Filter by strategic fit
+  if (strategicFitFilters.value.length > 0) {
+    filtered = filtered.filter((k: any) =>
+      strategicFitFilters.value.includes(k?.strategic_fit_label as MetricLevel)
+    )
   }
 
   return filtered
@@ -377,6 +410,17 @@ const countKeywordsEditor = (keyword: string) => {
   const matches = text.match(regex)
 
   return matches ? matches.length : 0
+}
+
+const applyFilters = (filters: {
+  rankabilityFilters: MetricLevel[]
+  opportunityFilters: MetricLevel[]
+  strategicFitFilters: MetricLevel[]
+}) => {
+  console.log(filters)
+  rankabilityFilters.value = filters.rankabilityFilters
+  opportunityFilters.value = filters.opportunityFilters
+  strategicFitFilters.value = filters.strategicFitFilters
 }
 
 const removeFromSuggestions = async (suggestion: KeywordData) => {
