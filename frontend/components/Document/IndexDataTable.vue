@@ -164,310 +164,13 @@
             <template v-if="table.getRowModel().rows?.length">
               <template
                 v-for="row in table.getRowModel().rows"
-                :key="`${row.original.id}-${row.original.status}-${row.original.updated_at}`">
-                <TableRow
-                  :data-state="row.getIsSelected() && 'selected'"
-                  class="h-14 hover:bg-muted/50 cursor-pointer"
-                  :class="tableRowClass(row)"
-                  @click="tableRowClicked(row, $event)">
-                  <TableCell class="p-4 py-3">
-                    <div class="flex items-center gap-4 group">
-                      <div class="relative">
-                        <div
-                          class="bg-blue-50 border border-blue-100 rounded-md w-10 h-10 flex items-center justify-center shrink-0 select-text"
-                          v-if="mode === 'seo_brief'">
-                          <LucideFileChartColumn
-                            class="w-6 h-6 text-blue-600" />
-                        </div>
-                        <div
-                          class="bg-amber-50 border border-amber-100 rounded-md w-10 h-10 flex items-center justify-center shrink-0 select-text"
-                          v-else>
-                          <LucideFilePen class="w-6 h-6 text-amber-700" />
-                          <TooltipProvider v-if="row.original.brief_display">
-                            <Tooltip>
-                              <TooltipTrigger as-child>
-                                <button class="absolute -bottom-1 -right-1">
-                                  <IconFileAnalyticsFilled
-                                    stroke-width="1"
-                                    class="w-4 h-4 text-blue-700" />
-                                </button>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                <p>
-                                  Uses SEO Brief:
-                                  <br />
-                                  #{{
-                                    getIDString(
-                                      String(row.original.brief_id),
-                                      'SB'
-                                    )
-                                  }}
-                                  - SEO Brief
-                                  {{
-                                    getIDString(
-                                      String(row.original.brief_id),
-                                      'SB'
-                                    )
-                                  }}
-                                  <br />
-                                  <NuxtLink
-                                    :to="`/documents/${row.original.brief_id}`"
-                                    class="text-white">
-                                    Go to SEO Brief →
-                                  </NuxtLink>
-                                </p>
-                              </TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
-                        </div>
-                      </div>
-                      <div class="flex items-center gap-4">
-                        <div class="flex flex-col self-stretch gap-0">
-                          <div class="text-xs text-muted-foreground">
-                            {{
-                              getIDString(
-                                String(row.original.id),
-                                mode === 'seo_brief' ? '#SB' : '#CO'
-                              )
-                            }}
-                          </div>
-                          <div class="font-semibold flex items-center gap-2">
-                            <span class="font-normal text-foreground truncate">
-                              {{ row.original.title }}
-                            </span>
-                            <div
-                              class="flex h-4 py-0 px-1.5 justify-center items-center text-xs color-bg-elevated rounded-3xl color-text-muted uppercase">
-                              <TooltipProvider>
-                                <Tooltip>
-                                  <TooltipTrigger as-child>
-                                    <span>
-                                      {{ row.original.language }}
-                                    </span>
-                                  </TooltipTrigger>
-                                  <TooltipContent>
-                                    <p>
-                                      {{ languages[row.original.language] }}
-                                    </p>
-                                  </TooltipContent>
-                                </Tooltip>
-                              </TooltipProvider>
-                            </div>
-                            <div>
-                              <div
-                                class="relative flex items-center justify-center group">
-                                <TooltipProvider>
-                                  <Tooltip>
-                                    <TooltipTrigger as-child>
-                                      <span
-                                        style="width: 16px; height: 16px"
-                                        :class="`overflow-hidden h-4 rounded-full opacity-50 fi fis fi-${(
-                                          row.original.country || ''
-                                        ).toLowerCase()}`"
-                                        :aria-label="`fi fi-${(
-                                          row.original.country || ''
-                                        ).toUpperCase()}`"></span>
-                                    </TooltipTrigger>
-                                    <TooltipContent>
-                                      <p>
-                                        {{
-                                          countries[
-                                            row.original.country.toLowerCase()
-                                          ]
-                                        }}
-                                      </p>
-                                    </TooltipContent>
-                                  </Tooltip>
-                                </TooltipProvider>
-                              </div>
-                            </div>
-                          </div>
-                          <div class="flex items-center gap-2 color-text-muted">
-                            <span class="line-clamp-1">
-                              {{ row.original.focus_keyword }}
-                            </span>
-                          </div>
-                          <div class="flex items-center gap-1.5 group">
-                            <span
-                              class="truncate text-muted-foreground text-xs group-hover:text-foreground transition-colors">
-                              {{ row.original.tracked_page_url }}
-                            </span>
-                            <a
-                              class="invisible group-hover:visible"
-                              @click.stop
-                              :href="row.original.tracked_page_url || ''"
-                              target="_blank">
-                              <LucideExternalLink class="w-3 h-3" />
-                            </a>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div
-                      class="flex flex-col items-center justify-center w-full gap-2 color-text-muted py-4 px-2 text-sm min-w-[140px]">
-                      <DocumentIndexDataTableCellProject
-                        :project-id="row.original.project_id"
-                        :document-id="Number(row.original.id)" />
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div
-                      class="flex flex-col items-center justify-center w-full gap-2 color-text-muted py-4 px-2 text-xs">
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger as-child>
-                            <Avatar class="h-8 w-8">
-                              <AvatarFallback
-                                :title="row.original.created_by_name || ''">
-                                {{
-                                  getInitials(
-                                    row.original.created_by_name || ''
-                                  )
-                                }}
-                              </AvatarFallback>
-                            </Avatar>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p>
-                              {{ row.original.created_by_name }}
-                            </p>
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    </div>
-                  </TableCell>
-                  <TableCell v-if="mode === 'seo_brief' && isMultipleTenants">
-                    <div>
-                      {{ getTenantName(row.original.tenant_id) }}
-                    </div>
-                  </TableCell>
-                  <TableCell
-                    v-if="
-                      row.original.status !== 'processing' &&
-                      row.original.status !== 'running'
-                    ">
-                    <div>
-                      <TooltipProvider>
-                        <Tooltip>
-                          <TooltipTrigger as-child>
-                            <span>
-                              {{ formatRelativeTime(row.original.created_at) }}
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            <p>
-                              <strong>Created:</strong>
-                              {{ formatDateTime(row.original.created_at) }}
-                              <br />
-                              <strong>Updated:</strong>
-                              {{ formatDateTime(row.original.updated_at) }}
-                            </p>
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    </div>
-                  </TableCell>
-                  <TableCell
-                    v-if="
-                      row.original.status !== 'processing' &&
-                      row.original.status !== 'running'
-                    ">
-                    <TooltipProvider v-if="row.original.status === 'failed'">
-                      <Tooltip>
-                        <TooltipTrigger as-child>
-                          <div
-                            class="inline-flex items-center gap-1 py-0.5 px-2 capitalize rounded-md bg-red-50 text-red-700">
-                            <LucideXCircle
-                              v-if="row.original.status === 'failed'"
-                              :size="14" />
-                            {{ row.original.status }}
-                          </div>
-                        </TooltipTrigger>
-                        <TooltipContent class="max-w-sm">
-                          <p>
-                            {{
-                              row.original.analysis_metadata?.process_error ||
-                              'Report creation failed'
-                            }}
-                          </p>
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                    <div
-                      v-else
-                      class="inline-flex items-center gap-1 py-0.5 px-2 capitalize rounded-md"
-                      :class="{
-                        'bg-green-50 text-green-700':
-                          row.original.status === 'completed',
-                        'bg-yellow-50 text-yellow-700':
-                          row.original.status === 'draft'
-                      }">
-                      <LucideCheckCircle2
-                        v-if="row.original.status === 'completed'"
-                        :size="14" />
-                      <LucideCircleDotDashed
-                        v-if="row.original.status === 'draft'"
-                        :size="14" />
-                      {{ row.original.status }}
-                    </div>
-                  </TableCell>
-                  <TableCell
-                    class="w-10"
-                    v-if="
-                      row.original.status !== 'processing' &&
-                      row.original.status !== 'running'
-                    ">
-                    <div class="flex">
-                      <DropdownMenu>
-                        <DropdownMenuTrigger as-child>
-                          <Button
-                            :variant="'ghost'"
-                            class="h-8 w-8 p-0"
-                            aria-label="Actions">
-                            <LucideMoreHorizontal class="w-4 h-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent>
-                          <DropdownMenuItem
-                            @click="documentToDelete = row.original"
-                            class="text-red-600">
-                            <LucideTrash class="mr-2 h-4 w-4" />
-                            Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  </TableCell>
-
-                  <TableCell
-                    :colspan="3"
-                    class="py-2"
-                    v-if="
-                      row.original.status === 'processing' ||
-                      row.original.status === 'running'
-                    ">
-                    <ProcessingStatus
-                      :status="row.original.status"
-                      :progress="
-                        documentProgress[row.original.id.toString()] || 0
-                      "
-                      :currentTask="
-                        documentTasks[row.original.id.toString()]
-                          ?.currentTask || ''
-                      "
-                      :taskInfo="documentTasks[row.original.id.toString()]"
-                      :compact="true"
-                      :showSteps="false"
-                      :showActions="false"
-                      :showLabel="true" />
-                  </TableCell>
-                </TableRow>
-                <TableRow v-if="row.getIsExpanded()">
-                  <TableCell :colspan="row.getAllCells().length">
-                    {{ JSON.stringify(row.original) }}
-                  </TableCell>
-                </TableRow>
+                :key="`${row.original.id}-${row.original.status}`">
+                <DocumentIndexDataTableRow
+                  :row="row"
+                  :mode="mode"
+                  :isMultipleTenants="isMultipleTenants"
+                  @deleteDocument="deleteDocument"
+                  @renameDocument="renameDocument" />
               </template>
             </template>
 
@@ -563,6 +266,11 @@
       </DialogFooter>
     </DialogContent>
   </Dialog>
+  <DocumentEditForm
+    @modal-closed="clearRename"
+    :document="documentToRename"
+    :mode="mode"
+    @updateDocument="handleRename" />
 </template>
 
 <script setup lang="ts">
@@ -639,6 +347,8 @@ import Button from '../ui/button/Button.vue'
 import { eventbus } from '~/utils/eventbus'
 import { getIDString, getInitials, formatRelativeTime } from '~/utils'
 import { countries, languages, statuses } from '~/constants/general'
+import type { ContentDocument } from '~/types/content'
+import { DocumentService } from '~/services/documentService'
 
 // Props
 const props = defineProps<{
@@ -686,7 +396,7 @@ interface BriefMetadata {
   processing_type: string
 }
 
-interface ApiDocument {
+export interface ApiDocument {
   id: string | number
   brief_display?: boolean
   tenant_id: number
@@ -749,22 +459,6 @@ const isCreatingDocument = computed(() => {
     return documentStore.isCreatingDocument
   } else {
     return false // contentsStore doesn't have this property
-  }
-})
-
-// Use reactive state from store for progress and tasks
-const documentProgress = computed(() => {
-  if (mode.value === 'seo_brief') {
-    return documentStore.documentProgress
-  } else {
-    return contentsStore.documentProgress
-  }
-})
-const documentTasks = computed(() => {
-  if (mode.value === 'seo_brief') {
-    return documentStore.documentTasks
-  } else {
-    return contentsStore.documentTasks
   }
 })
 
@@ -962,8 +656,6 @@ onMounted(async () => {
         filters: { ...getCurrentFilters(), tenant_id: tenantID.value }
       })
     }
-
-    documentStore.initializePolling()
   } else {
     // Content optimizer mode
     eventbus.on('contentDocumentCreated', contentDocumentCreated as any)
@@ -1218,23 +910,6 @@ const dialogDescription = computed(() => {
   return `Are you sure you want to delete "${documentToDelete.value.title}"? This action cannot be undone.`
 })
 
-const reprocessDocument = async (document_id: string) => {
-  try {
-    console.log(`[DEBUG] Starting reprocessing for document ${document_id}`)
-    const success = await documentStore.reprocessDocument(document_id)
-    console.log(`[DEBUG] Reprocess success:`, success)
-    return success
-  } catch (error) {
-    console.error('[DEBUG] Error reprocessing document:', error)
-    toast({
-      title: 'Error',
-      description: 'Failed to reprocess document',
-      variant: 'destructive'
-    })
-    return false
-  }
-}
-
 const documentCreated = async (payload: {
   document_id: string
   tenant_id?: string
@@ -1295,5 +970,39 @@ const tableRowClass = (row: Row<ApiDocument>) => {
   } else if (row.original.status === 'completed') {
     return 'cursor-pointer'
   }
+}
+
+const deleteDocument = (document: ApiDocument) => {
+  documentToDelete.value = document
+}
+
+//Rename Document
+
+const documentToRename = ref<Document | ContentDocument | null>(null)
+
+const renameDocument = (document: Document | ContentDocument) => {
+  documentToRename.value = document
+}
+
+const handleRename = async (payload: any) => {
+  if (!documentToRename.value || !('id' in documentToRename.value)) return
+  const documentId = documentToRename.value.id
+
+  if (mode.value === 'seo_brief') {
+    await DocumentService.updateDocument(documentId.toString(), payload)
+    console.log(documentId.toString())
+    documentStore.updateDocument(documentId.toString(), payload)
+  } else {
+    await DocumentService.updateContentDocument(documentId, payload)
+    contentsStore.updateContentDocument(documentId.toString(), payload)
+  }
+  documentToRename.value = null
+  toast({
+    title: 'Document Updated Successfully'
+  })
+}
+
+const clearRename = () => {
+  documentToRename.value = null
 }
 </script>

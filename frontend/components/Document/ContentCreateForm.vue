@@ -235,11 +235,10 @@ const onSubmitWithoutBrief = form.handleSubmit(async (values) => {
   console.log('Form submit with values:', values)
   isOpen.value = false
   try {
-    const payload = { brief: { ...values } }
+    const payload = { brief: { ...values, display: false } }
 
     if (!payload.brief.title) {
       payload.brief.title = payload.brief.focus_keyword
-      payload.brief.display = false
     }
 
     const response = await DocumentService.addContentDocument(payload)

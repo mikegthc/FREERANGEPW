@@ -10,7 +10,10 @@
         <div
           :class="[
             'w-2 h-2 rounded-full',
-            status === 'processing' || status === 'running'
+            status === 'processing' ||
+            status === 'running' ||
+            status === 'initializing' ||
+            status === 'initialized'
               ? 'bg-blue-500 animate-pulse'
               : status === 'completed'
               ? 'bg-green-500'
@@ -58,7 +61,12 @@
       <div class="flex items-center justify-between mb-4">
         <div class="flex items-center gap-2">
           <div
-            v-if="status === 'processing' || status === 'running'"
+            v-if="
+              status === 'processing' ||
+              status === 'running' ||
+              status === 'initializing' ||
+              status === 'initialized'
+            "
             class="flex gap-2 items-center">
             <LucideLoader2 class="h-4 w-4 text-blue-500 animate-spin" />
             <span class="font-medium">Processing...</span>
@@ -298,6 +306,8 @@ const processingSteps = [
 const statusLabel = computed(() => {
   switch (props.status) {
     case 'processing':
+    case 'initializing':
+    case 'initialized':
     case 'running':
       return 'Processing'
     case 'completed':
