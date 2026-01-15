@@ -464,7 +464,6 @@ export const useDocumentStore = defineStore('documents', () => {
     document_id: string,
     scoreConstants: number[]
   ) => {
-    console.log(scoreConstants)
     const data: any = await $fetch(`/api/documents/${document_id}/metadata`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -522,7 +521,7 @@ export const useDocumentStore = defineStore('documents', () => {
       const response = await api.processDocument(document_id)
 
       if (response) {
-        changeDocumentStatus(document_id, 'processing')
+        updateDocument(document_id, { status: 'processing' })
         return true
       }
       return false
@@ -559,14 +558,18 @@ export const useDocumentStore = defineStore('documents', () => {
     }
   }
 
-  const changeDocumentStatus = async (document_id: string, status: string) => {
-    // Find the document in the store and update its status
+  const updateDocument = async (
+    document_id: string,
+    updates: Partial<Document>
+  ) => {
+    console.log(document_id)
+    // Find the document in the store and update specified fields
     const docIndex = documents.value.findIndex(
       (d) => d.id.toString() === document_id
     )
     if (docIndex !== -1) {
       documents.value = documents.value.map((doc, index) =>
-        index === docIndex ? { ...doc, status: status } : doc
+        index === docIndex ? { ...doc, ...updates } : doc
       )
     }
   }
@@ -622,7 +625,7 @@ export const useDocumentStore = defineStore('documents', () => {
     getDocument,
     createDocument,
     deleteDocument,
-    changeDocumentStatus,
+    updateDocument,
     processDocument,
     updateSectionText,
     updateSectionDisplay,

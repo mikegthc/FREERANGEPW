@@ -113,12 +113,24 @@ export const useContentsStore = defineStore('contents', () => {
     }
   }
 
+  const updateContentDocument = async (document_id: string, payload: any) => {
+    const docIndex = contentDocuments.value.findIndex(
+      (d) => d.id.toString() === document_id
+    )
+    if (docIndex !== -1) {
+      contentDocuments.value = contentDocuments.value.map((doc, index) =>
+        index === docIndex ? { ...doc, ...payload } : doc
+      )
+    }
+  }
+
   return {
     contentDocuments,
     isLoading,
     paginationStatus,
     documentsFetched,
     documentFilterParameters,
+    updateContentDocument,
     fetchContentDocuments,
     deleteContentDocument,
     handleContentDocumentCreated,

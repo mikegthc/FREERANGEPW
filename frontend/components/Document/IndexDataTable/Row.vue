@@ -240,6 +240,10 @@
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
+            <DropdownMenuItem @click="emit('renameDocument', row.original)">
+              <LucideFileEdit class="mr-2 h-4 w-4" />
+              Rename
+            </DropdownMenuItem>
             <DropdownMenuItem
               @click="emit('deleteDocument', row.original)"
               class="text-red-600">
@@ -283,7 +287,8 @@ import {
   LucideFileChartColumn,
   LucideFilePen,
   LucideExternalLink,
-  LucideCircleDotDashed
+  LucideCircleDotDashed,
+  LucideFileEdit
 } from 'lucide-vue-next'
 import { IconFileAnalyticsFilled } from '@tabler/icons-vue'
 
@@ -311,6 +316,7 @@ import type { ApiDocument } from '../IndexDataTable.vue'
 import { usePolling } from '~/composables/usePolling'
 import { DocumentService } from '~/services/documentService'
 import { useContentsStore } from '~/store/contents'
+import type { ContentDocument } from '~/types/content'
 
 const documentStore = useDocumentStore()
 const contentsStore = useContentsStore()
@@ -333,6 +339,7 @@ const { row, mode, isMultipleTenants } = defineProps<{
 
 const emit = defineEmits<{
   (e: 'deleteDocument', document: ApiDocument): void
+  (e: 'renameDocument', document: Document | ContentDocument): void
 }>()
 
 const tableRowClass = (row: Row<ApiDocument>) => {
@@ -399,10 +406,9 @@ const pollFn = async () => {
     response &&
     (response.status === 'completed' || response.status === 'failed')
   ) {
-    documentStore.changeDocumentStatus(
-      row.original.id.toString(),
-      response.status === 'completed' ? 'draft' : 'failed'
-    )
+    documentStore.updateDocument(row.original.id.toString(), {
+      status: response.status === 'completed' ? 'draft' : 'failed'
+    })
   }
   return response
 }
@@ -423,15 +429,13 @@ watch(
         )
 
         if (success) {
-          documentStore.changeDocumentStatus(
-            row.original.id.toString(),
-            'processing'
-          )
+          documentStore.updateDocument(row.original.id.toString(), {
+            status: 'processing'
+          })
         } else {
-          documentStore.changeDocumentStatus(
-            row.original.id.toString(),
-            'failed'
-          )
+          documentStore.updateDocument(row.original.id.toString(), {
+            status: 'failed'
+          })
         }
       } else {
         success = await DocumentService.processContentDocument(

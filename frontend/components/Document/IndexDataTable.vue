@@ -168,7 +168,9 @@
                 <DocumentIndexDataTableRow
                   :row="row"
                   :mode="mode"
-                  :isMultipleTenants="isMultipleTenants" />
+                  :isMultipleTenants="isMultipleTenants"
+                  @deleteDocument="deleteDocument"
+                  @renameDocument="renameDocument" />
               </template>
             </template>
 
@@ -264,6 +266,11 @@
       </DialogFooter>
     </DialogContent>
   </Dialog>
+  <DocumentEditForm
+    @modal-closed="clearRename"
+    :document="documentToRename"
+    :mode="mode"
+    @updateDocument="handleRename" />
 </template>
 
 <script setup lang="ts">
@@ -340,6 +347,8 @@ import Button from '../ui/button/Button.vue'
 import { eventbus } from '~/utils/eventbus'
 import { getIDString, getInitials, formatRelativeTime } from '~/utils'
 import { countries, languages, statuses } from '~/constants/general'
+import type { ContentDocument } from '~/types/content'
+import { DocumentService } from '~/services/documentService'
 
 // Props
 const props = defineProps<{
@@ -961,5 +970,39 @@ const tableRowClass = (row: Row<ApiDocument>) => {
   } else if (row.original.status === 'completed') {
     return 'cursor-pointer'
   }
+}
+
+const deleteDocument = (document: ApiDocument) => {
+  documentToDelete.value = document
+}
+
+//Rename Document
+
+const documentToRename = ref<Document | ContentDocument | null>(null)
+
+const renameDocument = (document: Document | ContentDocument) => {
+  documentToRename.value = document
+}
+
+const handleRename = async (payload: any) => {
+  if (!documentToRename.value || !('id' in documentToRename.value)) return
+  const documentId = documentToRename.value.id
+
+  if (mode.value === 'seo_brief') {
+    await DocumentService.updateDocument(documentId.toString(), payload)
+    console.log(documentId.toString())
+    documentStore.updateDocument(documentId.toString(), payload)
+  } else {
+    await DocumentService.updateContentDocument(documentId, payload)
+    contentsStore.updateContentDocument(documentId.toString(), payload)
+  }
+  documentToRename.value = null
+  toast({
+    title: 'Document Updated Successfully'
+  })
+}
+
+const clearRename = () => {
+  documentToRename.value = null
 }
 </script>
