@@ -337,9 +337,9 @@ async def get_authorized_brief(
     return brief
 
 
-@router.post("/{document_id}/process", response_model=BriefInDB)
+@router.post("/{brief_id}/process", response_model=BriefInDB)
 async def process_brief(
-    document_id: int,
+    brief_id: int,
     request: Request,
     force: bool = False,  # Add force parameter with default False
     db: AsyncSession = Depends(get_db),
@@ -371,6 +371,7 @@ async def process_brief(
     Raises:
         HTTPException: If brief not found or user doesn't have permission
     """
+    document_id = brief_id
     try:
         # Clear previous job results before reprocessing
         redis = request.app.state.arq_redis

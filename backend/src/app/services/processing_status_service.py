@@ -318,7 +318,7 @@ class StaleJobRecovery:
             from src.app.api.v1.seo.brief import process_brief
 
             await process_brief(
-                document_id=self.document.id,
+                self.document.id,
                 request=request,
                 force=True,
                 db=db,
