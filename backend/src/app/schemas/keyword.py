@@ -6,16 +6,15 @@ from pydantic import BaseModel, Field, field_validator
 
 # Base Schemas
 class KeywordBase(BaseModel):
-    """Base schema for keywords."""
-
-    keyword_text: str = Field(..., min_length=1, max_length=500)
-    language: str = Field(..., min_length=2, max_length=5)
-    volume: int | None = Field(None, ge=0)
-    kd: int | None = Field(None, ge=0, le=100)
-    score: float | None = Field(None, ge=0.0, le=1.0)  # Normalized score (0-1)
-    suggested: bool = Field(default=False)
-    ai_suggested: bool = Field(default=False)
+    keyword_text: str | None = Field(default=None, min_length=1, max_length=500)
+    language: str | None = Field(default=None, min_length=2, max_length=5)
+    volume: int | None = Field(default=None, ge=0)
+    kd: int | None = Field(default=None, ge=0, le=100)
+    score: float | None = Field(default=None, ge=0.0, le=1.0)
+    suggested: bool | None = None
+    ai_suggested: bool | None = None
     competitor_usage: dict[str, Any] | None = None
+    cosine_similarity: float | None = Field(default=None, ge=0.0, le=1.0)
 
     @field_validator("competitor_usage")
     def validate_competitor_usage(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -48,9 +47,9 @@ class BriefKeywordBase(BaseModel):
 
     document_id: int
     keyword_id: int
-    volume: int | None = Field(None, ge=0)
-    kd: int | None = Field(None, ge=0, le=100)  # Keyword Difficulty (0-100)
-    score: float | None = Field(None, ge=0.0, le=1.0)  # Normalized score (0-1)
+    volume: int | None = Field(default=None, ge=0)
+    kd: int | None = Field(default=None, ge=0, le=100)  # Keyword Difficulty (0-100)
+    score: float | None = Field(default=None, ge=0.0, le=1.0)  # Normalized score (0-1)
     suggested: bool = Field(default=False)
     ai_suggested: bool = Field(default=False)
     competitor_usage: dict[str, Any] | None = None
@@ -84,7 +83,10 @@ class BriefKeywordBase(BaseModel):
 class KeywordCreate(KeywordBase):
     """Schema for creating a keyword."""
 
-    ...
+    keyword_text: str = Field(..., min_length=1, max_length=500)
+    language: str = Field(..., min_length=2, max_length=5)
+    suggested: bool = Field(default=False)
+    ai_suggested: bool = Field(default=False)
 
 
 class BriefKeywordCreate(BriefKeywordBase):
@@ -96,44 +98,14 @@ class BriefKeywordCreate(BriefKeywordBase):
 class KeywordUpdate(KeywordBase):
     """Schema for updating a keyword."""
 
-    keyword_text: str | None = Field(None, min_length=1, max_length=500)
-    language: str | None = Field(None, min_length=2, max_length=5)
-    volume: int | None = Field(None, ge=0)
-    kd: int | None = Field(None, ge=0, le=100)
-    score: float | None = Field(None, ge=0.0, le=1.0)
-    suggested: bool | None = None
-    ai_suggested: bool | None = None
-    competitor_usage: dict[str, Any] | None = None
-    cosine_similarity: float | None = Field(None, ge=0.0, le=1.0)
-
-    @field_validator("competitor_usage")
-    def validate_competitor_usage(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
-        """Validate competitor usage data structure."""
-        if v is None:
-            return v
-
-        # Required fields
-        required_fields = {"top_10_count", "avg_position"}
-        if not all(field in v for field in required_fields):
-            raise ValueError(f"competitor_usage must contain all required fields: {required_fields}")
-
-        # Validate top_10_count
-        if not isinstance(v["top_10_count"], int) or not 0 <= v["top_10_count"] <= 10:
-            raise ValueError("top_10_count must be an integer between 0 and 10")
-
-        # Validate avg_position
-        if not isinstance(v["avg_position"], (int, float)) or not 0 <= v["avg_position"] <= 100:
-            raise ValueError("avg_position must be a number between 0 and 100")
-
-        return v
-
+    ...
 
 class BriefKeywordUpdate(BaseModel):
     """Schema for updating a brief keyword."""
 
-    volume: int | None = Field(None, ge=0)
-    kd: int | None = Field(None, ge=0, le=100)
-    score: float | None = Field(None, ge=0.0, le=1.0)
+    volume: int | None = Field(default=None, ge=0)
+    kd: int | None = Field(default=None, ge=0, le=100)
+    score: float | None = Field(default=None, ge=0.0, le=1.0)
     suggested: bool | None = None
     ai_suggested: bool | None = None
     competitor_usage: dict[str, Any] | None = None
@@ -230,8 +202,8 @@ class KeywordSuggestionResponse(BaseModel):
 
     keyword: str
     relevance_score: float = Field(..., ge=0.0, le=1.0)
-    volume: int | None = Field(None, ge=0)
-    difficulty: int | None = Field(None, ge=0, le=100)
-    competitor_count: int | None = Field(None, ge=0)
+    volume: int | None = Field(default=None, ge=0)
+    difficulty: int | None = Field(default=None, ge=0, le=100)
+    competitor_count: int | None = Field(default=None, ge=0)
 
     model_config = {"from_attributes": True}

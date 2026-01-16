@@ -4,8 +4,8 @@ from pydantic import BaseModel, Field
 
 
 class TenantBase(BaseModel):
-    name: str | None = Field(None, min_length=1, max_length=255)
-    domain: str | None = Field(None, min_length=1, max_length=255)
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    domain: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
 
 

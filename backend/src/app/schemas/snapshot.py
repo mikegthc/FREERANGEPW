@@ -43,16 +43,16 @@ class PageSnapshotCreate(PageSnapshotBase):
 class SnapshotHeadingUpdate(BaseModel):
     """Schema for updating a snapshot heading."""
 
-    level: int | None = Field(None, ge=1, le=6)
-    text: str | None = Field(None, min_length=1)
-    position: int | None = Field(None, ge=0)
+    level: int | None = Field(default=None, ge=1, le=6)
+    text: str | None = Field(default=None, min_length=1)
+    position: int | None = Field(default=None, ge=0)
 
 
 class PageSnapshotUpdate(BaseModel):
     """Schema for updating a page snapshot."""
 
     tracked_page_id: int | None = None
-    url: str | None = Field(None, min_length=1, max_length=2048)
+    url: str | None = Field(default=None, min_length=1, max_length=2048)
     metadata: dict[str, Any] | None = None
 
 

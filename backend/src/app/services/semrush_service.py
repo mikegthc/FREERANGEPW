@@ -59,7 +59,7 @@ class SemrushKeywordDataRequest(BaseModel):
 
 class SemrushKeywordResponse(BaseModel):
     data: list[dict[str, Any]] = Field(default_factory=list, description="The list of related keywords")
-    error: str | None = Field(None, description="The error message, if any")
+    error: str | None = Field(default=None, description="The error message, if any")
 
 
 class SemrushService:
@@ -321,6 +321,8 @@ class SemrushService:
                                 if len(row_values) > 2 and row_values[2]
                                 else None
                             )
+                            if kd == 0:
+                                kd = None
                         except (ValueError, TypeError):
                             kd = None
 

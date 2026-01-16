@@ -365,7 +365,7 @@ async def process_competitor_scraping_generic(
                 if ca:
                     if not ca.analysis_metadata:
                         ca.analysis_metadata = {}
-                    serp = {}
+                    serp: dict[str, Any] = {}
                     if isinstance(ca.analysis_metadata, dict):
                         serp = ca.analysis_metadata.get("serp_search", {}) or {}
                     results = serp.get("results") if isinstance(serp, dict) else []
@@ -425,6 +425,7 @@ async def process_ai_insights_generic(
         }
 
         async with optimized_transaction_pattern() as session:
+            doc: KeywordAnalysis | CompetitorAnalysis | None
             if doc_type == DocumentType.KEYWORD_ANALYSIS:
                 doc = await session.get(KeywordAnalysis, document_id)
             elif doc_type == DocumentType.COMPETITOR_ANALYSIS:
