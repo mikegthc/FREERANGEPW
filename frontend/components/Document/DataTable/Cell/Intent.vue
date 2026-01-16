@@ -6,7 +6,7 @@
       <Tooltip>
         <TooltipTrigger as-child>
           <button
-            class="uppercase px-1 rounded-full w-4 h-4 text-center"
+            class="uppercase px-1 rounded-full w-4 h-4 text-center cursor-help"
             :class="intentClass(intent)">
             {{ intent }}
           </button>

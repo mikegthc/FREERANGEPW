@@ -17,14 +17,14 @@
                 class="text-xs font-medium whitespace-nowrap overflow-hidden text-ellipsis">
                 {{ contentStore.document?.title }}
               </h1>
-              <span
+              <div
                 class="text-[10px] font-medium bg-accent px-1 rounded-full text-muted-foreground shrink-0 u">
                 <TooltipProvider v-if="contentStore.document?.language">
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <span>
+                      <button class="cursor-help">
                         {{ contentStore.document?.language }}
-                      </span>
+                      </button>
                     </TooltipTrigger>
                     <TooltipContent>
                       <p>
@@ -33,14 +33,14 @@
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
-              </span>
+              </div>
 
               <div
                 class="rounded-full overflow-hidden shrink-0 opacity-50 w-3.5 h-3.5">
                 <TooltipProvider v-if="contentStore.document?.country">
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <div>
+                      <button class="cursor-help w-3.5 h-3.5">
                         <span
                           style="width: 16px; height: 16px"
                           :class="`overflow-hidden h-4 rounded-full fi fis fi-${(
@@ -49,7 +49,7 @@
                           :aria-label="`fi fi-${(
                             contentStore.document?.country || ''
                           ).toUpperCase()}`"></span>
-                      </div>
+                      </button>
                     </TooltipTrigger>
                     <TooltipContent>
                       <p>

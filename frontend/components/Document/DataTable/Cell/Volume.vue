@@ -3,9 +3,9 @@
   <TooltipProvider v-else>
     <Tooltip>
       <TooltipTrigger as-child>
-        <div class="flex justify-center w-full cursor-pointer text-base">
+        <button class="flex justify-center w-full cursor-help text-base">
           <LucideMinus :strokeWidth="1" />
-        </div>
+        </button>
       </TooltipTrigger>
       <TooltipContent><p>This data is not available.</p></TooltipContent>
     </Tooltip>

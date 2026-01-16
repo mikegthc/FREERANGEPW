@@ -3,7 +3,8 @@
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger as-child>
-          <button class="uppercase px-1 rounded-full w-4 h-4 text-center">
+          <button
+            class="uppercase px-1 rounded-full w-4 h-4 text-center cursor-help">
             <div
               class="w-3 h-3 rounded-full"
               :class="getStatusClass()"></div>
@@ -27,9 +28,7 @@
               <span v-else-if="(props.completedTasks || 0) >= 6">
                 Finalizing document...
               </span>
-              <span v-else>
-                Processing document...
-              </span>
+              <span v-else>Processing document...</span>
               <span v-if="props.processingProgress > 0">
                 ({{ Math.round(props.processingProgress) }}% complete)
               </span>
@@ -89,14 +88,17 @@ const displayTaskProgress = computed(() => {
 })
 
 const formatTaskName = (task: string) => {
-  if (!task) return '';
+  if (!task) return ''
   // No need to re-format if already formatted by parent component
-  if (task.includes(' ')) return task + ' in progress...';
-  
+  if (task.includes(' ')) return task + ' in progress...'
+
   // Convert snake_case to Title Case and add "in progress..."
-  return task.split('_')
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(' ') + ' in progress...'
+  return (
+    task
+      .split('_')
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+      .join(' ') + ' in progress...'
+  )
 }
 
 const getStatusClass = () => {
@@ -125,9 +127,11 @@ const tooltipTitle = () => {
 const tooltipText = () => {
   const statusMap: Record<string, string> = {
     completed: 'Document processing completed successfully.',
-    completed_with_warnings: 'Document processing completed with some warnings.',
-    processing: '',  // Empty since we'll show task progress instead
-    failed: 'Some sections of the document failed to load. You can still access it, but please try again later if needed.',
+    completed_with_warnings:
+      'Document processing completed with some warnings.',
+    processing: '', // Empty since we'll show task progress instead
+    failed:
+      'Some sections of the document failed to load. You can still access it, but please try again later if needed.',
     not_started: 'Document processing has not started yet.'
   }
   return statusMap[props.status.toLowerCase()] || ''

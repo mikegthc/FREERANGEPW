@@ -19,7 +19,7 @@
             <TooltipProvider v-if="row.original.brief_display">
               <Tooltip>
                 <TooltipTrigger as-child>
-                  <button class="absolute -bottom-1 -right-1">
+                  <button class="absolute -bottom-1 -right-1 cursor-help">
                     <IconFileAnalyticsFilled
                       stroke-width="1"
                       class="w-4 h-4 text-blue-700" />
@@ -63,9 +63,9 @@
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <span>
+                      <button class="cursor-help">
                         {{ row.original.language }}
-                      </span>
+                      </button>
                     </TooltipTrigger>
                     <TooltipContent>
                       <p>
@@ -80,14 +80,17 @@
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger as-child>
-                        <span
-                          style="width: 16px; height: 16px"
-                          :class="`overflow-hidden h-4 rounded-full opacity-50 fi fis fi-${(
-                            row.original.country || ''
-                          ).toLowerCase()}`"
-                          :aria-label="`fi fi-${(
-                            row.original.country || ''
-                          ).toUpperCase()}`"></span>
+                        <button class="cursor-help">
+                          <span
+                            class="h-4 rounded-full opacity-50 fi fis"
+                            style="width: 16px; height: 16px"
+                            :class="`fi-${(
+                              row.original.country || ''
+                            ).toLowerCase()}`"
+                            :aria-label="`fi fi-${(
+                              row.original.country || ''
+                            ).toUpperCase()}`"></span>
+                        </button>
                       </TooltipTrigger>
                       <TooltipContent>
                         <p>
@@ -135,11 +138,13 @@
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger as-child>
-              <Avatar class="h-8 w-8">
-                <AvatarFallback :title="row.original.created_by_name || ''">
-                  {{ getInitials(row.original.created_by_name || '') }}
-                </AvatarFallback>
-              </Avatar>
+              <button class="cursor-help">
+                <Avatar class="h-8 w-8">
+                  <AvatarFallback :title="row.original.created_by_name || ''">
+                    {{ getInitials(row.original.created_by_name || '') }}
+                  </AvatarFallback>
+                </Avatar>
+              </button>
             </TooltipTrigger>
             <TooltipContent>
               <p>
@@ -164,9 +169,9 @@
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger as-child>
-              <span>
+              <button class="cursor-help">
                 {{ formatRelativeTime(row.original.created_at) }}
-              </span>
+              </button>
             </TooltipTrigger>
             <TooltipContent>
               <p>
@@ -189,13 +194,13 @@
       <TooltipProvider v-if="row.original.status === 'failed'">
         <Tooltip>
           <TooltipTrigger as-child>
-            <div
-              class="inline-flex items-center gap-1 py-0.5 px-2 capitalize rounded-md bg-red-50 text-red-700">
+            <button
+              class="inline-flex items-center gap-1 py-0.5 px-2 capitalize rounded-md bg-red-50 text-red-700 cursor-help">
               <LucideXCircle
                 v-if="row.original.status === 'failed'"
                 :size="14" />
               {{ row.original.status }}
-            </div>
+            </button>
           </TooltipTrigger>
           <TooltipContent class="max-w-sm">
             <p>

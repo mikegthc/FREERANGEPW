@@ -48,10 +48,13 @@
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger as-child>
-                <LucideCopy
-                  :stroke-width="1"
+                <button
                   @click="copyToClipboard(suggestion.suggestion)"
-                  class="w-3 h-3 cursor-pointer text-gray-500" />
+                  class="w-3 h-3 cursor-pointer text-gray-500">
+                  <LucideCopy
+                    :stroke-width="1"
+                    class="w-3 h-3 cursor-pointer text-gray-500" />
+                </button>
               </TooltipTrigger>
               <TooltipContent>Copy to clipboard</TooltipContent>
             </Tooltip>

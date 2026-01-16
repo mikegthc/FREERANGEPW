@@ -72,10 +72,9 @@
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <div>
-                        <LucideInfo
-                          class="w-3.5 h-3.5 text-muted-foreground cursor-pointer" />
-                      </div>
+                      <button class="text-muted-foreground cursor-help">
+                        <LucideInfo class="w-3.5 h-3.5" />
+                      </button>
                     </TooltipTrigger>
                     <TooltipContent class="max-w-[240px]">
                       <p>
@@ -120,10 +119,9 @@
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <div>
-                        <LucideInfo
-                          class="w-3.5 h-3.5 text-muted-foreground cursor-pointer" />
-                      </div>
+                      <button class="text-muted-foreground cursor-help">
+                        <LucideInfo class="w-3.5 h-3.5" />
+                      </button>
                     </TooltipTrigger>
                     <TooltipContent class="max-w-[240px]">
                       <p>
@@ -173,10 +171,9 @@
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <div>
-                        <LucideInfo
-                          class="w-3.5 h-3.5 text-muted-foreground cursor-pointer" />
-                      </div>
+                      <button class="text-muted-foreground cursor-help">
+                        <LucideInfo class="w-3.5 h-3.5" />
+                      </button>
                     </TooltipTrigger>
                     <TooltipContent class="max-w-[240px]">
                       <p>
@@ -273,12 +270,12 @@
                     <TooltipProvider v-else>
                       <Tooltip>
                         <TooltipTrigger as-child>
-                          <div
-                            class="inline justify-center cursor-pointer text-base">
+                          <button
+                            class="inline justify-center cursor-help text-base">
                             <LucideMinus
                               class="w-4 h-4"
                               :strokeWidth="1" />
-                          </div>
+                          </button>
                         </TooltipTrigger>
                         <TooltipContent>
                           <p>This data is not available.</p>
@@ -303,11 +300,11 @@
                     <TooltipProvider v-else>
                       <Tooltip>
                         <TooltipTrigger as-child>
-                          <div class="inline-block cursor-pointer text-base">
+                          <button class="inline-block cursor-help text-base">
                             <LucideMinus
                               class="w-4 h-4"
                               :strokeWidth="1" />
-                          </div>
+                          </button>
                         </TooltipTrigger>
                         <TooltipContent>
                           <p>This data is not available.</p>
