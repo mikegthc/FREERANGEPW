@@ -14,11 +14,13 @@
         class="w-8 h-8 mr-2 text-sm font-bold flex items-center justify-center rounded-full">
         #{{ item.number }}
       </span>
-      <div class="flex flex-col">
+      <div class="flex flex-col flex-1 items-start">
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger as-child>
-              <span class="mr-2 cursor-pointer">{{ item.name }}</span>
+              <button class="mr-2 cursor-help inline-block">
+                {{ item.name }}
+              </button>
             </TooltipTrigger>
             <TooltipContent
               class="py-2 px-3"
@@ -96,7 +98,9 @@
         class="border-b-0">
         <AccordionTrigger class="font-semibold border-0">
           <div class="flex items-center gap-2">
-            <LucideLightbulb :size="16" :stroke-width="1.5" />
+            <LucideLightbulb
+              :size="16"
+              :stroke-width="1.5" />
             <span>Key Findings</span>
           </div>
         </AccordionTrigger>
@@ -104,10 +108,18 @@
           <DocumentCompetitorAnalysisGridIItemCollapse
             :modelValue="collapseOpenStates.kf"
             @update:modelValue="collapseModelUpdated($event, 'kf')">
-            <div v-if="item.ai_insights" class="text-xs">
+            <div
+              v-if="item.ai_insights"
+              class="text-xs">
               <div class="flex items-center mb-2">
-                <Badge variant="secondary" class="mr-2 text-[10px]">AI</Badge>
-                <span class="text-xs text-muted-foreground">AI-generated insights</span>
+                <Badge
+                  variant="secondary"
+                  class="mr-2 text-[10px]">
+                  AI
+                </Badge>
+                <span class="text-xs text-muted-foreground">
+                  AI-generated insights
+                </span>
               </div>
               <MarkdownViewer
                 v-if="typeof item.ai_insights === 'object' && (item.ai_insights as any).summary"
@@ -145,7 +157,9 @@
         class="border-b-0">
         <AccordionTrigger class="font-semibold border-0">
           <div class="flex items-center gap-2">
-            <LucideHeading1 :size="16" :stroke-width="1.5" />
+            <LucideHeading1
+              :size="16"
+              :stroke-width="1.5" />
             <span>Headlines</span>
           </div>
         </AccordionTrigger>
@@ -198,10 +212,13 @@
     :style="{ gridColumn: columnNumber, gridRow: 5 }">
     <div class="font-semibold flex items-center">
       <div class="flex items-center gap-2">
-        <LucideImage :size="16" :stroke-width="1.5" />
+        <LucideImage
+          :size="16"
+          :stroke-width="1.5" />
         <span>Images</span>
       </div>
-      <span class="color-bg-elevated ml-auto py-1 px-2 rounded-md min-w-[48px] text-center">
+      <span
+        class="color-bg-elevated ml-auto py-1 px-2 rounded-md min-w-[48px] text-center">
         {{ item.image_count || 0 }}
       </span>
     </div>
@@ -213,10 +230,13 @@
     :style="{ gridColumn: columnNumber, gridRow: 6 }">
     <div class="font-semibold flex items-center">
       <div class="flex items-center gap-2">
-        <LucideTable2 :size="16" :stroke-width="1.5" />
+        <LucideTable2
+          :size="16"
+          :stroke-width="1.5" />
         <span>Tables</span>
       </div>
-      <span class="color-bg-elevated ml-auto py-1 px-2 rounded-md min-w-[48px] text-center">
+      <span
+        class="color-bg-elevated ml-auto py-1 px-2 rounded-md min-w-[48px] text-center">
         {{ item.table_count || 0 }}
       </span>
     </div>
@@ -228,10 +248,13 @@
     :style="{ gridColumn: columnNumber, gridRow: 7 }">
     <div class="font-semibold flex items-center">
       <div class="flex items-center gap-2">
-        <LucideLink :size="16" :stroke-width="1.5" />
+        <LucideLink
+          :size="16"
+          :stroke-width="1.5" />
         <span>Internal links</span>
       </div>
-      <span class="color-bg-elevated ml-auto py-1 px-2 rounded-md min-w-[48px] text-center">
+      <span
+        class="color-bg-elevated ml-auto py-1 px-2 rounded-md min-w-[48px] text-center">
         {{ item.internal_links }}
       </span>
     </div>
@@ -243,10 +266,13 @@
     :style="{ gridColumn: columnNumber, gridRow: 8 }">
     <div class="font-semibold flex items-center">
       <div class="flex items-center gap-2">
-        <LucideExternalLink :size="16" :stroke-width="1.5" />
+        <LucideExternalLink
+          :size="16"
+          :stroke-width="1.5" />
         <span>External links</span>
       </div>
-      <span class="color-bg-elevated ml-auto py-1 px-2 rounded-md min-w-[48px] text-center">
+      <span
+        class="color-bg-elevated ml-auto py-1 px-2 rounded-md min-w-[48px] text-center">
         {{ item.external_links }}
       </span>
     </div>
@@ -254,12 +280,12 @@
 </template>
 
 <script lang="ts" setup>
-import { 
-  LucideMaximize2, 
-  LucideMinimize2, 
-  LucideImage, 
-  LucideTable2, 
-  LucideLink, 
+import {
+  LucideMaximize2,
+  LucideMinimize2,
+  LucideImage,
+  LucideTable2,
+  LucideLink,
   LucideExternalLink,
   LucideHeading1,
   LucideLightbulb
@@ -286,7 +312,10 @@ const emit = defineEmits([
 const formattedHeadline = ref('')
 
 watchEffect(async () => {
-  if (!props.item.heading_structure || !Array.isArray(props.item.heading_structure)) {
+  if (
+    !props.item.heading_structure ||
+    !Array.isArray(props.item.heading_structure)
+  ) {
     formattedHeadline.value = ''
     return
   }
@@ -294,12 +323,12 @@ watchEffect(async () => {
   try {
     // Process the heading structure array
     let headingsHtml = '<div class="text-xs heading-structure">'
-    
+
     props.item.heading_structure.forEach((heading) => {
       const level = heading.level || 1
       const text = heading.text || ''
       const margin = (level - 1) * 0.5
-      
+
       const colorClass =
         level === 1
           ? 'color-text-success'
@@ -308,18 +337,20 @@ watchEffect(async () => {
           : level === 3
           ? 'color-text-info'
           : ''
-      
+
+      //Todo: Refactor this to have better HTML structure
       headingsHtml += `<div class="heading-item h${level}" style="margin-left:${margin}em">
         <span class="heading-tag ${colorClass}">H${level}</span>
         <span class="heading-text">${text}</span>
       </div>`
     })
-    
+
     headingsHtml += '</div>'
     formattedHeadline.value = headingsHtml
   } catch (error) {
     console.error('Error formatting headings:', error)
-    formattedHeadline.value = '<div class="text-xs">Error displaying headings</div>'
+    formattedHeadline.value =
+      '<div class="text-xs">Error displaying headings</div>'
   }
 })
 

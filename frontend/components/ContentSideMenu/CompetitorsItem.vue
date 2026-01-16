@@ -16,7 +16,8 @@
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger as-child>
-                <span class="font-semibold truncate hover:underline">
+                <span
+                  class="font-semibold truncate hover:underline cursor-help">
                   {{ competitor.name }}
                 </span>
               </TooltipTrigger>
@@ -61,7 +62,7 @@
                 <Tooltip>
                   <TooltipTrigger as-child>
                     <button
-                      class="invisible group-hover:visible shrink-0"
+                      class="invisible group-hover:visible shrink-0 cursor-pointer"
                       @click.stop="copyToClipboard(competitor.title)">
                       <LucideCopy class="w-4 h-4" />
                     </button>
@@ -76,7 +77,7 @@
                 <Tooltip>
                   <TooltipTrigger as-child>
                     <button
-                      class="invisible group-hover:visible shrink-0"
+                      class="invisible group-hover:visible shrink-0 cursor-pointer"
                       @click.stop="
                         copyToClipboard(competitor.meta_description)
                       ">
@@ -105,7 +106,7 @@
                   <TooltipTrigger as-child>
                     <Button
                       @click="copyToClipboard(heading.text)"
-                      class="text-left text-xs color-text-muted px-2 py-1 h-6 flex invisible group-hover:visible"
+                      class="text-left text-xs color-text-muted px-2 py-1 h-6 flex invisible group-hover:visible cursor-pointer"
                       size="sm"
                       variant="link">
                       <LucideCopy

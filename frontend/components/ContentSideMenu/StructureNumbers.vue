@@ -3,7 +3,8 @@
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger as-child>
-          <div class="flex p-2 flex-col flex-1 items-center justify-center">
+          <button
+            class="flex p-2 flex-col flex-1 items-center justify-center cursor-help">
             <div class="color-text-muted text-xs">Words</div>
             <div class="flex gap-1 font-semibold items-center">
               <LucideCircle
@@ -14,7 +15,7 @@
             <span class="hidden text-xs color-text-muted">
               {{ suggestedWordCount }}
             </span>
-          </div>
+          </button>
         </TooltipTrigger>
         <TooltipContent>
           <p>Total number of words in the content</p>
@@ -27,8 +28,8 @@
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger as-child>
-          <div
-            class="flex p-2 flex-col flex-1 items-center border-l justify-center">
+          <button
+            class="flex p-2 flex-col flex-1 items-center border-l justify-center cursor-help">
             <div class="color-text-muted text-xs">Headers</div>
             <div class="flex gap-1 font-semibold items-center">
               <LucideCircle
@@ -39,7 +40,7 @@
             <span class="hidden text-xs color-text-muted">
               {{ suggestedHeadlineCount }}
             </span>
-          </div>
+          </button>
         </TooltipTrigger>
         <TooltipContent>
           <p>Total number of headings in the content</p>
@@ -52,8 +53,8 @@
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger as-child>
-          <div
-            class="flex p-2 flex-col flex-1 items-center border-l justify-center">
+          <button
+            class="flex p-2 flex-col flex-1 items-center border-l justify-center cursor-help">
             <div class="color-text-muted text-xs">Links</div>
             <div class="flex gap-1 font-semibold items-center">
               <LucideCircle
@@ -64,7 +65,7 @@
             <span class="hidden text-xs color-text-muted">
               {{ suggestedLinkCount }}
             </span>
-          </div>
+          </button>
         </TooltipTrigger>
         <TooltipContent>
           <p>Total number of internal and external links in the content</p>
