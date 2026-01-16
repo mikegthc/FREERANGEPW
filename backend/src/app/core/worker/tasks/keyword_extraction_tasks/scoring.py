@@ -386,8 +386,12 @@ async def score_keywords(
                 )
 
             # Step 2: Process keywords outside of transaction
-            weights = document.analysis_metadata.get(
-                "keyword_scoring_weights", settings.KEYWORD_SCORING_WEIGHTS
+            weights = (
+                document.analysis_metadata.get(
+                    "keyword_scoring_weights", settings.KEYWORD_SCORING_WEIGHTS
+                )
+                if document.analysis_metadata
+                else settings.KEYWORD_SCORING_WEIGHTS
             )
             # keep your existing normalization to avoid behaviour changes
             weights = [
