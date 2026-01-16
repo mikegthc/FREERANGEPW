@@ -208,7 +208,7 @@ async def get_tracked_pages(document_id: int) -> list[TrackedPage]:
             return list(result.scalars().all())
 
 
-async def get_competitors(document_id: int) -> list[BriefCompetitor]:
+async def get_competitors(document_id: int) -> Sequence[BriefCompetitor]:
     """Get competitors for a brief using optimized transaction pattern.
 
     Args:
@@ -224,7 +224,7 @@ async def get_competitors(document_id: int) -> list[BriefCompetitor]:
                     BriefCompetitor.document_id == document_id, BriefCompetitor.is_deleted == False
                 )
             )
-            return list(result.scalars().all())
+            return result.scalars().all()
 
 
 async def get_performance_metrics(document_id: int) -> PerformanceMetrics | None:
@@ -240,7 +240,8 @@ async def get_performance_metrics(document_id: int) -> PerformanceMetrics | None
         async with db.begin():
             result = await db.execute(
                 select(PerformanceMetrics)
-                .where(PerformanceMetrics.document_id == document_id)
+                .join(TrackedPage)
+                .where(TrackedPage.document_id == document_id)
                 .order_by(PerformanceMetrics.created_at.desc())
                 .limit(1)
             )

@@ -12,50 +12,48 @@ from src.app.schemas.base import BaseSchema
 class TrackedPageBase(BaseModel):
     """Base schema for tracked page."""
 
-    tenant_id: int
-    main_url: str = Field(..., min_length=1, max_length=255)
-    language: str | LanguageEnum
-    page_type: str | PageType
-    status: str | PageStatus = PageStatus.ACTIVE
+    tenant_id: int | None = None
+    main_url: str | None = Field(None, min_length=1, max_length=255)
+    language: str | LanguageEnum | None = None
+    page_type: str | PageType | None = None
+    status: str | PageStatus | None = PageStatus.ACTIVE
     kpi_data: dict | None = None
     brief_id: int | None = None
     title: str | None = None
     description: str | None = None
 
     @property
-    def language_value(self) -> str:
+    def language_value(self) -> str | None:
         if isinstance(self.language, str):
             return self.language
-        return self.language.value
+        return self.language.value if self.language else None
 
     @property
-    def page_type_value(self) -> str:
+    def page_type_value(self) -> str | None:
         if isinstance(self.page_type, str):
             return self.page_type
-        return self.page_type.value
+        return self.page_type.value if self.page_type else None
 
     @property
-    def status_value(self) -> str:
+    def status_value(self) -> str | None:
         if isinstance(self.status, str):
             return self.status
-        return self.status.value
+        return self.status.value if self.status else None
 
 
 class TrackedPageCreate(TrackedPageBase):
     """Schema for creating a tracked page."""
 
-    pass
+    tenant_id: int = Field(...)
+    main_url: str = Field(..., min_length=1, max_length=255)
+    language: str | LanguageEnum = Field(...)
+    page_type: str | PageType = Field(...)
 
 
 class TrackedPageUpdate(TrackedPageBase):
     """Schema for updating a tracked page."""
 
-    tenant_id: int | None = None
-    main_url: str | None = None
-    language: LanguageEnum | None = None
-    page_type: PageType | None = None
-    status: PageStatus | None = None
-    brief_id: int | None = None
+    ...
 
 
 class TrackedPageOut(BaseSchema, TrackedPageBase):

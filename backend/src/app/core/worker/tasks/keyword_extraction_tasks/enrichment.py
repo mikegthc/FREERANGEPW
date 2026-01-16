@@ -554,7 +554,6 @@ async def get_keyword_data_from_semrush(
                     request = SemrushKeywordDataRequest(
                         keywords=batch["keywords"],
                         database=document.country.value.lower(),
-                        display_limit=len(batch["keywords"]),
                     )
 
                     # Make API call with circuit breaker
