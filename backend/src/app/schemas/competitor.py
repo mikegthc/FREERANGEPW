@@ -58,7 +58,7 @@ class BriefCompetitorUpdate(BaseModel):
     """Schema for updating a brief competitor."""
 
     is_primary: bool | None = None
-    source: str | None = Field(None, pattern="^(serp|manual|suggested)$")
+    source: str | None = Field(default=None, pattern="^(serp|manual|suggested)$")
     latest_rank: int | None = None
     competitor_metadata: dict[str, Any] | None = None
 

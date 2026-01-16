@@ -13,7 +13,7 @@ class TrackedPageBase(BaseModel):
     """Base schema for tracked page."""
 
     tenant_id: int | None = None
-    main_url: str | None = Field(None, min_length=1, max_length=255)
+    main_url: str | None = Field(default=None, min_length=1, max_length=255)
     language: str | LanguageEnum | None = None
     page_type: str | PageType | None = None
     status: str | PageStatus | None = PageStatus.ACTIVE

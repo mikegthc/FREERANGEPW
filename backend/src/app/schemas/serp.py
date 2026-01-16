@@ -12,7 +12,7 @@ class SerpEntryBase(BaseModel):
     rank: int = Field(..., ge=1)
     url: str = Field(..., min_length=1, max_length=2048)
     domain: str = Field(..., min_length=1, max_length=255)
-    snippet: str | None = Field(None, min_length=1)
+    snippet: str | None = Field(default=None, min_length=1)
 
 
 class SerpQueryBase(BaseModel):
@@ -51,10 +51,10 @@ class SerpQueryCreate(BaseModel):
 class SerpEntryUpdate(BaseModel):
     """Schema for updating a SERP entry."""
 
-    rank: int | None = Field(None, ge=1)
-    url: str | None = Field(None, min_length=1, max_length=2048)
-    domain: str | None = Field(None, min_length=1, max_length=255)
-    snippet: str | None = Field(None, min_length=1)
+    rank: int | None = Field(default=None, ge=1)
+    url: str | None = Field(default=None, min_length=1, max_length=2048)
+    domain: str | None = Field(default=None, min_length=1, max_length=255)
+    snippet: str | None = Field(default=None, min_length=1)
 
 
 class SerpQueryUpdate(SerpQueryBase):

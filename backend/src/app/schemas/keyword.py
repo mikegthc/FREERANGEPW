@@ -6,8 +6,8 @@ from pydantic import BaseModel, Field, field_validator
 
 # Base Schemas
 class KeywordBase(BaseModel):
-    keyword_text: str | None = Field(None, min_length=1, max_length=500)
-    language: str | None = Field(None, min_length=2, max_length=5)
+    keyword_text: str | None = Field(default=None, min_length=1, max_length=500)
+    language: str | None = Field(default=None, min_length=2, max_length=5)
     volume: int | None = Field(default=None, ge=0)
     kd: int | None = Field(default=None, ge=0, le=100)
     score: float | None = Field(default=None, ge=0.0, le=1.0)
@@ -103,9 +103,9 @@ class KeywordUpdate(KeywordBase):
 class BriefKeywordUpdate(BaseModel):
     """Schema for updating a brief keyword."""
 
-    volume: int | None = Field(None, ge=0)
-    kd: int | None = Field(None, ge=0, le=100)
-    score: float | None = Field(None, ge=0.0, le=1.0)
+    volume: int | None = Field(default=None, ge=0)
+    kd: int | None = Field(default=None, ge=0, le=100)
+    score: float | None = Field(default=None, ge=0.0, le=1.0)
     suggested: bool | None = None
     ai_suggested: bool | None = None
     competitor_usage: dict[str, Any] | None = None
@@ -202,8 +202,8 @@ class KeywordSuggestionResponse(BaseModel):
 
     keyword: str
     relevance_score: float = Field(..., ge=0.0, le=1.0)
-    volume: int | None = Field(None, ge=0)
-    difficulty: int | None = Field(None, ge=0, le=100)
-    competitor_count: int | None = Field(None, ge=0)
+    volume: int | None = Field(default=None, ge=0)
+    difficulty: int | None = Field(default=None, ge=0, le=100)
+    competitor_count: int | None = Field(default=None, ge=0)
 
     model_config = {"from_attributes": True}

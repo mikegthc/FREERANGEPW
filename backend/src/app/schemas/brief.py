@@ -35,15 +35,15 @@ class BriefCreate(BriefBase):
 class BriefSectionUpdate(BaseModel):
     """Schema for updating a brief section."""
 
-    name: str | None = Field(None, min_length=1, max_length=100)
-    content: str | None = Field(None, min_length=1)
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    content: str | None = Field(default=None, min_length=1)
     display: bool | None = None
 
 
 class BriefUpdate(BaseModel):
     """Schema for updating an existing brief."""
 
-    title: str | None = Field(None, min_length=1, max_length=255)
+    title: str | None = Field(default=None, min_length=1, max_length=255)
     description: str | None = None
     status: str | None = None
     priority: int | None = None
