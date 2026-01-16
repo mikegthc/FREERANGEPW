@@ -321,6 +321,8 @@ class SemrushService:
                                 if len(row_values) > 2 and row_values[2]
                                 else None
                             )
+                            if kd == 0:
+                                kd = None
                         except (ValueError, TypeError):
                             kd = None
 

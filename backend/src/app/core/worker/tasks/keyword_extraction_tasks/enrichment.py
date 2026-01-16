@@ -617,6 +617,8 @@ async def get_keyword_data_from_semrush(
                             elif isinstance(kd, (int, float)):
                                 # Already a number, use as is
                                 kd = float(kd)
+                            elif kd is None:
+                                ...
                             else:
                                 logger.warning(f"Unexpected KD type: {type(kd).__name__}, value: {kd}")
                                 kd = None

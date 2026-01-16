@@ -8,13 +8,13 @@ from pydantic import BaseModel, Field, field_validator
 class KeywordBase(BaseModel):
     keyword_text: str | None = Field(None, min_length=1, max_length=500)
     language: str | None = Field(None, min_length=2, max_length=5)
-    volume: int | None = Field(None, ge=0)
-    kd: int | None = Field(None, ge=0, le=100)
-    score: float | None = Field(None, ge=0.0, le=1.0)
+    volume: int | None = Field(default=None, ge=0)
+    kd: int | None = Field(default=None, ge=0, le=100)
+    score: float | None = Field(default=None, ge=0.0, le=1.0)
     suggested: bool | None = None
     ai_suggested: bool | None = None
     competitor_usage: dict[str, Any] | None = None
-    cosine_similarity: float | None = Field(None, ge=0.0, le=1.0)
+    cosine_similarity: float | None = Field(default=None, ge=0.0, le=1.0)
 
     @field_validator("competitor_usage")
     def validate_competitor_usage(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -47,9 +47,9 @@ class BriefKeywordBase(BaseModel):
 
     document_id: int
     keyword_id: int
-    volume: int | None = Field(None, ge=0)
-    kd: int | None = Field(None, ge=0, le=100)  # Keyword Difficulty (0-100)
-    score: float | None = Field(None, ge=0.0, le=1.0)  # Normalized score (0-1)
+    volume: int | None = Field(default=None, ge=0)
+    kd: int | None = Field(default=None, ge=0, le=100)  # Keyword Difficulty (0-100)
+    score: float | None = Field(default=None, ge=0.0, le=1.0)  # Normalized score (0-1)
     suggested: bool = Field(default=False)
     ai_suggested: bool = Field(default=False)
     competitor_usage: dict[str, Any] | None = None

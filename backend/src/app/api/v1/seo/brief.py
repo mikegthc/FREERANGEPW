@@ -2025,7 +2025,7 @@ async def create_brief_keyword(
                 await crud_brief_keyword.update(
                     db=db,
                     db_obj=brief_keyword_obj,
-                    obj_in=BriefKeywordUpdate(suggested=True, is_deleted=False),
+                    obj_in={"suggested": True, "is_deleted": False},
                 )
                 skipped_brief_keyword_ids.append(brief_keyword_obj.id)
                 continue
