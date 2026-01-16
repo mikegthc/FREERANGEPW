@@ -5,7 +5,7 @@ processing.
 """
 
 from collections.abc import Sequence
-from typing import Any, cast
+from typing import cast
 
 from loguru import logger
 from sqlalchemy import and_, exists, literal, select

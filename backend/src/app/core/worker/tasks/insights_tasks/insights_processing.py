@@ -14,7 +14,7 @@ from loguru import logger
 from redis.asyncio import Redis
 
 from src.app.core.utils.circuit_breaker import CircuitBreaker
-from src.app.core.utils.db_optimization import TaskGraph, optimized_transaction_pattern
+from src.app.core.utils.db_optimization import TaskGraph
 from src.app.core.utils.task_helpers import (
     execute_arq_job_with_progress,
     execute_batch_tasks_with_progress,
@@ -24,7 +24,6 @@ from src.app.core.worker.constants import WAIT_TIMEOUT
 from src.app.core.worker.utils import get_deterministic_job_id
 from src.app.models.serp import BriefCompetitor
 from src.app.models.tracked_page import TrackedPage
-from sqlalchemy import select
 
 from .data_fetching import get_competitors, get_performance_metrics, get_tracked_pages
 from .metadata import update_ai_insights_metadata

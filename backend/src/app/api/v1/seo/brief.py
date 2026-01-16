@@ -4,7 +4,7 @@ import time
 import uuid
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any, Literal, cast
 
 from arq import ArqRedis
@@ -1078,7 +1078,7 @@ async def get_brief_competitor_analysis(brief_id: int, db: AsyncSession = Depend
 
     if domestic_rank == 1:
         return BriefCompetitorAnalysis(
-            section_text=competitor_analysis.section_text,
+            section_text=competitor_analysis.section_text or "",
             display=competitor_analysis.display,
             competitors=[domestic_analysis],
             average_word_count=None,

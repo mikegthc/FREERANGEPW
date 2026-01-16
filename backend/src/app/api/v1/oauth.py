@@ -1,9 +1,10 @@
 import secrets
 import urllib.parse
 from datetime import timedelta
+from typing import cast
 from urllib.parse import quote_plus
 
-from authlib.integrations.starlette_client import OAuth, OAuthError, StarletteOAuth1App, StarletteOAuth2App
+from authlib.integrations.starlette_client import OAuth, OAuthError, StarletteOAuth2App
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import RedirectResponse
 from loguru import logger
@@ -24,7 +25,7 @@ router = APIRouter()
 oauth = OAuth()
 
 # Configure Allianz OAuth client
-allianz: StarletteOAuth1App | StarletteOAuth2App = oauth.register(
+allianz: StarletteOAuth2App = oauth.register(
     name="allianz",
     server_metadata_url=settings.OAUTH_SERVER_METADATA_URL,
     client_id=settings.OAUTH_CLIENT_ID,
@@ -83,7 +84,7 @@ async def auth_callback(
 
         # Get user info using the token
         token_response = await allianz.parse_id_token(token, nonce="")  # none is required here - why ever
-        sub = token_response.get("sub")  # subscriber identifier
+        sub = cast(str | None, token_response.get("sub"))  # subscriber identifier
         logger.info(f"Subscriber identifier (sub): {sub}")
 
         if not sub:
