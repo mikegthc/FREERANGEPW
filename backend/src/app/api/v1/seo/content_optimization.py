@@ -374,6 +374,21 @@ async def get_content_optimization_processing_status(
         brief_processing_status.update(
             {"content_optimization_id": db_content_optimization.id}
         )
+        if brief_processing_status.get("status") == "completed":
+            db_content_optimization = (
+                await crud_content_optimization.initialize_from_brief(
+                    db=db, db_obj=db_content_optimization
+                )
+            )
+            return {
+                "brief_id": db_content_optimization.brief_id,
+                "content_optimization_id": db_content_optimization.id,
+                "status": "completed",
+                "progress": 100.0,
+                "current_task": "initialize_page_contents",
+                "errors": [],
+            }
+
         return brief_processing_status
     db_content_optimization = await crud_content_optimization.initialize_from_brief(
         db=db, db_obj=db_content_optimization
