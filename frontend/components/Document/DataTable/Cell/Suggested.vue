@@ -1,5 +1,5 @@
 <template>
-  <div class="flex gap-4">
+  <div class="flex gap-4 items-center">
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger as-child>
@@ -25,7 +25,33 @@
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
-    {{ suggestion.keyword }}
+    <div class="flex items-center">
+      {{ suggestion.keyword }}
+      <TooltipProvider
+        v-if="
+          suggestion.is_temporary || suggestion.source === 'manual_addition'
+        ">
+        <Tooltip>
+          <TooltipTrigger as-child>
+            <button
+              class="ml-2 px-1 py-0.5 bg-blue-100 text-blue-600 text-[10px] rounded cursor-default text-xs">
+              M
+            </button>
+          </TooltipTrigger>
+          <TooltipContent
+            class="py-2 px-3"
+            :side="'top'">
+            <p>
+              This keyword has been added manually by using "add keyword"
+              feature.
+            </p>
+            <TooltipArrow
+              class="fill-black"
+              :width="8" />
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    </div>
   </div>
 </template>
 

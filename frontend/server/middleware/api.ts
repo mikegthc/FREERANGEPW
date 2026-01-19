@@ -116,6 +116,9 @@ export default defineEventHandler(async (event) => {
     '/api/monitoring/tasks/stuck': '/api/v1/monitoring/tasks/stuck',
     '/api/monitoring/tasks/(\\d+)/reset': '/api/v1/monitoring/tasks/$1/reset',
 
+    // Tasks
+    '/api/tasks/info/([^/]+)': '/api/v1/tasks/info/$1',
+
     // Version endpoint
     '/api/version': '/api/v1/version'
   }

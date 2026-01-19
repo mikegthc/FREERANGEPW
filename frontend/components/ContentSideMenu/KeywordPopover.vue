@@ -72,9 +72,9 @@
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <button class="text-muted-foreground cursor-help">
+                      <span class="text-muted-foreground cursor-help">
                         <LucideInfo class="w-3.5 h-3.5" />
-                      </button>
+                      </span>
                     </TooltipTrigger>
                     <TooltipContent class="max-w-[240px]">
                       <p>
@@ -119,9 +119,9 @@
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <button class="text-muted-foreground cursor-help">
+                      <span class="text-muted-foreground cursor-help">
                         <LucideInfo class="w-3.5 h-3.5" />
-                      </button>
+                      </span>
                     </TooltipTrigger>
                     <TooltipContent class="max-w-[240px]">
                       <p>
@@ -171,9 +171,9 @@
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <button class="text-muted-foreground cursor-help">
+                      <span class="text-muted-foreground cursor-help">
                         <LucideInfo class="w-3.5 h-3.5" />
-                      </button>
+                      </span>
                     </TooltipTrigger>
                     <TooltipContent class="max-w-[240px]">
                       <p>

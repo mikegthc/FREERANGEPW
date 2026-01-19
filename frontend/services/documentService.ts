@@ -72,6 +72,12 @@ const updateScoring = (id: string, scoreConstants: number[]) =>
     }
   })
 
+const recalculatePlacements = (id: string) =>
+  $fetch<TaskResponse>(`/api/documents/${id}/recalculate_placements`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }
+  })
+
 // ------------------------------------------------------------------------
 // 📄 CONTENT DOCUMENT
 // ------------------------------------------------------------------------
@@ -297,6 +303,13 @@ const processingStatusContentDocument = (id: number) =>
   $fetch<ContentDocument>(`/api/content-optimizations/${id}/processing-status`)
 
 // ------------------------------------------------------------------------
+// 📄 TASKS
+// ------------------------------------------------------------------------
+
+const taskInfo = (jobID: string) =>
+  $fetch<TaskResponse>(`/api/tasks/info/${jobID}`)
+
+// ------------------------------------------------------------------------
 // EXPORT
 // ------------------------------------------------------------------------
 
@@ -315,6 +328,7 @@ export const DocumentService = {
   fetchMetadata,
   fetchKeywordAnalysisPreview,
   updateScoring,
+  recalculatePlacements,
 
   // Keywords
 
@@ -342,5 +356,8 @@ export const DocumentService = {
   shareContentDocument,
   fetchSharedToContentDocument,
   processContentDocument,
-  processingStatusContentDocument
+  processingStatusContentDocument,
+
+  // Tasks
+  taskInfo
 }
