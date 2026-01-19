@@ -543,6 +543,12 @@ async def get_content_optimization_metadata(
             status_code=404,
             detail="Metadata not found for this page snapshot",
         )
+    # Cache the computed values back to the DB for next time
+    db_content_optimization.meta_title = title
+    db_content_optimization.meta_description = description
+    db.add(db_content_optimization)
+    await db.commit()
+    await db.refresh(db_content_optimization)
 
     return PageMetadataResponse(title=title, description=description)
 
