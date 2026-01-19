@@ -31,7 +31,7 @@
             (value, columnId) => applyCustomFilter(value, columnId)
           "
           @export-keywords="exportKeywords"
-          @new-keywords-added="newKeywordsAdded" />
+          @keywords-to-add="handleKeywordsToAdd" />
 
         <div class="relative">
           <Table
@@ -126,24 +126,65 @@
                   <TableRow
                     :data-state="row.getIsSelected() && 'selected'"
                     class="h-9">
-                    <TableCell
-                      v-for="cell in row.getVisibleCells()"
-                      :key="cell.id"
-                      :data-pinned="cell.column.getIsPinned()"
-                      :class="
-                        cn(
-                          {
-                            'sticky bg-background/95': cell.column.getIsPinned()
-                          },
-                          cell.column.getIsPinned() === 'left'
-                            ? 'left-0'
-                            : 'right-0'
-                        )
-                      ">
-                      <FlexRender
-                        :render="cell.column.columnDef.cell"
-                        :props="cell.getContext()" />
-                    </TableCell>
+                    <template v-if="row.original.is_loading">
+                      <!-- Show first 2 columns normally -->
+                      <TableCell
+                        v-for="cell in row.getVisibleCells().slice(0, 2)"
+                        :key="cell.id"
+                        :data-pinned="cell.column.getIsPinned()"
+                        :class="
+                          cn(
+                            {
+                              'sticky bg-background/95':
+                                cell.column.getIsPinned()
+                            },
+                            cell.column.getIsPinned() === 'left'
+                              ? 'left-0'
+                              : 'right-0'
+                          )
+                        ">
+                        <FlexRender
+                          :render="cell.column.columnDef.cell"
+                          :props="cell.getContext()" />
+                      </TableCell>
+                      <!-- Loading cell with colspan for remaining columns -->
+                      <TableCell
+                        :colspan="row.getVisibleCells().length - 2"
+                        class="p-1 align-middle">
+                        <div class="flex items-center justify-center gap-2">
+                          <div class="flex items-center gap-2">
+                            <LucideLoader2
+                              class="w-4 h-4 animate-spin text-muted-foreground" />
+                            <span
+                              class="text-xs text-muted-foreground animate-pulse">
+                              Loading keyword metrics...
+                            </span>
+                          </div>
+                        </div>
+                      </TableCell>
+                    </template>
+                    <template v-else>
+                      <!-- Normal row: show all columns -->
+                      <TableCell
+                        v-for="cell in row.getVisibleCells()"
+                        :key="cell.id"
+                        :data-pinned="cell.column.getIsPinned()"
+                        :class="
+                          cn(
+                            {
+                              'sticky bg-background/95':
+                                cell.column.getIsPinned()
+                            },
+                            cell.column.getIsPinned() === 'left'
+                              ? 'left-0'
+                              : 'right-0'
+                          )
+                        ">
+                        <FlexRender
+                          :render="cell.column.columnDef.cell"
+                          :props="cell.getContext()" />
+                      </TableCell>
+                    </template>
                   </TableRow>
                   <TableRow v-if="row.getIsExpanded()">
                     <TableCell :colspan="row.getAllCells().length">
@@ -233,7 +274,8 @@ import {
   LucideChevronLast,
   LucideChevronLeft,
   LucideChevronRight,
-  InfoIcon
+  InfoIcon,
+  LucideLoader2
 } from 'lucide-vue-next'
 import {
   createColumnHelper,
@@ -321,6 +363,9 @@ const totalSuggestedKeywords = computed(
   () => tableData.value.filter((item) => item.suggested === true).length
 )
 
+// Track IDs of newly added keywords to prioritize them in sorting
+const newlyAddedKeywordIds = ref<Set<number>>(new Set())
+
 const columnHelper = createColumnHelper<KeywordData>()
 
 let columns: any[] = []
@@ -387,6 +432,16 @@ if (advancedMode) {
     })
   )
 }
+
+// Add ID column for sorting (hidden, used for programmatic sorting)
+columns.push(
+  columnHelper.accessor('is_temporary', {
+    header: () => '',
+    cell: () => '',
+    enableHiding: true,
+    enableSorting: true
+  })
+)
 
 columns.push(
   columnHelper.accessor('keyword', {
@@ -603,6 +658,7 @@ const sorting = ref<SortingState>([
 ])
 const columnFilters = ref<ColumnFiltersState>([])
 const columnVisibility = ref<VisibilityState>({
+  is_temporary: false, // Hide ID column (used only for sorting)
   keyword: advancedMode ? false : true
 })
 const rowSelection = ref({})
@@ -782,6 +838,159 @@ const refreshTable = () => {
   loading.value = false
 }
 
+const handleKeywordsToAdd = async (keywords: string[]) => {
+  // Detect duplicates (case-insensitive comparison)
+  const existingKeywords = new Set(
+    tableData.value.map((item) => item.keyword.toLowerCase())
+  )
+
+  const duplicates: string[] = []
+  const uniqueKeywords = keywords.filter((keyword) => {
+    const keywordLower = keyword.toLowerCase()
+    if (existingKeywords.has(keywordLower)) {
+      duplicates.push(keyword)
+      return false
+    }
+    existingKeywords.add(keywordLower)
+    return true
+  })
+
+  // If no unique keywords to add, show destructive message and return
+  if (uniqueKeywords.length === 0) {
+    if (duplicates.length > 0) {
+      toast({
+        variant: 'destructive',
+        title: `Keywords already exist in the list ${duplicates.join(', ')}`
+      })
+    }
+    return
+  } else {
+    if (duplicates.length > 0) {
+      toast({
+        title: `Added ${
+          uniqueKeywords.length
+        } keywords, duplicates skiped: ${duplicates.join(', ')}`
+      })
+    } else {
+      toast({
+        title: `Added ${uniqueKeywords.length} keywords successfully`
+      })
+    }
+  }
+
+  // Create placeholder KeywordData objects
+  const placeholderKeywords: KeywordData[] = uniqueKeywords.map((keyword) => ({
+    id: -1, // Temporary ID to identify placeholders
+    keyword,
+    document_id: Number(document_id),
+    volume: 0,
+    kd: 0,
+    score: 0,
+    suggested: true,
+    ai_suggested: false,
+    intents: [],
+    values: new Array(competitors.length).fill(0),
+    cosine_similarity: undefined,
+    is_temporary: true,
+    is_loading: true
+  }))
+
+  // Add placeholder keywords to the top of the table (create new array for reactivity)
+  tableData.value = [...placeholderKeywords, ...tableData.value]
+
+  // Update table sorting here using is_temporary flag
+  sorting.value = [{ id: 'is_temporary', desc: false }, ...sorting.value]
+
+  // Force reactivity update
+  await nextTick()
+
+  // Make API call to add keywords
+  try {
+    const data: any = await $fetch(`/api/documents/${document_id}/addKeyword`, {
+      method: 'PUT' as any,
+      headers: { 'Content-Type': 'application/json' },
+      body: { keywords: uniqueKeywords }
+    })
+
+    // Replace placeholder rows with actual data from API response
+    // API returns a list of KeywordData objects
+    const responseKeywords = Array.isArray(data) ? data : []
+
+    if (responseKeywords.length === 0) {
+      // If no data returned, remove placeholders
+      tableData.value = tableData.value.filter((item) => item.id !== -1)
+      await nextTick()
+      toast({
+        variant: 'destructive',
+        title: 'No data returned from server'
+      })
+      return
+    }
+
+    // Create a map of keyword to data for quick lookup (case-insensitive)
+    const keywordMap = new Map<string, KeywordData>()
+    responseKeywords.forEach((kw: KeywordData) => {
+      keywordMap.set(kw.keyword.toLowerCase(), kw)
+    })
+
+    // Track IDs of newly added keywords for sorting
+    const newKeywordIds = responseKeywords.map((kw: KeywordData) => kw.id)
+    newKeywordIds.forEach((id: number) => {
+      newlyAddedKeywordIds.value.add(id)
+    })
+
+    // Replace placeholders with actual data while preserving order
+    // New keywords should stay at the top
+    const updatedTableData: KeywordData[] = []
+    const usedResponseIds = new Set<number>()
+
+    // Process each item in the current table data
+    for (const item of tableData.value) {
+      if (item.id === -1 || item.is_loading) {
+        // This is a placeholder or loading item - find matching data from API response
+        const actualData = keywordMap.get(item.keyword.toLowerCase())
+        if (actualData) {
+          // Keep is_temporary flag so the keyword stays at the top after sorting
+          // Remove is_loading flag since data is now loaded
+          const cleanData = { ...actualData, is_temporary: true }
+          delete (cleanData as any).is_loading
+          updatedTableData.push(cleanData as KeywordData)
+          usedResponseIds.add(actualData.id)
+        }
+        // If no match, the placeholder will be removed (not added to updatedTableData)
+      } else {
+        // Existing item - keep it as is (API response is for new keywords only)
+        updatedTableData.push(item)
+      }
+    }
+
+    // Update tableData with the new keywords
+    tableData.value = updatedTableData
+
+    // Force reactivity update
+    await nextTick()
+
+    emit('newKeywordsAdded', responseKeywords)
+
+    // Force table refresh
+    tableKey.value++
+  } catch (error) {
+    // Remove placeholder/loading rows on error
+    tableData.value = tableData.value.filter(
+      (item) => item.id !== -1 && !item.is_loading
+    )
+
+    // Force reactivity update
+    await nextTick()
+
+    toast({
+      variant: 'destructive',
+      title: 'Server error',
+      description: 'Failed to add keywords. Please try again.'
+    })
+  }
+}
+
 const newKeywordsAdded = (keywords: KeywordData[]) => {
   keywords.forEach((keyword) => {
     const index = tableData.value.findIndex((item) => item.id === keyword.id)
@@ -839,7 +1048,7 @@ const bulkChangeStatus = async (status: boolean) => {
 
   try {
     const data: any = await $fetch(`/api/documents/${document_id}/bulkEdit`, {
-      method: 'PUT',
+      method: 'PUT' as any,
       headers: { 'Content-Type': 'application/json' },
       body: {
         keyword_ids: selectedIDS,

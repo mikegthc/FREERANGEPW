@@ -8,7 +8,7 @@
               class="max-w-sm pl-10"
               placeholder="Search..."
               :model-value="keywordFilterValue"
-              @update:model-value="handleKeywordFilter($event)" />
+              @update:model-value="handleKeywordFilter($event as string)" />
             <span
               class="absolute start-0 inset-y-0 flex items-center justify-center px-2">
               <LucideSearch
@@ -97,7 +97,7 @@
         </DropdownMenu>
         <DocumentAddKeywordDialog
           :briefId="briefId"
-          @newKeywordsAdded="handleNewKeywordsAdded" />
+          @keywordsToAdd="handleKeywordsToAdd" />
       </div>
     </div>
   </div>
@@ -123,6 +123,7 @@ const emit = defineEmits<{
   applyFilter: [value: any[] | string, columnId: string]
   exportKeywords: [type: 'all' | 'suggested']
   newKeywordsAdded: [keywords: any[]]
+  keywordsToAdd: [keywords: string[]]
 }>()
 
 // Check the current filter state for the 'keyword' column
@@ -166,8 +167,8 @@ const handleExportKeywords = (type: 'all' | 'suggested') => {
   emit('exportKeywords', type)
 }
 
-const handleNewKeywordsAdded = (keywords: any[]) => {
-  emit('newKeywordsAdded', keywords)
+const handleKeywordsToAdd = (keywords: string[]) => {
+  emit('keywordsToAdd', keywords)
 }
 
 const handleAllKeywordsClick = () => {
