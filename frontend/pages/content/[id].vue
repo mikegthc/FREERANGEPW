@@ -181,7 +181,13 @@
           ref="tiptapRef"
           :content="contentStore.documentContent"
           :metadata="contentStore.contentMetadata"
-          v-if="contentStore.documentContent && contentStore.contentMetadata" />
+          v-if="!contentStore.contentMetadataLoading" />
+        <div
+          v-else
+          class="flex flex-col items-center justify-center w-full h-full text-muted-foreground gap-2 text-sm">
+          <LucideLoaderCircle class="w-6 h-6 animate-spin" />
+          Loading...
+        </div>
       </ClientOnly>
 
       <!-- Side -->

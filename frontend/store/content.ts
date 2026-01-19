@@ -22,24 +22,36 @@ export const useContentStore = defineStore('content', () => {
   const contentMetadata = ref<ContentMetadata | null>(null)
   const aiOutline = ref<AiOutline | null>(null)
   const initialLoading = ref(true)
+  const contentMetadataLoading = ref(true)
 
   // Editor state - holds the current editor content as ContentBlock array
   const editorState = ref<ContentBlock[]>([])
 
   const fetchDocument = async (documentId: number) => {
     try {
+      contentMetadataLoading.value = true
+
       const data = await DocumentService.fetchContentDocument(documentId)
       document.value = data
-
-      const contentData = await DocumentService.fetchContentDocumentContent(
-        documentId
-      )
-
-      documentContent.value = contentData
 
       overview.value = await DocumentService.fetchOverview(
         document.value.brief_id.toString()
       )
+
+      const contentData = await DocumentService.fetchContentDocumentContent(
+        documentId
+      )
+      documentContent.value = contentData
+
+      contentMetadata.value = await DocumentService.fetchContentMetadata(
+        document.value.id
+      )
+
+      contentMetadataLoading.value = false
+
+      // ADD A WAIT FOR 10 SECONDS
+
+      await nextTick()
 
       performance.value = await DocumentService.fetchPerformance(
         document.value.brief_id.toString()
@@ -55,10 +67,6 @@ export const useContentStore = defineStore('content', () => {
 
       seoStructure.value = await DocumentService.fetchSeoStructure(
         document.value.brief_id.toString()
-      )
-
-      contentMetadata.value = await DocumentService.fetchContentMetadata(
-        document.value.id
       )
 
       documentMetadata.value = await DocumentService.fetchMetadata(
@@ -141,6 +149,7 @@ export const useContentStore = defineStore('content', () => {
     documentContent,
     documentMetadata,
     initialLoading,
+    contentMetadataLoading,
     overview,
     performance,
     keywordsAnalysis,
