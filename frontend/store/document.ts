@@ -484,37 +484,6 @@ export const useDocumentStore = defineStore('documents', () => {
     return false
   }
 
-  const recalculatePlacements = async (document_id: string) => {
-    try {
-      const response = await $fetch(
-        `/api/documents/${document_id}/recalculate_placements`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' }
-        }
-      )
-
-      if (response) {
-        toast({
-          title: 'Success',
-          description: 'Keyword placement recalculation has been started',
-          duration: 3000
-        })
-        return true
-      }
-      return false
-    } catch (error) {
-      console.error('Error recalculating placements:', error)
-      toast({
-        title: 'Error',
-        description: 'Failed to recalculate keyword placements',
-        variant: 'destructive',
-        duration: 3000
-      })
-      return false
-    }
-  }
-
   const processDocument = async (document_id: string) => {
     console.log(`[DEBUG] Starting document processing for ID: ${document_id}`)
     try {
@@ -629,7 +598,6 @@ export const useDocumentStore = defineStore('documents', () => {
     processDocument,
     updateSectionText,
     updateSectionDisplay,
-    recalculatePlacements,
     getDocumentOverview,
     getDocumentPerformance,
     getDocumentKeywordAnalysis,

@@ -221,10 +221,10 @@ import {
 import { useDocumentStore } from '~/store/document'
 import { useToast } from '~/components/ui/toast'
 import { Skeleton } from '~/components/ui/skeleton'
+import { DocumentService } from '~/services/documentService'
 
 const { toast } = useToast()
-const { recalculatePlacements, getDocumentKeywordAnalysis, updateScoring } =
-  useDocumentStore()
+const { getDocumentKeywordAnalysis, updateScoring } = useDocumentStore()
 
 const props = defineProps<{
   data: DocumentKeywordAnalysis | null
@@ -347,79 +347,40 @@ const scoreValuesSave = async (scoreConstants) => {
 
 const keywordPlacementSuggestionsLoading = ref(false)
 const pollingStatus = ref('')
+const pollingTimeoutId = ref<NodeJS.Timeout | null>(null)
+
 const recalculate = async () => {
   keywordPlacementSuggestionsLoading.value = true
 
   // Clear existing placements to show skeleton loaders
   keywordPlacementSuggestions.value = []
 
-  // Trigger the recalculation
-  await recalculatePlacements(document_id)
-
-  // Initial wait to give the backend time to start processing
-  await new Promise((resolve) => setTimeout(resolve, 3000))
-
-  // Poll until we get non-empty keyword placement suggestions or timeout
-  let attempts = 0
-  const maxAttempts = 60 // Increased to allow for longer total time
-  let success = false
-
-  // Set a maximum total time for polling (3 minutes = 180 seconds)
-  const startTime = Date.now()
-  const maxWaitTime = 180000 // 3 minutes
-
-  while (
-    attempts < maxAttempts &&
-    !success &&
-    Date.now() - startTime < maxWaitTime
-  ) {
-    // Fetch the updated keyword analysis data
-    const { data: updatedData, error } = await getDocumentKeywordAnalysis(
-      document_id
-    )
-
-    // Check if we have non-empty placement suggestions
-    if (
-      !error &&
-      updatedData &&
-      updatedData.keyword_placement_suggestions &&
-      updatedData.keyword_placement_suggestions.length > 0
-    ) {
-      keywordPlacementSuggestions.value =
-        updatedData.keyword_placement_suggestions
-      success = true
-      break
-    }
-
-    attempts++
-    console.log(
-      `Attempt ${attempts}/${maxAttempts} to fetch placements - waiting for data...`
-    )
-
-    if (attempts < maxAttempts && Date.now() - startTime < maxWaitTime) {
-      // Wait 3 seconds between attempts
-      await new Promise((resolve) => setTimeout(resolve, 3000))
-    }
+  // Clear any existing polling
+  if (pollingTimeoutId.value) {
+    clearTimeout(pollingTimeoutId.value)
+    pollingTimeoutId.value = null
   }
 
-  if (!success) {
-    // If all attempts failed, show a toast message
-    toast({
-      title: 'Error',
-      description:
-        'Failed to fetch updated keyword placements. The process may still be running in the background.',
-      variant: 'destructive'
-    })
-  } else {
-    // Show success message
+  // Trigger the recalculation
+  const response = await DocumentService.recalculatePlacements(document_id)
+  if (response.status === 'success') {
     toast({
       title: 'Success',
-      description: 'Keyword placements have been updated',
+      description: 'Keyword placement recalculation has been started',
       variant: 'default'
     })
-  }
 
-  keywordPlacementSuggestionsLoading.value = false
+    const jobID = response.job_id
+    // Poll the job status until it is completed
+    pollRecalculatePlacements(jobID)
+  } else {
+    keywordPlacementSuggestionsLoading.value = false
+    toast({
+      title: 'Error',
+      description: 'Failed to recalculate keyword placements',
+      variant: 'destructive'
+    })
+  }
 }
 
 const loadingTable = ref(false)
@@ -466,4 +427,52 @@ const newKeywordsAdded = (keywords: KeywordData[]) => {
     }
   })
 }
+
+const pollRecalculatePlacements = async (jobID: string) => {
+  const taskInfo = await DocumentService.taskInfo(jobID)
+  console.log(taskInfo)
+  if (taskInfo.status === 'complete') {
+    // Clear polling timeout
+    if (pollingTimeoutId.value) {
+      clearTimeout(pollingTimeoutId.value)
+      pollingTimeoutId.value = null
+    }
+
+    toast({
+      title: 'Success',
+      description: 'Keyword placement recalculation has been completed',
+      variant: 'default'
+    })
+
+    // Fetch the updated keyword analysis data
+    const { data: updatedData, error } = await getDocumentKeywordAnalysis(
+      document_id
+    )
+
+    // Check if we have non-empty placement suggestions
+    if (
+      !error &&
+      updatedData &&
+      updatedData.keyword_placement_suggestions &&
+      updatedData.keyword_placement_suggestions.length > 0
+    ) {
+      keywordPlacementSuggestions.value =
+        updatedData.keyword_placement_suggestions
+    }
+    keywordPlacementSuggestionsLoading.value = false
+  } else {
+    pollingTimeoutId.value = setTimeout(() => {
+      pollRecalculatePlacements(jobID)
+    }, 3000)
+  }
+}
+
+// Cleanup polling on component unmount
+onUnmounted(() => {
+  if (pollingTimeoutId.value) {
+    clearTimeout(pollingTimeoutId.value)
+    pollingTimeoutId.value = null
+  }
+  keywordPlacementSuggestionsLoading.value = false
+})
 </script>
