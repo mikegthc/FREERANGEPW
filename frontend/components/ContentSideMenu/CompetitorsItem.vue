@@ -16,8 +16,7 @@
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger as-child>
-                <span
-                  class="font-semibold truncate hover:underline cursor-help">
+                <span class="font-semibold truncate hover:underline">
                   {{ competitor.name }}
                 </span>
               </TooltipTrigger>

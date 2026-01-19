@@ -4,7 +4,7 @@
       <Tooltip>
         <TooltipTrigger as-child>
           <button
-            class="flex p-2 flex-col flex-1 items-center justify-center cursor-help">
+            class="flex p-2 flex-col flex-1 items-center justify-center cursor-default">
             <div class="color-text-muted text-xs">Words</div>
             <div class="flex gap-1 font-semibold items-center">
               <LucideCircle
@@ -29,7 +29,7 @@
       <Tooltip>
         <TooltipTrigger as-child>
           <button
-            class="flex p-2 flex-col flex-1 items-center border-l justify-center cursor-help">
+            class="flex p-2 flex-col flex-1 items-center border-l justify-center cursor-default">
             <div class="color-text-muted text-xs">Headers</div>
             <div class="flex gap-1 font-semibold items-center">
               <LucideCircle
@@ -54,7 +54,7 @@
       <Tooltip>
         <TooltipTrigger as-child>
           <button
-            class="flex p-2 flex-col flex-1 items-center border-l justify-center cursor-help">
+            class="flex p-2 flex-col flex-1 items-center border-l justify-center cursor-default">
             <div class="color-text-muted text-xs">Links</div>
             <div class="flex gap-1 font-semibold items-center">
               <LucideCircle

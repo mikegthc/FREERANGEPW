@@ -19,7 +19,7 @@
             <TooltipProvider v-if="row.original.brief_display">
               <Tooltip>
                 <TooltipTrigger as-child>
-                  <button class="absolute -bottom-1 -right-1 cursor-help">
+                  <button class="absolute -bottom-1 -right-1 cursor-default">
                     <IconFileAnalyticsFilled
                       stroke-width="1"
                       class="w-4 h-4 text-blue-700" />
@@ -63,7 +63,7 @@
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <button class="cursor-help">
+                      <button class="cursor-default">
                         {{ row.original.language }}
                       </button>
                     </TooltipTrigger>
@@ -80,7 +80,7 @@
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger as-child>
-                        <button class="cursor-help">
+                        <button class="cursor-default">
                           <span
                             class="h-4 rounded-full opacity-50 fi fis"
                             style="width: 16px; height: 16px"
@@ -138,7 +138,7 @@
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger as-child>
-              <button class="cursor-help">
+              <button class="cursor-default">
                 <Avatar class="h-8 w-8">
                   <AvatarFallback :title="row.original.created_by_name || ''">
                     {{ getInitials(row.original.created_by_name || '') }}
@@ -169,7 +169,7 @@
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger as-child>
-              <button class="cursor-help">
+              <button class="cursor-default">
                 {{ formatRelativeTime(row.original.created_at) }}
               </button>
             </TooltipTrigger>
@@ -195,7 +195,7 @@
         <Tooltip>
           <TooltipTrigger as-child>
             <button
-              class="inline-flex items-center gap-1 py-0.5 px-2 capitalize rounded-md bg-red-50 text-red-700 cursor-help">
+              class="inline-flex items-center gap-1 py-0.5 px-2 capitalize rounded-md bg-red-50 text-red-700 cursor-default">
               <LucideXCircle
                 v-if="row.original.status === 'failed'"
                 :size="14" />
