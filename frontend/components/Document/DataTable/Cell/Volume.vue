@@ -3,7 +3,7 @@
   <TooltipProvider v-else>
     <Tooltip>
       <TooltipTrigger as-child>
-        <button class="flex justify-center w-full cursor-help text-base">
+        <button class="flex justify-center w-full cursor-default text-base">
           <LucideMinus :strokeWidth="1" />
         </button>
       </TooltipTrigger>

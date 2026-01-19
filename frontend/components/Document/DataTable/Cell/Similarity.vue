@@ -2,7 +2,7 @@
   <TooltipProvider>
     <Tooltip>
       <TooltipTrigger as-child>
-        <div class="flex items-center startcenter gap-1 cursor-help">
+        <div class="flex items-center startcenter gap-1 cursor-default">
           <div
             class="w-2.5 h-2.5 rounded-full"
             :class="getColorClass(formattedSimilarity)"></div>

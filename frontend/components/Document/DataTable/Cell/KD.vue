@@ -2,7 +2,7 @@
   <TooltipProvider v-if="kd !== null && kd !== undefined">
     <Tooltip>
       <TooltipTrigger as-child>
-        <button class="flex items-center justify-start gap-1 cursor-help">
+        <button class="flex items-center justify-start gap-1 cursor-default">
           <div
             class="w-2.5 h-2.5 rounded-full"
             :class="getColorClass(kd)"></div>
@@ -27,7 +27,7 @@
   <TooltipProvider v-else>
     <Tooltip>
       <TooltipTrigger as-child>
-        <button class="flex justify-center w-full text-base cursor-help">
+        <button class="flex justify-center w-full text-base cursor-default">
           <LucideMinus :strokeWidth="1" />
         </button>
       </TooltipTrigger>

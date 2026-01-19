@@ -96,7 +96,7 @@
           <Tooltip>
             <TooltipTrigger as-child>
               <button
-                class="text-xs text-muted-foreground shrink-0 min-w-11 text-center cursor-help">
+                class="text-xs text-muted-foreground shrink-0 min-w-11 text-center cursor-default">
                 {{ focusKeywordCount }} / {{ focusKeywordRecomendedCount }}
               </button>
             </TooltipTrigger>
@@ -167,7 +167,7 @@
             <Tooltip>
               <TooltipTrigger as-child>
                 <span
-                  class="text-xs text-muted-foreground shrink-0 min-w-11 text-right cursor-help">
+                  class="text-xs text-muted-foreground shrink-0 min-w-11 text-right cursor-default">
                   {{ suggestion.keywords_in_editor }} /
                   {{ suggestion.recomendedKeywordCount }}
                 </span>

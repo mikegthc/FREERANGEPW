@@ -18,7 +18,7 @@
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger as-child>
-              <button class="mr-2 cursor-help inline-block">
+              <button class="mr-2 cursor-default inline-block">
                 {{ item.name }}
               </button>
             </TooltipTrigger>

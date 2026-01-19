@@ -3,7 +3,7 @@
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger as-child>
-          <div>
+          <div class="cursor-default">
             {{ value }}
           </div>
         </TooltipTrigger>
