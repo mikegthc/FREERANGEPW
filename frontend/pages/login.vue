@@ -1,30 +1,6 @@
 <template>
   <div>
     <LoginForm />
-    <Button
-      @click="
-        toast({
-          title: 'Hello',
-          description: 'This is a success toast',
-          variant: 'success'
-        })
-      ">
-      Success Toast
-    </Button>
-    <Button
-      @click="toast({ title: 'Hello', description: 'This is a normal toast' })">
-      Normal Toast
-    </Button>
-    <Button
-      @click="
-        toast({
-          title: 'Hello',
-          description: 'This is a destructive toast',
-          variant: 'destructive'
-        })
-      ">
-      Destructive Toast
-    </Button>
   </div>
 </template>
 
