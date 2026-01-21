@@ -46,7 +46,6 @@
 </template>
 
 <script setup lang="ts">
-import { useToast } from '@/components/ui/toast'
 import { toTypedSchema } from '@vee-validate/zod'
 import * as z from 'zod'
 import { useForm } from 'vee-validate'
@@ -56,8 +55,6 @@ import type { ContentDocument } from '~/types/content'
 import { DocumentService } from '~/services/documentService'
 
 const isOpen = ref<boolean>(false)
-
-const { toast } = useToast()
 
 const props = defineProps<{
   document: Document | ContentDocument | null

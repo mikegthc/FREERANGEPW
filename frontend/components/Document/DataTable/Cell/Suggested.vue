@@ -112,6 +112,7 @@ const changeSuggestedState = async () => {
       toastMessage = 'Keyword removed from the brief'
     }
     toast({
+      variant: 'success',
       title: toastMessage
     })
     emit('suggestionStatusChange', suggestion, !suggestion.suggested)

@@ -444,6 +444,7 @@ const removeFromSuggestions = async (suggestion: KeywordData) => {
     removeDensityCalculatedKeyword(suggestion.id)
     toastMessage = 'Keyword removed from the brief'
     toast({
+      variant: 'success',
       title: toastMessage
     })
   } catch (error) {
@@ -477,7 +478,8 @@ const scoreValuesSave = async (scoreConstants) => {
 
     // Show success toast
     toast({
-      title: 'Scoring updated'
+      title: 'Scoring updated',
+      variant: 'success'
     })
   } catch (error) {
     console.error('Error toggling preview:', error)

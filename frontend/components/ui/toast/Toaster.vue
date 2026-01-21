@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { isVNode } from 'vue'
 import {
-  CheckCircledIcon,
-  ExclamationTriangleIcon,
-  InfoCircledIcon
-} from '@radix-icons/vue'
+  IconAlertTriangleFilled,
+  IconCircleCheckFilled,
+  IconInfoCircleFilled
+} from '@tabler/icons-vue'
 import {
   Toast,
   ToastClose,
@@ -27,13 +27,13 @@ const { toasts } = useToast()
       <div class="flex items-center gap-3">
         <!-- Leading icon -->
         <div class="flex items-center shrink-0">
-          <CheckCircledIcon
+          <IconCircleCheckFilled
             v-if="toast.variant === 'success'"
             class="h-4 w-4 text-white dark:text-emerald-300" />
-          <ExclamationTriangleIcon
+          <IconAlertTriangleFilled
             v-else-if="toast.variant === 'destructive'"
             class="h-4 w-4 text-white dark:text-red-300" />
-          <InfoCircledIcon
+          <IconInfoCircleFilled
             v-else
             class="h-4 w-4 text-white dark:text-zinc-300" />
         </div>
