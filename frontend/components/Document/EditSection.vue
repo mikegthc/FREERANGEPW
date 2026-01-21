@@ -134,6 +134,7 @@ const saveChanges = async () => {
 
     // Show success toast
     toast({
+      variant: 'success',
       title: 'Success',
       description: 'Section text has been updated.'
     })
@@ -175,6 +176,7 @@ const togglePreview = async () => {
 
     // Show success toast
     toast({
+      variant: 'success',
       title: newPreviewState
         ? 'Section visible for preview'
         : 'Section hidden for preview'

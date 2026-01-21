@@ -1,10 +1,7 @@
 import { defineStore } from 'pinia'
-import { useToast } from '~/components/ui/toast'
 import { ProjectService } from '~/services/projectService'
 
 export const useProjectsStore = defineStore('projects', () => {
-  const { toast } = useToast()
-
   const projects = ref<Project[]>([])
 
   const projectsFilterParameters = ref({

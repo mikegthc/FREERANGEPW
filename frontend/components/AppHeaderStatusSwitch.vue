@@ -77,7 +77,8 @@ const statusChange = async (status: string) => {
     }
 
     toast({
-      description: 'The document status changed'
+      description: 'The document status changed',
+      variant: 'success'
     })
   } catch (error) {
     toast({

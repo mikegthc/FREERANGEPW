@@ -327,7 +327,8 @@ const scoreValuesSave = async (scoreConstants) => {
 
     // Show success toast
     toast({
-      title: 'Scoring updated'
+      title: 'Scoring updated',
+      variant: 'success'
     })
   } catch (error) {
     console.error('Error toggling preview:', error)
@@ -466,7 +467,7 @@ const pollRecalculatePlacements = async (jobID: string) => {
     toast({
       title: 'Success',
       description: 'Keyword placement recalculation has been completed',
-      variant: 'default'
+      variant: 'success'
     })
 
     // Fetch the updated keyword analysis data
