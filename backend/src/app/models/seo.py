@@ -515,7 +515,7 @@ class PageSnapshot(Base):
 
     # Relationships
     tracked_page: Mapped["TrackedPage"] = relationship(
-        "TrackedPage", back_populates="snapshots"
+        "TrackedPage", back_populates="snapshots", lazy="selectin"
     )
     headings: Mapped[list["SnapshotHeading"]] = relationship(
         "SnapshotHeading", back_populates="snapshot"
