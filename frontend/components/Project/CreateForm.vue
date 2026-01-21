@@ -114,6 +114,7 @@ const onSubmit = form.handleSubmit(async (values) => {
     }
 
     toast({
+      variant: 'success',
       title: props.project
         ? 'Project Updated Successfully'
         : 'Project Added Successfully'

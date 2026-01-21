@@ -56,7 +56,6 @@ function getCalculatedScore(item: ScoreItem, scoreConstants: ScoreWeights) {
   scoreTotal += scoreConstants.difficulty * kdScore
   totalConstants += scoreConstants.difficulty
 
-
   if (item.volume !== null && item.volume !== undefined) {
     scoreTotal += scoreConstants.volume * getSearchVolumeScore(item.volume)
     totalConstants += scoreConstants.volume

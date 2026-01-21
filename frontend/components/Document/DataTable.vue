@@ -867,12 +867,14 @@ const handleKeywordsToAdd = async (keywords: string[]) => {
   } else {
     if (duplicates.length > 0) {
       toast({
+        variant: 'success',
         title: `Added ${
           uniqueKeywords.length
         } keywords, duplicates skiped: ${duplicates.join(', ')}`
       })
     } else {
       toast({
+        variant: 'success',
         title: `Added ${uniqueKeywords.length} keywords successfully`
       })
     }
@@ -1000,6 +1002,7 @@ const bulkChangeStatus = async (status: boolean) => {
     })
     table.resetRowSelection()
     toast({
+      variant: 'success',
       title: 'Suggestion status changed'
     })
   } catch (error) {

@@ -304,8 +304,6 @@ import {
   DropdownMenuTrigger
 } from '~/components/ui/dropdown-menu'
 
-import { useToast } from '~/components/ui/toast'
-
 import { Avatar, AvatarFallback } from '~/components/ui/avatar'
 import { useApi } from '~/composables/useApi'
 

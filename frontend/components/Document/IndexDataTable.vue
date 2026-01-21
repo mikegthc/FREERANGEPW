@@ -888,6 +888,7 @@ const confirmDelete = async () => {
 
     if (success) {
       toast({
+        variant: 'success',
         title: 'Success',
         description: 'Document deleted successfully'
       })
@@ -998,6 +999,7 @@ const handleRename = async (payload: any) => {
   }
   documentToRename.value = null
   toast({
+    variant: 'success',
     title: 'Document Updated Successfully'
   })
 }
