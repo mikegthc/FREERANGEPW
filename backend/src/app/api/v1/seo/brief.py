@@ -75,7 +75,7 @@ from src.app.schemas.document_resource import (
     DocumentResourceCreate,
     DocumentResourceUpdate,
 )
-from src.app.schemas.keyword import BatchKeywordCreate, BriefKeywordCreate, BriefKeywordUpdate, KeywordCreate
+from src.app.schemas.keyword import BatchKeywordCreate, BatchKeywordGet, BriefKeywordCreate, BriefKeywordUpdate, KeywordCreate
 from src.app.schemas.seo import (
     BriefCompetitorAnalysis,
     BriefContentAnalysis,
@@ -1988,7 +1988,7 @@ async def process_brief_section(
         raise HTTPException(status_code=500, detail="Failed to start section processing")
 
 
-@router.put("/{brief_id}/addKeywords")
+@router.put("/{brief_id}/add_keywords")
 async def create_brief_keyword(
     *,
     brief_id: int,
@@ -1996,7 +1996,7 @@ async def create_brief_keyword(
     current_user: User = Depends(get_current_user),
     arq_redis: ArqRedis = Depends(get_arq_redis_pool),
     keywords_in: BatchKeywordCreate,
-) -> list:
+) -> dict[str, Any]:
     """Create new brief keyword."""
     logger.debug(keywords_in)
     brief_keyword_ids = []
@@ -2052,34 +2052,59 @@ async def create_brief_keyword(
         )
         job_status = await get_job_status_safely(populate_data_job_id, arq_redis)
         if job_status not in ["queued", "in_progress"]:
-            result = await execute_task_with_progress(
-                redis=arq_redis,
-                task_key=populate_data_job_id,
-                task_name="populate_keyword_data",
+            job = await arq_redis.enqueue_job(
+                "populate_keyword_data",
                 document_id=brief_id,
-                task_function=populate_keyword_data,
-                function_args=[{"redis": arq_redis}, brief_id, brief_keyword_ids],
-                timeout=600,
-                progress_update_interval=5,
-                should_update_metadata=True,
+                brief_keyword_ids=brief_keyword_ids,
+                _job_id=populate_data_job_id,
+                _queue_name=settings.WORKER_QUEUE_NAME,
             )
-            # job = await arq_redis.enqueue_job(
-            #     "populate_keyword_data",
-            #     document_id=brief_id,
-            #     brief_keyword_ids=brief_keyword_ids,
-            #     _job_id=populate_data_job_id,
-            #     _queue_name=settings.WORKER_QUEUE_NAME,
-            # )
-        if result["status"] == "error":
-            raise HTTPException(status_code=500, detail=result["message"])
+        if job is None:
+            raise HTTPException(
+                status_code=500, detail="Failed to enqueue keyword placement task"
+            )
     except Exception as e:
         logger.error(f"Error populating keyword data for brief {brief_id}: {e}")
         raise HTTPException(status_code=500)
+
+    if job is None:
+        logger.error("Failed to enqueue ARQ job for keyword placement analysis")
+        raise HTTPException(
+            status_code=500, detail="Failed to enqueue keyword placement task"
+        )
 
     keywords = await crud_brief_keyword.get_by_brief_and_id_for_frontend(
         db,
         document_id=brief_id,
         brief_keyword_ids=brief_keyword_ids + skipped_brief_keyword_ids,
+        domestic_available=True,
+    )
+
+    return {
+        "status": "success",
+        "message": "Keyword placement analysis triggered",
+        "keywords": keywords,
+        "job_id": job.job_id,
+    }
+
+@router.post("/{brief_id}/get_keywords_by_ids")
+async def get_brief_keyword(
+    *,
+    brief_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    arq_redis: ArqRedis = Depends(get_arq_redis_pool),
+    keywords_in: BatchKeywordGet,
+) -> list[dict[str, Any]]:
+    """Create new brief keyword."""
+    logger.debug(keywords_in)
+    brief = await db.get(Brief, brief_id)
+    if not brief:
+        raise HTTPException(status_code=404, detail="Brief not found")
+    keywords = await crud_brief_keyword.get_by_brief_and_id_for_frontend(
+        db,
+        document_id=brief_id,
+        brief_keyword_ids=keywords_in.keyword_ids,
         domestic_available=True,
     )
 

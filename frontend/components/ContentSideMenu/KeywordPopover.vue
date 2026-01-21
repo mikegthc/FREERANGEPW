@@ -4,7 +4,12 @@
       <Button
         variant="ghost"
         class="p-0">
-        <div class="flex flex-col gap-0.5">
+        <div v-if="suggestion.status === 'processing'">
+          <LucideLoader class="w-4 h-4 animate-spin text-muted-foreground" />
+        </div>
+        <div
+          class="flex flex-col gap-0.5"
+          v-else>
           <div
             class="w-3 h-[3px] rounded"
             :class="getButtonColorClass(suggestion.rankability_label)"
@@ -342,7 +347,7 @@
 </template>
 
 <script setup lang="ts">
-import { LucideInfo, LucideMinus } from 'lucide-vue-next'
+import { LucideInfo, LucideLoader, LucideMinus } from 'lucide-vue-next'
 import { getScoreInfo } from '~/utils/metricUtils'
 type MetricLevel = 'High' | 'Medium' | 'Low' | 'Unknown'
 
