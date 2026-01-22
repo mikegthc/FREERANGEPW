@@ -172,7 +172,9 @@ async def readiness(
     # Check worker
     try:
         # arq sets this key with format: "MMM-DD HH:MM:SS j_complete=N j_failed=N ..."
-        last_health_check = await arq_redis.get("arq:queue:health-check")
+        last_health_check = await arq_redis.get(
+            f"{settings.WORKER_QUEUE_NAME}:health-check"
+        )
 
         if last_health_check:
             # Decode bytes if necessary

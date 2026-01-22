@@ -215,6 +215,7 @@ async def main():
         job_timeout=settings.WORKER_JOB_TIMEOUT,
         keep_result=JOB_RESULT_TTL,
         poll_delay=settings.WORKER_POLL_DELAY,
+        health_check_interval=settings.WORKER_HEALTH_CHECK_INTERVAL,
     )
 
     # Start the worker
