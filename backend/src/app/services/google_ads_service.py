@@ -1,10 +1,12 @@
+import asyncio
 import base64
 import json
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Generator, Mapping
 from typing import Any
 
 from google.ads.googleads.client import GoogleAdsClient
+from google.ads.googleads.errors import GoogleAdsException
 from google.ads.googleads.v21.services.services.google_ads_service.client import (
     GoogleAdsServiceClient,
 )
@@ -14,7 +16,19 @@ from google.ads.googleads.v21.services.services.keyword_plan_idea_service import
 from google.ads.googleads.v21.services.services.keyword_plan_idea_service.pagers import (
     GenerateKeywordIdeasPager,
 )
+from google.ads.googleads.v21.services.types.keyword_plan_idea_service import (
+    GenerateKeywordHistoricalMetricsRequest,
+    GenerateKeywordHistoricalMetricsResponse,
+)
 from loguru import logger
+from pydantic import BaseModel, Field
+
+
+class GoogleAdsKeywordResponse(BaseModel):
+    data: list[dict[str, Any]] = Field(
+        default_factory=list, description="The list of related keywords"
+    )
+    error: str | None = Field(default=None, description="The error message, if any")
 
 
 class GoogleAdsService:
@@ -188,3 +202,143 @@ class GoogleAdsService:
             return row.language_constant.id
 
         raise ValueError(f"No language found for code: {code}")
+
+    async def get_keywords_volumes(
+        self,
+        customer_id: str,
+        keywords: list[str],
+        language: str = "de",
+        country_code: str = "DE",
+        batch_size: int = 100,
+        inter_batch_delay_s: float = 0.2,
+    ) -> GoogleAdsKeywordResponse:
+        """Enrich a list of keywords with Google Ads Keyword Planner historical metrics.
+
+        Returns a dict keyed by keyword text (as returned by API), each containing:
+          - avg_monthly_searches_12m: int | None
+
+        Notes:
+          - `avg_monthly_searches` from Google is already "average monthly searches (past 12 months)".
+          - Calls are synchronous under the hood; the method is async to match your service API.
+        """
+        if not keywords:
+            return GoogleAdsKeywordResponse(data=[], error=None)
+
+        # Normalize + de-dupe while preserving first original form
+        original_by_norm: dict[str, str] = {}
+        uniq_keywords: list[str] = []
+        for k in keywords:
+            if not k:
+                continue
+            orig = k.strip()
+            if not orig:
+                continue
+            norm = orig.casefold()
+            if norm in original_by_norm:
+                continue
+            original_by_norm[norm] = orig
+            uniq_keywords.append(orig)
+
+        # Pre-fill output rows for every input keyword
+        out_rows: dict[str, dict[str, Any]] = {
+            orig: {"keyword": orig, "volume": None}
+            for orig in original_by_norm.values()
+        }
+
+        try:
+            keyword_plan_idea_service = self.client.get_service(
+                "KeywordPlanIdeaService", version="v21"
+            )
+            keyword_plan_network = (
+                self.client.enums.KeywordPlanNetworkEnum.GOOGLE_SEARCH_AND_PARTNERS
+            )
+
+            language_id = await self.get_language_constant_by_code(
+                customer_id, language
+            )
+            language_rn = self.client.get_service(
+                "GoogleAdsService", version="v21"
+            ).language_constant_path(str(language_id))
+
+            geo_rn = await self.get_geo_target_constant_by_country_code(
+                country_code, customer_id
+            )
+
+            def chunks(lst: list[str], size: int) -> Generator[list[str]]:
+                for i in range(0, len(lst), size):
+                    yield lst[i : i + size]
+
+            errors: list[str] = []
+
+            for batch_index, batch in enumerate(
+                chunks(uniq_keywords, batch_size), start=1
+            ):
+                request: GenerateKeywordHistoricalMetricsRequest = self.client.get_type(
+                    "GenerateKeywordHistoricalMetricsRequest"
+                )
+                request.customer_id = customer_id
+                request.keywords.extend(batch)
+                request.language = language_rn
+                request.geo_target_constants.append(geo_rn)
+                request.keyword_plan_network = keyword_plan_network
+
+                try:
+                    response: GenerateKeywordHistoricalMetricsResponse = (
+                        keyword_plan_idea_service.generate_keyword_historical_metrics(
+                            request=request
+                        )
+                    )
+
+                    for row in response.results:
+                        kw_text = (row.text or "").strip()
+                        if not kw_text:
+                            continue
+
+                        norm = kw_text.casefold()
+                        orig_c: str | None = original_by_norm.get(norm)
+                        if not orig_c:
+                            # ignore variants; we only want enrichment for the exact inputs
+                            continue
+
+                        metrics = row.keyword_metrics
+                        vol = getattr(metrics, "avg_monthly_searches", None)
+
+                        out_rows[orig_c]["volume"] = (
+                            int(vol) if vol is not None else None
+                        )
+
+                except GoogleAdsException as e:
+                    msg = f"Google Ads API error in batch {batch_index}: {e.error.code().name if e.error else str(e)}"
+                    errors.append(msg)
+
+                # light pacing to be polite to API
+                if inter_batch_delay_s and len(batch) == batch_size:
+                    await asyncio.sleep(inter_batch_delay_s)
+
+            # Convert to list
+            data = list(out_rows.values())
+
+            # If everything failed, return placeholders for all keywordss
+            if errors and all(r["volume"] is None for r in data):
+                return GoogleAdsKeywordResponse(
+                    data=data,
+                    error="Failed to get any keyword data: "
+                    + "; ".join(errors[:3])
+                    + (f" (and {len(errors)-3} more)" if len(errors) > 3 else ""),
+                )
+
+            # Partial errors
+            if errors:
+                return GoogleAdsKeywordResponse(
+                    data=data,
+                    error=f"Partial success with {len(errors)} errors",
+                )
+
+            return GoogleAdsKeywordResponse(data=data, error=None)
+
+        except Exception as e:
+            # catastrophic failure: still return same shape placeholders
+            return GoogleAdsKeywordResponse(
+                data=list(out_rows.values()),
+                error=f"Google Ads enrichment failed: {str(e)}",
+            )

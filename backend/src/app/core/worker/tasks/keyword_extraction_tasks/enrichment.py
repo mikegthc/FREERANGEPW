@@ -24,6 +24,7 @@ from src.app.core.utils.redis_helpers import update_task_status
 from src.app.core.worker.constants import RETRY_DELAY
 from src.app.models.seo import Brief, BriefKeyword, Document, Keyword
 from src.app.services.ai_service import KeywordEmbeddingRequest, KeywordIntentRequest, KeywordIntentResponse
+from src.app.services.google_ads_service import GoogleAdsService
 from src.app.services.semrush_service import (
     SemrushKeywordDataRequest,
     SemrushKeywordRequest,
@@ -398,27 +399,28 @@ async def get_keyword_data_from_semrush(
                     # Check BriefKeyword table specifically for volume and kd
                     stmt_bkc = select(func.count(BriefKeyword.id)).where(
                         BriefKeyword.document_id == document_id,
-                        or_(BriefKeyword.volume.isnot(None), BriefKeyword.kd.isnot(None)),
+                        or_(BriefKeyword.volume.is_(None), BriefKeyword.kd.is_(None)),
                     )
                     result_bkc = await session.execute(stmt_bkc)
-                    brief_keyword_count = result_bkc.scalar_one()
+                    missing_brief_keyword_count = result_bkc.scalar_one()
 
                     # Check Keyword table as a fallback
                     stmt_kc = (
                         select(func.count(Keyword.id))
                         .join(BriefKeyword)
                         .where(
-                            BriefKeyword.document_id == document_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
+                            BriefKeyword.document_id == document_id,
+                            or_(Keyword.volume.is_(None), Keyword.kd.is_(None)),
                         )
                     )
                     result_kc = await session.execute(stmt_kc)
-                    keyword_count = result_kc.scalar_one()
+                    missing_keyword_count = result_kc.scalar_one()
 
                     logger.info(
-                        f"Document {document_id} has {brief_keyword_count} BriefKeywords and {keyword_count} Keywords with existing SEMrush data"
+                        f"Document {document_id} has {missing_brief_keyword_count} BriefKeywords and {missing_keyword_count} Keywords without existing SEMrush data"
                     )
 
-                    if brief_keyword_count > 0 and keyword_count > 0:
+                    if missing_brief_keyword_count == 0 and missing_keyword_count == 0:
                         logger.info(
                             f"Keywords already have SEMrush data for document {document_id}, skipping (use force=True to override)"
                         )
@@ -820,6 +822,446 @@ async def get_keyword_data_from_semrush(
 
         # Check if it's a retryable error
         if any(term in str(e).lower() for term in ["rate", "timeout", "limit", "capacity"]):
+            raise Retry(defer=RETRY_DELAY)
+
+        return {"status": "error", "message": error_msg}
+
+
+async def get_keyword_data_from_google_ads(
+    ctx: Mapping[str, Any],
+    document_id: int,
+    force: bool = False,
+    keyword_ids: list[int] | None = None,
+    is_brief_keyword: bool = True,
+) -> dict[str, Any]:
+    """Get keyword data from Google Ads API for volume.
+
+    This function enriches keywords with Google Ads data including:
+    - Search volume
+
+    Args:
+        ctx: Worker context
+        document_id: ID of the document
+        force: If True, will recalculate data even if it already exists
+        keyword_ids: Optional list of keyword IDs to process (if None, all brief keywords)
+
+    Returns:
+        dict[str, Any]: Result information
+    """
+    logger.info(
+        f"Getting keyword data from Google Ads for document {document_id}, force={force}"
+    )
+
+    # Initialize Redis for task status tracking
+    redis = ctx.get("redis")
+    assert isinstance(redis, ArqRedis), "Redis instance is not available in the context"
+    task_key = f"task:document_{document_id}:google_ads_data"
+
+    try:
+        # Get Google Ads service with circuit breaker from context
+        google_ads_service: GoogleAdsService | None = ctx.get("google_ads_service")
+        if not google_ads_service:
+            logger.error("Google Ads service not available in worker context")
+            return {"status": "error", "message": "Google Ads service not available"}
+
+        # Initialize task status
+        if redis:
+            await update_task_status(
+                redis=redis,
+                task_key=task_key,
+                status="running",
+                progress=0,
+                task_name="google_ads_data",
+            )
+
+        # Skip if data already exists and not forced
+        if not force:
+            async with optimized_transaction_pattern() as session:
+                async with session.begin():
+                    # Check BriefKeyword table specifically for volume
+                    stmt_bkc = select(func.count(BriefKeyword.id)).where(
+                        BriefKeyword.document_id == document_id,
+                        or_(BriefKeyword.volume.isnot(None)),
+                    )
+                    result_bkc = await session.execute(stmt_bkc)
+                    brief_keyword_count = result_bkc.scalar_one()
+
+                    # Check Keyword table as a fallback
+                    stmt_kc = (
+                        select(func.count(Keyword.id))
+                        .join(BriefKeyword)
+                        .where(
+                            BriefKeyword.document_id == document_id,
+                            or_(Keyword.volume.isnot(None)),
+                        )
+                    )
+                    result_kc = await session.execute(stmt_kc)
+                    keyword_count = result_kc.scalar_one()
+
+                    logger.info(
+                        f"Document {document_id} has {brief_keyword_count} BriefKeywords and {keyword_count} Keywords with existing Google Ads data"
+                    )
+
+                    if brief_keyword_count > 0 and keyword_count > 0:
+                        logger.info(
+                            f"Keywords already have Google Ads data for document {document_id}, skipping (use force=True to override)"
+                        )
+
+                        # Update task status to completed
+                        if redis:
+                            await update_task_status(
+                                redis=redis,
+                                task_key=task_key,
+                                status="completed",
+                                progress=100,
+                                task_name="google_ads_data",
+                                result="Keywords already have Google Ads data",
+                            )
+
+                        return {
+                            "status": "skipped",
+                            "message": f"Keywords already have Google Ads data for document {document_id}",
+                        }
+        else:
+            logger.info(
+                f"Force=True provided, will update Google Ads data even if it already exists for document {document_id}"
+            )
+
+        # Use optimized transaction pattern to reduce lock time
+        async with optimized_transaction_pattern() as session:
+            # Step 1: Query data with a short transaction
+            document: Document | None
+            document, keywords_to_process = await get_keywords_to_process(
+                session,
+                document_id,
+                keyword_ids,
+                is_brief_keyword=is_brief_keyword,
+                log_context="Google Ads data",
+            )
+
+            # Update progress to 10%
+            if redis:
+                await update_task_status(
+                    redis=redis,
+                    task_key=task_key,
+                    status="running",
+                    progress=10,
+                    task_name="google_ads_data",
+                    metadata={"keyword_count": len(keywords_to_process)},
+                )
+
+            # Early return if no keywords to process
+            if not keywords_to_process:
+                logger.warning(f"No keywords found for document {document_id}")
+                if redis:
+                    await update_task_status(
+                        redis=redis,
+                        task_key=task_key,
+                        status="completed",
+                        progress=100,
+                        task_name="google_ads_data",
+                        result="No keywords found",
+                    )
+                return {"status": "warning", "message": "No keywords found"}
+
+            # Process keywords in batches
+            batch_size = 100
+            total_keywords = len(keywords_to_process)
+            processed = 0
+            successful = 0
+
+            # Prepare keyword texts for API
+            batches = build_keyword_batches_with_mapping(
+                keywords_to_process=keywords_to_process,
+                max_batch_size=batch_size,
+                max_encoded_len=10000,  # 3500
+            )
+
+            total_keywords = len(keywords_to_process)
+            processed = 0
+            successful = 0
+
+            # Update progress to 20%
+            if redis:
+                await update_task_status(
+                    redis=redis,
+                    task_key=task_key,
+                    status="running",
+                    progress=20,
+                    task_name="google_ads_data",
+                    metadata={"batch_count": len(batches)},
+                )
+
+            # Process each batch with Google Ads API
+            for batch_index, batch in enumerate(batches):
+                try:
+                    # Make API call with circuit breaker
+                    logger.info(
+                        f"Calling Google Ads API for batch {batch_index + 1}/{len(batches)} ({len(batch['keywords'])} keywords)"
+                    )
+                    response = await google_ads_service.get_keywords_volumes(
+                        customer_id=settings.GOOGLE_ADS_CUSTOMER_ID,
+                        keywords=batch["keywords"],
+                        language=document.language.value,
+                        country_code=document.country.value,
+                        batch_size=len(batch["keywords"]),
+                    )
+                    if response.error:
+                        logger.error(
+                            f"Google Ads API error for batch {batch_index + 1}: {response.error}"
+                        )
+                        continue
+
+                    if not response.data:
+                        logger.warning(
+                            f"No data returned from Google Ads for batch {batch_index + 1}"
+                        )
+                        continue
+
+                    # Log response data sample for debugging
+                    sample_data = (
+                        response.data[:2]
+                        if response.data and len(response.data) > 0
+                        else []
+                    )
+                    logger.debug(f"Google Ads API response sample: {sample_data}")
+
+                    # Update keywords with Google Ads data in a new transaction
+                    batch_updates = 0
+                    async with session.begin():
+                        for keyword_data in response.data:
+                            keyword_text = keyword_data.get("keyword")
+                            if not keyword_text:
+                                logger.warning(
+                                    f"Missing keyword text in Google Ads response: {keyword_data}"
+                                )
+                                continue
+
+                            # Get all brief_keywords that match this keyword text
+                            brief_keywords = batch["mapping"].get(keyword_text, [])
+                            if not brief_keywords:
+                                logger.warning(
+                                    f"No brief_keywords found for keyword text '{keyword_text}'"
+                                )
+                                continue
+
+                            # Parse numeric values with error handling
+                            volume = keyword_data.get("volume", None)
+                            if isinstance(volume, str):
+                                if volume == "0-10":
+                                    volume = 5  # Use average for range
+                                else:
+                                    try:
+                                        volume = int(volume.replace(",", ""))
+                                    except (ValueError, AttributeError):
+                                        logger.warning(
+                                            f"Invalid volume format: {volume}"
+                                        )
+                                        volume = None
+                            elif isinstance(volume, (int, float)):
+                                # Already a number, use as is
+                                volume = int(volume)
+                            else:
+                                logger.warning(
+                                    f"Unexpected volume type: {type(volume).__name__}, value: {volume}"
+                                )
+                                volume = None
+
+                            # Debug logging
+                            logger.debug(
+                                f"Parsed values for '{keyword_text}': volume={volume}"
+                            )
+
+                            # Update each matching brief_keyword
+                            for brief_keyword in brief_keywords:
+                                # Track original values for logging
+                                original_bk_volume = brief_keyword.volume
+
+                                # Update the brief_keyword
+                                brief_keyword.volume = volume or original_bk_volume
+
+                                # Debug info about the update
+                                logger.debug(
+                                    f"Updating BriefKeyword {brief_keyword.id}: volume {original_bk_volume} -> {volume}"
+                                )
+
+                                try:
+                                    # Also update the global Keyword table record
+                                    keyword_id = brief_keyword.keyword_id
+                                    keyword = await session.get(Keyword, keyword_id)
+                                    if keyword:
+                                        original_k_volume = keyword.volume
+
+                                        keyword.volume = volume or original_k_volume
+                                        session.add(keyword)
+
+                                        logger.debug(
+                                            f"Updated Keyword record {keyword_id}: volume {original_k_volume} -> {volume}"
+                                        )
+                                    else:
+                                        logger.warning(
+                                            f"Keyword {keyword_id} not found when updating Google Ads data"
+                                        )
+                                except Exception as keyword_err:
+                                    logger.error(
+                                        f"Error updating Keyword record: {str(keyword_err)}"
+                                    )
+
+                                brief_keyword.updated_at = datetime.now(UTC)
+                                session.add(brief_keyword)
+                                batch_updates += 1
+
+                    # Log explicit confirmation of the batch updates
+                    logger.info(
+                        f"Successfully updated {batch_updates} keywords in batch {batch_index + 1}"
+                    )
+                    successful += batch_updates
+
+                    # Update processed count and progress
+                    processed += len(batch["keywords"])
+                    progress = min(20 + (70 * processed // total_keywords), 90)
+
+                    if redis:
+                        await update_task_status(
+                            redis=redis,
+                            task_key=task_key,
+                            status="running",
+                            progress=progress,
+                            task_name="google_ads_data",
+                            metadata={
+                                "processed": processed,
+                                "total": total_keywords,
+                                "successful": successful,
+                            },
+                        )
+
+                    # Add delay between batches to avoid rate limits
+                    if batch_index < len(batches) - 1:
+                        await asyncio.sleep(1)
+                    else:
+                        # Add a longer delay before processing the last batch (often smaller)
+                        logger.info(
+                            f"Adding extra delay before processing final batch of {len(batch['keywords'])} keywords"
+                        )
+                        await asyncio.sleep(2)
+
+                except Exception as batch_error:
+                    error_msg = str(batch_error)
+                    logger.error(
+                        f"Error processing batch {batch_index + 1}: {error_msg}"
+                    )
+
+                    # Check for specific error types that might be more actionable
+                    if (
+                        "rate limit" in error_msg.lower()
+                        or "quota" in error_msg.lower()
+                    ):
+                        logger.warning(
+                            "Google Ads API rate limit or quota exceeded. Adding extra delay and continuing."
+                        )
+                        await asyncio.sleep(3)  # Add longer delay for rate limits
+                    elif "timeout" in error_msg.lower():
+                        logger.warning(
+                            "Google Ads API timeout. Adding extra delay and continuing."
+                        )
+                        await asyncio.sleep(2)  # Add delay for timeouts
+
+                    # Continue with next batch instead of failing entire process
+
+            # Verify updates were successful by querying the database
+            async with session.begin():
+                # Check BriefKeyword table
+                stmt_bkc = select(func.count(BriefKeyword.id)).where(
+                    BriefKeyword.document_id == document_id,
+                    BriefKeyword.volume.isnot(None),
+                )
+                result_bkc = await session.execute(stmt_bkc)
+                final_brief_keyword_count = result_bkc.scalar_one()
+
+                # Check Keyword table
+                stmt_kc = (
+                    select(func.count(Keyword.id))
+                    .join(BriefKeyword)
+                    .where(
+                        BriefKeyword.document_id == document_id,
+                        Keyword.volume.isnot(None),
+                    )
+                )
+                result_kc = await session.execute(stmt_kc)
+                final_keyword_count = result_kc.scalar_one()
+
+                logger.info(
+                    f"Final counts: {final_brief_keyword_count} BriefKeywords and {final_keyword_count} Keywords have Google Ads data"
+                )
+
+                # Update document metadata with completion status
+                document = await session.get(Document, document_id)
+                if document and isinstance(document, HasAnalysisMetadata):
+                    document.analysis_metadata = {
+                        **(document.analysis_metadata or {}),
+                        "google_ads_data_completed_at": datetime.now(UTC).isoformat(),
+                        "google_ads_data_stats": {
+                            "total_keywords": total_keywords,
+                            "processed": processed,
+                            "successful": successful,
+                            "final_brief_keyword_count": final_brief_keyword_count,
+                            "final_keyword_count": final_keyword_count,
+                        },
+                    }
+
+            # Update progress to 100%
+            if redis:
+                await update_task_status(
+                    redis=redis,
+                    task_key=task_key,
+                    status="completed",
+                    progress=100,
+                    task_name="google_ads_data",
+                    metadata={
+                        "processed": processed,
+                        "total": total_keywords,
+                        "successful": successful,
+                        "final_brief_keyword_count": final_brief_keyword_count,
+                        "final_keyword_count": final_keyword_count,
+                    },
+                )
+
+            logger.info(
+                f"Completed Google Ads data enrichment for document {document_id}: {successful}/{total_keywords} keywords updated"
+            )
+            return {
+                "status": "success",
+                "keywords_processed": processed,
+                "keywords_updated": successful,
+                "brief_keywords_with_data": final_brief_keyword_count,
+                "keywords_with_data": final_keyword_count,
+            }
+
+    except Retry:
+        # For Retry exceptions, update status and re-raise
+        if redis:
+            await update_task_status(
+                redis=redis,
+                task_key=task_key,
+                status="retry",
+                error="Rate limit or timeout, retrying",
+            )
+        raise
+
+    except Exception as e:
+        error_msg = f"Error getting keyword data from Google Ads: {str(e)}"
+        logger.error(error_msg)
+
+        # Update status to error if Redis is available
+        if redis:
+            await update_task_status(
+                redis=redis, task_key=task_key, status="failed", error=error_msg
+            )
+
+        # Check if it's a retryable error
+        if any(
+            term in str(e).lower() for term in ["rate", "timeout", "limit", "capacity"]
+        ):
             raise Retry(defer=RETRY_DELAY)
 
         return {"status": "error", "message": error_msg}
