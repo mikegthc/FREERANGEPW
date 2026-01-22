@@ -501,12 +501,12 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
                         .join(BriefKeyword)
                         .where(
                             BriefKeyword.document_id == document_id,
-                            or_(Keyword.volume.isnot(None)),
+                            or_(Keyword.volume.is_(None)),
                         )
                     )
                     result_sc = await session.execute(stmt_sc)
-                    google_ads_count = result_sc.scalar_one()
-                    should_get_google_ads = google_ads_count == 0
+                    google_ads_none_count = result_sc.scalar_one()
+                    should_get_google_ads = google_ads_none_count > 0
 
         if should_get_google_ads:
             google_ads_data_job_id = get_deterministic_job_id(
