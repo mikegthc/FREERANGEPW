@@ -93,6 +93,7 @@ class SerpApiRequest(BaseModel):
             "google_domain": self.google_domain,
             "start": self.offset,
             "num": self.num_results,
+            "no_cache": "true",
         }
 
 
