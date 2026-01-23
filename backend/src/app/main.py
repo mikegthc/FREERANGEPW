@@ -111,12 +111,5 @@ app.add_middleware(SessionMiddleware, secret_key=settings.SECRET_KEY)
 # Set up admin interface
 admin = setup_admin(app)
 
-
-# Health check endpoint
-@app.get(f"{settings.API_V1_STR}/health")
-async def health_check() -> dict[str, str]:
-    return {"status": "ok"}
-
-
 # Include API router
 app.include_router(api_v1_router, prefix=settings.API_V1_STR)
