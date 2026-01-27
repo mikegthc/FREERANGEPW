@@ -3,7 +3,7 @@ import base64
 import json
 import tempfile
 from collections.abc import Generator, Mapping
-from typing import Any
+from typing import Any, cast
 
 from google.ads.googleads.client import GoogleAdsClient
 from google.ads.googleads.errors import GoogleAdsException
@@ -22,6 +22,11 @@ from google.ads.googleads.v21.services.types.keyword_plan_idea_service import (
 )
 from loguru import logger
 from pydantic import BaseModel, Field
+
+from src.app.core.utils.circuit_breaker import CircuitBreaker
+
+# Constants
+CIRCUIT_BREAKER_TIMEOUT = 60.0  # seconds
 
 
 class GoogleAdsKeywordResponse(BaseModel):
@@ -46,6 +51,19 @@ class GoogleAdsService:
             customer_id = settings.GOOGLE_ADS_CUSTOMER_ID
         except ImportError:
             logger.warning("Could not import settings, falling back to environment variables")
+
+        # Initialize circuit breaker for Google Ads API protection
+        self.circuit_breaker = cast(
+            CircuitBreaker,
+            (
+                worker_ctx.get("google_ads_circuit")
+                if worker_ctx and "google_ads_circuit" in worker_ctx
+                else CircuitBreaker(
+                    "google-ads-api", failure_threshold=5, recovery_timeout=60, timeout=CIRCUIT_BREAKER_TIMEOUT
+                )
+            ),
+        )
+        logger.info(f"Initialized GoogleAdsService with circuit breaker: {self.circuit_breaker.name}")
 
         # Verify all required credentials are present
         if not all([json_key_base64, impersonated_email, developer_token, login_customer_id]):
@@ -93,6 +111,19 @@ class GoogleAdsService:
             }
         )
         logger.info("Successfully created Google Ads client")
+
+    async def _execute_generate_keyword_ideas(
+        self,
+        keyword_plan_idea_service: KeywordPlanIdeaServiceClient,
+        request: Any,
+    ) -> GenerateKeywordIdeasPager:
+        """Execute the generate_keyword_ideas call in a thread pool.
+
+        This allows the synchronous SDK call to be wrapped with the circuit breaker.
+        """
+        return await asyncio.to_thread(
+            keyword_plan_idea_service.generate_keyword_ideas, request=request
+        )
 
     async def get_keyword_ideas(
         self,
@@ -150,7 +181,12 @@ class GoogleAdsService:
             request.keyword_and_url_seed.url = page_url
             request.keyword_and_url_seed.keywords = keyword_texts
 
-        keyword_ideas = keyword_plan_idea_service.generate_keyword_ideas(request=request)
+        # Execute with circuit breaker protection
+        keyword_ideas = await self.circuit_breaker.execute(
+            self._execute_generate_keyword_ideas,
+            keyword_plan_idea_service,
+            request,
+        )
 
         return keyword_ideas
 
@@ -202,6 +238,19 @@ class GoogleAdsService:
             return row.language_constant.id
 
         raise ValueError(f"No language found for code: {code}")
+
+    async def _execute_generate_historical_metrics(
+        self,
+        keyword_plan_idea_service: KeywordPlanIdeaServiceClient,
+        request: GenerateKeywordHistoricalMetricsRequest,
+    ) -> GenerateKeywordHistoricalMetricsResponse:
+        """Execute the generate_keyword_historical_metrics call in a thread pool.
+
+        This allows the synchronous SDK call to be wrapped with the circuit breaker.
+        """
+        return await asyncio.to_thread(
+            keyword_plan_idea_service.generate_keyword_historical_metrics, request=request
+        )
 
     async def get_keywords_volumes(
         self,
@@ -283,9 +332,12 @@ class GoogleAdsService:
                 request.keyword_plan_network = keyword_plan_network
 
                 try:
+                    # Execute with circuit breaker protection
                     response: GenerateKeywordHistoricalMetricsResponse = (
-                        keyword_plan_idea_service.generate_keyword_historical_metrics(
-                            request=request
+                        await self.circuit_breaker.execute(
+                            self._execute_generate_historical_metrics,
+                            keyword_plan_idea_service,
+                            request,
                         )
                     )
 
@@ -310,6 +362,15 @@ class GoogleAdsService:
                 except GoogleAdsException as e:
                     msg = f"Google Ads API error in batch {batch_index}: {e.error.code().name if e.error else str(e)}"
                     errors.append(msg)
+                except Exception as e:
+                    error_str = str(e).lower()
+                    if "circuit" in error_str and "open" in error_str:
+                        msg = f"Google Ads circuit breaker open in batch {batch_index}: {str(e)}"
+                        logger.warning(msg)
+                        errors.append(msg)
+                    else:
+                        msg = f"Google Ads API error in batch {batch_index}: {str(e)}"
+                        errors.append(msg)
 
                 # light pacing to be polite to API
                 if inter_batch_delay_s and len(batch) == batch_size:
