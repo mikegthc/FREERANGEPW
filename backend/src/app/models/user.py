@@ -10,7 +10,7 @@ from ..core.db.base_model import Base
 
 if TYPE_CHECKING:
     from .seo import Brief
-    from .tenant import Tenant
+    from .tenant import Tenant, TenantSpendingEvent
     from .tenant_user import TenantUser
 from .enums import UserRole
 
@@ -43,6 +43,11 @@ class User(Base):
     # Relationships
     tenant_users: Mapped[list["TenantUser"]] = relationship("TenantUser", back_populates="user")
     tenants: AssociationProxy[list["Tenant"]] = association_proxy("tenant_users", "tenant")
+    spending_events: Mapped[list["TenantSpendingEvent"]] = relationship(
+        "TenantSpendingEvent",
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
 
     assigned_briefs: Mapped[list["Brief"]] = relationship(
         "app.models.seo.Brief", foreign_keys="app.models.seo.Brief.assigned_to_id", back_populates="assigned_to"

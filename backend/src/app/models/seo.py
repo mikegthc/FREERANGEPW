@@ -21,6 +21,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 from sqlalchemy_utils import generic_relationship
 
+from src.app.models.tenant import TenantSpendingEvent
+
 from ..core.db.base_model import Base, UserTrackedBase
 from ..core.utils.common import get_nested
 from .enums import CountryEnum, DocumentType, LanguageEnum
@@ -81,6 +83,11 @@ class Document(UserTrackedBase):
     )
     project: Mapped["Project"] = relationship(
         "Project", back_populates="documents", foreign_keys=[project_id]
+    )
+    spending_events: Mapped[list[TenantSpendingEvent]] = relationship(
+        "TenantSpendingEvent",
+        back_populates="document",
+        cascade="all, delete-orphan",
     )
 
     __mapper_args__ = {
