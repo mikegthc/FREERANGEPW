@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Set
 from datetime import date, datetime
 from enum import Enum as PyEnum
-from typing import Optional, Protocol, TypeVar, cast, runtime_checkable
+from typing import Protocol, TypeVar, cast, runtime_checkable
 
 from fastapi import HTTPException
 from loguru import logger
@@ -214,6 +214,7 @@ def apply_filters_select(
     return stmt.where(*conditions) if conditions else stmt
 
 
+# TODO: consider removing - not used anywhere
 def apply_ordering_select(
     stmt: Select,
     sa_model: ModelCls,
@@ -278,6 +279,7 @@ class _PydanticV1ModelClass(Protocol):
     __fields__: Mapping[str, _PydanticV1Field]
 
 
+# TODO: consider removing - not used anywhere
 def make_alias_map(
     pydantic_model: _PydanticV2ModelClass | _PydanticV1ModelClass,
     sa_model: ModelCls,

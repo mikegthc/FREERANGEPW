@@ -1,0 +1,175 @@
+"""Authentication fixtures for testing.
+
+This module provides fixtures for user authentication, tenant management, and authenticated test clients.
+"""
+
+from collections.abc import Generator
+
+import pytest
+import pytest_asyncio
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.app.models.tenant import Tenant
+from src.app.models.tenant_user import TenantUser
+from src.app.models.user import User
+from tests.factories import TenantFactory, TenantUserFactory, UserFactory
+from tests.utils.auth import create_access_token
+from tests.utils.database import TestDatabase
+
+
+@pytest_asyncio.fixture
+async def test_user(db_session: AsyncSession) -> User:
+    """Create a test user.
+
+    Returns a User instance that persists for the duration of the test. The user is automatically cleaned up via
+    transaction rollback.
+    """
+    user = UserFactory.build()
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    return user
+
+
+@pytest_asyncio.fixture
+async def test_superuser(db_session: AsyncSession) -> User:
+    """Create a test superuser.
+
+    Returns a superuser with elevated privileges for testing admin endpoints.
+    """
+    user = UserFactory.build(
+        email="superuser@example.com",
+        username="superuser",
+        name="Super User",
+        is_superuser=True,
+    )
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    return user
+
+
+@pytest_asyncio.fixture
+async def test_tenant(db_session: AsyncSession) -> Tenant:
+    """Create a test tenant.
+
+    Returns a Tenant instance for multi-tenant testing.
+    """
+    tenant = TenantFactory.build()
+    db_session.add(tenant)
+    await db_session.commit()
+    await db_session.refresh(tenant)
+    return tenant
+
+
+@pytest_asyncio.fixture
+async def test_tenant_user(db_session: AsyncSession, test_user: User, test_tenant: Tenant) -> TenantUser:
+    """Create a test tenant-user relationship.
+
+    Associates the test_user with test_tenant, allowing tenant-scoped operations.
+    """
+    tenant_user = TenantUserFactory.build(
+        user=test_user,
+        tenant=test_tenant,
+        role="admin",
+    )
+    db_session.add(tenant_user)
+    await db_session.commit()
+    await db_session.refresh(tenant_user)
+    return tenant_user
+
+
+@pytest_asyncio.fixture
+async def test_tenant_superuser(db_session: AsyncSession, test_superuser: User, test_tenant: Tenant) -> TenantUser:
+    """Create a test tenant-user relationship.
+
+    Associates the test_user with test_tenant, allowing tenant-scoped operations.
+    """
+    tenant_user = TenantUserFactory.build(
+        user=test_superuser,
+        tenant=test_tenant,
+    )
+    db_session.add(tenant_user)
+    await db_session.commit()
+    await db_session.refresh(tenant_user)
+    return tenant_user
+
+
+@pytest.fixture
+def client(test_database: TestDatabase, monkeypatch) -> Generator[TestClient]:
+    """Create test client with overridden dependencies.
+
+    This fixture:
+    - Overrides global settings with test settings
+    - Mocks Redis connections
+    - Mocks FastAPILimiter to avoid rate limiting
+    - Reloads the app module to pick up overrides
+    """
+    import importlib
+    from unittest.mock import AsyncMock
+
+    import src.app.main as app_module
+    from src.app.core.config import settings as app_settings
+
+    # Override settings
+    for key, value in test_database.settings.model_dump().items():
+        setattr(app_settings, key, value)
+
+    # Mock Redis connections for testing
+    mock_redis = AsyncMock()
+    mock_redis.close = AsyncMock()
+    mock_redis.ping = AsyncMock(return_value=True)
+
+    async def mock_get_arq_redis(*args, **kwargs):
+        return mock_redis
+
+    async def mock_fastapi_limiter_init(*args, **kwargs):
+        pass
+
+    async def mock_close_redis_connections(*args, **kwargs):
+        pass
+
+    # Apply mocks before reloading
+    monkeypatch.setattr("src.app.core.redis_pool.get_arq_redis", mock_get_arq_redis)
+    monkeypatch.setattr("fastapi_limiter.FastAPILimiter.init", mock_fastapi_limiter_init)
+    monkeypatch.setattr("src.app.core.redis_pool.close_redis_connections", mock_close_redis_connections)
+
+    # Reload the app module so it picks up the overridden settings
+    app_module = importlib.reload(app_module)
+    app = app_module.app
+
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+@pytest_asyncio.fixture
+async def authenticated_client(client: TestClient, test_tenant_user: TenantUser, db_session: AsyncSession) -> TestClient:
+    """Create authenticated test client.
+
+    Returns a TestClient with a valid Bearer token in the Authorization header. Also creates a tenant-user relationship
+    for the test user.
+    """
+
+    # Create access token
+    token = create_access_token(test_tenant_user.user_id)
+
+    # Set authorization header
+    client.headers.update({"Authorization": f"Bearer {token}"})
+
+    return client
+
+
+@pytest_asyncio.fixture
+async def superuser_client(client: TestClient, test_tenant_superuser: TenantUser, db_session: AsyncSession) -> TestClient:
+    """Create authenticated test client with superuser privileges.
+
+    Returns a TestClient with a valid Bearer token for a superuser.
+    """
+    # Create access token
+    token = create_access_token(test_tenant_superuser.user_id)
+
+    # Set authorization header
+    client.headers.update({"Authorization": f"Bearer {token}"})
+
+    return client

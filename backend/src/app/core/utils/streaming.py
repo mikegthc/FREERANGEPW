@@ -7,8 +7,8 @@ MASK_PATTERNS = {
     "URL": re.compile(r"(https?://[^\s)>\]]+)", re.IGNORECASE),
     "VERSION": re.compile(r"\bv?\d+(?:\.\d+){1,3}\b"),
     "CITATION": re.compile(r"\[\d+(?:,\s*\d+)*\]"),  # [1], [1, 2]
-    "INLINE_CODE": re.compile(r"`[^`]+`"),
     "CODE_FENCE": re.compile(r"```[\s\S]*?```", re.MULTILINE),
+    "INLINE_CODE": re.compile(r"`[^`]+`"),
 }
 
 
@@ -473,6 +473,7 @@ def json_sanitize_and_load(raw: str) -> tuple[dict[str, Any] | None, str | None]
     # Common case: the model returns extra text. Try to extract the first {...} block.
     start = s.find("{")
     end = s.rfind("}")
+    # TODO: if start and end are -1, try [...] block?
     if start != -1 and end != -1 and end > start:
         candidate = s[start : end + 1]
     else:

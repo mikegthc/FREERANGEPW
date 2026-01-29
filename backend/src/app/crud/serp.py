@@ -20,6 +20,7 @@ from src.app.schemas.serp import (
 class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
     """CRUD operations for SerpQuery model."""
 
+    # TODO: consider removing or refactoring - not used anywhere
     async def create_with_owner(self, db: AsyncSession, *, obj_in: SerpQueryCreate, owner_id: int) -> SerpQuery:
         """Create a new SERP query with owner."""
         # Check if project exists
@@ -87,6 +88,7 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
         result = await db.execute(query)
         return result.unique().scalars().all()
 
+    # TODO: consider removing or refactoring - not used anywhere
     async def get_historical_data(
         self,
         db: AsyncSession,
@@ -113,6 +115,7 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
             "competitor_analysis": competitor_analysis,
         }
 
+    # TODO: consider removing or refactoring - not used anywhere
     async def get_by_keyword(
         self,
         db: AsyncSession,
@@ -140,6 +143,7 @@ class SerpQueryCRUD(BaseCRUD[SerpQuery, SerpQueryCreate, SerpQueryUpdate]):
         # unique() de-duplicates SerpQuery rows if multiple joins would expand them
         return result.unique().scalars().all()
 
+    # TODO: consider removing or refactoring - not used anywhere
     async def get_latest_by_keyword(
         self,
         db: AsyncSession,
@@ -174,6 +178,7 @@ class SerpEntryCRUD(BaseCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
         result = await db.execute(query)
         return result.scalars().all()
 
+    # TODO: consider removing or refactoring - not used anywhere
     async def create_with_owner(self, db: AsyncSession, *, obj_in: SerpEntryCreate, owner_id: int) -> SerpEntry:
         """Create a new SERP entry with owner."""
         # Check if query exists
@@ -188,6 +193,7 @@ class SerpEntryCRUD(BaseCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
         await db.refresh(db_obj)
         return db_obj
 
+    # TODO: consider removing or refactoring - not used anywhere
     async def get_by_query(
         self, db: AsyncSession, *, query_id: int, skip: int = 0, limit: int = 100
     ) -> Sequence[SerpEntry]:
@@ -211,6 +217,7 @@ class SerpEntryCRUD(BaseCRUD[SerpEntry, SerpEntryCreate, SerpEntryUpdate]):
         result = await db.execute(query)
         return result.scalars().all()
 
+    # TODO: consider removing or refactoring - not used anywhere
     async def get_competitor_analysis(self, db: AsyncSession, *, domain: str) -> dict[str, Any]:
         """Get competitor analysis for a domain."""
         # Get all entries for the domain

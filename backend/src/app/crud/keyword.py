@@ -55,7 +55,11 @@ class KeywordCRUD(BaseCRUD[Keyword, KeywordCreate, KeywordUpdate]):
         }
 
         # Get brief count
-        brief_count = await db.scalar(select(func.count()).where(self.model.id == keyword_id))
+        brief_count = await db.scalar(
+            select(func.count())
+            .select_from(BriefKeyword)
+            .where(BriefKeyword.keyword_id == keyword_id)
+        )
         metrics["total_briefs"] = brief_count or 0
 
         return keyword, metrics
@@ -288,6 +292,7 @@ async def usage_to_single_vector(
                 return competitor_usage
             domestic_usage: int = brief_keyword.competitor_usage["domestic_usage"]
             return competitor_usage + [domestic_usage]
+        # TODO: handle this better
         except:
             return []
     else:

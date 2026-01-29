@@ -89,6 +89,11 @@ dev = [
     "faker>=40.1.2",
     "fakeredis>=2.33.0",
     "watchfiles>=1.1.1",
+    "factory-boy>=3.3.3",
+    "respx>=0.22.0",
+    "ipdb>=0.13.13",
+    "freezegun>=1.5.5",
+    "pytest-cov>=7.0.0",
 ]
 
 [tool.mypy]

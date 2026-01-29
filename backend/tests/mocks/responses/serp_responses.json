@@ -1,0 +1,42 @@
+{
+  "organic_results": {
+    "insurance_query": [
+      {
+        "position": 1,
+        "title": "Complete Guide to Insurance Coverage - Expert Advice & Tips",
+        "link": "https://insuranceexpert.com/complete-guide",
+        "snippet": "Learn everything you need to know about insurance coverage. Our comprehensive guide covers health, auto, home, and life insurance options.",
+        "domain": "insuranceexpert.com",
+        "displayed_link": "insuranceexpert.com › complete-guide"
+      },
+      {
+        "position": 2,
+        "title": "Best Insurance Companies 2024 - Compare Rates & Reviews",
+        "link": "https://ratecompare.com/best-insurance-companies",
+        "snippet": "Compare the top-rated insurance companies. Read reviews, compare quotes, and find the best coverage for your needs.",
+        "domain": "ratecompare.com",
+        "displayed_link": "ratecompare.com › best-insurance"
+      },
+      {
+        "position": 3,
+        "title": "How to Choose the Right Insurance Policy | Consumer Reports",
+        "link": "https://consumerreports.org/insurance/choosing-policy",
+        "snippet": "Independent advice on selecting insurance policies. Compare features, understand coverage options, and avoid common mistakes.",
+        "domain": "consumerreports.org",
+        "displayed_link": "consumerreports.org › insurance"
+      }
+    ]
+  },
+  "people_also_ask": [
+    "What is the best type of insurance to have?",
+    "How much does insurance cost per month?",
+    "What are the 4 main types of insurance?",
+    "Is it worth getting insurance?"
+  ],
+  "related_searches": [
+    "best insurance companies",
+    "insurance quotes online",
+    "cheap insurance near me",
+    "insurance comparison websites"
+  ]
+}

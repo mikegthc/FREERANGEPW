@@ -15,7 +15,7 @@ from src.app.schemas.snapshot import (
     SnapshotHeadingUpdate,
 )
 
-
+# untested - consider removing
 class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUpdate]):
     """CRUD operations for PageSnapshot model."""
 
@@ -39,6 +39,7 @@ class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
         await db.refresh(db_obj)
         return db_obj
 
+    # TODO: consider removing or refactoring - not used anywhere
     async def get_by_tracked_page(
         self, db: AsyncSession, *, tracked_page_id: int, skip: int = 0, limit: int = 100
     ) -> Sequence[PageSnapshot]:
@@ -47,6 +48,7 @@ class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
         result = await db.execute(query)
         return result.scalars().all()
 
+    # TODO: consider removing or refactoring - not used anywhere
     async def get_by_url(
         self, db: AsyncSession, *, url: str, skip: int = 0, limit: int = 100
     ) -> Sequence[PageSnapshot]:
@@ -61,6 +63,7 @@ class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
         result = await db.execute(query)
         return result.scalars().all()
 
+    # TODO: consider removing or refactoring - not used anywhere
     async def get_latest_by_tracked_page(self, db: AsyncSession, *, tracked_page_id: int) -> PageSnapshot | None:
         """Get latest snapshot by tracked page ID."""
         query = (
@@ -72,6 +75,7 @@ class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
         result = await db.execute(query)
         return result.scalar_one_or_none()
 
+    # TODO: consider removing or refactoring - not used anywhere
     async def compare_snapshots(
         self, db: AsyncSession, *, base_id: int, compare_id: int
     ) -> tuple[PageSnapshot, PageSnapshot, dict[str, Any]]:
@@ -120,9 +124,10 @@ class PageSnapshotCRUD(BaseCRUD[PageSnapshot, PageSnapshotCreate, PageSnapshotUp
         return {}
 
 
+# TODO: not used anywhere and untested - consider removing
 class SnapshotHeadingCRUD(BaseCRUD[SnapshotHeading, SnapshotHeadingCreate, SnapshotHeadingUpdate]):
     """CRUD operations for SnapshotHeading model."""
-
+    # TODO: not used anywhere and untested - consider removing
     async def create_with_owner(
         self, db: AsyncSession, *, obj_in: SnapshotHeadingCreate, owner_id: int
     ) -> SnapshotHeading:

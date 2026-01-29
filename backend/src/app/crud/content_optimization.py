@@ -6,7 +6,7 @@ from asyncpg.exceptions import UniqueViolationError
 from fastapi import HTTPException
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, AsyncSessionTransaction
 from sqlalchemy.inspection import inspect as sa_inspect
 from sqlalchemy.orm import attributes
 
@@ -368,9 +368,9 @@ class PageContentCRUD(
         updated_items: list[EditablePageContent] = []
         for db_obj, obj_in in zip(db_objs, obj_ins):
             # Validate into the update schema, then dump excluding unset fields
-            data = PageContentUpdate.model_validate(obj_in).model_dump(
-                exclude_unset=True
-            )
+            data = PageContentUpdate.model_validate(
+                obj_in.model_dump(exclude_unset=True)
+            ).model_dump(exclude_unset=True)
             # Critically: don't allow id to be part of the update payload
             data.pop("id", None)
 
@@ -380,9 +380,16 @@ class PageContentCRUD(
         return updated_items
 
     async def multi_delete(
-        self, db: AsyncSession, *, db_ids: Sequence[int]
+        self, db: AsyncSession | AsyncSessionTransaction, *, db_ids: Sequence[int]
     ) -> None | Sequence[EditablePageContent]:
         """Soft-delete multiple section blocks."""
+        transaction: AsyncSessionTransaction | AsyncSession
+        if isinstance(db, AsyncSessionTransaction):
+            transaction = db
+            db = db.session
+        else:
+            transaction = db.get_transaction() or db
+
         if not db_ids:
             return []
 
@@ -396,7 +403,7 @@ class PageContentCRUD(
         result = await db.execute(stmt)
         deleted_items = result.scalars().all()
         if not deleted_items or not set(deleted_items) == uniq_ids:
-            await db.rollback()
+            await transaction.rollback()
             raise HTTPException(
                 status_code=404, detail="One or more PageContent items not found"
             )

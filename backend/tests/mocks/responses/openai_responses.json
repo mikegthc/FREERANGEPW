@@ -1,0 +1,52 @@
+{
+  "keyword_extraction": {
+    "keywords": [
+      {"text": "insurance coverage", "relevance": 0.95},
+      {"text": "health insurance plans", "relevance": 0.92},
+      {"text": "car insurance quotes", "relevance": 0.88},
+      {"text": "life insurance policy", "relevance": 0.85},
+      {"text": "home insurance rates", "relevance": 0.82}
+    ],
+    "primary_keyword": "insurance coverage"
+  },
+  "competitor_analysis": {
+    "strengths": [
+      "Comprehensive content covering multiple aspects of the topic",
+      "Strong internal linking structure",
+      "Well-optimized meta tags and headings"
+    ],
+    "weaknesses": [
+      "Missing FAQ schema markup",
+      "Limited multimedia content",
+      "Slow mobile page speed"
+    ],
+    "recommendations": [
+      "Add structured data markup for rich snippets",
+      "Include video content to increase engagement",
+      "Optimize images for faster loading times"
+    ],
+    "content_gaps": [
+      "Missing comparison tables",
+      "No user testimonials",
+      "Limited coverage of related topics"
+    ]
+  },
+  "insights": {
+    "performance_summary": "Page shows moderate organic traffic with room for improvement",
+    "keyword_opportunities": [
+      "insurance comparison",
+      "best insurance companies",
+      "insurance quotes online"
+    ],
+    "content_suggestions": [
+      "Add more comprehensive FAQ section",
+      "Include comparison tables",
+      "Expand on user intent topics"
+    ],
+    "technical_recommendations": [
+      "Optimize images for faster loading",
+      "Implement lazy loading",
+      "Add structured data markup"
+    ]
+  }
+}

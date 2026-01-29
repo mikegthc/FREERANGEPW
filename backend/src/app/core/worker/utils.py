@@ -862,7 +862,7 @@ async def ensure_valid_hash_key(
         # Recreate with proper hash type
         await safe_hmset(redis, status_key, initial_data)
 
-
+# TODO: consider removing - not currently used
 async def create_task_monitor(
     redis: Redis,
     status_key: str,

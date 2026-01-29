@@ -6,6 +6,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 
+# TODO: consider removing this file - not used currently
 class UUIDMixin:
     uuid: Mapped[uuid_pkg.UUID] = mapped_column(
         UUID, primary_key=True, default=uuid_pkg.uuid4, server_default=text("gen_random_uuid()")

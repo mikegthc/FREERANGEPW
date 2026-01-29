@@ -4,10 +4,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..core.db.crud_base import BaseCRUD
-from ..models.seo import TrackedPage
+from ..models.tracked_page import TrackedPage
 from ..schemas.tracked_page import TrackedPageCreate, TrackedPageUpdate
 
-
+# TODO: consider removing or refactoring - not used anywhere
 class TrackedPageCRUD(BaseCRUD[TrackedPage, TrackedPageCreate, TrackedPageUpdate]):
     """CRUD operations for TrackedPage model."""
 

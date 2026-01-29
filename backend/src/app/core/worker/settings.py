@@ -238,6 +238,7 @@ CONFIG = {
 }
 
 
+# TODO: name collision with lifecycle startup
 async def startup(ctx: dict[str, Any]) -> None:
     """Startup function for ARQ worker.
 

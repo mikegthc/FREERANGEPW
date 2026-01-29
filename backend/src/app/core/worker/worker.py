@@ -156,7 +156,7 @@ class WorkerSettings:
     retry_delay = RETRY_DELAY  # 5 seconds
     max_tries = 5  # Maximum number of job retries
 
-
+# TODO: fix worker initialization or delete this function if not needed
 async def create_worker() -> Worker:
     """Create an ARQ worker."""
     return Worker(

@@ -217,7 +217,7 @@ class TestCompleteWorkflow:
 
         # 1. Test invalid data creation
         invalid_payload = {
-            "tenant_id": 99999,  # Non-existent tenant
+            "tenant_id": 0,  # Non-existent tenant
             "title": "",  # Empty title
             "focus_keyword": "",  # Empty keyword
         }
@@ -230,13 +230,13 @@ class TestCompleteWorkflow:
             assert response.status_code in [400, 422]  # Validation error
 
         # 2. Test accessing non-existent resource
-        response = auth_client.get("/api/v1/seo/keyword-analysis/99999")
+        response = auth_client.get("/api/v1/seo/keyword-analysis/0")
 
         if response.status_code != 404:  # Endpoint exists
             assert response.status_code == 404  # Not found
 
         # 3. Test processing non-existent analysis
-        response = auth_client.post("/api/v1/seo/keyword-analysis/99999/process")
+        response = auth_client.post("/api/v1/seo/keyword-analysis/0/process")
 
         if response.status_code != 404:  # Endpoint exists
             assert response.status_code == 404  # Not found

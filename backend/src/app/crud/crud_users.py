@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal
 
 from sqlalchemy import not_, select
@@ -73,13 +73,35 @@ class UserCRUD(BaseCRUD[User, UserCreateInternal, UserUpdate]):
 
         return user
 
+    # TODO: delete this method when User model is fixed to have proper created_at and updated_at handling
+    async def create(self, db: AsyncSession, *, obj_in: UserCreateInternal) -> User:
+        """Create a new record.
+
+        Args:
+            db: Database session
+            obj_in: Pydantic schema with creation data
+
+        Returns:
+            Created model instance
+        """
+        now = datetime.now(UTC)
+        obj_data = obj_in.model_dump(exclude_unset=True)
+        obj_data["updated_at"] = now
+        obj_data["created_at"] = now
+        db_obj = self.model(**obj_data)
+        db.add(db_obj)
+        await db.commit()
+        await db.refresh(db_obj)
+        return db_obj
+
     async def create_superuser(self, db: AsyncSession, *, obj_in: UserCreateInternal) -> User:
         """Create a new superuser."""
         obj_in_data = obj_in.model_dump()
         obj_in_data["is_superuser"] = True
         obj_in_data["role"] = "ADMIN"
         obj_in_data["is_active"] = True
-        now = datetime.now()
+        # remove created_
+        now = datetime.now(UTC)
         obj_in_data["created_at"] = now
         obj_in_data["updated_at"] = now
         obj_in_data["is_deleted"] = False

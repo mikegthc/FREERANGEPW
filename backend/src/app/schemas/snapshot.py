@@ -33,7 +33,7 @@ class SnapshotHeadingCreate(SnapshotHeadingBase):
 
 class PageSnapshotCreate(PageSnapshotBase):
     """Schema for creating a page snapshot."""
-
+    title: str
     tracked_page_id: int | None = None
     raw_html: str | None = None
     page_metadata: dict[str, Any] = Field(default_factory=dict)

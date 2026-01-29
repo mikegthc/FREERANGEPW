@@ -82,6 +82,7 @@ class Document(UserTrackedBase):
     project: Mapped["Project"] = relationship(
         "Project", back_populates="documents", foreign_keys=[project_id]
     )
+    tenant: Mapped["Tenant"] = relationship("Tenant")
 
     __mapper_args__ = {
         "polymorphic_on": type,

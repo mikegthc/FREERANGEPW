@@ -18,7 +18,7 @@ class TrackedPageBase(BaseModel):
     page_type: str | PageType | None = None
     status: str | PageStatus | None = PageStatus.ACTIVE
     kpi_data: dict | None = None
-    brief_id: int | None = None
+    brief_id: int | None = None  # TODO: rename to document_id
     title: str | None = None
     description: str | None = None
 
