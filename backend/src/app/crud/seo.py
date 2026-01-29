@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 
+from dateutil.relativedelta import relativedelta
 from fastapi import HTTPException
 from sqlalchemy import func, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -93,10 +94,7 @@ class TenantSpendingEventCRUD(
     def _month_range(year: int, month: int) -> tuple[datetime, datetime]:
         """Inclusive start, exclusive end (UTC) for a month."""
         start = datetime(year, month, 1, tzinfo=UTC)
-        if month == 12:
-            end = datetime(year + 1, 1, 1, tzinfo=UTC)
-        else:
-            end = datetime(year, month + 1, 1, tzinfo=UTC)
+        end = start + relativedelta(months=1)
         return start, end
 
     async def _aggregate_amount(
