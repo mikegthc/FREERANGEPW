@@ -5,7 +5,8 @@
       <span class="text-sm font-semibold flex-1">Keywords</span>
       <Sheet
         v-if="contentStore.keywordsAnalysis?.keyword_suggestions?.data"
-        @update:open="sheetOpen">
+        @update:open="sheetOpen"
+        :open="sheetOpenState">
         <SheetTrigger as-child>
           <Button
             :variant="'outline'"
@@ -35,6 +36,7 @@
           <div class="mb-8 p-3 overflow-auto h-[calc(100vh-56px)]">
             <div class="px-2 col-span-2 text-sm">
               <DocumentDataTable
+                ref="advancedDataTableRef"
                 :data="contentStore.keywordsAnalysis?.keyword_suggestions.data"
                 :competitors="
                   contentStore.keywordsAnalysis?.keyword_suggestions.competitors
@@ -45,7 +47,7 @@
                 :scoring="scoringData"
                 @scoreValuesSave="scoreValuesSave($event)"
                 @suggestion-status-change="refreshKeywordData"
-                @newKeywordsAdded="refreshKeywordData" />
+                @newKeywordsAdded="newKeywordsAdded" />
             </div>
           </div>
         </SheetContent>
@@ -264,6 +266,8 @@ const seoStructureStore = useSeoStructureStore()
 const usedStatusFilter = ref('ALL')
 const searchQuery = ref('')
 
+const sheetOpenState = ref(false)
+
 // Filter state for advanced filters
 type MetricLevel = 'High' | 'Medium' | 'Low'
 const rankabilityFilters = ref<MetricLevel[]>([])
@@ -365,12 +369,16 @@ const focusKeywordRecomendedCount = computed(() => {
 })
 
 const sheetOpen = async (openState: boolean) => {
+  console.log('sheetOpen', openState)
   if (openState === false) {
+    sheetOpenState.value = false
     if (tableDataChanged.value === true) {
       if (!contentStore.document?.brief_id) return
       await contentStore.refreshKeywordData()
       await seoStructureStore.calculateKeywordDensitiesAndCounts()
     }
+  } else {
+    sheetOpenState.value = true
   }
 }
 
@@ -436,6 +444,7 @@ const removeFromSuggestions = async (suggestion: KeywordData) => {
     removeDensityCalculatedKeyword(suggestion.id)
     toastMessage = 'Keyword removed from the brief'
     toast({
+      variant: 'success',
       title: toastMessage
     })
   } catch (error) {
@@ -469,7 +478,8 @@ const scoreValuesSave = async (scoreConstants) => {
 
     // Show success toast
     toast({
-      title: 'Scoring updated'
+      title: 'Scoring updated',
+      variant: 'success'
     })
   } catch (error) {
     console.error('Error toggling preview:', error)
@@ -481,6 +491,46 @@ const scoreValuesSave = async (scoreConstants) => {
       variant: 'destructive'
     })
   }
+}
+
+const advancedDataTableRef = ref<any>(null)
+
+const newKeywordsAdded = (taskResponse: TaskResponse) => {
+  const jobID = taskResponse.job_id
+  const keywords = taskResponse.keywords
+  const {
+    data: jobData,
+    error: jobError,
+    start,
+    stop
+  } = usePolling(async () => {
+    const response = await DocumentService.taskInfo(jobID)
+
+    if (response.status === 'complete') {
+      try {
+        const responseKeywords = await DocumentService.getKeywordsByIDs(
+          contentStore.document?.brief_id.toString(),
+          keywords.map((keyword) => keyword.id)
+        )
+        if (advancedDataTableRef.value) {
+          advancedDataTableRef.value.fillNewKeywords(responseKeywords)
+        }
+        if (sheetOpenState.value === true) {
+          refreshKeywordData()
+        } else {
+          await contentStore.refreshKeywordData()
+          await seoStructureStore.calculateKeywordDensitiesAndCounts()
+        }
+        refreshKeywordData()
+      } catch (error) {
+        console.error('Error getting keywords by IDs:', error)
+      }
+      stop()
+    }
+    return response
+  }, 1000)
+
+  start()
 }
 
 onMounted(() => {

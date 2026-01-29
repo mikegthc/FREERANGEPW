@@ -2,14 +2,20 @@
 
 import asyncio
 import re
+from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlparse
 
 import httpx
 from loguru import logger
 
 from src.app.core.config import settings
+from src.app.core.utils.circuit_breaker import CircuitBreaker
+
+# Constants
+HTTP_TIMEOUT = 45.0  # seconds
+CIRCUIT_BREAKER_TIMEOUT = 50.0  # slightly higher than HTTP timeout
 
 FIRECRAWL_API_URL = "https://api.firecrawl.dev/v2/scrape"
 
@@ -74,7 +80,7 @@ class FirecrawlService:
         self,
         api_key: str = settings.FIRECRAWL_API_KEY,
         mock: bool = settings.MOCK_API,
-        worker_ctx: dict[str, Any] | None = None,
+        worker_ctx: Mapping[str, Any] | None = None,
     ):
         """Initialize the service.
 
@@ -89,6 +95,18 @@ class FirecrawlService:
         self.headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
         self.max_retries = 3
         self.retry_delay = 5
+        # Initialize circuit breaker for Firecrawl API protection
+        self.circuit_breaker = cast(
+            CircuitBreaker,
+            (
+                worker_ctx.get("firecrawl_circuit")
+                if worker_ctx and "firecrawl_circuit" in worker_ctx
+                else CircuitBreaker(
+                    "firecrawl-api", failure_threshold=5, recovery_timeout=60, timeout=CIRCUIT_BREAKER_TIMEOUT
+                )
+            ),
+        )
+        logger.info(f"Initialized FirecrawlService with circuit breaker: {self.circuit_breaker.name}")
 
     def _get_mock_content(self, url: str) -> dict[str, Any]:
         """Generate mock content for testing.
@@ -152,6 +170,27 @@ class FirecrawlService:
                 "warning": None,
             },
         }
+
+    async def _execute_post_request(
+        self, request_data: dict[str, Any]
+    ) -> httpx.Response:
+        """Execute the HTTP POST request to Firecrawl API.
+
+        This method is separated to allow circuit breaker wrapping.
+
+        Args:
+            request_data: The request payload to send
+
+        Returns:
+            httpx.Response object
+        """
+        async with httpx.AsyncClient() as client:
+            return await client.post(
+                FIRECRAWL_API_URL,
+                headers=self.headers,
+                json=request_data,
+                timeout=HTTP_TIMEOUT,
+            )
 
     async def _make_api_request(
         self,
@@ -253,33 +292,28 @@ class FirecrawlService:
 
             logger.debug(f"Sending request to Firecrawl API: {request_data}")
 
-            async with httpx.AsyncClient() as client:
-                response = await client.post(
-                    FIRECRAWL_API_URL,
-                    headers=self.headers,
-                    json=request_data,
-                    timeout=45.0,  # Give slightly more time than the scrape timeout
-                )
+            # Execute POST request with circuit breaker protection
+            response = await self.circuit_breaker.execute(self._execute_post_request, request_data)
 
-                # Log the status code for debugging
-                logger.info(f"API response status code: {response.status_code}")
+            # Log the status code for debugging
+            logger.info(f"API response status code: {response.status_code}")
 
-                # Handle 500 Internal Server Error - retry without location parameter
-                if response.status_code == 500 and use_location and origin_country is not None:
-                    logger.error(f"Firecrawl API returned 500 Internal Server Error for {url}")
-                    logger.error(f"Request payload that caused 500 error: {request_data}")
-                    logger.info("Retrying request without location parameter")
+            # Handle 500 Internal Server Error - retry without location parameter
+            if response.status_code == 500 and use_location and origin_country is not None:
+                logger.error(f"Firecrawl API returned 500 Internal Server Error for {url}")
+                logger.error(f"Request payload that caused 500 error: {request_data}")
+                logger.info("Retrying request without location parameter")
 
-                    # Retry the request without location parameter
-                    return await self._make_api_request(url, origin_country, language, retry_count, use_location=False)
+                # Retry the request without location parameter
+                return await self._make_api_request(url, origin_country, language, retry_count, use_location=False)
 
-                # Handle other HTTP errors
-                response.raise_for_status()
-                data = response.json()
-                if not isinstance(data, dict):
-                    raise ValueError(f"Invalid response format from Firecrawl API: {type(data)}")
+            # Handle other HTTP errors
+            response.raise_for_status()
+            data = response.json()
+            if not isinstance(data, dict):
+                raise ValueError(f"Invalid response format from Firecrawl API: {type(data)}")
 
-                return data
+            return data
 
         except httpx.HTTPStatusError as e:
             # Specifically handle 408 Request Timeout errors
@@ -301,6 +335,13 @@ class FirecrawlService:
                 )
                 await asyncio.sleep(self.retry_delay)
                 return await self._make_api_request(url, origin_country, language, retry_count, use_location)
+            raise
+
+        except Exception as e:
+            # Handle circuit breaker open state
+            error_str = str(e).lower()
+            if "circuit" in error_str and "open" in error_str:
+                logger.warning(f"Firecrawl circuit breaker open: {str(e)}")
             raise
 
     async def scrape_url(
@@ -383,22 +424,16 @@ class FirecrawlService:
 
                 logger.info(f"Final attempt using stealth proxy for {url}")
 
-                # Make direct API request without retries or location parameters
-                async with httpx.AsyncClient() as client:
-                    try:
-                        response = await client.post(
-                            FIRECRAWL_API_URL,
-                            headers=self.headers,
-                            json=request_data,
-                            timeout=35.0,  # Give slightly more time than the scrape timeout
-                        )
-                        response.raise_for_status()
-                        result = response.json()
-                        logger.info(f"Final stealth proxy attempt succeeded for {url}")
-                    except Exception as final_e:
-                        logger.error(f"Final stealth proxy attempt also failed for {url}: {str(final_e)}")
-                        # Re-raise the original exception if final attempt fails
-                        raise e
+                # Make stealth proxy request with circuit breaker protection
+                try:
+                    response = await self.circuit_breaker.execute(self._execute_post_request, request_data)
+                    response.raise_for_status()
+                    result = response.json()
+                    logger.info(f"Final stealth proxy attempt succeeded for {url}")
+                except Exception as final_e:
+                    logger.error(f"Final stealth proxy attempt also failed for {url}: {str(final_e)}")
+                    # Re-raise the original exception if final attempt fails
+                    raise e
 
             # Check if result is None (should never happen with proper error handling)
             if result is None:

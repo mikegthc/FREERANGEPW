@@ -491,7 +491,77 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
             redis=redis, task_key=task_key, status="running", progress=80, task_name="keyword_extraction"
         )
 
-        # 8: Get SEMrush data for keywords if needed
+        # 8.1: Get Google Ads data for keywords if needed
+        should_get_google_ads = True
+        if not force:
+            async with optimized_transaction_pattern() as session:
+                async with session.begin():
+                    stmt_sc = (
+                        select(func.count(Keyword.id))
+                        .join(BriefKeyword)
+                        .where(
+                            BriefKeyword.document_id == document_id,
+                            or_(Keyword.volume.is_(None)),
+                        )
+                    )
+                    result_sc = await session.execute(stmt_sc)
+                    google_ads_none_count = result_sc.scalar_one()
+                    should_get_google_ads = google_ads_none_count > 0
+
+        if should_get_google_ads:
+            google_ads_data_job_id = get_deterministic_job_id(
+                "get_keyword_data_from_google_ads", document_id
+            )
+            job_status = await get_job_status_safely(google_ads_data_job_id, redis)
+            if job_status not in ["queued", "in_progress"]:
+                logger.info(f"Enqueuing Google ads data job for document {document_id}")
+                job = await redis.enqueue_job(
+                    "get_keyword_data_from_google_ads",
+                    document_id,
+                    force=force,
+                    _queue_name=queue_name,
+                    _job_id=google_ads_data_job_id,
+                )
+
+                if job:
+                    logger.info(
+                        f"Waiting for Google ads data for document {document_id}"
+                    )
+                    try:
+                        # Wait with increased timeout
+                        result = await wait_for_job_with_timeout(
+                            job,
+                            timeout=600,  # 10 minutes - increased for reliability
+                            default_value={"status": "timeout"},
+                        )
+                        if (
+                            result
+                            and isinstance(result, dict)
+                            and result.get("status") == "success"
+                        ):
+                            logger.info(
+                                f"Google ads data successfully fetched for document {document_id}"
+                            )
+                        else:
+                            logger.warning(
+                                f"Google ads data task completed with result: {result}"
+                            )
+                    except Exception as e:
+                        logger.error(f"Error waiting for Google ads data job: {str(e)}")
+                else:
+                    logger.info(
+                        f"Google ads data job already queued for document {document_id}"
+                    )
+            else:
+                logger.info(
+                    f"Google ads data job already running with status: {job_status}"
+                )
+        else:
+            logger.info(
+                f"Skipping Google ads data for document {document_id} (already exists)"
+            )
+
+        # 8.2: Get SEMrush data for keywords if needed
         should_get_semrush = True
         if not force:
             async with optimized_transaction_pattern() as session:
@@ -500,12 +570,13 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
                         select(func.count(Keyword.id))
                         .join(BriefKeyword)
                         .where(
-                            BriefKeyword.document_id == document_id, or_(Keyword.volume.isnot(None), Keyword.kd.isnot(None))
+                            BriefKeyword.document_id == document_id,
+                            or_(Keyword.volume.is_(None), Keyword.kd.is_(None)),
                         )
                     )
                     result_sc = await session.execute(stmt_sc)
-                    semrush_count = result_sc.scalar_one()
-                    should_get_semrush = semrush_count == 0
+                    semrush_none_count = result_sc.scalar_one()
+                    should_get_semrush = semrush_none_count > 0
 
         if should_get_semrush:
             semrush_data_job_id = get_deterministic_job_id("get_keyword_data_from_semrush", document_id)

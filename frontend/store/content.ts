@@ -1,5 +1,4 @@
 import { defineStore } from 'pinia'
-import { useToast } from '~/components/ui/toast'
 import type {
   ContentBlock,
   ContentDocument,
@@ -9,8 +8,6 @@ import { DocumentService } from '~/services/documentService'
 import type { DocumentMetadata } from '~/types/metadata'
 
 export const useContentStore = defineStore('content', () => {
-  const { toast } = useToast()
-
   const document = ref<ContentDocument | null>(null)
   const documentContent = ref<ContentBlock[] | null>(null)
   const documentMetadata = ref<DocumentMetadata | null>(null)

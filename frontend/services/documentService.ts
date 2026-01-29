@@ -78,6 +78,19 @@ const recalculatePlacements = (id: string) =>
     headers: { 'Content-Type': 'application/json' }
   })
 
+const addKeywords = (id: string, keywords: string[]) =>
+  $fetch<TaskResponse>(`/api/documents/${id}/add_keywords`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: { keywords: keywords }
+  })
+
+const getKeywordsByIDs = (id: string, keywords: string[]) =>
+  $fetch<KeywordData[]>(`/api/documents/${id}/get_keywords_by_ids`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: { keyword_ids: keywords }
+  })
 // ------------------------------------------------------------------------
 // 📄 CONTENT DOCUMENT
 // ------------------------------------------------------------------------
@@ -331,6 +344,8 @@ export const DocumentService = {
   recalculatePlacements,
 
   // Keywords
+  addKeywords,
+  getKeywordsByIDs,
 
   //Content Documents
   fetchContentDocuments,

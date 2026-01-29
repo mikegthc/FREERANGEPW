@@ -23,6 +23,7 @@ from .keyword_extraction_tasks import (
     generate_keywords_from_seed,
     get_google_ads_keywords,
     get_google_autocomplete_suggestions,
+    get_keyword_data_from_google_ads,
     get_keyword_data_from_semrush,
     get_keyword_embeddings,
     get_keyword_intents,
@@ -58,6 +59,7 @@ __all__ = [
     "get_google_ads_keywords",
     "get_keyword_intents",
     "get_keyword_embeddings",
+    "get_keyword_data_from_google_ads",
     "get_keyword_data_from_semrush",
     "process_semrush_data",  # Updated to use the optimized implementation
     "generate_keywords_from_seed",

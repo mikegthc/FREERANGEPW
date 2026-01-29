@@ -64,7 +64,9 @@ export default defineEventHandler(async (event) => {
 
     // Keywords
     '/api/keywords/(\\d+)': '/api/v1/seo/keywords/$1',
-    '/api/documents/(\\d+)/addKeyword': '/api/v1/seo/briefs/$1/addKeywords',
+    '/api/documents/(\\d+)/add_keywords': '/api/v1/seo/briefs/$1/add_keywords',
+    '/api/documents/(\\d+)/get_keywords_by_ids':
+      '/api/v1/seo/briefs/$1/get_keywords_by_ids',
     '/api/documents/(\\d+)/bulkEdit': '/api/v1/seo/keywords/$1/batch',
 
     // Content Optimization Endpoints

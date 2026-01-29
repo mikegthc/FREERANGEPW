@@ -136,7 +136,7 @@ def intent_match(primary_intent: str | None, keyword_intent: str | None) -> floa
 
 def volume_norm(volume: int | None) -> float | None:
     if volume is None:
-        return None
+        volume = 5
     # your current /6 normalization can exceed 1 if volume is huge; clamp
     v: float = np.log10(volume + 1) / 6.0
     return max(0.0, min(1.0, v))

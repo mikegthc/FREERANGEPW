@@ -41,6 +41,7 @@
           <div class="mb-8 p-3 overflow-auto h-[calc(100vh-56px)]">
             <div class="px-2 col-span-2 text-sm">
               <DocumentDataTable
+                ref="advancedDataTableRef"
                 :data="keywordSuggestionsTemp"
                 :competitors="competitors"
                 :mode="'advanced'"
@@ -326,7 +327,8 @@ const scoreValuesSave = async (scoreConstants) => {
 
     // Show success toast
     toast({
-      title: 'Scoring updated'
+      title: 'Scoring updated',
+      variant: 'success'
     })
   } catch (error) {
     console.error('Error toggling preview:', error)
@@ -412,25 +414,49 @@ const sheetOpen = (openState: boolean) => {
   }
 }
 
-const newKeywordsAdded = (keywords: KeywordData[]) => {
-  tableDataChanged.value = true
-  keywords.forEach((keyword) => {
-    const index = keywordSuggestions.value.findIndex(
-      (item) => item.id === keyword.id
-    )
-    if (index !== -1) {
-      // Replace the existing item reactively
-      keywordSuggestions.value.splice(index, 1, keyword)
-    } else {
-      // Add new item to the beginning
-      keywordSuggestions.value.unshift(keyword)
+const advancedDataTableRef = ref<any>(null)
+
+const newKeywordsAdded = (taskResponse: TaskResponse) => {
+  console.log(taskResponse)
+  const jobID = taskResponse.job_id
+  const keywords = taskResponse.keywords
+  loadingTable.value = true
+  const {
+    data: jobData,
+    error: jobError,
+    start,
+    stop
+  } = usePolling(async () => {
+    const response = await DocumentService.taskInfo(jobID)
+
+    if (response.status === 'complete') {
+      console.log('complete')
+      try {
+        const responseKeywords = await DocumentService.getKeywordsByIDs(
+          document_id,
+          keywords.map((keyword) => keyword.id)
+        )
+        keywordSuggestions.value = [
+          ...responseKeywords,
+          ...keywordSuggestions.value
+        ]
+        if (advancedDataTableRef.value) {
+          advancedDataTableRef.value.fillNewKeywords(responseKeywords)
+        }
+        loadingTable.value = false
+      } catch (error) {
+        console.error('Error getting keywords by IDs:', error)
+      }
+      stop()
     }
-  })
+    return response
+  }, 1000)
+
+  start()
 }
 
 const pollRecalculatePlacements = async (jobID: string) => {
   const taskInfo = await DocumentService.taskInfo(jobID)
-  console.log(taskInfo)
   if (taskInfo.status === 'complete') {
     // Clear polling timeout
     if (pollingTimeoutId.value) {
@@ -441,7 +467,7 @@ const pollRecalculatePlacements = async (jobID: string) => {
     toast({
       title: 'Success',
       description: 'Keyword placement recalculation has been completed',
-      variant: 'default'
+      variant: 'success'
     })
 
     // Fetch the updated keyword analysis data

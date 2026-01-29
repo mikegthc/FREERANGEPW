@@ -867,110 +867,47 @@ const handleKeywordsToAdd = async (keywords: string[]) => {
   } else {
     if (duplicates.length > 0) {
       toast({
+        variant: 'success',
         title: `Added ${
           uniqueKeywords.length
         } keywords, duplicates skiped: ${duplicates.join(', ')}`
       })
     } else {
       toast({
+        variant: 'success',
         title: `Added ${uniqueKeywords.length} keywords successfully`
       })
     }
   }
 
-  // Create placeholder KeywordData objects
-  const placeholderKeywords: KeywordData[] = uniqueKeywords.map((keyword) => ({
-    id: -1, // Temporary ID to identify placeholders
-    keyword,
-    document_id: Number(document_id),
-    volume: 0,
-    kd: 0,
-    score: 0,
-    suggested: true,
-    ai_suggested: false,
-    intents: [],
-    values: new Array(competitors.length).fill(0),
-    cosine_similarity: undefined,
-    is_temporary: true,
-    is_loading: true
-  }))
-
-  // Add placeholder keywords to the top of the table (create new array for reactivity)
-  tableData.value = [...placeholderKeywords, ...tableData.value]
-
-  // Update table sorting here using is_temporary flag
-  sorting.value = [{ id: 'is_temporary', desc: false }, ...sorting.value]
-
-  // Force reactivity update
-  await nextTick()
-
   // Make API call to add keywords
   try {
-    const data: any = await $fetch(`/api/documents/${document_id}/addKeyword`, {
-      method: 'PUT' as any,
-      headers: { 'Content-Type': 'application/json' },
-      body: { keywords: uniqueKeywords }
-    })
+    const data: any = await DocumentService.addKeywords(
+      document_id,
+      uniqueKeywords
+    )
 
-    // Replace placeholder rows with actual data from API response
-    // API returns a list of KeywordData objects
-    const responseKeywords = Array.isArray(data) ? data : []
+    // Send event to the parent component to start polling for the job status
+    emit('newKeywordsAdded', data)
 
-    if (responseKeywords.length === 0) {
-      // If no data returned, remove placeholders
-      tableData.value = tableData.value.filter((item) => item.id !== -1)
-      await nextTick()
-      toast({
-        variant: 'destructive',
-        title: 'No data returned from server'
-      })
-      return
-    }
+    // Create placeholder KeywordData objects
+    const placeholderKeywords: KeywordData[] = data.keywords
 
-    // Create a map of keyword to data for quick lookup (case-insensitive)
-    const keywordMap = new Map<string, KeywordData>()
-    responseKeywords.forEach((kw: KeywordData) => {
-      keywordMap.set(kw.keyword.toLowerCase(), kw)
-    })
+    tableData.value = [
+      ...placeholderKeywords.map((keyword) => ({
+        ...keyword,
+        score: 100,
+        is_temporary: true,
+        is_loading: true
+      })),
+      ...tableData.value
+    ]
 
-    // Track IDs of newly added keywords for sorting
-    const newKeywordIds = responseKeywords.map((kw: KeywordData) => kw.id)
-    newKeywordIds.forEach((id: number) => {
-      newlyAddedKeywordIds.value.add(id)
-    })
-
-    // Replace placeholders with actual data while preserving order
-    // New keywords should stay at the top
-    const updatedTableData: KeywordData[] = []
-    const usedResponseIds = new Set<number>()
-
-    // Process each item in the current table data
-    for (const item of tableData.value) {
-      if (item.id === -1 || item.is_loading) {
-        // This is a placeholder or loading item - find matching data from API response
-        const actualData = keywordMap.get(item.keyword.toLowerCase())
-        if (actualData) {
-          // Keep is_temporary flag so the keyword stays at the top after sorting
-          // Remove is_loading flag since data is now loaded
-          const cleanData = { ...actualData, is_temporary: true }
-          delete (cleanData as any).is_loading
-          updatedTableData.push(cleanData as KeywordData)
-          usedResponseIds.add(actualData.id)
-        }
-        // If no match, the placeholder will be removed (not added to updatedTableData)
-      } else {
-        // Existing item - keep it as is (API response is for new keywords only)
-        updatedTableData.push(item)
-      }
-    }
-
-    // Update tableData with the new keywords
-    tableData.value = updatedTableData
+    // Update table sorting here using is_temporary flag
+    sorting.value = [{ id: 'is_temporary', desc: false }, ...sorting.value]
 
     // Force reactivity update
     await nextTick()
-
-    emit('newKeywordsAdded', responseKeywords)
 
     // Force table refresh
     tableKey.value++
@@ -991,22 +928,24 @@ const handleKeywordsToAdd = async (keywords: string[]) => {
   }
 }
 
-const newKeywordsAdded = (keywords: KeywordData[]) => {
+const fillNewKeywords = (keywords: KeywordData[]) => {
   keywords.forEach((keyword) => {
     const index = tableData.value.findIndex((item) => item.id === keyword.id)
     if (index !== -1) {
       // Replace the existing item reactively
       tableData.value = tableData.value.map((item) =>
-        item.id === keyword.id ? keyword : item
+        item.id === keyword.id ? { ...keyword, is_temporary: true } : item
       )
     } else {
       // Add new item to the beginning
       tableData.value = [keyword, ...tableData.value]
     }
   })
-  emit('newKeywordsAdded', keywords)
-  refreshTable()
 }
+
+defineExpose({
+  fillNewKeywords
+})
 
 const scoreSlidersChange = async (event: any) => {
   loading.value = true
@@ -1063,6 +1002,7 @@ const bulkChangeStatus = async (status: boolean) => {
     })
     table.resetRowSelection()
     toast({
+      variant: 'success',
       title: 'Suggestion status changed'
     })
   } catch (error) {
