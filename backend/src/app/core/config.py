@@ -3,6 +3,7 @@
 import datetime
 import os
 import secrets
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -203,6 +204,15 @@ class Settings(BaseSettings):
     GOOGLE_ADS_CUSTOMER_ID: str = ""  # Google Ads Customer ID (base64 encoded)
     MOCK_API: bool = False  # Set to True to use mock data instead of real API calls
     SEMRUSH_API_URL: str = "https://api.semrush.com/"
+
+    # Operation Costs
+    COST_PER_BRIEF_CREATION: Decimal = Decimal("0.5")
+    COST_PER_CONT_OPT_RW: Decimal = Decimal("0.03")
+    COST_PER_CONT_OPT_RW_MULTI: Decimal = Decimal("0.04")
+    COST_PER_CONT_OPT_RW_META: Decimal = Decimal("0.15")
+    COST_PER_CONT_OPT_GEN: Decimal = Decimal("0.15")
+    COST_PER_CONT_OPT_GEN_KW_REASONING: Decimal = Decimal("0.05")
+    COST_PER_CONT_OPT_GEN_HEADLINES: Decimal = Decimal("0.15")
 
     # Files
     PROMPT_FILE: str = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "prompts.json")

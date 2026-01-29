@@ -26,6 +26,7 @@ from src.app.api.dependencies import (
     get_current_user,
     get_default_tenant,
 )
+from src.app.api.utils import ensure_tenant_has_credits
 from src.app.core.config import settings
 from src.app.core.db.database import get_db
 from src.app.core.utils.common import get_nested
@@ -39,7 +40,6 @@ from src.app.core.worker.tasks.keyword_extraction_tasks import (
     KeywordScoringResult,
     KeywordScoringRow,
     compute_scores,
-    populate_keyword_data,
     score_keywords,
 )
 from src.app.core.worker.utils import get_deterministic_job_id, get_job_status_safely
@@ -51,9 +51,10 @@ from src.app.crud.keyword import (
     crud_keyword,
     numerical_intent_to_letters,
 )
-from src.app.crud.seo import crud_briefs
+from src.app.crud.seo import crud_briefs, crud_tenant_spending_events
 from src.app.models.enums import (
     LanguageEnum,
+    SpendingOperation,
 )
 from src.app.models.seo import (
     Brief,
@@ -75,7 +76,12 @@ from src.app.schemas.document_resource import (
     DocumentResourceCreate,
     DocumentResourceUpdate,
 )
-from src.app.schemas.keyword import BatchKeywordCreate, BatchKeywordGet, BriefKeywordCreate, BriefKeywordUpdate, KeywordCreate
+from src.app.schemas.keyword import (
+    BatchKeywordCreate,
+    BatchKeywordGet,
+    BriefKeywordCreate,
+    KeywordCreate,
+)
 from src.app.schemas.seo import (
     BriefCompetitorAnalysis,
     BriefContentAnalysis,
@@ -93,6 +99,7 @@ from src.app.schemas.seo import (
     SectionDisplayUpdate,
     SectionHeadingUpdate,
     SectionTextUpdate,
+    TenantSpendingEventCreateDB,
 )
 from src.app.services.ai_service import AIService
 from src.app.services.keyword_analysis import get_keyword_analysis_base
@@ -233,9 +240,26 @@ async def create_brief(
             tenant_id=tenant_id,
         )
 
+        await ensure_tenant_has_credits(
+            db,
+            tenant_id=tenant_id,
+            required_credits=settings.COST_PER_BRIEF_CREATION,
+        )
+        await crud_tenant_spending_events.create(
+            db,
+            obj_in=TenantSpendingEventCreateDB(
+                tenant_id=tenant_id,
+                user_id=current_user.id,
+                document_id=None,
+                amount=settings.COST_PER_BRIEF_CREATION,
+                operation=SpendingOperation.BRIEF_CREATION,
+            ),
+        ),
+
         # Create the brief
         db_brief = await crud_briefs.create(db, obj_in=brief_db)
         logger.info(f"Created brief for tenant {tenant_id} with data: {db_brief}")
+
         return db_brief
     except Exception as e:
         logger.error(f"Error creating brief: {e}")
