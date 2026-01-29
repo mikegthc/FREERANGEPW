@@ -15,6 +15,7 @@ from sqlalchemy.orm import (
 )
 
 from src.app.core.db.base_model import Base
+from src.app.models.enums import SpendingOperation
 
 if TYPE_CHECKING:
     from .seo import Brief, Document
@@ -88,7 +89,7 @@ class TenantSpendingEvent(Base):
     )
 
     # e.g. "completion", "embedding", "scrape", ...
-    operation: Mapped[str] = mapped_column(String(50), nullable=False)
+    operation: Mapped[SpendingOperation] = mapped_column(String(50), nullable=False)
 
     # Positive charge amount (use DECIMAL/NUMERIC for money/credits)
     amount: Mapped[Decimal] = mapped_column(

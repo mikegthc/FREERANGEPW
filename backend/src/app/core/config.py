@@ -211,7 +211,6 @@ class Settings(BaseSettings):
     COST_PER_CONT_OPT_RW_MULTI: Decimal = Decimal("0.04")
     COST_PER_CONT_OPT_RW_META: Decimal = Decimal("0.15")
     COST_PER_CONT_OPT_GEN: Decimal = Decimal("0.15")
-    COST_PER_CONT_OPT_GEN_META: Decimal = Decimal("0.15")
     COST_PER_CONT_OPT_GEN_KW_REASONING: Decimal = Decimal("0.05")
     COST_PER_CONT_OPT_GEN_HEADLINES: Decimal = Decimal("0.15")
 

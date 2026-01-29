@@ -8,7 +8,13 @@ from pydantic import AfterValidator, BaseModel, Field, HttpUrl, conlist, field_v
 from src.app.core.utils.text import normalize_text
 
 from ..core.schemas import AuditableSchema
-from ..models.enums import CountryEnum, LanguageEnum, PageStatus, PageType
+from ..models.enums import (
+    CountryEnum,
+    LanguageEnum,
+    PageStatus,
+    PageType,
+    SpendingOperation,
+)
 from .validators import clean_html
 
 
@@ -30,7 +36,7 @@ class TenantSpendingEventBase(BaseModel):
     tenant_id: int
     user_id: int | None = None
     document_id: int | None = None
-    operation: str = Field(..., min_length=1, max_length=50)
+    operation: SpendingOperation
     amount: Decimal = Field(..., gt=0)  # positive charge
 
 

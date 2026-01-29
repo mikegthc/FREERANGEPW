@@ -54,6 +54,7 @@ from src.app.crud.keyword import (
 from src.app.crud.seo import crud_briefs, crud_tenant_spending_events
 from src.app.models.enums import (
     LanguageEnum,
+    SpendingOperation,
 )
 from src.app.models.seo import (
     Brief,
@@ -251,7 +252,7 @@ async def create_brief(
                 user_id=current_user.id,
                 document_id=None,
                 amount=settings.COST_PER_BRIEF_CREATION,
-                operation="brief_creation",
+                operation=SpendingOperation.BRIEF_CREATION,
             ),
         ),
 

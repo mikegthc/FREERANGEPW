@@ -74,6 +74,7 @@ from src.app.models.enums import (
     LanguageEnum,
     MetadataType,
     RewriteOperation,
+    SpendingOperation,
 )
 from src.app.models.seo import (
     Brief,
@@ -2273,7 +2274,7 @@ async def rewrite_page_content(
             user_id=current_user.id,
             document_id=content_optimization_id,
             amount=settings.COST_PER_CONT_OPT_RW,
-            operation="content_optimization_rewrite",
+            operation=SpendingOperation.CONT_OPT_RW,
         ),
     )
 
@@ -2435,7 +2436,7 @@ async def rewrite_multi_page_content(
             user_id=current_user.id,
             document_id=content_optimization_id,
             amount=settings.COST_PER_CONT_OPT_RW_MULTI,
-            operation="content_optimization_multi_rewrite",
+            operation=SpendingOperation.CONT_OPT_RW_MULTI,
         ),
     )
 
@@ -2634,7 +2635,7 @@ async def rewrite_metadata(
             user_id=current_user.id,
             document_id=content_optimization_id,
             amount=settings.COST_PER_CONT_OPT_RW_META,
-            operation="content_optimization_rewrite_metadata",
+            operation=SpendingOperation.CONT_OPT_RW_META,
         ),
     )
 
@@ -2794,7 +2795,7 @@ async def generate_page_content(
             user_id=current_user.id,
             document_id=content_optimization_id,
             amount=settings.COST_PER_CONT_OPT_GEN,
-            operation="content_optimization_generate",
+            operation=SpendingOperation.CONT_OPT_GEN,
         ),
     )
 
@@ -3012,7 +3013,7 @@ async def generate_keyword_reasoning(
             user_id=current_user.id,
             document_id=content_optimization_id,
             amount=settings.COST_PER_CONT_OPT_GEN_KW_REASONING,
-            operation="content_optimization_generate_keyword_reasoning",
+            operation=SpendingOperation.CONT_OPT_GEN_KW_REASONING,
         ),
     )
 
@@ -3219,7 +3220,7 @@ async def generate_ai_headlines(
             user_id=current_user.id,
             document_id=content_optimization_id,
             amount=settings.COST_PER_CONT_OPT_GEN_HEADLINES,
-            operation="content_optimization_generate_headlines",
+            operation=SpendingOperation.CONTENT_OPTIMIZATION_GENERATE_HEADLINES,
         ),
     )
 
