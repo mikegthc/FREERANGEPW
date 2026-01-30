@@ -361,6 +361,7 @@ class TestPerformanceMetricsCRUDGetAggregatedMetrics:
             "insights": None,
         }
 
+    @freeze_time("2024-06-15 12:00:00")
     async def test_get_aggregated_metrics_calculates_averages(
         self,
         db_session: AsyncSession,

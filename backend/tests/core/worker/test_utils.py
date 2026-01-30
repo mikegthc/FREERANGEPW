@@ -546,7 +546,7 @@ class TestBatchInsertKeywords:
             db_session, keywords, test_brief.id, "de"
         )
 
-        stmt = select(BriefKeyword.id).where(BriefKeyword.document_id == test_brief.id)
+        stmt = select(BriefKeyword.keyword_id).where(BriefKeyword.document_id == test_brief.id)
         keyword_ids = await db_session.execute(stmt)
         keyword_ids = keyword_ids.scalars().all()
 
@@ -569,7 +569,7 @@ class TestBatchInsertKeywords:
         result = await batch_insert_keywords(
             db_session, keywords, test_brief.id, "de"
         )
-        stmt = select(BriefKeyword.id).where(BriefKeyword.document_id == test_brief.id)
+        stmt = select(BriefKeyword.keyword_id).where(BriefKeyword.document_id == test_brief.id)
         keyword_ids = await db_session.execute(stmt)
         keyword_ids = keyword_ids.scalars().all()
         # Should only insert 2 unique keywords

@@ -1,13 +1,14 @@
 """Test authentication functionality."""
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tests.utils.auth import create_access_token, create_test_tenant, create_test_user
+from src.app.models.user import User
+from tests.utils.auth import create_access_token, create_test_user
 from tests.utils.helpers import (
     assert_response_error,
-    assert_response_success,
     get_json_response,
 )
 
@@ -15,14 +16,16 @@ from tests.utils.helpers import (
 class TestAuthentication:
     """Test authentication endpoints and functionality."""
 
-    async def test_login_success(self, client: TestClient, db_session: AsyncSession):
+    async def test_login_success(self, test_user: User, db_session: AsyncSession):
         """Test successful login."""
         # This would be a real test once login endpoint is properly set up
         # For now, just test token creation
-        user = await create_test_user(db_session)
-        token = create_access_token(user.id)
+        token = create_access_token(test_user.id)
+        decoded_token = jwt.decode(token, options={"verify_signature": False})
         assert token is not None
         assert isinstance(token, str)
+        assert decoded_token["sub"] == str(test_user.id)
+        assert decoded_token["type"] == "access"
 
     def test_login_invalid_credentials(self, client: TestClient):
         """Test login with invalid credentials."""

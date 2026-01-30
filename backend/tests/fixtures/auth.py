@@ -7,6 +7,7 @@ from collections.abc import Generator
 
 import pytest
 import pytest_asyncio
+from fakeredis.aioredis import FakeRedis
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -97,17 +98,16 @@ async def test_tenant_superuser(db_session: AsyncSession, test_superuser: User, 
 
 
 @pytest.fixture
-def client(test_database: TestDatabase, monkeypatch) -> Generator[TestClient]:
+def client(test_database: TestDatabase, arq_redis: FakeRedis, monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient]:
     """Create test client with overridden dependencies.
 
     This fixture:
     - Overrides global settings with test settings
-    - Mocks Redis connections
+    - Uses fake Redis from redis_client fixture
     - Mocks FastAPILimiter to avoid rate limiting
     - Reloads the app module to pick up overrides
     """
     import importlib
-    from unittest.mock import AsyncMock
 
     import src.app.main as app_module
     from src.app.core.config import settings as app_settings
@@ -116,24 +116,23 @@ def client(test_database: TestDatabase, monkeypatch) -> Generator[TestClient]:
     for key, value in test_database.settings.model_dump().items():
         setattr(app_settings, key, value)
 
-    # Mock Redis connections for testing
-    mock_redis = AsyncMock()
-    mock_redis.close = AsyncMock()
-    mock_redis.ping = AsyncMock(return_value=True)
-
     async def mock_get_arq_redis(*args, **kwargs):
-        return mock_redis
+        return arq_redis
 
     async def mock_fastapi_limiter_init(*args, **kwargs):
         pass
 
     async def mock_close_redis_connections(*args, **kwargs):
-        pass
+        await arq_redis.close()
 
     # Apply mocks before reloading
     monkeypatch.setattr("src.app.core.redis_pool.get_arq_redis", mock_get_arq_redis)
     monkeypatch.setattr("fastapi_limiter.FastAPILimiter.init", mock_fastapi_limiter_init)
     monkeypatch.setattr("src.app.core.redis_pool.close_redis_connections", mock_close_redis_connections)
+
+    # Reload the database module to pick up new settings for engine creation
+    import src.app.core.db.database as db_module
+    importlib.reload(db_module)
 
     # Reload the app module so it picks up the overridden settings
     app_module = importlib.reload(app_module)

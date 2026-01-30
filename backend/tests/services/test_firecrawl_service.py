@@ -8,6 +8,8 @@ import httpx
 import pytest
 import respx
 
+from src.app.core.utils.circuit_breaker import CircuitBreaker, CircuitState
+from src.app.models.enums import CountryEnum, LanguageEnum
 from src.app.services.firecrawl import EXCLUDED_TAGS, FIRECRAWL_API_URL, FirecrawlService
 
 
@@ -325,6 +327,104 @@ class TestFirecrawlServiceScrapeUrl:
         assert result["success"] is True
         assert result["data"]["markdown"] == expected_markdown
 
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_scrape_url_invalid_json_response_returns_error(
+        self, firecrawl_service: FirecrawlService
+    ) -> None:
+        """Test handling of non-JSON response from API."""
+        url = "https://example.com"
+
+        respx.post(FIRECRAWL_API_URL).mock(
+            return_value=httpx.Response(200, content=b"not valid json")
+        )
+
+        result = await firecrawl_service.scrape_url(url)
+
+        assert result["success"] is False
+        assert result["data"] is None
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_scrape_url_non_dict_response_returns_error(
+        self, firecrawl_service: FirecrawlService
+    ) -> None:
+        """Test handling of non-dict response (e.g., list) from API."""
+        url = "https://example.com"
+
+        respx.post(FIRECRAWL_API_URL).mock(
+            return_value=httpx.Response(200, json=["not", "a", "dict"])
+        )
+
+        result = await firecrawl_service.scrape_url(url)
+
+        assert result == {
+            "success": False,
+            "error": "Invalid response format from Firecrawl API: <class 'list'>",
+            "data": None,
+        }
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_scrape_url_enum_origin_country_extracts_value(
+        self, firecrawl_service: FirecrawlService
+    ) -> None:
+        """Test that enum origin_country has .value extracted."""
+        url = "https://example.com"
+        api_response = make_successful_response(url)
+
+        route = respx.post(FIRECRAWL_API_URL).mock(
+            return_value=httpx.Response(200, json=api_response)
+        )
+
+        await firecrawl_service.scrape_url(
+            url, origin_country=CountryEnum.DE, language=LanguageEnum.DE
+        )
+
+        request_data = json.loads(route.calls[0].request.content)
+
+        assert request_data["location"] == {"country": "DE", "languages": ["de-DE"]}
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_scrape_url_country_without_language_no_languages_array(
+        self, firecrawl_service: FirecrawlService
+    ) -> None:
+        """Test that specifying country without language omits languages array."""
+        url = "https://example.com"
+        api_response = make_successful_response(url)
+
+        route = respx.post(FIRECRAWL_API_URL).mock(
+            return_value=httpx.Response(200, json=api_response)
+        )
+
+        await firecrawl_service.scrape_url(url, origin_country="DE", language=None)
+
+        request_data = json.loads(route.calls[0].request.content)
+
+        assert request_data["location"] == {"country": "DE"}
+        assert "languages" not in request_data["location"]
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_scrape_url_allianz_domain_with_geolocation(
+        self, firecrawl_service: FirecrawlService
+    ) -> None:
+        """Test that Allianz .de domain with geolocation includes both headers and location."""
+        url = "https://www.allianz.de/some-page"
+        api_response = make_successful_response(url)
+
+        route = respx.post(FIRECRAWL_API_URL).mock(
+            return_value=httpx.Response(200, json=api_response)
+        )
+
+        await firecrawl_service.scrape_url(url, origin_country="DE", language="de")
+
+        request_data = json.loads(route.calls[0].request.content)
+
+        assert request_data["headers"] == {"user-agent": "eCD-Tests"}
+        assert request_data["location"] == {"country": "DE", "languages": ["de-DE"]}
+
 
 class TestFirecrawlServiceRetryLogic:
     """Tests for FirecrawlService retry logic."""
@@ -382,44 +482,48 @@ class TestFirecrawlServiceRetryLogic:
 
     @pytest.mark.asyncio
     @respx.mock
-    @pytest.mark.parametrize("num_timeouts", [1, 2, 3])
-    async def test_scrape_url_client_timeout_retries(
-        self, firecrawl_service: FirecrawlService, num_timeouts: int
+    async def test_scrape_url_client_timeout_returns_circuit_breaker_error(
+        self, firecrawl_service: FirecrawlService
     ) -> None:
-        """Test that client timeout triggers retry."""
+        """Test that client timeout returns error with circuit breaker message.
+
+        With circuit breaker integration, TimeoutException is wrapped and returned as an error response rather than
+        triggering internal retry logic.
+        """
         url = "https://example.com"
-        api_response = make_successful_response(url)
 
-        responses: list[httpx.TimeoutException | httpx.Response] = [
-            httpx.TimeoutException("Connection timed out") for _ in range(num_timeouts)
-        ]
-        responses.append(httpx.Response(200, json=api_response))
+        respx.post(FIRECRAWL_API_URL).mock(side_effect=httpx.TimeoutException("Connection timed out"))
 
-        route = respx.post(FIRECRAWL_API_URL).mock(side_effect=responses)
+        result = await firecrawl_service.scrape_url(url)
 
-        with patch("src.app.services.firecrawl.asyncio.sleep", return_value=None):
-            result = await firecrawl_service.scrape_url(url)
-
-        assert result["success"] is True
-        assert route.call_count == num_timeouts + 1
+        assert result == {
+            "success": False,
+            "error": "Error in circuit firecrawl-api: Connection timed out",
+            "data": None,
+        }
 
     @pytest.mark.asyncio
     @respx.mock
-    async def test_scrape_url_exhausted_retries_uses_stealth_proxy(self, firecrawl_service: FirecrawlService) -> None:
-        """Test that after exhausting retries, stealth proxy is used as final fallback."""
+    async def test_scrape_url_http_error_fallback_uses_stealth_proxy(self, firecrawl_service: FirecrawlService) -> None:
+        """Test that HTTP errors trigger stealth proxy fallback.
+
+        The stealth proxy fallback in scrape_url catches HTTPStatusError (not circuit-breaker-wrapped timeouts). After
+        408 retries are exhausted, it falls back to stealth proxy.
+        """
         url = "https://example.com"
         api_response = make_successful_response(url)
 
-        calls = []
+        calls: list[dict[str, Any]] = []
 
-        def handle_request(request):
+        def handle_request(request: httpx.Request) -> httpx.Response:
             request_data = json.loads(request.content)
             calls.append(request_data)
 
-            if len(calls) <= 4:  # 1 initial + 3 retries
-                raise httpx.TimeoutException("Connection timed out")
-            else:
-                return httpx.Response(200, json=api_response)
+            # First 4 calls (1 initial + 3 retries) return 408 timeout
+            if len(calls) <= 4:
+                return httpx.Response(408, json={"error": "Request Timeout"})
+            # Final stealth proxy call succeeds
+            return httpx.Response(200, json=api_response)
 
         respx.post(FIRECRAWL_API_URL).mock(side_effect=handle_request)
 
@@ -433,24 +537,27 @@ class TestFirecrawlServiceRetryLogic:
         for call in calls[:4]:
             assert call["proxy"] == "basic"
 
-        # Last call uses stealth proxy
+        # Final call uses stealth proxy and no geolocation
         assert calls[-1]["proxy"] == "stealth"
-        assert "location" not in calls[-1]  # No geolocation on final attempt
+        assert "location" not in calls[-1]
 
     @pytest.mark.asyncio
     @respx.mock
-    async def test_scrape_url_all_attempts_fail_returns_error(self, firecrawl_service: FirecrawlService) -> None:
-        """Test that when all attempts fail, error is returned."""
+    async def test_scrape_url_connection_error_returns_circuit_breaker_error(
+        self, firecrawl_service: FirecrawlService
+    ) -> None:
+        """Test that connection errors return error with circuit breaker message."""
         url = "https://example.com"
 
-        respx.post(FIRECRAWL_API_URL).mock(side_effect=httpx.TimeoutException("Connection timed out"))
+        respx.post(FIRECRAWL_API_URL).mock(side_effect=httpx.TimeoutException("Timeout error"))
 
-        with patch("src.app.services.firecrawl.asyncio.sleep", return_value=None):
-            result = await firecrawl_service.scrape_url(url)
+        result = await firecrawl_service.scrape_url(url)
 
-        assert result["success"] is False
-        assert "Timeout error" in result["error"]
-        assert result["data"] is None
+        assert result == {
+            "success": False,
+            "error": "Error in circuit firecrawl-api: Timeout error",
+            "data": None,
+        }
 
     @pytest.mark.asyncio
     @respx.mock
@@ -588,3 +695,104 @@ class TestFirecrawlServiceInitialization:
         service = FirecrawlService(api_key="test-key", mock=False, worker_ctx=worker_ctx)
 
         assert service.worker_ctx == worker_ctx
+
+    def test_service_uses_circuit_breaker_from_worker_context(self) -> None:
+        """Test that existing circuit breaker from worker_ctx is used."""
+        existing_cb = CircuitBreaker(
+            "existing-firecrawl-test", failure_threshold=10, recovery_timeout=120
+        )
+        worker_ctx: dict[str, Any] = {"firecrawl_circuit": existing_cb}
+
+        service = FirecrawlService(
+            api_key="test-key", mock=False, worker_ctx=worker_ctx
+        )
+
+        assert service.circuit_breaker is existing_cb
+        assert service.circuit_breaker.failure_threshold == 10
+        assert service.circuit_breaker.recovery_timeout == 120
+
+    def test_service_creates_circuit_breaker_when_not_in_worker_context(self) -> None:
+        """Test that new circuit breaker is created when not in worker_ctx."""
+        worker_ctx: dict[str, str] = {"other_key": "some_value"}
+
+        service = FirecrawlService(
+            api_key="test-key", mock=False, worker_ctx=worker_ctx
+        )
+
+        assert service.circuit_breaker.name == "firecrawl-api"
+        assert service.circuit_breaker.failure_threshold == 5
+        assert service.circuit_breaker.recovery_timeout == 60
+
+
+class TestFirecrawlServiceCircuitBreaker:
+    """Tests for FirecrawlService circuit breaker integration."""
+
+    @pytest.mark.asyncio
+    async def test_circuit_breaker_open_returns_error(self) -> None:
+        """Test that open circuit breaker returns error without making request."""
+        # Create circuit breaker and force it to open state
+        cb = CircuitBreaker(
+            "firecrawl-open-test", failure_threshold=1, recovery_timeout=300
+        )
+        cb._state = CircuitState.OPEN
+        cb._last_failure_time = 999999999999.0  # Far future to keep it open
+
+        worker_ctx: dict[str, CircuitBreaker] = {"firecrawl_circuit": cb}
+        service = FirecrawlService(
+            api_key="test-key", mock=False, worker_ctx=worker_ctx
+        )
+
+        with respx.mock:
+            route = respx.post(FIRECRAWL_API_URL).mock(return_value=httpx.Response(200))
+
+            result = await service.scrape_url("https://example.com")
+
+            assert result["success"] is False
+            assert "circuit" in result["error"].lower()
+            assert not route.called  # No HTTP request should be made
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_circuit_breaker_failures_increment_count(
+        self, firecrawl_service: FirecrawlService
+    ) -> None:
+        """Test that request failures increment the circuit breaker failure count.
+
+        Note: HTTP status errors (like 500) don't increment failure count because
+        the HTTP request itself succeeded. Only exceptions during the request
+        (connection errors, timeouts) increment the failure count.
+        """
+        url = "https://example.com"
+        initial_count = firecrawl_service.circuit_breaker._failure_count
+
+        respx.post(FIRECRAWL_API_URL).mock(side_effect=httpx.ConnectError("Connection refused"))
+
+        await firecrawl_service.scrape_url(url)
+
+        assert firecrawl_service.circuit_breaker._failure_count == initial_count + 1
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_circuit_breaker_success_in_half_open_closes_circuit(self) -> None:
+        """Test that successful request in half-open state closes circuit."""
+        # Create circuit breaker in half-open state
+        cb = CircuitBreaker(
+            "firecrawl-halfopen-test", failure_threshold=1, recovery_timeout=0
+        )
+        cb._state = CircuitState.HALF_OPEN
+
+        worker_ctx: dict[str, CircuitBreaker] = {"firecrawl_circuit": cb}
+        service = FirecrawlService(
+            api_key="test-key", mock=False, worker_ctx=worker_ctx
+        )
+
+        api_response = make_successful_response("https://example.com")
+        respx.post(FIRECRAWL_API_URL).mock(
+            return_value=httpx.Response(200, json=api_response)
+        )
+
+        result = await service.scrape_url("https://example.com")
+
+        assert result["success"] is True
+        assert cb._state == CircuitState.CLOSED
+        assert cb._failure_count == 0

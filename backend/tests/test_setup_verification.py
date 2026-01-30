@@ -1,12 +1,14 @@
 """Test to verify the test setup is working correctly."""
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.app.models.user import User
+from tests.factories.user import TenantFactory, UserFactory
 from tests.utils.auth import create_access_token
-from tests.utils.factories import TenantFactory, UserFactory
 
 
 class TestSetupVerification:
@@ -26,9 +28,12 @@ class TestSetupVerification:
     @pytest.mark.asyncio
     async def test_user_factory(self, db_session: AsyncSession):
         """Test that user factory works."""
-        user = await UserFactory.create(
-            db_session, email="factory@test.com", username="factory_user", name="Factory User"
+        user = UserFactory.build(
+            email="factory@test.com", username="factory_user", name="Factory User"
         )
+        db_session.add(user)
+        await db_session.commit()
+        await db_session.refresh(user)
 
         assert user.id is not None
         assert user.email == "factory@test.com"
@@ -37,37 +42,50 @@ class TestSetupVerification:
     @pytest.mark.asyncio
     async def test_tenant_factory(self, db_session: AsyncSession):
         """Test that tenant factory works."""
-        tenant = await TenantFactory.create(
-            db_session, name="Test Tenant", domain="test.example.com"
-        )
+        tenant = TenantFactory.build(name="Test Tenant", domain="test.example.com")
+        db_session.add(tenant)
+        await db_session.commit()
+        await db_session.refresh(tenant)
 
         assert tenant.id is not None
         assert tenant.name == "Test Tenant"
         assert tenant.domain == "test.example.com"
 
-    def test_jwt_token_creation(self):
+    def test_jwt_token_creation(self, test_user: User):
         """Test that JWT token creation works."""
-        token = create_access_token(user_id=1)
+        token = create_access_token(user_id=test_user.id)
+
+        decoded_token = jwt.decode(token, options={"verify_signature": False})
 
         assert token is not None
         assert isinstance(token, str)
-        assert len(token) > 0
+        assert decoded_token["sub"] == str(test_user.id)
+        assert decoded_token["type"] == "access"
 
     def test_test_client(self, client: TestClient):
         """Test that test client works."""
         # Test the health endpoint if it exists
         response = client.get("/api/v1/health")
 
-        # Should either work (200) or not exist (404)
-        assert response.status_code in [200, 404]
+        assert response.status_code == 200
+        assert response.json() == {"status": "ok"}
 
     @pytest.mark.asyncio
     async def test_transaction_rollback(self, db_session: AsyncSession):
         """Test that transaction rollback works between tests."""
         # Create a user in this test
-        user = await UserFactory.create(db_session, email="rollback@test.com", username="rollback_user", name="Rollback Test")
+        user = UserFactory.build(
+            email="rollback@test.com", username="rollback_user", name="Rollback Test"
+        )
+        db_session.add(user)
+        await db_session.flush()
+        await db_session.rollback()
 
-        assert user.id is not None
+        stmt = select(User).where(User.email == "rollback@test.com")
+        result = await db_session.execute(stmt)
+        res_user = result.scalar_one_or_none()
+
+        assert res_user is None
         # This user should not be visible in other tests due to rollback
 
     @pytest.mark.asyncio
