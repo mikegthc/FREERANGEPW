@@ -1,12 +1,21 @@
 <template>
-  <div class="grid gap-2" :class="`grid-cols-${colCount}`" :style="{
-    gridTemplateColumns: gridTemplateCoulumnStyle,
-    width: gridWithStyle
-  }">
-    <DocumentCompetitorAnalysisGridItem v-for="(item, index) in competitors" :item="item"
-      :accordionOpenStates="accordionOpenStates" @accordionStateChange="accordionStateChange"
-      :collapseOpenStates="collapseOpenStates" @collapseStateChange="collapseStateChange" @minimizeGrid="minimizeGrid"
-      :columnNumber="index + 1" :key="item.number" />
+  <div
+    class="grid gap-2"
+    :class="`grid-cols-${colCount}`"
+    :style="{
+      gridTemplateColumns: gridTemplateCoulumnStyle,
+      width: gridWithStyle
+    }">
+    <DocumentCompetitorAnalysisGridItem
+      v-for="(item, index) in competitors"
+      :item="item"
+      :accordionOpenStates="accordionOpenStates"
+      @accordionStateChange="accordionStateChange"
+      :collapseOpenStates="collapseOpenStates"
+      @collapseStateChange="collapseStateChange"
+      @minimizeGrid="minimizeGrid"
+      :columnNumber="index + 1"
+      :key="item.number" />
   </div>
 </template>
 
