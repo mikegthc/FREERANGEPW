@@ -1,26 +1,16 @@
 <template>
   <div class="flex-1 editor-container relative h-full flex flex-col">
-    <LibraryTiptapExtensionsMenu
-      v-if="editor && false"
-      :editor="(editor as Editor)" />
-    <LibraryTiptapExtensionsBubbleMenu
-      :editor="(editor as Editor)"
-      @scroll-to-selection="handleScrollToSelection"
-      @open-link-popover="handleOpenLinkPopover"
-      v-if="editor" />
+    <LibraryTiptapExtensionsMenu v-if="editor && false" :editor="(editor as Editor)" />
+    <LibraryTiptapExtensionsBubbleMenu :editor="(editor as Editor)" @scroll-to-selection="handleScrollToSelection"
+      @open-link-popover="handleOpenLinkPopover" v-if="editor" />
 
-    <LinkPopover
-      v-if="editor"
-      :editor="(editor as Editor)"
-      :is-open="isLinkPopoverOpen"
-      :link-element="clickedLinkElement"
-      :link-href="clickedLinkHref"
-      :position="linkPopoverPosition"
+    <LibraryTiptapExtensionsTableMenu :editor="editor" v-if="editor" />
+
+    <LinkPopover v-if="editor" :editor="(editor as Editor)" :is-open="isLinkPopoverOpen"
+      :link-element="clickedLinkElement" :link-href="clickedLinkHref" :position="linkPopoverPosition"
       @close="closeLinkPopover" />
 
-    <div
-      class="overflow-auto"
-      ref="scrollContainer">
+    <div class="overflow-auto" ref="scrollContainer">
       <DocumentContentMetadata :metadata="metadata" />
 
       <div class="flex flex-col flex-1 px-px color-bg">
@@ -29,16 +19,10 @@
             class="mx-auto max-w-[932px] px-4 py-6 pb-[500px] flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px] print:min-w-[816px] relative"
             ref="editorContainer">
             <div class="pl-12">
-              <EditorContent
-                :editor="(editor as Editor)"
-                id="tiptap_editor" />
+              <EditorContent :editor="(editor as Editor)" id="tiptap_editor" />
             </div>
-            <div
-              class="tag-layer absolute top-0 left-0 pointer-events-none text-zinc-500 text-sm h-full w-12">
-              <div
-                v-for="tag in tags"
-                :key="tag.id"
-                class="absolute pointer-events-auto"
+            <div class="tag-layer absolute top-0 left-0 pointer-events-none text-zinc-500 text-sm h-full w-12">
+              <div v-for="tag in tags" :key="tag.id" class="absolute pointer-events-auto"
                 :style="{ left: 16 + 'px', top: tag.y + 8 + 'px' }">
                 <span>{{ tag.tagName }}</span>
               </div>
@@ -75,7 +59,6 @@ import { convertTiptapToJson } from '~/utils/tiptapToJson'
 import { useBlockMapperStore } from '~/store/blockMapper'
 import { useContentStore } from '~/store/content'
 import { useBlockSyncQueueStore } from '~/store/blockSyncQueue'
-import { first } from 'lodash-es'
 import { useSeoStructureStore } from '~/store/seoStructure'
 import LinkPopover from './TiptapExtensions/LinkPopover.vue'
 
@@ -316,7 +299,9 @@ onMounted(() => {
       }),
       TableRow,
       TableHeader,
-      TableCell,
+      TableCell.extend({
+        content: 'block*'
+      }),
       ImageBlock.configure({
         HTMLAttributes: {
           class: 'editor-image'
@@ -411,6 +396,11 @@ onMounted(() => {
         }
       }
     })
+
+
+    // Table button
+    currentEditor.view.dom.addEventListener('mousemove', onMouseMove)
+
   }
 
   window.addEventListener('resize', updateElementPositionsThrottled)
@@ -436,6 +426,42 @@ const getEditorHTML = () => {
 }
 
 defineExpose({ getEditorHTML })
+
+
+// Table menu
+type MenuType = 'row' | 'column' | null
+
+const menuType = ref<MenuType>(null)
+const rect = ref<DOMRect | null>(null)
+
+const OFFSET = 6
+
+function onMouseMove(e: MouseEvent) {
+  const cell = (e.target as HTMLElement)?.closest('td, th')
+  if (!cell) {
+    menuType.value = null
+    return
+  }
+
+  const r = cell.getBoundingClientRect()
+
+  const nearLeft = e.clientX - r.left < OFFSET
+  const nearRight = r.right - e.clientX < OFFSET
+  const nearTop = e.clientY - r.top < OFFSET
+  const nearBottom = r.bottom - e.clientY < OFFSET
+
+  if (nearLeft || nearRight) {
+    menuType.value = 'column'
+    rect.value = r
+  } else if (nearTop || nearBottom) {
+    menuType.value = 'row'
+    rect.value = r
+  } else {
+    menuType.value = null
+  }
+}
+
+
 </script>
 
 <style>
@@ -464,11 +490,11 @@ defineExpose({ getEditorHTML })
   margin-top: 1rem;
 }
 
-.editor-container #tiptap_editor > .tiptap > * {
+.editor-container #tiptap_editor>.tiptap>* {
   display: none;
 }
 
-.editor-container #tiptap_editor > .tiptap > .customBlock {
+.editor-container #tiptap_editor>.tiptap>.customBlock {
   display: block;
 }
 
