@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { Editor } from '@tiptap/core'
-import { LucideArrowDown, LucideArrowUp, LucideTrash } from 'lucide-vue-next';
+import { LucideArrowDown, LucideArrowUp, LucideTrash } from 'lucide-vue-next'
 
 const props = defineProps<{
-    editor: Editor
-    rect: DOMRect
-    /** ProseMirror position inside the target cell so column commands apply to that column */
-    cellPos: number
+  editor: Editor
+  rect: DOMRect
+  /** ProseMirror position inside the target cell so column commands apply to that column */
+  cellPos: number
 }>()
 
 const emit = defineEmits<{ close: [] }>()
@@ -17,40 +17,87 @@ const TRIGGER_OFFSET = -8
 const DROPDOWN_GAP = 4
 
 function style() {
-    const r = props.rect
-    const triggerLeft = r.left - TRIGGER_SIZE - TRIGGER_OFFSET
-    const triggerBottom = r.top + r.height / 2 + TRIGGER_SIZE / 2
-    return {
-        position: 'fixed' as const,
-        top: `${triggerBottom + DROPDOWN_GAP}px`,
-        left: `${triggerLeft}px`,
-        transform: 'translateX(0)',
-    }
+  const r = props.rect
+  const triggerLeft = r.left - TRIGGER_SIZE - TRIGGER_OFFSET
+  const triggerBottom = r.top + r.height / 2 + TRIGGER_SIZE / 2
+  return {
+    position: 'fixed' as const,
+    top: `${triggerBottom + DROPDOWN_GAP}px`,
+    left: `${triggerLeft}px`,
+    transform: 'translateX(0)'
+  }
 }
 
-function runAtCell(fn: () => void) {
-    props.editor.chain().focus().setTextSelection({ from: props.cellPos, to: props.cellPos }).run()
-    fn()
-    emit('close')
+/** Fill empty table cells (content.size === 0) with a paragraph so they are editable */
+function fillEmptyTableCells(editor: Editor) {
+  const { state, view } = editor
+  const { selection } = state
+  const { $from } = selection
+  let tablePos: number | null = null
+  let table: ReturnType<typeof $from.node> | null = null
+  for (let d = $from.depth; d >= 0; d--) {
+    const node = $from.node(d)
+    if (node.type.name === 'table') {
+      table = node
+      tablePos = d > 0 ? $from.before(d) : 0
+      break
+    }
+  }
+  if (!table || tablePos === null) return
+  const schema = state.schema
+  const replacements: { from: number; to: number; node: ReturnType<typeof schema.nodes.tableCell.create> }[] = []
+  table.descendants((node, pos) => {
+    if (node.type.name === 'tableCell' && node.content.size === 0) {
+      const from = tablePos! + pos
+      replacements.push({
+        from,
+        to: from + node.nodeSize,
+        node: schema.nodes.tableCell.create(node.attrs, schema.nodes.paragraph.create())
+      })
+    }
+  })
+  if (replacements.length === 0) return
+  const tr = state.tr
+  for (let i = replacements.length - 1; i >= 0; i--) {
+    const { from, to, node } = replacements[i]
+    tr.replaceWith(from, to, node)
+  }
+  view.dispatch(tr)
+}
+
+function runAtCell(fn: () => void, fillEmptyCells = false) {
+  props.editor
+    .chain()
+    .focus()
+    .setTextSelection({ from: props.cellPos, to: props.cellPos })
+    .run()
+  fn()
+  if (fillEmptyCells) fillEmptyTableCells(props.editor)
+  emit('close')
 }
 </script>
 
 <template>
-    <div class="absolute flex flex-col w-80  bg-white border rounded-md shadow-xl z-50 items-start" :style="style()">
-        <button @click="runAtCell(() => editor.chain().focus().addRowBefore().run())"
-            class="flex items-center justify-start w-full p-2 gap-2">
-            <LucideArrowUp class="w-4 h-4" />
-            Insert row above
-        </button>
-        <button @click="runAtCell(() => editor.chain().focus().addRowAfter().run())"
-            class="flex items-center justify-start w-full p-2 gap-2">
-            <LucideArrowDown class="w-4 h-4" />
-            Insert row below
-        </button>
-        <button @click="runAtCell(() => editor.chain().focus().addRowAfter().run())"
-            class="flex items-center justify-start w-full p-2 gap-2">
-            <LucideTrash class="w-4 h-4" />
-            Delete row
-        </button>
-    </div>
+  <div
+    class="absolute flex flex-col w-80 bg-white border rounded-md shadow-xl z-50 items-start"
+    :style="style()">
+    <button
+      @click="runAtCell(() => editor.chain().focus().addRowBefore().run(), true)"
+      class="flex items-center justify-start w-full p-2 gap-2">
+      <LucideArrowUp class="w-4 h-4" />
+      Insert row above
+    </button>
+    <button
+      @click="runAtCell(() => editor.chain().focus().addRowAfter().run(), true)"
+      class="flex items-center justify-start w-full p-2 gap-2">
+      <LucideArrowDown class="w-4 h-4" />
+      Insert row below
+    </button>
+    <button
+      @click="runAtCell(() => editor.chain().focus().deleteRow().run())"
+      class="flex items-center justify-start w-full p-2 gap-2">
+      <LucideTrash class="w-4 h-4" />
+      Delete row
+    </button>
+  </div>
 </template>

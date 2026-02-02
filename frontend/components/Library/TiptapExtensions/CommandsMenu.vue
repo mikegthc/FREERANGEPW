@@ -1,54 +1,87 @@
 <template>
   <div class="commands-menu-wrapper">
     <template v-if="step === 'initial'">
-      <div class="relative rounded-sm border color-bg shadow-md max-h-[calc(100vh-16px)] overflow-y-auto">
+      <div
+        class="relative rounded-sm border color-bg shadow-md max-h-[calc(100vh-16px)] overflow-y-auto">
         <div class="w-60 flex flex-col p-1 items-start">
           <div class="text-zinc-500 text-xs p-2 hidden self-stretch">
             Use AI to do more
           </div>
           <nav class="flex flex-col text-sm self-stretch">
             <div class="text-zinc-500 text-xs p-2">Use AI to do more</div>
-            <button class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated" type="button"
+            <button
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              type="button"
               @click="selectItem('ask-ai')">
-              <LucideSparkles :size="16" class="color-icon-magic" />
+              <LucideSparkles
+                :size="16"
+                class="color-icon-magic" />
               Ask AI
             </button>
-            <button class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated" type="button"
+            <button
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              type="button"
               @click="generate({ operation: 'continue writing' })">
-              <LucidePlay :size="16" class="color-icon-interactive" />
+              <LucidePlay
+                :size="16"
+                class="color-icon-interactive" />
               Continue writing
             </button>
           </nav>
           <div class="text-zinc-500 text-xs p-2">Basic blocks</div>
           <nav class="flex flex-col text-sm self-stretch">
-            <button class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated" type="button"
+            <button
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              type="button"
               @click="toggleBlock('heading', 1)">
-              <LucideHeading1 :size="16" class="color-icon-muted" />
+              <LucideHeading1
+                :size="16"
+                class="color-icon-muted" />
               Heading 1
             </button>
-            <button class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevatedevated" type="button"
+            <button
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevatedevated"
+              type="button"
               @click="toggleBlock('heading', 2)">
-              <LucideHeading2 :size="16" class="color-icon-muted" />
+              <LucideHeading2
+                :size="16"
+                class="color-icon-muted" />
               Heading 2
             </button>
-            <button class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated" type="button"
+            <button
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              type="button"
               @click="toggleBlock('heading', 3)">
-              <LucideHeading3 :size="16" class="color-icon-muted" />
+              <LucideHeading3
+                :size="16"
+                class="color-icon-muted" />
               Heading 3
             </button>
-            <button class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated" type="button"
+            <button
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              type="button"
               @click="toggleBlock('bullet-list')">
-              <LucideList :size="16" class="color-icon-muted" />
+              <LucideList
+                :size="16"
+                class="color-icon-muted" />
               Bullet List
             </button>
-            <button class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated" type="button"
+            <button
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              type="button"
               @click="toggleBlock('ordered-list')">
-              <LucideListOrdered :size="16" class="color-icon-muted" />
+              <LucideListOrdered
+                :size="16"
+                class="color-icon-muted" />
               Numbered List
             </button>
-            <button class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated" type="button"
+            <button
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              type="button"
               @click="toggleBlock('table')">
-              <LucideTable :size="16" class="color-icon-muted" />
+              <LucideTable
+                :size="16"
+                class="color-icon-muted" />
               Table
             </button>
           </nav>
@@ -56,29 +89,45 @@
       </div>
     </template>
     <template v-else-if="step === 'ai-suggestions'">
-      <LibraryTiptapExtensionsAICommandsMenu :editor="editor" @generate="generate" />
+      <LibraryTiptapExtensionsAICommandsMenu
+        :editor="editor"
+        @generate="generate" />
     </template>
     <template v-else-if="step === 'ai-result'">
-      <LibraryTiptapExtensionsAIResultMenu type="generate" :result="generatedResult"
-        :replace-input-enabled="replaceInputEnabled" :is-multi-rewrite="true" :error-message="errorMessage"
-        :is-fallback="isFallback" :result-step="resultStep" @accept="acceptText" @tryagain="generate(generatePayload)"
-        @discard="discard" @customPrompt="generate({ operation: 'custom', prompt: $event })" />
+      <LibraryTiptapExtensionsAIResultMenu
+        type="generate"
+        :result="generatedResult"
+        :replace-input-enabled="replaceInputEnabled"
+        :is-multi-rewrite="true"
+        :error-message="errorMessage"
+        :is-fallback="isFallback"
+        :result-step="resultStep"
+        @accept="acceptText"
+        @tryagain="generate(generatePayload)"
+        @discard="discard"
+        @customPrompt="generate({ operation: 'custom', prompt: $event })" />
     </template>
   </div>
 
   <Dialog v-model:open="isConfirmCloseDialogOpen">
     <DialogContent class="max-w-sm">
       <div class="flex flex-col items-center">
-        <LucideTriangleAlert :size="48" class="color-icon-warning" />
+        <LucideTriangleAlert
+          :size="48"
+          class="color-icon-warning" />
       </div>
       <div class="text-center">
         Do want to cancel the AI response or continue?
       </div>
       <div class="flex flex-col gap-2">
-        <Button :variant="'outline'" @click="isConfirmCloseDialogOpen = false">
+        <Button
+          :variant="'outline'"
+          @click="isConfirmCloseDialogOpen = false">
           Continue
         </Button>
-        <Button :variant="'secondary'" @click="handleAIDiscard">
+        <Button
+          :variant="'secondary'"
+          @click="handleAIDiscard">
           Discard
         </Button>
       </div>
@@ -197,10 +246,16 @@ const toggleBlock = (type: string, level: number | null = null) => {
       break
     case 'table':
       // TODO: Implement table creation
-      editor
-        .chain()
-        .focus()
-        .insertContent('<table><tr><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr></table>').run()
+      const tableHtml = [
+        '<table><tbody>',
+        '<tr><td><p></p></td><td><p></p></td><td><p></p></td></tr>',
+        '<tr><td><p></p></td><td><p></p></td><td><p></p></td></tr>',
+        '<tr><td><p></p></td><td><p></p></td><td><p></p></td></tr>',
+        '</tbody></table>'
+      ].join('')
+
+      chain.insertContent(tableHtml).run()
+      break
       break
     default:
       chain.run()
@@ -306,7 +361,7 @@ const generate = async (operation: any) => {
         errorMessage.value = result.reason || 'Operation cancelled'
         resultStep.value = 0
       },
-      onDone: () => { }
+      onDone: () => {}
     }
   )
 }
