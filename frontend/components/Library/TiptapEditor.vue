@@ -1,16 +1,30 @@
 <template>
   <div class="flex-1 editor-container relative h-full flex flex-col">
-    <LibraryTiptapExtensionsMenu v-if="editor && false" :editor="(editor as Editor)" />
-    <LibraryTiptapExtensionsBubbleMenu :editor="(editor as Editor)" @scroll-to-selection="handleScrollToSelection"
-      @open-link-popover="handleOpenLinkPopover" v-if="editor" />
+    <LibraryTiptapExtensionsMenu
+      v-if="editor && false"
+      :editor="(editor as Editor)" />
+    <LibraryTiptapExtensionsBubbleMenu
+      :editor="(editor as Editor)"
+      @scroll-to-selection="handleScrollToSelection"
+      @open-link-popover="handleOpenLinkPopover"
+      v-if="editor" />
 
-    <LibraryTiptapExtensionsTableMenu :editor="editor" v-if="editor" />
+    <LibraryTiptapExtensionsTableMenu
+      :editor="editor"
+      v-if="editor" />
 
-    <LinkPopover v-if="editor" :editor="(editor as Editor)" :is-open="isLinkPopoverOpen"
-      :link-element="clickedLinkElement" :link-href="clickedLinkHref" :position="linkPopoverPosition"
+    <LinkPopover
+      v-if="editor"
+      :editor="(editor as Editor)"
+      :is-open="isLinkPopoverOpen"
+      :link-element="clickedLinkElement"
+      :link-href="clickedLinkHref"
+      :position="linkPopoverPosition"
       @close="closeLinkPopover" />
 
-    <div class="overflow-auto" ref="scrollContainer">
+    <div
+      class="overflow-auto"
+      ref="scrollContainer">
       <DocumentContentMetadata :metadata="metadata" />
 
       <div class="flex flex-col flex-1 px-px color-bg">
@@ -19,10 +33,16 @@
             class="mx-auto max-w-[932px] px-4 py-6 pb-[500px] flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px] print:min-w-[816px] relative"
             ref="editorContainer">
             <div class="pl-12">
-              <EditorContent :editor="(editor as Editor)" id="tiptap_editor" />
+              <EditorContent
+                :editor="(editor as Editor)"
+                id="tiptap_editor" />
             </div>
-            <div class="tag-layer absolute top-0 left-0 pointer-events-none text-zinc-500 text-sm h-full w-12">
-              <div v-for="tag in tags" :key="tag.id" class="absolute pointer-events-auto"
+            <div
+              class="tag-layer absolute top-0 left-0 pointer-events-none text-zinc-500 text-sm h-full w-12">
+              <div
+                v-for="tag in tags"
+                :key="tag.id"
+                class="absolute pointer-events-auto"
                 :style="{ left: 16 + 'px', top: tag.y + 8 + 'px' }">
                 <span>{{ tag.tagName }}</span>
               </div>
@@ -126,7 +146,6 @@ const handleOpenLinkPopover = (position: { top: number; left: number }) => {
 }
 
 function updateElementPositions() {
-  console.log('updateElementPositions')
   if (!editorContainer.value || !editor.value) return
 
   const newTags: TagItem[] = []
@@ -272,6 +291,9 @@ onMounted(() => {
 
   editor.value = new Editor({
     extensions: [
+      // CustomBlock + PreventRootBlockDelete before StarterKit so Enter-at-end-of-block runs first
+      CustomBlock,
+      PreventRootBlockDelete,
       StarterKit.configure({
         link: {
           openOnClick: false
@@ -280,8 +302,6 @@ onMounted(() => {
       Highlight.configure({
         multicolor: true
       }),
-      CustomBlock,
-      PreventRootBlockDelete,
       FilterHighlightFromHistory,
       Commands.configure({
         suggestion: createSuggestion({
@@ -397,10 +417,8 @@ onMounted(() => {
       }
     })
 
-
     // Table button
     currentEditor.view.dom.addEventListener('mousemove', onMouseMove)
-
   }
 
   window.addEventListener('resize', updateElementPositionsThrottled)
@@ -426,7 +444,6 @@ const getEditorHTML = () => {
 }
 
 defineExpose({ getEditorHTML })
-
 
 // Table menu
 type MenuType = 'row' | 'column' | null
@@ -460,8 +477,6 @@ function onMouseMove(e: MouseEvent) {
     menuType.value = null
   }
 }
-
-
 </script>
 
 <style>
@@ -490,11 +505,11 @@ function onMouseMove(e: MouseEvent) {
   margin-top: 1rem;
 }
 
-.editor-container #tiptap_editor>.tiptap>* {
+.editor-container #tiptap_editor > .tiptap > * {
   display: none;
 }
 
-.editor-container #tiptap_editor>.tiptap>.customBlock {
+.editor-container #tiptap_editor > .tiptap > .customBlock {
   display: block;
 }
 
