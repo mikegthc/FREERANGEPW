@@ -10,7 +10,7 @@ export default defineNuxtConfig({
     '@nuxtjs/color-mode'
   ],
   colorMode: {
-    preference: 'system', // default value of $colorMode.preference
+    preference: process.env.DEFAULT_THEME || 'light', // default value of $colorMode.preference
     fallback: 'light', // fallback value if not system preference found
     hid: 'nuxt-color-mode-script',
     globalName: '__NUXT_COLOR_MODE__',
@@ -51,7 +51,8 @@ export default defineNuxtConfig({
     backendUrl: process.env.BACKEND_URL || 'http://localhost:8000',
     public: {
       environment: process.env.APP_ENV || 'production',
-      alternativeLogin: process.env.NUXT_PUBLIC_ALTERNATIVE_LOGIN || 'true'
+      alternativeLogin: process.env.NUXT_PUBLIC_ALTERNATIVE_LOGIN || 'true',
+      enableThemeSwitch: process.env.ENABLE_THEME_SWITCH === 'true' ? true : false
     }
   },
   devtools: { enabled: true },

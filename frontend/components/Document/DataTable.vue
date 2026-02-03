@@ -381,7 +381,8 @@ if (advancedMode) {
           'onUpdate:modelValue': (value) =>
             table.toggleAllPageRowsSelected(!!value),
 
-          ariaLabel: 'Select all'
+          ariaLabel: 'Select all',
+          tabIndex: -1
         })
 
         return h(
@@ -537,7 +538,7 @@ columns.push(
       })
       return h(
         'div',
-        { class: 'flex gap-2 text-xs justify-center ' },
+        { class: 'flex gap-2 justify-center ' },
         childElement
       )
     },
