@@ -124,7 +124,6 @@ class TestOptimizedTransactionPattern:
                 raise MockRetry(defer=10)
 
 
-
 # ============================================================================
 # Tests for DatabaseLock
 # ============================================================================
@@ -688,12 +687,12 @@ class TestTaskGraphExecution:
         await graph.execute(redis_client)
 
         # Check graph status
-        graph_status = await redis_client.hgetall(f"task_graph:context_redis")
+        graph_status = await redis_client.hgetall("task_graph:context_redis")
         assert graph_status is not None
         assert graph_status[b"status"] == b"completed"
 
         # Check task status
-        task_status = await redis_client.hgetall(f"task:context_redis:task1")
+        task_status = await redis_client.hgetall("task:context_redis:task1")
         assert task_status is not None
         assert task_status[b"status"] == b"completed"
 

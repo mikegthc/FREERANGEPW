@@ -125,9 +125,8 @@ def client(test_database: TestDatabase, arq_redis: FakeRedis, monkeypatch: pytes
     async def mock_close_redis_connections(*args, **kwargs):
         await arq_redis.close()
 
-    # Apply mocks before reloading
+    # Apply mocks before reloading (except FastAPILimiter which must be after reload)
     monkeypatch.setattr("src.app.core.redis_pool.get_arq_redis", mock_get_arq_redis)
-    monkeypatch.setattr("fastapi_limiter.FastAPILimiter.init", mock_fastapi_limiter_init)
     monkeypatch.setattr("src.app.core.redis_pool.close_redis_connections", mock_close_redis_connections)
 
     # Reload the database module to pick up new settings for engine creation
@@ -137,6 +136,38 @@ def client(test_database: TestDatabase, arq_redis: FakeRedis, monkeypatch: pytes
     # Reload the app module so it picks up the overridden settings
     app_module = importlib.reload(app_module)
     app = app_module.app
+
+    # Patch FastAPILimiter.init to be a no-op during lifespan startup
+    from fastapi_limiter import FastAPILimiter
+
+    async def mock_init(cls, *args, **kwargs):
+        # Set required attributes so RateLimiter dependency doesn't fail on redis check
+        cls.redis = arq_redis
+        cls.prefix = "fastapi-limiter"
+
+        async def mock_identifier(request):
+            return "test"
+
+        cls.identifier = mock_identifier
+
+        async def mock_http_callback(request, response, pexpire):
+            pass
+
+        cls.http_callback = mock_http_callback
+        cls.lua_sha = None  # Will be checked below
+
+    monkeypatch.setattr(FastAPILimiter, "init", classmethod(mock_init))
+
+    # Also override the RateLimiter __call__ to be a no-op (avoid lua script issues with fakeredis)
+    from fastapi_limiter.depends import RateLimiter
+
+    original_call = RateLimiter.__call__
+
+    async def mock_rate_limiter_call(self, request, response):
+        # Skip rate limiting entirely in tests
+        pass
+
+    monkeypatch.setattr(RateLimiter, "__call__", mock_rate_limiter_call)
 
     with TestClient(app) as test_client:
         yield test_client

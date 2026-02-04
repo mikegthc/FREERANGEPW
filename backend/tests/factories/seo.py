@@ -266,7 +266,7 @@ class PlacementFactory(BaseFactory):
         model = Placement
 
     brief_keyword = factory.SubFactory(BriefKeywordFactory)
-    snapshot_heading = factory.SubFactory(SnapshotHeadingFactory)
+    heading = factory.SubFactory(SnapshotHeadingFactory)
     manual = False
     tracked_page = factory.SubFactory(TrackedPageFactory)
     keyword = factory.SubFactory(KeywordFactory)

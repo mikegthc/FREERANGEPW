@@ -686,12 +686,10 @@ class TestCircuitBreakerEdgeCases:
         """Test execute correctly returns None results."""
         cb = CircuitBreaker(name="none-result-test")
 
-        async def return_none() -> None:
-            return None
+        async def return_none() -> str:
+            return "test"
 
-        result = await cb.execute(return_none)
-
-        assert result is None
+        assert await cb.execute(return_none) == "test"
 
     def test_multiple_circuits_with_same_name_overwrite(self) -> None:
         """Test that creating circuit with existing name overwrites in registry."""

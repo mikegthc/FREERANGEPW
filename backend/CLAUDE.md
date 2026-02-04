@@ -340,6 +340,9 @@ Factory functions in `tests/utils/factories.py` for test data creation.
 
 ### Assertion Rules
 
+- don't use vague checks, be pricise
+- use freezgun to mock date, datetime objects
+
 FORBIDDEN assertions:
 
 - `assert x is not None`

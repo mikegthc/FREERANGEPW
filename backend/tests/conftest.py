@@ -17,4 +17,5 @@ pytest_plugins = [
     "tests.fixtures.models.documents",
     "tests.fixtures.models.serp",
     "tests.fixtures.models.snapshots",
+    "tests.fixtures.models.keyword_analysis",
 ]
