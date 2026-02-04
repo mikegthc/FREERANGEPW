@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from enum import Enum
 from typing import Annotated, Any
 
@@ -7,7 +8,13 @@ from pydantic import AfterValidator, BaseModel, Field, HttpUrl, conlist, field_v
 from src.app.core.utils.text import normalize_text
 
 from ..core.schemas import AuditableSchema
-from ..models.enums import CountryEnum, LanguageEnum, PageStatus, PageType
+from ..models.enums import (
+    CountryEnum,
+    LanguageEnum,
+    PageStatus,
+    PageType,
+    SpendingOperation,
+)
 from .validators import clean_html
 
 
@@ -15,6 +22,22 @@ from .validators import clean_html
 class TenantBase(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     description: str | None = None
+
+
+class TenantBalanceBase(BaseModel):
+
+    total_quota: Decimal = Field(..., gt=0)
+    monthly_quota: Decimal = Field(..., gt=0)
+
+
+class TenantSpendingEventBase(BaseModel):
+    """Shared fields for tenant spending events."""
+
+    tenant_id: int
+    user_id: int | None = None
+    document_id: int | None = None
+    operation: SpendingOperation
+    amount: Decimal = Field(..., gt=0)  # positive charge
 
 
 class TrackedPageBase(BaseModel):
@@ -62,6 +85,18 @@ class TenantCreateDB(TenantBase):
     created_by_id: int
 
 
+class TenantBalanceCreateDB(TenantBalanceBase):
+    """Schema for creating/upserting a tenant balance in the database."""
+
+    tenant_id: int
+
+
+class TenantSpendingEventCreateDB(TenantSpendingEventBase):
+    """Schema for creating a spending event in the database."""
+
+    pass
+
+
 class TrackedPageCreate(TrackedPageBase):
     """Schema for creating a new tracked page."""
 
@@ -107,6 +142,21 @@ class TenantUpdate(TenantBase):
     pass
 
 
+class TenantBalanceUpdate(TenantBalanceBase):
+    """Schema for updating a tenant balance in the database."""
+
+    pass
+
+
+class TenantSpendingEventUpdate(BaseModel):
+    """Intentionally empty.
+
+    Tenant spending events are append-only and cannot be updated. This exists only to satisfy the BaseCRUD generic.
+    """
+
+    model_config = {"extra": "forbid"}
+
+
 class TrackedPageUpdate(BaseModel):
     """Schema for updating an existing tracked page."""
 
@@ -131,6 +181,29 @@ class TenantInDB(TenantBase):
     updated_at: datetime | None = None
     created_by_id: int
     updated_by_id: int | None = None
+    is_deleted: bool = False
+
+    model_config = {"from_attributes": True}
+
+
+class TenantBalanceInDB(TenantBalanceBase):
+    """Schema for reading tenant balance from the database."""
+
+    id: int
+    tenant_id: int
+    created_at: datetime
+    updated_at: datetime | None = None
+    is_deleted: bool = False
+
+    model_config = {"from_attributes": True}
+
+
+class TenantSpendingEventInDB(TenantSpendingEventBase):
+    """Schema for reading spending events from the database."""
+
+    id: int
+    created_at: datetime
+    updated_at: datetime | None = None
     is_deleted: bool = False
 
     model_config = {"from_attributes": True}

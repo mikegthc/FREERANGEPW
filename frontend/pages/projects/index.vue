@@ -12,7 +12,7 @@
             ref="projectCreateFormRef"
             @modal-closed="clearRename"
             :project="projectToEdit" />
-          <ThemeToggle />
+          <ThemeToggle v-if="runtimeConfig.public.enableThemeSwitch"/>
         </div>
       </div>
       <div class="p-6 self-stretch">
@@ -23,6 +23,8 @@
 </template>
 
 <script setup lang="ts">
+const runtimeConfig = useRuntimeConfig()
+
 const route = useRoute()
 const activePage = computed(() => {
   return route.query.page === 'content_optimizer'

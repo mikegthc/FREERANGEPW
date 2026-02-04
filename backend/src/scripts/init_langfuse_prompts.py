@@ -224,23 +224,70 @@ GENERATE_OPERATION_EXTRA_SELECTOR_PROMPT = r"""{% if operation=="generate faq" %
 # Operation extra for generating snippets
 GENERATE_OPERATION_EXTRA_FAQS_PROMPT = r"""Your goal is to generate a FAQ section (5-8 Q&As) for a markdown webpage, optimized for SEO and quick omnichannel support.
 
-Requirements (strict):
+Topic selection strategy (gap-first, like a human reader):
+- First, read the provided context (<page_markdown> and <prev>/<next>) and identify the main topics already covered.
+- Then ask yourself: "What questions might a reader still have after reading this content?"
+- Generate FAQs to close those gaps and reduce hesitation.
+
+Rules & constraints (strict):
 - Quantity: generate 5-8 FAQs.
+
+- Non-duplication rule (hard):
+  - FAQ must not duplicate existing content sections.
+  - Compare each FAQ question against existing H2/H3 headings and the key paragraph topics in <page_markdown>.
+  - Do NOT ask questions that are the same as (or a close paraphrase of) an existing heading/section.
+  - If a topic is already covered, pivot to a *follow-up* users still ask (edge cases, exclusions, eligibility, steps, constraints).
+
+- Objections & exclusions focus (hard):
+  - Include at least 2 questions that proactively address objections/hesitations or limits:
+    examples: "What isn't covered?", "When doesn't this apply?", "What are common reasons it may not work?", "What are the constraints?"
+
+- Process / cost / eligibility focus (hard):
+  - Include at least 1 question about process/steps (how it works, what to do next, what info is needed).
+  - Include at least 1 question about cost/pricing factors (without inventing prices; explain drivers/variables only if grounded).
+  - Include at least 1 question about eligibility/requirements (who it's for, conditions, edge cases), grounded in the provided text.
+
 - H3-ready: phrase each question so it can be used verbatim as an H3 heading (no leading numbering or punctuation).
-- Keywords: naturally include the primary focus keyword and 2-3 related keywords (when provided via <keywords>) in BOTH the questions and answers; avoid stuffing.
-- GEO & culture: if a country/locale is evident from <language>, <page_markdown>, or <rag_context>, adapt tone/examples accordingly (e.g., local carriers, timeframes, currency). If not evident, keep neutral.
+
+- Keyword strategy (SEO-visible, no stuffing):
+  - Use the <focus_keyword> naturally in the FAQ section.
+  - If requested keywords are provided in the constraints, select 2–3 of them as "topic anchors" and ensure each chosen keyword appears in:
+    (a) at least one question and (b) its corresponding answer.
+  - Distribute keywords across different Q&As; avoid repeating the exact same keyword phrase in every question.
+
+- GEO & culture:
+  - If locale is evident from constraints (e.g., language setting), <page_markdown>, or <rag_context>, adapt wording/examples accordingly.
+  - If not evident, keep neutral.
+
 - Audience tone: friendly yet professional; concise and skimmable.
-- Channel readiness: answers must be 2-3 sentences, plain text only (no markdown, code blocks, emojis).
-- PAA alignment: include 1-2 questions that plausibly match common “People Also Ask” patterns for the topic. Infer from context; do NOT claim to use live search data.
-- Escalation: if a question would typically require human review (e.g., disputes, damaged items, eligibility edge cases), append exactly: "This inquiry requires a specialist's attention." after the answer.
-- High-visibility boosters: prefer active-verb questions (“How do I…”, “Can I…”, “Where do I…?”), include specific timeframes or policy anchors when they are present in the provided context, and add a concrete example only when grounded by the source.
-- Output constraints: inside replacement, produce a structured FAQ section in markdown only. Do not output JSON or any additional schema inside replacement.
-- Language: write in the requested <language> if provided; otherwise mirror the predominant language of page_markdown. Do not translate brand names, URLs, or proper nouns.
+
+- Channel readiness:
+  - Answers must be 2-3 sentences, plain text only (no markdown, code blocks, emojis).
+
+- PAA alignment:
+  - Include 1-2 questions that plausibly match common "People Also Ask" patterns for this topic.
+  - Infer from context; do NOT claim to use live search data.
+
+- Escalation:
+  - If a question would typically require human review (e.g., disputes, damaged items, eligibility edge cases), append exactly:
+    "This inquiry requires a specialist's attention." after the answer in the content's language.
+
+- High-visibility boosters:
+  - Prefer active-verb questions ("How do I…", "Can I…", "What happens if…?").
+  - Include specific timeframes/policy anchors only when they appear in the provided context.
+  - Add a concrete example only when grounded by the source.
+
+- Output constraints:
+  - Inside replacement, produce a structured FAQ section in markdown only.
+  - Do not output JSON or any additional schema inside replacement.
+
+- Language:
+  - Write in the requested language if provided; otherwise mirror the predominant page language.
+  - Do not translate brand names, URLs, or proper nouns.
 
 Guidance:
-- Be contextually relevant to provided content; do not invent policies, prices, legal claims, shipping partners, or guarantees not supported by the source.
-- Reflect user intent across informational, transactional, and (when relevant) local queries.
-- Optimize phrasing for featured snippets and voice search (“What/How/Where/Why/Can…”), while keeping language natural."""
+- Be contextually relevant to provided content; do not invent policies, prices, legal claims, partners, or guarantees not supported by the source.
+- Optimize phrasing for featured snippets and voice search ("What/How/Where/Why/Can…"), while keeping language natural."""
 
 GENERATE_OPERATION_EXTRA_SUMMARY_PROMPT = r"""Goal: Produce a search-optimized, snippet-ready summary of the provided content that can win featured snippets and improve CTR.
 

@@ -803,6 +803,46 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
   }
 
   const densityCalculatedKeywords = ref<KeywordDataWithRecomendedCount[]>([])
+
+  /**
+   * Get normalized editor text once (single DOM read).
+   */
+  const getEditorText = (): string => {
+    const editor = document.getElementById('tiptap_editor')
+    if (!editor) return ''
+
+    const raw = editor.innerText ?? editor.textContent ?? ''
+    if (!raw) return ''
+
+    // Collapse all whitespace so word-boundary regexes work reliably
+    return raw.replace(/\s+/g, ' ').trim()
+  }
+
+  /**
+   * Count keyword occurrences in a string (word boundaries). No DOM access.
+   */
+  const countKeywordInText = (keyword: string, text: string): number => {
+    if (!keyword || !text) return 0
+
+    const escapedKeyword = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const regex = new RegExp(`\\b${escapedKeyword}\\b`, 'gi')
+    const matches = text.match(regex)
+
+    return matches ? matches.length : 0
+  }
+
+  /**
+   * Public helper: count keyword in current editor content.
+   */
+  const countKeywordsEditor = (keyword: string) => {
+    const text = getEditorText()
+    return countKeywordInText(keyword, text)
+  }
+
+  /**
+   * Calculate keyword densities and suggested counts.
+   * Uses a single DOM read for performance.
+   */
   const calculateKeywordDensitiesAndCounts = () => {
     const competitors = contentStore.competitorAnalysis?.competitors ?? []
     const competitorsWordDensity = competitors.map(
@@ -811,6 +851,8 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
 
     const keywords =
       contentStore.keywordsAnalysis?.keyword_suggestions?.data ?? []
+
+    const editorText = getEditorText()
 
     densityCalculatedKeywords.value = keywords.map((keyword) => {
       const densities = keyword.values.map((value, index) =>
@@ -825,7 +867,10 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
           ? validDensities.reduce((a, b) => a + b, 0) / validDensities.length
           : 0
 
-      const keywordInEditorCount = countKeywordsEditor(keyword.keyword)
+      const keywordInEditorCount = countKeywordInText(
+        keyword.keyword,
+        editorText
+      )
       const wordRatio = wordCount.value / 1000
 
       const keywordMaxLimit = wordCount.value * 0.002 // Word count * 0.2%
@@ -837,7 +882,7 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
       return {
         ...keyword,
         keywords_in_editor: keywordInEditorCount,
-        recomendedKeywordCount: recomendedKeywordCount
+        recomendedKeywordCount
       }
     })
   }
@@ -846,34 +891,6 @@ export const useSeoStructureStore = defineStore('seoStructure', () => {
     densityCalculatedKeywords.value = densityCalculatedKeywords.value.filter(
       (keyword) => keyword.id !== keywordId
     )
-  }
-
-  /**
-   * Count keywords in editor (using word boundaries)
-   * Properly handles newlines and punctuation
-   */
-  const countKeywordsEditor = (keyword: string) => {
-    const editor = document.getElementById('tiptap_editor')
-    if (!editor) return 0
-    if (!keyword) return 0
-
-    // Use innerText to preserve some formatting, or fallback to textContent
-    let text = editor.innerText ?? editor.textContent ?? ''
-    if (!text) return 0
-
-    // Normalize whitespace: replace all whitespace (including newlines, tabs) with spaces
-    // This ensures word boundaries work correctly even when text is split across lines
-    text = text.replace(/\s+/g, ' ').trim()
-
-    // Escape special regex characters in the keyword
-    const escapedKeyword = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-    // Use word boundaries to match whole words only
-    // \b matches at word boundaries (between word characters \w and non-word characters)
-    const regex = new RegExp(`\\b${escapedKeyword}\\b`, 'gi')
-    const matches = text.match(regex)
-
-    return matches ? matches.length : 0
   }
 
   /**

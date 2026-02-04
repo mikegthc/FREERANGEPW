@@ -130,6 +130,16 @@ class GenerateOperation(Enum):
     CUSTOM = "custom"
 
 
+class SpendingOperation(str, Enum):
+    BRIEF_CREATION = "brief_creation"
+    CONT_OPT_RW = "content_optimization_rewrite"
+    CONT_OPT_RW_MULTI = "content_optimization_multi_rewrite"
+    CONT_OPT_RW_META = "content_optimization_rewrite_metadata"
+    CONT_OPT_GEN = "content_optimization_generate"
+    CONT_OPT_GEN_KW_REASONING = "content_optimization_generate_keyword_reasoning"
+    CONT_OPT_GEN_HEADLINES = "content_optimization_generate_headlines"
+
+
 class RankabilityLabel(str, Enum):
     LOW = "Low"
     MEDIUM = "Medium"
