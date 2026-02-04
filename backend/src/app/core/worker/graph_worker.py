@@ -45,6 +45,7 @@ from src.app.core.worker.tasks.tracked_page_tasks import generate_tracked_page_a
 from src.app.core.worker.tasks.unified_page_analysis import process_unified_content_analysis_for_graph
 
 
+# consider removing
 # Define the functions that will be registered with the worker
 class GraphWorkerSettings:
     """Settings for the graph-based ARQ worker."""

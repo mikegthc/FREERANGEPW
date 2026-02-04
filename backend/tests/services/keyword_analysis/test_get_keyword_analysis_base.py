@@ -1,5 +1,6 @@
 """Tests for get_keyword_analysis_base function."""
 
+from collections.abc import Generator
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -15,7 +16,7 @@ from src.app.services.keyword_analysis import (
 
 
 @pytest.fixture
-def mock_get_snapshot_analysis() -> AsyncMock:
+def mock_get_snapshot_analysis() -> Generator[AsyncMock]:
     """Mock get_snapshot_analysis to control domestic rank."""
     with patch(
         "src.app.services.keyword_analysis.get_snapshot_analysis",
@@ -26,7 +27,7 @@ def mock_get_snapshot_analysis() -> AsyncMock:
 
 
 @pytest.fixture
-def mock_get_primary_competitors() -> AsyncMock:
+def mock_get_primary_competitors() -> Generator[AsyncMock]:
     """Mock crud_brief_competitors.get_primary_competitors."""
     with patch.object(
         crud_brief_competitors,

@@ -9,7 +9,7 @@ from loguru import logger
 from src.app.core.worker.db import get_db_session
 from src.app.models.seo import Brief
 
-
+# consider removing, not used
 class DeadlockDetector:
     """System to detect and resolve potential deadlocks in processing."""
 

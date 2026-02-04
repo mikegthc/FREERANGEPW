@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.db.database import async_session
 
-
+# consider refactoring, duplicated
 @asynccontextmanager
 async def get_db_session() -> AsyncIterator[AsyncSession]:
     """Get a fresh database session for each job."""

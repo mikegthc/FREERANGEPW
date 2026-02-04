@@ -342,6 +342,7 @@ Factory functions in `tests/utils/factories.py` for test data creation.
 
 - don't use vague checks, be pricise
 - use freezgun to mock date, datetime objects
+- don't duplicate fixtures, use existing ones
 
 FORBIDDEN assertions:
 

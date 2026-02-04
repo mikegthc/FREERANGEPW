@@ -84,7 +84,7 @@ class GoogleService:
                 ],
             ).with_subject("om@digital-loop.com")
 
-            service: "SearchConsoleResource" = build(
+            service: SearchConsoleResource = build(
                 "searchconsole", "v1", credentials=credentials, cache_discovery=False
             )
 

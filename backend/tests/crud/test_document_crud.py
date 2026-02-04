@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.crud.document import crud_document_resources, crud_documents
 from src.app.models.enums import DocumentType
-from src.app.schemas.document_base import DocumentCreate, DocumentUpdate
+from src.app.schemas.document_base import DocumentUpdate
 from src.app.schemas.document_resource import DocumentResourceCreate, DocumentResourceUpdate
 from tests.factories.seo import (
     BriefFactory,

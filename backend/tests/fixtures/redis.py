@@ -30,10 +30,9 @@ async def arq_redis(fake_redis_server: FakeServer) -> AsyncGenerator[ArqRedis]:
 
     This provides a Redis connection that background tasks can use for job enqueueing and result retrieval.
     """
-    import fakeredis.aioredis
 
-    # Create fakeredis connection
-    redis = fakeredis.aioredis.FakeRedis(server=fake_redis_server)
+    # Create a fakeredis connection
+    redis = FakeRedis(server=fake_redis_server)
 
     # Wrap it as ArqRedis for compatibility
     arq_redis = ArqRedis(pool_or_conn=redis.connection_pool)
@@ -50,9 +49,8 @@ async def redis_client(fake_redis_server: FakeServer) -> AsyncGenerator[FakeRedi
 
     Useful when you need direct Redis access without ARQ wrapper.
     """
-    import fakeredis.aioredis
 
-    redis = fakeredis.aioredis.FakeRedis(server=fake_redis_server)
+    redis = FakeRedis(server=fake_redis_server)
     yield redis
     await redis.close()
 
@@ -138,9 +136,8 @@ async def worker_ctx_with_redis(worker_ctx: dict[str, Any], fake_redis_server: F
 
     Extends worker_ctx with a fake Redis connection for tasks that need it.
     """
-    import fakeredis.aioredis
 
-    redis = fakeredis.aioredis.FakeRedis(server=fake_redis_server)
+    redis = FakeRedis(server=fake_redis_server)
     worker_ctx["redis"] = redis
 
     yield worker_ctx

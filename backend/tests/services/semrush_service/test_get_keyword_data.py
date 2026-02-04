@@ -166,6 +166,7 @@ class TestGetKeywordDataErrorResponses:
 
         result = await semrush_service_real_mode.get_keyword_data(sample_semrush_keyword_data_request)
 
+        assert result.error is not None
         assert "Failed to get any keyword data" in result.error
         assert "Request timed out" in result.error
         assert result.data == []
@@ -184,6 +185,7 @@ class TestGetKeywordDataErrorResponses:
 
         result = await semrush_service_real_mode.get_keyword_data(sample_semrush_keyword_data_request)
 
+        assert result.error is not None
         assert "Failed to get any keyword data" in result.error
         assert result.data == []
 
@@ -230,6 +232,7 @@ class TestGetKeywordDataErrorHandling:
 
         result = await semrush_service_real_mode.get_keyword_data(sample_semrush_keyword_data_request)
 
+        assert result.error is not None
         assert "Failed to get any keyword data" in result.error
         assert result.data == []
 
@@ -262,6 +265,7 @@ class TestGetKeywordDataErrorHandling:
 
         # Should have partial results from second batch
         assert len(result.data) == 2
+        assert result.data == []
 
     @pytest.mark.asyncio
     @respx.mock
@@ -277,5 +281,6 @@ class TestGetKeywordDataErrorHandling:
 
         result = await semrush_service_real_mode.get_keyword_data(sample_semrush_keyword_data_request)
 
+        assert result.error is not None
         assert "Failed to get any keyword data" in result.error
         assert result.data == []

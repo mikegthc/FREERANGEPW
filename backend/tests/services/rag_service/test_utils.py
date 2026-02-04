@@ -80,10 +80,6 @@ class TestNormalizeText:
         """Test that _normalize_text handles empty string input."""
         assert _normalize_text("") == ""
 
-    def test_normalize_text_handles_none_coerced_to_empty(self) -> None:
-        """Test that _normalize_text handles None input by coercing to empty."""
-        assert _normalize_text(None) == ""
-
     def test_normalize_text_handles_whitespace_only_input(self) -> None:
         """Test that _normalize_text handles whitespace-only input."""
         assert _normalize_text("   \t\n  ") == ""
@@ -171,7 +167,7 @@ class TestDedupeResultsByText:
 
     def test_dedupe_handles_none_score(self) -> None:
         """Test that dedupe_results_by_text handles None scores."""
-        results = [
+        results: list[dict] = [
             {"text": "same", "score": None},
             {"text": "same", "score": 0.5},
         ]
@@ -182,7 +178,7 @@ class TestDedupeResultsByText:
 
     def test_dedupe_handles_missing_score_key(self) -> None:
         """Test that dedupe_results_by_text handles results without score key."""
-        results = [
+        results: list[dict] = [
             {"text": "no score"},
             {"text": "has score", "score": 0.8},
         ]

@@ -64,6 +64,8 @@ from .constants import (
 # Import lifecycle functions
 from .lifecycle import on_job_end, on_job_start, shutdown, startup
 
+# consider removing this file
+
 # Redis settings with environment variable overrides and improved connection handling
 REDIS_SETTINGS = RedisSettings(
     host=settings.REDIS_QUEUE_HOST,

@@ -13,7 +13,6 @@ import pytest
 
 from src.app.core.utils.circuit_breaker import CircuitBreaker, CircuitState
 
-
 # ============================================================================
 # Credential Functions
 # ============================================================================
