@@ -3,6 +3,7 @@
 import httpx
 import pytest
 import respx
+from sqlalchemy.sql.coercions import expect
 
 from src.app.services.semrush_service import SemrushKeywordDataRequest, SemrushService
 
@@ -74,9 +75,7 @@ class TestGetKeywordDataSuccess:
         """Test that get_keyword_data returns None for missing volume/kd."""
         csv_data = "Keyword;Search Volume;Keyword Difficulty;Intent\nseo tips;;;"
 
-        respx.get(SEMRUSH_API_URL).mock(
-            return_value=httpx.Response(200, text=csv_data)
-        )
+        respx.get(SEMRUSH_API_URL).mock(return_value=httpx.Response(200, text=csv_data))
 
         result = await semrush_service_real_mode.get_keyword_data(sample_semrush_keyword_data_request)
 
@@ -160,9 +159,7 @@ class TestGetKeywordDataErrorResponses:
         sample_semrush_keyword_data_request: SemrushKeywordDataRequest,
     ) -> None:
         """Test that timeout exception returns error response (wrapped by circuit breaker)."""
-        respx.get(SEMRUSH_API_URL).mock(
-            side_effect=httpx.TimeoutException("Request timed out")
-        )
+        respx.get(SEMRUSH_API_URL).mock(side_effect=httpx.TimeoutException("Request timed out"))
 
         result = await semrush_service_real_mode.get_keyword_data(sample_semrush_keyword_data_request)
 
@@ -179,9 +176,7 @@ class TestGetKeywordDataErrorResponses:
         sample_semrush_keyword_data_request: SemrushKeywordDataRequest,
     ) -> None:
         """Test that connection error returns error response (wrapped by circuit breaker)."""
-        respx.get(SEMRUSH_API_URL).mock(
-            side_effect=httpx.ConnectError("Connection refused")
-        )
+        respx.get(SEMRUSH_API_URL).mock(side_effect=httpx.ConnectError("Connection refused"))
 
         result = await semrush_service_real_mode.get_keyword_data(sample_semrush_keyword_data_request)
 
@@ -226,9 +221,7 @@ class TestGetKeywordDataErrorHandling:
         sample_semrush_keyword_data_request: SemrushKeywordDataRequest,
     ) -> None:
         """Test that empty response returns error."""
-        respx.get(SEMRUSH_API_URL).mock(
-            return_value=httpx.Response(200, text="")
-        )
+        respx.get(SEMRUSH_API_URL).mock(return_value=httpx.Response(200, text=""))
 
         result = await semrush_service_real_mode.get_keyword_data(sample_semrush_keyword_data_request)
 
@@ -245,6 +238,10 @@ class TestGetKeywordDataErrorHandling:
         """Test that API error in one batch doesn't stop processing of other batches."""
         keywords = [f"keyword{i}" for i in range(5)]
         request = SemrushKeywordDataRequest(keywords=keywords, database="de")
+        expected_data = [
+            {"keyword": "test keyword 1", "volume": 100, "kd": 11, "intents": "01"},
+            {"keyword": "test keyword 2", "volume": 200, "kd": 12, "intents": "01"},
+        ]
 
         # Return error for first call, success for second
         call_count = 0
@@ -265,7 +262,7 @@ class TestGetKeywordDataErrorHandling:
 
         # Should have partial results from second batch
         assert len(result.data) == 2
-        assert result.data == []
+        assert result.data == expected_data
 
     @pytest.mark.asyncio
     @respx.mock
@@ -275,9 +272,7 @@ class TestGetKeywordDataErrorHandling:
         sample_semrush_keyword_data_request: SemrushKeywordDataRequest,
     ) -> None:
         """Test that HTTP error returns error in result."""
-        respx.get(SEMRUSH_API_URL).mock(
-            return_value=httpx.Response(500, text="Internal Server Error")
-        )
+        respx.get(SEMRUSH_API_URL).mock(return_value=httpx.Response(500, text="Internal Server Error"))
 
         result = await semrush_service_real_mode.get_keyword_data(sample_semrush_keyword_data_request)
 

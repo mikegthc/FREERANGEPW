@@ -11,6 +11,7 @@ pytest_plugins = [
     "tests.fixtures.auth",
     "tests.fixtures.redis",
     "tests.fixtures.services",
+    "tests.fixtures.mocks",
     # Model fixtures
     "tests.fixtures.models.briefs",
     "tests.fixtures.models.keywords",
