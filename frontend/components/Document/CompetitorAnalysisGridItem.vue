@@ -1,8 +1,10 @@
 <template>
-  <div
+  <section
     class="w-full border color-border p-4 rounded-md h-44 color-bg"
     v-if="!minimizeState"
-    :style="{ gridColumn: columnNumber, gridRow: 1 }">
+    :style="{ gridColumn: columnNumber, gridRow: 1 }"
+    :aria-label="`Competitor analysis for ${item.name}`"
+    role="region">
     <div class="flex items-start text-xs mb-2">
       <span
         :class="{
@@ -38,16 +40,17 @@
           </Tooltip>
         </TooltipProvider>
         <div class="flex items-center text-xs">
-          <span class="mr-2 color-text-disabled">
+          <span class="mr-2 color-text-muted">
             Type: {{ item.page_type }}
           </span>
-          <span class="color-text-disabled">Words: {{ item.word_count }}</span>
+          <span class="color-text-muted">Words: {{ item.word_count }}</span>
         </div>
       </div>
 
       <Button
         variant="ghost"
         class="ml-auto p-0 w-5 h-5"
+        aria-label="Minimize competitor item"
         @click="toggleMinimize(item.number ?? 0)">
         <LucideMinimize2
           :size="16"
@@ -55,16 +58,19 @@
       </Button>
     </div>
 
-    <div class="font-semibold mb-1">{{ item.title }}</div>
+    <h3 class="font-semibold mb-1">{{ item.title }}</h3>
     <div class="text-xs">{{ item.meta_description }}</div>
-  </div>
+  </section>
 
-  <div
+  <section
     v-else
-    class="row-span-8 flex flex-col items-center color-bg p-4 gap-4 border color-border rounded-md">
+    class="row-span-8 flex flex-col items-center color-bg p-4 gap-4 border color-border rounded-md"
+    :aria-label="`Minimized competitor analysis for ${item.name}`"
+    role="region">
     <Button
       variant="ghost"
       class="p-0 w-5 h-5"
+      aria-label="Maximize competitor item"
       @click="toggleMinimize(item.number ?? 0)">
       <LucideMaximize2
         :size="12"
@@ -81,12 +87,14 @@
       #{{ item.number }}
     </span>
     <span class="cursor-pointer text-top-bottom">{{ item.name }}</span>
-  </div>
+  </section>
 
-  <div
+  <section
     class="w-full border color-border rounded-md color-bg-warning-muted"
     v-if="!minimizeState"
-    :style="{ gridColumn: columnNumber, gridRow: 2 }">
+    :style="{ gridColumn: columnNumber, gridRow: 2 }"
+    :aria-label="`Key findings for ${item.name}`"
+    role="region">
     <Accordion
       type="single"
       class="border-0"
@@ -138,12 +146,14 @@
         </AccordionContent>
       </AccordionItem>
     </Accordion>
-  </div>
+  </section>
 
-  <div
+  <section
     class="w-full border color-border rounded-md color-bg"
     v-if="!minimizeState"
-    :style="{ gridColumn: columnNumber, gridRow: 3 }">
+    :style="{ gridColumn: columnNumber, gridRow: 3 }"
+    :aria-label="`Headlines for ${item.name}`"
+    role="region">
     <Accordion
       class="border-0"
       type="single"
@@ -172,7 +182,7 @@
         </AccordionContent>
       </AccordionItem>
     </Accordion>
-  </div>
+  </section>
 
   <!-- <div
     class="w-full border color-border rounded-md color-bg"
@@ -206,10 +216,12 @@
     </Accordion>
   </div> -->
 
-  <div
+  <section
     class="w-full border color-border px-4 py-3 rounded-md color-bg"
     v-if="!minimizeState"
-    :style="{ gridColumn: columnNumber, gridRow: 5 }">
+    :style="{ gridColumn: columnNumber, gridRow: 5 }"
+    :aria-label="`Images data for ${item.name}`"
+    role="region">
     <div class="font-semibold flex items-center">
       <div class="flex items-center gap-2">
         <LucideImage
@@ -222,12 +234,14 @@
         {{ item.image_count || 0 }}
       </span>
     </div>
-  </div>
+  </section>
 
-  <div
+  <section
     class="w-full border color-border px-4 py-3 rounded-md color-bg"
     v-if="!minimizeState"
-    :style="{ gridColumn: columnNumber, gridRow: 6 }">
+    :style="{ gridColumn: columnNumber, gridRow: 6 }"
+    :aria-label="`Tables data for ${item.name}`"
+    role="region">
     <div class="font-semibold flex items-center">
       <div class="flex items-center gap-2">
         <LucideTable2
@@ -240,12 +254,14 @@
         {{ item.table_count || 0 }}
       </span>
     </div>
-  </div>
+  </section>
 
-  <div
+  <section
     class="w-full border color-border px-4 py-3 rounded-md color-bg"
     v-if="!minimizeState"
-    :style="{ gridColumn: columnNumber, gridRow: 7 }">
+    :style="{ gridColumn: columnNumber, gridRow: 7 }"
+    :aria-label="`Internal links data for ${item.name}`"
+    role="region">
     <div class="font-semibold flex items-center">
       <div class="flex items-center gap-2">
         <LucideLink
@@ -258,12 +274,14 @@
         {{ item.internal_links }}
       </span>
     </div>
-  </div>
+  </section>
 
-  <div
+  <section
     class="w-full border color-border px-4 py-3 rounded-md color-bg"
     v-if="!minimizeState"
-    :style="{ gridColumn: columnNumber, gridRow: 8 }">
+    :style="{ gridColumn: columnNumber, gridRow: 8 }"
+    :aria-label="`External links data for ${item.name}`"
+    role="region">
     <div class="font-semibold flex items-center">
       <div class="flex items-center gap-2">
         <LucideExternalLink
@@ -276,7 +294,7 @@
         {{ item.external_links }}
       </span>
     </div>
-  </div>
+  </section>
 </template>
 
 <script lang="ts" setup>

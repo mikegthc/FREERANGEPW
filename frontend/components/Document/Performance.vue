@@ -30,12 +30,22 @@
         </div>
         <div class="p-4">
           <ClientOnly>
-            <div class="mx-auto relative">
+            <div
+              class="mx-auto relative"
+              role="img"
+              :aria-label="chartAriaLabel"
+              :aria-describedby="chartDescriptionId">
               <Line
                 v-if="chartData"
                 :data="chartData"
                 :options="chartOptions"
                 class="w-full h-[280px]" />
+              <div
+                :id="chartDescriptionId"
+                class="sr-only"
+                v-if="chartData">
+                {{ chartDescription }}
+              </div>
               <div
                 class="absolute w-full h-full flex items-center justify-center top-0 left-0 pb-12"
                 v-if="!(props.data?.metrics && props.data.metrics.length > 0)">
@@ -50,19 +60,36 @@
             </div>
           </ClientOnly>
         </div>
-        <div class="p-4">
+        <div
+          class="p-4"
+          v-if="sortedMetrics.length > 0">
+          <h3 class="sr-only">Detailed Performance Data Table</h3>
           <Table
             class="mt-8 text-xs"
-            v-if="sortedMetrics.length > 0">
+            role="table"
+            :aria-label="`Detailed monthly performance data for ${documentData?.focus_keyword || 'this keyword'}`"
+            :aria-describedby="chartDescriptionId">
             <TableHeader>
               <TableRow>
-                <TableHead>Month/Year</TableHead>
-                <TableHead class="text-center font-semibold">Clicks</TableHead>
-                <TableHead class="text-center font-semibold">
+                <TableHead scope="col">Month/Year</TableHead>
+                <TableHead
+                  scope="col"
+                  class="text-center font-semibold">
+                  Clicks
+                </TableHead>
+                <TableHead
+                  scope="col"
+                  class="text-center font-semibold">
                   Impressions
                 </TableHead>
-                <TableHead class="text-center font-semibold">CTR (%)</TableHead>
-                <TableHead class="text-center font-semibold">
+                <TableHead
+                  scope="col"
+                  class="text-center font-semibold">
+                  CTR (%)
+                </TableHead>
+                <TableHead
+                  scope="col"
+                  class="text-center font-semibold">
                   Avg. Position
                 </TableHead>
               </TableRow>
@@ -237,6 +264,76 @@ const sortedMetrics = computed(() => {
     // If years are equal, compare months
     return getMonthNumber(monthB) - getMonthNumber(monthA)
   })
+})
+
+// Accessibility computed properties
+const chartDescriptionId = computed(
+  () => `chart-description-${props.documentId}`
+)
+
+const chartAriaLabel = computed(() => {
+  if (!props.data?.metrics || props.data.metrics.length === 0) {
+    return `Performance chart for ${
+      documentData?.value?.focus_keyword || 'this keyword'
+    }: No data available`
+  }
+
+  const keyword = documentData?.value?.focus_keyword || 'this keyword'
+  const dataPoints = props.data.metrics.length
+  const latestMetric = sortedMetrics.value[0]
+
+  return `Performance chart for ${keyword} showing ${dataPoints} months of data. Latest: ${latestMetric?.clicks} clicks, ${latestMetric?.impressions} impressions, position ${latestMetric?.avg_positions}`
+})
+
+const chartDescription = computed(() => {
+  if (!props.data?.metrics || props.data.metrics.length === 0) {
+    return 'No performance data available for this keyword.'
+  }
+
+  const keyword = documentData?.value?.focus_keyword || 'this keyword'
+  const metrics = sortedMetrics.value
+
+  let description = `Monthly SEO performance data for ${keyword}. `
+
+  // Add trend information
+  if (metrics.length >= 2) {
+    const latest = metrics[0]
+    const previous = metrics[1]
+
+    const clicksChange = latest.clicks - previous.clicks
+    const impressionsChange = latest.impressions - previous.impressions
+    const positionChange =
+      parseFloat(latest.avg_positions) - parseFloat(previous.avg_positions)
+
+    description += `Recent trends: `
+
+    if (clicksChange > 0) {
+      description += `Clicks increased by ${clicksChange}. `
+    } else if (clicksChange < 0) {
+      description += `Clicks decreased by ${Math.abs(clicksChange)}. `
+    }
+
+    if (impressionsChange > 0) {
+      description += `Impressions increased by ${impressionsChange}. `
+    } else if (impressionsChange < 0) {
+      description += `Impressions decreased by ${Math.abs(impressionsChange)}. `
+    }
+
+    if (positionChange < 0) {
+      description += `Average position improved by ${Math.abs(
+        positionChange
+      ).toFixed(1)} positions. `
+    } else if (positionChange > 0) {
+      description += `Average position declined by ${positionChange.toFixed(
+        1
+      )} positions. `
+    }
+  }
+
+  description += `Chart shows clicks (blue line), impressions (purple dashed line), and average position (green dash-dot line) over time. `
+  description += `Detailed data is available in the table below.`
+
+  return description
 })
 
 // Compute chart data

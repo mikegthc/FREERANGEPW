@@ -28,13 +28,13 @@
           side="bottom">
           <SheetHeader class="px-3 py-2 shadow-sm border-b">
             <SheetTitle class="text-sm flex gap-2 items-center">
-              <Button
+              <div
                 variant="outline"
                 class="py-1 px-3">
                 <LucideTextSelect
                   :size="16"
                   :stroke-width="1" />
-              </Button>
+              </div>
               Keyword Analysis
             </SheetTitle>
           </SheetHeader>

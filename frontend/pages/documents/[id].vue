@@ -1,28 +1,59 @@
 <template>
-  <div class="flex flex-col items-start flex-1 self-stretch h-screen">
+  <div class="flex flex-col items-start flex-1 self-stretch min-h-screen w-full max-w-full overflow-x-hidden">
     <AppHeader>
+      <!-- Mobile Navigation Menu Button -->
+      <template v-slot:header_mobile_menu>
+        <Sheet v-model:open="isMobileSidebarOpen">
+          <SheetTrigger as-child>
+            <Button variant="ghost" size="icon" class="lg:hidden w-[42px] h-[42px] color-bg rounded-lg border mr-2"
+              aria-label="Open navigation menu">
+              <LucideMenu :stroke-width="1" :size="18" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="left" class="w-72 p-0" aria-describedby="mobile-nav-description">
+            <SheetHeader class="p-4 border-b">
+              <SheetTitle class="sr-only">Navigation Menu</SheetTitle>
+              <p id="mobile-nav-description" class="sr-only">Document navigation and actions</p>
+              <NuxtLink
+                to="/"
+                class="flex items-center gap-2 text-sm font-medium hover:text-primary transition-colors"
+                @click="isMobileSidebarOpen = false">
+                <LucideArrowLeft class="w-4 h-4" aria-hidden="true" />
+                Back to Documents
+              </NuxtLink>
+            </SheetHeader>
+            <div class="overflow-y-auto h-[calc(100%-60px)]">
+              <DocumentSidebar @navigate="isMobileSidebarOpen = false" />
+            </div>
+          </SheetContent>
+        </Sheet>
+      </template>
+
       <template v-slot:header_left>
-        <div class="flex items-center gap-2 max-w-[300px]">
+        <div class="flex items-center gap-2 max-w-[300px] min-w-0">
+          <!-- Back button - hidden on mobile (shown in hamburger menu) -->
           <NuxtLink
             to="/"
-            class="flex w-9 h-9 justify-center items-center rounded-md shadow-sm hover:bg-accent">
-            <LucideArrowLeft class="w-4 h-4" />
+            class="hidden lg:flex w-9 h-9 justify-center items-center rounded-md shadow-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
+            aria-label="Back to documents list">
+            <LucideArrowLeft class="w-4 h-4" aria-hidden="true" />
           </NuxtLink>
-          <div class="flex flex-col gap-0.5 overflow-hidden">
-            <div class="flex items-center gap-2 overflow-hidden">
-              <span class="text-xs text-muted-foreground shrink-0">
+          <div class="flex flex-col gap-0.5 overflow-hidden min-w-0">
+            <div class="flex items-center gap-1 sm:gap-2 overflow-hidden">
+              <span class="text-xs text-muted-foreground shrink-0 hidden sm:inline">
                 #SB-{{ documentData?.id }}
               </span>
               <h1
-                class="text-xs font-medium whitespace-nowrap overflow-hidden text-ellipsis">
+                class="text-xs font-medium whitespace-nowrap overflow-hidden text-ellipsis"
+                :title="documentData?.title">
                 {{ documentData?.title }}
               </h1>
               <div
-                class="text-[10px] font-medium bg-accent px-1 rounded-full text-muted-foreground shrink-0">
+                class="text-[10px] font-medium bg-accent px-1 rounded-full text-muted-foreground shrink-0 hidden sm:block">
                 <TooltipProvider v-if="documentData?.language">
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <button class="cursor-help">
+                      <button class="cursor-help" :aria-label="`Language: ${languages[documentData?.language]}`">
                         {{ documentData?.language }}
                       </button>
                     </TooltipTrigger>
@@ -36,19 +67,18 @@
                 </TooltipProvider>
               </div>
               <div
-                class="rounded-full overflow-hidden shrink-0 opacity-50 w-3.5 h-3.5">
+                class="rounded-full overflow-hidden shrink-0 opacity-50 w-3.5 h-3.5 hidden sm:block">
                 <TooltipProvider v-if="documentData?.country">
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <button class="cursor-help w-3.5 h-3.5">
+                      <button class="cursor-help w-3.5 h-3.5" :aria-label="`Country: ${countries[documentData?.country?.toLowerCase()]}`">
                         <span
                           style="width: 16px; height: 16px"
                           :class="`overflow-hidden h-4 rounded-full fi fis fi-${(
                             documentData?.country || ''
                           ).toLowerCase()}`"
-                          :aria-label="`fi fi-${(
-                            documentData?.country || ''
-                          ).toUpperCase()}`"></span>
+                          role="img"
+                          :aria-label="countries[documentData?.country?.toLowerCase()]"></span>
                       </button>
                     </TooltipTrigger>
                     <TooltipContent>
@@ -61,14 +91,17 @@
               </div>
             </div>
             <a
-              class="group flex items-center gap-1 text-[10px] text-muted-foreground whitespace-nowrap overflow-hidden hover:text-foreground transition-colors cursor-pointer"
+              class="group hidden sm:flex items-center gap-1 text-[10px] text-muted-foreground whitespace-nowrap overflow-hidden hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 rounded"
               target="_blank"
-              :href="documentData?.url as string">
+              rel="noopener noreferrer"
+              :href="documentData?.url as string"
+              :aria-label="`Open tracked page: ${removeHttpsFromUrl(documentData?.tracked_page_url || '')} (opens in new tab)`">
               <span class="overflow-hidden text-ellipsis">
                 {{ removeHttpsFromUrl(documentData?.tracked_page_url || '') }}
               </span>
               <LucideExternalLink
-                class="w-2.5 h-2.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" />
+                class="w-2.5 h-2.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                aria-hidden="true" />
             </a>
           </div>
         </div>
@@ -77,7 +110,7 @@
         name="header_center"
         v-if="documentData"
         v-slot:header_center>
-        <div class="flex justify-center w-full min-w-[300px] text-xs">
+        <div class="flex justify-center w-full text-xs">
           <Tabs
             default-value="account"
             v-model="mode">
@@ -112,17 +145,19 @@
         </div>
       </template>
     </AppHeader>
-    <div class="flex justify-center self-stretch mt-14">
-      <div
-        class="w-72 px-4 py-8 max-h-[calc(100vh-56px)] fixed left-0 print:hidden"
+
+    <div class="flex justify-center self-stretch mt-14 w-full max-w-full overflow-x-hidden">
+      <!-- Desktop Sidebar - Fixed on left -->
+      <aside id="navigation" aria-label="Table of contents"
+        class="w-72 px-4 py-8 fixed left-0 top-12 print:hidden hidden lg:block"
         :class="{ invisible: mode === 'preview' }">
-        <div
-          class="color-bg rounded-lg flex-1 shadow-sm-strong hidden lg:block">
+        <div class="color-bg rounded-lg shadow-sm-strong h-[calc(100vh-100px)] overflow-y-auto">
           <DocumentSidebar />
         </div>
-      </div>
+      </aside>
+
       <div
-        class="ml-0 lg:ml-72 xl:ml-36 2xl:ml-0 max-w-[932px] min-w-[932px] px-4 py-8 flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px] print:min-w-[816px]">
+        class="w-full max-w-[932px] ml-0 lg:ml-72 xl:ml-36 2xl:ml-0 px-4 py-8 flex-1 flex flex-col gap-12 print:ml-0 print:max-w-[816px]">
         <DocumentOverview
           :data="overviewData"
           :document-id="documentID"
@@ -166,8 +201,16 @@ import type { DocumentItem } from '~/store/document'
 import {
   LucideArrowLeft,
   LucideExternalLink,
-  LucideRotateCw
+  LucideRotateCw,
+  LucideMenu
 } from 'lucide-vue-next'
+import {
+  Sheet,
+  SheetContent,
+  SheetTrigger,
+  SheetHeader,
+  SheetTitle
+} from '~/components/ui/sheet'
 import { Button } from '~/components/ui/button'
 import { SEOStructure } from '~/components/Document'
 import type { DocumentMetadata } from '~/types/metadata'
@@ -177,6 +220,7 @@ import type { DocumentListingItem } from '~/types/document'
 import { countries, languages } from '~/constants/general'
 
 const mode = defineModel({ default: 'edit' })
+const isMobileSidebarOpen = ref(false)
 
 const route = useRoute()
 const documentID = <string>route.params.id

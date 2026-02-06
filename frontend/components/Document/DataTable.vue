@@ -381,8 +381,7 @@ if (advancedMode) {
           'onUpdate:modelValue': (value) =>
             table.toggleAllPageRowsSelected(!!value),
 
-          ariaLabel: 'Select all',
-          tabIndex: -1
+          ariaLabel: 'Select all'
         })
 
         return h(
@@ -395,7 +394,8 @@ if (advancedMode) {
         h(Checkbox, {
           modelValue: row.getIsSelected(),
           'onUpdate:modelValue': (value) => row.toggleSelected(!!value),
-          ariaLabel: 'Select row'
+          ariaLabel: 'Select row',
+          tabIndex: -1
         })
     })
   )

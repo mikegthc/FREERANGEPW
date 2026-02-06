@@ -10,30 +10,47 @@
           {{ sectionTitle }}
         </div>
         <div class="flex gap-1">
-          <Button
-            :variant="'ghost'"
-            class="p-1 h-6"
-            aria-label="Toggle preview"
-            @click="togglePreview">
-            <LucideEye
-              v-if="previewState"
-              :stroke-width="1"
-              :size="16" />
-            <LucideEyeOff
-              v-else
-              :stroke-width="1"
-              :size="16" />
-          </Button>
-          <Button
-            v-if="previewState && !isEditing"
-            :variant="'ghost'"
-            class="p-1 h-6"
-            aria-label="Edit section">
-            <LucideSquarePen
-              :stroke-width="1"
-              :size="16"
-              @click="startEditing" />
-          </Button>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <Button
+                  :variant="'ghost'"
+                  class="p-1 h-6"
+                  aria-label="Toggle preview"
+                  @click="togglePreview">
+                  <LucideEye
+                    v-if="previewState"
+                    :stroke-width="1"
+                    :size="16" />
+                  <LucideEyeOff
+                    v-else
+                    :stroke-width="1"
+                    :size="16" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>{{ previewState ? 'Hide preview' : 'Show preview' }}</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+          <TooltipProvider v-if="previewState && !isEditing">
+            <Tooltip>
+              <TooltipTrigger as-child>
+                <Button
+                  :variant="'ghost'"
+                  class="p-1 h-6"
+                  aria-label="Edit section"
+                  @click="startEditing">
+                  <LucideSquarePen
+                    :stroke-width="1"
+                    :size="16" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Edit section</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
       </div>
 
