@@ -25,7 +25,7 @@
         <Tooltip>
           <TooltipTrigger as-child>
             <Button
-              class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
+              class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers hover:text-white rounded-md border color-border"
               :class="{
                 'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white ':
                   sideMenu === 'structure'
@@ -47,7 +47,7 @@
         <Tooltip>
           <TooltipTrigger as-child>
             <Button
-              class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
+              class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers hover:text-white rounded-md border color-border"
               :class="{
                 'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white ':
                   sideMenu === 'heading'
@@ -70,7 +70,7 @@
           <TooltipTrigger as-child>
             <Button
               @click="toggleSideMenu('keywords')"
-              class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
+              class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers hover:text-white rounded-md border color-border"
               :class="{
                 'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white  ':
                   sideMenu === 'keywords'
@@ -92,7 +92,7 @@
           <TooltipTrigger as-child>
             <Button
               @click="toggleSideMenu('competitors')"
-              class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers rounded-md border color-border"
+              class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers hover:text-white rounded-md border color-border"
               :class="{
                 'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white  ':
                   sideMenu === 'competitors'

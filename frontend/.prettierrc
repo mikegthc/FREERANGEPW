@@ -25,10 +25,9 @@
       }
     },
     {
-      "files": "*.php",
+      "files": "*.vue",
       "options": {
-        "phpVersion": "7.4",
-        "trailingCommaPHP": false
+        "singleAttributePerLine": true
       }
     },
     {

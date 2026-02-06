@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     # Worker settings
     WORKER_JOB_TIMEOUT: int = 600  # 10 minutes default
     WORKER_HEALTH_CHECK_INTERVAL: int = 30  # seconds
-    WORKER_MAX_JOBS: int = 10
+    WORKER_MAX_JOBS: int = 50
     WORKER_POLL_DELAY: float = 3.0
     WORKER_CLEANUP_INTERVAL: int = 60
     WORKER_JOB_RESULT_TTL: int = 600  # 10 minutes default
