@@ -33,7 +33,6 @@
       </form>
 
       <aside
-        ref="asideRef"
         class="w-80 color-bg color-border border flex flex-col rounded-md relative shadow-xl"
         @mousedown.stop
         @click.stop>
@@ -288,7 +287,6 @@ import { useContentStore } from '~/store/content'
 const { topNode } = defineProps<{ topNode: any }>()
 
 const inputRef = ref<any>(null)
-const asideRef = ref<HTMLElement | null>(null)
 const group1Ref = ref<HTMLElement | null>(null)
 const group2Ref = ref<HTMLElement | null>(null)
 const flyout1ContentRef = ref<HTMLElement | null>(null)
@@ -305,16 +303,14 @@ const VIEWPORT_PADDING = 8
 
 function computeFlyoutStyle(
   groupEl: HTMLElement | null,
-  flyoutContentEl: HTMLElement | null,
-  asideEl: HTMLElement | null
+  flyoutContentEl: HTMLElement | null
 ): Record<string, string> {
-  if (!groupEl || !asideEl) return { top: '0' }
+  if (!groupEl) return { top: '0' }
   const flyoutHeight = flyoutContentEl?.offsetHeight ?? 320
   const groupRect = groupEl.getBoundingClientRect()
-  const asideRect = asideEl.getBoundingClientRect()
+
   const viewportBottom = window.innerHeight - VIEWPORT_PADDING
   const wouldOverflow = groupRect.top + flyoutHeight > viewportBottom
-  console.log('wouldOverflow', wouldOverflow)
   if (wouldOverflow) {
     return { top: 'auto', bottom: '0' }
   }
@@ -326,14 +322,12 @@ function updateFlyoutPosition(key: string) {
     if (key === 'item1') {
       flyout1Style.value = computeFlyoutStyle(
         group1Ref.value,
-        flyout1ContentRef.value,
-        asideRef.value
+        flyout1ContentRef.value
       )
     } else if (key === 'item2') {
       flyout2Style.value = computeFlyoutStyle(
         group2Ref.value,
-        flyout2ContentRef.value,
-        asideRef.value
+        flyout2ContentRef.value
       )
     }
   })
