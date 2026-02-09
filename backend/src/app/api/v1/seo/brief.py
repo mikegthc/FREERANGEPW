@@ -13,7 +13,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from fastapi_limiter.depends import RateLimiter
 from jinja2 import Template
 from langfuse import get_client as get_langfuse_client
-from langfuse import observe
+from langfuse import observe, propagate_attributes
 from loguru import logger
 from sqlalchemy import String, func, select
 from sqlalchemy import cast as sa_cast
@@ -362,6 +362,7 @@ async def get_authorized_brief(
 
 
 @router.post("/{brief_id}/process", response_model=BriefInDB)
+@observe("processing_brief")
 async def process_brief(
     brief_id: int,
     request: Request,
@@ -384,10 +385,10 @@ async def process_brief(
     Args:
         brief_id: ID of the Brief to process
         request: FastAPI request object
-        background_tasks: FastAPI background tasks
         force: If True, override existing job detection and start a new job regardless
         db: Database session
         current_user: Current authenticated user
+        brief: Brief instance.
 
     Returns:
         BriefInDB with status message
@@ -395,6 +396,32 @@ async def process_brief(
     Raises:
         HTTPException: If brief not found or user doesn't have permission
     """
+    metadata = {
+        "tenant_id": str(brief.tenant_id),
+    }
+    with propagate_attributes(
+        user_id=str(current_user.id),
+        session_id=str(brief_id),
+        metadata=metadata,
+    ):
+        return await _process_brief(
+            request=request,
+            brief_id=brief_id,
+            brief=brief,
+            current_user=current_user,
+            db=db,
+            force=force,
+        )
+
+
+async def _process_brief(
+    request: Request,
+    brief_id: int,
+    brief: Brief,
+    current_user: User,
+    db: AsyncSession,
+    force: bool = False,  # Add force parameter with default False
+):
     document_id = brief_id
     try:
         # Clear previous job results before reprocessing
@@ -450,6 +477,10 @@ async def process_brief(
                     except Exception as e:
                         logger.warning(f"Error deleting job result {job_id}: {str(e)}")
 
+        langfuse = get_langfuse_client()
+        trace_id = langfuse.get_current_trace_id()
+        observation_id = langfuse.get_current_observation_id()
+
         # Start the processing pipeline
         job = await redis.enqueue_job(
             task_name,
@@ -457,6 +488,8 @@ async def process_brief(
             force=force,  # Pass force parameter
             _queue_name="arq:queue",
             _job_id=job_id,
+            langfuse_trace_id=trace_id,
+            langfuse_observation_id=observation_id
         )
 
         if job is None and not force:
@@ -476,6 +509,8 @@ async def process_brief(
                 force=force,  # Pass force parameter to fallback job too
                 _queue_name="arq:queue",
                 _job_id=fallback_job_id,
+                langfuse_trace_id=trace_id,
+                langfuse_observation_id=observation_id,
             )
             if job is not None:
                 logger.info(
@@ -943,7 +978,8 @@ def normalize_metric(metric: Mapping[str, Any]) -> dict[str, Any]:
 
 @router.get("/{brief_id}/keyword_analysis", response_model=BriefKeywordAnalysis)
 async def get_brief_keyword_analysis(
-    brief_id: int, db: AsyncSession = Depends(get_db)
+    brief_id: int,
+    db: AsyncSession = Depends(get_db),
 ) -> BriefKeywordAnalysis:
     if (brief := await crud_briefs.get(db, id=brief_id)) is None:
         raise HTTPException(status_code=404, detail="Brief not found")
@@ -2111,6 +2147,7 @@ async def create_brief_keyword(
         "job_id": job.job_id,
     }
 
+
 @router.post("/{brief_id}/get_keywords_by_ids")
 async def get_brief_keyword(
     *,
@@ -2217,7 +2254,37 @@ async def generate_keyword_reasoning(
     # 1) Validate base entities
     if (db_brief := await crud_briefs.get(db, id=brief_id)) is None:
         raise HTTPException(status_code=404, detail="Brief not found")
+    metadata = {
+        "tenant_id": str(db_brief.tenant_id),
+    }
+    with propagate_attributes(
+        user_id=str(current_user.id),
+        session_id=str(brief_id),
+        metadata=metadata
+    ):
 
+        return await _generate_keyword_reasoning(
+            brief_id=brief_id,
+            db_brief=db_brief,
+            brief_keyword_id=brief_keyword_id,
+            refresh=refresh,
+            ref_weights=ref_weights,
+            db=db,
+            current_user=current_user,
+            ai_service=ai_service,
+        )
+
+
+async def _generate_keyword_reasoning(
+    brief_id: int,
+    db_brief: Brief,
+    brief_keyword_id: int,
+    db: AsyncSession,
+    current_user: User,
+    ai_service: AIService,
+    refresh: bool = False,
+    ref_weights: list[float] | None = None,
+):
     db_brief_keyword = await crud_brief_keyword.get(db, id=brief_keyword_id)
     if db_brief_keyword is None:
         raise HTTPException(status_code=404, detail="BriefKeyword not found")

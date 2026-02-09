@@ -6,6 +6,7 @@ from types import TracebackType
 from typing import Any, cast
 
 from arq.worker import Retry
+from langfuse import get_client as get_langfuse_client
 from langfuse import observe
 from loguru import logger
 from openai import AsyncAzureOpenAI, AsyncOpenAI
@@ -30,6 +31,7 @@ from src.app.core.utils.circuit_breaker import CircuitBreaker
 HTTP_TIMEOUT = 60.0  # 60 seconds for LLM calls
 RETRY_DELAY = 5  # seconds
 
+langfuse_client = get_langfuse_client()
 
 class KeywordExtractionRequest(BaseModel):
     """Request model for keyword extraction."""
@@ -261,6 +263,13 @@ class AIService:
                 params["max_tokens"] = max_tokens
 
             completion = await circuit.execute(self.client.chat.completions.create, **params)
+            langfuse_client.update_current_generation(
+                usage_details={
+                    "input_tokens": completion.usage.prompt_tokens,
+                    "output_tokens": completion.usage.completion_tokens,
+                    "total_tokens": completion.usage.total_tokens,
+                }
+            )
             return completion
         except Exception as e:
             error_str = str(e).lower()
@@ -391,6 +400,7 @@ class AIService:
                     raise Retry(defer=RETRY_DELAY * 1.5)
                 raise
 
+    @observe(name="ai_create_response", as_type="generation")
     async def create_response(
         self,
         system_prompt: str,
@@ -449,6 +459,13 @@ class AIService:
                     temperature=temperature,
                     max_tokens=max_output_tokens,
                 )
+            langfuse_client.update_current_generation(
+                usage_details={
+                    "input_tokens": response.usage.prompt_tokens,
+                    "output_tokens": response.usage.completion_tokens,
+                    "total_tokens": response.usage.total_tokens,
+                }
+            )
             return response
         except Exception as e:
             error_str = str(e).lower()
@@ -486,6 +503,7 @@ class AIService:
                     raise Retry(defer=RETRY_DELAY * 1.5)
                 raise
 
+    @observe(name="ai_create_embeddings", as_type="generation")
     async def create_embedding(
         self, input_text: str | list[str], model: str = settings.OPENAI_EMBEDDING_MODEL
     ) -> CreateEmbeddingResponse:
@@ -518,6 +536,13 @@ class AIService:
                 input=input_text,
                 model=model,
                 timeout=60.0,  # Increase timeout for embedding requests
+            )
+            langfuse_client.update_current_generation(
+                usage_details={
+                    "input_tokens": response.usage.prompt_tokens,
+                    "output_tokens": 0,
+                    "total_tokens": response.usage.total_tokens,
+                }
             )
             return response
         except Exception as e:

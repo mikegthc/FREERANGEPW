@@ -15,7 +15,7 @@ from fastapi_limiter.depends import RateLimiter
 from fastapi_mail import FastMail, MessageSchema, MessageType
 from jinja2 import Template
 from langfuse import get_client as get_langfuse_client
-from langfuse import observe
+from langfuse import observe, propagate_attributes
 from loguru import logger
 from openai.types.chat.chat_completion import ChatCompletion
 from sqlalchemy import String, func, select
@@ -78,6 +78,7 @@ from src.app.models.enums import (
 )
 from src.app.models.seo import (
     Brief,
+    BriefKeyword,
     ContentOptimization,
     EditablePageContent,
 )
@@ -115,6 +116,8 @@ from src.app.services.ai_service import AIService
 from src.app.services.rag_service import RAGService
 
 router = APIRouter(tags=["content_optimization"])
+
+langfuse_client = get_langfuse_client()
 
 
 @router.get("", response_model=ContentOptimizationListResponse)
@@ -208,14 +211,13 @@ async def get_content_optimizations(
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(RateLimiter(times=15, seconds=60))],
 )
+@observe("create_content_optimization")
 async def create_content_optimization(
     content_optimization: ContentOptimizationCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ContentOptimization:
     """Create a new Content Optimization for a tenant."""
-    tenant_id = None
-
     brief: Brief | None
 
     if content_optimization.brief is not None:
@@ -299,6 +301,7 @@ async def create_content_optimization(
 @router.get(
     "/{content_optimization_id}/process", response_model=ContentOptimizationResponse
 )
+@observe("process_content_optimization")
 async def process_content_optimization(
     content_optimization_id: int,
     request: Request,
@@ -663,7 +666,6 @@ async def create_page_contents(
             detail="Page content with this position already exists in this snapshot",
         )
     return db_page_contents
-    return
 
 
 @router.post(
@@ -1750,6 +1752,13 @@ def _sse_rewrite_stream(
                                 else {}
                             )
                             usage_payload = usage
+                            langfuse_client.update_current_generation(
+                                usage_details={
+                                    "input_tokens": event.response.usage.input_tokens,
+                                    "output_tokens": event.response.usage.output_tokens,
+                                    "total_tokens": event.response.usage.total_tokens,
+                                }
+                            )
                             await queue.put({"type": "usage", "data": usage})
 
                     elif event.type == "response.error":
@@ -2040,6 +2049,13 @@ def _sse_generate_stream(
                                 else {}
                             )
                             usage_payload = usage
+                            langfuse_client.update_current_generation(
+                                usage_details={
+                                    "input_tokens": event.response.usage.input_tokens,
+                                    "output_tokens": event.response.usage.output_tokens,
+                                    "total_tokens": event.response.usage.total_tokens,
+                                }
+                            )
                             await queue.put({"type": "usage", "data": usage})
 
                     elif event.type == "response.error":
@@ -2251,16 +2267,45 @@ async def rewrite_page_content(
     ai_service: AIService = Depends(get_ai_service),
     rag_service: RAGService = Depends(get_rag_service),
 ) -> StreamingResponse:
-    # Load page content
-    db_page_content = await crud_page_content.get(db, id=page_content_id)
-    if db_page_content is None:
-        raise HTTPException(status_code=404, detail="PageContent not found")
-
     db_content_optimization = await crud_content_optimization.get(
         db, id=content_optimization_id
     )
     if db_content_optimization is None:
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    metadata = {
+        "tenant_id": str(db_content_optimization.tenant_id),
+    }
+    with propagate_attributes(
+        user_id=str(current_user.id),
+        session_id=str(db_content_optimization.brief_id),
+        metadata=metadata,
+    ):
+        return await _rewrite_page_content(
+            rewrite_request=rewrite_request,
+            db_content_optimization=db_content_optimization,
+            page_content_id=page_content_id,
+            request=request,
+            db=db,
+            current_user=current_user,
+            ai_service=ai_service,
+            rag_service=rag_service,
+        )
+
+async def _rewrite_page_content(
+    rewrite_request: RewriteRequest,
+    db_content_optimization: ContentOptimization,
+    page_content_id: int,
+    request: Request,
+    db: AsyncSession,
+    current_user: User,
+    ai_service: AIService,
+    rag_service: RAGService,
+) -> StreamingResponse:
+    # Load page content
+    db_page_content = await crud_page_content.get(db, id=page_content_id)
+    if db_page_content is None:
+        raise HTTPException(status_code=404, detail="PageContent not found")
 
     await ensure_tenant_has_credits(
         db,
@@ -2272,7 +2317,7 @@ async def rewrite_page_content(
         obj_in=TenantSpendingEventCreateDB(
             tenant_id=db_content_optimization.tenant_id,
             user_id=current_user.id,
-            document_id=content_optimization_id,
+            document_id=db_content_optimization.id,
             amount=settings.COST_PER_CONT_OPT_RW,
             operation=SpendingOperation.CONT_OPT_RW,
         ),
@@ -2385,7 +2430,7 @@ async def rewrite_page_content(
             sel_end=sel_end,
             section_type=section_type,
             mask_map=mask_map,
-            content_optimization_id=content_optimization_id,
+            content_optimization_id=db_page_content.id,
             page_content_id=page_content_id,
             full_replace_on_generate=False,  # page content does NOT special-case GENERATE
             ai_service=ai_service,
@@ -2990,7 +3035,6 @@ async def generate_keyword_reasoning(
     current_user: User = Depends(get_current_user),
     ai_service: AIService = Depends(get_ai_service),
 ) -> dict[str, Any]:
-    # 1) Validate base entities
     db_content_optimization = await crud_content_optimization.get(
         db, id=content_optimization_id
     )
@@ -3000,6 +3044,30 @@ async def generate_keyword_reasoning(
     db_brief_keyword = await crud_brief_keyword.get(db, id=brief_keyword_id)
     if db_brief_keyword is None:
         raise HTTPException(status_code=404, detail="BriefKeyword not found")
+    with propagate_attributes(
+        user_id=str(current_user.id),
+        session_id=str(db_content_optimization.id),
+        metadata={"tenant_id": str(db_content_optimization.tenant_id)},
+    ):
+        return await _generate_keyword_reasoning(
+            db_content_optimization=db_content_optimization,
+            db_brief_keyword=db_brief_keyword,
+            db=db,
+            current_user=current_user,
+            ai_service=ai_service,
+            refresh=refresh,
+            ref_weights=ref_weights,
+        )
+
+async def _generate_keyword_reasoning(
+    db_content_optimization: ContentOptimization,
+    db_brief_keyword: BriefKeyword,
+    db: AsyncSession,
+    current_user: User,
+    ai_service: AIService,
+    refresh: bool = False,
+    ref_weights: list[float] | None = None,
+) -> dict[str, Any]:
 
     await ensure_tenant_has_credits(
         db,
@@ -3011,7 +3079,7 @@ async def generate_keyword_reasoning(
         obj_in=TenantSpendingEventCreateDB(
             tenant_id=db_content_optimization.tenant_id,
             user_id=current_user.id,
-            document_id=content_optimization_id,
+            document_id=db_content_optimization.id,
             amount=settings.COST_PER_CONT_OPT_GEN_KW_REASONING,
             operation=SpendingOperation.CONT_OPT_GEN_KW_REASONING,
         ),
@@ -3031,7 +3099,7 @@ async def generate_keyword_reasoning(
     # 3) Load existing document_resource for this content_optimization
     document_resource = await crud_document_resources.get_latest_by_type(
         db,
-        document_id=content_optimization_id,
+        document_id=db_content_optimization.id,
         resource_type="keyword_reasonings",
     )
 
@@ -3130,7 +3198,7 @@ async def generate_keyword_reasoning(
 
     # 5) Merge this reasoning into the cache
     reasonings: dict[str, Any] = doc_content.setdefault("reasonings", {})
-    reasonings[str(brief_keyword_id)] = reasoning
+    reasonings[str(db_brief_keyword.id)] = reasoning
 
     # Always keep weights in sync
     doc_content["weights"] = ref_weights
@@ -3141,7 +3209,7 @@ async def generate_keyword_reasoning(
         document_resource = await crud_document_resources.create(
             db,
             obj_in=DocumentResourceCreate(
-                document_id=content_optimization_id,
+                document_id=db_content_optimization.id,
                 resource_type="keyword_reasonings",
                 content=doc_content,
             ),
@@ -3162,7 +3230,7 @@ async def generate_keyword_reasoning(
     db_reasonings: dict[str, dict[str, Any]] = (
         db_keyword_reasonings.get("reasonings") or {}
     )
-    db_reasoning = db_reasonings.get(str(brief_keyword_id))
+    db_reasoning = db_reasonings.get(str(db_brief_keyword.id))
 
     # For this endpoint, return only this keyword’s reasoning
     return db_reasoning or {}
@@ -3205,6 +3273,27 @@ async def generate_ai_headlines(
     db_content_optimization = await crud_content_optimization.get(
         db, id=content_optimization_id
     )
+    with propagate_attributes(
+        user_id=str(current_user.id),
+        session_id=db_content_optimization.brief_id,
+        metadata={
+            "tenat_id": str(db_content_optimization.tenant_id),
+        }
+    ):
+        return await _generate_ai_headlines(
+            db_content_optimization=db_content_optimization,
+            db=db,
+            current_user=current_user,
+            ai_service=ai_service,
+        )
+
+async def _generate_ai_headlines(
+    db_content_optimization: ContentOptimization,
+    db: AsyncSession,
+    current_user: User,
+    ai_service: AIService,
+) -> dict[str, Any]:
+
     if db_content_optimization is None:
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
 
@@ -3218,7 +3307,7 @@ async def generate_ai_headlines(
         obj_in=TenantSpendingEventCreateDB(
             tenant_id=db_content_optimization.tenant_id,
             user_id=current_user.id,
-            document_id=content_optimization_id,
+            document_id=db_content_optimization.id,
             amount=settings.COST_PER_CONT_OPT_GEN_HEADLINES,
             operation=SpendingOperation.CONTENT_OPTIMIZATION_GENERATE_HEADLINES,
         ),
@@ -3243,7 +3332,7 @@ async def generate_ai_headlines(
     ]
 
     all_db_contents = await crud_page_content.get_by_document(
-        db, document_id=content_optimization_id
+        db, document_id=db_content_optimization.id
     )
     full_page_content = "\n\n".join(
         pc.content for pc in all_db_contents if pc.content is not None
@@ -3279,7 +3368,7 @@ async def generate_ai_headlines(
         document_resource := await crud_document_resources.create(
             db,
             obj_in=DocumentResourceCreate(
-                document_id=content_optimization_id,
+                document_id=db_content_optimization.id,
                 resource_type="ai_headlines",
                 content=json_content,
             ),
