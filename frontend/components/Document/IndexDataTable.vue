@@ -18,6 +18,7 @@
           <div class="relative w-40">
             <Select
               aria-description="Team of the brief"
+              aria-label="Team"
               :aria-describedby="undefined"
               @update:model-value="onTenantFilterChange"
               :modelValue="tenantID"
@@ -45,6 +46,7 @@
             <Select
               aria-description="Project of the document"
               :aria-describedby="undefined"
+              aria-label="Project"
               @update:model-value="onProjectFilterChange"
               v-model:model-value="filteredProject">
               <SelectTrigger class="bg-white">
@@ -69,6 +71,7 @@
             <Select
               aria-description="Language of the document"
               :aria-describedby="undefined"
+              aria-label="Language"
               @update:model-value="onFilterChange($event, 'language')"
               v-model:model-value="filteredLanguage">
               <SelectTrigger class="bg-white">
@@ -93,6 +96,7 @@
             <Select
               aria-description="Status of the document"
               :aria-describedby="undefined"
+              aria-label="Status"
               @update:model-value="onFilterChange($event, 'status')"
               v-model:model-value="filteredStatus">
               <SelectTrigger class="bg-white">
@@ -142,7 +146,9 @@
                 Status
               </TableHead>
               <TableHead
-                class="w-10 font-medium text-muted-foreground"></TableHead>
+                class="w-10 font-medium text-muted-foreground"
+                aria-label="Actions"
+                aria-hidden="true"></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

@@ -17,13 +17,21 @@
           <TableHeader>
             <TableRow class="h-10">
               <TableHead
-                class="text-foreground px-4 whitespace-nowrap w-12"></TableHead>
+                class="text-foreground px-4 whitespace-nowrap w-12"
+                aria-hidden="true"
+                aria-label="Project"></TableHead>
               <TableHead class="h-10 px-4 text-muted-foreground">
                 Name
               </TableHead>
-              <TableHead class="w-20 text-foreground h-10 px-4"></TableHead>
-              <TableHead class="w-20 text-foreground h-10 px-4"></TableHead>
-              <TableHead class="w-12 text-foreground h-10 px-4"></TableHead>
+              <TableHead
+                class="w-20 text-foreground h-10 px-4"
+                aria-label="SEO Brief"></TableHead>
+              <TableHead
+                class="w-20 text-foreground h-10 px-4"
+                aria-label="Content Optimization"></TableHead>
+              <TableHead
+                class="w-12 text-foreground h-10 px-4"
+                aria-label="Actions"></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -80,19 +88,22 @@
                         as-child
                         @click.stop>
                         <button
-                          class="p-1 hover:bg-muted rounded-md"
-                          @click.stop>
+                          class="p-1 hover:bg-muted rounded-md cursor-pointer"
+                          @click.stop
+                          aria-label="Actions">
                           <LucideMoreHorizontal class="w-4 h-4" />
                         </button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent>
-                        <DropdownMenuItem @click="renameProject(row.original)">
+                        <DropdownMenuItem
+                          @click="renameProject(row.original)"
+                          class="cursor-pointer">
                           <LucideFileEdit class="mr-2 h-4 w-4" />
                           Rename
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           @click="projectToDelete = row.original"
-                          class="text-red-600">
+                          class="text-red-600 cursor-pointer">
                           <LucideTrash class="mr-2 h-4 w-4" />
                           Delete
                         </DropdownMenuItem>

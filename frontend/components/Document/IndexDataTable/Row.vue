@@ -19,7 +19,9 @@
             <TooltipProvider v-if="row.original.brief_display">
               <Tooltip>
                 <TooltipTrigger as-child>
-                  <button class="absolute -bottom-1 -right-1 cursor-default">
+                  <button
+                    class="absolute -bottom-1 -right-1 cursor-default"
+                    :aria-label="`Uses SEO Brief: ${getIDString(String(row.original.brief_id), 'SB')}`">
                     <IconFileAnalyticsFilled
                       stroke-width="1"
                       class="w-4 h-4 text-blue-700" />
@@ -63,7 +65,9 @@
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <button class="cursor-default">
+                      <button
+                        class="cursor-default"
+                        :aria-label="`Language: ${languages[row.original.language]}`">
                         {{ row.original.language }}
                       </button>
                     </TooltipTrigger>
@@ -80,7 +84,9 @@
                   <TooltipProvider>
                     <Tooltip>
                       <TooltipTrigger as-child>
-                        <button class="cursor-default">
+                        <button
+                          class="cursor-default"
+                          :aria-label="`Country: ${countries[row.original.country.toLowerCase()]}`">
                           <span
                             class="h-4 rounded-full opacity-50 fi fis"
                             style="width: 16px; height: 16px"
@@ -115,6 +121,7 @@
               <a
                 class="invisible group-hover:visible"
                 @click.stop
+                :aria-label="`Open tracked page: ${row.original.tracked_page_url}`"
                 :href="row.original.tracked_page_url || ''"
                 target="_blank">
                 <LucideExternalLink class="w-3 h-3" />

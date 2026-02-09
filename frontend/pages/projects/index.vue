@@ -6,7 +6,7 @@
       class="flex flex-col items-start flex-1 self-stretch h-screen overflow-y-auto">
       <div
         class="flex h-14 px-6 py-3 justify-between items-center self-stretch border-b color-border">
-        <div>{{ 'Projects' }}</div>
+        <h1>{{ 'Projects' }}</h1>
         <div class="flex justify-end items-center gap-2">
           <ProjectCreateForm
             ref="projectCreateFormRef"
