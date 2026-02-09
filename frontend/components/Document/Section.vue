@@ -2,7 +2,7 @@
   <section
     :id="id"
     class="scroll-mt-24 print:break-before-all focus:outline-none"
-    :aria-labelledby="`${id}-heading`"
+    :aria-labelledby="`Section ${title}`"
     tabindex="-1">
     <div class="flex justify-between">
       <h2
