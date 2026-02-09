@@ -245,13 +245,15 @@
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent>
-            <DropdownMenuItem @click="emit('renameDocument', row.original)">
+            <DropdownMenuItem
+              @click="emit('renameDocument', row.original)"
+              class="cursor-pointer">
               <LucideFileEdit class="mr-2 h-4 w-4" />
               Rename
             </DropdownMenuItem>
             <DropdownMenuItem
               @click="emit('deleteDocument', row.original)"
-              class="text-red-600">
+              class="text-red-600 cursor-pointer">
               <LucideTrash class="mr-2 h-4 w-4" />
               Delete
             </DropdownMenuItem>

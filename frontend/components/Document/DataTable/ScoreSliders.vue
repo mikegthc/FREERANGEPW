@@ -41,7 +41,7 @@
     </div>
     <Button
       type="submit"
-      class="w-full bg-emerald-500"
+      class="w-full bg-emerald-500 hover:bg-emerald-500 hover:opacity-90 text-zinc-800"
       @click="saveValues">
       Save Scores
     </Button>

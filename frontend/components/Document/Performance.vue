@@ -30,91 +30,100 @@
         </div>
         <div class="p-4">
           <ClientOnly>
-            <div
-              class="mx-auto relative"
-              role="img"
-              :aria-label="chartAriaLabel"
-              :aria-describedby="chartDescriptionId">
-              <Line
-                v-if="chartData"
-                :data="chartData"
-                :options="chartOptions"
-                class="w-full h-[280px]" />
+            <div class="mx-auto relative">
+              <div
+                role="img"
+                :aria-label="chartAriaLabel"
+                :aria-describedby="chartDescriptionId"
+                class="chart-container">
+                <Line
+                  v-if="chartData"
+                  :data="chartData"
+                  :options="chartOptions"
+                  class="w-full h-[280px]" />
+                <div
+                  class="absolute w-full h-full flex items-center justify-center top-0 left-0 pb-12"
+                  v-if="
+                    !(props.data?.metrics && props.data.metrics.length > 0)
+                  ">
+                  <div class="py-6 px-8 color-bg-info-muted flex gap-2">
+                    <InfoIcon
+                      :strokeWidth="1"
+                      :size="24" />
+                    No performance data found for
+                    {{ documentData?.focus_keyword }} in the past 12 months.
+                  </div>
+                </div>
+              </div>
+              <!-- Hidden description for screen readers -->
               <div
                 :id="chartDescriptionId"
                 class="sr-only"
                 v-if="chartData">
                 {{ chartDescription }}
               </div>
-              <div
-                class="absolute w-full h-full flex items-center justify-center top-0 left-0 pb-12"
-                v-if="!(props.data?.metrics && props.data.metrics.length > 0)">
-                <div class="py-6 px-8 color-bg-info-muted flex gap-2">
-                  <InfoIcon
-                    :strokeWidth="1"
-                    :size="24" />
-                  No performance data found for
-                  {{ documentData?.focus_keyword }} in the past 12 months.
-                </div>
-              </div>
             </div>
           </ClientOnly>
         </div>
-        <div
-          class="p-4"
-          v-if="sortedMetrics.length > 0">
-          <h3 class="sr-only">Detailed Performance Data Table</h3>
-          <Table
-            class="mt-8 text-xs"
-            role="table"
-            :aria-label="`Detailed monthly performance data for ${documentData?.focus_keyword || 'this keyword'}`"
-            :aria-describedby="chartDescriptionId">
-            <TableHeader>
-              <TableRow>
-                <TableHead scope="col">Month/Year</TableHead>
-                <TableHead
-                  scope="col"
-                  class="text-center font-semibold">
-                  Clicks
-                </TableHead>
-                <TableHead
-                  scope="col"
-                  class="text-center font-semibold">
-                  Impressions
-                </TableHead>
-                <TableHead
-                  scope="col"
-                  class="text-center font-semibold">
-                  CTR (%)
-                </TableHead>
-                <TableHead
-                  scope="col"
-                  class="text-center font-semibold">
-                  Avg. Position
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              <TableRow
-                v-for="metric in sortedMetrics"
-                :key="metric.month">
-                <TableCell class="font-medium font-xs">
-                  <span>{{ formatMonth(metric.month) }}</span>
-                  <span class="color-icon-muted ml-1">
-                    {{ formatYear(metric.month) }}
-                  </span>
-                </TableCell>
-                <TableCell class="text-center">{{ metric.clicks }}</TableCell>
-                <TableCell class="text-center">
-                  {{ metric.impressions }}
-                </TableCell>
-                <TableCell class="text-center">{{ metric.ctr }}</TableCell>
-                <TableCell class="text-center">
-                  {{ metric.avg_positions }}
-                </TableCell>
-              </TableRow>
-            </TableBody>
-          </Table>
+        <div class="p-4">
+          <div
+            v-if="sortedMetrics.length > 0"
+            class="mt-8">
+            <h3 class="sr-only">Detailed Performance Data Table</h3>
+            <Table
+              class="text-xs"
+              role="table"
+              :aria-label="`Detailed monthly performance data for ${
+                documentData?.focus_keyword || 'this keyword'
+              }`"
+              :aria-describedby="chartDescriptionId">
+              <TableHeader>
+                <TableRow>
+                  <TableHead scope="col">Month/Year</TableHead>
+                  <TableHead
+                    scope="col"
+                    class="text-center font-semibold">
+                    Clicks
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    class="text-center font-semibold">
+                    Impressions
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    class="text-center font-semibold">
+                    CTR (%)
+                  </TableHead>
+                  <TableHead
+                    scope="col"
+                    class="text-center font-semibold">
+                    Avg. Position
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                <TableRow
+                  v-for="metric in sortedMetrics"
+                  :key="metric.month">
+                  <TableCell class="font-medium font-xs">
+                    <span>{{ formatMonth(metric.month) }}</span>
+                    <span class="color-icon-muted ml-1">
+                      {{ formatYear(metric.month) }}
+                    </span>
+                  </TableCell>
+                  <TableCell class="text-center">{{ metric.clicks }}</TableCell>
+                  <TableCell class="text-center">
+                    {{ metric.impressions }}
+                  </TableCell>
+                  <TableCell class="text-center">{{ metric.ctr }}</TableCell>
+                  <TableCell class="text-center">
+                    {{ metric.avg_positions }}
+                  </TableCell>
+                </TableRow>
+              </TableBody>
+            </Table>
+          </div>
         </div>
       </div>
 
@@ -202,71 +211,13 @@ const props = defineProps<{
 }>()
 
 const mode = computed(() => props.mode)
+const colorMode = useColorMode()
 
-const previewState = ref(props.data?.display ?? false)
+const previewState = ref(false)
 
 const documentData = inject<Ref<DocumentItem> | null>('documentData', null)
 
-watch(
-  props,
-  async (newProps, oldProps) => {
-    if (newProps.data && newProps.data.display) {
-      previewState.value = newProps.data.display
-    }
-  },
-  { once: true }
-)
-
-const updatePreviewState = (newState: boolean) => {
-  previewState.value = newState
-}
-
-// Format month and year separately
-const formatMonth = (monthYear: string) => {
-  return monthYear.split(' ')[0]
-}
-
-const formatYear = (monthYear: string) => {
-  return monthYear.split(' ')[1]
-}
-
-// Helper function to convert month name to number
-const getMonthNumber = (monthName: string) => {
-  const months = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December'
-  ]
-  return months.indexOf(monthName)
-}
-
-// Sort metrics from newest to oldest
-const sortedMetrics = computed(() => {
-  if (!props.data?.metrics) return []
-  return [...props.data.metrics].sort((a, b) => {
-    const [monthA, yearA] = a.month.split(' ')
-    const [monthB, yearB] = b.month.split(' ')
-
-    // Compare years first
-    if (yearA !== yearB) {
-      return parseInt(yearB) - parseInt(yearA)
-    }
-
-    // If years are equal, compare months
-    return getMonthNumber(monthB) - getMonthNumber(monthA)
-  })
-})
-
-// Accessibility computed properties
+// Accessibility features for the chart
 const chartDescriptionId = computed(
   () => `chart-description-${props.documentId}`
 )
@@ -336,6 +287,78 @@ const chartDescription = computed(() => {
   return description
 })
 
+// Theme-responsive colors
+const chartColors = computed(() => {
+  const isDark = colorMode.value === 'dark'
+
+  return {
+    clicks: isDark ? '#60a5fa' : '#4285f4', // Blue
+    impressions: isDark ? '#a78bfa' : '#5e35b1', // Purple
+    position: isDark ? '#34d399' : '#10b981', // Green
+    grid: isDark ? '#374151' : '#E4E4E4', // Grid lines
+    text: isDark ? '#f3f4f6' : '#020817' // Text color
+  }
+})
+
+watch(
+  props,
+  async (newProps, oldProps) => {
+    if (newProps.data && newProps.data.display) {
+      previewState.value = newProps.data.display
+    }
+  },
+  { once: true }
+)
+
+const updatePreviewState = (newState: boolean) => {
+  previewState.value = newState
+}
+
+// Format month and year separately
+const formatMonth = (monthYear: string) => {
+  return monthYear.split(' ')[0]
+}
+
+const formatYear = (monthYear: string) => {
+  return monthYear.split(' ')[1]
+}
+
+// Helper function to convert month name to number
+const getMonthNumber = (monthName: string) => {
+  const months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December'
+  ]
+  return months.indexOf(monthName)
+}
+
+// Sort metrics from newest to oldest
+const sortedMetrics = computed(() => {
+  if (!props.data?.metrics) return []
+  return [...props.data.metrics].sort((a, b) => {
+    const [monthA, yearA] = a.month.split(' ')
+    const [monthB, yearB] = b.month.split(' ')
+
+    // Compare years first
+    if (yearA !== yearB) {
+      return parseInt(yearB || '') - parseInt(yearA || '')
+    }
+
+    // If years are equal, compare months
+    return getMonthNumber(monthB || '') - getMonthNumber(monthA || '')
+  })
+})
+
 // Compute chart data
 const chartData = computed(() => {
   if (!props.data?.metrics) return null
@@ -347,11 +370,11 @@ const chartData = computed(() => {
 
     // Compare years first
     if (yearA !== yearB) {
-      return parseInt(yearA) - parseInt(yearB)
+      return parseInt(yearA || '') - parseInt(yearB || '')
     }
 
     // If years are equal, compare months
-    return getMonthNumber(monthA) - getMonthNumber(monthB)
+    return getMonthNumber(monthA || '') - getMonthNumber(monthB || '')
   })
 
   const months = sortedChartMetrics.map((m) => {
@@ -367,9 +390,10 @@ const chartData = computed(() => {
         data: sortedChartMetrics.map(
           (m: DocumentPerformanceMetrics) => m.clicks
         ),
-        borderColor: '#4285f4', // Deep blue-gray
-        backgroundColor: '#4285f4',
+        borderColor: chartColors.value.clicks,
+        backgroundColor: chartColors.value.clicks,
         borderWidth: 2,
+        borderDash: [], // Solid line
         yAxisID: 'clicks',
         tension: 0.4
       },
@@ -378,9 +402,10 @@ const chartData = computed(() => {
         data: sortedChartMetrics.map(
           (m: DocumentPerformanceMetrics) => m.impressions
         ),
-        borderColor: '#5e35b1', // Steel gray
-        backgroundColor: '#5e35b1',
+        borderColor: chartColors.value.impressions,
+        backgroundColor: chartColors.value.impressions,
         borderWidth: 2,
+        borderDash: [4, 4], // Dashed line
         yAxisID: 'clicks',
         tension: 0.4
       },
@@ -389,9 +414,10 @@ const chartData = computed(() => {
         data: sortedChartMetrics.map((m: DocumentPerformanceMetrics) =>
           parseFloat(m.avg_positions)
         ),
-        borderColor: '#a0aec0', // Light gray
-        backgroundColor: '#a0aec0',
+        borderColor: chartColors.value.position,
+        backgroundColor: chartColors.value.position,
         borderWidth: 2,
+        borderDash: [10, 10], // Dash-dot pattern
         yAxisID: 'position',
         tension: 0.4
       }
@@ -400,61 +426,86 @@ const chartData = computed(() => {
 })
 
 // Chart options
-const chartOptions: ChartOptions<'line'> = {
-  responsive: true,
-  maintainAspectRatio: false,
-  interaction: {
-    mode: 'index' as const,
-    intersect: false
-  },
-  plugins: {
-    legend: {
-      position: 'bottom' as const,
-      labels: {
-        usePointStyle: true,
-        padding: 20
-      }
-    },
-    tooltip: {
+const chartOptions = computed(
+  (): ChartOptions<'line'> => ({
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: {
       mode: 'index' as const,
       intersect: false
-    }
-  },
-  scales: {
-    x: {
-      grid: {
-        color: '#E4E4E4'
+    },
+    plugins: {
+      legend: {
+        position: 'bottom' as const,
+        labels: {
+          usePointStyle: true,
+          padding: 20,
+          color: chartColors.value.text
+        }
+      },
+      tooltip: {
+        mode: 'index' as const,
+        intersect: false,
+        callbacks: {
+          title: function (context: any) {
+            return `Month: ${context[0].label}`
+          },
+          label: function (context: any) {
+            const label = context.dataset.label || ''
+            const value = context.parsed.y
+            if (label === 'Position') {
+              return `${label}: ${value.toFixed(1)}`
+            }
+            return `${label}: ${value.toLocaleString()}`
+          }
+        }
       }
     },
-    clicks: {
-      type: 'linear' as const,
-      display: true,
-      position: 'left' as const,
-      title: {
-        display: true,
-        text: 'Clicks / Impressions',
-        color: '#2c5282'
+    scales: {
+      x: {
+        grid: {
+          color: chartColors.value.grid
+        },
+        ticks: {
+          color: chartColors.value.text
+        }
       },
-      grid: {
-        color: '#E4E4E4'
+      clicks: {
+        type: 'linear' as const,
+        display: true,
+        position: 'left' as const,
+        title: {
+          display: true,
+          text: 'Clicks / Impressions',
+          color: chartColors.value.text
+        },
+        grid: {
+          color: chartColors.value.grid
+        },
+        ticks: {
+          color: chartColors.value.text
+        }
+      },
+      position: {
+        type: 'linear' as const,
+        display: true,
+        position: 'right' as const,
+        title: {
+          display: true,
+          text: 'Position',
+          color: chartColors.value.text
+        },
+        grid: {
+          display: false
+        },
+        ticks: {
+          color: chartColors.value.text
+        },
+        reverse: true
       }
-    },
-    position: {
-      type: 'linear' as const,
-      display: true,
-      position: 'right' as const,
-      title: {
-        display: true,
-        text: 'Position',
-        color: '#a0aec0'
-      },
-      grid: {
-        display: false
-      },
-      reverse: true
     }
-  }
-}
+  })
+)
 
 // Watch for data changes
 watch(
