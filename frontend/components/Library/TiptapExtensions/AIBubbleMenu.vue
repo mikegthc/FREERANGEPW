@@ -305,12 +305,14 @@ function computeFlyoutStyle(
   groupEl: HTMLElement | null,
   flyoutContentEl: HTMLElement | null
 ): Record<string, string> {
+  console.log('computeFlyoutStyle', groupEl, flyoutContentEl)
   if (!groupEl) return { top: '0' }
   const flyoutHeight = flyoutContentEl?.offsetHeight ?? 320
   const groupRect = groupEl.getBoundingClientRect()
 
   const viewportBottom = window.innerHeight - VIEWPORT_PADDING
   const wouldOverflow = groupRect.top + flyoutHeight > viewportBottom
+  console.log('wouldOverflow', wouldOverflow)
   if (wouldOverflow) {
     return { top: 'auto', bottom: '0' }
   }
