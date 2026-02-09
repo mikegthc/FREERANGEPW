@@ -103,6 +103,7 @@
 
     <form
       @submit.prevent="formSubmit"
+      ref="formContainerRef"
       class="flex p-3 items-center gap-2 border-t color-border self-stretch">
       <LucideSparkles
         :size="16"
@@ -158,26 +159,35 @@ const props = defineProps<{
 
 const promptInput = ref('')
 const resultContainerRef = ref<HTMLElement | null>(null)
-
+const formContainerRef = ref<HTMLElement | null>(null)
 const normalizedMarkdown = computed(() => {
   return props.replacementResult.replace(/\\n/g, '\n')
 })
 
 onMounted(() => {
-  //document.addEventListener('selectionchange', handleSelectionChange)
+  document.addEventListener('selectionchange', handleSelectionChange)
 })
 
 onUnmounted(() => {
-  //document.removeEventListener('selectionchange', handleSelectionChange)
+  document.removeEventListener('selectionchange', handleSelectionChange)
 })
 
 const handleSelectionChange = () => {
+  const formContainer = formContainerRef.value
   const container = resultContainerRef.value
   if (!container) return
   const sel = window.getSelection()
   if (!sel || sel.rangeCount === 0) return
 
   const range = sel.getRangeAt(0)
+
+  if (
+    formContainer &&
+    (formContainer.contains(range.startContainer) ||
+      formContainer.contains(range.endContainer))
+  ) {
+    return
+  }
 
   // If selection starts outside container
   if (!container.contains(range.startContainer)) {
