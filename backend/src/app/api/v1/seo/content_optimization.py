@@ -2430,7 +2430,7 @@ async def _rewrite_page_content(
             sel_end=sel_end,
             section_type=section_type,
             mask_map=mask_map,
-            content_optimization_id=db_page_content.id,
+            content_optimization_id=db_content_optimization.id,
             page_content_id=page_content_id,
             full_replace_on_generate=False,  # page content does NOT special-case GENERATE
             ai_service=ai_service,
