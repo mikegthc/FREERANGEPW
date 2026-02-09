@@ -298,6 +298,8 @@ function cleanHtmlForPDF(inputHtml: string): string {
 const route = useRoute()
 const contentDocumentID = parseInt(<string>route.params.id)
 
+useDocumentMeta(contentDocumentID, 'content_optimization')
+
 const { toast } = useToast()
 
 const mode = ref('editor')

@@ -12,7 +12,7 @@
             ref="projectCreateFormRef"
             @modal-closed="clearRename"
             :project="projectToEdit" />
-          <ThemeToggle v-if="runtimeConfig.public.enableThemeSwitch"/>
+          <ThemeToggle v-if="runtimeConfig.public.enableThemeSwitch" />
         </div>
       </div>
       <div class="p-6 self-stretch">
@@ -30,6 +30,12 @@ const activePage = computed(() => {
   return route.query.page === 'content_optimizer'
     ? 'content_optimizer'
     : 'seo_brief'
+})
+
+// Set page meta tags
+useMeta({
+  title: 'Projects Dashboard',
+  description: 'Access your projects dashboard. .'
 })
 
 const redirectCookie = useCookie('redirect')

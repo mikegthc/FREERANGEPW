@@ -26,6 +26,15 @@ export default defineNuxtConfig({
         lang: 'en'
       },
       title: 'Allianz SEO Brief',
+      meta: [
+        { charset: 'utf-8' },
+        { name: 'viewport', content: 'width=device-width, initial-scale=1' },
+        {
+          name: 'description',
+          content:
+            'Professional SEO analysis and content optimization platform. Comprehensive keyword research, competitor analysis, and performance insights for digital marketing success.'
+        }
+      ],
       link: [
         {
           rel: 'stylesheet',

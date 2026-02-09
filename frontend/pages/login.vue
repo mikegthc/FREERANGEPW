@@ -8,6 +8,14 @@
 import { useToast } from '~/components/ui/toast'
 
 const { toast } = useToast()
+
+// Set page meta tags
+useMeta({
+  title: 'Login',
+  description:
+    'Sign in to Allianz SEO Brief platform. Access your SEO analysis tools, content optimization features, and comprehensive digital marketing insights.'
+})
+
 definePageMeta({
   layout: 'guest'
 })

@@ -1,24 +1,39 @@
 <template>
-  <div class="flex flex-col items-start flex-1 self-stretch min-h-screen w-full max-w-full overflow-x-hidden">
+  <div
+    class="flex flex-col items-start flex-1 self-stretch min-h-screen w-full max-w-full overflow-x-hidden">
     <AppHeader>
       <!-- Mobile Navigation Menu Button -->
       <template v-slot:header_mobile_menu>
         <Sheet v-model:open="isMobileSidebarOpen">
           <SheetTrigger as-child>
-            <Button variant="ghost" size="icon" class="lg:hidden w-[42px] h-[42px] color-bg rounded-lg border mr-2"
+            <Button
+              variant="ghost"
+              size="icon"
+              class="lg:hidden w-[42px] h-[42px] color-bg rounded-lg border mr-2"
               aria-label="Open navigation menu">
-              <LucideMenu :stroke-width="1" :size="18" />
+              <LucideMenu
+                :stroke-width="1"
+                :size="18" />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" class="w-72 p-0" aria-describedby="mobile-nav-description">
+          <SheetContent
+            side="left"
+            class="w-72 p-0"
+            aria-describedby="mobile-nav-description">
             <SheetHeader class="p-4 border-b">
               <SheetTitle class="sr-only">Navigation Menu</SheetTitle>
-              <p id="mobile-nav-description" class="sr-only">Document navigation and actions</p>
+              <p
+                id="mobile-nav-description"
+                class="sr-only">
+                Document navigation and actions
+              </p>
               <NuxtLink
                 to="/"
                 class="flex items-center gap-2 text-sm font-medium hover:text-primary transition-colors"
                 @click="isMobileSidebarOpen = false">
-                <LucideArrowLeft class="w-4 h-4" aria-hidden="true" />
+                <LucideArrowLeft
+                  class="w-4 h-4"
+                  aria-hidden="true" />
                 Back to Documents
               </NuxtLink>
             </SheetHeader>
@@ -36,11 +51,14 @@
             to="/"
             class="hidden lg:flex w-9 h-9 justify-center items-center rounded-md shadow-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"
             aria-label="Back to documents list">
-            <LucideArrowLeft class="w-4 h-4" aria-hidden="true" />
+            <LucideArrowLeft
+              class="w-4 h-4"
+              aria-hidden="true" />
           </NuxtLink>
           <div class="flex flex-col gap-0.5 overflow-hidden min-w-0">
             <div class="flex items-center gap-1 sm:gap-2 overflow-hidden">
-              <span class="text-xs text-muted-foreground shrink-0 hidden sm:inline">
+              <span
+                class="text-xs text-muted-foreground shrink-0 hidden sm:inline">
                 #SB-{{ documentData?.id }}
               </span>
               <h1
@@ -53,7 +71,9 @@
                 <TooltipProvider v-if="documentData?.language">
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <button class="cursor-help" :aria-label="`Language: ${languages[documentData?.language]}`">
+                      <button
+                        class="cursor-help"
+                        :aria-label="`Language: ${languages[documentData?.language]}`">
                         {{ documentData?.language }}
                       </button>
                     </TooltipTrigger>
@@ -71,14 +91,18 @@
                 <TooltipProvider v-if="documentData?.country">
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <button class="cursor-help w-3.5 h-3.5" :aria-label="`Country: ${countries[documentData?.country?.toLowerCase()]}`">
+                      <button
+                        class="cursor-help w-3.5 h-3.5"
+                        :aria-label="`Country: ${countries[documentData?.country?.toLowerCase()]}`">
                         <span
                           style="width: 16px; height: 16px"
                           :class="`overflow-hidden h-4 rounded-full fi fis fi-${(
                             documentData?.country || ''
                           ).toLowerCase()}`"
                           role="img"
-                          :aria-label="countries[documentData?.country?.toLowerCase()]"></span>
+                          :aria-label="
+                            countries[documentData?.country?.toLowerCase()]
+                          "></span>
                       </button>
                     </TooltipTrigger>
                     <TooltipContent>
@@ -146,12 +170,16 @@
       </template>
     </AppHeader>
 
-    <div class="flex justify-center self-stretch mt-14 w-full max-w-full overflow-x-hidden">
+    <div
+      class="flex justify-center self-stretch mt-14 w-full max-w-full overflow-x-hidden">
       <!-- Desktop Sidebar - Fixed on left -->
-      <aside id="navigation" aria-label="Table of contents"
+      <aside
+        id="navigation"
+        aria-label="Table of contents"
         class="w-72 px-4 py-8 fixed left-0 top-12 print:hidden hidden lg:block"
         :class="{ invisible: mode === 'preview' }">
-        <div class="color-bg rounded-lg shadow-sm-strong h-[calc(100vh-100px)] overflow-y-auto">
+        <div
+          class="color-bg rounded-lg shadow-sm-strong h-[calc(100vh-100px)] overflow-y-auto">
           <DocumentSidebar />
         </div>
       </aside>
@@ -225,6 +253,8 @@ const isMobileSidebarOpen = ref(false)
 const route = useRoute()
 const documentID = <string>route.params.id
 
+useDocumentMeta(documentID, 'brief')
+
 const { toast } = useToast()
 
 const step = ref(0)
@@ -236,8 +266,7 @@ const {
   getDocumentKeywordAnalysis,
   getDocumentMetadata,
   getDocumentCompetitorAnalysis,
-  getDocumentSEOStructure,
-  reprocessDocument: storeReprocessDocument
+  getDocumentSEOStructure
 } = useDocumentStore()
 
 const { setDocument } = useSingleDocumentStore()
@@ -326,6 +355,11 @@ onMounted(async () => {
     seoStructureError.value = seoStructureResponse.error
     sectionContentLoaded()
     seoStructureLoading.value = false
+
+    // Set dynamic meta tags after data is loaded
+    if (documentData.value) {
+      useDocumentMeta(documentID, 'brief', documentData.value)
+    }
   } catch (error) {
     console.error('[DEBUG] Error loading document:', error)
   }
