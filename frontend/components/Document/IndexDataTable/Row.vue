@@ -139,7 +139,9 @@
           <Tooltip>
             <TooltipTrigger as-child>
               <button class="cursor-default">
-                <Avatar class="h-8 w-8">
+                <Avatar
+                  class="h-8 w-8"
+                  :aria-label="`Author: ${row.original.created_by_name}`">
                   <AvatarFallback :title="row.original.created_by_name || ''">
                     {{ getInitials(row.original.created_by_name || '') }}
                   </AvatarFallback>

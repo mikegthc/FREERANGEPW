@@ -2,7 +2,9 @@
   <DropdownMenu>
     <DropdownMenuTrigger
       class="flex items-center justify-between self-stretch gap-2 color-text-muted py-2 px-4">
-      <Avatar class="color-text-muted">
+      <Avatar
+        class="color-text-muted"
+        :aria-label="`User: ${userData?.name}`">
         <AvatarFallback>{{ userInitials }}</AvatarFallback>
       </Avatar>
       <span class="line-clamp-1">{{ userData?.name }}</span>
