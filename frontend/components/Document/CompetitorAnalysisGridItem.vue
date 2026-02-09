@@ -16,13 +16,11 @@
         class="w-8 h-8 mr-2 text-sm font-bold flex items-center justify-center rounded-full">
         #{{ item.number }}
       </span>
-      <div class="flex flex-col flex-1 items-start">
+      <div class="flex flex-col">
         <TooltipProvider>
           <Tooltip>
             <TooltipTrigger as-child>
-              <button class="mr-2 cursor-default inline-block">
-                {{ item.name }}
-              </button>
+              <span class="mr-2 cursor-pointer">{{ item.name }}</span>
             </TooltipTrigger>
             <TooltipContent
               class="py-2 px-3"
@@ -40,9 +38,7 @@
           </Tooltip>
         </TooltipProvider>
         <div class="flex items-center text-xs">
-          <span class="mr-2 color-text-muted">
-            Type: {{ item.page_type }}
-          </span>
+          <span class="mr-2 color-text-muted">Type: {{ item.page_type }}</span>
           <span class="color-text-muted">Words: {{ item.word_count }}</span>
         </div>
       </div>
@@ -51,7 +47,7 @@
         variant="ghost"
         class="ml-auto p-0 w-5 h-5"
         aria-label="Minimize competitor item"
-        @click="toggleMinimize(item.number ?? 0)">
+        @click="toggleMinimize(columnNumber ?? 0)">
         <LucideMinimize2
           :size="16"
           :stroke-width="1" />
@@ -64,14 +60,14 @@
 
   <section
     v-else
-    class="row-span-8 flex flex-col items-center color-bg p-4 gap-4 border color-border rounded-md"
+    class="row-span-8 flex flex-col items-center color-bg p-4 gap-4 border color-border rounded-md min-h-[80vh]"
     :aria-label="`Minimized competitor analysis for ${item.name}`"
     role="region">
     <Button
       variant="ghost"
       class="p-0 w-5 h-5"
       aria-label="Maximize competitor item"
-      @click="toggleMinimize(item.number ?? 0)">
+      @click="toggleMinimize(columnNumber ?? 0)">
       <LucideMaximize2
         :size="12"
         :stroke-width="1" />
@@ -130,7 +126,10 @@
                 </span>
               </div>
               <MarkdownViewer
-                v-if="typeof item.ai_insights === 'object' && (item.ai_insights as any).summary"
+                v-if="
+                  typeof item.ai_insights === 'object' &&
+                  (item.ai_insights as any).summary
+                "
                 :markdown="(item.ai_insights as any).summary"
                 class="text-xs" />
               <MarkdownViewer
@@ -351,12 +350,11 @@ watchEffect(async () => {
         level === 1
           ? 'color-text-success'
           : level === 2
-          ? 'color-text-warning'
-          : level === 3
-          ? 'color-text-info'
-          : ''
+            ? 'color-text-warning'
+            : level === 3
+              ? 'color-text-info'
+              : ''
 
-      //Todo: Refactor this to have better HTML structure
       headingsHtml += `<div class="heading-item h${level}" style="margin-left:${margin}em">
         <span class="heading-tag ${colorClass}">H${level}</span>
         <span class="heading-text">${text}</span>
