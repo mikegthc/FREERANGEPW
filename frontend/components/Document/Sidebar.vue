@@ -233,7 +233,7 @@
                   <span class="line-clamp-1">Headlines</span>
                 </NuxtLink>
               </li>
-              <li>
+              <li v-if="false">
                 <NuxtLink
                   href="#document_seo_structure_indexability"
                   class="flex color-text-muted px-1 py-2 flex-1 cursor-pointer hover:bg-muted rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1"

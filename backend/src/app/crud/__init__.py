@@ -6,13 +6,15 @@ from .document import crud_document_resources, crud_documents
 from .document_analysis import crud_competitor_analyses, crud_keyword_analyses
 from .keyword import crud_brief_keyword, crud_keyword
 from .project import crud_projects
-from .seo import crud_tenants
+from .seo import crud_tenant_balances, crud_tenant_spending_events, crud_tenants
 from .serp import crud_serp_entries, crud_serp_queries
 from .tracked_page import crud_tracked_pages
 
 __all__ = [
     "crud_users",
     "crud_tenants",
+    "crud_tenant_balances",
+    "crud_tenant_spending_events",
     "crud_tenant_users",
     "crud_briefs",
     "crud_brief_sections",

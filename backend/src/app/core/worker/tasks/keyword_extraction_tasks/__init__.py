@@ -29,6 +29,7 @@ from .ai_service import KeywordAIService
 from .competitor_analysis import calculate_competitor_usage_and_gap
 from .core import extract_keywords_from_content
 from .enrichment import (
+    get_keyword_data_from_google_ads,
     get_keyword_data_from_semrush,
     get_keyword_embeddings,
     get_keyword_intents,
@@ -95,6 +96,7 @@ __all__ = [
     # Enrichment functions
     "get_keywords_to_process",
     "get_keyword_embeddings",
+    "get_keyword_data_from_google_ads",
     "get_keyword_data_from_semrush",
     "get_related_keywords_semrush",
     "get_keyword_intents",

@@ -41,6 +41,7 @@ from src.app.core.worker.tasks import (
     generate_tracked_page_ai_insights,
     get_google_ads_keywords,
     get_google_autocomplete_suggestions,
+    get_keyword_data_from_google_ads,
     get_keyword_data_from_semrush,
     get_keyword_embeddings,
     get_keyword_intents,
@@ -183,6 +184,7 @@ async def main():
             generate_keywords_from_seed,
             get_keyword_intents,
             get_keyword_embeddings,
+            get_keyword_data_from_google_ads,
             get_keyword_data_from_semrush,
             process_semrush_data,
             process_semrush_data_for_graph,
@@ -213,6 +215,7 @@ async def main():
         job_timeout=settings.WORKER_JOB_TIMEOUT,
         keep_result=JOB_RESULT_TTL,
         poll_delay=settings.WORKER_POLL_DELAY,
+        health_check_interval=settings.WORKER_HEALTH_CHECK_INTERVAL,
     )
 
     # Start the worker

@@ -170,7 +170,7 @@ class ReplaceRangeRequest(PositionSchema, BaseModel):
 class PageContentBatchRequest(BaseModel):
     """Schema for batch processing of page content."""
 
-    page_content_ids: list[int] = Field(..., min_length=1, max_length=100)
+    page_content_ids: list[int] = Field(..., min_length=1, max_length=2000)
 
 
 class PageContentResponse(PageContentBase):

@@ -32,11 +32,13 @@ from src.app.api.dependencies import (
     get_fast_mail,
     get_rag_service,
 )
+from src.app.api.utils import ensure_tenant_has_credits
 from src.app.api.v1.seo.brief import (
     create_brief,
     get_brief_processing_status,
     process_brief,
 )
+from src.app.core.config import settings
 from src.app.core.db.database import get_db
 from src.app.core.utils.common import get_n_lexorank
 from src.app.core.utils.html import (
@@ -63,6 +65,7 @@ from src.app.crud import (
     crud_content_optimization,
     crud_document_resources,
     crud_page_content,
+    crud_tenant_spending_events,
     crud_tenants,
 )
 from src.app.crud.keyword import numerical_intent_to_letters
@@ -71,6 +74,7 @@ from src.app.models.enums import (
     LanguageEnum,
     MetadataType,
     RewriteOperation,
+    SpendingOperation,
 )
 from src.app.models.seo import (
     Brief,
@@ -106,6 +110,7 @@ from src.app.schemas.document_resource import (
     DocumentResourceUpdate,
 )
 from src.app.schemas.mail import ShareRequest
+from src.app.schemas.seo import TenantSpendingEventCreateDB
 from src.app.services.ai_service import AIService
 from src.app.services.rag_service import RAGService
 
@@ -2257,6 +2262,22 @@ async def rewrite_page_content(
     if db_content_optimization is None:
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
 
+    await ensure_tenant_has_credits(
+        db,
+        tenant_id=db_content_optimization.tenant_id,
+        required_credits=settings.COST_PER_CONT_OPT_RW,
+    )
+    await crud_tenant_spending_events.create(
+        db,
+        obj_in=TenantSpendingEventCreateDB(
+            tenant_id=db_content_optimization.tenant_id,
+            user_id=current_user.id,
+            document_id=content_optimization_id,
+            amount=settings.COST_PER_CONT_OPT_RW,
+            operation=SpendingOperation.CONT_OPT_RW,
+        ),
+    )
+
     above_page_contents, below_page_contents = await crud_page_content.get_above_below(
         db, db_obj=db_page_content, n=5
     )
@@ -2402,6 +2423,22 @@ async def rewrite_multi_page_content(
     )
     if db_content_optimization is None:
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    await ensure_tenant_has_credits(
+        db,
+        tenant_id=db_content_optimization.tenant_id,
+        required_credits=settings.COST_PER_CONT_OPT_RW_MULTI,
+    )
+    await crud_tenant_spending_events.create(
+        db,
+        obj_in=TenantSpendingEventCreateDB(
+            tenant_id=db_content_optimization.tenant_id,
+            user_id=current_user.id,
+            document_id=content_optimization_id,
+            amount=settings.COST_PER_CONT_OPT_RW_MULTI,
+            operation=SpendingOperation.CONT_OPT_RW_MULTI,
+        ),
+    )
 
     above_page_contents, below_page_contents = (
         await crud_page_content.get_above_below_by_position(
@@ -2586,6 +2623,22 @@ async def rewrite_metadata(
     if db_content_optimization is None:
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
 
+    await ensure_tenant_has_credits(
+        db,
+        tenant_id=db_content_optimization.tenant_id,
+        required_credits=settings.COST_PER_CONT_OPT_RW_META,
+    )
+    await crud_tenant_spending_events.create(
+        db,
+        obj_in=TenantSpendingEventCreateDB(
+            tenant_id=db_content_optimization.tenant_id,
+            user_id=current_user.id,
+            document_id=content_optimization_id,
+            amount=settings.COST_PER_CONT_OPT_RW_META,
+            operation=SpendingOperation.CONT_OPT_RW_META,
+        ),
+    )
+
     all_db_contents = await crud_page_content.get_by_document(
         db, document_id=content_optimization_id
     )
@@ -2729,6 +2782,22 @@ async def generate_page_content(
     )
     if db_content_optimization is None:
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    await ensure_tenant_has_credits(
+        db,
+        tenant_id=db_content_optimization.tenant_id,
+        required_credits=settings.COST_PER_CONT_OPT_GEN,
+    )
+    await crud_tenant_spending_events.create(
+        db,
+        obj_in=TenantSpendingEventCreateDB(
+            tenant_id=db_content_optimization.tenant_id,
+            user_id=current_user.id,
+            document_id=content_optimization_id,
+            amount=settings.COST_PER_CONT_OPT_GEN,
+            operation=SpendingOperation.CONT_OPT_GEN,
+        ),
+    )
 
     # Constraints
     if generate_request.operation == GenerateOperation.GENERATE_HEADING:
@@ -2932,6 +3001,22 @@ async def generate_keyword_reasoning(
     if db_brief_keyword is None:
         raise HTTPException(status_code=404, detail="BriefKeyword not found")
 
+    await ensure_tenant_has_credits(
+        db,
+        tenant_id=db_content_optimization.tenant_id,
+        required_credits=settings.COST_PER_CONT_OPT_GEN_KW_REASONING,
+    )
+    await crud_tenant_spending_events.create(
+        db,
+        obj_in=TenantSpendingEventCreateDB(
+            tenant_id=db_content_optimization.tenant_id,
+            user_id=current_user.id,
+            document_id=content_optimization_id,
+            amount=settings.COST_PER_CONT_OPT_GEN_KW_REASONING,
+            operation=SpendingOperation.CONT_OPT_GEN_KW_REASONING,
+        ),
+    )
+
     # 2) Compute reference weights if not passed in
     if ref_weights is None:
         brief_id = db_content_optimization.brief_id
@@ -3122,6 +3207,22 @@ async def generate_ai_headlines(
     )
     if db_content_optimization is None:
         raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
+    await ensure_tenant_has_credits(
+        db,
+        tenant_id=db_content_optimization.tenant_id,
+        required_credits=settings.COST_PER_CONT_OPT_GEN_HEADLINES,
+    )
+    await crud_tenant_spending_events.create(
+        db,
+        obj_in=TenantSpendingEventCreateDB(
+            tenant_id=db_content_optimization.tenant_id,
+            user_id=current_user.id,
+            document_id=content_optimization_id,
+            amount=settings.COST_PER_CONT_OPT_GEN_HEADLINES,
+            operation=SpendingOperation.CONT_OPT_GEN_HEADLINES,
+        ),
+    )
 
     # Context
     language = (

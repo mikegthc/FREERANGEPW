@@ -106,6 +106,7 @@
       <div
         class="color-bg my-8 rounded-xl"
         id="document_seo_structure_indexability"
+        v-if="false"
         v-show="previewState">
         <Accordion
           type="single"

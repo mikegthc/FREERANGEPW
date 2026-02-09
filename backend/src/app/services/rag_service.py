@@ -1,8 +1,9 @@
 import asyncio
 import re
 import unicodedata
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
+from typing import Any, cast
 
 import aioboto3
 from jinja2 import Template
@@ -13,7 +14,11 @@ from types_aiobotocore_bedrock_agent import AgentsforBedrockClient
 from types_aiobotocore_bedrock_agent_runtime import AgentsforBedrockRuntimeClient
 
 from src.app.core.config import settings
+from src.app.core.utils.circuit_breaker import CircuitBreaker
 from src.app.services.ai_service import AIService
+
+# Constants
+CIRCUIT_BREAKER_TIMEOUT = 90.0  # seconds - Bedrock can be slow
 
 
 class KnowledgeBaseRegistry:
@@ -65,11 +70,11 @@ class KnowledgeBaseRegistry:
 
 
 class RAGService:
-    """Thin wrapper around aioboto3 for the app’s RAG needs."""
+    """Thin wrapper around aioboto3 for the app's RAG needs."""
 
     _session: aioboto3.Session
 
-    def __init__(self) -> None:
+    def __init__(self, worker_ctx: Mapping[str, Any] | None = None) -> None:
 
         # aioboto3 Session lets multiple clients share a TCP pool
         self._session = aioboto3.Session(
@@ -84,6 +89,19 @@ class RAGService:
         }
         self._kb_registry = KnowledgeBaseRegistry(self._session)
         self._langfuse_client = get_langfuse_client()
+
+        # Initialize circuit breaker for Bedrock RAG API protection
+        self.circuit_breaker = cast(
+            CircuitBreaker,
+            (
+                worker_ctx.get("bedrock_rag_circuit")
+                if worker_ctx and "bedrock_rag_circuit" in worker_ctx
+                else CircuitBreaker(
+                    "bedrock-rag", failure_threshold=3, recovery_timeout=120, timeout=CIRCUIT_BREAKER_TIMEOUT
+                )
+            ),
+        )
+        logger.info(f"Initialized RAGService with circuit breaker: {self.circuit_breaker.name}")
 
     # ----------------------------------------------------------------------- #
     # Internal helper: yields an open Bedrock client and closes it afterwards #
@@ -143,6 +161,22 @@ class RAGService:
     # ------------------------------------------------------------------ #
     # Public helpers.                                                    #
     # ------------------------------------------------------------------ #
+    async def _execute_retrieve(
+        self, kb_id: str, query_text: str, k: int
+    ) -> dict[str, Any]:
+        """Execute the Bedrock retrieve call.
+
+        This method is separated to allow circuit breaker wrapping.
+        """
+        async with self._client() as rag_client:
+            return await rag_client.retrieve(
+                knowledgeBaseId=kb_id,
+                retrievalConfiguration={
+                    "vectorSearchConfiguration": {"numberOfResults": int(k)}
+                },
+                retrievalQuery={"text": query_text or ""},
+            )
+
     @observe(name="retrieve_from_rag", as_type="retriever")
     async def retrieve_rag(
         self, query_text: str, kb: str, k: int = 5
@@ -155,14 +189,10 @@ class RAGService:
         if not kb_id:
             raise ValueError(f"Knowledge base not found: {kb!r}")
         try:
-            async with self._client() as rag_client:
-                resp = await rag_client.retrieve(
-                    knowledgeBaseId=kb_id,
-                    retrievalConfiguration={
-                        "vectorSearchConfiguration": {"numberOfResults": int(k)}
-                    },
-                    retrievalQuery={"text": query_text or ""},
-                )
+            # Execute with circuit breaker protection
+            resp = await self.circuit_breaker.execute(
+                self._execute_retrieve, kb_id, query_text, k
+            )
             results = []
             for r in resp.get("retrievalResults", []):
                 score = r.get("score")
@@ -170,7 +200,11 @@ class RAGService:
                 results.append({"score": score, "text": text.strip()})
             return results
         except Exception as e:
-            print("Bedrock retrieve error:", e)
+            error_str = str(e).lower()
+            if "circuit" in error_str and "open" in error_str:
+                logger.warning(f"Bedrock RAG circuit breaker open: {str(e)}")
+            else:
+                logger.error(f"Bedrock retrieve error: {e}")
             return []
 
     @observe(name="retrieve_all_from_rag", as_type="retriever")

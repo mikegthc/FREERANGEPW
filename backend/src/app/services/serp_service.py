@@ -5,7 +5,7 @@ import os
 from collections.abc import Mapping
 from pathlib import Path
 from types import TracebackType
-from typing import Any
+from typing import Any, cast
 
 import httpx
 from arq.worker import Retry
@@ -13,6 +13,7 @@ from loguru import logger
 from pydantic import BaseModel, Field, field_validator
 
 from src.app.core.config import settings
+from src.app.core.utils.circuit_breaker import CircuitBreaker
 
 # Constants
 HTTP_TIMEOUT = (
@@ -93,6 +94,7 @@ class SerpApiRequest(BaseModel):
             "google_domain": self.google_domain,
             "start": self.offset,
             "num": self.num_results,
+            "no_cache": "true",
         }
 
 
@@ -166,6 +168,16 @@ class SerpService:
         self.mock = mock
         self.worker_ctx = worker_ctx
         self._client: httpx.AsyncClient | None = None
+        # Initialize circuit breaker for SerpAPI protection
+        self.circuit_breaker = cast(
+            CircuitBreaker,
+            (
+                worker_ctx.get("serp_circuit")
+                if worker_ctx and "serp_circuit" in worker_ctx
+                else CircuitBreaker("serp-api", failure_threshold=5, recovery_timeout=60, timeout=HTTP_TIMEOUT)
+            ),
+        )
+        logger.info(f"Initialized SerpService with circuit breaker: {self.circuit_breaker.name}")
 
     @property
     def client(self) -> httpx.AsyncClient:
@@ -257,10 +269,14 @@ class SerpService:
                 if self.mock:
                     return self._get_mock_results(request)
 
-            # Make API call
+            # Make API call with circuit breaker protection
             try:
-                response = await self.client.get(
-                    "https://serpapi.com/search", params=params, timeout=HTTP_TIMEOUT, follow_redirects=True
+                response = await self.circuit_breaker.execute(
+                    self.client.get,
+                    "https://serpapi.com/search",
+                    params=params,
+                    timeout=HTTP_TIMEOUT,
+                    follow_redirects=True,
                 )
                 response.raise_for_status()
             except httpx.TimeoutException as e:
@@ -269,6 +285,12 @@ class SerpService:
             except httpx.RequestError as e:
                 logger.warning(f"SERP API request error: {str(e)}")
                 raise Retry(RETRY_DELAY)
+            except Exception as e:
+                error_str = str(e).lower()
+                if "circuit" in error_str and "open" in error_str:
+                    logger.warning(f"SERP API circuit breaker open: {str(e)}")
+                    raise Retry(defer=RETRY_DELAY * 2)
+                raise
 
             results = response.json()
 
@@ -320,9 +342,10 @@ class SerpService:
             if self.mock:
                 return self._get_mock_keywords(request)
 
-            # Make API call
+            # Make API call with circuit breaker protection
             try:
-                response = await self.client.get(
+                response = await self.circuit_breaker.execute(
+                    self.client.get,
                     "https://serpapi.com/search",
                     params=request.to_params(),
                     timeout=HTTP_TIMEOUT,
@@ -335,6 +358,12 @@ class SerpService:
             except httpx.RequestError as e:
                 logger.warning(f"SERP API request error: {str(e)}")
                 raise Retry(defer=RETRY_DELAY)
+            except Exception as e:
+                error_str = str(e).lower()
+                if "circuit" in error_str and "open" in error_str:
+                    logger.warning(f"SERP API circuit breaker open: {str(e)}")
+                    raise Retry(defer=RETRY_DELAY * 2)
+                raise
 
             results = response.json()
 
