@@ -62,7 +62,8 @@
                   <TooltipTrigger as-child>
                     <button
                       class="invisible group-hover:visible shrink-0 cursor-pointer"
-                      @click.stop="copyToClipboard(competitor.title)">
+                      @click.stop="copyToClipboard(competitor.title)"
+                      aria-label="Copy to clipboard">
                       <LucideCopy class="w-4 h-4" />
                     </button>
                   </TooltipTrigger>
@@ -77,9 +78,8 @@
                   <TooltipTrigger as-child>
                     <button
                       class="invisible group-hover:visible shrink-0 cursor-pointer"
-                      @click.stop="
-                        copyToClipboard(competitor.meta_description)
-                      ">
+                      @click.stop="copyToClipboard(competitor.meta_description)"
+                      aria-label="Copy to clipboard">
                       <LucideCopy class="w-4 h-4" />
                     </button>
                   </TooltipTrigger>
@@ -107,7 +107,8 @@
                       @click="copyToClipboard(heading.text)"
                       class="text-left text-xs color-text-muted px-2 py-1 h-6 flex invisible group-hover:visible cursor-pointer"
                       size="sm"
-                      variant="link">
+                      variant="link"
+                      aria-label="Copy to clipboard">
                       <LucideCopy
                         class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
                     </Button>

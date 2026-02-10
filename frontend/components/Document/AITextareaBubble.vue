@@ -231,13 +231,10 @@
 import {
   LucideArrowRight,
   LucideArrowUp,
-  LucideCheckCheck,
   LucideChevronRight,
   LucideEqual,
   LucideMenu,
   LucideMic,
-  LucideMinus,
-  LucidePlus,
   LucideRefreshCcw,
   LucideRefreshCcwDot,
   LucideSearch,

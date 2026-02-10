@@ -5,7 +5,8 @@
         <div class="flex items-center gap-2 max-w-[300px]">
           <NuxtLink
             to="/?page=content_optimizer"
-            class="flex w-9 h-9 justify-center items-center rounded-md shadow-sm hover:bg-accent">
+            class="flex w-9 h-9 justify-center items-center rounded-md shadow-sm hover:bg-accent"
+            aria-label="Back to content optimizer">
             <LucideArrowLeft class="w-4 h-4" />
           </NuxtLink>
           <div class="flex flex-col gap-0.5 overflow-hidden">
@@ -22,7 +23,9 @@
                 <TooltipProvider v-if="contentStore.document?.language">
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <button class="cursor-help">
+                      <button
+                        class="cursor-help"
+                        aria-label="Language">
                         {{ contentStore.document?.language }}
                       </button>
                     </TooltipTrigger>
@@ -40,7 +43,9 @@
                 <TooltipProvider v-if="contentStore.document?.country">
                   <Tooltip>
                     <TooltipTrigger as-child>
-                      <button class="cursor-help w-3.5 h-3.5">
+                      <button
+                        class="cursor-help w-3.5 h-3.5"
+                        aria-label="Country">
                         <span
                           style="width: 16px; height: 16px"
                           :class="`overflow-hidden h-4 rounded-full fi fis fi-${(
@@ -94,12 +99,12 @@
             @update:model-value="">
             <TabsList class="grid w-full grid-cols-2">
               <TabsTrigger
-                class="px-2 h-7 w-[68px] rounded text-xs transition-colors"
+                class="px-2 h-7 w-[68px] rounded text-xs text-primary transition-colors"
                 value="brief">
                 Brief
               </TabsTrigger>
               <TabsTrigger
-                class="px-2 h-7 w-[68px] rounded text-xs transition-colors"
+                class="px-2 h-7 w-[68px] rounded text-xs text-primary transition-colors"
                 value="editor">
                 Editor
               </TabsTrigger>
@@ -119,6 +124,7 @@
                 variant="outline"
                 size="sm"
                 class="w-9 h-9 justify-center items-center"
+                aria-label="Toggle Export Menu"
                 :disabled="exportingPdf">
                 <LucideEllipsis
                   class="w-4 h-4"

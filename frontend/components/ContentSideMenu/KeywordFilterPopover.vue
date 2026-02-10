@@ -5,7 +5,8 @@
         variant="outline"
         size="sm"
         class="relative !h-7 !w-7 !p-0 shrink-0"
-        :class="{ 'bg-accent': hasActiveFilters }">
+        :class="{ 'bg-accent': hasActiveFilters }"
+        aria-label="Keyword filters">
         <LucideSlidersHorizontal class="w-4 h-4" />
 
         <span

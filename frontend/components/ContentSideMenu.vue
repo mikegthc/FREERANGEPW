@@ -30,6 +30,7 @@
                 'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white ':
                   sideMenu === 'structure'
               }"
+              aria-label="Toggle Structure Side Menu"
               @click="toggleSideMenu('structure')">
               <LucideShapes class="w-4 h-4 shrink-0" />
             </Button>
@@ -52,6 +53,7 @@
                 'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white ':
                   sideMenu === 'heading'
               }"
+              aria-label="Toggle Headings Side Menu"
               @click="toggleSideMenu('heading')">
               <LucideHeading1 class="w-4 h-4 shrink-0" />
             </Button>
@@ -69,12 +71,13 @@
         <Tooltip>
           <TooltipTrigger as-child>
             <Button
-              @click="toggleSideMenu('keywords')"
               class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers hover:text-white rounded-md border color-border"
               :class="{
                 'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white  ':
                   sideMenu === 'keywords'
-              }">
+              }"
+              aria-label="Toggle Keywords Side Menu"
+              @click="toggleSideMenu('keywords')">
               <LucideTextSelect class="w-4 h-4 shrink-0" />
             </Button>
           </TooltipTrigger>
@@ -91,12 +94,13 @@
         <Tooltip>
           <TooltipTrigger as-child>
             <Button
-              @click="toggleSideMenu('competitors')"
               class="flex w-9 h-9 justify-center items-center bg-white dark:bg-zinc-900 text-zinc-900 dark:text-white hover:color-bg-primary hover:color-text-invers hover:text-white rounded-md border color-border"
               :class="{
                 'text-white bg-zinc-900 dark:text-zinc-900 dark:bg-white  ':
                   sideMenu === 'competitors'
-              }">
+              }"
+              aria-label="Toggle Competitors Side Menu"
+              @click="toggleSideMenu('competitors')">
               <LucideGitCompare class="w-4 h-4 shrink-0" />
             </Button>
           </TooltipTrigger>

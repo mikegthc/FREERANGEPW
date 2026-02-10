@@ -43,7 +43,8 @@
       </Sheet>
       <button
         @click="emit('onClose')"
-        class="p-2">
+        class="p-2"
+        aria-label="Close Competitors Side Menu">
         <LucideX class="w-4 h-4" />
       </button>
     </div>
@@ -60,10 +61,7 @@
 
 <script lang="ts" setup>
 import {
-  LucideCopy,
   LucideGitCompare,
-  LucideHeading1,
-  LucideLoader,
   LucideMoveDiagonal,
   LucideTextSelect,
   LucideX

@@ -5,7 +5,8 @@
       <span class="text-sm font-semibold flex-1">Headlines</span>
       <button
         @click="emit('onClose')"
-        class="px-2">
+        class="px-2"
+        aria-label="Close Headings Side Menu">
         <LucideX class="w-4 h-4" />
       </button>
     </div>
@@ -15,17 +16,17 @@
         class="w-full">
         <TabsList class="w-full flex items-stretch">
           <TabsTrigger
-            class="flex-1"
+            class="flex-1 text-primary"
             value="outline">
             Current Page
           </TabsTrigger>
           <TabsTrigger
-            class="flex-1"
+            class="flex-1 text-primary"
             value="ai-outline">
             AI Outline
           </TabsTrigger>
           <TabsTrigger
-            class="flex-1"
+            class="flex-1 text-primary"
             value="competitors">
             Competitors
           </TabsTrigger>

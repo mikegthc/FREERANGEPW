@@ -3,7 +3,8 @@
     <PopoverTrigger as-child>
       <Button
         variant="ghost"
-        class="p-0">
+        class="p-0"
+        aria-label="Keyword info">
         <div v-if="suggestion.status === 'processing'">
           <LucideLoader class="w-4 h-4 animate-spin text-muted-foreground" />
         </div>
