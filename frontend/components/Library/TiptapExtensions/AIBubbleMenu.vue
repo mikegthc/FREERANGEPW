@@ -336,7 +336,7 @@ function updateFlyoutPosition(key: string) {
 }
 let activeMenuCloseTimer: number | null = null
 
-const { keywordsAnalysis } = useContentStore()
+const contentStore = useContentStore()
 
 const tones = [
   'Authoritative',
@@ -353,7 +353,7 @@ const tones = [
 const computedCheckboxItemsSuggested = computed(() => {
   if (topNode.attrs.target_id) {
     return (
-      keywordsAnalysis?.keyword_placement_suggestions
+      contentStore.keywordsAnalysis?.keyword_placement_suggestions
         .find((item) => {
           return (
             item.heading_id.toString() === topNode.attrs.target_id.toString()
@@ -370,7 +370,7 @@ const computedCheckboxItemsSuggested = computed(() => {
 
 const computedCheckboxItems = computed(() => {
   const allItems =
-    keywordsAnalysis?.keyword_suggestions.data.map((item) => {
+    contentStore.keywordsAnalysis?.keyword_suggestions.data.map((item) => {
       return { label: item.keyword, id: item.id }
     }) || []
 

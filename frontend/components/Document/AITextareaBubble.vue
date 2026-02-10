@@ -264,7 +264,7 @@ const props = withDefaults(defineProps<Props>(), {
   isFallback: false
 })
 
-const { keywordsAnalysis } = useContentStore()
+const contentStore = useContentStore()
 
 const inputRef = ref<HTMLInputElement>()
 const promptInput = ref('')
@@ -369,7 +369,7 @@ const searchQuery = ref('')
 
 const computedCheckboxItems = computed(
   () =>
-    keywordsAnalysis?.keyword_suggestions.data
+    contentStore.keywordsAnalysis?.keyword_suggestions.data
       .filter((item) => item.suggested)
       .map((item) => {
         return { label: item.keyword, id: item.id }
