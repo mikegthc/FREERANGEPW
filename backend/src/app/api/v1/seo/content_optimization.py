@@ -3309,7 +3309,7 @@ async def _generate_ai_headlines(
             user_id=current_user.id,
             document_id=db_content_optimization.id,
             amount=settings.COST_PER_CONT_OPT_GEN_HEADLINES,
-            operation=SpendingOperation.CONTENT_OPTIMIZATION_GENERATE_HEADLINES,
+            operation=SpendingOperation.CONT_OPT_GEN_HEADLINES,
         ),
     )
 
