@@ -140,12 +140,12 @@
             v-model="mode">
             <TabsList class="grid w-full grid-cols-2">
               <TabsTrigger
-                class="px-2 h-7 w-[68px] rounded text-xs transition-colors"
+                class="px-2 h-7 w-[68px] rounded text-xs text-primary transition-colors"
                 value="edit">
                 Edit
               </TabsTrigger>
               <TabsTrigger
-                class="px-2 h-7 w-[68px] rounded text-xs transition-colors"
+                class="px-2 h-7 w-[68px] rounded text-xs text-primary transition-colors"
                 value="preview">
                 Preview
               </TabsTrigger>
