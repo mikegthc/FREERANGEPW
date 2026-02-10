@@ -114,7 +114,7 @@
                           " />
                         <label
                           :for="`checkbox_${item.id}`"
-                          class="flex items-center min-h-8 py-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                          class="flex flex-1 items-center min-h-8 py-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                           {{ item.label }}
                         </label>
                       </li>
@@ -148,7 +148,7 @@
                           " />
                         <label
                           :for="`checkbox_${item.id}`"
-                          class="flex items-center min-h-8 py-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                          class="flex flex-1 items-center min-h-8 py-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                           {{ item.label }}
                         </label>
                       </li>

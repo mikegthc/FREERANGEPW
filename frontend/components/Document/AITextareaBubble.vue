@@ -91,7 +91,7 @@
                 @mouseenter="handleMenuEnter('item1')">
                 <div
                   v-show="activeMenuKey === 'item1'"
-                  class="w-[17rem] rounded-md color-bg shadow-xl border">
+                  class="w-[296px] rounded-md color-bg shadow-xl border">
                   <div class="p-2 border-b">
                     <div class="relative">
                       <LucideSearch
@@ -128,7 +128,7 @@
                             " />
                           <label
                             :for="`checkbox_${item.id}`"
-                            class="flex items-center min-h-8 py-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                            class="flex flex-1 items-center min-h-8 py-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                             {{ item.label }}
                           </label>
                         </li>
@@ -150,7 +150,7 @@
                     class="p-2"
                     v-show="selectedCheckboxes.length > 0">
                     <button
-                      class="flex items-center justify-between h-11 py-2 px-4 shadow rounded-md text-white bg-purple-600 w-full"
+                      class="w-full flex items-center justify-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm rounded-md transition-colors"
                       @click="rewriteWithKeywords">
                       Rewrite with selected keywords
                       <LucideArrowRight
@@ -263,6 +263,18 @@ const props = withDefaults(defineProps<Props>(), {
   resultStep: 0,
   isFallback: false
 })
+
+watch(
+  () => props.showBubble,
+  (newVal) => {
+    if (newVal) {
+      selectedCheckboxes.value = []
+      promptInput.value = ''
+      activeMenuKey.value = null
+      searchQuery.value = ''
+    }
+  }
+)
 
 const contentStore = useContentStore()
 
