@@ -189,7 +189,6 @@ const shareLink = computed(() => {
 })
 
 const resendInvite = async (email: string, sharedDocumentIndex: number) => {
-  console.log('resendInvite', email, sharedDocumentIndex)
   inviteByEmail(email, sharedDocumentIndex)
 }
 

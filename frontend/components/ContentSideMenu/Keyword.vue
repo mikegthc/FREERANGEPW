@@ -320,11 +320,6 @@ const filteredKeywords = computed(() => {
     }
   }
 
-  console.log(filtered)
-  console.log(rankabilityFilters.value)
-  console.log(opportunityFilters.value)
-  console.log(strategicFitFilters.value)
-
   // Filter by rankability
   if (rankabilityFilters.value.length > 0) {
     filtered = filtered.filter((k: any) =>
@@ -374,7 +369,6 @@ const focusKeywordRecomendedCount = computed(() => {
 })
 
 const sheetOpen = async (openState: boolean) => {
-  console.log('sheetOpen', openState)
   if (openState === false) {
     sheetOpenState.value = false
     if (tableDataChanged.value === true) {
@@ -430,7 +424,6 @@ const applyFilters = (filters: {
   opportunityFilters: MetricLevel[]
   strategicFitFilters: MetricLevel[]
 }) => {
-  console.log(filters)
   rankabilityFilters.value = filters.rankabilityFilters
   opportunityFilters.value = filters.opportunityFilters
   strategicFitFilters.value = filters.strategicFitFilters

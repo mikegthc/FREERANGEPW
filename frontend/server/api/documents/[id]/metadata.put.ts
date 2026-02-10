@@ -6,8 +6,6 @@ export default defineEventHandler(async (event) => {
   // Get auth token from cookies
   const authCookie = getCookie(event, 'auth_token')
 
-  console.log(`[DEBUG] API: metadata.put.ts called with id=${id}`)
-
   try {
     const data = await $fetch(`${config.backendUrl}/documents/${id}/metadata`, {
       method: 'PUT',
@@ -18,7 +16,6 @@ export default defineEventHandler(async (event) => {
       }
     })
 
-    console.log(`[DEBUG] API: metadata.put.ts success`)
     return data
   } catch (error: any) {
     console.error(`[DEBUG] API: Error updating section text:`, error)

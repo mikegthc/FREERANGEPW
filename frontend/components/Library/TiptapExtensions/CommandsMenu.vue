@@ -1353,8 +1353,6 @@ const isConfirmCloseDialogOpen = ref(false)
 watch(
   () => step.value,
   (m) => {
-    console.log('activeMenu changed to:', m)
-
     if (m === 'ai-result' || m === 'ai-suggestions') enableBubbleClickBlocker()
     else disableBubbleClickBlocker()
   }
@@ -1365,9 +1363,7 @@ function enableBubbleClickBlocker() {
   if (bubbleClickBlocker) return
 
   bubbleClickBlocker = (event: PointerEvent) => {
-    console.log('bubbleClickBlocker')
     const bubble = document.querySelector('.commands-menu-wrapper')
-    console.log(bubble)
     if (!bubble) return
 
     // click INSIDE → allow

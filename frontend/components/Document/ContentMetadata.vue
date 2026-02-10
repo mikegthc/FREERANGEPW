@@ -201,7 +201,6 @@ onMounted(() => {
   }
   // Mark initial load as complete after setting values and resize textareas
   nextTick(() => {
-    console.log('initial load complete')
     isInitialLoad.value = false
     // Resize textareas after initial content is loaded with a timeout to ensure DOM is ready
     setTimeout(() => {
@@ -675,13 +674,11 @@ onMounted(() => {
 
 // Confirm dialog actions
 const handleConfirmContinue = () => {
-  console.log('handleConfirmContinue')
   isConfirmCloseDialogOpen.value = false
   confirmField.value = null
 }
 
 const handleConfirmDiscard = () => {
-  console.log('handleConfirmDiscard')
   if (confirmField.value) {
     resetBubbleState(confirmField.value)
   }

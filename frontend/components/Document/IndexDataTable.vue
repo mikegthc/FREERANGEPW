@@ -515,8 +515,6 @@ watch(
   mode,
   async (newMode, oldMode) => {
     if (newMode !== oldMode) {
-      console.log(`[DEBUG] Mode changed from ${oldMode} to ${newMode}`)
-
       // Don't reset filters - keep them persistent across mode switches
       // filteredLanguage.value = ''
       // filteredStatus.value = ''
@@ -921,7 +919,6 @@ const documentCreated = async (payload: {
   tenant_id?: string
 }) => {
   const { document_id, tenant_id } = payload
-  console.log(`[DEBUG] Document created with ID: ${document_id}`)
 
   // Change tenant filter state
   if (tenant_id != undefined && tenant_id != tenantID.value) {
@@ -938,7 +935,6 @@ const contentDocumentCreated = async (payload: {
   with_brief?: boolean
 }) => {
   const { document_id, with_brief } = payload
-  console.log(`[DEBUG] Content document created with ID: ${document_id}`)
 
   // Use store method to handle content document creation and start fake processing
   await contentsStore.handleContentDocumentCreated(document_id, with_brief)
@@ -996,7 +992,6 @@ const handleRename = async (payload: any) => {
 
   if (mode.value === 'seo_brief') {
     await DocumentService.updateDocument(documentId.toString(), payload)
-    console.log(documentId.toString())
     documentStore.updateDocument(documentId.toString(), payload)
   } else {
     await DocumentService.updateContentDocument(documentId, payload)

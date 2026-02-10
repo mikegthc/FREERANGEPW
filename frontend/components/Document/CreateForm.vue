@@ -91,10 +91,6 @@ const onSubmit = form.handleSubmit(async (values) => {
     }
     const data_id: number | null = await createDocument(values)
     if (data_id) {
-      console.log(
-        `[DEBUG] Document created with ID: ${data_id}, emitting event`
-      )
-
       // Process the document automatically after creation
       await processDocument(data_id.toString())
       eventbus.emit('documentCreated', {
@@ -125,7 +121,6 @@ const toggleDialog = async () => {
   isOpen.value = !isOpen.value
 
   const check = await fetch('/api/auth/token-valid')
-  console.log(check.status)
 
   if (check.status === 401) {
     toast({

@@ -28,7 +28,6 @@ const userInitials = getInitials(userData.value?.name ?? '')
 const logout = () => {
   try {
     $auth.logout()
-    console.log('Logout')
   } catch (error) {
     // Handle logout error
     console.error('Logout failed:', error)

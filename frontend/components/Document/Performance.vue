@@ -538,16 +538,6 @@ const formatMarkdownContent = (content: any): string => {
   }
 }
 
-// For debugging purposes
-const debugMode = ref(process.env.NODE_ENV === 'development')
-
-const logPerformanceData = () => {
-  console.log('Performance Data:', props.data)
-  if (props.data?.ai_insights) {
-    console.log('AI Insights:', props.data.ai_insights)
-  }
-}
-
 const getAIInsights = (data: DocumentPerformance | null): string => {
   if (!data) return 'No insights available'
 

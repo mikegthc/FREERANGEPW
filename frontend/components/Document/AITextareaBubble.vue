@@ -308,7 +308,6 @@ const changeTone = (tone: string) => {
 }
 
 const handleReplace = (value: string) => {
-  console.log('handleReplace', value)
   emit('replace', value)
 }
 

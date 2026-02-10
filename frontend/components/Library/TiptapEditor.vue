@@ -2,16 +2,16 @@
   <div class="flex-1 editor-container relative h-full flex flex-col">
     <LibraryTiptapExtensionsMenu
       v-if="editor && false"
-      :editor="(editor as Editor)" />
+      :editor="editor as Editor" />
     <LibraryTiptapExtensionsBubbleMenu
-      :editor="(editor as Editor)"
+      :editor="editor as Editor"
       @scroll-to-selection="handleScrollToSelection"
       @open-link-popover="handleOpenLinkPopover"
       v-if="editor" />
 
     <LinkPopover
       v-if="editor"
-      :editor="(editor as Editor)"
+      :editor="editor as Editor"
       :is-open="isLinkPopoverOpen"
       :link-element="clickedLinkElement"
       :link-href="clickedLinkHref"
@@ -30,7 +30,7 @@
             ref="editorContainer">
             <div class="pl-12">
               <EditorContent
-                :editor="(editor as Editor)"
+                :editor="editor as Editor"
                 id="tiptap_editor" />
             </div>
             <div
@@ -143,7 +143,6 @@ const handleOpenLinkPopover = (position: { top: number; left: number }) => {
 }
 
 function updateElementPositions() {
-  console.log('updateElementPositions')
   if (!editorContainer.value || !editor.value) return
 
   const newTags: TagItem[] = []

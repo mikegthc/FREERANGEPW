@@ -417,7 +417,6 @@ const sheetOpen = (openState: boolean) => {
 const advancedDataTableRef = ref<any>(null)
 
 const newKeywordsAdded = (taskResponse: TaskResponse) => {
-  console.log(taskResponse)
   const jobID = taskResponse.job_id
   const keywords = taskResponse.keywords
   loadingTable.value = true
@@ -430,7 +429,6 @@ const newKeywordsAdded = (taskResponse: TaskResponse) => {
     const response = await DocumentService.taskInfo(jobID)
 
     if (response.status === 'complete') {
-      console.log('complete')
       try {
         const responseKeywords = await DocumentService.getKeywordsByIDs(
           document_id,
@@ -471,9 +469,8 @@ const pollRecalculatePlacements = async (jobID: string) => {
     })
 
     // Fetch the updated keyword analysis data
-    const { data: updatedData, error } = await getDocumentKeywordAnalysis(
-      document_id
-    )
+    const { data: updatedData, error } =
+      await getDocumentKeywordAnalysis(document_id)
 
     // Check if we have non-empty placement suggestions
     if (

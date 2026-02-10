@@ -190,7 +190,6 @@ const activeFilterCount = computed(() => {
 })
 
 function toggleRankabilityFilter(value: MetricLevel, checked: boolean) {
-  console.log('toggleRankabilityFilter', value, checked)
   toggleFilter(rankabilityFilters, value, checked)
 }
 

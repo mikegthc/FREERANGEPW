@@ -98,7 +98,6 @@ const focusKeywordAverageUsage = computed(() => {
     (item) => item.keyword === contentStore.document?.focus_keyword
   )
   if (!keyword) return 0
-  console.log(keyword.values)
   return getAvarageCompetitors(keyword?.values)
 })
 
