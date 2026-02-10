@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import type { Editor } from '@tiptap/core'
-import { LucideArrowDown, LucideArrowUp, LucideTrash } from 'lucide-vue-next'
+import {
+  LucideArrowDown,
+  LucideArrowUp,
+  LucideChevronDownSquare,
+  LucideChevronUpSquare,
+  LucideTrash
+} from 'lucide-vue-next'
 
 const props = defineProps<{
   editor: Editor
@@ -45,21 +51,28 @@ function fillEmptyTableCells(editor: Editor) {
   }
   if (!table || tablePos === null) return
   const schema = state.schema
-  const replacements: { from: number; to: number; node: ReturnType<typeof schema.nodes.tableCell.create> }[] = []
+  const replacements: {
+    from: number
+    to: number
+    node: any
+  }[] = []
   table.descendants((node, pos) => {
     if (node.type.name === 'tableCell' && node.content.size === 0) {
       const from = tablePos! + pos
       replacements.push({
         from,
         to: from + node.nodeSize,
-        node: schema.nodes.tableCell.create(node.attrs, schema.nodes.paragraph.create())
+        node: schema.nodes.tableCell!.create(
+          node.attrs,
+          schema.nodes.paragraph!.create()
+        )
       })
     }
   })
   if (replacements.length === 0) return
   const tr = state.tr
   for (let i = replacements.length - 1; i >= 0; i--) {
-    const { from, to, node } = replacements[i]
+    const { from, to, node } = replacements[i]!
     tr.replaceWith(from, to, node)
   }
   view.dispatch(tr)
@@ -82,7 +95,31 @@ function runAtCell(fn: () => void, fillEmptyCells = false) {
     class="absolute flex flex-col w-80 bg-white border rounded-md shadow-xl z-50 items-start"
     :style="style()">
     <button
-      @click="runAtCell(() => editor.chain().focus().addRowBefore().run(), true)"
+      @click="
+        runAtCell(
+          () => (editor.chain().focus() as any).moveRowRelative('up').run(),
+          true
+        )
+      "
+      class="flex items-center justify-start w-full p-2 gap-2">
+      <LucideChevronUpSquare class="w-4 h-4" />
+      Move row up
+    </button>
+    <button
+      @click="
+        runAtCell(
+          () => (editor.chain().focus() as any).moveRowRelative('down').run(),
+          true
+        )
+      "
+      class="flex items-center justify-start w-full p-2 gap-2">
+      <LucideChevronDownSquare class="w-4 h-4" />
+      Move row down
+    </button>
+    <button
+      @click="
+        runAtCell(() => editor.chain().focus().addRowBefore().run(), true)
+      "
       class="flex items-center justify-start w-full p-2 gap-2">
       <LucideArrowUp class="w-4 h-4" />
       Insert row above

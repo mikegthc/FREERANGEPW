@@ -16,6 +16,21 @@ const openRect = ref<DOMRect | null>(null)
 const openCellPos = ref<number | null>(null)
 const dropdownOpen = ref<MenuType>(null)
 
+const isDragging = ref(false)
+const dragSourceIndex = ref<number | null>(null)
+const dragCurrentIndex = ref<number | null>(null)
+const dragType = ref<MenuType>(null)
+const dragPointerStart = ref<{ x: number; y: number } | null>(null)
+const dragTable = ref<HTMLTableElement | null>(null)
+const dragCellPos = ref<number | null>(null)
+const indicatorRect = ref<{
+  top: number
+  left: number
+  width: number
+  height: number
+} | null>(null)
+let activePointerId: number | null = null
+
 const triggerRef = ref<HTMLElement | null>(null)
 const dropdownRef = ref<HTMLElement | null>(null)
 /** DOM we attached listeners to; used for cleanup without touching editor.view (which can throw) */
@@ -24,6 +39,7 @@ const editorDomRef = ref<HTMLElement | null>(null)
 const OFFSET = 6
 const TRIGGER_SIZE = 24
 const TRIGGER_OFFSET = -8
+const DRAG_THRESHOLD = 4
 
 function onMouseMove(e: MouseEvent) {
   const cell = (e.target as HTMLElement)?.closest('td, th')
@@ -83,6 +99,265 @@ function closeDropdown() {
   dropdownOpen.value = null
   openRect.value = null
   openCellPos.value = null
+}
+
+function resetDragState() {
+  isDragging.value = false
+  dragSourceIndex.value = null
+  dragCurrentIndex.value = null
+  dragType.value = null
+  dragPointerStart.value = null
+  dragTable.value = null
+  dragCellPos.value = null
+  indicatorRect.value = null
+  activePointerId = null
+}
+
+function getRowIndexFromCell(cell: HTMLElement): number | null {
+  const row = cell.closest('tr') as HTMLTableRowElement | null
+  const table = row?.closest('table') as HTMLTableElement | null
+  if (!row || !table) return null
+  const rows = Array.from(table.rows as HTMLCollectionOf<HTMLTableRowElement>)
+  const index = rows.indexOf(row)
+  return index === -1 ? null : index
+}
+
+function getColumnIndexFromCell(cell: HTMLElement): number | null {
+  const htmlCell = cell as HTMLTableCellElement
+  if (typeof htmlCell.cellIndex !== 'number') return null
+  return htmlCell.cellIndex
+}
+
+function computeRowIndexFromPointerY(clientY: number): number | null {
+  const table = dragTable.value
+  if (!table || !table.rows) return null
+  const rows = Array.from(table.rows)
+  if (!rows.length) return null
+
+  let targetIndex = rows.length - 1
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]!.getBoundingClientRect()
+    const middleY = r.top + r.height / 2
+    if (clientY < middleY) {
+      targetIndex = i
+      break
+    }
+  }
+  return targetIndex
+}
+
+function computeColumnIndexFromPointerX(clientX: number): number | null {
+  const table = dragTable.value
+  if (!table || !table.rows || table.rows.length === 0) return null
+  const rowsArray = Array.from(
+    table.rows as HTMLCollectionOf<HTMLTableRowElement>
+  )
+  const firstRow = rowsArray[0]
+  if (!firstRow) return null
+
+  const cells = Array.from(firstRow.cells)
+  if (!cells.length) return null
+
+  let targetIndex = cells.length - 1
+  for (let i = 0; i < cells.length; i++) {
+    const r = cells[i]!.getBoundingClientRect()
+    const middleX = r.left + r.width / 2
+    if (clientX < middleX) {
+      targetIndex = i
+      break
+    }
+  }
+  return targetIndex
+}
+
+function updateIndicatorForRow(index: number | null) {
+  const table = dragTable.value
+  if (
+    table &&
+    table.rows &&
+    table.rows.length > 0 &&
+    index != null &&
+    index >= 0 &&
+    index < table.rows.length
+  ) {
+    const rows = Array.from(
+      table.rows as HTMLCollectionOf<HTMLTableRowElement>
+    )
+    const row = rows[index]
+    if (!row) {
+      indicatorRect.value = null
+      return
+    }
+    const r = row.getBoundingClientRect()
+    indicatorRect.value = {
+      top: r.top,
+      left: r.left,
+      width: r.width,
+      height: r.height
+    }
+  } else {
+    indicatorRect.value = null
+  }
+}
+
+function updateIndicatorForColumn(index: number | null) {
+  const table = dragTable.value
+  if (
+    table &&
+    table.rows &&
+    table.rows.length > 0 &&
+    index != null &&
+    index >= 0
+  ) {
+    const rows = Array.from(
+      table.rows as HTMLCollectionOf<HTMLTableRowElement>
+    )
+    const firstRow = rows[0]
+    if (!firstRow || index >= firstRow.cells.length) {
+      indicatorRect.value = null
+      return
+    }
+
+    const cell = firstRow.cells[index]
+    if (!cell) {
+      indicatorRect.value = null
+      return
+    }
+    const cellRect = cell.getBoundingClientRect()
+    const tableRect = table.getBoundingClientRect()
+
+    indicatorRect.value = {
+      top: tableRect.top,
+      left: cellRect.left,
+      width: cellRect.width,
+      height: tableRect.height
+    }
+  } else {
+    indicatorRect.value = null
+  }
+}
+
+function onGlobalPointerMove(e: PointerEvent) {
+  if (activePointerId !== null && e.pointerId !== activePointerId) return
+  if (!dragPointerStart.value || !dragType.value) return
+
+  const dx = e.clientX - dragPointerStart.value.x
+  const dy = e.clientY - dragPointerStart.value.y
+
+  if (!isDragging.value) {
+    if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return
+    isDragging.value = true
+  }
+
+  if (dragType.value === 'row') {
+    const idx = computeRowIndexFromPointerY(e.clientY)
+    if (idx != null) {
+      dragCurrentIndex.value = idx
+      updateIndicatorForRow(idx)
+    }
+  } else if (dragType.value === 'column') {
+    const idx = computeColumnIndexFromPointerX(e.clientX)
+    if (idx != null) {
+      dragCurrentIndex.value = idx
+      updateIndicatorForColumn(idx)
+    }
+  }
+}
+
+function finishDragReorder() {
+  if (
+    !isDragging.value ||
+    dragSourceIndex.value == null ||
+    dragCurrentIndex.value == null ||
+    dragType.value == null
+  ) {
+    return
+  }
+
+  if (!props.editor) return
+
+  const chain: any = props.editor.chain().focus()
+
+  if (dragCellPos.value != null) {
+    chain.setTextSelection({ from: dragCellPos.value, to: dragCellPos.value })
+  }
+
+  if (dragType.value === 'row') {
+    chain
+      .moveRow({
+        fromIndex: dragSourceIndex.value,
+        toIndex: dragCurrentIndex.value
+      })
+      .run()
+  } else if (dragType.value === 'column') {
+    chain
+      .moveColumn({
+        fromIndex: dragSourceIndex.value,
+        toIndex: dragCurrentIndex.value
+      })
+      .run()
+  }
+}
+
+function removeGlobalPointerListeners() {
+  window.removeEventListener('pointermove', onGlobalPointerMove)
+  window.removeEventListener('pointerup', onGlobalPointerUp)
+  window.removeEventListener('pointercancel', onGlobalPointerUp)
+}
+
+function onGlobalPointerUp(e: PointerEvent) {
+  if (activePointerId !== null && e.pointerId !== activePointerId) {
+    return
+  }
+
+  window.getSelection()?.removeAllRanges()
+
+  const wasDragging = isDragging.value
+
+  if (wasDragging) {
+    finishDragReorder()
+  } else {
+    // Treat as click (open dropdown) when there was no drag
+    openDropdown()
+  }
+
+  removeGlobalPointerListeners()
+  resetDragState()
+}
+
+function onTriggerPointerDown(e: PointerEvent) {
+  if (!hoveredCell.value || !menuType.value) return
+  if (!props.editor?.view) return
+
+  const cell = hoveredCell.value as HTMLElement
+  const table = cell.closest('table') as HTMLTableElement | null
+  if (!table) return
+
+  const rowIndex =
+    menuType.value === 'row' ? getRowIndexFromCell(cell) : null
+  const colIndex =
+    menuType.value === 'column' ? getColumnIndexFromCell(cell) : null
+
+  const sourceIndex = menuType.value === 'row' ? rowIndex : colIndex
+  if (sourceIndex == null) return
+
+  const view = props.editor.view
+  const pos = view.posAtDOM(cell as Node, 0)
+
+  activePointerId = e.pointerId
+  dragPointerStart.value = { x: e.clientX, y: e.clientY }
+  dragType.value = menuType.value
+  dragSourceIndex.value = sourceIndex
+  dragCurrentIndex.value = sourceIndex
+  dragTable.value = table
+  dragCellPos.value = pos + 1
+  isDragging.value = false
+
+  window.addEventListener('pointermove', onGlobalPointerMove)
+  window.addEventListener('pointerup', onGlobalPointerUp)
+  window.addEventListener('pointercancel', onGlobalPointerUp)
+
+  e.preventDefault()
 }
 
 function onDocumentClick(e: MouseEvent) {
@@ -172,6 +447,7 @@ onBeforeUnmount(() => {
   const dom = editorDomRef.value
   if (dom) detachListeners(dom)
   document.removeEventListener('click', onDocumentClick, true)
+  removeGlobalPointerListeners()
 })
 </script>
 
@@ -184,7 +460,7 @@ onBeforeUnmount(() => {
     class="table-menu-trigger"
     :style="triggerButtonStyle()"
     :aria-label="menuType === 'row' ? 'Row options' : 'Column options'"
-    @click="openDropdown">
+    @pointerdown="onTriggerPointerDown">
     <span
       class="table-menu-trigger-icon"
       aria-hidden="true">
@@ -209,6 +485,17 @@ onBeforeUnmount(() => {
       :cell-pos="openCellPos"
       @close="closeDropdown" />
   </div>
+
+  <!-- Drag destination indicator -->
+  <div
+    v-if="indicatorRect"
+    class="table-dnd-indicator"
+    :style="{
+      top: `${indicatorRect.top}px`,
+      left: `${indicatorRect.left}px`,
+      width: `${indicatorRect.width}px`,
+      height: `${indicatorRect.height}px`
+    }" />
 </template>
 
 <style scoped>
@@ -227,6 +514,10 @@ onBeforeUnmount(() => {
   transition: background-color 0.15s, color 0.15s;
 }
 
+.table-menu-trigger:active {
+  cursor: grabbing;
+}
+
 .table-menu-trigger:hover {
   background: #f1f5f9;
   color: #0f172a;
@@ -241,5 +532,14 @@ onBeforeUnmount(() => {
   position: fixed;
   z-index: 100;
   /* Position is set by child TableRowMenu/TableColumnMenu */
+}
+
+.table-dnd-indicator {
+  position: fixed;
+  pointer-events: none;
+  border: 2px solid #4f46e5;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.4);
+  z-index: 98;
 }
 </style>

@@ -10,7 +10,7 @@
       v-if="editor" />
 
     <LibraryTiptapExtensionsTableMenu
-      :editor="editor"
+      :editor="(editor as Editor)"
       v-if="editor" />
 
     <LinkPopover
@@ -57,7 +57,7 @@
 <script setup lang="ts">
 import { Editor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
-import { Table } from '@tiptap/extension-table'
+import { TableWithReorder } from './TiptapExtensions/TableWithReorder'
 import { TableRow } from '@tiptap/extension-table-row'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
@@ -314,7 +314,7 @@ onMounted(() => {
           }
         })
       }),
-      Table.configure({
+      TableWithReorder.configure({
         resizable: true
       }),
       TableRow,
@@ -416,9 +416,6 @@ onMounted(() => {
         }
       }
     })
-
-    // Table button
-    currentEditor.view.dom.addEventListener('mousemove', onMouseMove)
   }
 
   window.addEventListener('resize', updateElementPositionsThrottled)
@@ -444,39 +441,6 @@ const getEditorHTML = () => {
 }
 
 defineExpose({ getEditorHTML })
-
-// Table menu
-type MenuType = 'row' | 'column' | null
-
-const menuType = ref<MenuType>(null)
-const rect = ref<DOMRect | null>(null)
-
-const OFFSET = 6
-
-function onMouseMove(e: MouseEvent) {
-  const cell = (e.target as HTMLElement)?.closest('td, th')
-  if (!cell) {
-    menuType.value = null
-    return
-  }
-
-  const r = cell.getBoundingClientRect()
-
-  const nearLeft = e.clientX - r.left < OFFSET
-  const nearRight = r.right - e.clientX < OFFSET
-  const nearTop = e.clientY - r.top < OFFSET
-  const nearBottom = r.bottom - e.clientY < OFFSET
-
-  if (nearLeft || nearRight) {
-    menuType.value = 'column'
-    rect.value = r
-  } else if (nearTop || nearBottom) {
-    menuType.value = 'row'
-    rect.value = r
-  } else {
-    menuType.value = null
-  }
-}
 </script>
 
 <style>
