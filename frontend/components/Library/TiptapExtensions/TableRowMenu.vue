@@ -1,6 +1,6 @@
 <template>
   <div
-    class="absolute flex flex-col w-80 bg-white border rounded-md shadow-xl z-50 items-start"
+    class="w-60 color-bg color-border border flex flex-col rounded-md relative shadow-xl text-sm p-1"
     :style="style()">
     <button
       @click="
@@ -9,7 +9,7 @@
           true
         )
       "
-      class="flex items-center justify-start w-full p-2 gap-2">
+      class="flex items-center justify-start w-full p-2 gap-2 hover:bg-accent cursor-pointer">
       <LucideChevronUpSquare class="w-4 h-4" />
       Move row up
     </button>
@@ -20,7 +20,7 @@
           true
         )
       "
-      class="flex items-center justify-start w-full p-2 gap-2">
+      class="flex items-center justify-start w-full p-2 gap-2 hover:bg-accent cursor-pointer">
       <LucideChevronDownSquare class="w-4 h-4" />
       Move row down
     </button>
@@ -28,25 +28,25 @@
       @click="
         runAtCell(() => editor.chain().focus().addRowBefore().run(), true)
       "
-      class="flex items-center justify-start w-full p-2 gap-2">
+      class="flex items-center justify-start w-full p-2 gap-2 hover:bg-accent cursor-pointer">
       <LucideArrowUp class="w-4 h-4" />
       Insert row above
     </button>
     <button
       @click="runAtCell(() => editor.chain().focus().addRowAfter().run(), true)"
-      class="flex items-center justify-start w-full p-2 gap-2">
+      class="flex items-center justify-start w-full p-2 gap-2 hover:bg-accent cursor-pointer">
       <LucideArrowDown class="w-4 h-4" />
       Insert row below
     </button>
     <button
       @click="runAtCell(() => editor.chain().focus().deleteRow().run())"
-      class="flex items-center justify-start w-full p-2 gap-2">
+      class="flex items-center justify-start w-full p-2 gap-2 hover:bg-accent cursor-pointer">
       <LucideTrash class="w-4 h-4" />
       Delete row
     </button>
     <button
       @click="runAtCell(() => editor.chain().focus().deleteTable().run())"
-      class="flex items-center justify-start w-full p-2 gap-2">
+      class="flex items-center justify-start w-full p-2 gap-2 hover:bg-accent cursor-pointer">
       <LucideTrash2 class="w-4 h-4" />
       Delete table
     </button>

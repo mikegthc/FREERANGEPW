@@ -10,7 +10,7 @@
           <nav class="flex flex-col text-sm self-stretch">
             <div class="text-zinc-500 text-xs p-2">Use AI to do more</div>
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
               type="button"
               @click="selectItem('ask-ai')">
               <LucideSparkles
@@ -19,7 +19,7 @@
               Ask AI
             </button>
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
               type="button"
               @click="generate({ operation: 'continue writing' })">
               <LucidePlay
@@ -31,7 +31,7 @@
           <div class="text-zinc-500 text-xs p-2">Basic blocks</div>
           <nav class="flex flex-col text-sm self-stretch">
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
               type="button"
               @click="toggleBlock('heading', 1)">
               <LucideHeading1
@@ -40,7 +40,7 @@
               Heading 1
             </button>
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevatedevated"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
               type="button"
               @click="toggleBlock('heading', 2)">
               <LucideHeading2
@@ -49,7 +49,7 @@
               Heading 2
             </button>
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
               type="button"
               @click="toggleBlock('heading', 3)">
               <LucideHeading3
@@ -58,7 +58,7 @@
               Heading 3
             </button>
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
               type="button"
               @click="toggleBlock('bullet-list')">
               <LucideList
@@ -67,7 +67,7 @@
               Bullet List
             </button>
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
               type="button"
               @click="toggleBlock('ordered-list')">
               <LucideListOrdered
@@ -76,7 +76,7 @@
               Numbered List
             </button>
             <button
-              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+              class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated hover:bg-accent cursor-pointer"
               type="button"
               @click="toggleBlock('table')">
               <LucideTable
