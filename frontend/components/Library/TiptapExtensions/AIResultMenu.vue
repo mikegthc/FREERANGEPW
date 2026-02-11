@@ -136,7 +136,8 @@
 
     <form
       @submit.prevent="formSubmit"
-      class="flex p-3 items-center gap-2 border-t color-border self-stretch">
+      class="flex p-3 items-center gap-2 border-t color-border self-stretch"
+      ref="formContainerRef">
       <LucideSparkles
         :size="16"
         :stroke-width="2"
@@ -187,6 +188,7 @@ const props = defineProps<{
 
 const promptInput = ref('')
 const resultContainerRef = ref<HTMLElement | null>(null)
+const formContainerRef = ref<HTMLElement | null>(null)
 const showTopFade = ref(false)
 const showBottomFade = ref(false)
 
@@ -265,7 +267,7 @@ const handleScroll = () => {
 }
 
 onMounted(() => {
-  //document.addEventListener('selectionchange', handleSelectionChange)
+  document.addEventListener('selectionchange', handleSelectionChange)
 
   const container = resultContainerRef.value
   if (!container) return
@@ -301,11 +303,22 @@ watch([() => props.result, () => props.isMultiRewrite], () => {
 
 const handleSelectionChange = () => {
   const container = resultContainerRef.value
+  const formContainer = formContainerRef.value
   if (!container) return
   const sel = window.getSelection()
   if (!sel || sel.rangeCount === 0) return
 
   const range = sel.getRangeAt(0)
+
+  // If the selection is happening inside the form (input, button, etc.),
+  // don't touch it so the input stays fully focusable/usable.
+  if (
+    formContainer &&
+    (formContainer.contains(range.startContainer) ||
+      formContainer.contains(range.endContainer))
+  ) {
+    return
+  }
 
   // If selection starts outside container
   if (!container.contains(range.startContainer)) {
@@ -328,7 +341,7 @@ const handleSelectionChange = () => {
 }
 
 onUnmounted(() => {
-  // document.removeEventListener('selectionchange', handleSelectionChange)
+  document.removeEventListener('selectionchange', handleSelectionChange)
 })
 </script>
 
