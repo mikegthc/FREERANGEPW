@@ -100,6 +100,12 @@ async def get_keywords_to_process(
         return document, keywords_to_process
 
 
+@observe(
+    name="get_keyword_embeddings",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def get_keyword_embeddings(
     ctx: MutableMapping[str, Any],
     document_id: int,
@@ -346,6 +352,12 @@ async def get_keyword_embeddings(
         return {"status": "error", "message": error_msg}
 
 
+@observe(
+    name="get_keyword_data_from_semrush",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def get_keyword_data_from_semrush(
     ctx: Mapping[str, Any],
     document_id: int,
@@ -827,6 +839,12 @@ async def get_keyword_data_from_semrush(
         return {"status": "error", "message": error_msg}
 
 
+@observe(
+    name="get_keyword_data_from_google_ads",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def get_keyword_data_from_google_ads(
     ctx: Mapping[str, Any],
     document_id: int,
@@ -1267,6 +1285,12 @@ async def get_keyword_data_from_google_ads(
         return {"status": "error", "message": error_msg}
 
 
+@observe(
+    name="get_related_keywords_semrush",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def get_related_keywords_semrush(
     ctx: Mapping[str, Any], document_id: int, force: bool = False
 ) -> dict[str, Any]:

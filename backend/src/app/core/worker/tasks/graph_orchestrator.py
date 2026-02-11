@@ -6,11 +6,13 @@ with dependencies.
 
 import asyncio
 import json
+import uuid
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
 from arq.connections import ArqRedis
+from langfuse import get_client as get_langfuse_client
 from langfuse import observe
 from loguru import logger
 from redis.asyncio import Redis
@@ -32,12 +34,10 @@ from src.app.core.worker.constants import queue_name
 from src.app.core.worker.progress import JobProgress
 from src.app.core.worker.tasks.document_tasks_generic import (
     process_ai_insights_generic,
-    process_competitor_scraping_generic,
-    process_keyword_extraction_generic,
     process_semrush_data_generic,
-    process_serp_search_generic,
 )
 from src.app.core.worker.utils import (
+    enqueue_job_with_observability_meta,
     get_deterministic_job_id,
     get_job_status_safely,
     is_valid_key_type,
@@ -1045,7 +1045,8 @@ async def enqueue_attach_sections(redis: ArqRedis, document_id: int, force: bool
 
     # Enqueue job
     try:
-        job = await redis.enqueue_job(
+        job = await enqueue_job_with_observability_meta(
+            redis,
             "attach_missing_sections",
             document_id,
             force=force,  # Pass force parameter to the job
@@ -1102,7 +1103,8 @@ async def enqueue_page_performance(redis: ArqRedis, document_id: int, force: boo
 
     # Enqueue job
     try:
-        job = await redis.enqueue_job(
+        job = await enqueue_job_with_observability_meta(
+            redis,
             "fetch_page_performance",
             document_id,
             force_refresh=force,  # Map our force parameter to force_refresh, which is what fetch_page_performance expects
@@ -1142,6 +1144,12 @@ keyword_analysis_task_priority = [
 ]
 
 
+@observe(
+    name="process_keyword_analysis_with_graph",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def process_keyword_analysis_with_graph(ctx: Mapping[str, Any], keyword_analysis_id: int, force: bool = False) -> str:
     """Process a KeywordAnalysis document using a graph-based task orchestrator.
 
@@ -1402,6 +1410,12 @@ competitor_analysis_task_priority = [
 ]
 
 
+@observe(
+    name="process_competitor_analysis_with_graph",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def process_competitor_analysis_with_graph(ctx: Mapping[str, Any], competitor_analysis_id: int, force: bool = False) -> str:
     """Process a CompetitorAnalysis document using a graph-based task orchestrator.
 

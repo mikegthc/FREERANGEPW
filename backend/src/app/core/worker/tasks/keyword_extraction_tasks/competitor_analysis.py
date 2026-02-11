@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from arq.worker import Retry
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -22,6 +23,12 @@ from src.app.models.serp import BriefCompetitor, CompetitorPage, CompetitorSnaps
 from src.app.models.tracked_page import TrackedPage
 
 
+@observe(
+    name="calculate_competitor_usage_and_gap",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def calculate_competitor_usage_and_gap(
     ctx: Mapping[str, Any],
     document_id: int,

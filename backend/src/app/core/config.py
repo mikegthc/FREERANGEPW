@@ -24,6 +24,9 @@ except Exception as e:
     BUILD = "unknown"  # Default build date if file reading fails
 
 
+BASE_PATH = Path(__file__).parent.parent.parent.parent.resolve()
+
+
 class Settings(BaseSettings):
     """Application settings."""
 
@@ -282,7 +285,7 @@ class Settings(BaseSettings):
 
     model_config = {
         "case_sensitive": True,
-        "env_file": os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), ".env"),
+        "env_file": BASE_PATH / ".env",
         "extra": "allow",  # Allow extra fields from environment
     }
 

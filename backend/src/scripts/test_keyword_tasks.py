@@ -21,6 +21,8 @@ from typing import Any
 from arq import ArqRedis
 from arq.jobs import Job
 
+from src.app.core.worker.utils import enqueue_job_with_observability_meta
+
 # Add src directory to Python path
 src_dir = str(Path(__file__).parent.parent)
 sys.path.insert(0, src_dir)
@@ -155,9 +157,7 @@ async def get_tenant_id(client: AsyncClient, token: dict, country_code="US") -> 
         raise
 
 
-async def create_brief(
-    client: AsyncClient, token: dict[str, Any], brief_data: dict[str, Any]
-) -> dict[str, Any]:
+async def create_brief(client: AsyncClient, token: dict[str, Any], brief_data: dict[str, Any]) -> dict[str, Any]:
     """Create a new SEO brief."""
     try:
         # Get tenant ID
@@ -238,15 +238,15 @@ async def check_worker_health() -> bool:
         return False
 
 
-async def submit_direct_keyword_extraction(
-    redis: ArqRedis, brief_id: int
-) -> Job | None:
+async def submit_direct_keyword_extraction(redis: ArqRedis, brief_id: int) -> Job | None:
     """Submit keyword extraction task directly via ARQ."""
     logger.info(f"Submitting keyword extraction for brief {brief_id} directly to ARQ")
 
     job_id = f"test_keyword_extraction_{brief_id}_{datetime.now(UTC).timestamp()}"
     try:
-        job = await redis.enqueue_job("extract_keywords", brief_id, _queue_name=queue_name, _job_id=job_id)
+        job = await enqueue_job_with_observability_meta(
+            redis, "extract_keywords", brief_id, _queue_name=queue_name, _job_id=job_id
+        )
 
         logger.info(f"Submitted job {job_id} to ARQ")
         return job
@@ -255,9 +255,7 @@ async def submit_direct_keyword_extraction(
         raise
 
 
-async def submit_api_keyword_extraction(
-    client: AsyncClient, token: dict[str, Any], brief_id: int
-) -> dict[str, Any]:
+async def submit_api_keyword_extraction(client: AsyncClient, token: dict[str, Any], brief_id: int) -> dict[str, Any]:
     """Submit keyword extraction task via API."""
     logger.info(f"Submitting keyword extraction for brief {brief_id} via API")
 
@@ -444,7 +442,8 @@ async def check_and_test_tracked_page(client: AsyncClient, token: dict, brief_id
                     logger.info(f"Submitting snapshot extraction job with ID: {job_id}")
 
                     try:
-                        job = await redis.enqueue_job(
+                        job = await enqueue_job_with_observability_meta(
+                            redis,
                             "extract_keywords_from_snapshot",
                             snapshot.id,
                             brief_id,
