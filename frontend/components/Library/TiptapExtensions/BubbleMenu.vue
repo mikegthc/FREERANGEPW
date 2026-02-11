@@ -1071,18 +1071,12 @@ const insertSingle = (
     // to avoid creating nested ul/ol structures
     htmlContent = extractListItems(rawHtml).trim()
 
-    // Find list item boundaries to replace entire list items, not partial content
-    // This prevents leaving empty list items behind
-    const boundaries = findListItemBoundaries(
-      Math.min(targetBlock.selectionFrom, targetBlock.selectionTo),
-      Math.max(targetBlock.selectionFrom, targetBlock.selectionTo)
-    )
+    // Replace the whole block instead of just the selected list items
+    const from = Math.min(targetBlock.from, targetBlock.to)
+    const to = Math.max(targetBlock.from, targetBlock.to)
 
-    if (boundaries) {
-      const from = boundaries.from
-      const to = boundaries.to
-
-      // Replace the list items
+    if (from < to) {
+      // Replace the entire block
       editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
 
       // Clean up any empty list items that might have been created
