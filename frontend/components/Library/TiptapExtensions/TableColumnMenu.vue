@@ -48,6 +48,12 @@
       <LucideTrash class="w-4 h-4" />
       Delete column
     </button>
+    <button
+      @click="runAtCell(() => editor.chain().focus().deleteTable().run())"
+      class="flex items-center justify-start w-full p-2 gap-2">
+      <LucideTrash2 class="w-4 h-4" />
+      Delete table
+    </button>
   </div>
 </template>
 
@@ -58,7 +64,8 @@ import {
   LucideArrowRight,
   LucideChevronRightSquare,
   LucideChevronLeftSquare,
-  LucideTrash
+  LucideTrash,
+  LucideTrash2
 } from 'lucide-vue-next'
 
 const props = defineProps<{

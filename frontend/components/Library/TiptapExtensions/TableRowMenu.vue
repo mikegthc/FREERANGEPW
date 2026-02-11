@@ -1,3 +1,58 @@
+<template>
+  <div
+    class="absolute flex flex-col w-80 bg-white border rounded-md shadow-xl z-50 items-start"
+    :style="style()">
+    <button
+      @click="
+        runAtCell(
+          () => (editor.chain().focus() as any).moveRowRelative('up').run(),
+          true
+        )
+      "
+      class="flex items-center justify-start w-full p-2 gap-2">
+      <LucideChevronUpSquare class="w-4 h-4" />
+      Move row up
+    </button>
+    <button
+      @click="
+        runAtCell(
+          () => (editor.chain().focus() as any).moveRowRelative('down').run(),
+          true
+        )
+      "
+      class="flex items-center justify-start w-full p-2 gap-2">
+      <LucideChevronDownSquare class="w-4 h-4" />
+      Move row down
+    </button>
+    <button
+      @click="
+        runAtCell(() => editor.chain().focus().addRowBefore().run(), true)
+      "
+      class="flex items-center justify-start w-full p-2 gap-2">
+      <LucideArrowUp class="w-4 h-4" />
+      Insert row above
+    </button>
+    <button
+      @click="runAtCell(() => editor.chain().focus().addRowAfter().run(), true)"
+      class="flex items-center justify-start w-full p-2 gap-2">
+      <LucideArrowDown class="w-4 h-4" />
+      Insert row below
+    </button>
+    <button
+      @click="runAtCell(() => editor.chain().focus().deleteRow().run())"
+      class="flex items-center justify-start w-full p-2 gap-2">
+      <LucideTrash class="w-4 h-4" />
+      Delete row
+    </button>
+    <button
+      @click="runAtCell(() => editor.chain().focus().deleteTable().run())"
+      class="flex items-center justify-start w-full p-2 gap-2">
+      <LucideTrash2 class="w-4 h-4" />
+      Delete table
+    </button>
+  </div>
+</template>
+
 <script setup lang="ts">
 import type { Editor } from '@tiptap/core'
 import {
@@ -5,7 +60,8 @@ import {
   LucideArrowUp,
   LucideChevronDownSquare,
   LucideChevronUpSquare,
-  LucideTrash
+  LucideTrash,
+  LucideTrash2
 } from 'lucide-vue-next'
 
 const props = defineProps<{
@@ -89,52 +145,3 @@ function runAtCell(fn: () => void, fillEmptyCells = false) {
   emit('close')
 }
 </script>
-
-<template>
-  <div
-    class="absolute flex flex-col w-80 bg-white border rounded-md shadow-xl z-50 items-start"
-    :style="style()">
-    <button
-      @click="
-        runAtCell(
-          () => (editor.chain().focus() as any).moveRowRelative('up').run(),
-          true
-        )
-      "
-      class="flex items-center justify-start w-full p-2 gap-2">
-      <LucideChevronUpSquare class="w-4 h-4" />
-      Move row up
-    </button>
-    <button
-      @click="
-        runAtCell(
-          () => (editor.chain().focus() as any).moveRowRelative('down').run(),
-          true
-        )
-      "
-      class="flex items-center justify-start w-full p-2 gap-2">
-      <LucideChevronDownSquare class="w-4 h-4" />
-      Move row down
-    </button>
-    <button
-      @click="
-        runAtCell(() => editor.chain().focus().addRowBefore().run(), true)
-      "
-      class="flex items-center justify-start w-full p-2 gap-2">
-      <LucideArrowUp class="w-4 h-4" />
-      Insert row above
-    </button>
-    <button
-      @click="runAtCell(() => editor.chain().focus().addRowAfter().run(), true)"
-      class="flex items-center justify-start w-full p-2 gap-2">
-      <LucideArrowDown class="w-4 h-4" />
-      Insert row below
-    </button>
-    <button
-      @click="runAtCell(() => editor.chain().focus().deleteRow().run())"
-      class="flex items-center justify-start w-full p-2 gap-2">
-      <LucideTrash class="w-4 h-4" />
-      Delete row
-    </button>
-  </div>
-</template>
