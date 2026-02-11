@@ -505,7 +505,7 @@ class AIService:
                     raise Retry(defer=RETRY_DELAY * 1.5)
                 raise
 
-    @observe(name="ai_create_embeddings", as_type="generation")
+    @observe(name="ai_create_embeddings", as_type="embedding")
     async def create_embedding(
         self, input_text: str | list[str], model: str = settings.OPENAI_EMBEDDING_MODEL
     ) -> CreateEmbeddingResponse:

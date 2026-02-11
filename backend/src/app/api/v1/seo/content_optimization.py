@@ -2280,7 +2280,7 @@ async def rewrite_page_content(
     }
     with propagate_attributes(
         user_id=str(current_user.id),
-        session_id=str(db_content_optimization.brief_id),
+        session_id=str(db_content_optimization.id),
         metadata=metadata,
     ):
         # Load page content
