@@ -36,7 +36,7 @@ const dropdownRef = ref<HTMLElement | null>(null)
 /** DOM we attached listeners to; used for cleanup without touching editor.view (which can throw) */
 const editorDomRef = ref<HTMLElement | null>(null)
 
-const OFFSET = 6
+const OFFSET = 11
 const TRIGGER_SIZE = 24
 const TRIGGER_OFFSET = -8
 const DRAG_THRESHOLD = 4
@@ -180,9 +180,7 @@ function updateIndicatorForRow(index: number | null) {
     index >= 0 &&
     index < table.rows.length
   ) {
-    const rows = Array.from(
-      table.rows as HTMLCollectionOf<HTMLTableRowElement>
-    )
+    const rows = Array.from(table.rows as HTMLCollectionOf<HTMLTableRowElement>)
     const row = rows[index]
     if (!row) {
       indicatorRect.value = null
@@ -209,9 +207,7 @@ function updateIndicatorForColumn(index: number | null) {
     index != null &&
     index >= 0
   ) {
-    const rows = Array.from(
-      table.rows as HTMLCollectionOf<HTMLTableRowElement>
-    )
+    const rows = Array.from(table.rows as HTMLCollectionOf<HTMLTableRowElement>)
     const firstRow = rows[0]
     if (!firstRow || index >= firstRow.cells.length) {
       indicatorRect.value = null
@@ -333,8 +329,7 @@ function onTriggerPointerDown(e: PointerEvent) {
   const table = cell.closest('table') as HTMLTableElement | null
   if (!table) return
 
-  const rowIndex =
-    menuType.value === 'row' ? getRowIndexFromCell(cell) : null
+  const rowIndex = menuType.value === 'row' ? getRowIndexFromCell(cell) : null
   const colIndex =
     menuType.value === 'column' ? getColumnIndexFromCell(cell) : null
 
@@ -511,7 +506,9 @@ onBeforeUnmount(() => {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   z-index: 99;
   padding: 0;
-  transition: background-color 0.15s, color 0.15s;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
 }
 
 .table-menu-trigger:active {
