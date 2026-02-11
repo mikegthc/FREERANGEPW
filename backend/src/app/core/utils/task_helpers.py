@@ -19,10 +19,11 @@ from src.app.core.protocols.document import HasAnalysisMetadata
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import update_task_status
 from src.app.core.worker.constants import WAIT_TIMEOUT
-from src.app.core.worker.utils import wait_for_job_with_timeout, \
-    enqueue_job_with_observability_meta
-from src.app.models.seo import Brief, Document
-from src.app.utils import get_observation_meta
+from src.app.core.worker.utils import (
+    wait_for_job_with_timeout,
+    enqueue_job_with_observability_meta,
+)
+from src.app.models.seo import Document
 
 T = TypeVar("T")
 R = TypeVar("R")

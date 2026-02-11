@@ -238,6 +238,8 @@ async def create_content_optimization(
 
     selected_tenant_id = content_optimization.tenant_id or brief.tenant_id
 
+    tenant_id: int | None
+
     if selected_tenant_id and current_user.is_superuser:
         # Superuser is allowed to create a content optimization for any tenant
         tenant_id = selected_tenant_id
@@ -1761,13 +1763,10 @@ def _sse_rewrite_stream(
                                 else {}
                             )
                             usage_payload = usage
+
                             langfuse_client.update_current_generation(
                                 model=event.response.model,
-                                usage_details={
-                                    "input_tokens": event.response.usage.input_tokens,
-                                    "output_tokens": event.response.usage.output_tokens,
-                                    "total_tokens": event.response.usage.total_tokens,
-                                }
+                                usage_details=usage,
                             )
                             await queue.put({"type": "usage", "data": usage})
 
@@ -2061,11 +2060,7 @@ def _sse_generate_stream(
                             usage_payload = usage
                             langfuse_client.update_current_generation(
                                 model=event.response.model,
-                                usage_details={
-                                    "input_tokens": event.response.usage.input_tokens,
-                                    "output_tokens": event.response.usage.output_tokens,
-                                    "total_tokens": event.response.usage.total_tokens,
-                                }
+                                usage_details=usage,
                             )
                             await queue.put({"type": "usage", "data": usage})
 
@@ -3243,15 +3238,16 @@ async def generate_ai_headlines(
     db_content_optimization = await crud_content_optimization.get(
         db, id=content_optimization_id
     )
+    if db_content_optimization is None:
+        raise HTTPException(status_code=404, detail="ContentOptimization not found")
+
     with propagate_attributes(
         user_id=str(current_user.id),
-        session_id=db_content_optimization.brief_id,
+        session_id=str(db_content_optimization.id),
         metadata={
             "tenant_id": str(db_content_optimization.tenant_id),
-        }
+        },
     ):
-        if db_content_optimization is None:
-            raise HTTPException(status_code=404, detail="ContentOptimization not found")
 
         await ensure_tenant_has_credits(
             db,

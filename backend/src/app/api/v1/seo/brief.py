@@ -15,7 +15,6 @@ from jinja2 import Template
 from langfuse import get_client as get_langfuse_client
 from langfuse import observe, propagate_attributes
 from loguru import logger
-from opentelemetry import trace
 from sqlalchemy import String, func, select
 from sqlalchemy import cast as sa_cast
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1893,7 +1892,7 @@ async def refresh_brief_performance(
             logger.warning(f"Error checking job status: {str(e)}")
 
         # Enqueue job
-        job = await enqueue_job_with_observability_meta(
+        await enqueue_job_with_observability_meta(
             arq_redis,
             "fetch_page_performance",
             brief_id,
@@ -2034,13 +2033,13 @@ async def process_brief_section(
                 "semrush_data": "process_semrush_data",  # Added new section mapping
             }
 
-            function_name = function_name_map.get(section_name)
+            function_name = function_name_map[section_name]
             observation_meta = await get_observation_meta()
 
             # Enqueue the job with force parameter for semrush_data
             if section_name == "semrush_data":
                 # Explicitly include force parameter for semrush_data
-                job = await enqueue_job_with_observability_meta(
+                await enqueue_job_with_observability_meta(
                     redis,
                     function_name,
                     brief_id,
@@ -2051,14 +2050,14 @@ async def process_brief_section(
                 )
             else:
                 # Use standard approach for other sections
-                job = await enqueue_job_with_observability_meta(
+                await enqueue_job_with_observability_meta(
                     redis,
                     function_name,
                     brief_id,
                     _job_id=job_id,
                     _queue_name=settings.WORKER_QUEUE_NAME,
                     _ctx=ctx,
-                    **observation_meta
+                    **observation_meta,
                 )
 
             # Update brief status
