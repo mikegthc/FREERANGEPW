@@ -15,6 +15,8 @@ const hoveredCell = ref<Element | null>(null)
 /** When dropdown is open, we keep the rect and cell position until closed */
 const openRect = ref<DOMRect | null>(null)
 const openCellPos = ref<number | null>(null)
+/** Cell DOM element when dropdown is open—used to re-query rect on scroll */
+const openCellRef = ref<Element | null>(null)
 const dropdownOpen = ref<MenuType>(null)
 
 const isDragging = ref(false)
@@ -36,6 +38,7 @@ const triggerRef = ref<HTMLElement | null>(null)
 const dropdownRef = ref<HTMLElement | null>(null)
 /** DOM we attached listeners to; used for cleanup without touching editor.view (which can throw) */
 const editorDomRef = ref<HTMLElement | null>(null)
+let scrollContainerEl: HTMLElement | null = null
 
 const OFFSET = 11
 const TRIGGER_WIDTH = 24
@@ -44,12 +47,11 @@ const TRIGGER_OFFSET = -8
 const DRAG_THRESHOLD = 4
 
 function onMouseMove(e: MouseEvent) {
+  if (dropdownOpen.value) return
   const cell = (e.target as HTMLElement)?.closest('td, th')
   if (!cell) {
-    if (!dropdownOpen.value) {
-      menuType.value = null
-      hoveredCell.value = null
-    }
+    menuType.value = null
+    hoveredCell.value = null
     return
   }
 
@@ -74,10 +76,8 @@ function onMouseMove(e: MouseEvent) {
     rect.value = r
     hoveredCell.value = cell
   } else {
-    if (!dropdownOpen.value) {
-      menuType.value = null
-      hoveredCell.value = null
-    }
+    menuType.value = null
+    hoveredCell.value = null
   }
 }
 
@@ -85,15 +85,13 @@ function openDropdown() {
   if (!rect.value || !hoveredCell.value) return
   const view = props.editor?.view
   if (!view) return
-  const pos = view.posAtDOM(hoveredCell.value as Node, 0)
+  const cell = hoveredCell.value
+  const pos = view.posAtDOM(cell as Node, 0)
   const cellPos = pos + 1
-  openRect.value = new DOMRect(
-    rect.value.x,
-    rect.value.y,
-    rect.value.width,
-    rect.value.height
-  )
+  const r = (cell as HTMLElement).getBoundingClientRect()
+  openRect.value = new DOMRect(r.x, r.y, r.width, r.height)
   openCellPos.value = cellPos
+  openCellRef.value = cell
   dropdownOpen.value = menuType.value
 }
 
@@ -101,6 +99,7 @@ function closeDropdown() {
   dropdownOpen.value = null
   openRect.value = null
   openCellPos.value = null
+  openCellRef.value = null
 }
 
 function resetDragState() {
@@ -365,10 +364,30 @@ function onDocumentClick(e: MouseEvent) {
   closeDropdown()
 }
 
+/** Re-query positions from DOM so top/left stay connected to table cell on scroll */
+function syncPositionsFromDOM() {
+  if (hoveredCell.value) {
+    const r = (hoveredCell.value as HTMLElement).getBoundingClientRect()
+    rect.value = r
+  }
+  if (dropdownOpen.value && openCellRef.value) {
+    const r = (openCellRef.value as HTMLElement).getBoundingClientRect()
+    openRect.value = new DOMRect(r.x, r.y, r.width, r.height)
+  }
+  if (isDragging.value && dragCurrentIndex.value != null && dragType.value) {
+    if (dragType.value === 'row') {
+      updateIndicatorForRow(dragCurrentIndex.value)
+    } else {
+      updateIndicatorForColumn(dragCurrentIndex.value)
+    }
+  }
+}
+
 function triggerButtonStyle(): Record<string, string> {
-  if (!rect.value) return {}
-  const r = rect.value
-  if (menuType.value === 'row') {
+  const r = dropdownOpen.value && openRect.value ? openRect.value : rect.value
+  const kind = dropdownOpen.value ? dropdownOpen.value : menuType.value
+  if (!r || !kind) return {}
+  if (kind === 'row') {
     return {
       position: 'fixed',
       left: `${r.left - TRIGGER_WIDTH / 2}px`,
@@ -378,7 +397,7 @@ function triggerButtonStyle(): Record<string, string> {
       transform: 'rotate(90deg)'
     }
   }
-  if (menuType.value === 'column') {
+  if (kind === 'column') {
     return {
       position: 'fixed',
       left: `${r.left + r.width / 2 - TRIGGER_WIDTH / 2}px`,
@@ -403,14 +422,28 @@ function onEditorMouseLeave(e: MouseEvent) {
   hoveredCell.value = null
 }
 
+function onScrollContainerScroll() {
+  requestAnimationFrame(() => syncPositionsFromDOM())
+}
+
 function attachListeners(dom: HTMLElement) {
   dom.addEventListener('mousemove', onMouseMove)
   dom.addEventListener('mouseleave', onEditorMouseLeave)
+  scrollContainerEl = dom.closest('.overflow-auto')
+  if (scrollContainerEl) {
+    scrollContainerEl.addEventListener('scroll', onScrollContainerScroll, {
+      passive: true
+    })
+  }
 }
 
 function detachListeners(dom: HTMLElement) {
   dom.removeEventListener('mousemove', onMouseMove)
   dom.removeEventListener('mouseleave', onEditorMouseLeave)
+  if (scrollContainerEl) {
+    scrollContainerEl.removeEventListener('scroll', onScrollContainerScroll)
+    scrollContainerEl = null
+  }
 }
 
 onMounted(() => {
@@ -444,15 +477,19 @@ watch(
 onBeforeUnmount(() => {
   const dom = editorDomRef.value
   if (dom) detachListeners(dom)
+  if (scrollContainerEl) {
+    scrollContainerEl.removeEventListener('scroll', onScrollContainerScroll)
+    scrollContainerEl = null
+  }
   document.removeEventListener('click', onDocumentClick, true)
   removeGlobalPointerListeners()
 })
 </script>
 
 <template>
-  <!-- Trigger button: show on hover near row/column border -->
+  <!-- Trigger button: show on hover or frozen when dropdown is open -->
   <button
-    v-if="menuType && rect"
+    v-if="(menuType && rect) || (dropdownOpen && openRect)"
     ref="triggerRef"
     type="button"
     class="flex items-center justify-center border p-0 bg-white cursor-pointer shadow-md z-10 transition-colors transition-background duration-150 active:cursor-grabbing hover:bg-accent"
