@@ -244,7 +244,7 @@ Hard rules:
 - Do NOT switch back to topics from <prev> unless <current_heading> explicitly mentions them.
 - Do NOT pre-write content that belongs under <next_heading>; if you're drifting there, stop before that shift.
 - Continue smoothly from the end of <prev> (same language, tone, tense, formatting).
-- Add 1-3 short paragraphs (or bullets if the section is a list). No new headings unless already implied by section_type. # I am not sure on this
+- Add 1-3 short paragraphs (or bullets if the section is a list). No new headings unless already implied by section_type.
 - First 2 sentences must clearly relate to <current_heading>.
 
 Quality:
