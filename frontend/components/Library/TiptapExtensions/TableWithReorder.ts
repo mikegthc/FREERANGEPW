@@ -1,4 +1,5 @@
 import { Table } from '@tiptap/extension-table'
+import { Plugin, PluginKey } from 'prosemirror-state'
 import type { EditorState, Transaction } from 'prosemirror-state'
 import type { Node as ProseNode } from 'prosemirror-model'
 
@@ -47,13 +48,22 @@ function moveRowInTable(
 
   const rows: ProseNode[] = []
   for (let i = 0; i < rowCount; i++) {
-    rows.push(table.child(i))
+    const row = table.child(i)
+    if (!row) continue
+    rows.push(row as ProseNode)
   }
 
   const [moved] = rows.splice(fromIndex, 1)
+  if (!moved) {
+    return false
+  }
   rows.splice(toIndex, 0, moved)
 
-  const newTable = table.type.createChecked(table.attrs, rows, table.marks)
+  const newTable = table.type.createChecked(
+    table.attrs,
+    rows as any,
+    table.marks
+  )
   const tr = state.tr.replaceWith(tablePos, tablePos + table.nodeSize, newTable)
 
   if (dispatch) {
@@ -103,9 +113,16 @@ function moveColumnInTable(
     }
 
     const [movedCell] = cells.splice(fromIndex, 1)
+    if (!movedCell) {
+      return false
+    }
     cells.splice(toIndex, 0, movedCell)
 
-    const newRow = row.type.createChecked(row.attrs, cells, row.marks)
+    const newRow = row.type.createChecked(
+      row.attrs,
+      cells as any,
+      row.marks
+    )
     newRows.push(newRow)
   }
 
@@ -120,6 +137,47 @@ function moveColumnInTable(
 }
 
 export const TableWithReorder = Table.extend({
+  addProseMirrorPlugins() {
+    const parent = this.parent?.() ?? []
+
+    const ensureEditableCells = new Plugin({
+      key: new PluginKey('ensureEditableTableCells'),
+      appendTransaction(transactions, oldState, newState) {
+        // Skip if nothing changed
+        if (!transactions.some((tr) => tr.docChanged)) {
+          return null
+        }
+
+        const { schema } = newState
+        const paragraphType = schema.nodes.paragraph
+        const tableCellType = schema.nodes.tableCell
+
+        if (!paragraphType || !tableCellType) {
+          return null
+        }
+
+        let tr: Transaction | null = null
+
+        newState.doc.descendants((node, pos) => {
+          if (node.type === tableCellType && node.content.size === 0) {
+            if (!tr) {
+              tr = newState.tr
+            }
+
+            const paragraph = paragraphType.create()
+            const newCell = tableCellType.create(node.attrs, paragraph, node.marks)
+
+            tr.replaceWith(pos, pos + node.nodeSize, newCell)
+          }
+        })
+
+        return tr
+      }
+    })
+
+    return [...parent, ensureEditableCells]
+  },
+
   addCommands() {
     const parent = this.parent?.()
 
