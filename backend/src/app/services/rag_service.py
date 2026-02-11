@@ -19,6 +19,7 @@ from src.app.services.ai_service import AIService
 
 # Constants
 CIRCUIT_BREAKER_TIMEOUT = 90.0  # seconds - Bedrock can be slow
+MAX_NUMBER_OF_RAG_RESULTS = 5
 
 
 class KnowledgeBaseRegistry:
@@ -238,7 +239,7 @@ class RAGService:
 
         results = dedupe_results_by_text(results)
         results.sort(key=lambda r: (r.get("score") or 0), reverse=True)
-        return results
+        return results[:MAX_NUMBER_OF_RAG_RESULTS]
 
 
 def _normalize_text(s: str) -> str:

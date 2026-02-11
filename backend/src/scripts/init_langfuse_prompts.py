@@ -27,11 +27,18 @@ json
 
 # CONTEXT
 <prev>{{{prev_short}}}</prev>
+
 <current>{{{pre}}}<<SEL_START>>{{{masked_selection}}}<<SEL_END>>{{{post}}}</current>
+
 <next>{{{next_short}}}</next>
 
+{% if current_heading %}<current_heading>{{{current_heading}}}</current_heading>{% endif %}
+
+{% if next_heading %}<next_heading>{{{next_heading}}}</next_heading>{% endif %}
+
 {% if focus_keyword %}<focus_keyword>{{{focus_keyword}}}</focus_keyword>{% endif %}
-<rag_context>{{{rag_context}}}</rag_context>
+
+{% if rag_context %}<rag_context>{{{rag_context}}}</rag_context>{% endif %}
 
 # SECTION_TYPE
 {{{section_type}}}
@@ -56,7 +63,7 @@ json
 <page_markdown>{{{page_markdown}}}</page_markdown>
 {% if focus_keyword %}<focus_keyword>{{{focus_keyword}}}</focus_keyword>{% endif %}
 
-<rag_context>{{{rag_context}}}</rag_context>
+{% if rag_context %}<rag_context>{{{rag_context}}}</rag_context>{% endif %}
 
 # SECTION_TYPE
 {{{section_type}}}
@@ -162,11 +169,18 @@ json
 
 # CONTEXT
 <prev>{{{prev_short}}}</prev>
+
 <next>{{{next_short}}}</next>
-{% if page_markdown %}<page_markdown>{{{page_markdown}}}</page_markdown>{% endif %}
+
+{% if current_heading %}<current_heading>{{{current_heading}}}</current_heading>{% endif %}
+
+{% if next_heading %}<next_heading>{{{next_heading}}}</next_heading>{% endif %}
+
 {% if focus_keyword %}<focus_keyword>{{{focus_keyword}}}</focus_keyword>{% endif %}
 
-<rag_context>{{{rag_context}}}</rag_context>
+{% if rag_context %}<rag_context>{{{rag_context}}}</rag_context>{% endif %}
+
+{% if page_markdown %}<page_markdown>{{{page_markdown}}}</page_markdown>{% endif %}
 
 # SECTION_TYPE
 {{{section_type}}}
@@ -191,7 +205,7 @@ json
 <page_markdown>{{{page_markdown}}}</page_markdown>
 {% if focus_keyword %}<focus_keyword>{{{focus_keyword}}}</focus_keyword>{% endif %}
 
-<rag_context>{{{rag_context}}}</rag_context>
+{% if rag_context %}<rag_context>{{{rag_context}}}</rag_context>{% endif %}
 
 # SECTION_TYPE
 {{{section_type}}}
@@ -217,11 +231,32 @@ GENERATE_OPERATION_EXTRA_SELECTOR_PROMPT = r"""{% if operation=="generate faq" %
 @@@langfusePrompt:name=generate/operation-extra/summary|label=production@@@
 {% elif operation=="generate heading for section" %}
 @@@langfusePrompt:name=generate/operation-extra/heading|label=production@@@
+{% elif operation=="continue writing" %}
+@@@langfusePrompt:name=generate/operation-extra/continue|label=production@@@
 {% else %}
 @@@langfusePrompt:name=generate/operation-extra/default|label=production@@@
 {% endif %}"""
 
 # Operation extra for generating snippets
+GENERATE_OPERATION_EXTRA_CONTINUE_PROMPT = r"""You are continuing content after <prev> before <next>.
+Hard rules:
+- Anchor to <current_heading> semantically; treat <prev> and <next> as background context only.
+- Do NOT switch back to topics from <prev> unless <current_heading> explicitly mentions them.
+- Do NOT pre-write content that belongs under <next_heading>; if you're drifting there, stop before that shift.
+- Continue smoothly from the end of <prev> (same language, tone, tense, formatting).
+- Add 1-3 short paragraphs (or bullets if the section is a list). No new headings unless already implied by section_type. # I am not sure on this
+- First 2 sentences must clearly relate to <current_heading>.
+
+Quality:
+- Mirror the section’s intent (informational vs transactional) based on <current_heading>/<current_section>.
+- Add new value (steps, examples, clarifications) only if consistent with provided context; do not invent facts.
+
+Self-check before final:
+1) Does the text directly answer/expand <current_heading>?
+2) Did I avoid reopening <prev> topics and avoid jumping into <next_heading>?
+If not, revise."""
+
+
 GENERATE_OPERATION_EXTRA_FAQS_PROMPT = r"""Your goal is to generate a FAQ section (5-8 Q&As) for a markdown webpage, optimized for SEO and quick omnichannel support.
 
 Requirements (strict):
@@ -827,6 +862,14 @@ LANGFUSE_PROMPTS = [
         "name": "rewrite/operation-extra/selector",
         "prompt": REWRITE_OPERATION_EXTRA_SELECTOR_PROMPT,
     },
+    {
+        "name": "rewrite/operation-extra/title",
+        "prompt": REWRITE_OPERATION_EXTRA_TITLE_PROMPT,
+    },
+    {
+        "name": "rewrite/operation-extra/description",
+        "prompt": REWRITE_OPERATION_EXTRA_DESCRIPTION_PROMPT,
+    },
     {"name": "generate/system", "prompt": GENERATE_SYSTEM_PROMPT},
     {"name": "generate/user", "prompt": GENERATE_USER_PROMPT},
     {"name": "generate/user-fullpage", "prompt": GENERATE_USER_FULLPAGE_PROMPT},
@@ -837,6 +880,10 @@ LANGFUSE_PROMPTS = [
     {
         "name": "generate/operation-extra/selector",
         "prompt": GENERATE_OPERATION_EXTRA_SELECTOR_PROMPT,
+    },
+    {
+        "name": "generate/operation-extra/continue",
+        "prompt": GENERATE_OPERATION_EXTRA_CONTINUE_PROMPT,
     },
     {
         "name": "generate/operation-extra/faqs",
