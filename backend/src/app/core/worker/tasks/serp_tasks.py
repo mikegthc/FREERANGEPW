@@ -23,7 +23,7 @@ from src.app.core.worker.db import get_db_session
 from src.app.core.worker.exceptions import ValidationError
 from src.app.core.worker.utils import (
     get_deterministic_job_id,
-    wait_for_job_with_timeout,
+    wait_for_job_with_timeout, enqueue_job_with_observability_meta,
 )
 from src.app.models.seo import (
     Brief,
@@ -378,6 +378,12 @@ async def persist_competitors(
     return competitors_created
 
 
+@observe(
+    name="serp_api_search",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def serp_api_search(
     ctx: Mapping[str, Any], document_id: int, force: bool = False
 ) -> str:
@@ -468,6 +474,12 @@ async def serp_api_search(
         raise
 
 
+@observe(
+    name="serp_api_search_on_demand",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def serp_api_search_on_demand(
     ctx: Mapping[str, Any], document_id: int, force: bool = False
 ) -> dict[str, Any]:
@@ -572,7 +584,8 @@ async def process_serp_search_for_graph(redis: ArqRedis, document_id: int, force
                 logger.info(f"Force parameter used - removing existing job for {job_id}")
                 await redis.delete(f"arq:job:{job_id}")
 
-        job = await redis.enqueue_job(
+        job = await enqueue_job_with_observability_meta(
+            redis,
             "serp_api_search",
             document_id,
             force=force,  # Pass force parameter to the job

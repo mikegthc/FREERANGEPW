@@ -264,6 +264,7 @@ class AIService:
 
             completion = await circuit.execute(self.client.chat.completions.create, **params)
             langfuse_client.update_current_generation(
+                model=completion.model,
                 usage_details={
                     "input_tokens": completion.usage.prompt_tokens,
                     "output_tokens": completion.usage.completion_tokens,
@@ -460,6 +461,7 @@ class AIService:
                     max_tokens=max_output_tokens,
                 )
             langfuse_client.update_current_generation(
+                model=response.model,
                 usage_details={
                     "input_tokens": response.usage.prompt_tokens,
                     "output_tokens": response.usage.completion_tokens,
@@ -538,6 +540,7 @@ class AIService:
                 timeout=60.0,  # Increase timeout for embedding requests
             )
             langfuse_client.update_current_generation(
+                model=response.model,
                 usage_details={
                     "input_tokens": response.usage.prompt_tokens,
                     "output_tokens": 0,

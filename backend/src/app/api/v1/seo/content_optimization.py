@@ -211,7 +211,7 @@ async def get_content_optimizations(
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(RateLimiter(times=15, seconds=60))],
 )
-@observe("create_content_optimization")
+@observe(name="create_content_optimization")
 async def create_content_optimization(
     content_optimization: ContentOptimizationCreate,
     db: AsyncSession = Depends(get_db),
@@ -301,7 +301,7 @@ async def create_content_optimization(
 @router.get(
     "/{content_optimization_id}/process", response_model=ContentOptimizationResponse
 )
-@observe("process_content_optimization")
+@observe(name="process_content_optimization")
 async def process_content_optimization(
     content_optimization_id: int,
     request: Request,
@@ -1753,6 +1753,7 @@ def _sse_rewrite_stream(
                             )
                             usage_payload = usage
                             langfuse_client.update_current_generation(
+                                model=event.response.model,
                                 usage_details={
                                     "input_tokens": event.response.usage.input_tokens,
                                     "output_tokens": event.response.usage.output_tokens,
@@ -2050,6 +2051,7 @@ def _sse_generate_stream(
                             )
                             usage_payload = usage
                             langfuse_client.update_current_generation(
+                                model=event.response.model,
                                 usage_details={
                                     "input_tokens": event.response.usage.input_tokens,
                                     "output_tokens": event.response.usage.output_tokens,
@@ -2281,72 +2283,139 @@ async def rewrite_page_content(
         session_id=str(db_content_optimization.brief_id),
         metadata=metadata,
     ):
-        return await _rewrite_page_content(
-            rewrite_request=rewrite_request,
-            db_content_optimization=db_content_optimization,
-            page_content_id=page_content_id,
-            request=request,
-            db=db,
-            current_user=current_user,
-            ai_service=ai_service,
-            rag_service=rag_service,
+        # Load page content
+        db_page_content = await crud_page_content.get(db, id=page_content_id)
+        if db_page_content is None:
+            raise HTTPException(status_code=404, detail="PageContent not found")
+
+        await ensure_tenant_has_credits(
+            db,
+            tenant_id=db_content_optimization.tenant_id,
+            required_credits=settings.COST_PER_CONT_OPT_RW,
+        )
+        await crud_tenant_spending_events.create(
+            db,
+            obj_in=TenantSpendingEventCreateDB(
+                tenant_id=db_content_optimization.tenant_id,
+                user_id=current_user.id,
+                document_id=db_content_optimization.id,
+                amount=settings.COST_PER_CONT_OPT_RW,
+                operation=SpendingOperation.CONT_OPT_RW,
+            ),
         )
 
-async def _rewrite_page_content(
-    rewrite_request: RewriteRequest,
-    db_content_optimization: ContentOptimization,
-    page_content_id: int,
-    request: Request,
-    db: AsyncSession,
-    current_user: User,
-    ai_service: AIService,
-    rag_service: RAGService,
-) -> StreamingResponse:
-    # Load page content
-    db_page_content = await crud_page_content.get(db, id=page_content_id)
-    if db_page_content is None:
-        raise HTTPException(status_code=404, detail="PageContent not found")
+        above_page_contents, below_page_contents = await crud_page_content.get_above_below(
+            db, db_obj=db_page_content, n=5
+        )
 
-    await ensure_tenant_has_credits(
-        db,
-        tenant_id=db_content_optimization.tenant_id,
-        required_credits=settings.COST_PER_CONT_OPT_RW,
-    )
-    await crud_tenant_spending_events.create(
-        db,
-        obj_in=TenantSpendingEventCreateDB(
-            tenant_id=db_content_optimization.tenant_id,
-            user_id=current_user.id,
-            document_id=db_content_optimization.id,
-            amount=settings.COST_PER_CONT_OPT_RW,
-            operation=SpendingOperation.CONT_OPT_RW,
-        ),
-    )
+        current_section: str = (
+            rewrite_request.current_content
+            if rewrite_request.current_content is not None
+            else (db_page_content.content or "")
+        )
+        selection: str = rewrite_request.selection
+        selection, sel_start, sel_end = _prepare_rewrite_selection(
+            selection=selection,
+            current_section=current_section,
+            operation=rewrite_request.operation,
+            selection_start=rewrite_request.selection_start,
+            selection_end=rewrite_request.selection_end,
+        )
+        if sel_start is None or sel_end is None:
+            meta = {
+                "reason": "selection_not_found",
+                "operation": rewrite_request.operation.value,
+            }
+            return StreamingResponse(
+                _make_not_found_stream(meta),
+                media_type="text/event-stream",
+                headers={
+                    "Cache-Control": "no-cache",
+                    "Connection": "keep-alive",
+                    "X-Accel-Buffering": "no",
+                },
+            )
 
-    above_page_contents, below_page_contents = await crud_page_content.get_above_below(
-        db, db_obj=db_page_content, n=5
-    )
+        pre = current_section[:sel_start]
+        post = current_section[sel_end:]
 
-    current_section: str = (
-        rewrite_request.current_content
-        if rewrite_request.current_content is not None
-        else (db_page_content.content or "")
-    )
-    selection: str = rewrite_request.selection
-    selection, sel_start, sel_end = _prepare_rewrite_selection(
-        selection=selection,
-        current_section=current_section,
-        operation=rewrite_request.operation,
-        selection_start=rewrite_request.selection_start,
-        selection_end=rewrite_request.selection_end,
-    )
-    if sel_start is None or sel_end is None:
-        meta = {
-            "reason": "selection_not_found",
-            "operation": rewrite_request.operation.value,
+        # Constraints
+        section_type = getattr(db_page_content, "type", None) or "Paragraph"
+        target_length = compute_target_length(
+            rewrite_request.operation, section_type, len(selection)
+        )
+        language = (
+            db_content_optimization.language.value
+            if isinstance(db_content_optimization.language, LanguageEnum)
+            else None
+        )
+
+        # Context
+        prev_section = "\n".join(
+            page_content.content for page_content in above_page_contents
+        )
+        next_section = "\n".join(
+            page_content.content for page_content in below_page_contents
+        )
+        prev_short = trim_context(prev_section, MAX_CONTEXT_NEIGHBOR_CHARS)
+        next_short = trim_context(next_section, MAX_CONTEXT_NEIGHBOR_CHARS)
+        try:
+            rag_context = "\n\n".join(
+                f"score: {knowledge['score']}\ntext: {knowledge['text']}"
+                for knowledge in await rag_service.retrieve(current_section, ai_service)
+            )
+
+        except Exception as e:
+            logger.error(f"Error retrieving RAG context: {str(e)}")
+            rag_context = None
+
+        # Mask protected spans in selection
+        masked_selection, mask_map = mask_text(selection)
+
+        # Prompt context
+        focus_keyword = db_content_optimization.focus_keyword
+        ctx = {
+            "operation": (
+                rewrite_request.operation.value if rewrite_request.operation else ""
+            ),
+            "keywords": (
+                ", ".join(rewrite_request.keywords) if rewrite_request.keywords else None
+            ),
+            "target_length": target_length,
+            "language": language or None,
+            "extra_prompt": (
+                (rewrite_request.prompt or "")
+                if rewrite_request.operation == RewriteOperation.CUSTOM
+                else ""
+            ),
+            "selection": selection,
+            "prev_short": prev_short,
+            "next_short": next_short,
+            "pre": pre[-MAX_CONTEXT_NEIGHBOR_CHARS:],
+            "post": post[:MAX_CONTEXT_NEIGHBOR_CHARS],
+            "masked_selection": masked_selection,
+            "section_type": section_type,
+            "rag_context": rag_context,
+            "focus_keyword": focus_keyword,
         }
+        rendered_user = _render_prompt("rewrite/user", ctx)
+
         return StreamingResponse(
-            _make_not_found_stream(meta),
+            _sse_rewrite_stream(
+                request=request,
+                rewrite_request=rewrite_request,
+                rendered_user=rendered_user,
+                selection=selection,
+                current_section=current_section,
+                sel_start=sel_start,
+                sel_end=sel_end,
+                section_type=section_type,
+                mask_map=mask_map,
+                content_optimization_id=db_content_optimization.id,
+                page_content_id=page_content_id,
+                full_replace_on_generate=False,  # page content does NOT special-case GENERATE
+                ai_service=ai_service,
+            ),
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",
@@ -2354,94 +2423,6 @@ async def _rewrite_page_content(
                 "X-Accel-Buffering": "no",
             },
         )
-
-    pre = current_section[:sel_start]
-    post = current_section[sel_end:]
-
-    # Constraints
-    section_type = getattr(db_page_content, "type", None) or "Paragraph"
-    target_length = compute_target_length(
-        rewrite_request.operation, section_type, len(selection)
-    )
-    language = (
-        db_content_optimization.language.value
-        if isinstance(db_content_optimization.language, LanguageEnum)
-        else None
-    )
-
-    # Context
-    prev_section = "\n".join(
-        page_content.content for page_content in above_page_contents
-    )
-    next_section = "\n".join(
-        page_content.content for page_content in below_page_contents
-    )
-    prev_short = trim_context(prev_section, MAX_CONTEXT_NEIGHBOR_CHARS)
-    next_short = trim_context(next_section, MAX_CONTEXT_NEIGHBOR_CHARS)
-    try:
-        rag_context = "\n\n".join(
-            f"score: {knowledge['score']}\ntext: {knowledge['text']}"
-            for knowledge in await rag_service.retrieve(current_section, ai_service)
-        )
-
-    except Exception as e:
-        logger.error(f"Error retrieving RAG context: {str(e)}")
-        rag_context = None
-
-    # Mask protected spans in selection
-    masked_selection, mask_map = mask_text(selection)
-
-    # Prompt context
-    focus_keyword = db_content_optimization.focus_keyword
-    ctx = {
-        "operation": (
-            rewrite_request.operation.value if rewrite_request.operation else ""
-        ),
-        "keywords": (
-            ", ".join(rewrite_request.keywords) if rewrite_request.keywords else None
-        ),
-        "target_length": target_length,
-        "language": language or None,
-        "extra_prompt": (
-            (rewrite_request.prompt or "")
-            if rewrite_request.operation == RewriteOperation.CUSTOM
-            else ""
-        ),
-        "selection": selection,
-        "prev_short": prev_short,
-        "next_short": next_short,
-        "pre": pre[-MAX_CONTEXT_NEIGHBOR_CHARS:],
-        "post": post[:MAX_CONTEXT_NEIGHBOR_CHARS],
-        "masked_selection": masked_selection,
-        "section_type": section_type,
-        "rag_context": rag_context,
-        "focus_keyword": focus_keyword,
-    }
-    rendered_user = _render_prompt("rewrite/user", ctx)
-
-    return StreamingResponse(
-        _sse_rewrite_stream(
-            request=request,
-            rewrite_request=rewrite_request,
-            rendered_user=rendered_user,
-            selection=selection,
-            current_section=current_section,
-            sel_start=sel_start,
-            sel_end=sel_end,
-            section_type=section_type,
-            mask_map=mask_map,
-            content_optimization_id=db_content_optimization.id,
-            page_content_id=page_content_id,
-            full_replace_on_generate=False,  # page content does NOT special-case GENERATE
-            ai_service=ai_service,
-        ),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
-    )
 
 
 @router.post("/{content_optimization_id}/page_contents/rewrite-multi")
@@ -3049,191 +3030,171 @@ async def generate_keyword_reasoning(
         session_id=str(db_content_optimization.id),
         metadata={"tenant_id": str(db_content_optimization.tenant_id)},
     ):
-        return await _generate_keyword_reasoning(
-            db_content_optimization=db_content_optimization,
-            db_brief_keyword=db_brief_keyword,
-            db=db,
-            current_user=current_user,
-            ai_service=ai_service,
-            refresh=refresh,
-            ref_weights=ref_weights,
-        )
-
-async def _generate_keyword_reasoning(
-    db_content_optimization: ContentOptimization,
-    db_brief_keyword: BriefKeyword,
-    db: AsyncSession,
-    current_user: User,
-    ai_service: AIService,
-    refresh: bool = False,
-    ref_weights: list[float] | None = None,
-) -> dict[str, Any]:
-
-    await ensure_tenant_has_credits(
-        db,
-        tenant_id=db_content_optimization.tenant_id,
-        required_credits=settings.COST_PER_CONT_OPT_GEN_KW_REASONING,
-    )
-    await crud_tenant_spending_events.create(
-        db,
-        obj_in=TenantSpendingEventCreateDB(
-            tenant_id=db_content_optimization.tenant_id,
-            user_id=current_user.id,
-            document_id=db_content_optimization.id,
-            amount=settings.COST_PER_CONT_OPT_GEN_KW_REASONING,
-            operation=SpendingOperation.CONT_OPT_GEN_KW_REASONING,
-        ),
-    )
-
-    # 2) Compute reference weights if not passed in
-    if ref_weights is None:
-        brief_id = db_content_optimization.brief_id
-        if brief_id is None:
-            raise HTTPException(
-                status_code=400, detail="ContentOptimization has no brief"
-            )
-        ref_weights = await crud_briefs.get_keyword_scoring_weights(
-            db, brief_id=brief_id
-        )
-
-    # 3) Load existing document_resource for this content_optimization
-    document_resource = await crud_document_resources.get_latest_by_type(
-        db,
-        document_id=db_content_optimization.id,
-        resource_type="keyword_reasonings",
-    )
-
-    # We will build / modify this `doc_content` dict
-    doc_content: dict[str, Any]
-
-    if document_resource is None or document_resource.content is None or refresh:
-        # Either no cache, or caller explicitly wants to refresh everything.
-        doc_content = {
-            "weights": ref_weights,
-            "reasonings": {},  # empty; we’ll start refilling
-        }
-    else:
-        # Start from existing content
-        doc_content = deepcopy(document_resource.content)
-        cached_weights = doc_content.get("weights") or []
-
-        # If weights changed, invalidate all old reasonings
-        if cached_weights != ref_weights:
-            doc_content = {
-                "weights": ref_weights,
-                "reasonings": {},
-            }
-        else:
-            # Make sure keys exist
-            doc_content.setdefault("reasonings", {})
-
-    # 4) Build prompt context for the AI
-    language = (
-        db_content_optimization.language.value
-        if isinstance(db_content_optimization.language, LanguageEnum)
-        else None
-    )
-    focus_keyword = db_content_optimization.focus_keyword
-    # Use the primary keyword intent for now
-    assert db_content_optimization.brief_id is not None
-    db_primary_keyword = await crud_brief_keyword.get_brief_primary_keyword(
-        db, document_id=db_content_optimization.brief_id
-    )
-    page_type = (
-        await numerical_intent_to_letters(db_primary_keyword.intent)
-        if db_primary_keyword and db_primary_keyword.intent
-        else "Informational"
-    )
-
-    ctx = {
-        "language": language or None,
-        "focus_keyword": focus_keyword,
-        "page_intent": ", ".join(page_type),
-        "weights": ref_weights,
-        "keyword": db_brief_keyword.keyword.keyword_text,
-        "rankability_score": db_brief_keyword.rankability_score,
-        "opportunity_score": db_brief_keyword.opportunity_score,
-        "strategic_fit_score": db_brief_keyword.strategic_fit_score,
-        "similarity": db_brief_keyword.cosine_similarity,
-        "intent_labels": ", ".join(
-            await numerical_intent_to_letters(db_brief_keyword.intent)
-        ),
-        "sv": db_brief_keyword.volume,
-        "kd": db_brief_keyword.kd,
-        "competitors_used": (
-            sum(
-                1
-                for x in db_brief_keyword.competitor_usage.get("competitor_usage", [])
-                if x > 0
-            )
-            if db_brief_keyword.competitor_usage
-            else 0
-        ),
-        "usage_counts": db_brief_keyword.competitor_usage,
-    }
-
-    rendered_user = _render_prompt("keyword_reasonings/user", ctx)
-    rendered_system = _render_prompt("keyword_reasonings/system", {})
-
-    response = await ai_service.create_chat_completion(
-        messages=[
-            {"role": "user", "content": rendered_user},
-            {"role": "system", "content": rendered_system},
-        ]
-    )
-    if not response.choices or response.choices[0].message.content is None:
-        raise HTTPException(status_code=500, detail="AI service returned no response")
-
-    content = response.choices[0].message.content
-
-    # Allow the model to wrap JSON in ``` blocks
-    if content.startswith("```") and content.endswith("```"):
-        content = "\n".join(content.split("\n")[1:-1])
-
-    content_lines = [line for line in content.split("\n") if line.strip() != ""]
-    # In this dict, even lines are keys, odd lines are values, create a dict like that
-    reasoning = {
-        content_lines[i]: content_lines[i + 1] for i in range(0, len(content_lines), 2)
-    }
-
-    # 5) Merge this reasoning into the cache
-    reasonings: dict[str, Any] = doc_content.setdefault("reasonings", {})
-    reasonings[str(db_brief_keyword.id)] = reasoning
-
-    # Always keep weights in sync
-    doc_content["weights"] = ref_weights
-
-    # 6) Persist to DB: create or update
-    if document_resource is None or document_resource.content is None:
-        # Create a new row
-        document_resource = await crud_document_resources.create(
+        await ensure_tenant_has_credits(
             db,
-            obj_in=DocumentResourceCreate(
+            tenant_id=db_content_optimization.tenant_id,
+            required_credits=settings.COST_PER_CONT_OPT_GEN_KW_REASONING,
+        )
+        await crud_tenant_spending_events.create(
+            db,
+            obj_in=TenantSpendingEventCreateDB(
+                tenant_id=db_content_optimization.tenant_id,
+                user_id=current_user.id,
                 document_id=db_content_optimization.id,
-                resource_type="keyword_reasonings",
-                content=doc_content,
+                amount=settings.COST_PER_CONT_OPT_GEN_KW_REASONING,
+                operation=SpendingOperation.CONT_OPT_GEN_KW_REASONING,
             ),
         )
-    else:
-        # Update existing row
-        document_resource = await crud_document_resources.update(
+
+        # 2) Compute reference weights if not passed in
+        if ref_weights is None:
+            brief_id = db_content_optimization.brief_id
+            if brief_id is None:
+                raise HTTPException(
+                    status_code=400, detail="ContentOptimization has no brief"
+                )
+            ref_weights = await crud_briefs.get_keyword_scoring_weights(
+                db, brief_id=brief_id
+            )
+
+        # 3) Load existing document_resource for this content_optimization
+        document_resource = await crud_document_resources.get_latest_by_type(
             db,
-            db_obj=document_resource,
-            obj_in=DocumentResourceUpdate(content=doc_content),
+            document_id=db_content_optimization.id,
+            resource_type="keyword_reasonings",
         )
 
-    if document_resource is None or document_resource.content is None:
-        raise HTTPException(
-            status_code=500, detail="Failed to save generated keyword reasoning"
-        )
-    db_keyword_reasonings = document_resource.content
-    db_reasonings: dict[str, dict[str, Any]] = (
-        db_keyword_reasonings.get("reasonings") or {}
-    )
-    db_reasoning = db_reasonings.get(str(db_brief_keyword.id))
+        # We will build / modify this `doc_content` dict
+        doc_content: dict[str, Any]
 
-    # For this endpoint, return only this keyword’s reasoning
-    return db_reasoning or {}
+        if document_resource is None or document_resource.content is None or refresh:
+            # Either no cache, or caller explicitly wants to refresh everything.
+            doc_content = {
+                "weights": ref_weights,
+                "reasonings": {},  # empty; we’ll start refilling
+            }
+        else:
+            # Start from existing content
+            doc_content = deepcopy(document_resource.content)
+            cached_weights = doc_content.get("weights") or []
+
+            # If weights changed, invalidate all old reasonings
+            if cached_weights != ref_weights:
+                doc_content = {
+                    "weights": ref_weights,
+                    "reasonings": {},
+                }
+            else:
+                # Make sure keys exist
+                doc_content.setdefault("reasonings", {})
+
+        # 4) Build prompt context for the AI
+        language = (
+            db_content_optimization.language.value
+            if isinstance(db_content_optimization.language, LanguageEnum)
+            else None
+        )
+        focus_keyword = db_content_optimization.focus_keyword
+        # Use the primary keyword intent for now
+        assert db_content_optimization.brief_id is not None
+        db_primary_keyword = await crud_brief_keyword.get_brief_primary_keyword(
+            db, document_id=db_content_optimization.brief_id
+        )
+        page_type = (
+            await numerical_intent_to_letters(db_primary_keyword.intent)
+            if db_primary_keyword and db_primary_keyword.intent
+            else "Informational"
+        )
+
+        ctx = {
+            "language": language or None,
+            "focus_keyword": focus_keyword,
+            "page_intent": ", ".join(page_type),
+            "weights": ref_weights,
+            "keyword": db_brief_keyword.keyword.keyword_text,
+            "rankability_score": db_brief_keyword.rankability_score,
+            "opportunity_score": db_brief_keyword.opportunity_score,
+            "strategic_fit_score": db_brief_keyword.strategic_fit_score,
+            "similarity": db_brief_keyword.cosine_similarity,
+            "intent_labels": ", ".join(
+                await numerical_intent_to_letters(db_brief_keyword.intent)
+            ),
+            "sv": db_brief_keyword.volume,
+            "kd": db_brief_keyword.kd,
+            "competitors_used": (
+                sum(
+                    1
+                    for x in db_brief_keyword.competitor_usage.get("competitor_usage", [])
+                    if x > 0
+                )
+                if db_brief_keyword.competitor_usage
+                else 0
+            ),
+            "usage_counts": db_brief_keyword.competitor_usage,
+        }
+
+        rendered_user = _render_prompt("keyword_reasonings/user", ctx)
+        rendered_system = _render_prompt("keyword_reasonings/system", {})
+
+        response = await ai_service.create_chat_completion(
+            messages=[
+                {"role": "user", "content": rendered_user},
+                {"role": "system", "content": rendered_system},
+            ]
+        )
+        if not response.choices or response.choices[0].message.content is None:
+            raise HTTPException(status_code=500, detail="AI service returned no response")
+
+        content = response.choices[0].message.content
+
+        # Allow the model to wrap JSON in ``` blocks
+        if content.startswith("```") and content.endswith("```"):
+            content = "\n".join(content.split("\n")[1:-1])
+
+        content_lines = [line for line in content.split("\n") if line.strip() != ""]
+        # In this dict, even lines are keys, odd lines are values, create a dict like that
+        reasoning = {
+            content_lines[i]: content_lines[i + 1] for i in range(0, len(content_lines), 2)
+        }
+
+        # 5) Merge this reasoning into the cache
+        reasonings: dict[str, Any] = doc_content.setdefault("reasonings", {})
+        reasonings[str(db_brief_keyword.id)] = reasoning
+
+        # Always keep weights in sync
+        doc_content["weights"] = ref_weights
+
+        # 6) Persist to DB: create or update
+        if document_resource is None or document_resource.content is None:
+            # Create a new row
+            document_resource = await crud_document_resources.create(
+                db,
+                obj_in=DocumentResourceCreate(
+                    document_id=db_content_optimization.id,
+                    resource_type="keyword_reasonings",
+                    content=doc_content,
+                ),
+            )
+        else:
+            # Update existing row
+            document_resource = await crud_document_resources.update(
+                db,
+                db_obj=document_resource,
+                obj_in=DocumentResourceUpdate(content=doc_content),
+            )
+
+        if document_resource is None or document_resource.content is None:
+            raise HTTPException(
+                status_code=500, detail="Failed to save generated keyword reasoning"
+            )
+        db_keyword_reasonings = document_resource.content
+        db_reasonings: dict[str, dict[str, Any]] = (
+            db_keyword_reasonings.get("reasonings") or {}
+        )
+        db_reasoning = db_reasonings.get(str(db_brief_keyword.id))
+
+        # For this endpoint, return only this keyword’s reasoning
+        return db_reasoning or {}
 
 
 @router.get("/{content_optimization_id}/ai_headlines")
@@ -3277,108 +3238,94 @@ async def generate_ai_headlines(
         user_id=str(current_user.id),
         session_id=db_content_optimization.brief_id,
         metadata={
-            "tenat_id": str(db_content_optimization.tenant_id),
+            "tenant_id": str(db_content_optimization.tenant_id),
         }
     ):
-        return await _generate_ai_headlines(
-            db_content_optimization=db_content_optimization,
-            db=db,
-            current_user=current_user,
-            ai_service=ai_service,
-        )
+        if db_content_optimization is None:
+            raise HTTPException(status_code=404, detail="ContentOptimization not found")
 
-async def _generate_ai_headlines(
-    db_content_optimization: ContentOptimization,
-    db: AsyncSession,
-    current_user: User,
-    ai_service: AIService,
-) -> dict[str, Any]:
-
-    if db_content_optimization is None:
-        raise HTTPException(status_code=404, detail="ContentOptimization not found")
-
-    await ensure_tenant_has_credits(
-        db,
-        tenant_id=db_content_optimization.tenant_id,
-        required_credits=settings.COST_PER_CONT_OPT_GEN_HEADLINES,
-    )
-    await crud_tenant_spending_events.create(
-        db,
-        obj_in=TenantSpendingEventCreateDB(
-            tenant_id=db_content_optimization.tenant_id,
-            user_id=current_user.id,
-            document_id=db_content_optimization.id,
-            amount=settings.COST_PER_CONT_OPT_GEN_HEADLINES,
-            operation=SpendingOperation.CONT_OPT_GEN_HEADLINES,
-        ),
-    )
-
-    # Context
-    language = (
-        db_content_optimization.language.value
-        if isinstance(db_content_optimization.language, LanguageEnum)
-        else None
-    )
-    focus_keyword = db_content_optimization.focus_keyword
-    db_related_keywords = (
-        await crud_brief_keyword.get_brief_suggested_keywords(
-            db, document_id=db_content_optimization.brief_id
-        )
-        if db_content_optimization.brief_id
-        else []
-    )
-    related_keywords = [
-        f"{bk.keyword.keyword_text}: {bk.score:0.2f}" for bk in db_related_keywords
-    ]
-
-    all_db_contents = await crud_page_content.get_by_document(
-        db, document_id=db_content_optimization.id
-    )
-    full_page_content = "\n\n".join(
-        pc.content for pc in all_db_contents if pc.content is not None
-    )
-    page_type = "Informational"
-
-    # Prompt context
-    ctx = {
-        "language": language or None,
-        "focus_keyword": focus_keyword,
-        "related_keywords": "\n".join(related_keywords),
-        "page_markdown": full_page_content,
-        "page_type": page_type,
-    }
-    # TODO: change prompt name on langfuse
-    rendered_user = _render_prompt("ai_headlines/user", ctx)
-
-    response = await ai_service.create_chat_completion(
-        messages=[
-            {"role": "user", "content": rendered_user},
-        ]
-    )
-    if not response.choices or response.choices[0].message.content is None:
-        raise HTTPException(status_code=500, detail="AI service returned no response")
-    content = response.choices[0].message.content
-    if content.startswith("```") and content.endswith("```"):
-        # Strip code block markers if present
-        content = "\n".join(content.split("\n")[1:-1])
-
-    json_content: dict[str, Any] = json.loads(content)
-
-    if (
-        document_resource := await crud_document_resources.create(
+        await ensure_tenant_has_credits(
             db,
-            obj_in=DocumentResourceCreate(
+            tenant_id=db_content_optimization.tenant_id,
+            required_credits=settings.COST_PER_CONT_OPT_GEN_HEADLINES,
+        )
+        await crud_tenant_spending_events.create(
+            db,
+            obj_in=TenantSpendingEventCreateDB(
+                tenant_id=db_content_optimization.tenant_id,
+                user_id=current_user.id,
                 document_id=db_content_optimization.id,
-                resource_type="ai_headlines",
-                content=json_content,
+                amount=settings.COST_PER_CONT_OPT_GEN_HEADLINES,
+                operation=SpendingOperation.CONTENT_OPTIMIZATION_GENERATE_HEADLINES,
             ),
         )
-    ) is None or document_resource.content is None:
-        raise HTTPException(
-            status_code=500, detail="Failed to save generated headlines"
-        )
 
-    return document_resource.content
+        # Context
+        language = (
+            db_content_optimization.language.value
+            if isinstance(db_content_optimization.language, LanguageEnum)
+            else None
+        )
+        focus_keyword = db_content_optimization.focus_keyword
+        db_related_keywords = (
+            await crud_brief_keyword.get_brief_suggested_keywords(
+                db, document_id=db_content_optimization.brief_id
+            )
+            if db_content_optimization.brief_id
+            else []
+        )
+        related_keywords = [
+            f"{bk.keyword.keyword_text}: {bk.score:0.2f}" for bk in db_related_keywords
+        ]
+
+        all_db_contents = await crud_page_content.get_by_document(
+            db, document_id=db_content_optimization.id
+        )
+        full_page_content = "\n\n".join(
+            pc.content for pc in all_db_contents if pc.content is not None
+        )
+        page_type = "Informational"
+
+        # Prompt context
+        ctx = {
+            "language": language or None,
+            "focus_keyword": focus_keyword,
+            "related_keywords": "\n".join(related_keywords),
+            "page_markdown": full_page_content,
+            "page_type": page_type,
+        }
+        # TODO: change prompt name on langfuse
+        rendered_user = _render_prompt("ai_headlines/user", ctx)
+
+        response = await ai_service.create_chat_completion(
+            messages=[
+                {"role": "user", "content": rendered_user},
+            ]
+        )
+        if not response.choices or response.choices[0].message.content is None:
+            raise HTTPException(status_code=500, detail="AI service returned no response")
+        content = response.choices[0].message.content
+        if content.startswith("```") and content.endswith("```"):
+            # Strip code block markers if present
+            content = "\n".join(content.split("\n")[1:-1])
+
+        json_content: dict[str, Any] = json.loads(content)
+
+        if (
+            document_resource := await crud_document_resources.create(
+                db,
+                obj_in=DocumentResourceCreate(
+                    document_id=db_content_optimization.id,
+                    resource_type="ai_headlines",
+                    content=json_content,
+                ),
+            )
+        ) is None or document_resource.content is None:
+            raise HTTPException(
+                status_code=500, detail="Failed to save generated headlines"
+            )
+
+        return document_resource.content
 
 
 @router.post("/{content_optimization_id}/share")

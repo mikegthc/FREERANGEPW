@@ -11,6 +11,7 @@ from typing import Any
 
 import numpy as np
 from arq.connections import ArqRedis
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
@@ -258,6 +259,12 @@ def compute_scores(
     return out
 
 
+@observe(
+    name="score_keywords",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def score_keywords(
     ctx: Mapping[str, Any],
     document_id: int,

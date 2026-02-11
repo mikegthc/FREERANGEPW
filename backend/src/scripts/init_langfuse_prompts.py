@@ -874,6 +874,14 @@ LANGFUSE_PROMPTS = [
         "name": "rewrite/operation-extra/selector",
         "prompt": REWRITE_OPERATION_EXTRA_SELECTOR_PROMPT,
     },
+    {
+        "name": "rewrite/operation-extra/title",
+        "prompt": REWRITE_OPERATION_EXTRA_TITLE_PROMPT
+    },
+    {
+        "name": "rewrite/operation-extra/description",
+        "prompt": REWRITE_OPERATION_EXTRA_DESCRIPTION_PROMPT
+    },
     {"name": "generate/system", "prompt": GENERATE_SYSTEM_PROMPT},
     {"name": "generate/user", "prompt": GENERATE_USER_PROMPT},
     {"name": "generate/user-fullpage", "prompt": GENERATE_USER_FULLPAGE_PROMPT},

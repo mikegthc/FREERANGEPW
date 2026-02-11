@@ -96,7 +96,6 @@ const onSubmit = form.handleSubmit(async (values) => {
       )
 
       // Process the document automatically after creation
-      await processDocument(data_id.toString())
       eventbus.emit('documentCreated', {
         document_id: data_id.toString(),
         tenant_id: values.tenant_id

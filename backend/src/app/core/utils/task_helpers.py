@@ -19,8 +19,10 @@ from src.app.core.protocols.document import HasAnalysisMetadata
 from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import update_task_status
 from src.app.core.worker.constants import WAIT_TIMEOUT
-from src.app.core.worker.utils import wait_for_job_with_timeout
+from src.app.core.worker.utils import wait_for_job_with_timeout, \
+    enqueue_job_with_observability_meta
 from src.app.models.seo import Brief, Document
+from src.app.utils import get_observation_meta
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -248,7 +250,13 @@ async def execute_arq_job_with_progress(
         logger.info(
             f"Enqueuing job {job_func_name} with ID {job_id} for document {document_id}"
         )
-        job = await redis.enqueue_job(job_func_name, **all_job_args, _queue_name=queue_name, _job_id=job_id)
+        job = await enqueue_job_with_observability_meta(
+            redis,
+            job_func_name,
+            **all_job_args,
+            _queue_name=queue_name,
+            _job_id=job_id,
+        )
 
         if job is None:
             # Job already exists, retrieve it

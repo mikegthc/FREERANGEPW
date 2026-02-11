@@ -6,6 +6,7 @@ from arq import ArqRedis
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
+from traitlets import observe
 
 from src.app.api.dependencies import get_arq_redis_pool, get_current_user
 from src.app.core.db.database import get_db

@@ -7,6 +7,7 @@ from collections.abc import MutableMapping
 from typing import Any
 
 from arq.worker import Retry
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import exists, select
 
@@ -21,8 +22,14 @@ from .core import extract_keywords_from_content
 from .storage import store_keywords_in_database
 
 
+@observe(
+    name="extract_keywords_from_snapshot",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def extract_keywords_from_snapshot(
-    ctx: dict[str, Any], snapshot_id: int, document_id: int, source: str = "tracked_page", force: bool = False
+    ctx: dict[str, Any], snapshot_id: int, document_id: int, source: str = "tracked_page", force: bool = False, **kwargs
 ) -> str:
     """Extract keywords from a snapshot with optimized progress tracking.
 
