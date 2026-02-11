@@ -156,21 +156,32 @@ export const TableWithReorder = Table.extend({
           return null
         }
 
-        let tr: Transaction | null = null
-
+        const replacements: { from: number; to: number; node: ProseNode }[] = []
         newState.doc.descendants((node, pos) => {
           if (node.type === tableCellType && node.content.size === 0) {
-            if (!tr) {
-              tr = newState.tr
-            }
-
             const paragraph = paragraphType.create()
-            const newCell = tableCellType.create(node.attrs, paragraph, node.marks)
-
-            tr.replaceWith(pos, pos + node.nodeSize, newCell)
+            const newCell = tableCellType.create(
+              node.attrs,
+              paragraph,
+              node.marks
+            )
+            replacements.push({
+              from: pos,
+              to: pos + node.nodeSize,
+              node: newCell
+            })
           }
         })
 
+        if (replacements.length === 0) return null
+
+        const tr = newState.tr
+        // Apply from highest position first so earlier positions stay valid
+        replacements
+          .sort((a, b) => b.from - a.from)
+          .forEach(({ from, to, node }) => {
+            tr.replaceWith(from, to, node)
+          })
         return tr
       }
     })

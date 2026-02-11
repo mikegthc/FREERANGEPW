@@ -58,6 +58,7 @@
 </template>
 
 <script setup lang="ts">
+import { nextTick } from 'vue'
 import type { Editor } from '@tiptap/core'
 import {
   LucideArrowLeft,
@@ -139,13 +140,15 @@ function fillEmptyTableCells(editor: Editor) {
 }
 
 function runAtCell(fn: () => void, fillEmptyCells = false) {
-  props.editor
-    .chain()
-    .focus()
-    .setTextSelection({ from: props.cellPos, to: props.cellPos })
-    .run()
-  fn()
-  if (fillEmptyCells) fillEmptyTableCells(props.editor)
   emit('close')
+  nextTick(() => {
+    props.editor
+      .chain()
+      .focus()
+      .setTextSelection({ from: props.cellPos, to: props.cellPos })
+      .run()
+    fn()
+    if (fillEmptyCells) fillEmptyTableCells(props.editor)
+  })
 }
 </script>
