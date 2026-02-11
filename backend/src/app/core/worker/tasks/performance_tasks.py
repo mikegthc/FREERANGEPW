@@ -14,6 +14,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, TypedDict
 
 from arq.worker import Worker
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import func, select
 
@@ -362,7 +363,12 @@ def _get_mock_metrics() -> list[MonthlyMetricRow]:
     logger.info(f"Generated {len(metrics)} months of mock metrics data")
     return metrics
 
-
+@observe(
+    name="fetch_page_performance",
+    as_type="span",
+    capture_input=False,
+    capture_output=False,
+)
 async def fetch_page_performance(ctx: MutableMapping[str, Any], brief_id: int, force_refresh: bool = False) -> str:
     """Fetch performance metrics for a brief and its tracked pages.
 
@@ -597,6 +603,12 @@ async def fetch_page_performance(ctx: MutableMapping[str, Any], brief_id: int, f
         return f"Error: {str(e)}"
 
 
+@observe(
+    name="generate_performance_metrics_insights",
+    as_type="generation",
+     capture_input=False,
+    capture_output=False,
+)
 async def generate_performance_metrics_insights(ctx: Worker, metrics_id: int) -> str:
     # Original generate_performance_metrics_insights from performance_metrics_insights.py (Line 17)
     logger.info(f"Starting AI insights generation for performance metrics [metrics_id={metrics_id}]")

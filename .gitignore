@@ -4,3 +4,5 @@ backend_archived
 .cursor
 **/.cursor/
 .vscode/
+.idea/
+.DS_Store

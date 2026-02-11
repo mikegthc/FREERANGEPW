@@ -7,6 +7,7 @@ insights coordination.
 from collections.abc import Mapping
 from typing import Any
 
+from langfuse import observe
 from loguru import logger
 from redis.asyncio import Redis
 
@@ -17,6 +18,12 @@ from src.app.core.worker.utils import get_task_status_safely
 from .placement_storage import check_existing_placements, create_placements, get_keyword_suggestions
 
 
+@observe(
+    name="process_keyword_placement_for_graph",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def process_keyword_placement_for_graph(
     ctx_or_redis: Mapping[str, Any] | Redis | None,
     document_id: int,

@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from arq.connections import ArqRedis
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import select, update
 from sqlalchemy.orm import aliased
@@ -22,13 +23,19 @@ from src.app.core.worker.utils import (
     get_batch_job_results,
     get_deterministic_job_id,
     get_job_status_safely,
-    wait_for_job_with_timeout,
+    wait_for_job_with_timeout, enqueue_job_with_observability_meta,
 )
 from src.app.models.seo import BriefKeyword, Document, Keyword
 
 from .storage import store_keywords_in_database
 
 
+@observe(
+    name="populate_keyword_data",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def populate_keyword_data(
     ctx: Mapping[str, Any], document_id: int, brief_keyword_ids: list[int]
 ) -> dict[str, Any]:
@@ -74,7 +81,8 @@ async def populate_keyword_data(
 
             if job_status not in ["queued", "in_progress"]:
                 logger.info(f"Enqueuing SEMrush data job for document {document_id}")
-                job = await redis.enqueue_job(
+                job = await enqueue_job_with_observability_meta(
+                    redis,
                     "get_keyword_data_from_semrush",
                     document_id,
                     force=True,
@@ -102,7 +110,8 @@ async def populate_keyword_data(
 
             if job_status not in ["queued", "in_progress"]:
                 logger.info(f"Enqueuing intent job for document {document_id}")
-                job = await redis.enqueue_job(
+                job = await enqueue_job_with_observability_meta(
+                    redis,
                     "get_keyword_intents",
                     document_id,
                     force=True,
@@ -130,7 +139,8 @@ async def populate_keyword_data(
 
             if job_status not in ["queued", "in_progress"]:
                 logger.info(f"Enqueuing embedding job for document {document_id}")
-                job = await redis.enqueue_job(
+                job = await enqueue_job(
+                    redis,
                     "get_keyword_embeddings",
                     document_id,
                     force=True,
@@ -160,7 +170,8 @@ async def populate_keyword_data(
                 logger.info(
                     f"Enqueuing competitor usage count job for document {document_id}"
                 )
-                job = await redis.enqueue_job(
+                job = await enqueue_job_with_observability_meta(
+                    redis,
                     "calculate_competitor_usage_and_gap",
                     document_id,
                     force=True,
@@ -210,8 +221,13 @@ async def populate_keyword_data(
                 job_status = await get_job_status_safely(scoring_job_id, redis)
 
                 if job_status not in ["queued", "in_progress"]:
-                    job = await redis.enqueue_job(
-                        "score_keywords", document_id, force=True, _queue_name=queue_name, _job_id=scoring_job_id
+                    job = await enqueue_job_with_observability_meta(
+                        redis,
+                        "score_keywords",
+                        document_id,
+                        force=True,
+                        _queue_name=queue_name,
+                        _job_id=scoring_job_id,
                     )
                     if job:
                         logger.info(f"Waiting for keyword scoring for document {document_id}")

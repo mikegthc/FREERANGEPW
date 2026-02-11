@@ -10,6 +10,7 @@ from typing import Any
 
 from arq.connections import ArqRedis
 from arq.worker import Retry
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import func, select
 
@@ -27,6 +28,12 @@ from src.app.services.serp_service import SerpApiKeywordRequest
 from .ai_service import KeywordAIService
 
 
+@observe(
+    name="get_google_autocomplete_suggestions",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def get_google_autocomplete_suggestions(
     ctx: Mapping[str, Any], document_id: int, force: bool = False
 ) -> list[int]:
@@ -164,6 +171,12 @@ async def get_google_autocomplete_suggestions(
         raise
 
 
+@observe(
+    name="get_google_ads_keywords",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def get_google_ads_keywords(
     ctx: Mapping[str, Any], document_id: int, force: bool = False
 ) -> list[int]:
