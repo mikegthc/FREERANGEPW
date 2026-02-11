@@ -15,6 +15,7 @@ from jinja2 import Template
 from langfuse import get_client as get_langfuse_client
 from langfuse import observe, propagate_attributes
 from loguru import logger
+from opentelemetry import trace
 from sqlalchemy import String, func, select
 from sqlalchemy import cast as sa_cast
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -401,14 +402,11 @@ async def process_brief(
     Raises:
         HTTPException: If brief not found or user doesn't have permission
     """
-    metadata = {
-        "tenant_id": str(brief.tenant_id),
-    }
-    with propagate_attributes(
-        user_id=str(current_user.id),
-        session_id=str(brief_id),
-        metadata=metadata,
-    ):
+    user_id=getattr(current_user, "id", None)
+
+    async def _inner_process_brief() -> Brief:
+        langfuse_client = get_langfuse_client()
+        langfuse_client.flush()
         document_id = brief_id
         try:
             # Clear previous job results before reprocessing
@@ -518,6 +516,19 @@ async def process_brief(
         except Exception as e:
             logger.error(f"Error processing brief {document_id}: {str(e)}")
             raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error processing brief")
+
+    if user_id:
+        metadata = {
+            "tenant_id": str(brief.tenant_id),
+        }
+        with propagate_attributes(
+            user_id=str(user_id),
+            session_id=str(brief_id),
+            metadata=metadata,
+            trace_name="processing_brief"
+        ):
+            return await _inner_process_brief()
+    return await _inner_process_brief()
 
 
 @router.get("/{brief_id}/metadata", response_model=dict[str, Any])

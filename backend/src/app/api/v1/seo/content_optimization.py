@@ -78,7 +78,6 @@ from src.app.models.enums import (
 )
 from src.app.models.seo import (
     Brief,
-    BriefKeyword,
     ContentOptimization,
     EditablePageContent,
 )
@@ -326,23 +325,33 @@ async def process_content_optimization(
             detail="Content optimization has no associated brief to process",
         )
 
-    if (
-        not db_content_optimization.brief.display
-        and db_content_optimization.brief.status == "initialized"
+    metadata = {
+        "tenant_id": str(db_content_optimization.tenant_id),
+    }
+    with propagate_attributes(
+        user_id=str(current_user.id),
+        session_id=str(db_content_optimization.id),
+        metadata=metadata,
+        trace_name="process_content_optimization"
     ):
-        _ = await process_brief(
-            db_content_optimization.brief_id,
-            request=request,
-            force=force,
-            db=db,
-            brief=db_content_optimization.brief,
-        )
-    else:
-        db_content_optimization = await crud_content_optimization.initialize_from_brief(
-            db=db, db_obj=db_content_optimization
-        )
 
-    return ContentOptimizationResponse.model_validate(db_content_optimization)
+        if (
+            not db_content_optimization.brief.display
+            and db_content_optimization.brief.status == "initialized"
+        ):
+            _ = await process_brief(
+                db_content_optimization.brief_id,
+                request=request,
+                force=force,
+                db=db,
+                brief=db_content_optimization.brief,
+            )
+        else:
+            db_content_optimization = await crud_content_optimization.initialize_from_brief(
+                db=db, db_obj=db_content_optimization
+            )
+
+        return ContentOptimizationResponse.model_validate(db_content_optimization)
 
 
 @router.get(

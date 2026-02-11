@@ -680,12 +680,6 @@ async def generate_competitor_ai_insights(ctx: Worker, brief_competitor_id: int)
         logger.error(f"Error in generate_competitor_insights: {str(e)}")
         return f"Error in generate_competitor_insights: {str(e)}"
 
-    finally:
-        langfuse_client = get_langfuse_client()
-        langfuse_client.update_current_trace(
-            name="processing_brief"
-        )
-
 
 async def process_competitors_for_graph(redis: ArqRedis, document_id: int, force: bool = False) -> dict[str, Any]:
     """Process competitors for any document type using graph-based approach.
