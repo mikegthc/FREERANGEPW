@@ -124,7 +124,6 @@ export const CustomBlock = Node.create({
         (markdown: string, firstChildTag?: string) => {
           const block_id = node.attrs.id
           const type = getTagName(firstChildTag ?? node.attrs.type)
-
           syncQueue.enqueue({
             id: `update-${block_id}-${Date.now()}`,
             operation: BlockOperation.UPDATE,
@@ -869,7 +868,7 @@ export const PreventRootBlockDelete = Extension.create({
               const inLastChildOfCustomBlock =
                 customBlockDepth !== null &&
                 $from.index(customBlockDepth) ===
-                  $from.node(customBlockDepth).childCount - 1
+                $from.node(customBlockDepth).childCount - 1
               const atEndOfCustomBlock =
                 customBlockDepth !== null &&
                 inLastChildOfCustomBlock &&

@@ -139,7 +139,7 @@ export const customMarkdownSerializer = new MarkdownSerializer(
     tableRow: (state, node) => {
       state.write('| ')
       state.renderContent(node)
-      state.write(' |\n')
+      state.write('\n')
     },
     tableCell: (state, node) => {
       // Use custom serialization that doesn't escape markdown
