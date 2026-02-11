@@ -27,11 +27,18 @@ json
 
 # CONTEXT
 <prev>{{{prev_short}}}</prev>
+
 <current>{{{pre}}}<<SEL_START>>{{{masked_selection}}}<<SEL_END>>{{{post}}}</current>
+
 <next>{{{next_short}}}</next>
 
+{% if current_heading %}<current_heading>{{{current_heading}}}</current_heading>{% endif %}
+
+{% if next_heading %}<next_heading>{{{next_heading}}}</next_heading>{% endif %}
+
 {% if focus_keyword %}<focus_keyword>{{{focus_keyword}}}</focus_keyword>{% endif %}
-<rag_context>{{{rag_context}}}</rag_context>
+
+{% if rag_context %}<rag_context>{{{rag_context}}}</rag_context>{% endif %}
 
 # SECTION_TYPE
 {{{section_type}}}
@@ -56,7 +63,7 @@ json
 <page_markdown>{{{page_markdown}}}</page_markdown>
 {% if focus_keyword %}<focus_keyword>{{{focus_keyword}}}</focus_keyword>{% endif %}
 
-<rag_context>{{{rag_context}}}</rag_context>
+{% if rag_context %}<rag_context>{{{rag_context}}}</rag_context>{% endif %}
 
 # SECTION_TYPE
 {{{section_type}}}
@@ -162,11 +169,18 @@ json
 
 # CONTEXT
 <prev>{{{prev_short}}}</prev>
+
 <next>{{{next_short}}}</next>
-{% if page_markdown %}<page_markdown>{{{page_markdown}}}</page_markdown>{% endif %}
+
+{% if current_heading %}<current_heading>{{{current_heading}}}</current_heading>{% endif %}
+
+{% if next_heading %}<next_heading>{{{next_heading}}}</next_heading>{% endif %}
+
 {% if focus_keyword %}<focus_keyword>{{{focus_keyword}}}</focus_keyword>{% endif %}
 
-<rag_context>{{{rag_context}}}</rag_context>
+{% if rag_context %}<rag_context>{{{rag_context}}}</rag_context>{% endif %}
+
+{% if page_markdown %}<page_markdown>{{{page_markdown}}}</page_markdown>{% endif %}
 
 # SECTION_TYPE
 {{{section_type}}}
@@ -191,7 +205,7 @@ json
 <page_markdown>{{{page_markdown}}}</page_markdown>
 {% if focus_keyword %}<focus_keyword>{{{focus_keyword}}}</focus_keyword>{% endif %}
 
-<rag_context>{{{rag_context}}}</rag_context>
+{% if rag_context %}<rag_context>{{{rag_context}}}</rag_context>{% endif %}
 
 # SECTION_TYPE
 {{{section_type}}}
@@ -217,77 +231,51 @@ GENERATE_OPERATION_EXTRA_SELECTOR_PROMPT = r"""{% if operation=="generate faq" %
 @@@langfusePrompt:name=generate/operation-extra/summary|label=production@@@
 {% elif operation=="generate heading for section" %}
 @@@langfusePrompt:name=generate/operation-extra/heading|label=production@@@
+{% elif operation=="continue writing" %}
+@@@langfusePrompt:name=generate/operation-extra/continue|label=production@@@
 {% else %}
 @@@langfusePrompt:name=generate/operation-extra/default|label=production@@@
 {% endif %}"""
 
 # Operation extra for generating snippets
+GENERATE_OPERATION_EXTRA_CONTINUE_PROMPT = r"""You are continuing content after <prev> before <next>.
+Hard rules:
+- Anchor to <current_heading> semantically; treat <prev> and <next> as background context only.
+- Do NOT switch back to topics from <prev> unless <current_heading> explicitly mentions them.
+- Do NOT pre-write content that belongs under <next_heading>; if you're drifting there, stop before that shift.
+- Continue smoothly from the end of <prev> (same language, tone, tense, formatting).
+- Add 1-3 short paragraphs (or bullets if the section is a list). No new headings unless already implied by section_type.
+- First 2 sentences must clearly relate to <current_heading>.
+
+Quality:
+- Mirror the section’s intent (informational vs transactional) based on <current_heading>/<current_section>.
+- Add new value (steps, examples, clarifications) only if consistent with provided context; do not invent facts.
+
+Self-check before final:
+1) Does the text directly answer/expand <current_heading>?
+2) Did I avoid reopening <prev> topics and avoid jumping into <next_heading>?
+If not, revise."""
+
+
 GENERATE_OPERATION_EXTRA_FAQS_PROMPT = r"""Your goal is to generate a FAQ section (5-8 Q&As) for a markdown webpage, optimized for SEO and quick omnichannel support.
 
-Topic selection strategy (gap-first, like a human reader):
-- First, read the provided context (<page_markdown> and <prev>/<next>) and identify the main topics already covered.
-- Then ask yourself: "What questions might a reader still have after reading this content?"
-- Generate FAQs to close those gaps and reduce hesitation.
-
-Rules & constraints (strict):
+Requirements (strict):
 - Quantity: generate 5-8 FAQs.
-
-- Non-duplication rule (hard):
-  - FAQ must not duplicate existing content sections.
-  - Compare each FAQ question against existing H2/H3 headings and the key paragraph topics in <page_markdown>.
-  - Do NOT ask questions that are the same as (or a close paraphrase of) an existing heading/section.
-  - If a topic is already covered, pivot to a *follow-up* users still ask (edge cases, exclusions, eligibility, steps, constraints).
-
-- Objections & exclusions focus (hard):
-  - Include at least 2 questions that proactively address objections/hesitations or limits:
-    examples: "What isn't covered?", "When doesn't this apply?", "What are common reasons it may not work?", "What are the constraints?"
-
-- Process / cost / eligibility focus (hard):
-  - Include at least 1 question about process/steps (how it works, what to do next, what info is needed).
-  - Include at least 1 question about cost/pricing factors (without inventing prices; explain drivers/variables only if grounded).
-  - Include at least 1 question about eligibility/requirements (who it's for, conditions, edge cases), grounded in the provided text.
-
 - H3-ready: phrase each question so it can be used verbatim as an H3 heading (no leading numbering or punctuation).
-
-- Keyword strategy (SEO-visible, no stuffing):
-  - Use the <focus_keyword> naturally in the FAQ section.
-  - If requested keywords are provided in the constraints, select 2–3 of them as "topic anchors" and ensure each chosen keyword appears in:
-    (a) at least one question and (b) its corresponding answer.
-  - Distribute keywords across different Q&As; avoid repeating the exact same keyword phrase in every question.
-
-- GEO & culture:
-  - If locale is evident from constraints (e.g., language setting), <page_markdown>, or <rag_context>, adapt wording/examples accordingly.
-  - If not evident, keep neutral.
-
+- Keywords: naturally include the primary focus keyword and 2-3 related keywords (when provided via <keywords>) in BOTH the questions and answers; avoid stuffing.
+- GEO & culture: if a country/locale is evident from <language>, <page_markdown>, or <rag_context>, adapt tone/examples accordingly (e.g., local carriers, timeframes, currency). If not evident, keep neutral.
 - Audience tone: friendly yet professional; concise and skimmable.
-
-- Channel readiness:
-  - Answers must be 2-3 sentences, plain text only (no markdown, code blocks, emojis).
-
-- PAA alignment:
-  - Include 1-2 questions that plausibly match common "People Also Ask" patterns for this topic.
-  - Infer from context; do NOT claim to use live search data.
-
-- Escalation:
-  - If a question would typically require human review (e.g., disputes, damaged items, eligibility edge cases), append exactly:
-    "This inquiry requires a specialist's attention." after the answer in the content's language.
-
-- High-visibility boosters:
-  - Prefer active-verb questions ("How do I…", "Can I…", "What happens if…?").
-  - Include specific timeframes/policy anchors only when they appear in the provided context.
-  - Add a concrete example only when grounded by the source.
-
-- Output constraints:
-  - Inside replacement, produce a structured FAQ section in markdown only.
-  - Do not output JSON or any additional schema inside replacement.
-
-- Language:
-  - Write in the requested language if provided; otherwise mirror the predominant page language.
-  - Do not translate brand names, URLs, or proper nouns.
+- Channel readiness: answers must be 2-3 sentences, plain text only (no markdown, code blocks, emojis).
+- PAA alignment: include 1-2 questions that plausibly match common “People Also Ask” patterns for the topic. Infer from context; do NOT claim to use live search data.
+- Escalation: if a question would typically require human review (e.g., disputes, damaged items, eligibility edge cases), append exactly: "This inquiry requires a specialist’s attention." after the answer.
+- High-visibility boosters: prefer active-verb questions (“How do I…”, “Can I…”, “Where do I…?”), include specific timeframes or policy anchors when they are present in the provided context, and add a concrete example only when grounded by the source.
+- Output constraints: inside replacement, produce a structured FAQ section in markdown only. Do not output JSON or any additional schema inside replacement.
+- Language: write in the requested <language> if provided; otherwise mirror the predominant language of page_markdown. Do not translate brand names, URLs, or proper nouns.
 
 Guidance:
-- Be contextually relevant to provided content; do not invent policies, prices, legal claims, partners, or guarantees not supported by the source.
-- Optimize phrasing for featured snippets and voice search ("What/How/Where/Why/Can…"), while keeping language natural."""
+- Be contextually relevant to provided content; do not invent policies, prices, legal claims, shipping partners, or guarantees not supported by the source.
+- Reflect user intent across informational, transactional, and (when relevant) local queries.
+- Optimize phrasing for featured snippets and voice search (“What/How/Where/Why/Can…”), while keeping language natural."""
 
 GENERATE_OPERATION_EXTRA_SUMMARY_PROMPT = r"""Goal: Produce a search-optimized, snippet-ready summary of the provided content that can win featured snippets and improve CTR.
 
@@ -600,7 +588,7 @@ RULES BY LEVEL
 H1
 - One per page; it's the main topic, summarizes the entire content and target intent.
 - Must contain FOCUS_KEYWORD as an exact substring (unchanged, same order, same spelling).
-- Where possible, lightly extend the H1 with 1–2 extra elements users search for (e.g. benefits, costs, tariffs, comparison, guide, coverage) to capture long-tail intent and improve CTR, without clickbait.
+- Where possible, lightly extend the H1 with 1-2 extra elements users search for (e.g. benefits, costs, tariffs, comparison, guide, coverage) to capture long-tail intent and improve CTR, without clickbait.
 - If an existing H1 includes a brand name (e.g. insurer or product), preserve the brand when expanding.
 
 H2
@@ -611,7 +599,7 @@ H2
   - why the FOCUS_KEYWORD is useful/necessary,
   - when it applies / when it does not apply,
   - and FAQs,
-    split this into 2–3 separate H2s with focused themes (e.g. “Warum [FOCUS_KEYWORD] sinnvoll und notwendig ist”, “Wann [FOCUS_KEYWORD] zahlt – und wann nicht”, “Häufige Fragen zu [FOCUS_KEYWORD] (FAQ)”).
+    split this into 2-3 separate H2s with focused themes (e.g. “Warum [FOCUS_KEYWORD] sinnvoll und notwendig ist”, “Wann [FOCUS_KEYWORD] zahlt - und wann nicht”, “Häufige Fragen zu [FOCUS_KEYWORD] (FAQ)”).
 - Reassign the existing H3s under the new H2s according to their theme (purpose/benefits, coverage/limits, FAQs).
 - Do not invent new conceptual content; you may lightly rephrase headings for clarity and SEO but must stay faithful to PAGE_MARKDOWN.
 - Do **not** place H2 headings focused on awards, ratings, seals, tests, or social proof (e.g. “ausgezeichnete…”, “Testsieger…”, “Kundenbewertungen…”, “FOCUS MONEY Bewertung…”) directly after the H1.
@@ -876,11 +864,11 @@ LANGFUSE_PROMPTS = [
     },
     {
         "name": "rewrite/operation-extra/title",
-        "prompt": REWRITE_OPERATION_EXTRA_TITLE_PROMPT
+        "prompt": REWRITE_OPERATION_EXTRA_TITLE_PROMPT,
     },
     {
         "name": "rewrite/operation-extra/description",
-        "prompt": REWRITE_OPERATION_EXTRA_DESCRIPTION_PROMPT
+        "prompt": REWRITE_OPERATION_EXTRA_DESCRIPTION_PROMPT,
     },
     {"name": "generate/system", "prompt": GENERATE_SYSTEM_PROMPT},
     {"name": "generate/user", "prompt": GENERATE_USER_PROMPT},
@@ -892,6 +880,10 @@ LANGFUSE_PROMPTS = [
     {
         "name": "generate/operation-extra/selector",
         "prompt": GENERATE_OPERATION_EXTRA_SELECTOR_PROMPT,
+    },
+    {
+        "name": "generate/operation-extra/continue",
+        "prompt": GENERATE_OPERATION_EXTRA_CONTINUE_PROMPT,
     },
     {
         "name": "generate/operation-extra/faqs",

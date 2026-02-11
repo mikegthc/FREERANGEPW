@@ -1191,7 +1191,7 @@ def build_generate_system_instructions(
     return system_prompt
 
 
-MAX_CONTEXT_NEIGHBOR_CHARS = 500
+MAX_CONTEXT_NEIGHBOR_CHARS = 2000
 STREAM_RETRY_LIMIT = 3  # one strict retry on validation failure
 MIN_KEYWORD_COVERAGE = 0.30
 ACCEPT_THRESHOLD = 0.70  # only applies to non-required validators
@@ -2309,8 +2309,18 @@ async def rewrite_page_content(
         )
 
         above_page_contents, below_page_contents = await crud_page_content.get_above_below(
-            db, db_obj=db_page_content, n=5
+            db, db_obj=db_page_content, n=10
         )
+
+        current_heading_content, next_heading_content = (
+            await crud_page_content.get_above_below(
+                db, db_obj=db_page_content, n=1, section_type="Heading"
+            )
+        )
+        current_heading = (
+            current_heading_content[0].content if current_heading_content else None
+        )
+        next_heading = next_heading_content[0].content if next_heading_content else None
 
         current_section: str = (
             rewrite_request.current_content
@@ -2401,6 +2411,8 @@ async def rewrite_page_content(
             "section_type": section_type,
             "rag_context": rag_context,
             "focus_keyword": focus_keyword,
+            "current_heading": current_heading,
+            "next_heading": next_heading,
         }
         rendered_user = _render_prompt("rewrite/user", ctx)
 
@@ -2476,7 +2488,7 @@ async def rewrite_multi_page_content(
             document_id=db_content_optimization.id,
             prev_position=db_page_contents[0].position,
             next_position=db_page_contents[-1].position,
-            n=5,
+            n=10,
         )
     )
 
@@ -2834,14 +2846,24 @@ async def generate_page_content(
         section_type = "Heading"
         above_page_contents, below_page_contents = (
             await crud_page_content.get_above_below(
-                db, db_obj=db_page_content, n=5, section_type=section_type
+                db, db_obj=db_page_content, n=10, section_type=section_type
             )
         )
     else:
         above_page_contents, below_page_contents = (
-            await crud_page_content.get_above_below(db, db_obj=db_page_content, n=5)
+            await crud_page_content.get_above_below(db, db_obj=db_page_content, n=10)
         )
         section_type = getattr(db_page_content, "type", None) or "Paragraph"
+
+    current_heading_content, next_heading_content = (
+        await crud_page_content.get_above_below(
+            db, db_obj=db_page_content, n=1, section_type="Heading"
+        )
+    )
+    current_heading = (
+        current_heading_content[0].content if current_heading_content else None
+    )
+    next_heading = next_heading_content[0].content if next_heading_content else None
     language = (
         db_content_optimization.language.value
         if isinstance(db_content_optimization.language, LanguageEnum)
@@ -2886,6 +2908,8 @@ async def generate_page_content(
             if generate_request.operation == RewriteOperation.CUSTOM
             else ""
         ),
+        "current_heading": current_heading,
+        "next_heading": next_heading,
         "prev_short": prev_short,
         "next_short": next_short,
         "section_type": section_type,
@@ -3261,7 +3285,7 @@ async def generate_ai_headlines(
                 user_id=current_user.id,
                 document_id=db_content_optimization.id,
                 amount=settings.COST_PER_CONT_OPT_GEN_HEADLINES,
-                operation=SpendingOperation.CONTENT_OPTIMIZATION_GENERATE_HEADLINES,
+                operation=SpendingOperation.CONT_OPT_GEN_HEADLINES,
             ),
         )
 
