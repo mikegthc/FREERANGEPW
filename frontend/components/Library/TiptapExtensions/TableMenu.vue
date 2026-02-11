@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Editor } from '@tiptap/core'
+import { LucideEllipsis } from 'lucide-vue-next'
 
 const props = defineProps<{
   editor: Editor
@@ -37,7 +38,8 @@ const dropdownRef = ref<HTMLElement | null>(null)
 const editorDomRef = ref<HTMLElement | null>(null)
 
 const OFFSET = 11
-const TRIGGER_SIZE = 24
+const TRIGGER_WIDTH = 24
+const TRIGGER_HEIGHT = 12
 const TRIGGER_OFFSET = -8
 const DRAG_THRESHOLD = 4
 
@@ -369,19 +371,20 @@ function triggerButtonStyle(): Record<string, string> {
   if (menuType.value === 'row') {
     return {
       position: 'fixed',
-      left: `${r.left - TRIGGER_SIZE - TRIGGER_OFFSET}px`,
-      top: `${r.top + r.height / 2 - TRIGGER_SIZE / 2}px`,
-      width: `${TRIGGER_SIZE}px`,
-      height: `${TRIGGER_SIZE}px`
+      left: `${r.left - TRIGGER_WIDTH / 2}px`,
+      top: `${r.top + r.height / 2 - TRIGGER_HEIGHT / 2}px`,
+      width: `${TRIGGER_WIDTH}px`,
+      height: `${TRIGGER_HEIGHT}px`,
+      transform: 'rotate(90deg)'
     }
   }
   if (menuType.value === 'column') {
     return {
       position: 'fixed',
-      left: `${r.left + r.width / 2 - TRIGGER_SIZE / 2}px`,
-      top: `${r.top - TRIGGER_SIZE - TRIGGER_OFFSET}px`,
-      width: `${TRIGGER_SIZE}px`,
-      height: `${TRIGGER_SIZE}px`
+      left: `${r.left + r.width / 2 - TRIGGER_WIDTH / 2}px`,
+      top: `${r.top - TRIGGER_HEIGHT - TRIGGER_OFFSET}px`,
+      width: `${TRIGGER_WIDTH}px`,
+      height: `${TRIGGER_HEIGHT}px`
     }
   }
   return {}
@@ -452,21 +455,17 @@ onBeforeUnmount(() => {
     v-if="menuType && rect"
     ref="triggerRef"
     type="button"
-    class="table-menu-trigger"
+    class="flex items-center justify-center border p-0 bg-white cursor-pointer shadow-md z-10 transition-colors transition-background duration-150 active:cursor-grabbing hover:bg-accent"
     :style="triggerButtonStyle()"
     :aria-label="menuType === 'row' ? 'Row options' : 'Column options'"
     @pointerdown="onTriggerPointerDown">
-    <span
-      class="table-menu-trigger-icon"
-      aria-hidden="true">
-      ⋮
-    </span>
+    <LucideEllipsis class="w-4 h-4" />
   </button>
 
   <!-- Dropdown: show when trigger was clicked -->
   <div
     ref="dropdownRef"
-    class="table-menu-dropdown-wrapper">
+    class="fixed z-10">
     <LibraryTiptapExtensionsTableColumnMenu
       v-if="dropdownOpen === 'column' && openRect && openCellPos != null"
       :editor="editor"
@@ -484,7 +483,7 @@ onBeforeUnmount(() => {
   <!-- Drag destination indicator -->
   <div
     v-if="indicatorRect"
-    class="table-dnd-indicator"
+    class="fixed pointer-events-none border-2 border-primary box-shadow-sm z-10"
     :style="{
       top: `${indicatorRect.top}px`,
       left: `${indicatorRect.left}px`,
@@ -494,43 +493,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.table-menu-trigger {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: white;
-  color: #475569;
-  cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  z-index: 99;
-  padding: 0;
-  transition:
-    background-color 0.15s,
-    color 0.15s;
-}
-
-.table-menu-trigger:active {
-  cursor: grabbing;
-}
-
-.table-menu-trigger:hover {
-  background: #f1f5f9;
-  color: #0f172a;
-}
-
-.table-menu-trigger-icon {
-  font-size: 14px;
-  line-height: 1;
-}
-
-.table-menu-dropdown-wrapper {
-  position: fixed;
-  z-index: 100;
-  /* Position is set by child TableRowMenu/TableColumnMenu */
-}
-
 .table-dnd-indicator {
   position: fixed;
   pointer-events: none;

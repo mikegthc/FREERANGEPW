@@ -1388,9 +1388,7 @@ function enableBubbleClickBlocker() {
   if (bubbleClickBlocker) return
 
   bubbleClickBlocker = (event: PointerEvent) => {
-    console.log('bubbleClickBlocker')
     const bubble = document.querySelector('.commands-menu-wrapper')
-    console.log(bubble)
     if (!bubble) return
 
     // click INSIDE → allow
