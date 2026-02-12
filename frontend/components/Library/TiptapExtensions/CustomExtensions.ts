@@ -124,7 +124,6 @@ export const CustomBlock = Node.create({
         (markdown: string, firstChildTag?: string) => {
           const block_id = node.attrs.id
           const type = getTagName(firstChildTag ?? node.attrs.type)
-
           syncQueue.enqueue({
             id: `update-${block_id}-${Date.now()}`,
             operation: BlockOperation.UPDATE,
@@ -215,23 +214,23 @@ export const PreventRootBlockDelete = Extension.create({
     return {
       deleteCustomBlock:
         (): Command =>
-        ({ state, dispatch }) => {
-          const { selection, tr } = state
-          const { $from } = selection
+          ({ state, dispatch }) => {
+            const { selection, tr } = state
+            const { $from } = selection
 
-          for (let d = $from.depth; d > 0; d--) {
-            const node = $from.node(d)
-            if (node.type.name === 'customBlock') {
-              const pos = $from.before(d)
-              if (dispatch) {
-                tr.delete(pos, pos + node.nodeSize)
-                dispatch(tr)
+            for (let d = $from.depth; d > 0; d--) {
+              const node = $from.node(d)
+              if (node.type.name === 'customBlock') {
+                const pos = $from.before(d)
+                if (dispatch) {
+                  tr.delete(pos, pos + node.nodeSize)
+                  dispatch(tr)
+                }
+                return true
               }
-              return true
             }
+            return false
           }
-          return false
-        }
     }
   },
 
@@ -478,11 +477,9 @@ export const PreventRootBlockDelete = Extension.create({
                     }
                     // Create a single block element that represents the entire list
                     // Combine all list items' HTML
-                    const combinedHTML = `<${
-                      listGroup.listType
-                    }>${listGroup.items.map((li) => li.outerHTML).join('')}</${
-                      listGroup.listType
-                    }>`
+                    const combinedHTML = `<${listGroup.listType
+                      }>${listGroup.items.map((li) => li.outerHTML).join('')}</${listGroup.listType
+                      }>`
                     const combinedText = listGroup.items
                       .map((li) => li.textContent || '')
                       .join('\n')
@@ -852,28 +849,76 @@ export const PreventRootBlockDelete = Extension.create({
 
             // 🆕 --- Handle Enter ---
             if (event.key === 'Enter') {
-              const parentBlock = $from.node($from.depth - 1)
-              if (parentBlock.type.name === 'customBlock') {
-                const atEnd = $from.parentOffset === $from.parent.content.size
-                if (atEnd) {
-                  event.preventDefault()
+              const atEndOfCurrentBlock =
+                $from.parentOffset === $from.parent.content.size
+              // Use index of top-level block to avoid $from.after(0) which throws (no position after root)
+              const atEndOfDoc =
+                $from.depth >= 1 &&
+                $from.index(0) === state.doc.childCount - 1
 
-                  const posAfter = $from.after($from.depth - 1)
-                  const tempId = `temp-${Date.now()}`
-                  const newNode = state.schema.nodes.customBlock.create({
-                    id: tempId
-                  })
-
-                  const tr = state.tr.insert(posAfter, newNode)
-                  const newPos = posAfter + 1
-                  tr.setSelection(TextSelection.create(tr.doc, newPos))
-                  dispatch(tr.scrollIntoView())
-
-                  // 🔥 async call to backend with prev/next attrs
-                  createBlockOnServer(tempId, view, posAfter)
-
-                  return false
+              // Find customBlock ancestor (cursor can be in paragraph -> text inside customBlock)
+              let customBlockDepth: number | null = null
+              for (let d = $from.depth; d > 0; d--) {
+                if ($from.node(d).type.name === 'customBlock') {
+                  customBlockDepth = d
+                  break
                 }
+              }
+
+              const inLastChildOfCustomBlock =
+                customBlockDepth !== null &&
+                $from.index(customBlockDepth) ===
+                $from.node(customBlockDepth).childCount - 1
+              const atEndOfCustomBlock =
+                customBlockDepth !== null &&
+                inLastChildOfCustomBlock &&
+                atEndOfCurrentBlock
+
+              if (atEndOfCustomBlock && customBlockDepth !== null) {
+                event.preventDefault()
+
+                const posAfter = $from.after(customBlockDepth)
+                const tempId = `temp-${Date.now()}`
+                const emptyParagraph = state.schema.nodes.paragraph.create()
+                const newNode = state.schema.nodes.customBlock.create(
+                  { id: tempId },
+                  emptyParagraph
+                )
+
+                const tr = state.tr.insert(posAfter, newNode)
+                // +2 = inside the paragraph (after customBlock open + paragraph open) for inline content
+                const newPos = posAfter + 2
+                tr.setSelection(TextSelection.create(tr.doc, newPos))
+                dispatch(tr.scrollIntoView())
+
+                // 🔥 async call to backend with prev/next attrs
+                createBlockOnServer(tempId, view, posAfter)
+
+                return true // Handled: prevent default Enter
+              } else if (
+                atEndOfCurrentBlock &&
+                atEndOfDoc &&
+                customBlockDepth === null
+              ) {
+                // At end of document, outside customBlock → create new customBlock at end
+                event.preventDefault()
+                const endPos = state.doc.content.size
+                const tempId = `temp-${Date.now()}`
+                const emptyParagraph = state.schema.nodes.paragraph.create()
+                const newNode = state.schema.nodes.customBlock.create(
+                  { id: tempId },
+                  emptyParagraph
+                )
+
+                const tr = state.tr.insert(endPos, newNode)
+                // +2 = inside the paragraph (after customBlock open + paragraph open) for inline content
+                const newPos = endPos + 2
+                tr.setSelection(TextSelection.create(tr.doc, newPos))
+                dispatch(tr.scrollIntoView())
+
+                createBlockOnServer(tempId, view, endPos)
+
+                return true // Handled: prevent default Enter
               }
             }
             return false

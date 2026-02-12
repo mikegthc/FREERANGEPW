@@ -41,7 +41,7 @@
         </div>
         <nav class="flex flex-col text-sm self-stretch">
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer"
             type="button"
             @click="generate({ operation: 'continue writing' })">
             <LucidePencil
@@ -50,7 +50,7 @@
             Continue writing
           </button>
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer"
             type="button"
             @click="generate({ operation: 'generate summary' })">
             <LucidePencil
@@ -59,7 +59,7 @@
             TLDR
           </button>
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer"
             type="button"
             @click="generate({ operation: 'generate heading for section' })">
             <LucidePencil
@@ -68,7 +68,7 @@
             Heading for Section
           </button>
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch hover:color-bg-elevated"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer"
             type="button"
             @click="generate({ operation: 'generate faq' })">
             <LucidePencil

@@ -39,7 +39,7 @@
         <div class="text-zinc-500 text-xs p-2">Edit or review selection</div>
         <nav class="flex flex-col text-sm p-1">
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer"
             type="button"
             @click="rewrite({ operation: 'rewrite' })">
             <LucideRefreshCcw
@@ -53,7 +53,7 @@
             @mouseenter="handleMenuEnter('item1')"
             @mouseleave="handleMenuLeave('item1')">
             <div
-              class="flex p-1.5 items-center gap-2 self-stretch cursor-pointer">
+              class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer">
               <LucideRefreshCcwDot
                 :size="16"
                 class="text-purple-600" />
@@ -183,7 +183,7 @@
           </div>
 
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer"
             @click="rewrite({ operation: 'make it shorter' })">
             <LucideEqual
               :size="16"
@@ -192,7 +192,7 @@
           </button>
 
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer"
             @click="rewrite({ operation: 'make it longer' })">
             <LucideMenu
               :size="16"
@@ -201,7 +201,7 @@
           </button>
 
           <button
-            class="hidden p-1.5 items-center gap-2 self-stretch"
+            class="hidden p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer"
             @click="rewrite({ operation: 'fix grammar' })">
             <LucideCheckCheck
               :size="16"
@@ -215,7 +215,7 @@
             @mouseenter="handleMenuEnter('item2')"
             @mouseleave="handleMenuLeave('item2')">
             <div
-              class="flex p-1.5 items-center gap-2 self-stretch cursor-pointer">
+              class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer">
               <LucideMic
                 :size="16"
                 class="text-purple-600" />
@@ -240,7 +240,7 @@
                     :key="tone"
                     class="flex">
                     <button
-                      class="flex rounded hover:bg-slate-100 items-center justify-start p-2 w-full gap-2"
+                      class="flex rounded hover:bg-accent cursor-pointer items-center justify-start p-2 w-full gap-2"
                       @click="changeTone(tone)">
                       <LucideMic
                         :size="16"

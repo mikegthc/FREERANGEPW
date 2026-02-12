@@ -68,11 +68,13 @@ function parseCustomTable(markdownContent: string): string {
   for (const line of lines) {
     if (line.includes('|')) {
       // Split by pipe and clean up
-      const cells = line
+      let cells = line
         .split('|')
         .map((cell) => cell.trim())
-        .filter((cell) => cell !== '') // Remove empty cells
-
+      // Strip leading/trailing empty segments from outer pipes (| col1 | col2 | col3 |)
+      if (cells.length > 1 && cells[0] === '' && cells[cells.length - 1] === '') {
+        cells = cells.slice(1, -1)
+      }
       if (cells.length > 0) {
         rows.push(cells)
       }
@@ -91,8 +93,8 @@ function parseCustomTable(markdownContent: string): string {
   if (rows.length > 0) {
     html += '  <thead>\n    <tr>\n'
     rows[0].forEach((cell) => {
-      // Parse markdown inside cell content (including headings and other block elements)
-      const parsedCell = renderMarkdownForCell(cell)
+      const parsedCell =
+        cell === '' ? '<p></p>' : renderMarkdownForCell(cell)
       html += `      <th>${parsedCell}</th>\n`
     })
     html += '    </tr>\n  </thead>\n'
@@ -104,8 +106,8 @@ function parseCustomTable(markdownContent: string): string {
     for (let i = 1; i < rows.length; i++) {
       html += '    <tr>\n'
       rows[i].forEach((cell) => {
-        // Parse markdown inside cell content (including headings and other block elements)
-        const parsedCell = renderMarkdownForCell(cell)
+        const parsedCell =
+          cell === '' ? '<p></p>' : renderMarkdownForCell(cell)
         html += `      <td>${parsedCell}</td>\n`
       })
       html += '    </tr>\n'
@@ -132,11 +134,9 @@ function convertBlockToHtml(block: ContentBlock): string {
   }
 
   // Wrap in customBlock div with all attributes
-  return `<div data-block-id="${block.id}" data-position="${
-    block.position
-  }" data-type="${block.type}" data-level="${
-    block.level || ''
-  }" data-target-id="${block.target_id || ''}">${content}</div>`
+  return `<div data-block-id="${block.id}" data-position="${block.position
+    }" data-type="${block.type}" data-level="${block.level || ''
+    }" data-target-id="${block.target_id || ''}">${content}</div>`
 }
 
 // Convert whole JSON array or single block to HTML
