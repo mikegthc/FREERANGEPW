@@ -1,8 +1,8 @@
 """Test to verify the test setup is working correctly."""
 
-import jwt
 import pytest
 from fastapi.testclient import TestClient
+from jose import jwt
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 

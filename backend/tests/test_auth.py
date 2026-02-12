@@ -1,8 +1,8 @@
 """Test authentication functionality."""
 
-import jwt
 import pytest
 from fastapi.testclient import TestClient
+from jose import jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.models.user import User
