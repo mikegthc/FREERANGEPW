@@ -24,6 +24,9 @@ definitions:
               git pull --rebase origin "$BITBUCKET_BRANCH"
               git push origin HEAD:"$BITBUCKET_BRANCH"
             fi
+        artifacts:
+          - backend/src/version.txt
+
     - step: &updateVersionWCommit
         name: Update version (dev)
         script:
@@ -52,13 +55,9 @@ definitions:
 
             echo "$VERSION_STR" > backend/src/version.txt
 
-          - git add backend/src/version.txt
-          - |
-            if ! git diff --cached --quiet; then
-              git commit -m "[skip ci] Updating version.txt with dev version"
-              git pull --rebase origin "$BITBUCKET_BRANCH"
-              git push origin HEAD:"$BITBUCKET_BRANCH"
-            fi
+        artifacts:
+          - backend/src/version.txt
+
     - step: &deploy
         name: Deploy
         script:
