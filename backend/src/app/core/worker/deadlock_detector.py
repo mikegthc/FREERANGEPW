@@ -7,7 +7,9 @@ from arq.connections import ArqRedis
 from loguru import logger
 
 from src.app.core.worker.db import get_db_session
+from src.app.core.worker.utils import enqueue_job_with_observability_meta
 from src.app.models.seo import Brief
+from src.app.utils import get_observation_meta
 
 # consider removing, not used
 class DeadlockDetector:
@@ -80,7 +82,15 @@ class DeadlockDetector:
 
             # Re-queue the brief using the graph-based approach
             job_id = f"brief_graph_{brief_id}"
-            await self.redis.enqueue_job("process_brief_with_graph", brief_id, force=True, _job_id=job_id)
+            observation_meta = await get_observation_meta()
+            await enqueue_job_with_observability_meta(
+                self.redis,
+                "process_brief_with_graph",
+                brief_id,
+                force=True,
+                _job_id=job_id,
+                **observation_meta
+            )
 
             # Update brief status in database
             async with get_db_session() as session:

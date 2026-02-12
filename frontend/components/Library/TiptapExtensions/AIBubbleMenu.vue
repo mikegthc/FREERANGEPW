@@ -39,7 +39,7 @@
         <div class="text-zinc-500 text-xs p-2">Edit or review selection</div>
         <nav class="flex flex-col text-sm p-1">
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer"
             type="button"
             @click="rewrite({ operation: 'rewrite' })">
             <LucideRefreshCcw
@@ -48,11 +48,12 @@
             Rewrite
           </button>
           <div
+            ref="group1Ref"
             class="group"
             @mouseenter="handleMenuEnter('item1')"
             @mouseleave="handleMenuLeave('item1')">
             <div
-              class="flex p-1.5 items-center gap-2 self-stretch cursor-pointer">
+              class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer">
               <LucideRefreshCcwDot
                 :size="16"
                 class="text-purple-600" />
@@ -64,11 +65,13 @@
 
             <!-- Flyout -->
             <div
-              class="absolute left-[calc(100%-0.5rem)] top-0 pl-3 pointer-events-auto"
+              class="absolute left-[calc(100%-0.5rem)] pl-3 pointer-events-auto"
+              :style="flyout1Style"
               @mouseenter="handleMenuEnter('item1')">
               <div
+                ref="flyout1ContentRef"
                 v-show="activeMenuKey === 'item1'"
-                class="w-[17rem] rounded-md color-bg shadow-xl border">
+                class="w-[296px] rounded-md color-bg shadow-xl border">
                 <div class="p-2 border-b">
                   <div class="relative">
                     <LucideSearch
@@ -85,7 +88,7 @@
                   </div>
                 </div>
                 <div
-                  class="overflow-y-auto overflow-x-hidden visiblescrollbar max-h-80"
+                  class="overflow-y-auto overflow-x-hidden visiblescrollbar max-h-60"
                   v-if="
                     filteredCheckboxItems.length > 0 ||
                     filteredSuggestedCheckboxItems.length > 0
@@ -111,7 +114,7 @@
                           " />
                         <label
                           :for="`checkbox_${item.id}`"
-                          class="flex items-center min-h-8 py-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                          class="flex flex-1 items-center min-h-8 py-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                           {{ item.label }}
                         </label>
                       </li>
@@ -145,7 +148,7 @@
                           " />
                         <label
                           :for="`checkbox_${item.id}`"
-                          class="flex items-center min-h-8 py-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                          class="flex flex-1 items-center min-h-8 py-1 text-sm leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                           {{ item.label }}
                         </label>
                       </li>
@@ -167,10 +170,10 @@
                   class="p-2"
                   v-show="selectedCheckboxes.length > 0">
                   <button
-                    class="flex items-center justify-between h-11 py-2 px-4 shadow rounded-md text-white bg-purple-600 w-full"
+                    class="w-full flex items-center justify-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-sm rounded-md transition-colors"
                     @click="rewriteWithKeywords">
-                    Rewrite with selected keywords
-                    <LucideArrowRight
+                    <span>Rewrite with selected keywords</span>
+                    <LucideChevronRight
                       :size="16"
                       :stroke-width="1" />
                   </button>
@@ -180,7 +183,7 @@
           </div>
 
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer"
             @click="rewrite({ operation: 'make it shorter' })">
             <LucideEqual
               :size="16"
@@ -189,7 +192,7 @@
           </button>
 
           <button
-            class="flex p-1.5 items-center gap-2 self-stretch"
+            class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer"
             @click="rewrite({ operation: 'make it longer' })">
             <LucideMenu
               :size="16"
@@ -198,7 +201,7 @@
           </button>
 
           <button
-            class="hidden p-1.5 items-center gap-2 self-stretch"
+            class="hidden p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer"
             @click="rewrite({ operation: 'fix grammar' })">
             <LucideCheckCheck
               :size="16"
@@ -207,11 +210,12 @@
           </button>
 
           <div
+            ref="group2Ref"
             class="group"
             @mouseenter="handleMenuEnter('item2')"
             @mouseleave="handleMenuLeave('item2')">
             <div
-              class="flex p-1.5 items-center gap-2 self-stretch cursor-pointer">
+              class="flex p-1.5 items-center gap-2 self-stretch hover:bg-accent cursor-pointer">
               <LucideMic
                 :size="16"
                 class="text-purple-600" />
@@ -223,18 +227,20 @@
 
             <!-- Flyout -->
             <div
-              class="absolute left-[calc(100%-0.5rem)] top-0 pl-3 pointer-events-auto"
+              class="absolute left-[calc(100%-0.5rem)] pl-3 pointer-events-auto"
+              :style="flyout2Style"
               @mouseenter="handleMenuEnter('item2')">
               <div
+                ref="flyout2ContentRef"
                 v-show="activeMenuKey === 'item2'"
-                class="w-[17rem] rounded-md color-bg shadow-xl border">
+                class="w-[296px] rounded-md color-bg shadow-xl border">
                 <ul class="p-2 overflow-y-auto visiblescrollbar">
                   <li
                     v-for="tone in tones"
                     :key="tone"
                     class="flex">
                     <button
-                      class="flex rounded hover:bg-slate-100 items-center justify-start p-2 w-full gap-2"
+                      class="flex rounded hover:bg-accent cursor-pointer items-center justify-start p-2 w-full gap-2"
                       @click="changeTone(tone)">
                       <LucideMic
                         :size="16"
@@ -262,7 +268,6 @@
 </template>
 
 <script setup lang="ts">
-import { ref, nextTick, onMounted, onUnmounted } from 'vue'
 import {
   LucideArrowRight,
   LucideArrowUp,
@@ -282,12 +287,56 @@ import { useContentStore } from '~/store/content'
 const { topNode } = defineProps<{ topNode: any }>()
 
 const inputRef = ref<any>(null)
+const group1Ref = ref<HTMLElement | null>(null)
+const group2Ref = ref<HTMLElement | null>(null)
+const flyout1ContentRef = ref<HTMLElement | null>(null)
+const flyout2ContentRef = ref<HTMLElement | null>(null)
 
 // Single source of truth for which flyout menu is open
 const activeMenuKey = ref<string | null>(null)
+
+// Dynamic flyout position: top-0 when fits, else align bottom with left menu
+const flyout1Style = ref<Record<string, string>>({ top: '0' })
+const flyout2Style = ref<Record<string, string>>({ top: '0' })
+
+const VIEWPORT_PADDING = 8
+
+function computeFlyoutStyle(
+  groupEl: HTMLElement | null,
+  flyoutContentEl: HTMLElement | null
+): Record<string, string> {
+  console.log('computeFlyoutStyle', groupEl, flyoutContentEl)
+  if (!groupEl) return { top: '0' }
+  const flyoutHeight = flyoutContentEl?.offsetHeight ?? 320
+  const groupRect = groupEl.getBoundingClientRect()
+
+  const viewportBottom = window.innerHeight - VIEWPORT_PADDING
+  const wouldOverflow = groupRect.top + flyoutHeight > viewportBottom
+  console.log('wouldOverflow', wouldOverflow)
+  if (wouldOverflow) {
+    return { top: 'auto', bottom: '0' }
+  }
+  return { top: '0' }
+}
+
+function updateFlyoutPosition(key: string) {
+  nextTick(() => {
+    if (key === 'item1') {
+      flyout1Style.value = computeFlyoutStyle(
+        group1Ref.value,
+        flyout1ContentRef.value
+      )
+    } else if (key === 'item2') {
+      flyout2Style.value = computeFlyoutStyle(
+        group2Ref.value,
+        flyout2ContentRef.value
+      )
+    }
+  })
+}
 let activeMenuCloseTimer: number | null = null
 
-const { keywordsAnalysis } = useContentStore()
+const contentStore = useContentStore()
 
 const tones = [
   'Authoritative',
@@ -304,7 +353,7 @@ const tones = [
 const computedCheckboxItemsSuggested = computed(() => {
   if (topNode.attrs.target_id) {
     return (
-      keywordsAnalysis?.keyword_placement_suggestions
+      contentStore.keywordsAnalysis?.keyword_placement_suggestions
         .find((item) => {
           return (
             item.heading_id.toString() === topNode.attrs.target_id.toString()
@@ -321,7 +370,7 @@ const computedCheckboxItemsSuggested = computed(() => {
 
 const computedCheckboxItems = computed(() => {
   const allItems =
-    keywordsAnalysis?.keyword_suggestions.data.map((item) => {
+    contentStore.keywordsAnalysis?.keyword_suggestions.data.map((item) => {
       return { label: item.keyword, id: item.id }
     }) || []
 
@@ -373,6 +422,7 @@ const handleMenuEnter = (key: string) => {
     activeMenuCloseTimer = null
   }
   activeMenuKey.value = key
+  updateFlyoutPosition(key)
 }
 
 const handleMenuLeave = (key: string, delay = 300) => {
@@ -441,6 +491,10 @@ const handleClickOutside = () => {
   activeMenuKey.value = null
   emit('close')
 }
+
+watch(activeMenuKey, (key) => {
+  if (key) updateFlyoutPosition(key)
+})
 
 onMounted(() => {
   // Test focus after a small delay

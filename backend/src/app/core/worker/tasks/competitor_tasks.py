@@ -18,7 +18,7 @@ import httpx
 from arq.connections import ArqRedis
 from arq.worker import Retry, Worker
 from bs4 import Tag
-from langfuse import observe
+from langfuse import observe, get_client as get_langfuse_client
 from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
@@ -34,7 +34,7 @@ from src.app.core.worker.tasks.unified_page_analysis import ContentAnalyzer
 from src.app.core.worker.utils import (
     check_snapshot_age,
     get_deterministic_job_id,
-    wait_for_job_with_timeout,
+    wait_for_job_with_timeout, enqueue_job_with_observability_meta,
 )
 from src.app.models.seo import Brief
 from src.app.models.serp import BriefCompetitor, CompetitorPage, CompetitorSnapshot
@@ -51,6 +51,12 @@ def _extract_domain(url: str) -> str:
         return url
 
 
+@observe(
+    name="competitor_page_scrape",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int, force: bool = False) -> str:
     """Scrape a competitor page and store the result.
 
@@ -75,8 +81,12 @@ async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int
                         redis = ctx["redis"]
                         # Use unique job ID for analysis
                         job_id = f"analyze_content_{existing_snapshot.id}_{int(datetime.now(UTC).timestamp())}"
-                        await redis.enqueue_job(
-                            "analyze_competitor_content", existing_snapshot.id, _queue_name=queue_name, _job_id=job_id
+                        await enqueue_job_with_observability_meta(
+                            redis,
+                            "analyze_competitor_content",
+                            existing_snapshot.id,
+                            _queue_name=queue_name,
+                            _job_id=job_id,
                         )
                         logger.info(
                             f"Queued analysis for existing snapshot [snapshot_id={existing_snapshot.id}, job_id={job_id}]"
@@ -214,6 +224,12 @@ async def competitor_page_scrape(ctx: Mapping[str, Any], competitor_page_id: int
         raise
 
 
+@observe(
+    name="analyze_competitor_content",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def analyze_competitor_content(ctx: Worker, snapshot_id: int) -> str:
     """Analyze the content of a competitor snapshot.
 
@@ -851,7 +867,8 @@ async def process_competitors_for_graph_brief(redis: ArqRedis, document_id: int,
                 # Enqueue competitor scraping job
                 logger.info(f"Enqueueing competitor scraping job for competitor {competitor.id} with job_id {job_id}")
 
-                job = await redis.enqueue_job(
+                job = await enqueue_job_with_observability_meta(
+                    redis,
                     "competitor_page_scrape",  # Use competitor_page_scrape instead of scrape_competitor
                     competitor.id,  # Pass only competitor_id as that's what competitor_page_scrape expects
                     force=force,  # Pass force parameter to the job
@@ -973,6 +990,12 @@ async def process_competitors_for_graph_brief(redis: ArqRedis, document_id: int,
     )
 
 
+@observe(
+    name="scrape_competitor",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def scrape_competitor(ctx: Mapping[str, Any], document_id: int, competitor_id: int) -> str:
     """Scrape a competitor page and store the results. This is a wrapper around competitor_page_scrape that uses
     the new naming convention.

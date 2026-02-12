@@ -13,7 +13,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from fastapi_limiter.depends import RateLimiter
 from jinja2 import Template
 from langfuse import get_client as get_langfuse_client
-from langfuse import observe
+from langfuse import observe, propagate_attributes
 from loguru import logger
 from sqlalchemy import String, func, select
 from sqlalchemy import cast as sa_cast
@@ -42,7 +42,11 @@ from src.app.core.worker.tasks.keyword_extraction_tasks import (
     compute_scores,
     score_keywords,
 )
-from src.app.core.worker.utils import get_deterministic_job_id, get_job_status_safely
+from src.app.core.worker.utils import (
+    enqueue_job_with_observability_meta,
+    get_deterministic_job_id,
+    get_job_status_safely,
+)
 from src.app.crud.brief import crud_briefs as crud_briefs_v2
 from src.app.crud.competitor_analysis import get_competitor_analysis, get_competitors_by_document, get_snapshot_analysis
 from src.app.crud.document import crud_document_resources
@@ -112,6 +116,7 @@ from src.app.services.processing_status_service import (
 from src.app.services.processing_status_service import (
     RateLimiter as StatusRateLimiter,
 )
+from src.app.utils import get_observation_meta
 
 router = APIRouter(tags=["briefs"])
 
@@ -362,6 +367,7 @@ async def get_authorized_brief(
 
 
 @router.post("/{brief_id}/process", response_model=BriefInDB)
+@observe(name="processing_brief")
 async def process_brief(
     brief_id: int,
     request: Request,
@@ -384,10 +390,10 @@ async def process_brief(
     Args:
         brief_id: ID of the Brief to process
         request: FastAPI request object
-        background_tasks: FastAPI background tasks
         force: If True, override existing job detection and start a new job regardless
         db: Database session
         current_user: Current authenticated user
+        brief: Brief instance.
 
     Returns:
         BriefInDB with status message
@@ -395,113 +401,133 @@ async def process_brief(
     Raises:
         HTTPException: If brief not found or user doesn't have permission
     """
-    document_id = brief_id
-    try:
-        # Clear previous job results before reprocessing
-        redis = request.app.state.arq_redis
-        cleared_jobs = await prepare_for_reprocessing(redis, document_id)
-        logger.info(
-            f"Cleared {cleared_jobs} previous job results for brief {document_id}"
-        )
+    user_id=getattr(current_user, "id", None)
 
-        # Set processing status and started_at timestamp
-        brief.status = "processing"
-        brief.started_at = datetime.now(UTC)
-        brief.completed_at = None  # Reset completed_at in case of reprocessing
-
-        # Update brief metadata
-        brief.analysis_metadata = {
-            **(brief.analysis_metadata or {}),
-            "processing_type": "graph-based",
-            "processing_started_at": datetime.now(UTC).isoformat(),
-        }
-
-        await db.commit()
-        await db.refresh(brief)
-
-        # Use the graph-based approach
-        task_name = "process_brief_with_graph"
-
-        # Create a deterministic job ID
-        job_id = get_deterministic_job_id("brief_graph", document_id)
-
-        # If force is True, we need to delete any existing job first
-        if force:
-            # Check if job exists
-            job_exists = await redis.exists(f"arq:job:{job_id}")
-            result_exists = await redis.exists(f"arq:result:{job_id}")
-
-            if job_exists or result_exists:
-                logger.info(
-                    f"Force parameter used - removing existing job {job_id} for brief {document_id}"
-                )
-
-                # Try to cancel the job if it's still running
-                if job_exists:
-                    try:
-                        await redis.delete(f"arq:job:{job_id}")
-                    except Exception as e:
-                        logger.warning(f"Error deleting job {job_id}: {str(e)}")
-
-                # Delete the result
-                if result_exists:
-                    try:
-                        await redis.delete(f"arq:result:{job_id}")
-                    except Exception as e:
-                        logger.warning(f"Error deleting job result {job_id}: {str(e)}")
-
-        # Start the processing pipeline
-        job = await redis.enqueue_job(
-            task_name,
-            document_id,
-            force=force,  # Pass force parameter
-            _queue_name="arq:queue",
-            _job_id=job_id,
-        )
-
-        if job is None and not force:
+    async def _inner_process_brief() -> Brief:
+        langfuse_client = get_langfuse_client()
+        langfuse_client.flush()
+        document_id = brief_id
+        try:
+            # Clear previous job results before reprocessing
+            redis = request.app.state.arq_redis
+            cleared_jobs = await prepare_for_reprocessing(redis, document_id)
             logger.info(
-                f"Brief {document_id} is already being processed with job ID {job_id}"
+                f"Cleared {cleared_jobs} previous job results for brief {document_id}"
             )
-        elif job is None and force:
-            # This shouldn't happen after deleting the existing job, but handle it just in case
-            logger.warning(
-                f"Force parameter used but couldn't create new job for brief {document_id}"
-            )
-            # Try once more with a unique job ID as a fallback
-            fallback_job_id = f"{job_id}_{uuid.uuid4().hex[:8]}"
-            job = await redis.enqueue_job(
+
+            # Set processing status and started_at timestamp
+            brief.status = "processing"
+            brief.started_at = datetime.now(UTC)
+            brief.completed_at = None  # Reset completed_at in case of reprocessing
+
+            # Update brief metadata
+            brief.analysis_metadata = {
+                **(brief.analysis_metadata or {}),
+                "processing_type": "graph-based",
+                "processing_started_at": datetime.now(UTC).isoformat(),
+            }
+
+            await db.commit()
+            await db.refresh(brief)
+
+            # Use the graph-based approach
+            task_name = "process_brief_with_graph"
+
+            # Create a deterministic job ID
+            job_id = get_deterministic_job_id("brief_graph", document_id)
+
+            # If force is True, we need to delete any existing job first
+            if force:
+                # Check if job exists
+                job_exists = await redis.exists(f"arq:job:{job_id}")
+                result_exists = await redis.exists(f"arq:result:{job_id}")
+
+                if job_exists or result_exists:
+                    logger.info(
+                        f"Force parameter used - removing existing job {job_id} for brief {document_id}"
+                    )
+
+                    # Try to cancel the job if it's still running
+                    if job_exists:
+                        try:
+                            await redis.delete(f"arq:job:{job_id}")
+                        except Exception as e:
+                            logger.warning(f"Error deleting job {job_id}: {str(e)}")
+
+                    # Delete the result
+                    if result_exists:
+                        try:
+                            await redis.delete(f"arq:result:{job_id}")
+                        except Exception as e:
+                            logger.warning(f"Error deleting job result {job_id}: {str(e)}")
+
+            # Start the processing pipeline
+            job = await enqueue_job_with_observability_meta(
+                redis,
                 task_name,
                 document_id,
-                force=force,  # Pass force parameter to fallback job too
+                force=force,  # Pass force parameter
                 _queue_name="arq:queue",
-                _job_id=fallback_job_id,
+                _job_id=job_id,
             )
-            if job is not None:
+
+            if job is None and not force:
                 logger.info(
-                    f"Successfully created fallback job {fallback_job_id} for brief {document_id}"
+                    f"Brief {document_id} is already being processed with job ID {job_id}"
                 )
+            elif job is None and force:
+                # This shouldn't happen after deleting the existing job, but handle it just in case
+                logger.warning(
+                    f"Force parameter used but couldn't create new job for brief {document_id}"
+                )
+                # Try once more with a unique job ID as a fallback
+                fallback_job_id = f"{job_id}_{uuid.uuid4().hex[:8]}"
+                job = await enqueue_job_with_observability_meta(
+                    redis,
+                    task_name,
+                    document_id,
+                    force=force,  # Pass force parameter to fallback job too
+                    _queue_name="arq:queue",
+                    _job_id=fallback_job_id,
+                )
+                if job is not None:
+                    logger.info(
+                        f"Successfully created fallback job {fallback_job_id} for brief {document_id}"
+                    )
+                else:
+                    logger.error(f"Failed to create fallback job for brief {document_id}")
             else:
-                logger.error(f"Failed to create fallback job for brief {document_id}")
-        else:
-            if force:
-                logger.info(
-                    f"Force reprocessing started for brief {document_id} with job ID {job_id}"
-                )
-            else:
-                logger.info(
-                    f"Started graph-based processing for brief {document_id} with job ID {job_id}"
-                )
+                if force:
+                    logger.info(
+                        f"Force reprocessing started for brief {document_id} with job ID {job_id}"
+                    )
+                else:
+                    logger.info(
+                        f"Started graph-based processing for brief {document_id} with job ID {job_id}"
+                    )
 
-        return brief
+            return brief
 
-    except HTTPException:
-        # Re-raise HTTP exceptions as-is
-        raise
+        except HTTPException:
+            # Re-raise HTTP exceptions as-is
+            raise
 
-    except Exception as e:
-        logger.error(f"Error processing brief {document_id}: {str(e)}")
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error processing brief")
+        except Exception as e:
+            logger.error(f"Error processing brief {document_id}: {str(e)}")
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Error processing brief")
+
+    if user_id:
+        metadata = {
+            "tenant_id": str(brief.tenant_id),
+        }
+        with propagate_attributes(
+            user_id=str(user_id),
+            session_id=str(brief_id),
+            metadata=metadata,
+            trace_name="processing_brief"
+        ):
+            return await _inner_process_brief()
+    return await _inner_process_brief()
 
 
 @router.get("/{brief_id}/metadata", response_model=dict[str, Any])
@@ -943,7 +969,8 @@ def normalize_metric(metric: Mapping[str, Any]) -> dict[str, Any]:
 
 @router.get("/{brief_id}/keyword_analysis", response_model=BriefKeywordAnalysis)
 async def get_brief_keyword_analysis(
-    brief_id: int, db: AsyncSession = Depends(get_db)
+    brief_id: int,
+    db: AsyncSession = Depends(get_db),
 ) -> BriefKeywordAnalysis:
     if (brief := await crud_briefs.get(db, id=brief_id)) is None:
         raise HTTPException(status_code=404, detail="Brief not found")
@@ -1615,6 +1642,7 @@ async def delete_keyword_placement(
 
 
 @router.post("/{brief_id}/recalculate_placements", response_model=dict[str, Any])
+@observe(name="recalculate_placements")
 async def recalculate_placements(
     brief_id: int,
     force: bool = True,  # Default to True to force recalculation
@@ -1635,37 +1663,45 @@ async def recalculate_placements(
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
 
-    # Check if brief has keywords
-    stmt_bk = select(BriefKeyword).where(BriefKeyword.document_id == brief_id, BriefKeyword.is_deleted == False)
-    result_bk = await db.execute(stmt_bk)
-    keywords = result_bk.scalars().all()
-    if not keywords:
-        raise HTTPException(status_code=400, detail="Brief has no keywords")
+    with propagate_attributes(
+        user_id=str(current_user.id),
+        session_id=str(brief.id),
+        metadata={"tenant_id": str(brief.tenant_id)},
+    ):
+        # Check if brief has keywords
+        stmt_bk = select(BriefKeyword).where(BriefKeyword.document_id == brief_id, BriefKeyword.is_deleted == False)
+        result_bk = await db.execute(stmt_bk)
+        keywords = result_bk.scalars().all()
+        if not keywords:
+            raise HTTPException(status_code=400, detail="Brief has no keywords")
 
-    # Check if brief has tracked pages
-    tracked_pages = await brief.awaitable_attrs.tracked_pages
-    if not tracked_pages:
-        raise HTTPException(status_code=400, detail="Brief has no tracked pages")
+        # Check if brief has tracked pages
+        tracked_pages = await brief.awaitable_attrs.tracked_pages
+        if not tracked_pages:
+            raise HTTPException(status_code=400, detail="Brief has no tracked pages")
 
-    # Enqueue ARQ task
-    job = await arq_redis.enqueue_job(
-        "process_keyword_placement_for_graph",
-        brief_id,
-        force,  # Pass the force parameter to the task
-        only_missing,
-        _job_id=f"keyword_placements_{brief_id}_{datetime.now(UTC).timestamp()}",
-    )
-    if job is None:
-        logger.error("Failed to enqueue ARQ job for keyword placement analysis")
-        raise HTTPException(
-            status_code=500, detail="Failed to enqueue keyword placement task"
+        observation_meta = await get_observation_meta()
+        # Enqueue ARQ task
+        job = await enqueue_job_with_observability_meta(
+            arq_redis,
+            "process_keyword_placement_for_graph",
+            brief_id,
+            force,  # Pass the force parameter to the task
+            only_missing,
+            _job_id=f"keyword_placements_{brief_id}_{datetime.now(UTC).timestamp()}",
+            **observation_meta
         )
+        if job is None:
+            logger.error("Failed to enqueue ARQ job for keyword placement analysis")
+            raise HTTPException(
+                status_code=500, detail="Failed to enqueue keyword placement task"
+            )
 
-    return {
-        "status": "success",
-        "message": "Keyword placement analysis triggered",
-        "job_id": job.job_id,
-    }
+        return {
+            "status": "success",
+            "message": "Keyword placement analysis triggered",
+            "job_id": job.job_id,
+        }
 
 
 @router.get(
@@ -1762,6 +1798,7 @@ async def get_brief_processing_status(
 
 
 @router.post("/{brief_id}/attach_missing_sections", response_model=dict)
+@observe(name="attach_missing_sections")
 async def attach_sections_to_brief(
     brief_id: int, request: Request, db: AsyncSession = Depends(get_db)
 ) -> dict[str, Any]:
@@ -1788,7 +1825,12 @@ async def attach_sections_to_brief(
         job_id = f"attach_sections:{brief_id}:{datetime.now(UTC).strftime('%Y%m%d%H%M')}"
 
         # Enqueue job without tracking
-        job = await redis.enqueue_job("attach_missing_sections", brief_id, _job_id=job_id)
+        job = await enqueue_job_with_observability_meta(
+            redis,
+            "attach_missing_sections",
+            brief_id,
+            _job_id=job_id
+        )
 
         if not job:
             return {
@@ -1804,6 +1846,7 @@ async def attach_sections_to_brief(
 
 
 @router.post("/{brief_id}/refresh_performance", response_model=dict[str, Any])
+@observe(name="refresh_brief_performance")
 async def refresh_brief_performance(
     brief_id: int,
     background_tasks: BackgroundTasks,
@@ -1849,7 +1892,8 @@ async def refresh_brief_performance(
             logger.warning(f"Error checking job status: {str(e)}")
 
         # Enqueue job
-        job = await arq_redis.enqueue_job(
+        await enqueue_job_with_observability_meta(
+            arq_redis,
             "fetch_page_performance",
             brief_id,
             force_refresh=True,  # Force refresh even if we have recent data
@@ -1903,6 +1947,7 @@ async def refresh_brief_performance(
 
 
 @router.post("/{brief_id}/process-section/{section_name}", response_model=dict)
+@observe(name="process_section")
 async def process_brief_section(
     brief_id: int,
     section_name: str,
@@ -1940,79 +1985,94 @@ async def process_brief_section(
     if not brief:
         raise HTTPException(status_code=404, detail="Brief not found")
 
-    # Get the user's first tenant_id
-    stmt_tu = select(TenantUser).where(TenantUser.user_id == current_user.id, TenantUser.is_deleted == False).limit(1)
-    result_tu = await db.execute(stmt_tu)
-    tenant_user = result_tu.scalar_one_or_none()
+    with propagate_attributes(
+        user_id=str(current_user.id),
+        session_id=str(brief_id),
+        metadata={"tenant_id": str(brief.tenant_id)},
+    ):
 
-    if not tenant_user:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User is not associated with any tenant")
+        # Get the user's first tenant_id
+        stmt_tu = select(TenantUser).where(TenantUser.user_id == current_user.id, TenantUser.is_deleted == False).limit(1)
+        result_tu = await db.execute(stmt_tu)
+        tenant_user = result_tu.scalar_one_or_none()
 
-    # Check if user has access to this brief
-    if not current_user.is_superuser and brief.tenant_id != tenant_user.tenant_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions to process this brief"
-        )
+        if not tenant_user:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User is not associated with any tenant")
 
-    # Validate section name
-    valid_sections = ["content_analysis", "keyword_extraction", "serp_search", "competitor_scraping", "semrush_data"]
-    if section_name not in valid_sections:
-        raise HTTPException(
-            status_code=400, detail=f"Invalid section name. Valid sections are: {', '.join(valid_sections)}"
-        )
-
-    # Create ARQ job context
-    ctx = {"tenant_id": tenant_user.tenant_id, "user_id": current_user.id}
-
-    # Get ARQ Redis connection
-    redis = request.app.state.arq_redis
-    if not redis:
-        raise HTTPException(status_code=500, detail="Redis connection not available")
-
-    try:
-        # Generate a deterministic job ID
-        job_id = f"{section_name}_{brief_id}_{int(time.time())}"
-
-        # Different function names based on section - FIXED to match registered functions in worker.py
-        function_name_map = {
-            "content_analysis": "process_content_analysis_for_graph",
-            "keyword_extraction": "extract_keywords",
-            "serp_search": "serp_api_search",
-            "competitor_scraping": "scrape_competitor",
-            "semrush_data": "process_semrush_data",  # Added new section mapping
-        }
-
-        function_name = function_name_map.get(section_name)
-
-        # Enqueue the job with force parameter for semrush_data
-        if section_name == "semrush_data":
-            # Explicitly include force parameter for semrush_data
-            job = await redis.enqueue_job(
-                function_name,
-                brief_id,
-                force=force,  # Pass force parameter explicitly
-                _job_id=job_id,
-                _queue_name=settings.WORKER_QUEUE_NAME,
-                _ctx=ctx,
-            )
-        else:
-            # Use standard approach for other sections
-            job = await redis.enqueue_job(
-                function_name, brief_id, _job_id=job_id, _queue_name=settings.WORKER_QUEUE_NAME, _ctx=ctx
+        # Check if user has access to this brief
+        if not current_user.is_superuser and brief.tenant_id != tenant_user.tenant_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions to process this brief"
             )
 
-        # Update brief status
-        brief.status = "processing"
-        await db.commit()
+        # Validate section name
+        valid_sections = ["content_analysis", "keyword_extraction", "serp_search", "competitor_scraping", "semrush_data"]
+        if section_name not in valid_sections:
+            raise HTTPException(
+                status_code=400, detail=f"Invalid section name. Valid sections are: {', '.join(valid_sections)}"
+            )
 
-        return {"status": "success", "message": f"Started processing section: {section_name}", "job_id": job_id}
+        # Create ARQ job context
+        ctx = {"tenant_id": tenant_user.tenant_id, "user_id": current_user.id}
 
-    except Exception as e:
-        logger.error(f"Error enqueueing section processing job: {str(e)}")
-        raise HTTPException(status_code=500, detail="Failed to start section processing")
+        # Get ARQ Redis connection
+        redis = request.app.state.arq_redis
+        if not redis:
+            raise HTTPException(status_code=500, detail="Redis connection not available")
+
+        try:
+            # Generate a deterministic job ID
+            job_id = f"{section_name}_{brief_id}_{int(time.time())}"
+
+            # Different function names based on section - FIXED to match registered functions in worker.py
+            function_name_map = {
+                "content_analysis": "process_content_analysis_for_graph",
+                "keyword_extraction": "extract_keywords",
+                "serp_search": "serp_api_search",
+                "competitor_scraping": "scrape_competitor",
+                "semrush_data": "process_semrush_data",  # Added new section mapping
+            }
+
+            function_name = function_name_map[section_name]
+            observation_meta = await get_observation_meta()
+
+            # Enqueue the job with force parameter for semrush_data
+            if section_name == "semrush_data":
+                # Explicitly include force parameter for semrush_data
+                await enqueue_job_with_observability_meta(
+                    redis,
+                    function_name,
+                    brief_id,
+                    force=force,  # Pass force parameter explicitly
+                    _job_id=job_id,
+                    _queue_name=settings.WORKER_QUEUE_NAME,
+                    _ctx=ctx,
+                )
+            else:
+                # Use standard approach for other sections
+                await enqueue_job_with_observability_meta(
+                    redis,
+                    function_name,
+                    brief_id,
+                    _job_id=job_id,
+                    _queue_name=settings.WORKER_QUEUE_NAME,
+                    _ctx=ctx,
+                    **observation_meta,
+                )
+
+            # Update brief status
+            brief.status = "processing"
+            await db.commit()
+
+            return {"status": "success", "message": f"Started processing section: {section_name}", "job_id": job_id}
+
+        except Exception as e:
+            logger.error(f"Error enqueueing section processing job: {str(e)}")
+            raise HTTPException(status_code=500, detail="Failed to start section processing")
 
 
 @router.put("/{brief_id}/add_keywords")
+@observe(name="create_brief_keyword")
 async def create_brief_keyword(
     *,
     brief_id: int,
@@ -2076,7 +2136,8 @@ async def create_brief_keyword(
         )
         job_status = await get_job_status_safely(populate_data_job_id, arq_redis)
         if job_status not in ["queued", "in_progress"]:
-            job = await arq_redis.enqueue_job(
+            job = await enqueue_job_with_observability_meta(
+                arq_redis,
                 "populate_keyword_data",
                 document_id=brief_id,
                 brief_keyword_ids=brief_keyword_ids,
@@ -2110,6 +2171,7 @@ async def create_brief_keyword(
         "keywords": keywords,
         "job_id": job.job_id,
     }
+
 
 @router.post("/{brief_id}/get_keywords_by_ids")
 async def get_brief_keyword(
@@ -2217,149 +2279,156 @@ async def generate_keyword_reasoning(
     # 1) Validate base entities
     if (db_brief := await crud_briefs.get(db, id=brief_id)) is None:
         raise HTTPException(status_code=404, detail="Brief not found")
+    metadata = {
+        "tenant_id": str(db_brief.tenant_id),
+    }
+    with propagate_attributes(
+        user_id=str(current_user.id),
+        session_id=str(brief_id),
+        metadata=metadata
+    ):
+        db_brief_keyword = await crud_brief_keyword.get(db, id=brief_keyword_id)
+        if db_brief_keyword is None:
+            raise HTTPException(status_code=404, detail="BriefKeyword not found")
 
-    db_brief_keyword = await crud_brief_keyword.get(db, id=brief_keyword_id)
-    if db_brief_keyword is None:
-        raise HTTPException(status_code=404, detail="BriefKeyword not found")
+        # 2) Compute reference weights if not passed in
+        if ref_weights is None:
+            ref_weights = await crud_briefs_v2.get_keyword_scoring_weights(
+                db, brief_id=brief_id
+            )
 
-    # 2) Compute reference weights if not passed in
-    if ref_weights is None:
-        ref_weights = await crud_briefs_v2.get_keyword_scoring_weights(
-            db, brief_id=brief_id
+        # 3) Load existing document_resource for this content_optimization
+        document_resource = await crud_document_resources.get_latest_by_type(
+            db,
+            document_id=brief_id,
+            resource_type="keyword_reasonings",
         )
 
-    # 3) Load existing document_resource for this content_optimization
-    document_resource = await crud_document_resources.get_latest_by_type(
-        db,
-        document_id=brief_id,
-        resource_type="keyword_reasonings",
-    )
+        # We will build / modify this `doc_content` dict
+        doc_content: dict[str, Any]
 
-    # We will build / modify this `doc_content` dict
-    doc_content: dict[str, Any]
-
-    if document_resource is None or document_resource.content is None or refresh:
-        # Either no cache, or caller explicitly wants to refresh everything.
-        doc_content = {
-            "weights": ref_weights,
-            "reasonings": {},  # empty; we’ll start refilling
-        }
-    else:
-        # Start from existing content
-        doc_content = deepcopy(document_resource.content)
-        cached_weights = doc_content.get("weights") or []
-
-        # If weights changed, invalidate all old reasonings
-        if cached_weights != ref_weights:
+        if document_resource is None or document_resource.content is None or refresh:
+            # Either no cache, or caller explicitly wants to refresh everything.
             doc_content = {
                 "weights": ref_weights,
-                "reasonings": {},
+                "reasonings": {},  # empty; we’ll start refilling
             }
         else:
-            # Make sure keys exist
-            doc_content.setdefault("reasonings", {})
+            # Start from existing content
+            doc_content = deepcopy(document_resource.content)
+            cached_weights = doc_content.get("weights") or []
 
-    # 4) Build prompt context for the AI
-    language = (
-        db_brief.language.value if isinstance(db_brief.language, LanguageEnum) else None
-    )
-    focus_keyword = db_brief.focus_keyword
-    # Use the primary keyword intent for now
-    db_primary_keyword = await crud_brief_keyword.get_brief_primary_keyword(
-        db, document_id=brief_id
-    )
-    page_type = (
-        await numerical_intent_to_letters(db_primary_keyword.intent)
-        if db_primary_keyword and db_primary_keyword.intent
-        else "Informational"
-    )
+            # If weights changed, invalidate all old reasonings
+            if cached_weights != ref_weights:
+                doc_content = {
+                    "weights": ref_weights,
+                    "reasonings": {},
+                }
+            else:
+                # Make sure keys exist
+                doc_content.setdefault("reasonings", {})
 
-    ctx = {
-        "language": language or None,
-        "focus_keyword": focus_keyword,
-        "page_intent": ", ".join(page_type),
-        "weights": ref_weights,
-        "keyword": db_brief_keyword.keyword.keyword_text,
-        "rankability_score": db_brief_keyword.rankability_score,
-        "opportunity_score": db_brief_keyword.opportunity_score,
-        "strategic_fit_score": db_brief_keyword.strategic_fit_score,
-        "similarity": db_brief_keyword.cosine_similarity,
-        "intent_labels": ", ".join(
-            await numerical_intent_to_letters(db_brief_keyword.intent)
-        ),
-        "sv": db_brief_keyword.volume,
-        "kd": db_brief_keyword.kd,
-        "competitors_used": (
-            sum(
-                1
-                for x in db_brief_keyword.competitor_usage.get("competitor_usage", [])
-                if x > 0
-            )
-            if db_brief_keyword.competitor_usage
-            else 0
-        ),
-        "usage_counts": db_brief_keyword.competitor_usage,
-    }
+        # 4) Build prompt context for the AI
+        language = (
+            db_brief.language.value if isinstance(db_brief.language, LanguageEnum) else None
+        )
+        focus_keyword = db_brief.focus_keyword
+        # Use the primary keyword intent for now
+        db_primary_keyword = await crud_brief_keyword.get_brief_primary_keyword(
+            db, document_id=brief_id
+        )
+        page_type = (
+            await numerical_intent_to_letters(db_primary_keyword.intent)
+            if db_primary_keyword and db_primary_keyword.intent
+            else "Informational"
+        )
 
-    rendered_user = _render_prompt("keyword_reasonings/user", ctx)
-    rendered_system = _render_prompt("keyword_reasonings/system", {})
-
-    response = await ai_service.create_chat_completion(
-        messages=[
-            {"role": "user", "content": rendered_user},
-            {"role": "system", "content": rendered_system},
-        ]
-    )
-    if not response.choices or response.choices[0].message.content is None:
-        raise HTTPException(status_code=500, detail="AI service returned no response")
-
-    content = response.choices[0].message.content
-
-    # Allow the model to wrap JSON in ``` blocks
-    if content.startswith("```") and content.endswith("```"):
-        content = "\n".join(content.split("\n")[1:-1])
-
-    content_lines = [line for line in content.split("\n") if line.strip() != ""]
-    # In this dict, even lines are keys, odd lines are values, create a dict like that
-    reasoning = {
-        content_lines[i]: content_lines[i + 1] for i in range(0, len(content_lines), 2)
-    }
-
-    # 5) Merge this reasoning into the cache
-    reasonings: dict[str, Any] = doc_content.setdefault("reasonings", {})
-    reasonings[str(brief_keyword_id)] = reasoning
-
-    # Always keep weights in sync
-    doc_content["weights"] = ref_weights
-
-    # 6) Persist to DB: create or update
-    if document_resource is None or document_resource.content is None:
-        # Create a new row
-        document_resource = await crud_document_resources.create(
-            db,
-            obj_in=DocumentResourceCreate(
-                document_id=brief_id,
-                resource_type="keyword_reasonings",
-                content=doc_content,
+        ctx = {
+            "language": language or None,
+            "focus_keyword": focus_keyword,
+            "page_intent": ", ".join(page_type),
+            "weights": ref_weights,
+            "keyword": db_brief_keyword.keyword.keyword_text,
+            "rankability_score": db_brief_keyword.rankability_score,
+            "opportunity_score": db_brief_keyword.opportunity_score,
+            "strategic_fit_score": db_brief_keyword.strategic_fit_score,
+            "similarity": db_brief_keyword.cosine_similarity,
+            "intent_labels": ", ".join(
+                await numerical_intent_to_letters(db_brief_keyword.intent)
             ),
-        )
-    else:
-        # Update existing row
-        document_resource = await crud_document_resources.update(
-            db,
-            db_obj=document_resource,
-            obj_in=DocumentResourceUpdate(content=doc_content),
-        )
+            "sv": db_brief_keyword.volume,
+            "kd": db_brief_keyword.kd,
+            "competitors_used": (
+                sum(
+                    1
+                    for x in db_brief_keyword.competitor_usage.get("competitor_usage", [])
+                    if x > 0
+                )
+                if db_brief_keyword.competitor_usage
+                else 0
+            ),
+            "usage_counts": db_brief_keyword.competitor_usage,
+        }
 
-    if document_resource is None or document_resource.content is None:
-        raise HTTPException(
-            status_code=500, detail="Failed to save generated keyword reasoning"
-        )
-    db_keyword_reasonings = document_resource.content
-    db_reasonings: dict[str, dict[str, Any]] = (
-        db_keyword_reasonings.get("reasonings") or {}
-    )
-    db_reasoning = db_reasonings.get(str(brief_keyword_id))
+        rendered_user = _render_prompt("keyword_reasonings/user", ctx)
+        rendered_system = _render_prompt("keyword_reasonings/system", {})
 
-    # For this endpoint, return only this keyword’s reasoning
-    return db_reasoning or {}
+        response = await ai_service.create_chat_completion(
+            messages=[
+                {"role": "user", "content": rendered_user},
+                {"role": "system", "content": rendered_system},
+            ]
+        )
+        if not response.choices or response.choices[0].message.content is None:
+            raise HTTPException(status_code=500, detail="AI service returned no response")
+
+        content = response.choices[0].message.content
+
+        # Allow the model to wrap JSON in ``` blocks
+        if content.startswith("```") and content.endswith("```"):
+            content = "\n".join(content.split("\n")[1:-1])
+
+        content_lines = [line for line in content.split("\n") if line.strip() != ""]
+        # In this dict, even lines are keys, odd lines are values, create a dict like that
+        reasoning = {
+            content_lines[i]: content_lines[i + 1] for i in range(0, len(content_lines), 2)
+        }
+
+        # 5) Merge this reasoning into the cache
+        reasonings: dict[str, Any] = doc_content.setdefault("reasonings", {})
+        reasonings[str(brief_keyword_id)] = reasoning
+
+        # Always keep weights in sync
+        doc_content["weights"] = ref_weights
+
+        # 6) Persist to DB: create or update
+        if document_resource is None or document_resource.content is None:
+            # Create a new row
+            document_resource = await crud_document_resources.create(
+                db,
+                obj_in=DocumentResourceCreate(
+                    document_id=brief_id,
+                    resource_type="keyword_reasonings",
+                    content=doc_content,
+                ),
+            )
+        else:
+            # Update existing row
+            document_resource = await crud_document_resources.update(
+                db,
+                db_obj=document_resource,
+                obj_in=DocumentResourceUpdate(content=doc_content),
+            )
+
+        if document_resource is None or document_resource.content is None:
+            raise HTTPException(
+                status_code=500, detail="Failed to save generated keyword reasoning"
+            )
+        db_keyword_reasonings = document_resource.content
+        db_reasonings: dict[str, dict[str, Any]] = (
+            db_keyword_reasonings.get("reasonings") or {}
+        )
+        db_reasoning = db_reasonings.get(str(brief_keyword_id))
+
+        # For this endpoint, return only this keyword’s reasoning
+        return db_reasoning or {}

@@ -9,7 +9,7 @@
       v-if="activeMenu === 1"
       class="flex h-10 p-0.5 items-center rounded-md color-bg shadow-xl border bubble-menu">
       <button
-        class="flex flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80"
+        class="flex flex-1 p-2 min-w-24 h-9 justify-center items-center gap-2 rounded text-purple-600 hover:opacity-80 hover:bg-accent"
         @click="handleAskAIClick">
         <LucideSparkles
           :size="16"
@@ -1071,18 +1071,12 @@ const insertSingle = (
     // to avoid creating nested ul/ol structures
     htmlContent = extractListItems(rawHtml).trim()
 
-    // Find list item boundaries to replace entire list items, not partial content
-    // This prevents leaving empty list items behind
-    const boundaries = findListItemBoundaries(
-      Math.min(targetBlock.selectionFrom, targetBlock.selectionTo),
-      Math.max(targetBlock.selectionFrom, targetBlock.selectionTo)
-    )
+    // Replace the whole block instead of just the selected list items
+    const from = Math.min(targetBlock.from, targetBlock.to)
+    const to = Math.max(targetBlock.from, targetBlock.to)
 
-    if (boundaries) {
-      const from = boundaries.from
-      const to = boundaries.to
-
-      // Replace the list items
+    if (htmlContent && from < to) {
+      // Replace the entire block
       editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
 
       // Clean up any empty list items that might have been created
@@ -1197,17 +1191,9 @@ const insertMulti = (
     }
 
     const targetBlock = blocks[0]
-    let from = Math.min(targetBlock.selectionFrom, targetBlock.selectionTo)
-    let to = Math.max(targetBlock.selectionFrom, targetBlock.selectionTo)
-
-    // If replacing list items, find boundaries to replace entire items
-    if (isInList && groups.some((group) => groupContainsList(group))) {
-      const boundaries = findListItemBoundaries(from, to)
-      if (boundaries) {
-        from = boundaries.from
-        to = boundaries.to
-      }
-    }
+    // Replace whole block instead of just selection
+    const from = Math.min(targetBlock.from, targetBlock.to)
+    const to = Math.max(targetBlock.from, targetBlock.to)
 
     editor.chain().focus().insertContentAt({ from, to }, htmlContent).run()
 
@@ -1260,20 +1246,16 @@ const insertMulti = (
       }
 
       let htmlContent = ''
-      let from = Math.min(block.selectionFrom, block.selectionTo)
-      let to = Math.max(block.selectionFrom, block.selectionTo)
+      // Replace whole block instead of just selection
+      const from = Math.min(block.from, block.to)
+      const to = Math.max(block.from, block.to)
 
       if (isInList && replacementIsList) {
         // Extract list items to avoid nested lists
         htmlContent = extractListItems(rawHtml).trim()
 
-        // Find list item boundaries to replace entire list items
-        const boundaries = findListItemBoundaries(from, to)
-        if (boundaries) {
-          from = boundaries.from
-          to = boundaries.to
-
-          // Replace the list items
+        // Replace the entire block
+        if (htmlContent) {
           editor
             .chain()
             .focus()
@@ -1327,15 +1309,8 @@ const insertMulti = (
         }
       } else if (isInList && !replacementIsList) {
         // Selection is in a list but replacement is not (e.g., list -> paragraph)
-        // Need to exit the list structure and replace with paragraph content
+        // Replace whole block with paragraph content
         htmlContent = extractInlineContent(rawHtml).trim()
-
-        // Find list item boundaries to replace entire list items
-        const boundaries = findListItemBoundaries(from, to)
-        if (boundaries) {
-          from = boundaries.from
-          to = boundaries.to
-        }
       } else if (replacementIsList) {
         // Replacement is a list but selection is not - preserve full structure
         htmlContent = rawHtml.trim()

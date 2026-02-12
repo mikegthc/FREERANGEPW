@@ -9,6 +9,10 @@
       @open-link-popover="handleOpenLinkPopover"
       v-if="editor" />
 
+    <LibraryTiptapExtensionsTableMenu
+      :editor="(editor as Editor)"
+      v-if="editor" />
+
     <LinkPopover
       v-if="editor"
       :editor="(editor as Editor)"
@@ -53,7 +57,7 @@
 <script setup lang="ts">
 import { Editor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
-import { Table } from '@tiptap/extension-table'
+import { TableWithReorder } from './TiptapExtensions/TableWithReorder'
 import { TableRow } from '@tiptap/extension-table-row'
 import { TableCell } from '@tiptap/extension-table-cell'
 import { TableHeader } from '@tiptap/extension-table-header'
@@ -75,7 +79,6 @@ import { convertTiptapToJson } from '~/utils/tiptapToJson'
 import { useBlockMapperStore } from '~/store/blockMapper'
 import { useContentStore } from '~/store/content'
 import { useBlockSyncQueueStore } from '~/store/blockSyncQueue'
-import { first } from 'lodash-es'
 import { useSeoStructureStore } from '~/store/seoStructure'
 import LinkPopover from './TiptapExtensions/LinkPopover.vue'
 
@@ -143,7 +146,6 @@ const handleOpenLinkPopover = (position: { top: number; left: number }) => {
 }
 
 function updateElementPositions() {
-  console.log('updateElementPositions')
   if (!editorContainer.value || !editor.value) return
 
   const newTags: TagItem[] = []
@@ -289,6 +291,9 @@ onMounted(() => {
 
   editor.value = new Editor({
     extensions: [
+      // CustomBlock + PreventRootBlockDelete before StarterKit so Enter-at-end-of-block runs first
+      CustomBlock,
+      PreventRootBlockDelete,
       StarterKit.configure({
         link: {
           openOnClick: false
@@ -297,8 +302,6 @@ onMounted(() => {
       Highlight.configure({
         multicolor: true
       }),
-      CustomBlock,
-      PreventRootBlockDelete,
       FilterHighlightFromHistory,
       Commands.configure({
         suggestion: createSuggestion({
@@ -311,12 +314,14 @@ onMounted(() => {
           }
         })
       }),
-      Table.configure({
+      TableWithReorder.configure({
         resizable: true
       }),
       TableRow,
       TableHeader,
-      TableCell,
+      TableCell.extend({
+        content: 'block*'
+      }),
       ImageBlock.configure({
         HTMLAttributes: {
           class: 'editor-image'

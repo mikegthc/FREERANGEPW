@@ -22,6 +22,7 @@ from src.app.core.worker.constants import WAIT_TIMEOUT, queue_name
 from src.app.core.worker.db import get_db_session
 from src.app.models.serp import CompetitorSnapshot
 from src.app.models.tracked_page import TrackedPage
+from src.app.utils import get_observation_meta
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -666,7 +667,8 @@ async def queue_task(task_name: str, task_args: list[Any], priority: int = 1, jo
             job_id = get_deterministic_job_id(task_name, task_args[0] if task_args else 0)
 
         # Enqueue the job
-        job = await redis.enqueue_job(
+        job = await enqueue_job_with_observability_meta(
+            redis,
             task_name,
             *task_args,
             _queue_name=queue_name,
@@ -975,3 +977,32 @@ async def create_task_monitor(
                 await asyncio.sleep(5)  # Wait longer on error
 
     return task_monitor
+
+
+async def enqueue_job_with_observability_meta(
+    arq_redis: ArqRedis,
+    function: str,
+    *task_args: Any,
+    _job_id: str | None = None,
+    _queue_name: str | None = None,
+    _defer_until: datetime | None = None,
+    _defer_by: int | float | timedelta | None = None,
+    _expires: int | float | timedelta | None = None,
+    _job_try: int | None = None,
+    **kwargs: Any,
+) -> Job | None:
+    """Enqueue a task graph in the ARQ worker system with observability metadata."""
+    observability_meta = await get_observation_meta()
+    kwargs.update(observability_meta)
+    job = await arq_redis.enqueue_job(
+        function,
+        *task_args,
+        _job_id=_job_id,
+        _queue_name=_queue_name,
+        _defer_until=_defer_until,
+        _defer_by=_defer_by,
+        _expires=_expires,
+        _job_try=_job_try,
+        **kwargs,
+    )
+    return job

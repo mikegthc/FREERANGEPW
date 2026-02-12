@@ -24,6 +24,7 @@ from src.app.core.utils.task_helpers import update_brief_metadata
 from src.app.core.worker.constants import RETRY_DELAY, queue_name
 from src.app.core.worker.utils import (
     batch_process_with_semaphore,
+    enqueue_job_with_observability_meta,
     get_batch_job_results,
     get_deterministic_job_id,
     get_job_status_safely,
@@ -262,7 +263,8 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
                                 continue
 
                             # Enqueue job
-                            job = await redis.enqueue_job(
+                            job = await enqueue_job_with_observability_meta(
+                                redis,
                                 "extract_keywords_from_snapshot",
                                 snapshot.id,
                                 document_id,
@@ -317,7 +319,8 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
                                 return {"job_id": job_id, "status": job_status}
 
                             # Enqueue job
-                            job = await redis.enqueue_job(
+                            job = await enqueue_job_with_observability_meta(
+                                redis,
                                 "extract_keywords_from_snapshot",
                                 snapshot.id,
                                 document_id,
@@ -355,8 +358,13 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
             logger.info(f"Snippet keywords job already running with status: {job_status}")
             snippet_job = {"job_id": snippet_job_id, "status": job_status}
         else:
-            snippet_job = await redis.enqueue_job(
-                "extract_keywords_from_snippets", document_id, force=force, _queue_name=queue_name, _job_id=snippet_job_id
+            snippet_job = await enqueue_job_with_observability_meta(
+                redis,
+                "extract_keywords_from_snippets",
+                document_id,
+                force=force,
+                _queue_name=queue_name,
+                _job_id=snippet_job_id,
             )
             logger.info("Queued job for extracting keywords from snippets")
 
@@ -368,8 +376,13 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
             logger.info(f"SEMrush related keywords job already running with status: {job_status}")
             semrush_job = {"job_id": semrush_job_id, "status": job_status}
         else:
-            semrush_job = await redis.enqueue_job(
-                "get_related_keywords_semrush", document_id, force=force, _queue_name=queue_name, _job_id=semrush_job_id
+            semrush_job = await enqueue_job_with_observability_meta(
+                redis,
+                "get_related_keywords_semrush",
+                document_id,
+                force=force,
+                _queue_name=queue_name,
+                _job_id=semrush_job_id,
             )
             logger.info("Queued job for getting related keywords from SEMrush")
 
@@ -388,8 +401,13 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
             logger.info(f"Google Ads related keywords job already running with status: {job_status}")
             google_ads_job = {"job_id": google_ads_job_id, "status": job_status}
         else:
-            google_ads_job = await redis.enqueue_job(
-                "get_google_ads_keywords", document_id, force=force, _queue_name=queue_name, _job_id=google_ads_job_id
+            google_ads_job = await enqueue_job_with_observability_meta(
+                redis,
+                "get_google_ads_keywords",
+                document_id,
+                force=force,
+                _queue_name=queue_name,
+                _job_id=google_ads_job_id,
             )
             logger.info("Queued job for getting related keywords from Google Ads")
             if google_ads_job:
@@ -405,7 +423,8 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
             logger.info(f"Google Autocomplete related keywords job already running with status: {job_status}")
             google_autocomplete_job = {"job_id": google_autocomplete_job_id, "status": job_status}
         else:
-            google_autocomplete_job = await redis.enqueue_job(
+            google_autocomplete_job = await enqueue_job_with_observability_meta(
+                redis,
                 "get_google_autocomplete_suggestions",
                 document_id,
                 force=force,
@@ -471,8 +490,13 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
         if job_status in ["queued", "in_progress"]:
             logger.info(f"Gap calculation job already running with status: {job_status}")
         else:
-            gap_job = await redis.enqueue_job(
-                "calculate_competitor_usage_and_gap", document_id, force=force, _queue_name=queue_name, _job_id=gap_job_id
+            gap_job = await enqueue_job_with_observability_meta(
+                redis,
+                "calculate_competitor_usage_and_gap",
+                document_id,
+                force=force,
+                _queue_name=queue_name,
+                _job_id=gap_job_id,
             )
 
             if gap_job:
@@ -515,7 +539,8 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
             job_status = await get_job_status_safely(google_ads_data_job_id, redis)
             if job_status not in ["queued", "in_progress"]:
                 logger.info(f"Enqueuing Google ads data job for document {document_id}")
-                job = await redis.enqueue_job(
+                job = await enqueue_job_with_observability_meta(
+                    redis,
                     "get_keyword_data_from_google_ads",
                     document_id,
                     force=force,
@@ -584,7 +609,8 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
 
             if job_status not in ["queued", "in_progress"]:
                 logger.info(f"Enqueuing SEMrush data job for document {document_id}")
-                job = await redis.enqueue_job(
+                job = await enqueue_job_with_observability_meta(
+                    redis,
                     "get_keyword_data_from_semrush",
                     document_id,
                     force=force,
@@ -636,7 +662,8 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
             if job_status not in ["queued", "in_progress"]:
 
                 async def calculate_embeddings() -> Any:
-                    job = await redis.enqueue_job(
+                    job = await enqueue_job_with_observability_meta(
+                        redis,
                         "get_keyword_embeddings",
                         document_id,
                         force=force,
@@ -669,7 +696,8 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
             if job_status not in ["queued", "in_progress"]:
 
                 async def get_intents():
-                    job = await redis.enqueue_job(
+                    job = await enqueue_job_with_observability_meta(
+                        redis,
                         "get_keyword_intents",
                         document_id,
                         force=force,
@@ -704,8 +732,13 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
             job_status = await get_job_status_safely(scoring_job_id, redis)
 
             if job_status not in ["queued", "in_progress"]:
-                job = await redis.enqueue_job(
-                    "score_keywords", document_id, force=force, _queue_name=queue_name, _job_id=scoring_job_id
+                job = await enqueue_job_with_observability_meta(
+                    redis,
+                    "score_keywords",
+                    document_id,
+                    force=force,
+                    _queue_name=queue_name,
+                    _job_id=scoring_job_id,
                 )
                 if job:
                     logger.info(f"Waiting for keyword scoring for document {document_id}")
@@ -787,6 +820,12 @@ async def process_keyword_extraction_for_graph_brief(redis: ArqRedis, document_i
 
 
 # Main entry point used by legacy code
+@observe(
+    name="extract_keywords",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def extract_keywords(ctx: Mapping[str, Any], document_id: int, force: bool = False, **kwargs: Any) -> dict[str, Any]:
     """Legacy entry point that now redirects to the graph-based implementation.
 
