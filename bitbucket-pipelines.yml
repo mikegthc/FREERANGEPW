@@ -16,6 +16,7 @@ definitions:
           - VERSION=$(git describe --tags --abbrev=0 | grep -oE 'v?[0-9]+\.[0-9]+(\.[0-9]+)?(_[a-zA-Z]+)?')
           - VERSION_NUM=$(echo "${VERSION}" | grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?')
           - echo "${VERSION_NUM}" > backend/src/version.txt
+          - echo "${VERSION_NUM}" > frontend/public/version.txt
 
           - git add backend/src/version.txt
           - |
@@ -26,6 +27,7 @@ definitions:
             fi
         artifacts:
           - backend/src/version.txt
+          - frontend/public/version.txt
 
     - step: &updateVersionWCommit
         name: Update version (dev)
@@ -54,9 +56,11 @@ definitions:
             fi
 
             echo "$VERSION_STR" > backend/src/version.txt
+            echo "$VERSION_STR" > frontend/public/version.txt
 
         artifacts:
           - backend/src/version.txt
+          - frontend/public/version.txt
 
     - step: &deploy
         name: Deploy
