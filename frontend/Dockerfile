@@ -1,5 +1,5 @@
-# use node 16 alpine image
-FROM node:22-alpine
+# use node 22.22 alpine image
+FROM node:22.22-alpine
 
 # create work directory in app folder
 WORKDIR /app

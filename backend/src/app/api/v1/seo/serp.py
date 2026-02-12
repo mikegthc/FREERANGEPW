@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 
 from src.app.api.dependencies import get_current_user
 from src.app.core.db.database import async_session, get_db
+from src.app.core.worker.utils import enqueue_job_with_observability_meta
 from src.app.models.seo import Brief
 from src.app.models.serp import CompetitorPage, SerpEntry, SerpQuery
 from src.app.models.user import User
@@ -211,7 +212,8 @@ async def schedule_competitor_scraping(redis: ArqRedis, brief_id: int) -> None:
                     # Found entries, schedule scraping for each competitor page
                     for entry in entries:
                         if entry.competitor_page_id:
-                            await redis.enqueue_job(
+                            await enqueue_job_with_observability_meta(
+                                redis,
                                 "competitor_page_scrape",
                                 entry.competitor_page_id,
                                 _job_id=f"scrape_{entry.competitor_page_id}_{int(datetime.now(UTC).timestamp())}",

@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import select
 
@@ -23,6 +24,12 @@ from src.app.models.seo import (
 from src.app.models.tracked_page import TrackedPage
 
 
+@observe(
+    name="attach_missing_sections",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def attach_missing_sections(ctx: Mapping[str, Any], brief_id: int, force: bool = False) -> str:
     """Attach missing sections to a brief based on templates.
 

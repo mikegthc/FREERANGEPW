@@ -26,6 +26,7 @@ from src.app.core.utils.markdown import normalise_markdown
 from src.app.core.worker.constants import WAIT_TIMEOUT, queue_name
 from src.app.core.worker.db import get_db_session
 from src.app.core.worker.utils import (
+    enqueue_job_with_observability_meta,
     get_deterministic_job_id,
     wait_for_job_with_timeout,
 )
@@ -42,6 +43,12 @@ from src.app.services.ai_service import (
 from src.app.services.firecrawl import FirecrawlService
 
 
+@observe(
+    name="tracked_page_scrape",
+    as_type="span",
+    capture_input=False,
+    capture_output=False
+)
 async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = False) -> str:
     """Scrape a tracked page and store the results.
 
@@ -234,7 +241,11 @@ async def tracked_page_scrape(ctx: Worker, tracked_page_id: int, force: bool = F
         return f"Critical error in tracked page scrape: {str(outer_error)}"
 
 
-@observe(name="generate_tracked_page_ai_insights", as_type="generation")
+@observe(
+    name="generate_tracked_page_ai_insights",
+    as_type="generation",
+    capture_input=False,
+    capture_output=False)
 async def generate_tracked_page_ai_insights(ctx: Worker, tracked_page_id: int) -> str:
     """Generate AI insights for a tracked page.
 
@@ -514,7 +525,8 @@ async def process_tracked_pages_for_graph_brief(redis: ArqRedis, document_id: in
 
         # Enqueue job with proper error handling
         try:
-            job = await redis.enqueue_job(
+            job = await enqueue_job_with_observability_meta(
+                redis,
                 "tracked_page_scrape",
                 tracked_page.id,
                 force=force,  # Pass force parameter to the job
