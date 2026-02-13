@@ -5,6 +5,7 @@ Tests cover:
 - ValueError when country code not found
 """
 
+from typing import cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -24,6 +25,7 @@ class TestGetGeoTargetConstantSuccess:
     ) -> None:
         """Test that valid country code returns correct resource_name."""
         service = google_ads_service_with_mock_client
+        ads_client = cast(MagicMock, service.client)
 
         mock_ga_service = MagicMock()
         mock_ga_service.search.return_value = [
@@ -32,7 +34,7 @@ class TestGetGeoTargetConstantSuccess:
                 country_code="DE",
             )
         ]
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
         result = await service.get_geo_target_constant_by_country_code(
             country_code="DE",
@@ -60,6 +62,7 @@ class TestGetGeoTargetConstantSuccess:
     ) -> None:
         """Test that various country codes return correct resource names."""
         service = google_ads_service_with_mock_client
+        ads_client = cast(MagicMock, service.client)
 
         mock_ga_service = MagicMock()
         mock_ga_service.search.return_value = [
@@ -68,7 +71,7 @@ class TestGetGeoTargetConstantSuccess:
                 country_code=country_code,
             )
         ]
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
         result = await service.get_geo_target_constant_by_country_code(
             country_code=country_code,
@@ -84,10 +87,11 @@ class TestGetGeoTargetConstantSuccess:
     ) -> None:
         """Test that correct GAQL query is sent."""
         service = google_ads_service_with_mock_client
+        ads_client = cast(MagicMock, service.client)
 
         mock_ga_service = MagicMock()
         mock_ga_service.search.return_value = [make_geo_target_constant_row(country_code="DE")]
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
         await service.get_geo_target_constant_by_country_code(
             country_code="DE",
@@ -112,10 +116,11 @@ class TestGetGeoTargetConstantErrors:
     ) -> None:
         """Test that invalid country code raises ValueError."""
         service = google_ads_service_with_mock_client
+        ads_client = cast(MagicMock, service.client)
 
         mock_ga_service = MagicMock()
         mock_ga_service.search.return_value = []  # Empty result
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
         with pytest.raises(ValueError, match="No geo target constant found for country code XX"):
             await service.get_geo_target_constant_by_country_code(
@@ -130,10 +135,11 @@ class TestGetGeoTargetConstantErrors:
     ) -> None:
         """Test that empty API response raises ValueError."""
         service = google_ads_service_with_mock_client
+        ads_client = cast(MagicMock, service.client)
 
         mock_ga_service = MagicMock()
         mock_ga_service.search.return_value = iter([])  # Empty iterator
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
         with pytest.raises(ValueError, match="No geo target constant found"):
             await service.get_geo_target_constant_by_country_code(

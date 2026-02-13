@@ -229,6 +229,7 @@ class TestExecuteTaskWithProgressException:
             timeout=10,
         )
 
+        assert isinstance(result, dict)
         assert result["status"] == "error"
         assert "Something went wrong" in result["message"]
         assert result["document_id"] == 456
@@ -249,6 +250,7 @@ class TestExecuteTaskWithProgressException:
         )
 
         # The function returns a dict with status="error" on exception
+        assert isinstance(result, dict)
         assert result["status"] == "error"
         assert "Unexpected error" in result["message"]
 
@@ -279,6 +281,7 @@ class TestExecuteTaskWithProgressException:
             timeout=10,
         )
 
+        assert isinstance(result, dict)
         assert result["status"] == "error"
         assert error_message in result["message"]
 
@@ -608,7 +611,7 @@ class TestExecuteTaskWithProgressEdgeCases:
 
         call_count = 0
 
-        async def mock_update_task_status(*args: Any, **kwargs: Any) -> bool:
+        async def mock_update_task_status(*args: Any, **kwargs: Any) -> Any:
             nonlocal call_count
             call_count += 1
             if call_count == 1:

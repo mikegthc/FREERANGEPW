@@ -21,7 +21,7 @@ class MockSemrushService:
     """
 
     # Sample keyword data with realistic metrics
-    SAMPLE_KEYWORD_DATA = {
+    SAMPLE_KEYWORD_DATA: dict[str, dict[str, Any]] = {
         "insurance": {"volume": 450000, "kd": 85, "cpc": 12.50, "intent": "01"},
         "car insurance": {"volume": 301000, "kd": 78, "cpc": 28.00, "intent": "01"},
         "health insurance": {"volume": 246000, "kd": 82, "cpc": 15.75, "intent": "01"},
@@ -31,7 +31,12 @@ class MockSemrushService:
         "cheap insurance": {"volume": 90500, "kd": 68, "cpc": 8.75, "intent": "10"},
         "best insurance": {"volume": 74000, "kd": 65, "cpc": 14.25, "intent": "00"},
         "insurance rates": {"volume": 60500, "kd": 70, "cpc": 20.00, "intent": "00"},
-        "insurance comparison": {"volume": 49500, "kd": 62, "cpc": 25.00, "intent": "00"},
+        "insurance comparison": {
+            "volume": 49500,
+            "kd": 62,
+            "cpc": 25.00,
+            "intent": "00",
+        },
     }
 
     # Intent codes: 00=informational, 01=navigational, 10=commercial, 11=transactional

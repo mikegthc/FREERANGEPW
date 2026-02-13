@@ -198,6 +198,7 @@ class TestCreateResponseMockMode:
         assert result.choices[0].message.content == "Mock response"
         assert result.choices[0].message.role == "assistant"
         assert result.choices[0].finish_reason == "stop"
+        assert result.usage is not None
         assert result.usage.total_tokens == 15
 
     @pytest.mark.asyncio

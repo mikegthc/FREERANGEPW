@@ -67,7 +67,7 @@ class TestParseAiResponseEmptyAndNone:
         ids=["none", "empty_string", "whitespace_only", "newlines_only"],
     )
     def test_parse_ai_response_empty_content_returns_empty_list(
-        self, analyzer: KeywordPlacementAnalyzer, content: str | None
+        self, analyzer: KeywordPlacementAnalyzer, content: str
     ) -> None:
         result = analyzer._parse_ai_response(content)
         assert result == []

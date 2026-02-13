@@ -29,6 +29,7 @@ class TestGoogleServiceInitialization:
 
         # Empty dict is falsy, so the check `if worker_ctx:` fails
         assert "gsc_circuit" not in worker_ctx
+        assert service.circuit_breaker is not None
         assert service.circuit_breaker.name == "gsc-api"
 
     def test_init_with_non_empty_worker_ctx_stores_circuit_breaker(self) -> None:
@@ -54,6 +55,7 @@ class TestGoogleServiceInitialization:
         """Circuit breaker is configured with correct GSC-specific values."""
         service = GoogleService(worker_ctx=None)
 
+        assert service.circuit_breaker is not None
         assert service.circuit_breaker.name == "gsc-api"
         assert service.circuit_breaker.failure_threshold == 3
         assert service.circuit_breaker.recovery_timeout == 120
@@ -73,4 +75,5 @@ class TestGoogleServiceInitialization:
         """Service creates circuit breaker for None or empty worker_ctx."""
         service = GoogleService(worker_ctx=worker_ctx_input)
 
+        assert service.circuit_breaker is not None
         assert service.circuit_breaker.name == "gsc-api"

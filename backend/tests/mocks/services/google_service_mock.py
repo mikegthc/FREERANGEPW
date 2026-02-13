@@ -5,7 +5,7 @@ testing without making actual API calls.
 """
 
 import random
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -26,17 +26,77 @@ class MockGoogleService:
     """
 
     # Sample queries with realistic metrics
-    SAMPLE_QUERIES = [
-        {"query": "insurance quotes", "clicks": 1250, "impressions": 45000, "ctr": 2.78, "position": 8.5},
-        {"query": "best insurance", "clicks": 980, "impressions": 38000, "ctr": 2.58, "position": 12.3},
-        {"query": "cheap insurance", "clicks": 850, "impressions": 52000, "ctr": 1.63, "position": 15.7},
-        {"query": "insurance comparison", "clicks": 720, "impressions": 28000, "ctr": 2.57, "position": 9.2},
-        {"query": "insurance rates", "clicks": 650, "impressions": 31000, "ctr": 2.10, "position": 11.4},
-        {"query": "online insurance", "clicks": 540, "impressions": 24000, "ctr": 2.25, "position": 10.8},
-        {"query": "insurance near me", "clicks": 480, "impressions": 19000, "ctr": 2.53, "position": 7.6},
-        {"query": "get insurance quote", "clicks": 420, "impressions": 15000, "ctr": 2.80, "position": 6.9},
-        {"query": "insurance policy", "clicks": 380, "impressions": 22000, "ctr": 1.73, "position": 14.2},
-        {"query": "insurance coverage", "clicks": 320, "impressions": 18000, "ctr": 1.78, "position": 13.5},
+    SAMPLE_QUERIES: list[dict[str, Any]] = [
+        {
+            "query": "insurance quotes",
+            "clicks": 1250,
+            "impressions": 45000,
+            "ctr": 2.78,
+            "position": 8.5,
+        },
+        {
+            "query": "best insurance",
+            "clicks": 980,
+            "impressions": 38000,
+            "ctr": 2.58,
+            "position": 12.3,
+        },
+        {
+            "query": "cheap insurance",
+            "clicks": 850,
+            "impressions": 52000,
+            "ctr": 1.63,
+            "position": 15.7,
+        },
+        {
+            "query": "insurance comparison",
+            "clicks": 720,
+            "impressions": 28000,
+            "ctr": 2.57,
+            "position": 9.2,
+        },
+        {
+            "query": "insurance rates",
+            "clicks": 650,
+            "impressions": 31000,
+            "ctr": 2.10,
+            "position": 11.4,
+        },
+        {
+            "query": "online insurance",
+            "clicks": 540,
+            "impressions": 24000,
+            "ctr": 2.25,
+            "position": 10.8,
+        },
+        {
+            "query": "insurance near me",
+            "clicks": 480,
+            "impressions": 19000,
+            "ctr": 2.53,
+            "position": 7.6,
+        },
+        {
+            "query": "get insurance quote",
+            "clicks": 420,
+            "impressions": 15000,
+            "ctr": 2.80,
+            "position": 6.9,
+        },
+        {
+            "query": "insurance policy",
+            "clicks": 380,
+            "impressions": 22000,
+            "ctr": 1.73,
+            "position": 14.2,
+        },
+        {
+            "query": "insurance coverage",
+            "clicks": 320,
+            "impressions": 18000,
+            "ctr": 1.78,
+            "position": 13.5,
+        },
     ]
 
     # Sample pages

@@ -18,7 +18,7 @@ import httpx
 from arq.connections import ArqRedis
 from arq.worker import Retry, Worker
 from bs4 import Tag
-from langfuse import observe, get_client as get_langfuse_client
+from langfuse import observe
 from loguru import logger
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
@@ -33,10 +33,11 @@ from src.app.core.worker.db import get_db_session
 from src.app.core.worker.tasks.unified_page_analysis import ContentAnalyzer
 from src.app.core.worker.utils import (
     check_snapshot_age,
+    enqueue_job_with_observability_meta,
     get_deterministic_job_id,
-    wait_for_job_with_timeout, enqueue_job_with_observability_meta,
+    wait_for_job_with_timeout,
 )
-from src.app.models.seo import Brief
+from src.app.models.seo import Brief, CompetitorAnalysis
 from src.app.models.serp import BriefCompetitor, CompetitorPage, CompetitorSnapshot
 from src.app.services.ai_service import AIService, CompetitorInsightRequest
 from src.app.services.firecrawl import FirecrawlService
@@ -739,8 +740,6 @@ async def process_competitors_for_competitor_analysis(redis: ArqRedis, document_
 
         # For now, implement a basic version that stores metadata
         # In the future, this could extract competitors from SERP results or other sources
-        from src.app.models.seo import CompetitorAnalysis
-        from datetime import UTC, datetime
 
         async with optimized_transaction_pattern() as session:
             ca = await session.get(CompetitorAnalysis, document_id)

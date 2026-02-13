@@ -191,12 +191,12 @@ class TestRetrieveRagCircuitBreaker:
             execute_called = True
             return await original_execute(func, *args, **kwargs)
 
-        rag_service.circuit_breaker.execute = track_execute
+        with patch.object(rag_service.circuit_breaker, "execute", track_execute):
 
-        results = await rag_service.retrieve_rag("query", kb="test-kb")
+            results = await rag_service.retrieve_rag("query", kb="test-kb")
 
-        assert execute_called
-        assert results == [{"score": 0.8, "text": "CB result"}]
+            assert execute_called
+            assert results == [{"score": 0.8, "text": "CB result"}]
 
 
 @pytest.mark.unit

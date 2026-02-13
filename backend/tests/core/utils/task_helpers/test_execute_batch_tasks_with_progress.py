@@ -13,7 +13,8 @@ Tests cover:
 """
 
 import asyncio
-from typing import Any
+from collections.abc import Awaitable
+from typing import Any, cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -190,8 +191,12 @@ class TestExecuteBatchTasksItemResults:
         assert result == {
             "document_id": 1,
             "results": {
-                "item_1": {"message": "processing failed", "status": "failed"},
-                "item_2": {"item_id": 2, "result": {"data": "ok"}, "status": "completed"},
+                "item_1": {"message": "processing failed", "status": status_value},
+                "item_2": {
+                    "item_id": 2,
+                    "result": {"data": "ok"},
+                    "status": "completed",
+                },
             },
             "stats": {"completed": 1, "failed": 1, "skipped": 0, "total": 2},
             "status": "completed",
@@ -517,7 +522,10 @@ class TestExecuteBatchTasksRedisInitialization:
         """Test that existing task key is deleted before creating new one."""
         # Pre-create a task key
         task_key = "task:document_1:test"
-        await redis_client.hset(task_key, mapping={"status": "old_status"})
+        await cast(
+            Awaitable[int],
+            redis_client.hset(task_key, mapping={"status": "old_status"}),
+        )
 
         items = [MockItem(1)]
 
@@ -533,7 +541,10 @@ class TestExecuteBatchTasksRedisInitialization:
         )
 
         # Old status should be replaced
-        status = await redis_client.hget(task_key, "status")
+        status = await cast(
+            Awaitable[str | None], redis_client.hget(task_key, "status")
+        )
+        assert status is not None
         assert status != b"old_status"
 
     async def test_sets_ttl_on_task_key(self, redis_client: FakeRedis) -> None:

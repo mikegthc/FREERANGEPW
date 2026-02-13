@@ -6,7 +6,7 @@ Tests the core implementation for processing tracked page insights with batch pr
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from fakeredis.aioredis import FakeRedis
+from arq import ArqRedis
 
 from src.app.core.worker.tasks.insights_tasks.insights_processing import (
     process_tracked_page_insights_core,
@@ -22,7 +22,7 @@ class TestProcessTrackedPageInsightsCoreEmptyCases:
 
     async def test_returns_no_tracked_pages_status_when_empty(
         self,
-        redis_client: FakeRedis,
+        redis_client: ArqRedis,
     ) -> None:
         """Returns no_tracked_pages status when no tracked pages found for document."""
         document_id = 123
@@ -38,7 +38,7 @@ class TestProcessTrackedPageInsightsCoreEmptyCases:
 
     async def test_uses_circuit_breaker_db_tracked_page_insights(
         self,
-        redis_client: FakeRedis,
+        redis_client: ArqRedis,
     ) -> None:
         """Verifies CircuitBreaker is created with 'db-tracked-page-insights' name."""
         document_id = 456
@@ -60,7 +60,7 @@ class TestProcessTrackedPageInsightsCoreSuccessPath:
 
     async def test_returns_success_with_formatted_results(
         self,
-        redis_client: FakeRedis,
+        redis_client: ArqRedis,
         mock_tracked_pages: list[MagicMock],
     ) -> None:
         """Returns success status with formatted results from batch processing."""
@@ -94,7 +94,7 @@ class TestProcessTrackedPageInsightsCoreSuccessPath:
 
     async def test_processes_with_concurrency_limit_three(
         self,
-        redis_client: FakeRedis,
+        redis_client: ArqRedis,
         mock_tracked_pages: list[MagicMock],
     ) -> None:
         """Verifies batch processing is called with concurrency_limit=3."""
@@ -121,7 +121,7 @@ class TestProcessTrackedPageInsightsCoreSuccessPath:
 
     async def test_extracts_results_from_mapping_with_results_key(
         self,
-        redis_client: FakeRedis,
+        redis_client: ArqRedis,
         mock_tracked_pages: list[MagicMock],
     ) -> None:
         """Correctly extracts results when batch returns dict with 'results' key."""
@@ -150,7 +150,7 @@ class TestProcessTrackedPageInsightsCoreSuccessPath:
 
     async def test_extracts_results_from_sequence_fallback(
         self,
-        redis_client: FakeRedis,
+        redis_client: ArqRedis,
         mock_tracked_pages: list[MagicMock],
     ) -> None:
         """Falls back to sequence indexing when results is not a mapping with 'results'."""
@@ -179,7 +179,7 @@ class TestProcessTrackedPageInsightsCoreSuccessPath:
 
     async def test_formats_results_by_page_id(
         self,
-        redis_client: FakeRedis,
+        redis_client: ArqRedis,
         mock_tracked_pages: list[MagicMock],
     ) -> None:
         """Results are keyed by page_{tracked_page.id} format."""
@@ -213,7 +213,7 @@ class TestProcessTrackedPageInsightsCoreArqJobEnqueue:
 
     async def test_enqueues_generate_tracked_page_ai_insights_job(
         self,
-        redis_client: FakeRedis,
+        redis_client: ArqRedis,
         mock_tracked_pages: list[MagicMock],
     ) -> None:
         """Verifies process_page function enqueues correct ARQ job."""
@@ -259,7 +259,7 @@ class TestProcessTrackedPageInsightsCoreArqJobEnqueue:
 
     async def test_passes_tracked_page_id_in_job_args(
         self,
-        redis_client: FakeRedis,
+        redis_client: ArqRedis,
         mock_tracked_pages: list[MagicMock],
     ) -> None:
         """Verifies job_args contains tracked_page_id for each page."""
@@ -308,7 +308,7 @@ class TestProcessTrackedPageInsightsCoreErrorHandling:
 
     async def test_returns_circuit_breaker_error_on_circuit_exception(
         self,
-        redis_client: FakeRedis,
+        redis_client: ArqRedis,
     ) -> None:
         """Returns database unavailable message when CircuitBreaker error occurs."""
         document_id = 123
@@ -327,7 +327,7 @@ class TestProcessTrackedPageInsightsCoreErrorHandling:
 
     async def test_returns_generic_error_on_exception(
         self,
-        redis_client: FakeRedis,
+        redis_client: ArqRedis,
     ) -> None:
         """Returns generic error status with message on non-circuit exception."""
         document_id = 123

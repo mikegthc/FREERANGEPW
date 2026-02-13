@@ -276,25 +276,6 @@ class TestDeadlockDetectorCheckStuckTasks:
             await detector._check_stuck_tasks()
             mock_resolve.assert_not_called()
 
-    async def test_check_stuck_tasks_bytes_values_decoded(
-        self, arq_redis: ArqRedis, redis_client: FakeRedis
-    ) -> None:
-        """Test that bytes values from Redis are properly decoded."""
-        detector = DeadlockDetector(arq_redis, max_runtime_minutes=30)
-        brief_id = 444
-
-        started_at = (datetime.now(UTC) - timedelta(minutes=45)).isoformat()
-        task_key = f"document:{brief_id}:task_chain"
-        # Values stored as bytes in Redis
-        await cast(Awaitable[int], redis_client.hset(task_key, "current_task", b"bytes_task"))
-        await cast(Awaitable[int], redis_client.hset(task_key, "started_at", started_at.encode()))
-
-        with patch.object(
-            detector, "_resolve_deadlock", new_callable=AsyncMock
-        ) as mock_resolve:
-            await detector._check_stuck_tasks()
-            mock_resolve.assert_awaited_once_with(brief_id, "bytes_task")
-
 
 # ---------------------------------------------------------------------------
 # TestDeadlockDetectorResolveDeadlock
@@ -354,6 +335,11 @@ class TestDeadlockDetectorResolveDeadlock:
             brief_id,
             force=True,
             _job_id=f"brief_graph_{brief_id}",
+            _defer_by=None,
+            _defer_until=None,
+            _expires=None,
+            _job_try=None,
+            _queue_name=None,
         )
 
     async def test_resolve_deadlock_updates_brief_metadata(

@@ -5,6 +5,7 @@ Tests cover:
 - ValueError when language code not found
 """
 
+from typing import cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -24,10 +25,11 @@ class TestGetLanguageConstantSuccess:
     ) -> None:
         """Test that valid language code returns correct language_id."""
         service = google_ads_service_with_mock_client
+        ads_client = cast(MagicMock, service.client)
 
         mock_ga_service = MagicMock()
         mock_ga_service.search.return_value = [make_language_constant_row(language_id=1001, code="de")]
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
         result = await service.get_language_constant_by_code(
             customer_id="1234567890",
@@ -55,6 +57,7 @@ class TestGetLanguageConstantSuccess:
     ) -> None:
         """Test that various language codes return correct IDs."""
         service = google_ads_service_with_mock_client
+        ads_client = cast(MagicMock, service.client)
 
         mock_ga_service = MagicMock()
         mock_ga_service.search.return_value = [
@@ -63,7 +66,7 @@ class TestGetLanguageConstantSuccess:
                 code=language_code,
             )
         ]
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
         result = await service.get_language_constant_by_code(
             customer_id="1234567890",
@@ -79,10 +82,11 @@ class TestGetLanguageConstantSuccess:
     ) -> None:
         """Test that default language code is 'en'."""
         service = google_ads_service_with_mock_client
+        ads_client = cast(MagicMock, service.client)
 
         mock_ga_service = MagicMock()
         mock_ga_service.search.return_value = [make_language_constant_row(language_id=1000, code="en")]
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
         await service.get_language_constant_by_code(
             customer_id="1234567890",
@@ -99,10 +103,11 @@ class TestGetLanguageConstantSuccess:
     ) -> None:
         """Test that correct GAQL query is sent."""
         service = google_ads_service_with_mock_client
+        ads_client = cast(MagicMock, service.client)
 
         mock_ga_service = MagicMock()
         mock_ga_service.search.return_value = [make_language_constant_row(language_id=1001, code="de")]
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
         await service.get_language_constant_by_code(
             customer_id="1234567890",
@@ -126,10 +131,11 @@ class TestGetLanguageConstantErrors:
     ) -> None:
         """Test that invalid language code raises ValueError."""
         service = google_ads_service_with_mock_client
+        ads_client = cast(MagicMock, service.client)
 
         mock_ga_service = MagicMock()
         mock_ga_service.search.return_value = []  # Empty result
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
         with pytest.raises(ValueError, match="No language found for code: xx"):
             await service.get_language_constant_by_code(
@@ -145,9 +151,11 @@ class TestGetLanguageConstantErrors:
         """Test that empty API response raises ValueError."""
         service = google_ads_service_with_mock_client
 
+        ads_client = cast(MagicMock, service.client)
+
         mock_ga_service = MagicMock()
         mock_ga_service.search.return_value = iter([])  # Empty iterator
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
         with pytest.raises(ValueError, match="No language found"):
             await service.get_language_constant_by_code(

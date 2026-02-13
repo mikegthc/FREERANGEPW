@@ -19,7 +19,6 @@ from unittest.mock import AsyncMock, Mock, patch
 import pytest
 from arq import ArqRedis
 from arq.jobs import Job
-from fakeredis.aioredis import FakeRedis
 
 from src.app.core.utils.task_helpers import execute_arq_job_with_progress
 
@@ -42,15 +41,23 @@ class TestExecuteArqJobWithProgressSuccess:
         expected_result = {"data": "test_value", "count": 42}
 
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock) as mock_update,
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ) as mock_update,
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 return_value=expected_result,
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="test_task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="test_task_1",
+            ),
+            patch.object(
+                arq_redis, "enqueue_job", new=AsyncMock(return_value=mock_arq_job)
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             result = await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -73,15 +80,23 @@ class TestExecuteArqJobWithProgressSuccess:
         expected_result = {"data": "value", "nested": {"key": "value"}}
 
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 return_value=expected_result,
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="test_task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="test_task_1",
+            ),
+            patch.object(
+                arq_redis, "enqueue_job", new=AsyncMock(return_value=mock_arq_job)
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             result = await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -96,15 +111,23 @@ class TestExecuteArqJobWithProgressSuccess:
     async def test_returns_none_result_on_success(self, arq_redis: ArqRedis, mock_arq_job: Mock) -> None:
         """Test that None results are returned unchanged."""
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 return_value=None,
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="test_task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="test_task_1",
+            ),
+            patch.object(
+                arq_redis, "enqueue_job", new=AsyncMock(return_value=mock_arq_job)
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             result = await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -116,7 +139,9 @@ class TestExecuteArqJobWithProgressSuccess:
 
             assert result is None
 
-    async def test_sets_status_to_completed_on_success(self, redis_client: FakeRedis, mock_arq_job: Mock) -> None:
+    async def test_sets_status_to_completed_on_success(
+        self, arq_redis: ArqRedis, mock_arq_job: Mock
+    ) -> None:
         """Test that task status is set to 'completed' after successful execution."""
         # Use real update_task_status to verify Redis state
         with (
@@ -125,22 +150,32 @@ class TestExecuteArqJobWithProgressSuccess:
                 new_callable=AsyncMock,
                 return_value={"result": "done"},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="test_task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="test_task_1",
+            ),
+            patch.object(
+                arq_redis, "enqueue_job", new=AsyncMock(return_value=mock_arq_job)
+            ),
         ):
-            redis_client.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
-                redis=redis_client,
+                redis=cast(ArqRedis, arq_redis),
                 document_id=1,
                 task_name="test_task",
                 job_func_name="test_job",
                 timeout=10,
             )
 
-            status = await cast(Awaitable[bytes | None], redis_client.hget("task:document_1:test_task", "status"))
+            status = await cast(
+                Awaitable[bytes | None],
+                arq_redis.hget("task:document_1:test_task", "status"),
+            )
             assert status == b"completed"
 
-    async def test_sets_progress_to_100_on_completion(self, redis_client: FakeRedis, mock_arq_job: Mock) -> None:
+    async def test_sets_progress_to_100_on_completion(
+        self, arq_redis: ArqRedis, mock_arq_job: Mock
+    ) -> None:
         """Test that progress is set to 100 after successful execution."""
         with (
             patch(
@@ -148,22 +183,32 @@ class TestExecuteArqJobWithProgressSuccess:
                 new_callable=AsyncMock,
                 return_value={"result": "done"},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="test_task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="test_task_1",
+            ),
+            patch.object(
+                arq_redis, "enqueue_job", new=AsyncMock(return_value=mock_arq_job)
+            ),
         ):
-            redis_client.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
-                redis=redis_client,
+                redis=cast(ArqRedis, arq_redis),
                 document_id=1,
                 task_name="test_task",
                 job_func_name="test_job",
                 timeout=10,
             )
 
-            progress = await cast(Awaitable[bytes | None], redis_client.hget("task:document_1:test_task", "progress"))
+            progress = await cast(
+                Awaitable[bytes | None],
+                arq_redis.hget("task:document_1:test_task", "progress"),
+            )
             assert progress == b"100"
 
-    async def test_stores_result_as_json_in_redis(self, redis_client: FakeRedis, mock_arq_job: Mock) -> None:
+    async def test_stores_result_as_json_in_redis(
+        self, arq_redis: ArqRedis, mock_arq_job: Mock
+    ) -> None:
         """Test that result is stored as JSON in Redis on completion."""
         expected_result = {"processed": True, "items": ["a", "b", "c"]}
 
@@ -173,12 +218,17 @@ class TestExecuteArqJobWithProgressSuccess:
                 new_callable=AsyncMock,
                 return_value=expected_result,
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="test_task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="test_task_1",
+            ),
+            patch.object(
+                arq_redis, "enqueue_job", new=AsyncMock(return_value=mock_arq_job)
+            ),
         ):
-            redis_client.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
-                redis=redis_client,
+                redis=cast(ArqRedis, arq_redis),
                 document_id=1,
                 task_name="test_task",
                 job_func_name="test_job",
@@ -186,7 +236,8 @@ class TestExecuteArqJobWithProgressSuccess:
             )
 
             result_bytes = await cast(
-                Awaitable[bytes | None], redis_client.hget("task:document_1:test_task", "result")
+                Awaitable[bytes | None],
+                arq_redis.hget("task:document_1:test_task", "result"),
             )
             assert result_bytes is not None
             stored_result = json.loads(result_bytes.decode("utf-8"))
@@ -201,19 +252,25 @@ class TestExecuteArqJobWithProgressJobEnqueuing:
     async def test_enqueues_job_with_correct_parameters(self, arq_redis: ArqRedis, mock_arq_job: Mock) -> None:
         """Test that job is enqueued with correct function name, args, queue, and job ID."""
         job_args = {"param1": "value1", "param2": 42}
+        mock_enqueue = AsyncMock(return_value=mock_arq_job)
 
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 return_value={"done": True},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="extract_keywords_123"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="extract_keywords_123",
+            ),
             patch("src.app.core.worker.constants.queue_name", "test_queue"),
+            patch.object(arq_redis, "enqueue_job", new=mock_enqueue),
         ):
-            mock_enqueue = AsyncMock(return_value=mock_arq_job)
-            arq_redis.enqueue_job = mock_enqueue
 
             await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -230,22 +287,32 @@ class TestExecuteArqJobWithProgressJobEnqueuing:
                 param2=42,
                 _queue_name="test_queue",
                 _job_id="extract_keywords_123",
+                _defer_by=None,
+                _defer_until=None,
+                _expires=None,
+                _job_try=None,
             )
 
     async def test_uses_deterministic_job_id(self, arq_redis: ArqRedis, mock_arq_job: Mock) -> None:
         """Test that get_deterministic_job_id is called with task_name and document_id."""
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 return_value={},
             ),
             patch(
-                "src.app.core.worker.utils.get_deterministic_job_id", return_value="my_task_456"
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="my_task_456",
             ) as mock_get_job_id,
+            patch.object(
+                arq_redis, "enqueue_job", new=AsyncMock(return_value=mock_arq_job)
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -260,19 +327,25 @@ class TestExecuteArqJobWithProgressJobEnqueuing:
     async def test_passes_job_args_to_enqueue_job(self, arq_redis: ArqRedis, mock_arq_job: Mock) -> None:
         """Test that job_args dict is unpacked and passed to enqueue_job."""
         job_args = {"text": "content to analyze", "language": "en", "max_keywords": 10}
+        mock_enqueue = AsyncMock(return_value=mock_arq_job)
 
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 return_value={},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
             patch("src.app.core.worker.constants.queue_name", "q"),
+            patch.object(arq_redis, "enqueue_job", new=mock_enqueue),
         ):
-            mock_enqueue = AsyncMock(return_value=mock_arq_job)
-            arq_redis.enqueue_job = mock_enqueue
 
             await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -290,18 +363,24 @@ class TestExecuteArqJobWithProgressJobEnqueuing:
 
     async def test_handles_none_job_args(self, arq_redis: ArqRedis, mock_arq_job: Mock) -> None:
         """Test that job_args=None defaults to empty dict and enqueue is called correctly."""
+        mock_enqueue = AsyncMock(return_value=mock_arq_job)
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 return_value={},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
             patch("src.app.core.worker.constants.queue_name", "q"),
+            patch.object(arq_redis, "enqueue_job", new=mock_enqueue),
         ):
-            mock_enqueue = AsyncMock(return_value=mock_arq_job)
-            arq_redis.enqueue_job = mock_enqueue
 
             await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -317,6 +396,10 @@ class TestExecuteArqJobWithProgressJobEnqueuing:
                 "job",
                 _queue_name="q",
                 _job_id="task_1",
+                _defer_by=None,
+                _defer_until=None,
+                _expires=None,
+                _job_try=None,
             )
 
     async def test_retrieves_existing_job_when_enqueue_returns_none(
@@ -324,18 +407,23 @@ class TestExecuteArqJobWithProgressJobEnqueuing:
     ) -> None:
         """Test that when enqueue_job returns None, existing job is retrieved via Job class."""
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 return_value={"existing": True},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="existing_job_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="existing_job_1",
+            ),
             patch("src.app.core.worker.constants.queue_name", "test_queue"),
             patch("arq.jobs.Job") as MockJob,
+            patch.object(arq_redis, "enqueue_job", new=AsyncMock(return_value=None)),
         ):
-            # enqueue_job returns None indicating job already exists
-            arq_redis.enqueue_job = AsyncMock(return_value=None)
             MockJob.return_value = mock_arq_job
 
             result = await execute_arq_job_with_progress(
@@ -359,15 +447,23 @@ class TestExecuteArqJobWithProgressTimeout:
     async def test_returns_error_dict_on_timeout(self, arq_redis: ArqRedis, mock_arq_job: Mock) -> None:
         """Test that timeout returns error dict with correct structure."""
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 side_effect=TimeoutError("Job timed out"),
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="slow_task_123"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="slow_task_123",
+            ),
+            patch.object(
+                arq_redis, "enqueue_job", new=AsyncMock(return_value=mock_arq_job)
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             result = await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -385,15 +481,20 @@ class TestExecuteArqJobWithProgressTimeout:
     async def test_error_message_contains_job_id_and_timeout(self, arq_redis: ArqRedis, mock_arq_job: Mock) -> None:
         """Test that timeout error message includes job ID and timeout value."""
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 side_effect=TimeoutError(),
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="analysis_task_789"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="analysis_task_789",
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             result = await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -406,7 +507,9 @@ class TestExecuteArqJobWithProgressTimeout:
             assert "analysis_task_789" in result["message"]
             assert "60 seconds" in result["message"]
 
-    async def test_sets_status_to_error_on_timeout(self, redis_client: FakeRedis, mock_arq_job: Mock) -> None:
+    async def test_sets_status_to_error_on_timeout(
+        self, arq_redis: ArqRedis, mock_arq_job: Mock
+    ) -> None:
         """Test that task status is set to 'error' on timeout."""
         with (
             patch(
@@ -414,22 +517,29 @@ class TestExecuteArqJobWithProgressTimeout:
                 new_callable=AsyncMock,
                 side_effect=TimeoutError(),
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            redis_client.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
-                redis=redis_client,
+                redis=arq_redis,
                 document_id=1,
                 task_name="test_task",
                 job_func_name="job",
                 timeout=1,
             )
 
-            status = await cast(Awaitable[bytes | None], redis_client.hget("task:document_1:test_task", "status"))
+            status = await cast(
+                Awaitable[bytes | None],
+                arq_redis.hget("task:document_1:test_task", "status"),
+            )
             assert status == b"error"
 
-    async def test_preserves_progress_at_timeout_point(self, redis_client: FakeRedis, mock_arq_job: Mock) -> None:
+    async def test_preserves_progress_at_timeout_point(
+        self, arq_redis: ArqRedis, mock_arq_job: Mock
+    ) -> None:
         """Test that progress is preserved at the point of timeout (not reset to 0 or 100)."""
         with (
             patch(
@@ -437,12 +547,14 @@ class TestExecuteArqJobWithProgressTimeout:
                 new_callable=AsyncMock,
                 side_effect=TimeoutError(),
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            redis_client.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
-                redis=redis_client,
+                redis=arq_redis,
                 document_id=1,
                 task_name="test_task",
                 job_func_name="job",
@@ -450,7 +562,10 @@ class TestExecuteArqJobWithProgressTimeout:
                 progress_update_interval=1,
             )
 
-            progress = await cast(Awaitable[bytes | None], redis_client.hget("task:document_1:test_task", "progress"))
+            progress = await cast(
+                Awaitable[bytes | None],
+                arq_redis.hget("task:document_1:test_task", "progress"),
+            )
             assert progress is not None
             progress_val = int(progress)
             # Progress starts at 10 and should be within running range (10-89)
@@ -465,15 +580,20 @@ class TestExecuteArqJobWithProgressException:
     async def test_returns_error_dict_on_exception(self, arq_redis: ArqRedis, mock_arq_job: Mock) -> None:
         """Test that exception returns error dict with status='error'."""
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 side_effect=ValueError("Something went wrong"),
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             result = await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -488,15 +608,20 @@ class TestExecuteArqJobWithProgressException:
     async def test_error_message_contains_exception_details(self, arq_redis: ArqRedis, mock_arq_job: Mock) -> None:
         """Test that error message includes the exception details."""
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("Connection failed unexpectedly"),
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             result = await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -517,15 +642,20 @@ class TestExecuteArqJobWithProgressException:
             return True
 
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", side_effect=capture_update),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                side_effect=capture_update,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("Unexpected error"),
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -558,15 +688,20 @@ class TestExecuteArqJobWithProgressException:
     ) -> None:
         """Test that various exception types are handled correctly."""
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 side_effect=exception_class(error_message),
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             result = await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -594,15 +729,20 @@ class TestExecuteArqJobWithProgressException:
             return True
 
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", side_effect=mock_update_status),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                side_effect=mock_update_status,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("Job failed"),
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             result = await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -631,15 +771,20 @@ class TestExecuteArqJobWithProgressRedisInitialization:
             return True
 
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", side_effect=capture_update),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                side_effect=capture_update,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 return_value={},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -653,12 +798,12 @@ class TestExecuteArqJobWithProgressRedisInitialization:
             assert update_calls[0]["task_key"] == "task:document_789:keyword_extraction"
 
     async def test_deletes_existing_key_before_initialization(
-        self, redis_client: FakeRedis, mock_arq_job: Mock
+        self, arq_redis: ArqRedis, mock_arq_job: Mock
     ) -> None:
         """Test that existing task key is deleted before initialization."""
         task_key = "task:document_1:test_task"
         # Pre-create a task key
-        await redis_client.hset(task_key, "status", "stale")
+        await cast(Awaitable[int], arq_redis.hset(task_key, "status", "stale"))
 
         with (
             patch(
@@ -666,12 +811,14 @@ class TestExecuteArqJobWithProgressRedisInitialization:
                 new_callable=AsyncMock,
                 return_value={},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            redis_client.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
-                redis=redis_client,
+                redis=arq_redis,
                 document_id=1,
                 task_name="test_task",
                 job_func_name="job",
@@ -679,7 +826,9 @@ class TestExecuteArqJobWithProgressRedisInitialization:
             )
 
             # Old status should be gone, replaced with new status
-            status = await cast(Awaitable[bytes | None], redis_client.hget(task_key, "status"))
+            status = await cast(
+                Awaitable[bytes | None], arq_redis.hget(task_key, "status")
+            )
             assert status == b"completed"  # Final status, not "stale"
 
     async def test_skips_delete_when_key_does_not_exist(self, arq_redis: ArqRedis, mock_arq_job: Mock) -> None:
@@ -687,23 +836,27 @@ class TestExecuteArqJobWithProgressRedisInitialization:
         delete_called = False
         original_delete = arq_redis.delete
 
-        async def mock_delete(*args: Any) -> int:
+        async def mock_delete(*args: Any) -> Any:
             nonlocal delete_called
             delete_called = True
             return await original_delete(*args)
 
-        arq_redis.delete = mock_delete
-
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 return_value={},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
+            patch.object(arq_redis, "delete", mock_delete),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -725,15 +878,20 @@ class TestExecuteArqJobWithProgressRedisInitialization:
             return True
 
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", side_effect=capture_update),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                side_effect=capture_update,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 return_value={},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -747,7 +905,9 @@ class TestExecuteArqJobWithProgressRedisInitialization:
             assert update_calls[0]["status"] == "running"
             assert update_calls[0]["progress"] == 0
 
-    async def test_sets_ttl_of_86400_seconds(self, redis_client: FakeRedis, mock_arq_job: Mock) -> None:
+    async def test_sets_ttl_of_86400_seconds(
+        self, arq_redis: ArqRedis, mock_arq_job: Mock
+    ) -> None:
         """Test that task key has TTL of 86400 seconds (24 hours)."""
         with (
             patch(
@@ -755,19 +915,21 @@ class TestExecuteArqJobWithProgressRedisInitialization:
                 new_callable=AsyncMock,
                 return_value={},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            redis_client.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
-                redis=redis_client,
+                redis=arq_redis,
                 document_id=1,
                 task_name="test_task",
                 job_func_name="job",
                 timeout=10,
             )
 
-            ttl = await redis_client.ttl("task:document_1:test_task")
+            ttl = await arq_redis.ttl("task:document_1:test_task")
             # TTL should be <= 86400 (could be slightly less due to test execution time)
             assert 0 < ttl <= 86400
 
@@ -777,7 +939,7 @@ class TestExecuteArqJobWithProgressRedisInitialization:
 class TestExecuteArqJobWithProgressProgressTracking:
     """Tests for progress tracking during job execution."""
 
-    async def test_progress_starts_at_10_percent(self, arq_redis: ArqRedis, mock_arq_job: Mock) -> None:
+    async def test_progress_starts_at_10_percent(self, arq_redis: ArqRedis) -> None:
         """Test that progress starts at 10% (not 0%)."""
         progress_updates: list[int] = []
 
@@ -787,15 +949,20 @@ class TestExecuteArqJobWithProgressProgressTracking:
             return True
 
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", side_effect=capture_update),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                side_effect=capture_update,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 return_value={},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -810,7 +977,9 @@ class TestExecuteArqJobWithProgressProgressTracking:
             if progress_updates:
                 assert progress_updates[0] == 10
 
-    async def test_progress_increments_by_1_each_interval(self, arq_redis: ArqRedis, mock_arq_job: Mock) -> None:
+    async def test_progress_increments_by_1_each_interval(
+        self, arq_redis: ArqRedis
+    ) -> None:
         """Test that progress increments by 1% each interval."""
         progress_updates: list[int] = []
 
@@ -827,11 +996,19 @@ class TestExecuteArqJobWithProgressProgressTracking:
             return {"done": True}
 
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", side_effect=capture_update),
-            patch("src.app.core.utils.task_helpers.wait_for_job_with_timeout", side_effect=slow_wait),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                side_effect=capture_update,
+            ),
+            patch(
+                "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
+                side_effect=slow_wait,
+            ),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -849,7 +1026,7 @@ class TestExecuteArqJobWithProgressProgressTracking:
                     assert diff == 1
 
     async def test_progress_capped_below_90_during_execution(
-        self, arq_redis: ArqRedis, mock_arq_job: Mock
+        self, arq_redis: ArqRedis
     ) -> None:
         """Test that progress never exceeds 89% during execution."""
         max_progress_during_execution = 0
@@ -870,12 +1047,19 @@ class TestExecuteArqJobWithProgressProgressTracking:
             return {"done": True}
 
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", side_effect=capture_update),
-            patch("src.app.core.utils.task_helpers.wait_for_job_with_timeout", side_effect=long_wait),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                side_effect=capture_update,
+            ),
+            patch(
+                "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
+                side_effect=long_wait,
+            ),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
-
             await execute_arq_job_with_progress(
                 redis=arq_redis,
                 document_id=1,
@@ -905,11 +1089,19 @@ class TestExecuteArqJobWithProgressProgressTracking:
             return {"done": True}
 
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", side_effect=capture_update),
-            patch("src.app.core.utils.task_helpers.wait_for_job_with_timeout", side_effect=timed_wait),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                side_effect=capture_update,
+            ),
+            patch(
+                "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
+                side_effect=timed_wait,
+            ),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
         ):
-            arq_redis.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -934,18 +1126,24 @@ class TestExecuteArqJobWithProgressEdgeCases:
 
     async def test_handles_empty_job_args_dict(self, arq_redis: ArqRedis, mock_arq_job: Mock) -> None:
         """Test that empty job_args dict is handled correctly."""
+        mock_enqueue = AsyncMock(return_value=mock_arq_job)
         with (
-            patch("src.app.core.utils.task_helpers.update_task_status", new_callable=AsyncMock),
+            patch(
+                "src.app.core.utils.task_helpers.update_task_status",
+                new_callable=AsyncMock,
+            ),
             patch(
                 "src.app.core.utils.task_helpers.wait_for_job_with_timeout",
                 new_callable=AsyncMock,
                 return_value={"result": "ok"},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_1"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_1",
+            ),
             patch("src.app.core.worker.constants.queue_name", "q"),
+            patch.object(arq_redis, "enqueue_job", mock_enqueue),
         ):
-            mock_enqueue = AsyncMock(return_value=mock_arq_job)
-            arq_redis.enqueue_job = mock_enqueue
 
             result = await execute_arq_job_with_progress(
                 redis=arq_redis,
@@ -958,9 +1156,17 @@ class TestExecuteArqJobWithProgressEdgeCases:
 
             assert result == {"result": "ok"}
             # Should only have _queue_name and _job_id
-            mock_enqueue.assert_called_once_with("job", _queue_name="q", _job_id="task_1")
+            mock_enqueue.assert_called_once_with(
+                "job",
+                _queue_name="q",
+                _job_id="task_1",
+                _defer_by=None,
+                _defer_until=None,
+                _expires=None,
+                _job_try=None,
+            )
 
-    async def test_handles_document_id_of_zero(self, redis_client: FakeRedis, mock_arq_job: Mock) -> None:
+    async def test_handles_document_id_of_zero(self, arq_redis: ArqRedis) -> None:
         """Test that document_id=0 is handled correctly."""
         with (
             patch(
@@ -968,12 +1174,14 @@ class TestExecuteArqJobWithProgressEdgeCases:
                 new_callable=AsyncMock,
                 return_value={"result": "ok"},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value="task_0"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value="task_0",
+            ),
         ):
-            redis_client.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             result = await execute_arq_job_with_progress(
-                redis=redis_client,
+                redis=arq_redis,
                 document_id=0,
                 task_name="test_task",
                 job_func_name="job",
@@ -982,10 +1190,13 @@ class TestExecuteArqJobWithProgressEdgeCases:
 
             assert result == {"result": "ok"}
             # Task key should be task:document_0:test_task
-            status = await cast(Awaitable[bytes | None], redis_client.hget("task:document_0:test_task", "status"))
+            status = await cast(
+                Awaitable[bytes | None],
+                arq_redis.hget("task:document_0:test_task", "status"),
+            )
             assert status == b"completed"
 
-    async def test_handles_large_document_id(self, redis_client: FakeRedis, mock_arq_job: Mock) -> None:
+    async def test_handles_large_document_id(self, arq_redis: ArqRedis) -> None:
         """Test that large document_id values are handled correctly."""
         large_id = 999999999
 
@@ -995,12 +1206,14 @@ class TestExecuteArqJobWithProgressEdgeCases:
                 new_callable=AsyncMock,
                 return_value={"result": "ok"},
             ),
-            patch("src.app.core.worker.utils.get_deterministic_job_id", return_value=f"task_{large_id}"),
+            patch(
+                "src.app.core.worker.utils.get_deterministic_job_id",
+                return_value=f"task_{large_id}",
+            ),
         ):
-            redis_client.enqueue_job = AsyncMock(return_value=mock_arq_job)
 
             result = await execute_arq_job_with_progress(
-                redis=redis_client,
+                redis=arq_redis,
                 document_id=large_id,
                 task_name="test_task",
                 job_func_name="job",
@@ -1010,6 +1223,7 @@ class TestExecuteArqJobWithProgressEdgeCases:
             assert result == {"result": "ok"}
             # Task key should contain the large ID
             status = await cast(
-                Awaitable[bytes | None], redis_client.hget(f"task:document_{large_id}:test_task", "status")
+                Awaitable[bytes | None],
+                arq_redis.hget(f"task:document_{large_id}:test_task", "status"),
             )
             assert status == b"completed"

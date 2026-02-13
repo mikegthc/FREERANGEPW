@@ -40,7 +40,6 @@ from src.app.core.worker.utils import (
     batch_insert_keywords,
     batch_process_with_semaphore,
     check_snapshot_age,
-    create_task_monitor,
     diagnose_redis_key,
     ensure_valid_hash_key,
     extract_domain,
@@ -547,8 +546,7 @@ class TestBatchInsertKeywords:
         )
 
         stmt = select(BriefKeyword.keyword_id).where(BriefKeyword.document_id == test_brief.id)
-        keyword_ids = await db_session.execute(stmt)
-        keyword_ids = keyword_ids.scalars().all()
+        keyword_ids = (await db_session.execute(stmt)).scalars().all()
 
         assert set(result) == set(keyword_ids)
 
@@ -570,8 +568,7 @@ class TestBatchInsertKeywords:
             db_session, keywords, test_brief.id, "de"
         )
         stmt = select(BriefKeyword.keyword_id).where(BriefKeyword.document_id == test_brief.id)
-        keyword_ids = await db_session.execute(stmt)
-        keyword_ids = keyword_ids.scalars().all()
+        keyword_ids = (await db_session.execute(stmt)).scalars().all()
         # Should only insert 2 unique keywords
         assert set(result) == set(keyword_ids)
 

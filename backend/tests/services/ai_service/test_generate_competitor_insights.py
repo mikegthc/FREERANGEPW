@@ -228,6 +228,7 @@ class TestGenerateCompetitorInsightsErrorHandling:
 
         result = await ai_service_real_mode.generate_competitor_insights(sample_competitor_insight_request)
 
+        assert result.error is not None
         assert "Failed to generate insights" in result.error
 
     @pytest.mark.asyncio

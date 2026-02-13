@@ -10,14 +10,14 @@ Tests cover:
 
 import asyncio
 import time
-from collections.abc import Callable, Coroutine, Generator
-from typing import Any
+from collections.abc import Awaitable, Callable, Coroutine, Generator
+from typing import Any, cast
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import pytest_asyncio
 from fakeredis.aioredis import FakeRedis
-from sqlalchemy import select
+from sqlalchemy import Table, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.utils.db_optimization import (
@@ -81,7 +81,7 @@ async def async_slow_func() -> Callable[[float], Coroutine[Any, Any, str]]:
 
 
 @pytest_asyncio.fixture
-async def execution_tracker() -> dict[str, list[str]]:
+async def execution_tracker() -> dict[str, list[Any]]:
     """Track execution order and timing for task graph tests."""
     return {"order": [], "timestamps": []}
 
@@ -592,7 +592,7 @@ class TestTaskGraphExecution:
     async def test_execute_parallel_tasks(
         self,
         redis_client: FakeRedis,
-        execution_tracker: dict[str, list[str]],
+        execution_tracker: dict[str, list[Any]],
     ) -> None:
         """Test that independent tasks can execute in parallel."""
 
@@ -687,12 +687,16 @@ class TestTaskGraphExecution:
         await graph.execute(redis_client)
 
         # Check graph status
-        graph_status = await redis_client.hgetall("task_graph:context_redis")
+        graph_status = await cast(
+            Awaitable[dict], redis_client.hgetall("task_graph:context_redis")
+        )
         assert graph_status is not None
         assert graph_status[b"status"] == b"completed"
 
         # Check task status
-        task_status = await redis_client.hgetall("task:context_redis:task1")
+        task_status = await cast(
+            Awaitable[dict], redis_client.hgetall("task:context_redis:task1")
+        )
         assert task_status is not None
         assert task_status[b"status"] == b"completed"
 
@@ -713,7 +717,9 @@ class TestTaskGraphExecution:
         assert isinstance(results["failing_task"], ValueError)
 
         # Redis should show failed status
-        task_status = await redis_client.hgetall(f"task:context_failure:failing_task")
+        task_status = await cast(
+            Awaitable[dict], redis_client.hgetall("task:context_failure:failing_task")
+        )
         assert task_status[b"status"] == b"failed"
 
 
@@ -733,7 +739,7 @@ class TestBulkInsertWithConflictHandling:
         """Test that empty values list returns empty list."""
         result = await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            cast(Table, Keyword.__table__),
             [],
             unique_constraint="uq_keyword_text_language",
         )
@@ -755,7 +761,7 @@ class TestBulkInsertWithConflictHandling:
 
         await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            cast(Table, Keyword.__table__),
             values,
             unique_constraint="uq_keyword_text_language",
         )
@@ -784,7 +790,7 @@ class TestBulkInsertWithConflictHandling:
 
         await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            cast(Table, Keyword.__table__),
             values,
             unique_constraint="uq_keyword_text_language",
         )
@@ -806,7 +812,7 @@ class TestBulkInsertWithConflictHandling:
         values1 = [{"keyword_text": "conflict_test", "language": "de", "volume": 100}]
         await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            cast(Table, Keyword.__table__),
             values1,
             unique_constraint="uq_keyword_text_language",
         )
@@ -816,7 +822,7 @@ class TestBulkInsertWithConflictHandling:
         values2 = [{"keyword_text": "conflict_test", "language": "de", "volume": 500}]
         await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            cast(Table, Keyword.__table__),
             values2,
             unique_constraint="uq_keyword_text_language",
         )
@@ -838,7 +844,7 @@ class TestBulkInsertWithConflictHandling:
         values1 = [{"keyword_text": "update_test", "language": "de", "volume": 100, "kd": 30}]
         await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            cast(Table, Keyword.__table__),
             values1,
             unique_constraint="uq_keyword_text_language",
         )
@@ -848,7 +854,7 @@ class TestBulkInsertWithConflictHandling:
         values2 = [{"keyword_text": "update_test", "language": "de", "volume": 500, "kd": 80}]
         await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            cast(Table, Keyword.__table__),
             values2,
             unique_constraint="uq_keyword_text_language",
             update_fields=["volume"],  # Only update volume
@@ -875,7 +881,7 @@ class TestBulkInsertWithConflictHandling:
 
         ids = await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            cast(Table, Keyword.__table__),
             values,
             unique_constraint="uq_keyword_text_language",
             return_ids=True,
@@ -893,7 +899,7 @@ class TestBulkInsertWithConflictHandling:
 
         ids = await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            cast(Table, Keyword.__table__),
             values,
             unique_constraint="uq_keyword_text_language",
             return_ids=False,
@@ -928,7 +934,7 @@ class TestBulkInsertWithConflictHandling:
         }]
         await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            cast(Table, Keyword.__table__),
             values1,
             unique_constraint="uq_keyword_text_language",
         )
@@ -944,7 +950,7 @@ class TestBulkInsertWithConflictHandling:
         }]
         await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            cast(Table, Keyword.__table__),
             values2,
             unique_constraint="uq_keyword_text_language",
             update_fields=update_fields,
@@ -973,7 +979,7 @@ class TestBulkInsertWithConflictHandling:
         values1 = [{"keyword_text": "mixed_existing", "language": "de", "volume": 100}]
         await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            cast(Table, Keyword.__table__),
             values1,
             unique_constraint="uq_keyword_text_language",
         )
@@ -986,7 +992,7 @@ class TestBulkInsertWithConflictHandling:
         ]
         await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            cast(Table, Keyword.__table__),
             values2,
             unique_constraint="uq_keyword_text_language",
             update_fields=["volume"],
@@ -1011,10 +1017,11 @@ class TestBulkInsertWithConflictHandling:
             {"keyword_text": "multilang_keyword", "language": "de", "volume": 100},
             {"keyword_text": "multilang_keyword", "language": "en", "volume": 200},
         ]
+        table = cast(Table, Keyword.__table__)
 
         await bulk_insert_with_conflict_handling(
             db_session,
-            Keyword.__table__,
+            table,
             values,
             unique_constraint="uq_keyword_text_language",
         )

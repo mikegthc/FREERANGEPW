@@ -203,6 +203,7 @@ class TestCreateChatCompletionMockMode:
 
         assert result.choices[0].message.content == "Mock response"
         assert result.choices[0].message.role == "assistant"
+        assert result.usage is not None
         assert result.usage.prompt_tokens == 5
         assert result.usage.completion_tokens == 10
         assert result.usage.total_tokens == 15

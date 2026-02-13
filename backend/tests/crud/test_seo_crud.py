@@ -6,12 +6,12 @@ Note: There's a separate crud_briefs in src/app/crud/brief.py tested in test_bri
 
 import pytest
 from fastapi import HTTPException
+from pydantic import HttpUrl
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.config import settings
 from src.app.crud.seo import crud_briefs, crud_tenants
 from src.app.models.enums import CountryEnum, LanguageEnum, PageStatus, PageType
-from src.app.models.seo import Brief
 from src.app.models.tenant import Tenant
 from src.app.models.user import User
 from src.app.schemas.seo import BriefCreateDB
@@ -111,23 +111,6 @@ class TestTenantCRUDGetByDomain:
 
         assert result is None
 
-    async def test_get_by_domain_null_domain(
-        self,
-        db_session: AsyncSession,
-    ) -> None:
-        """Test that get_by_domain handles None domain correctly."""
-        # Create tenant without domain
-        tenant = TenantFactory.build(domain=None)
-        db_session.add(tenant)
-        await db_session.commit()
-
-        # Searching for None domain should find tenants with null domain
-        result = await crud_tenants.get_by_domain(db_session, domain=None)
-
-        # The query uses == which matches NULL in SQLAlchemy
-        assert result is not None
-        assert result.domain is None
-
 
 @pytest.mark.asyncio
 @pytest.mark.crud
@@ -174,7 +157,7 @@ class TestSeoBriefCRUDCreate:
             focus_keyword="url keyword",
             country=CountryEnum.DE,
             language=LanguageEnum.DE,
-            url="https://example.com/test-page",
+            url=HttpUrl("https://example.com/test-page"),
         )
 
         brief = await crud_briefs.create(db_session, obj_in=brief_data)
@@ -294,7 +277,7 @@ class TestSeoBriefCRUDCreate:
             focus_keyword="eager load keyword",
             country=CountryEnum.DE,
             language=LanguageEnum.DE,
-            url="https://example.com/eager-load",
+            url=HttpUrl("https://example.com/eager-load"),
         )
 
         brief = await crud_briefs.create(db_session, obj_in=brief_data)

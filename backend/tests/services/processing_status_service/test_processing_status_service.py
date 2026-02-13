@@ -1,7 +1,9 @@
 """Tests for ProcessingStatusService class."""
 
 import json
+from collections.abc import Awaitable
 from datetime import datetime
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -233,7 +235,10 @@ class TestProcessingStatusServiceDecodeDict:
     def test_decode_dict_converts_bytes_keys_and_values(self, arq_redis: ArqRedis) -> None:
         """Converts all bytes keys and values to strings."""
         service = ProcessingStatusService(redis=arq_redis)
-        input_dict = {b"key1": b"value1", b"key2": b"value2"}
+        input_dict: dict[bytes | str, bytes | str] = {
+            b"key1": b"value1",
+            b"key2": b"value2",
+        }
 
         result = service._decode_dict(input_dict)
 
@@ -250,7 +255,10 @@ class TestProcessingStatusServiceDecodeDict:
     def test_decode_dict_preserves_string_keys_and_values(self, arq_redis: ArqRedis) -> None:
         """String keys and values are preserved unchanged."""
         service = ProcessingStatusService(redis=arq_redis)
-        input_dict = {"key1": "value1", "key2": "value2"}
+        input_dict: dict[bytes | str, bytes | str] = {
+            "key1": "value1",
+            "key2": "value2",
+        }
 
         result = service._decode_dict(input_dict)
 
@@ -259,7 +267,10 @@ class TestProcessingStatusServiceDecodeDict:
     def test_decode_dict_handles_mixed_types(self, arq_redis: ArqRedis) -> None:
         """Handles mix of bytes and string keys/values."""
         service = ProcessingStatusService(redis=arq_redis)
-        input_dict = {b"bytes_key": "string_value", "string_key": b"bytes_value"}
+        input_dict: dict[bytes | str, bytes | str] = {
+            b"bytes_key": "string_value",
+            "string_key": b"bytes_value",
+        }
 
         result = service._decode_dict(input_dict)
 
@@ -297,7 +308,7 @@ class TestProcessingStatusServiceParseJsonSafe:
     def test_parse_json_safe_returns_default_for_empty_string(self, arq_redis: ArqRedis) -> None:
         """Returns default when input is empty string."""
         service = ProcessingStatusService(redis=arq_redis)
-        default = []
+        default: list[Any] = []
 
         result = service._parse_json_safe("", default)
 
@@ -385,9 +396,12 @@ class TestProcessingStatusServiceFormatTaskData:
     def test_format_task_data_handles_multiple_tasks(self, arq_redis: ArqRedis) -> None:
         """Formats multiple tasks correctly."""
         service = ProcessingStatusService(redis=arq_redis)
-        tasks = {
+        tasks: dict[str, dict[str, Any]] = {
             "serp_search": {"completed": True, "started_at": "2024-01-01T10:00:00"},
-            "content_analysis": {"completed": False, "started_at": "2024-01-01T10:05:00"},
+            "content_analysis": {
+                "completed": False,
+                "started_at": "2024-01-01T10:05:00",
+            },
             "keyword_extraction": {"completed": True},
         }
 
@@ -504,16 +518,19 @@ class TestProcessingStatusServiceGetFromGraphKey:
         service = ProcessingStatusService(redis=arq_redis)
         graph_key = "brief:42:task_chain"
 
-        await arq_redis.hset(
-            graph_key,
-            mapping={
-                "current_task": "content_analysis",
-                "progress": "75.5",
-                "tasks": "{}",
-                "errors": "[]",
-                "started_at": "2024-01-01T10:00:00",
-                "updated_at": "2024-01-01T11:00:00",
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                graph_key,
+                mapping={
+                    "current_task": "content_analysis",
+                    "progress": "75.5",
+                    "tasks": "{}",
+                    "errors": "[]",
+                    "started_at": "2024-01-01T10:00:00",
+                    "updated_at": "2024-01-01T11:00:00",
+                },
+            ),
         )
 
         result = await service.get_from_graph_key(document_id=42)
@@ -539,12 +556,15 @@ class TestProcessingStatusServiceGetFromGraphKey:
                 "content_analysis": {"completed": False},
             }
         )
-        await arq_redis.hset(
-            graph_key,
-            mapping={
-                "tasks": tasks_json,
-                "errors": "[]",
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                graph_key,
+                mapping={
+                    "tasks": tasks_json,
+                    "errors": "[]",
+                },
+            ),
         )
 
         result = await service.get_from_graph_key(document_id=42)
@@ -578,12 +598,15 @@ class TestProcessingStatusServiceGetFromGraphKey:
                 {"task": "content_analysis", "error": "Timeout"},
             ]
         )
-        await arq_redis.hset(
-            graph_key,
-            mapping={
-                "tasks": "{}",
-                "errors": errors_json,
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                graph_key,
+                mapping={
+                    "tasks": "{}",
+                    "errors": errors_json,
+                },
+            ),
         )
 
         result = await service.get_from_graph_key(document_id=42)
@@ -610,13 +633,16 @@ class TestProcessingStatusServiceGetFromGraphKey:
                 "task2": {"completed": False},
             }
         )
-        await arq_redis.hset(
-            graph_key,
-            mapping={
-                "tasks": tasks_json,
-                "errors": "[]",
-                "progress": "75.0",
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                graph_key,
+                mapping={
+                    "tasks": tasks_json,
+                    "errors": "[]",
+                    "progress": "75.0",
+                },
+            ),
         )
 
         result = await service.get_from_graph_key(document_id=42)
@@ -642,12 +668,15 @@ class TestProcessingStatusServiceGetFromGraphKey:
                 "task4": {"completed": False},
             }
         )
-        await arq_redis.hset(
-            graph_key,
-            mapping={
-                "tasks": tasks_json,
-                "errors": "[]",
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                graph_key,
+                mapping={
+                    "tasks": tasks_json,
+                    "errors": "[]",
+                },
+            ),
         )
 
         result = await service.get_from_graph_key(document_id=42)
@@ -665,7 +694,10 @@ class TestProcessingStatusServiceGetFromGraphKey:
         graph_key = "brief:42:task_chain"
 
         # Create key so exists check passes
-        await arq_redis.hset(graph_key, "dummy", "value")
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(graph_key, mapping={"current_task": "task1"}),
+        )
 
         with patch.object(service.redis, "hgetall", side_effect=Exception("Redis error")):
             result = await service.get_from_graph_key(document_id=42)
@@ -697,14 +729,17 @@ class TestProcessingStatusServiceGetFromTaskGraph:
         service = ProcessingStatusService(redis=arq_redis)
         task_graph_key = "task_graph:brief_42"
 
-        await arq_redis.hset(
-            task_graph_key,
-            mapping={
-                "status": "running",
-                "task_count": "4",
-                "start_time": "2024-01-01T10:00:00",
-                "end_time": "2024-01-01T11:00:00",
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                task_graph_key,
+                mapping={
+                    "status": "running",
+                    "task_count": "4",
+                    "start_time": "2024-01-01T10:00:00",
+                    "end_time": "2024-01-01T11:00:00",
+                },
+            ),
         )
 
         result = await service.get_from_task_graph(document_id=42)
@@ -724,28 +759,37 @@ class TestProcessingStatusServiceGetFromTaskGraph:
         service = ProcessingStatusService(redis=arq_redis)
         task_graph_key = "task_graph:brief_42"
 
-        await arq_redis.hset(
-            task_graph_key,
-            mapping={
-                "status": "running",
-                "task_count": "2",
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                task_graph_key,
+                mapping={
+                    "status": "running",
+                    "task_count": "2",
+                },
+            ),
         )
 
         # Individual task keys
-        await arq_redis.hset(
-            "task:brief_42:serp_search",
-            mapping={
-                "status": "completed",
-                "start_time": "2024-01-01T10:00:00",
-                "end_time": "2024-01-01T10:05:00",
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                "task:brief_42:serp_search",
+                mapping={
+                    "status": "completed",
+                    "start_time": "2024-01-01T10:00:00",
+                    "end_time": "2024-01-01T10:05:00",
+                },
+            ),
         )
-        await arq_redis.hset(
-            "task:brief_42:content_analysis",
-            mapping={
-                "status": "pending",
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                "task:brief_42:content_analysis",
+                mapping={
+                    "status": "pending",
+                },
+            ),
         )
 
         result = await service.get_from_task_graph(document_id=42)
@@ -775,21 +819,30 @@ class TestProcessingStatusServiceGetFromTaskGraph:
         service = ProcessingStatusService(redis=arq_redis)
         task_graph_key = "task_graph:brief_42"
 
-        await arq_redis.hset(
-            task_graph_key,
-            mapping={
-                "status": "running",
-                "task_count": "2",
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                task_graph_key,
+                mapping={
+                    "status": "running",
+                    "task_count": "2",
+                },
+            ),
         )
 
-        await arq_redis.hset(
-            "task:brief_42:serp_search",
-            mapping={"status": "completed"},
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                "task:brief_42:serp_search",
+                mapping={"status": "completed"},
+            ),
         )
-        await arq_redis.hset(
-            "task:brief_42:content_analysis",
-            mapping={"status": "running"},
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                "task:brief_42:content_analysis",
+                mapping={"status": "running"},
+            ),
         )
 
         result = await service.get_from_task_graph(document_id=42)
@@ -806,19 +859,34 @@ class TestProcessingStatusServiceGetFromTaskGraph:
         service = ProcessingStatusService(redis=arq_redis)
         task_graph_key = "task_graph:brief_42"
 
-        await arq_redis.hset(
-            task_graph_key,
-            mapping={
-                "status": "running",
-                "task_count": "4",
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                task_graph_key,
+                mapping={
+                    "status": "running",
+                    "task_count": "4",
+                },
+            ),
         )
 
         # 2 completed, 2 not - should be 50%
-        await arq_redis.hset("task:brief_42:task1", mapping={"status": "completed"})
-        await arq_redis.hset("task:brief_42:task2", mapping={"status": "completed"})
-        await arq_redis.hset("task:brief_42:task3", mapping={"status": "running"})
-        await arq_redis.hset("task:brief_42:task4", mapping={"status": "pending"})
+        await cast(
+            Awaitable[int],
+            arq_redis.hset("task:brief_42:task1", mapping={"status": "completed"}),
+        )
+        await cast(
+            Awaitable[int],
+            arq_redis.hset("task:brief_42:task2", mapping={"status": "completed"}),
+        )
+        await cast(
+            Awaitable[int],
+            arq_redis.hset("task:brief_42:task3", mapping={"status": "running"}),
+        )
+        await cast(
+            Awaitable[int],
+            arq_redis.hset("task:brief_42:task4", mapping={"status": "pending"}),
+        )
 
         result = await service.get_from_task_graph(document_id=42)
 
@@ -834,15 +902,18 @@ class TestProcessingStatusServiceGetFromTaskGraph:
         service = ProcessingStatusService(redis=arq_redis)
         task_graph_key = "task_graph:brief_42"
 
-        await arq_redis.hset(
-            task_graph_key,
-            mapping={
-                "status": "failed",
-                "task_count": "2",
-                "error": "Pipeline failed: Connection timeout",
-                "start_time": "2024-01-01T10:00:00",
-                "end_time": "2024-01-01T10:05:00",
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                task_graph_key,
+                mapping={
+                    "status": "failed",
+                    "task_count": "2",
+                    "error": "Pipeline failed: Connection timeout",
+                    "start_time": "2024-01-01T10:00:00",
+                    "end_time": "2024-01-01T10:05:00",
+                },
+            ),
         )
 
         result = await service.get_from_task_graph(document_id=42)
@@ -864,7 +935,10 @@ class TestProcessingStatusServiceGetFromTaskGraph:
         task_graph_key = "task_graph:brief_42"
 
         # Create key so exists check passes
-        await arq_redis.hset(task_graph_key, "dummy", "value")
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(task_graph_key, "dummy", "value"),
+        )
 
         with patch.object(service.redis, "pipeline", side_effect=Exception("Redis error")):
             result = await service.get_from_task_graph(document_id=42)
@@ -957,14 +1031,17 @@ class TestProcessingStatusServiceGetStatus:
         service = ProcessingStatusService(redis=arq_redis)
         graph_key = "brief:42:task_chain"
 
-        await arq_redis.hset(
-            graph_key,
-            mapping={
-                "current_task": "content_analysis",
-                "progress": "75.0",
-                "tasks": "{}",
-                "errors": "[]",
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                graph_key,
+                mapping={
+                    "current_task": "content_analysis",
+                    "progress": "75.0",
+                    "tasks": "{}",
+                    "errors": "[]",
+                },
+            ),
         )
 
         mock_document = MagicMock()
@@ -987,12 +1064,15 @@ class TestProcessingStatusServiceGetStatus:
         service = ProcessingStatusService(redis=arq_redis)
         task_graph_key = "task_graph:brief_42"
 
-        await arq_redis.hset(
-            task_graph_key,
-            mapping={
-                "status": "running",
-                "task_count": "2",
-            },
+        await cast(
+            Awaitable[int],
+            arq_redis.hset(
+                task_graph_key,
+                mapping={
+                    "status": "running",
+                    "task_count": "2",
+                },
+            ),
         )
 
         mock_document = MagicMock()

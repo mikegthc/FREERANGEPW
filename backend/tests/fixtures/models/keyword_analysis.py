@@ -34,7 +34,7 @@ async def test_brief_with_analysis_metadata(
     db_session: AsyncSession, test_tenant: Tenant, test_user: User
 ) -> Brief:
     """Create a test Brief with analysis_metadata set."""
-    brief = BriefFactory.build(
+    brief: Brief = BriefFactory.build(
         tenant=test_tenant,
         created_by=test_user,
         analysis_metadata={"tracked_page_rank": 5},
@@ -67,7 +67,7 @@ async def test_brief_with_section_display_false(
     db_session: AsyncSession, test_tenant: Tenant, test_user: User
 ) -> Brief:
     """Create a test Brief with keyword_analysis section where display=False."""
-    brief = BriefFactory.build(
+    brief: Brief = BriefFactory.build(
         tenant=test_tenant,
         created_by=test_user,
         analysis_metadata={"tracked_page_rank": 5},
@@ -117,7 +117,9 @@ async def test_brief_with_tracked_page(
         .options(selectinload(Brief.tracked_pages))
     )
     result = await db_session.execute(stmt)
-    return result.scalars().first()
+    db_brief = result.scalars().first()
+    assert db_brief is not None
+    return db_brief
 
 
 @pytest_asyncio.fixture
@@ -211,7 +213,9 @@ async def test_brief_with_tracked_page_and_snapshot(
         .options(selectinload(Brief.tracked_pages))
     )
     result = await db_session.execute(stmt)
-    return result.scalars().first()
+    db_brief = result.scalars().first()
+    assert db_brief is not None
+    return db_brief
 
 
 @pytest_asyncio.fixture
@@ -219,7 +223,7 @@ async def test_brief_with_primary_competitors(
     db_session: AsyncSession, test_tenant: Tenant, test_user: User
 ) -> Brief:
     """Create a test Brief with 10 primary competitors for truncation tests."""
-    brief = BriefFactory.build(
+    brief: Brief = BriefFactory.build(
         tenant=test_tenant,
         created_by=test_user,
         analysis_metadata={"tracked_page_rank": 5},
@@ -255,7 +259,9 @@ async def test_brief_with_primary_competitors(
         )
     )
     result = await db_session.execute(stmt)
-    return result.scalars().first()
+    db_brief = result.scalars().first()
+    assert db_brief is not None
+    return db_brief
 
 
 @pytest_asyncio.fixture
@@ -266,7 +272,7 @@ async def test_keyword_analysis_with_metadata(
 
     KeywordAnalysis does not implement HasUrl protocol, so it exercises the non-HasUrl code path.
     """
-    keyword_analysis = KeywordAnalysisFactory.build(
+    keyword_analysis: KeywordAnalysis = KeywordAnalysisFactory.build(
         tenant=test_tenant,
         created_by=test_user,
         analysis_metadata={"tracked_page_rank": 5},

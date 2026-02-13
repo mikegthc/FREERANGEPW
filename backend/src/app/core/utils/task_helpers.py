@@ -20,8 +20,8 @@ from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import update_task_status
 from src.app.core.worker.constants import WAIT_TIMEOUT
 from src.app.core.worker.utils import (
-    wait_for_job_with_timeout,
     enqueue_job_with_observability_meta,
+    wait_for_job_with_timeout,
 )
 from src.app.models.seo import Document
 
@@ -29,7 +29,7 @@ T = TypeVar("T")
 R = TypeVar("R")
 
 
-async def execute_task_with_progress(
+async def execute_task_with_progress[R](
     redis: ArqRedis | Redis,
     task_key: str,
     task_name: str,
@@ -199,7 +199,7 @@ async def execute_arq_job_with_progress(
     job_func_name: str,
     job_args: dict[str, Any] | None = None,
     timeout: int = WAIT_TIMEOUT,
-    progress_update_interval: int = 5,
+    progress_update_interval: float = 5,
 ) -> Any:
     """Execute an ARQ job with progress tracking and error handling.
 

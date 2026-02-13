@@ -6,7 +6,7 @@ Tests the core implementation for processing competitor insights with batch proc
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from fakeredis.aioredis import FakeRedis
+from arq import ArqRedis
 
 from src.app.core.worker.tasks.insights_tasks.insights_processing import (
     process_competitor_insights_core,
@@ -22,7 +22,7 @@ class TestProcessCompetitorInsightsCoreEmptyCases:
 
     async def test_returns_no_competitors_status_when_empty(
         self,
-        redis_client: FakeRedis,
+        arq_redis: ArqRedis,
     ) -> None:
         """Returns no_competitors status when no competitors found for document."""
         document_id = 123
@@ -32,13 +32,13 @@ class TestProcessCompetitorInsightsCoreEmptyCases:
             mock_cb.execute = AsyncMock(return_value=[])
             mock_cb_class.return_value = mock_cb
 
-            result = await process_competitor_insights_core(redis_client, document_id)
+            result = await process_competitor_insights_core(arq_redis, document_id)
 
             assert result == {"status": "no_competitors", "document_id": 123}
 
     async def test_uses_circuit_breaker_db_competitor_insights(
         self,
-        redis_client: FakeRedis,
+        arq_redis: ArqRedis,
     ) -> None:
         """Verifies CircuitBreaker is created with 'db-competitor-insights' name."""
         document_id = 456
@@ -48,7 +48,7 @@ class TestProcessCompetitorInsightsCoreEmptyCases:
             mock_cb.execute = AsyncMock(return_value=[])
             mock_cb_class.return_value = mock_cb
 
-            await process_competitor_insights_core(redis_client, document_id)
+            await process_competitor_insights_core(arq_redis, document_id)
 
             mock_cb_class.assert_called_once_with("db-competitor-insights")
 
@@ -60,7 +60,7 @@ class TestProcessCompetitorInsightsCoreSuccessPath:
 
     async def test_returns_success_with_formatted_results(
         self,
-        redis_client: FakeRedis,
+        arq_redis: ArqRedis,
         mock_competitors: list[MagicMock],
     ) -> None:
         """Returns success status with formatted results from batch processing."""
@@ -87,14 +87,14 @@ class TestProcessCompetitorInsightsCoreSuccessPath:
             mock_cb.execute = AsyncMock(return_value=mock_competitors)
             mock_cb_class.return_value = mock_cb
 
-            result = await process_competitor_insights_core(redis_client, document_id)
+            result = await process_competitor_insights_core(arq_redis, document_id)
 
             assert result["status"] == "success"
             assert "results" in result
 
     async def test_processes_with_concurrency_limit_three(
         self,
-        redis_client: FakeRedis,
+        arq_redis: ArqRedis,
         mock_competitors: list[MagicMock],
     ) -> None:
         """Verifies batch processing is called with concurrency_limit=3."""
@@ -113,7 +113,7 @@ class TestProcessCompetitorInsightsCoreSuccessPath:
             mock_cb.execute = AsyncMock(return_value=mock_competitors)
             mock_cb_class.return_value = mock_cb
 
-            await process_competitor_insights_core(redis_client, document_id)
+            await process_competitor_insights_core(arq_redis, document_id)
 
             mock_batch.assert_called_once()
             call_kwargs = mock_batch.call_args[1]
@@ -121,7 +121,7 @@ class TestProcessCompetitorInsightsCoreSuccessPath:
 
     async def test_extracts_results_from_mapping_with_results_key(
         self,
-        redis_client: FakeRedis,
+        arq_redis: ArqRedis,
         mock_competitors: list[MagicMock],
     ) -> None:
         """Correctly extracts results when batch returns dict with 'results' key."""
@@ -144,13 +144,13 @@ class TestProcessCompetitorInsightsCoreSuccessPath:
             mock_cb.execute = AsyncMock(return_value=mock_competitors)
             mock_cb_class.return_value = mock_cb
 
-            result = await process_competitor_insights_core(redis_client, document_id)
+            result = await process_competitor_insights_core(arq_redis, document_id)
 
             assert result["results"] == expected_results
 
     async def test_formats_results_by_competitor_id(
         self,
-        redis_client: FakeRedis,
+        arq_redis: ArqRedis,
         mock_competitors: list[MagicMock],
     ) -> None:
         """Results are keyed by competitor_{competitor.id} format in sequence fallback."""
@@ -170,7 +170,7 @@ class TestProcessCompetitorInsightsCoreSuccessPath:
             mock_cb.execute = AsyncMock(return_value=mock_competitors)
             mock_cb_class.return_value = mock_cb
 
-            result = await process_competitor_insights_core(redis_client, document_id)
+            result = await process_competitor_insights_core(arq_redis, document_id)
 
             assert "competitor_100" in result["results"]
             assert "competitor_101" in result["results"]
@@ -184,7 +184,7 @@ class TestProcessCompetitorInsightsCoreArqJobEnqueue:
 
     async def test_enqueues_generate_competitor_ai_insights_job(
         self,
-        redis_client: FakeRedis,
+        arq_redis: ArqRedis,
         mock_competitors: list[MagicMock],
     ) -> None:
         """Verifies process_competitor function enqueues correct ARQ job."""
@@ -219,7 +219,7 @@ class TestProcessCompetitorInsightsCoreArqJobEnqueue:
 
             mock_batch.side_effect = run_process_func
 
-            await process_competitor_insights_core(redis_client, document_id)
+            await process_competitor_insights_core(arq_redis, document_id)
 
             assert len(captured_calls) == 3
             assert all(
@@ -229,7 +229,7 @@ class TestProcessCompetitorInsightsCoreArqJobEnqueue:
 
     async def test_passes_brief_competitor_id_in_job_args(
         self,
-        redis_client: FakeRedis,
+        arq_redis: ArqRedis,
         mock_competitors: list[MagicMock],
     ) -> None:
         """Verifies job_args contains brief_competitor_id for each competitor."""
@@ -264,7 +264,7 @@ class TestProcessCompetitorInsightsCoreArqJobEnqueue:
 
             mock_batch.side_effect = run_process_func
 
-            await process_competitor_insights_core(redis_client, document_id)
+            await process_competitor_insights_core(arq_redis, document_id)
 
             expected_ids = {100, 101, 102}
             actual_ids = {call["job_args"]["brief_competitor_id"] for call in captured_calls}
@@ -278,7 +278,7 @@ class TestProcessCompetitorInsightsCoreErrorHandling:
 
     async def test_returns_circuit_breaker_error_on_circuit_exception(
         self,
-        redis_client: FakeRedis,
+        arq_redis: ArqRedis,
     ) -> None:
         """Returns database unavailable message when CircuitBreaker error occurs."""
         document_id = 123
@@ -290,14 +290,14 @@ class TestProcessCompetitorInsightsCoreErrorHandling:
             )
             mock_cb_class.return_value = mock_cb
 
-            result = await process_competitor_insights_core(redis_client, document_id)
+            result = await process_competitor_insights_core(arq_redis, document_id)
 
             assert result["status"] == "error"
             assert "Database service unavailable" in result["message"]
 
     async def test_returns_generic_error_on_exception(
         self,
-        redis_client: FakeRedis,
+        arq_redis: ArqRedis,
     ) -> None:
         """Returns generic error status with message on non-circuit exception."""
         document_id = 123
@@ -307,6 +307,6 @@ class TestProcessCompetitorInsightsCoreErrorHandling:
             mock_cb.execute = AsyncMock(side_effect=ValueError("Unexpected DB error"))
             mock_cb_class.return_value = mock_cb
 
-            result = await process_competitor_insights_core(redis_client, document_id)
+            result = await process_competitor_insights_core(arq_redis, document_id)
 
             assert result == {"status": "error", "message": "Unexpected DB error"}

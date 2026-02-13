@@ -10,28 +10,26 @@ This module tests dynamic filter and ordering utilities for SQLAlchemy Select st
 """
 
 from datetime import datetime
-from typing import Any
+from typing import cast
 
 import pytest
 from fastapi import HTTPException
-from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.app.core.utils.select_querying import (
+    ScalarElem,
     _alias_lookup,
     _coerce_value,
     _column_map,
     apply_filters_select,
     apply_ordering_select,
-    make_alias_map,
 )
 from src.app.models.enums import LanguageEnum, PageStatus, PageType
 from src.app.models.seo import Brief, BriefKeyword
 from src.app.models.tenant import Tenant
 from src.app.models.tracked_page import TrackedPage
 from tests.factories.tracked_page import TrackedPageFactory
-
 
 # =============================================================================
 # Unit Tests: _coerce_value
@@ -54,7 +52,7 @@ class TestCoerceValue:
     )
     def test_coerce_integer_column(self, raw_value: str, expected: int) -> None:
         """Test integer coercion from string."""
-        col = TrackedPage.id
+        col = cast(ScalarElem, TrackedPage.id)
         result = _coerce_value(raw_value, col)
         assert result == expected
         assert isinstance(result, int)
@@ -76,7 +74,7 @@ class TestCoerceValue:
     )
     def test_coerce_boolean_truthy_values(self, raw_value: str, expected: bool) -> None:
         """Test boolean coercion for truthy string representations."""
-        col = TrackedPage.is_deleted
+        col = cast(ScalarElem, TrackedPage.is_deleted)
         result = _coerce_value(raw_value, col)
         assert result is expected
         assert isinstance(result, bool)
@@ -97,7 +95,7 @@ class TestCoerceValue:
     )
     def test_coerce_boolean_falsy_values(self, raw_value: str, expected: bool) -> None:
         """Test boolean coercion for falsy string representations."""
-        col = TrackedPage.is_deleted
+        col = cast(ScalarElem, TrackedPage.is_deleted)
         result = _coerce_value(raw_value, col)
         assert result is expected
         assert isinstance(result, bool)
@@ -115,7 +113,7 @@ class TestCoerceValue:
     )
     def test_coerce_float_column(self, raw_value: str, expected: float) -> None:
         """Test float coercion from string."""
-        col = BriefKeyword.score
+        col = cast(ScalarElem, BriefKeyword.score)
         result = _coerce_value(raw_value, col)
         assert result == expected
         assert isinstance(result, float)
@@ -131,14 +129,14 @@ class TestCoerceValue:
     )
     def test_coerce_datetime_column(self, raw_value: str, expected: datetime) -> None:
         """Test datetime coercion from ISO format strings."""
-        col = Brief.started_at
+        col = cast(ScalarElem, Brief.started_at)
         result = _coerce_value(raw_value, col)
         assert result == expected
         assert isinstance(result, datetime)
 
     def test_coerce_datetime_with_z_suffix(self) -> None:
         """Test datetime coercion with Z (UTC) suffix."""
-        col = Brief.started_at
+        col = cast(ScalarElem, Brief.started_at)
         result = _coerce_value("2024-01-15T10:30:00Z", col)
         assert isinstance(result, datetime)
         assert result.tzinfo is not None
@@ -157,7 +155,7 @@ class TestCoerceValue:
     )
     def test_coerce_enum_language(self, raw_value: str, expected: LanguageEnum) -> None:
         """Test enum coercion for LanguageEnum by name and value."""
-        col = TrackedPage.language
+        col = cast(ScalarElem, TrackedPage.language)
         result = _coerce_value(raw_value, col)
         assert result == expected
         assert isinstance(result, LanguageEnum)
@@ -174,7 +172,7 @@ class TestCoerceValue:
     )
     def test_coerce_enum_page_status(self, raw_value: str, expected: PageStatus) -> None:
         """Test enum coercion for PageStatus enum."""
-        col = TrackedPage.status
+        col = cast(ScalarElem, TrackedPage.status)
         result = _coerce_value(raw_value, col)
         assert result == expected
 
@@ -191,13 +189,13 @@ class TestCoerceValue:
     )
     def test_coerce_enum_page_type(self, raw_value: str, expected: PageType) -> None:
         """Test enum coercion for PageType enum."""
-        col = TrackedPage.page_type
+        col = cast(ScalarElem, TrackedPage.page_type)
         result = _coerce_value(raw_value, col)
         assert result == expected
 
     def test_coerce_enum_invalid_value_raises_http_422(self) -> None:
         """Test that invalid enum value raises HTTPException 422."""
-        col = TrackedPage.language
+        col = cast(ScalarElem, TrackedPage.language)
         with pytest.raises(HTTPException) as exc_info:
             _coerce_value("INVALID", col)
 
@@ -207,14 +205,14 @@ class TestCoerceValue:
 
     def test_coerce_string_column_passthrough(self) -> None:
         """Test string columns pass through without modification."""
-        col = TrackedPage.main_url
+        col = cast(ScalarElem, TrackedPage.main_url)
         result = _coerce_value("https://example.com", col)
         assert result == "https://example.com"
         assert isinstance(result, str)
 
     def test_coerce_string_preserves_special_characters(self) -> None:
         """Test string coercion preserves special characters."""
-        col = TrackedPage.title
+        col = cast(ScalarElem, TrackedPage.title)
         test_value = "Test <Title> with & special 'chars'"
         result = _coerce_value(test_value, col)
         assert result == test_value

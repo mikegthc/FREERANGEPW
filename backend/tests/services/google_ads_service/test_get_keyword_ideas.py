@@ -9,8 +9,8 @@ Tests cover:
 - Circuit breaker wrapping of execution
 """
 
-from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from typing import Any, cast
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -34,22 +34,38 @@ class TestGetKeywordIdeasSuccess:
         async def mock_execute(func: Any, *args: Any, **kwargs: Any) -> Any:
             return make_keyword_ideas_pager()
 
-        service.circuit_breaker.execute = AsyncMock(side_effect=mock_execute)
-        service.get_language_constant_by_code = AsyncMock(return_value=1001)
-        service.get_geo_target_constant_by_country_code = AsyncMock(return_value="geoTargetConstants/2276")
+        mock_cb_execute = AsyncMock(side_effect=mock_execute)
 
+        ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
         mock_ga_service.language_constant_path.return_value = "languageConstants/1001"
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
-        await service.get_keyword_ideas(
-            customer_id="1234567890",
-            language="de",
-            keyword_texts=["insurance"],
-            country_code="DE",
-        )
+        with (
+            patch.object(
+                service.circuit_breaker,
+                "execute",
+                new=mock_cb_execute,
+            ),
+            patch.object(
+                service,
+                "get_language_constant_by_code",
+                new=AsyncMock(return_value=1001),
+            ),
+            patch.object(
+                service,
+                "get_geo_target_constant_by_country_code",
+                new=AsyncMock(return_value="geoTargetConstants/2276"),
+            ),
+        ):
+            await service.get_keyword_ideas(
+                customer_id="1234567890",
+                language="de",
+                keyword_texts=["insurance"],
+                country_code="DE",
+            )
 
-        service.circuit_breaker.execute.assert_called_once()
+            mock_cb_execute.assert_called_once()
 
 
 class TestGetKeywordIdeasValidation:
@@ -63,22 +79,32 @@ class TestGetKeywordIdeasValidation:
         """Test that ValueError is raised when neither keyword_texts nor page_url provided."""
         service = google_ads_service_with_mock_client
 
-        service.get_language_constant_by_code = AsyncMock(return_value=1001)
-        service.get_geo_target_constant_by_country_code = AsyncMock(return_value="geoTargetConstants/2276")
-
+        ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
         mock_ga_service.language_constant_path.return_value = "languageConstants/1001"
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
-        with pytest.raises(
-            ValueError,
-            match="At least one of keywords or page URL is required, but neither was specified.",
+        with (
+            patch.object(
+                service,
+                "get_language_constant_by_code",
+                new=AsyncMock(return_value=1001),
+            ),
+            patch.object(
+                service,
+                "get_geo_target_constant_by_country_code",
+                new=AsyncMock(return_value="geoTargetConstants/2276"),
+            ),
         ):
-            await service.get_keyword_ideas(
-                customer_id="1234567890",
-                keyword_texts=None,
-                page_url=None,
-            )
+            with pytest.raises(
+                ValueError,
+                match="At least one of keywords or page URL is required, but neither was specified.",
+            ):
+                await service.get_keyword_ideas(
+                    customer_id="1234567890",
+                    keyword_texts=None,
+                    page_url=None,
+                )
 
     @pytest.mark.asyncio
     async def test_get_keyword_ideas_empty_keywords_and_no_url_raises_value_error(
@@ -88,22 +114,32 @@ class TestGetKeywordIdeasValidation:
         """Test that empty keyword list with no URL raises ValueError."""
         service = google_ads_service_with_mock_client
 
-        service.get_language_constant_by_code = AsyncMock(return_value=1001)
-        service.get_geo_target_constant_by_country_code = AsyncMock(return_value="geoTargetConstants/2276")
-
+        ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
         mock_ga_service.language_constant_path.return_value = "languageConstants/1001"
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
-        with pytest.raises(
-            ValueError,
-            match="At least one of keywords or page URL is required",
+        with (
+            patch.object(
+                service,
+                "get_language_constant_by_code",
+                new=AsyncMock(return_value=1001),
+            ),
+            patch.object(
+                service,
+                "get_geo_target_constant_by_country_code",
+                new=AsyncMock(return_value="geoTargetConstants/2276"),
+            ),
         ):
-            await service.get_keyword_ideas(
-                customer_id="1234567890",
-                keyword_texts=[],
-                page_url=None,
-            )
+            with pytest.raises(
+                ValueError,
+                match="At least one of keywords or page URL is required",
+            ):
+                await service.get_keyword_ideas(
+                    customer_id="1234567890",
+                    keyword_texts=[],
+                    page_url=None,
+                )
 
 
 class TestGetKeywordIdeasSeedConfiguration:
@@ -124,21 +160,36 @@ class TestGetKeywordIdeasSeedConfiguration:
             captured_request = args[1]
             return make_keyword_ideas_pager()
 
-        service.circuit_breaker.execute = AsyncMock(side_effect=mock_execute)
-        service.get_language_constant_by_code = AsyncMock(return_value=1001)
-        service.get_geo_target_constant_by_country_code = AsyncMock(return_value="geoTargetConstants/2276")
-
+        ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
         mock_ga_service.language_constant_path.return_value = "languageConstants/1001"
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
-        await service.get_keyword_ideas(
-            customer_id="1234567890",
-            keyword_texts=None,
-            page_url="https://example.com/insurance",
-        )
+        with (
+            patch.object(
+                service.circuit_breaker,
+                "execute",
+                new=AsyncMock(side_effect=mock_execute),
+            ),
+            patch.object(
+                service,
+                "get_language_constant_by_code",
+                new=AsyncMock(return_value=1001),
+            ),
+            patch.object(
+                service,
+                "get_geo_target_constant_by_country_code",
+                new=AsyncMock(return_value="geoTargetConstants/2276"),
+            ),
+        ):
+            await service.get_keyword_ideas(
+                customer_id="1234567890",
+                keyword_texts=None,
+                page_url="https://example.com/insurance",
+            )
 
-        assert captured_request.url_seed.url == "https://example.com/insurance"
+            assert captured_request is not None
+            assert captured_request.url_seed.url == "https://example.com/insurance"
 
     @pytest.mark.asyncio
     async def test_get_keyword_ideas_only_keywords_calls_keyword_seed_extend(
@@ -155,21 +206,36 @@ class TestGetKeywordIdeasSeedConfiguration:
             captured_request = args[1]
             return make_keyword_ideas_pager()
 
-        service.circuit_breaker.execute = AsyncMock(side_effect=mock_execute)
-        service.get_language_constant_by_code = AsyncMock(return_value=1001)
-        service.get_geo_target_constant_by_country_code = AsyncMock(return_value="geoTargetConstants/2276")
-
+        ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
         mock_ga_service.language_constant_path.return_value = "languageConstants/1001"
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
-        await service.get_keyword_ideas(
-            customer_id="1234567890",
-            keyword_texts=["insurance", "car insurance"],
-            page_url=None,
-        )
+        with (
+            patch.object(
+                service.circuit_breaker,
+                "execute",
+                new=AsyncMock(side_effect=mock_execute),
+            ),
+            patch.object(
+                service,
+                "get_language_constant_by_code",
+                new=AsyncMock(return_value=1001),
+            ),
+            patch.object(
+                service,
+                "get_geo_target_constant_by_country_code",
+                new=AsyncMock(return_value="geoTargetConstants/2276"),
+            ),
+        ):
+            await service.get_keyword_ideas(
+                customer_id="1234567890",
+                keyword_texts=["insurance", "car insurance"],
+                page_url=None,
+            )
 
-        captured_request.keyword_seed.keywords.extend.assert_called_once_with(["insurance", "car insurance"])
+            assert captured_request is not None
+            captured_request.keyword_seed.keywords.extend.assert_called_once_with(["insurance", "car insurance"])
 
     @pytest.mark.asyncio
     async def test_get_keyword_ideas_both_keywords_and_url_sets_keyword_and_url_seed(
@@ -186,22 +252,37 @@ class TestGetKeywordIdeasSeedConfiguration:
             captured_request = args[1]
             return make_keyword_ideas_pager()
 
-        service.circuit_breaker.execute = AsyncMock(side_effect=mock_execute)
-        service.get_language_constant_by_code = AsyncMock(return_value=1001)
-        service.get_geo_target_constant_by_country_code = AsyncMock(return_value="geoTargetConstants/2276")
-
+        ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
         mock_ga_service.language_constant_path.return_value = "languageConstants/1001"
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
-        await service.get_keyword_ideas(
-            customer_id="1234567890",
-            keyword_texts=["insurance"],
-            page_url="https://example.com/insurance",
-        )
+        with (
+            patch.object(
+                service.circuit_breaker,
+                "execute",
+                new=AsyncMock(side_effect=mock_execute),
+            ),
+            patch.object(
+                service,
+                "get_language_constant_by_code",
+                new=AsyncMock(return_value=1001),
+            ),
+            patch.object(
+                service,
+                "get_geo_target_constant_by_country_code",
+                new=AsyncMock(return_value="geoTargetConstants/2276"),
+            ),
+        ):
+            await service.get_keyword_ideas(
+                customer_id="1234567890",
+                keyword_texts=["insurance"],
+                page_url="https://example.com/insurance",
+            )
 
-        assert captured_request.keyword_and_url_seed.url == "https://example.com/insurance"
-        assert captured_request.keyword_and_url_seed.keywords == ["insurance"]
+            assert captured_request is not None
+            assert captured_request.keyword_and_url_seed.url == "https://example.com/insurance"
+            assert captured_request.keyword_and_url_seed.keywords == ["insurance"]
 
 
 class TestGetKeywordIdeasCircuitBreaker:
@@ -215,20 +296,36 @@ class TestGetKeywordIdeasCircuitBreaker:
         """Test that circuit breaker execute is called."""
         service = google_ads_service_with_mock_client
 
-        service.circuit_breaker.execute = AsyncMock(return_value=make_keyword_ideas_pager())
-        service.get_language_constant_by_code = AsyncMock(return_value=1001)
-        service.get_geo_target_constant_by_country_code = AsyncMock(return_value="geoTargetConstants/2276")
+        mock_cb_execute = AsyncMock(return_value=make_keyword_ideas_pager())
 
+        ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
         mock_ga_service.language_constant_path.return_value = "languageConstants/1001"
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
-        await service.get_keyword_ideas(
-            customer_id="1234567890",
-            keyword_texts=["insurance"],
-        )
+        with (
+            patch.object(
+                service.circuit_breaker,
+                "execute",
+                new=mock_cb_execute,
+            ),
+            patch.object(
+                service,
+                "get_language_constant_by_code",
+                new=AsyncMock(return_value=1001),
+            ),
+            patch.object(
+                service,
+                "get_geo_target_constant_by_country_code",
+                new=AsyncMock(return_value="geoTargetConstants/2276"),
+            ),
+        ):
+            await service.get_keyword_ideas(
+                customer_id="1234567890",
+                keyword_texts=["insurance"],
+            )
 
-        service.circuit_breaker.execute.assert_called_once()
+            mock_cb_execute.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_get_keyword_ideas_circuit_open_raises_exception(
@@ -240,18 +337,28 @@ class TestGetKeywordIdeasCircuitBreaker:
         service = google_ads_service_with_mock_client
         service.circuit_breaker = open_circuit_breaker
 
-        service.get_language_constant_by_code = AsyncMock(return_value=1001)
-        service.get_geo_target_constant_by_country_code = AsyncMock(return_value="geoTargetConstants/2276")
-
+        ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
         mock_ga_service.language_constant_path.return_value = "languageConstants/1001"
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
-        with pytest.raises(Exception, match="Circuit .* is OPEN"):
-            await service.get_keyword_ideas(
-                customer_id="1234567890",
-                keyword_texts=["insurance"],
-            )
+        with (
+            patch.object(
+                service,
+                "get_language_constant_by_code",
+                new=AsyncMock(return_value=1001),
+            ),
+            patch.object(
+                service,
+                "get_geo_target_constant_by_country_code",
+                new=AsyncMock(return_value="geoTargetConstants/2276"),
+            ),
+        ):
+            with pytest.raises(Exception, match="Circuit .* is OPEN"):
+                await service.get_keyword_ideas(
+                    customer_id="1234567890",
+                    keyword_texts=["insurance"],
+                )
 
 
 class TestGetKeywordIdeasRequestConfiguration:
@@ -272,20 +379,35 @@ class TestGetKeywordIdeasRequestConfiguration:
             captured_request = args[1]
             return make_keyword_ideas_pager()
 
-        service.circuit_breaker.execute = AsyncMock(side_effect=mock_execute)
-        service.get_language_constant_by_code = AsyncMock(return_value=1001)
-        service.get_geo_target_constant_by_country_code = AsyncMock(return_value="geoTargetConstants/2276")
-
+        ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
         mock_ga_service.language_constant_path.return_value = "languageConstants/1001"
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
-        await service.get_keyword_ideas(
-            customer_id="9876543210",
-            keyword_texts=["test"],
-        )
+        with (
+            patch.object(
+                service.circuit_breaker,
+                "execute",
+                new=AsyncMock(side_effect=mock_execute),
+            ),
+            patch.object(
+                service,
+                "get_language_constant_by_code",
+                new=AsyncMock(return_value=1001),
+            ),
+            patch.object(
+                service,
+                "get_geo_target_constant_by_country_code",
+                new=AsyncMock(return_value="geoTargetConstants/2276"),
+            ),
+        ):
+            await service.get_keyword_ideas(
+                customer_id="9876543210",
+                keyword_texts=["test"],
+            )
 
-        assert captured_request.customer_id == "9876543210"
+            assert captured_request is not None
+            assert captured_request.customer_id == "9876543210"
 
     @pytest.mark.asyncio
     async def test_get_keyword_ideas_sets_language_in_request(
@@ -302,21 +424,36 @@ class TestGetKeywordIdeasRequestConfiguration:
             captured_request = args[1]
             return make_keyword_ideas_pager()
 
-        service.circuit_breaker.execute = AsyncMock(side_effect=mock_execute)
-        service.get_language_constant_by_code = AsyncMock(return_value=1001)
-        service.get_geo_target_constant_by_country_code = AsyncMock(return_value="geoTargetConstants/2276")
-
+        ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
         mock_ga_service.language_constant_path.return_value = "languageConstants/1001"
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
-        await service.get_keyword_ideas(
-            customer_id="1234567890",
-            language="de",
-            keyword_texts=["test"],
-        )
+        with (
+            patch.object(
+                service.circuit_breaker,
+                "execute",
+                new=AsyncMock(side_effect=mock_execute),
+            ),
+            patch.object(
+                service,
+                "get_language_constant_by_code",
+                new=AsyncMock(return_value=1001),
+            ),
+            patch.object(
+                service,
+                "get_geo_target_constant_by_country_code",
+                new=AsyncMock(return_value="geoTargetConstants/2276"),
+            ),
+        ):
+            await service.get_keyword_ideas(
+                customer_id="1234567890",
+                language="de",
+                keyword_texts=["test"],
+            )
 
-        assert captured_request.language == "languageConstants/1001"
+            assert captured_request is not None
+            assert captured_request.language == "languageConstants/1001"
 
     @pytest.mark.asyncio
     async def test_get_keyword_ideas_appends_geo_target_to_request(
@@ -333,21 +470,36 @@ class TestGetKeywordIdeasRequestConfiguration:
             captured_request = args[1]
             return make_keyword_ideas_pager()
 
-        service.circuit_breaker.execute = AsyncMock(side_effect=mock_execute)
-        service.get_language_constant_by_code = AsyncMock(return_value=1001)
-        service.get_geo_target_constant_by_country_code = AsyncMock(return_value="geoTargetConstants/2276")
-
+        ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
         mock_ga_service.language_constant_path.return_value = "languageConstants/1001"
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
-        await service.get_keyword_ideas(
-            customer_id="1234567890",
-            country_code="DE",
-            keyword_texts=["test"],
-        )
+        with (
+            patch.object(
+                service.circuit_breaker,
+                "execute",
+                new=AsyncMock(side_effect=mock_execute),
+            ),
+            patch.object(
+                service,
+                "get_language_constant_by_code",
+                new=AsyncMock(return_value=1001),
+            ),
+            patch.object(
+                service,
+                "get_geo_target_constant_by_country_code",
+                new=AsyncMock(return_value="geoTargetConstants/2276"),
+            ),
+        ):
+            await service.get_keyword_ideas(
+                customer_id="1234567890",
+                country_code="DE",
+                keyword_texts=["test"],
+            )
 
-        assert "geoTargetConstants/2276" in captured_request.geo_target_constants
+            assert captured_request is not None
+            assert "geoTargetConstants/2276" in captured_request.geo_target_constants
 
     @pytest.mark.asyncio
     async def test_get_keyword_ideas_sets_include_adult_keywords_false(
@@ -364,17 +516,32 @@ class TestGetKeywordIdeasRequestConfiguration:
             captured_request = args[1]
             return make_keyword_ideas_pager()
 
-        service.circuit_breaker.execute = AsyncMock(side_effect=mock_execute)
-        service.get_language_constant_by_code = AsyncMock(return_value=1001)
-        service.get_geo_target_constant_by_country_code = AsyncMock(return_value="geoTargetConstants/2276")
-
+        ads_client = cast(MagicMock, service.client)
         mock_ga_service = MagicMock()
         mock_ga_service.language_constant_path.return_value = "languageConstants/1001"
-        service.client.get_service.return_value = mock_ga_service
+        ads_client.get_service.return_value = mock_ga_service
 
-        await service.get_keyword_ideas(
-            customer_id="1234567890",
-            keyword_texts=["test"],
-        )
+        with (
+            patch.object(
+                service.circuit_breaker,
+                "execute",
+                new=AsyncMock(side_effect=mock_execute),
+            ),
+            patch.object(
+                service,
+                "get_language_constant_by_code",
+                new=AsyncMock(return_value=1001),
+            ),
+            patch.object(
+                service,
+                "get_geo_target_constant_by_country_code",
+                new=AsyncMock(return_value="geoTargetConstants/2276"),
+            ),
+        ):
+            await service.get_keyword_ideas(
+                customer_id="1234567890",
+                keyword_texts=["test"],
+            )
 
-        assert captured_request.include_adult_keywords is False
+            assert captured_request is not None
+            assert captured_request.include_adult_keywords is False

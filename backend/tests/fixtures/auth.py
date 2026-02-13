@@ -26,7 +26,7 @@ async def test_user(db_session: AsyncSession) -> User:
     Returns a User instance that persists for the duration of the test. The user is automatically cleaned up via
     transaction rollback.
     """
-    user = UserFactory.build()
+    user: User = UserFactory.build()
     db_session.add(user)
     await db_session.commit()
     await db_session.refresh(user)
@@ -39,7 +39,7 @@ async def test_superuser(db_session: AsyncSession) -> User:
 
     Returns a superuser with elevated privileges for testing admin endpoints.
     """
-    user = UserFactory.build(
+    user: User = UserFactory.build(
         email="superuser@example.com",
         username="superuser",
         name="Super User",
@@ -57,7 +57,7 @@ async def test_tenant(db_session: AsyncSession) -> Tenant:
 
     Returns a Tenant instance for multi-tenant testing.
     """
-    tenant = TenantFactory.build()
+    tenant: Tenant = TenantFactory.build()
     db_session.add(tenant)
     await db_session.commit()
     await db_session.refresh(tenant)
@@ -70,7 +70,7 @@ async def test_tenant_user(db_session: AsyncSession, test_user: User, test_tenan
 
     Associates the test_user with test_tenant, allowing tenant-scoped operations.
     """
-    tenant_user = TenantUserFactory.build(
+    tenant_user: TenantUser = TenantUserFactory.build(
         user=test_user,
         tenant=test_tenant,
         role="admin",
@@ -87,7 +87,7 @@ async def test_tenant_superuser(db_session: AsyncSession, test_superuser: User, 
 
     Associates the test_user with test_tenant, allowing tenant-scoped operations.
     """
-    tenant_user = TenantUserFactory.build(
+    tenant_user: TenantUser = TenantUserFactory.build(
         user=test_superuser,
         tenant=test_tenant,
     )
@@ -160,8 +160,6 @@ def client(test_database: TestDatabase, arq_redis: FakeRedis, monkeypatch: pytes
 
     # Also override the RateLimiter __call__ to be a no-op (avoid lua script issues with fakeredis)
     from fastapi_limiter.depends import RateLimiter
-
-    original_call = RateLimiter.__call__
 
     async def mock_rate_limiter_call(self, request, response):
         # Skip rate limiting entirely in tests

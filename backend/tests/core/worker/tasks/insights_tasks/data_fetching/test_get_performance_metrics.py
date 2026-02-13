@@ -108,6 +108,7 @@ class TestGetPerformanceMetricsHappyPath:
         ):
             result = await get_performance_metrics(document_id=test_brief.id)
 
+            assert result is not None
             assert result.id == performance_metrics.id
             assert result.impressions == 5000
             assert result.clicks == 250
@@ -162,6 +163,7 @@ class TestGetPerformanceMetricsLatestOrdering:
             result = await get_performance_metrics(document_id=test_brief.id)
 
             # Should return the newer metrics (created later)
+            assert result is not None
             assert result.id == newer_metrics.id
             assert result.impressions == 2000
             assert result.clicks == 100
@@ -219,6 +221,7 @@ class TestGetPerformanceMetricsMultipleTrackedPages:
             result = await get_performance_metrics(document_id=test_brief.id)
 
             # Should return the newer metrics from page 2
+            assert result is not None
             assert result.id == newer_metrics.id
             assert result.impressions == 3000
 
@@ -275,5 +278,6 @@ class TestGetPerformanceMetricsIsolation:
         ):
             result = await get_performance_metrics(document_id=brief_1.id)
 
+            assert result is not None
             assert result.id == metrics_1.id
             assert result.impressions == 1000

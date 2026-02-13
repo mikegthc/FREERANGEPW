@@ -22,7 +22,6 @@ from tests.factories.seo import (
     KeywordAnalysisFactory,
 )
 
-
 # =============================================================================
 # PART 1: DocumentCRUD Tests (BaseCRUD methods only)
 # =============================================================================
@@ -1468,6 +1467,7 @@ class TestDocumentResourceCRUDGetLatestByType:
         )
 
         assert result is not None
+        assert result.content is not None
         assert result.content["doc"] == "1"
         assert result.document_id == document1.id
 

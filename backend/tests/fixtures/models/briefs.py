@@ -20,7 +20,6 @@ from tests.factories import (
     CompetitorPageFactory,
     KeywordFactory,
 )
-from tests.factories.seo import SectionTemplateFactory
 
 
 @pytest_asyncio.fixture
@@ -29,7 +28,7 @@ async def test_brief(db_session: AsyncSession, test_tenant: Tenant, test_user: U
 
     Returns a Brief instance with basic configuration.
     """
-    brief = BriefFactory.build(
+    brief: Brief = BriefFactory.build(
         tenant=test_tenant,
         created_by=test_user,
     )
@@ -46,7 +45,7 @@ async def test_brief_with_keywords(db_session: AsyncSession, test_tenant: Tenant
     Returns a Brief with 5 associated BriefKeywords.
     """
     # Create the brief
-    brief = BriefFactory.build(
+    brief: Brief = BriefFactory.build(
         tenant=test_tenant,
         created_by=test_user,
     )
@@ -111,7 +110,9 @@ async def test_brief_with_competitors(db_session: AsyncSession, test_tenant: Ten
         )
     )
     brief = await db_session.execute(stmt)
-    return brief.scalars().first()
+    db_brief: Brief | None = brief.scalars().first()
+    assert db_brief is not None
+    return db_brief
 
 
 @pytest_asyncio.fixture
@@ -121,7 +122,7 @@ async def test_brief_full(db_session: AsyncSession, test_tenant: Tenant, test_us
     Returns a Brief with keywords, competitors, and sections.
     """
     # Create the brief
-    brief = BriefFactory.build(
+    brief: Brief = BriefFactory.build(
         tenant=test_tenant,
         created_by=test_user,
     )

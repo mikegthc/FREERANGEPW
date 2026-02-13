@@ -231,6 +231,7 @@ class TestGeneratePerformanceMetricsInsightsErrorHandling:
             sample_performance_metrics_request
         )
 
+        assert result.error is not None
         assert "Failed to generate insights" in result.error
 
     @pytest.mark.asyncio

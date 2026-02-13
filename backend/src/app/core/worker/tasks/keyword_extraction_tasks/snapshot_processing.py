@@ -29,7 +29,11 @@ from .storage import store_keywords_in_database
     capture_output=False
 )
 async def extract_keywords_from_snapshot(
-    ctx: dict[str, Any], snapshot_id: int, document_id: int, source: str = "tracked_page", force: bool = False, **kwargs
+    ctx: dict[str, Any],
+    snapshot_id: int,
+    document_id: int,
+    source: str = "tracked_page",
+    force: bool = False,
 ) -> str:
     """Extract keywords from a snapshot with optimized progress tracking.
 

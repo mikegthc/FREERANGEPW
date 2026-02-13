@@ -114,6 +114,9 @@ class TestUpdateBriefMetadataSuccess:
 
         assert result is True
         await db_session.refresh(brief)
+
+        assert brief.analysis_metadata is not None
+
         weights = brief.analysis_metadata["keyword_scoring_weights"]
         assert weights == [0.2, 0.2, 0.2, 0.2, 0.2]
         assert sum(weights) == pytest.approx(1.0, rel=1e-9)
@@ -286,6 +289,9 @@ class TestUpdateBriefMetadataKeywordScoringWeights:
 
         assert result is True
         await db_session.refresh(brief)
+
+        assert brief.analysis_metadata is not None
+
         weights = brief.analysis_metadata["keyword_scoring_weights"]
         assert weights == [0.2, 0.2, 0.2, 0.2, 0.2]
         assert sum(weights) == pytest.approx(1.0, rel=1e-9)
@@ -313,6 +319,9 @@ class TestUpdateBriefMetadataKeywordScoringWeights:
 
         assert result is True
         await db_session.refresh(brief)
+
+        assert brief.analysis_metadata is not None
+
         weights = brief.analysis_metadata["keyword_scoring_weights"]
         total = sum([1.0, 2.0, 3.0, 4.0, 5.0])
         expected = [1.0 / total, 2.0 / total, 3.0 / total, 4.0 / total, 5.0 / total]
@@ -384,6 +393,9 @@ class TestUpdateBriefMetadataEdgeCases:
     ) -> None:
         """Empty metadata dict succeeds and preserves existing metadata."""
         brief = test_brief_with_analysis_metadata
+
+        assert brief.analysis_metadata is not None
+
         original_metadata = brief.analysis_metadata.copy()
         empty_metadata: dict[str, Any] = {}
 

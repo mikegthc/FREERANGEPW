@@ -150,7 +150,7 @@ class TestInitializationMissingCredentials:
     ) -> None:
         """Test that missing credential logs error."""
         creds = valid_google_ads_credentials.copy()
-        creds[missing_field] = None
+        creds[missing_field] = ""
 
         mock_settings = MagicMock()
         mock_settings.GOOGLE_ADS_JSON_KEY_BASE64 = creds.get("json_key_base64")

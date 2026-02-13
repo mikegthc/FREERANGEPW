@@ -221,6 +221,7 @@ class TestGenerateTrackedPageInsightsErrorHandling:
             sample_tracked_page_insight_request
         )
 
+        assert result.error is not None
         assert "Failed to generate insights" in result.error
 
     @pytest.mark.asyncio
