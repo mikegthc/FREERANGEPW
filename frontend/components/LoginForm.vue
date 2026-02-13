@@ -75,8 +75,35 @@
     </form>
     <div
       class="text-center text-[0.55rem] font-light text-gray-400 hover:text-gray-500 cursor-default print:hidden">
-      <span :title="backendVersion.build">
-        Version {{ backendVersion.version }}
+      <TooltipProvider v-if="environment === 'development'">
+        <Tooltip>
+          <TooltipTrigger>
+            <div>
+              <span
+                :class="
+                  version.frontendVersion != version.backendVersion
+                    ? 'text-red-500'
+                    : ''
+                ">
+                Version {{ version.backendVersion }}
+              </span>
+            </div>
+          </TooltipTrigger>
+          <TooltipContent>
+            <p>
+              Backend Version: {{ version.backendVersion }}
+              <br />
+              Frontend Version: {{ version.frontendVersion }}
+              <br />
+              Build: {{ version.build }}
+            </p>
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+      <span
+        v-else
+        :title="backendVersion.build">
+        Version {{ version.backendVersion }}
       </span>
     </div>
   </Card>
@@ -95,7 +122,7 @@ const { $auth } = useNuxtApp()
 const { toast } = useToast()
 const route = useRoute()
 const showAlternativeLogin = ref(false)
-const backendVersion = useVersion()
+const version = useVersion()
 
 const runtimeConfig = useRuntimeConfig()
 const alternativeLogin = runtimeConfig.public.alternativeLogin
