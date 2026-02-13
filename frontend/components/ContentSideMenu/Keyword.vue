@@ -54,7 +54,8 @@
       </Sheet>
       <button
         @click="emit('onClose')"
-        class="p-2">
+        class="p-2"
+        aria-label="Close Keywords Side Menu">
         <LucideX class="w-4 h-4" />
       </button>
     </div>
@@ -81,6 +82,7 @@
             v-model="searchQuery"
             type="text"
             placeholder="Search..."
+            aria-label="Search"
             class="h-7 text-xs pl-7 pr-2 py-1" />
         </div>
         <ContentSideMenuKeywordFilterPopover @applyFilters="applyFilters" />
@@ -130,7 +132,8 @@
                   data-slot="tooltip-trigger"
                   @click="
                     copyToClipboard(contentStore.document?.focus_keyword || '')
-                  ">
+                  "
+                  aria-label="Copy to clipboard">
                   <LucideCopy class="w-4 h-4" />
                 </button>
               </TooltipTrigger>
@@ -202,7 +205,8 @@
                 <TooltipTrigger as-child>
                   <button
                     class="flex items-center justify-center rounded-md size-7 hover:bg-muted cursor-pointer"
-                    @click="removeFromSuggestions(suggestion)">
+                    @click="removeFromSuggestions(suggestion)"
+                    aria-label="Remove from suggestions">
                     <LucideListX class="w-4 h-4 text-muted-foreground" />
                   </button>
                 </TooltipTrigger>
@@ -219,7 +223,8 @@
                 <TooltipTrigger as-child>
                   <button
                     class="flex items-center justify-center rounded-md size-7 hover:bg-muted cursor-pointer"
-                    @click="copyToClipboard(suggestion.keyword)">
+                    @click="copyToClipboard(suggestion.keyword)"
+                    aria-label="Copy to clipboard">
                     <LucideCopy class="w-4 h-4" />
                   </button>
                 </TooltipTrigger>
@@ -315,11 +320,6 @@ const filteredKeywords = computed(() => {
     }
   }
 
-  console.log(filtered)
-  console.log(rankabilityFilters.value)
-  console.log(opportunityFilters.value)
-  console.log(strategicFitFilters.value)
-
   // Filter by rankability
   if (rankabilityFilters.value.length > 0) {
     filtered = filtered.filter((k: any) =>
@@ -369,7 +369,6 @@ const focusKeywordRecomendedCount = computed(() => {
 })
 
 const sheetOpen = async (openState: boolean) => {
-  console.log('sheetOpen', openState)
   if (openState === false) {
     sheetOpenState.value = false
     if (tableDataChanged.value === true) {
@@ -425,7 +424,6 @@ const applyFilters = (filters: {
   opportunityFilters: MetricLevel[]
   strategicFitFilters: MetricLevel[]
 }) => {
-  console.log(filters)
   rankabilityFilters.value = filters.rankabilityFilters
   opportunityFilters.value = filters.opportunityFilters
   strategicFitFilters.value = filters.strategicFitFilters

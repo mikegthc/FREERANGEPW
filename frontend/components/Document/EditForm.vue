@@ -98,7 +98,6 @@ const form = useForm({
 })
 
 const onSubmit = form.handleSubmit(async (values) => {
-  console.log('Form submit with values:', values)
   const payload = {
     title: values.title
   }

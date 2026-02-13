@@ -1,6 +1,6 @@
 <template>
   <Popover v-model:open="isComboOpen">
-    <PopoverTrigger as-child>
+    <PopoverTrigger as-child tabindex="-1">
       <Button
         variant="ghost"
         class="px-0 py-0 h-4"

@@ -152,7 +152,6 @@ export default defineEventHandler(async (event) => {
     // Combine new path with original query string
     const newPath = newPathWithoutQuery + queryString
 
-    console.log(`[DEBUG] API Middleware - Mapping ${event.path} to ${newPath}`)
 
     try {
       // Get the backend URL from config
@@ -166,7 +165,6 @@ export default defineEventHandler(async (event) => {
 
       // Get auth token from cookie
       const authToken = getCookie(event, 'auth_token')
-      console.log('[DEBUG] API Middleware - auth_token:', authToken)
 
       // Check for auth token on protected routes
       // Skip auth check for OAuth routes
@@ -177,7 +175,6 @@ export default defineEventHandler(async (event) => {
         '/api/version'
       ]
       if (!authToken && !publicRoutes.includes(pathWithoutQuery)) {
-        console.log('[DEBUG] API Middleware - Not authenticated')
         throw createError({
           statusCode: 401,
           message: 'Not authenticated'
@@ -203,7 +200,6 @@ export default defineEventHandler(async (event) => {
         pathWithoutQuery === '/api/auth/allianz' ||
         pathWithoutQuery === '/api/auth/callback'
       ) {
-        console.log(`OAuth route detected: ${event.path}`)
 
         // Get all cookies from the request
         const cookies = parseCookies(event)
@@ -239,7 +235,6 @@ export default defineEventHandler(async (event) => {
           }
 
           // Proxy the request to the backend
-          console.log(`Proxying request to: ${targetUrl}`)
           const response = await proxyRequest(event, targetUrl, {
             headers,
             // Don't follow redirects automatically

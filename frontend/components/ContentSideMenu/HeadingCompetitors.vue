@@ -26,6 +26,7 @@
             v-model="searchQuery"
             type="text"
             placeholder="Search..."
+            aria-label="Search"
             class="h-7 text-xs pl-7 pr-2 py-1" />
         </div>
       </div>
@@ -99,7 +100,8 @@
                       @click="copyToClipboard(heading.text)"
                       class="text-left text-xs color-text-muted px-2 py-1 h-6 flex invisible group-hover:visible"
                       size="sm"
-                      variant="link">
+                      variant="link"
+                      aria-label="Copy to clipboard">
                       <LucideCopy
                         class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200" />
                     </Button>

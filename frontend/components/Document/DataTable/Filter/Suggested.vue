@@ -66,7 +66,6 @@ const data = [
 ]
 
 const selectedText = computed(() => {
-  console.log(data)
   if (appliedOptions.value.length === 0) {
     return ''
   } else if (appliedOptions.value.length > 1) {

@@ -2,7 +2,9 @@
   <DropdownMenu>
     <DropdownMenuTrigger
       class="flex items-center justify-between self-stretch gap-2 color-text-muted py-2 px-4">
-      <Avatar class="color-text-muted">
+      <Avatar
+        class="color-text-muted"
+        :aria-label="`User: ${userData?.name}`">
         <AvatarFallback>{{ userInitials }}</AvatarFallback>
       </Avatar>
       <span class="line-clamp-1">{{ userData?.name }}</span>
@@ -26,7 +28,6 @@ const userInitials = getInitials(userData.value?.name ?? '')
 const logout = () => {
   try {
     $auth.logout()
-    console.log('Logout')
   } catch (error) {
     // Handle logout error
     console.error('Logout failed:', error)

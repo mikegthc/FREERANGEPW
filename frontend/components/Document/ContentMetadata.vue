@@ -16,6 +16,7 @@
               data-field="title"
               ref="titleTextarea"
               rows="1"
+              aria-label="Meta Title"
               @input="autoResizeTextarea" />
             <!-- AI Bubble Menu for Title -->
             <DocumentAITextareaBubble
@@ -36,11 +37,11 @@
               @inputFocusOut="restoreEditorState"
               @close="handleBubbleClose('title')" />
           </div>
-          <!-- AI Button for Title -->
           <Button
             variant="outline"
             size="sm"
             class="shrink-0 h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+            aria-label="AI Button for Title"
             @click.stop="handleAIButtonClick('title')">
             <LucideSparkles
               :size="16"
@@ -64,6 +65,7 @@
               data-field="description"
               ref="descriptionTextarea"
               rows="1"
+              aria-label="Meta Description"
               @input="autoResizeTextarea" />
             <!-- AI Bubble Menu for Description -->
             <DocumentAITextareaBubble
@@ -90,6 +92,7 @@
             variant="outline"
             size="sm"
             class="shrink-0 h-8 w-8 p-0 opacity-0 group-hover:opacity-100 transition-opacity duration-200"
+            aria-label="AI Button for Description"
             @click.stop="handleAIButtonClick('description')">
             <LucideSparkles
               :size="16"
@@ -198,7 +201,6 @@ onMounted(() => {
   }
   // Mark initial load as complete after setting values and resize textareas
   nextTick(() => {
-    console.log('initial load complete')
     isInitialLoad.value = false
     // Resize textareas after initial content is loaded with a timeout to ensure DOM is ready
     setTimeout(() => {
@@ -672,13 +674,11 @@ onMounted(() => {
 
 // Confirm dialog actions
 const handleConfirmContinue = () => {
-  console.log('handleConfirmContinue')
   isConfirmCloseDialogOpen.value = false
   confirmField.value = null
 }
 
 const handleConfirmDiscard = () => {
-  console.log('handleConfirmDiscard')
   if (confirmField.value) {
     resetBubbleState(confirmField.value)
   }

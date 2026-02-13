@@ -286,7 +286,6 @@ const aiBubbleMenuRef = ref<{ focusInput: () => void } | null>(null)
 
 const applyPHSelect = (value: string) => {
   if (!editor) return
-  console.log('applyPHSelect', value)
   phSelectCurrentType.value = value
   phSelectOpen.value = false
   if (value === 'p') {

@@ -14,7 +14,6 @@ export default defineEventHandler(async (event) => {
         // Authorization: `Bearer ${token}`
       }
     })
-    console.log('[DEBUG] SEO Structure API response:', response.status)
 
     if (response.ok) {
       const data = await response.json()

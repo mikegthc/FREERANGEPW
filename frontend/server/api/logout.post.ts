@@ -1,6 +1,5 @@
 export default defineEventHandler(async (event) => {
   const runtimeConfig = useRuntimeConfig()
-  console.log(runtimeConfig)
   const body = await readBody(event)
 
   const apiUrl = runtimeConfig.backendUrl + `/api/v1/logout`

@@ -4,7 +4,8 @@
       <Tooltip>
         <TooltipTrigger as-child>
           <button
-            class="uppercase px-1 rounded-full w-4 h-4 text-center cursor-default">
+            class="uppercase px-1 rounded-full w-4 h-4 text-center cursor-default"
+            :aria-label="`Document status: ${tooltipTitle()}`">
             <div
               class="w-3 h-3 rounded-full"
               :class="getStatusClass()"></div>

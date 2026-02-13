@@ -5,11 +5,12 @@
       :key="index">
       <Tooltip>
         <TooltipTrigger as-child>
-          <button
+          <div
             class="uppercase px-1 rounded-full w-4 h-4 text-center cursor-default"
-            :class="intentClass(intent)">
+            :class="intentClass(intent)"
+            :aria-label="`Intent: ${tooltipTitle(intent)}`">
             {{ intent }}
-          </button>
+          </div>
         </TooltipTrigger>
         <TooltipContent
           class="py-2 px-3"

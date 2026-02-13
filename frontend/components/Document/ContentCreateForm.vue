@@ -232,7 +232,6 @@ const onSubmitWithBrief = async () => {
 }
 
 const onSubmitWithoutBrief = form.handleSubmit(async (values) => {
-  console.log('Form submit with values:', values)
   isOpen.value = false
   try {
     const payload = { brief: { ...values, display: false } }
