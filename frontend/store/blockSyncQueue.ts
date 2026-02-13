@@ -77,7 +77,6 @@ export const useBlockSyncQueueStore = defineStore('blockSyncQueue', () => {
           op.blocks &&
           op.blocks.length
         ) {
-          //console.log('bulk create', op.blocks)
           await BlockSyncService.bulkCreateBlocks(documentId, op.blocks)
           continue
         }

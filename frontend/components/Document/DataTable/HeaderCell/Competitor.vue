@@ -14,7 +14,8 @@
           </div>
           <Button
             variant="ghost"
-            class="cursor-pointer text-xs color-text-muted px-1 w-8">
+            class="cursor-pointer text-xs color-text-muted px-1 w-8"
+            :aria-label="`${competitor.name} ranked at position ${competitor.position}`">
             #{{ competitor.position }}
           </Button>
         </div>

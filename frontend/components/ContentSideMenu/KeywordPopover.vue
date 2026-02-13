@@ -3,7 +3,8 @@
     <PopoverTrigger as-child>
       <Button
         variant="ghost"
-        class="p-0">
+        class="p-0"
+        aria-label="Keyword info">
         <div v-if="suggestion.status === 'processing'">
           <LucideLoader class="w-4 h-4 animate-spin text-muted-foreground" />
         </div>
@@ -275,12 +276,12 @@
                     <TooltipProvider v-else>
                       <Tooltip>
                         <TooltipTrigger as-child>
-                          <button
+                          <div
                             class="inline justify-center cursor-help text-base">
                             <LucideMinus
                               class="w-4 h-4"
                               :strokeWidth="1" />
-                          </button>
+                          </div>
                         </TooltipTrigger>
                         <TooltipContent>
                           <p>This data is not available.</p>
@@ -305,11 +306,11 @@
                     <TooltipProvider v-else>
                       <Tooltip>
                         <TooltipTrigger as-child>
-                          <button class="inline-block cursor-help text-base">
+                          <div class="inline-block cursor-help text-base">
                             <LucideMinus
                               class="w-4 h-4"
                               :strokeWidth="1" />
-                          </button>
+                          </div>
                         </TooltipTrigger>
                         <TooltipContent>
                           <p>This data is not available.</p>

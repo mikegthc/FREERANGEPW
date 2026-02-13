@@ -73,6 +73,11 @@ export const useContentStore = defineStore('content', () => {
       aiOutline.value = await DocumentService.fetchAIHeadlines(
         document.value.id.toString()
       )
+
+      // Set dynamic meta tags after data is loaded
+      if (documentMetadata.value && seoStructure.value) {
+        useDocumentMeta(document.value.id, 'content_optimization', document.value)
+      }
     } catch (error) {
       console.error('[DocumentStore] Failed to fetch document:', error)
       throw error

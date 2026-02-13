@@ -41,7 +41,7 @@
     </div>
     <Button
       type="submit"
-      class="w-full bg-emerald-500"
+      class="w-full bg-emerald-500 hover:bg-emerald-500 hover:opacity-90 text-zinc-800"
       @click="saveValues">
       Save Scores
     </Button>
@@ -125,7 +125,7 @@ const labelSteps = computed(() => {
 })
 
 const onSliderRelease = (field: string, value: number) => {
-  console.log(field, value)
+  //console.log(field, value)
 }
 
 // let inputHistory = sliderFields.map((a, e) => {
@@ -173,7 +173,6 @@ const onSubmit = form.handleSubmit((values) => {
 })
 
 const resetSliders = () => {
-  console.log(props)
   // intent, volume, gap, similarity, difficulty
   form.setFieldValue('intent', [Math.round(props.scoring.defaults[0] * 100)])
   form.setFieldValue('volume', [Math.round(props.scoring.defaults[1] * 100)])

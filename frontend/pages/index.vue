@@ -20,6 +20,46 @@ const activePage = computed(() => {
     : 'seo_brief'
 })
 
+const baseTitle = 'Allianz SEO Brief'
+const metaTitle = ref(
+  activePage.value === 'seo_brief'
+    ? 'SEO Brief Dashboard'
+    : 'Content Optimizer Dashboard'
+)
+const metaDescription = ref(
+  activePage.value === 'seo_brief'
+    ? 'Access your SEO briefs dashboard.'
+    : 'Access your content optimization dashboard.'
+)
+
+// Update meta when route query (page) changes
+watch(
+  () => route.query.page,
+  () => {
+    metaTitle.value =
+      activePage.value === 'seo_brief'
+        ? 'SEO Brief Dashboard'
+        : 'Content Optimizer Dashboard'
+    metaDescription.value =
+      activePage.value === 'seo_brief'
+        ? 'Access your SEO briefs dashboard.'
+        : 'Access your content optimization dashboard.'
+  },
+  { immediate: false }
+)
+
+useHead({
+  title: computed(() =>
+    metaTitle.value ? `${metaTitle.value} | ${baseTitle}` : baseTitle
+  ),
+  meta: [
+    {
+      name: 'description',
+      content: computed(() => metaDescription.value)
+    }
+  ]
+})
+
 const redirectCookie = useCookie('redirect')
 if (redirectCookie.value) {
   navigateTo(redirectCookie.value)

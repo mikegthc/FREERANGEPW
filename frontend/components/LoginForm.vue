@@ -1,5 +1,5 @@
 <template>
-  <Card class="w-[28rem] max-w-full border-0 shadow-none">
+  <Card class="w-[28rem] max-w-full bg-none! border-none shadow-none">
     <form @submit="onSubmit">
       <CardHeader class="text-center">
         <CardTitle class="text-2xl"><h1>Login</h1></CardTitle>
@@ -20,7 +20,7 @@
             <a
               href="#"
               @click="showAlternativeLogin = !showAlternativeLogin"
-              v-if="environment != 'development'"
+              v-if="environment != 'development' && !showAlternativeLogin"
               class="block w-full text-xs underline">
               Alternative Login
             </a>
@@ -48,11 +48,6 @@
               <FormItem>
                 <div class="flex justify-between items-center">
                   <FormLabel>Password</FormLabel>
-                  <NuxtLink
-                    href="#"
-                    class="underline text-xs leading-none">
-                    Forgot your password?
-                  </NuxtLink>
                 </div>
                 <FormControl>
                   <Input
@@ -120,7 +115,6 @@ import { useRuntimeConfig } from '#imports'
 
 const { $auth } = useNuxtApp()
 const { toast } = useToast()
-const route = useRoute()
 const showAlternativeLogin = ref(false)
 const version = useVersion()
 
@@ -130,7 +124,7 @@ const environment = runtimeConfig.public.environment
 
 const formSchema = toTypedSchema(
   z.object({
-    email: z.string().min(2).email('This is not a valid email.'),
+    email: z.string().min(2).email('This is not a valid email.').max(320),
     password: z.string().min(2).max(50)
   })
 )
@@ -142,7 +136,7 @@ const form = useForm({
 const onSubmit = form.handleSubmit(async (values) => {
   try {
     await $auth.login(values.email, values.password)
-    navigateTo((route.query.redirect as string) || '/')
+    navigateTo('/')
   } catch (error) {
     toast({
       title: 'Wrong username or password!',

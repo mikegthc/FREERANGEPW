@@ -1,8 +1,8 @@
 <template>
-  <div class="color-bg-subtle min-h-screen">
-    <article class="print:bg-white">
+  <div class="color-bg-subtle min-h-screen w-full max-w-full overflow-x-hidden">
+    <main class="print:bg-white w-full max-w-full">
       <slot />
-    </article>
+    </main>
   </div>
   <Toaster />
 </template>

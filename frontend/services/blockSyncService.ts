@@ -69,10 +69,6 @@ export class BlockSyncService {
     } catch (error: any) {
       // If we got an error and have prevId/nextId in context, retry with updated positions
       if (retryCount < MAX_RETRIES && context?.prevId && context?.nextId) {
-        console.log(
-          `🔄 Retrying block create for ${tempId} (attempt ${retryCount + 1})`
-        )
-
         // Wait a bit for pending creates to complete
         await new Promise((resolve) => setTimeout(resolve, 100))
 

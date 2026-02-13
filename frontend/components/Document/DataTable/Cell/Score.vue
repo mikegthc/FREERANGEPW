@@ -4,7 +4,7 @@
       <TooltipTrigger as-child>
         <div class="flex items-center justify-center cursor-default">
           <div
-            class="w-6 h-6 rounded-full flex items-center justify-center text-xs color-text-onColor"
+            class="w-6 h-6 rounded-full flex items-center justify-center text-xs text-white"
             :class="getColorClass(scorePercentage)">
             {{ scorePercentage }}
           </div>

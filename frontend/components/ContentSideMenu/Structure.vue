@@ -5,7 +5,8 @@
       <span class="text-sm font-semibold flex-1">Structure</span>
       <button
         @click="emit('onClose')"
-        class="p-2">
+        class="p-2"
+        aria-label="Close Structure Side Menu">
         <LucideX class="w-4 h-4" />
       </button>
     </div>

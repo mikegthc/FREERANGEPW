@@ -58,7 +58,6 @@ export const useProjectsStore = defineStore('projects', () => {
 
   const createProject = async (project: { title: string }) => {
     try {
-      console.log('[DEBUG] Sending POST request')
       const response = await ProjectService.createProject(project)
 
       projects.value.unshift(response)

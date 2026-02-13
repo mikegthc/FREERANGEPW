@@ -165,10 +165,8 @@ export const useDocumentStore = defineStore('documents', () => {
   }
 
   const getDocument = async (document_id: string) => {
-    console.log('[DEBUG] Getting document:', document_id)
     try {
       const data: any = await DocumentService.fetchDocument(document_id)
-      console.log('[DEBUG] Store getDocument response:', data)
       if (data) {
         // Handle both id and _id for backward compatibility
         const docId = data.id || data._id
@@ -189,10 +187,8 @@ export const useDocumentStore = defineStore('documents', () => {
   }
 
   const createDocument = async (document: DocumentCreateParams) => {
-    console.log('[DEBUG] Starting document creation')
     isCreatingDocument.value = true
     try {
-      console.log('[DEBUG] Sending POST request')
       const response = (await $fetch(`api/documents`, {
         method: 'POST',
         body: document,
@@ -201,10 +197,8 @@ export const useDocumentStore = defineStore('documents', () => {
         }
       })) as DocumentCreateResponse
 
-      console.log('[DEBUG] Create response:', response)
       if (response.id) {
         // Then fetch fresh data from server
-        console.log('[DEBUG] Fetching updated document list')
         await fetchDocuments()
         return response.id
       }
@@ -213,7 +207,6 @@ export const useDocumentStore = defineStore('documents', () => {
       console.error('[DEBUG] Error creating document:', error)
       throw error
     } finally {
-      console.log('[DEBUG] Finishing document creation')
       isCreatingDocument.value = false
     }
   }
@@ -245,7 +238,7 @@ export const useDocumentStore = defineStore('documents', () => {
         }
       }
     }).catch((error) => {
-      console.log('Error fetching document overview', error)
+      console.error('Error fetching document overview', error)
     })
 
     if (data) {
@@ -273,7 +266,7 @@ export const useDocumentStore = defineStore('documents', () => {
         }
       }
     ).catch((error) => {
-      console.log('Error fetching document overview', error)
+      console.error('Error fetching document overview', error)
     })
 
     if (data) {
@@ -301,7 +294,7 @@ export const useDocumentStore = defineStore('documents', () => {
         }
       }
     ).catch((error) => {
-      console.log('Error fetching document overview', error)
+      console.error('Error fetching document overview', error)
     })
 
     if (data) {
@@ -326,7 +319,7 @@ export const useDocumentStore = defineStore('documents', () => {
         }
       }
     }).catch((error) => {
-      console.log('Error fetching document overview', error)
+      console.error('Error fetching document overview', error)
     })
 
     if (data) {
@@ -354,7 +347,7 @@ export const useDocumentStore = defineStore('documents', () => {
         }
       }
     ).catch((error) => {
-      console.log('Error fetching document overview', error)
+      console.error('Error fetching document overview', error)
     })
 
     if (data) {
@@ -382,7 +375,7 @@ export const useDocumentStore = defineStore('documents', () => {
         }
       }
     ).catch((error) => {
-      console.log('Error fetching document overview', error)
+      console.error('Error fetching document overview', error)
     })
 
     if (data) {
@@ -410,7 +403,7 @@ export const useDocumentStore = defineStore('documents', () => {
         }
       }
     ).catch((error) => {
-      console.log('Error fetching document overview', error)
+      console.error('Error fetching document overview', error)
     })
 
     if (data) {
@@ -485,7 +478,6 @@ export const useDocumentStore = defineStore('documents', () => {
   }
 
   const processDocument = async (document_id: string) => {
-    console.log(`[DEBUG] Starting document processing for ID: ${document_id}`)
     try {
       const response = await api.processDocument(document_id)
 
@@ -531,7 +523,6 @@ export const useDocumentStore = defineStore('documents', () => {
     document_id: string,
     updates: Partial<Document>
   ) => {
-    console.log(document_id)
     // Find the document in the store and update specified fields
     const docIndex = documents.value.findIndex(
       (d) => d.id.toString() === document_id
@@ -545,13 +536,9 @@ export const useDocumentStore = defineStore('documents', () => {
 
   // Handle document creation - automatically start processing and polling
   const handleDocumentCreated = async (document_id: string) => {
-    console.log(`[DEBUG] Handling document creation for ID: ${document_id}`)
 
     // Automatically trigger processing for the new document
     try {
-      console.log(
-        `[DEBUG] Automatically triggering processing for new document ${document_id}`
-      )
       /*const success = await processDocument(document_id)
       if (success) {
         console.log(
