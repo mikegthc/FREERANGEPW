@@ -6,6 +6,7 @@ from jose import jwt
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.app.core.security import SECRET_KEY
 from src.app.models.user import User
 from tests.factories.user import TenantFactory, UserFactory
 from tests.utils.auth import create_access_token
@@ -55,7 +56,7 @@ class TestSetupVerification:
         """Test that JWT token creation works."""
         token = create_access_token(user_id=test_user.id)
 
-        decoded_token = jwt.decode(token, options={"verify_signature": False})
+        decoded_token = jwt.decode(token, SECRET_KEY, options={"verify_signature": False})
 
         assert token is not None
         assert isinstance(token, str)

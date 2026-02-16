@@ -34,7 +34,7 @@ from src.app.models.seo import Keyword
 # ============================================================================
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture(autouse=True, scope="session")
 def clean_database_lock_registry() -> Generator[None]:
     """Clean up DatabaseLock class-level locks before and after each test.
 

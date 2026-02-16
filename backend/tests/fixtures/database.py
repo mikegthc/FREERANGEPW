@@ -160,7 +160,7 @@ async def db_session(test_engine) -> AsyncGenerator[AsyncSession]:
                 await outer.rollback()
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture(autouse=True, scope="session")
 def setup_test_environment(test_settings: Settings) -> Generator[None]:
     """Setup test environment variables.
 

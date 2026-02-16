@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from jose import jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.app.core.security import SECRET_KEY
 from src.app.models.user import User
 from tests.utils.auth import create_access_token, create_test_user
 from tests.utils.helpers import (
@@ -21,7 +22,7 @@ class TestAuthentication:
         # This would be a real test once login endpoint is properly set up
         # For now, just test token creation
         token = create_access_token(test_user.id)
-        decoded_token = jwt.decode(token, options={"verify_signature": False})
+        decoded_token = jwt.decode(token, SECRET_KEY, options={"verify_signature": False})
         assert token is not None
         assert isinstance(token, str)
         assert decoded_token["sub"] == str(test_user.id)
