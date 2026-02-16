@@ -4,6 +4,7 @@ from .crud_tenant_users import crud_tenant_users
 from .crud_users import crud_users
 from .document import crud_document_resources, crud_documents
 from .document_analysis import crud_competitor_analyses, crud_keyword_analyses
+from .document_relation import crud_document_relations
 from .keyword import crud_brief_keyword, crud_keyword
 from .project import crud_projects
 from .seo import crud_tenant_balances, crud_tenant_spending_events, crud_tenants
@@ -26,6 +27,7 @@ __all__ = [
     "crud_keyword",
     "crud_competitor_analyses",
     "crud_keyword_analyses",
+    "crud_document_relations",
     "crud_document_resources",
     "crud_projects",
     "crud_documents",

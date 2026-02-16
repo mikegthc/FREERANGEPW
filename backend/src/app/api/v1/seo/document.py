@@ -14,7 +14,14 @@ from src.app.crud import (
     crud_documents,
 )
 from src.app.models.enums import DocumentType
-from src.app.models.seo import Brief, CompetitorAnalysis, ContentOptimization, Document, KeywordAnalysis
+from src.app.models.seo import (
+    Brief,
+    CompetitorAnalysis,
+    ContentOptimization,
+    Document,
+    DocumentRelation,
+    KeywordAnalysis,
+)
 from src.app.models.tenant import Tenant
 from src.app.models.tenant_user import TenantUser
 from src.app.models.tracked_page import TrackedPage
@@ -54,6 +61,7 @@ async def get_documents(
     )
 
     # 2️⃣ aliases
+    DocRelBrief = aliased(DocumentRelation)
     BriefForCO = aliased(Brief)
     TrackedPageForBrief = aliased(TrackedPage)
     TrackedPageForCO = aliased(TrackedPage)
@@ -61,13 +69,19 @@ async def get_documents(
     base_q = (
         select(Doc)
         .outerjoin(User, Doc.created_by_id == User.id)
-        # parent Brief of a ContentOptimization (used for CO search / TrackedPage)
+        # parent Brief of a ContentOptimization (via DocumentRelation)
         .outerjoin(
-            BriefForCO,
+            DocRelBrief,
             and_(
                 Doc.type == DocumentType.CONTENT_OPTIMIZATION,
-                ContentOptimization.brief_id == BriefForCO.id,
+                DocRelBrief.source_document_id == Doc.id,
+                DocRelBrief.relation_type == DocumentType.BRIEF,
+                DocRelBrief.is_deleted.is_(False),
             ),
+        )
+        .outerjoin(
+            BriefForCO,
+            BriefForCO.id == DocRelBrief.target_document_id,
         )
         .where(Doc.is_deleted.is_(False), Doc.display.is_(True))
     )

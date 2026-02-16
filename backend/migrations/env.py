@@ -15,6 +15,7 @@ from src.app.models.seo import (  # noqa
     Brief,
     BriefKeyword,
     BriefSection,
+    DocumentRelation,
     Keyword,
     PageSnapshot,
     PerformanceMetrics,

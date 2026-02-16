@@ -21,7 +21,6 @@ from src.app.schemas.validators import clean_html
 class ContentOptimizationBase(BaseModel):
     """Base schema for brief sections."""
 
-    brief_id: int | None = None
     tenant_id: int | None = None
     project_id: int | None = None
     title: str | None = None
@@ -76,6 +75,7 @@ class ContentOptimizationInDB(ContentOptimizationBase):
     """Schema for brief data from database."""
 
     id: int
+    brief_id: int | None = None
     created_at: datetime
     updated_at: datetime | None = None
     created_by_id: int
