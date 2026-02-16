@@ -126,5 +126,3 @@ class KeywordAnalysisCRUD(
 # Export ready-to-use instances
 crud_competitor_analyses = CompetitorAnalysisCRUD()
 crud_keyword_analyses = KeywordAnalysisCRUD()
-
-

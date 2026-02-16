@@ -14,7 +14,7 @@ from ..schemas.tracked_page import TrackedPageCreate, TrackedPageUpdate
 
 class TrackedPageCRUD(BaseCRUD[TrackedPage, TrackedPageCreate, TrackedPageUpdate]):
     """CRUD for tracked page model."""
-
+    # TODO: broken - fix and add tests
     async def create(self, db: AsyncSession, *, obj_in: TrackedPageCreate) -> TrackedPage:
         """Create a new tracked page."""
         # Verify tenant exists

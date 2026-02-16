@@ -79,6 +79,8 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
         template_map = {t.section_type: t for t in templates}
 
         # Create required sections
+        # TODO: this code block is wrong becaise brief object doesn't hace page type attribute.
+        # It's placed in tracked pages.
         for section_name in self.REQUIRED_SECTIONS:
             template = template_map.get(section_name)
             if template:
@@ -105,7 +107,6 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
                     template_id=template.id,
                     created_at=now,
                     updated_at=now,
-                    created_by_id=db_obj.created_by_id,
                 )
             else:
                 # Fallback content if no template is found
@@ -117,7 +118,6 @@ class BriefCRUD(BaseCRUD[Brief, BriefCreate, BriefUpdate]):
                     template_id=None,
                     created_at=now,
                     updated_at=now,
-                    created_by_id=db_obj.created_by_id,
                 )
 
             db.add(section)

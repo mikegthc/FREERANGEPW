@@ -53,7 +53,7 @@ async def create_test_tenant_user(
     db: AsyncSession, user: User, tenant: Tenant, role: str = "user"
 ) -> TenantUser:
     """Create a test tenant user relationship."""
-    tenant_user = TenantUser(user_id=user.id, tenant_id=tenant.id, role=role)
+    tenant_user = TenantUser(user=user, tenant=tenant, role=role)
     db.add(tenant_user)
     await db.commit()
     await db.refresh(tenant_user)

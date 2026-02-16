@@ -79,6 +79,8 @@ class BaseCRUD(Generic[ModelType, CreateSchemaType, UpdateSchemaType]):
         Returns:
             Created model instance
         """
+        # TODO: exclude unset fields causing issues with non-nullable fields
+        # if they are assigned default value in pydantic schema
         obj_data = obj_in.model_dump(exclude_unset=True)
         db_obj = self.model(**obj_data)
         db.add(db_obj)

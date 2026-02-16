@@ -45,6 +45,7 @@ def get_deterministic_job_id(job_type: str, entity_id: int, additional_context: 
     return f"{job_type}_{entity_id}"
 
 
+# consider removing
 def get_job_timeouts(job_type: str) -> tuple[float, float]:
     """Get appropriate timeouts for different job types.
 
@@ -105,6 +106,7 @@ async def get_tracked_pages(document_id: int) -> Sequence[TrackedPage]:
         return tracked_pages
 
 
+# consider removing
 def extract_domain(url: str) -> str:
     """Simple helper to extract a domain from a URL.
 
@@ -510,6 +512,7 @@ class Diagnostics(TypedDict):
     issues: list[str]
 
 
+# consider removing, no usage other than tests
 async def diagnose_redis_key(redis: Redis, key: str, logger_instance: Logger | None = None) -> Diagnostics:
     """Diagnose issues with a Redis key and log detailed information.
 
@@ -640,6 +643,7 @@ async def diagnose_redis_key(redis: Redis, key: str, logger_instance: Logger | N
         return diagnostics
 
 
+# consider removing, no other use than tests
 async def queue_task(task_name: str, task_args: list[Any], priority: int = 1, job_id: str | None = None) -> str:
     """Queue a task in the ARQ worker system.
 
@@ -835,7 +839,7 @@ async def is_valid_key_type(redis: Redis, key: str, expected_type: str) -> bool:
         logger.error(f"Error checking key type for {key}: {e}")
         return False
 
-
+# consider removing, no other use than tests
 async def ensure_valid_hash_key(
     redis: Redis,
     status_key: str,
@@ -864,7 +868,7 @@ async def ensure_valid_hash_key(
         # Recreate with proper hash type
         await safe_hmset(redis, status_key, initial_data)
 
-
+# TODO: consider removing - not currently used
 async def create_task_monitor(
     redis: Redis,
     status_key: str,

@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+import statistics
 from typing import Any
 
 from fastapi import HTTPException
@@ -91,7 +92,8 @@ class PerformanceMetricsCRUD(BaseCRUD[PerformanceMetrics, PerformanceMetricsCrea
     ) -> dict[str, Any]:
         """Get aggregated metrics for a timeframe."""
         # Calculate date range based on timeframe
-        end_date = datetime.utcnow()
+        # date field is not timezone
+        end_date = datetime.now()
         start_date = self._get_start_date(end_date, timeframe)
 
         # Get metrics within timeframe

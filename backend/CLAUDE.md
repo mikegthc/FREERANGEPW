@@ -6,6 +6,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 This is the backend for "AI Marketing Suite" - an AI-powered SEO briefing and content analysis platform. Built with FastAPI, it provides multi-tenant SEO analysis workflows with background task processing.
 
+## Rules to Follow When Creating New Code
+
+- always add type annotation
+- follow the linter rules defined in pyproject.toml
+- while writing tests use pytest parametrize
+- do not duplicate fixtures
+- avoid from vague checks and repeating tests
+
 ## Development Commands
 
 ```bash
@@ -327,3 +335,91 @@ Tests in `tests/` directory with pytest. Key fixtures in `conftest.py`:
 - `authenticated_client` - Client with auth headers
 
 Factory functions in `tests/utils/factories.py` for test data creation.
+
+## Testing with Pytest
+
+### Assertion Rules
+
+- don't use vague checks, be pricise
+- use freezgun to mock date, datetime objects
+- don't duplicate fixtures, use existing ones
+
+FORBIDDEN assertions:
+
+- `assert x is not None`
+- `assert x` (bare truthy)
+- `assert len(x) > 0`
+- `isinstance()` alone
+
+REQUIRED - always assert exact values:
+
+```python
+assert result == {"id": 1, "name": "Alice"}
+assert items == ["a", "b", "c"]
+assert score == pytest.approx(3.14, rel=1e-2)
+```
+
+### Test Naming
+
+`test_<function>_<scenario>_<outcome>`
+
+```python
+def test_parse_config_missing_key_raises_keyerror():
+    pass
+```
+
+### Structure
+
+Use Arrange-Act-Assert. One behavior per test.
+
+### Required Coverage
+
+- Happy path: exact expected outputs
+- Edge cases: empty, boundaries, single element
+- Errors: `pytest.raises(SpecificError, match="message")`
+
+### Patterns
+
+Parametrize multiple cases:
+
+```python
+@pytest.mark.parametrize("inp,exp", [(0, "zero"), (1, "one")])
+def test_num_to_word(inp, exp):
+    assert num_to_word(inp) == exp
+```
+
+Fixtures for shared setup:
+
+```python
+@pytest.fixture
+def user():
+    return User("Alice", 30)
+```
+
+Exceptions with message check:
+
+```python
+with pytest.raises(ValueError, match="cannot be zero"):
+    divide(1, 0)
+```
+
+### Example
+
+❌ Bad:
+
+```python
+def test_get_user():
+    assert get_user(1) is not None
+```
+
+✅ Good:
+
+```python
+def test_get_user_valid_id_returns_details():
+    assert get_user(1) == {"id": 1, "name": "Alice", "active": True}
+
+
+def test_get_user_invalid_id_raises():
+    with pytest.raises(UserNotFoundError, match="0 not found"):
+        get_user(0)
+```

@@ -20,10 +20,11 @@ from src.app.core.utils.db_optimization import optimized_transaction_pattern
 from src.app.core.utils.redis_helpers import update_task_status
 from src.app.core.worker.constants import queue_name
 from src.app.core.worker.utils import (
+    enqueue_job_with_observability_meta,
     get_batch_job_results,
     get_deterministic_job_id,
     get_job_status_safely,
-    wait_for_job_with_timeout, enqueue_job_with_observability_meta,
+    wait_for_job_with_timeout,
 )
 from src.app.models.seo import BriefKeyword, Document, Keyword
 
@@ -139,7 +140,7 @@ async def populate_keyword_data(
 
             if job_status not in ["queued", "in_progress"]:
                 logger.info(f"Enqueuing embedding job for document {document_id}")
-                job = await enqueue_job(
+                job = await enqueue_job_with_observability_meta(
                     redis,
                     "get_keyword_embeddings",
                     document_id,

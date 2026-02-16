@@ -46,6 +46,7 @@ from src.app.services.ai_service import AIService
 from src.app.services.semrush_service import SemrushService
 from src.app.services.serp_service import SerpService
 
+# consider deleting this file
 
 async def startup(ctx: MutableMapping[str, Any]) -> dict[str, Any]:
     """Initialize worker context."""
@@ -158,7 +159,7 @@ class WorkerSettings:
     retry_delay = RETRY_DELAY  # 5 seconds
     max_tries = 5  # Maximum number of job retries
 
-
+# TODO: fix worker initialization or delete this function if not needed, not used anywhere
 async def create_worker() -> Worker:
     """Create an ARQ worker."""
     return Worker(

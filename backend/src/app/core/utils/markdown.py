@@ -300,7 +300,7 @@ def md_to_section_list(md_text: str) -> list[SectionData]:
     doc = Document(md_text)
     lines = md_text.splitlines()
 
-    flat = []
+    flat: list[SectionData] = []
     # --- FAQ detection disabled ---
     # faq_q_first = faqs[0]["question"].strip()
     # faq_a_last = faqs[-1]["answer"].strip()

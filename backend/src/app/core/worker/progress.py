@@ -60,6 +60,7 @@ class JobProgress:
             logger.error(f"Failed to update progress for job {job_id}: {str(e)}")
             return False
 
+    # consider removing
     async def get_progress(self, job_id: str) -> dict[str, Any]:
         """Get the current progress of a job with connection safety.
 
@@ -85,6 +86,7 @@ class JobProgress:
             logger.error(f"Failed to get progress for job {job_id}: {str(e)}")
             return {}
 
+    # consider removing
     async def clear_progress(self, job_id: str) -> bool:
         """Clear progress data for a job with connection safety.
 

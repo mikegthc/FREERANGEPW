@@ -263,14 +263,15 @@ class AIService:
                 params["max_tokens"] = max_tokens
 
             completion = await circuit.execute(self.client.chat.completions.create, **params)
-            langfuse_client.update_current_generation(
-                model=completion.model,
-                usage_details={
-                    "input_tokens": completion.usage.prompt_tokens,
-                    "output_tokens": completion.usage.completion_tokens,
-                    "total_tokens": completion.usage.total_tokens,
-                }
-            )
+            if completion.usage:
+                langfuse_client.update_current_generation(
+                    model=completion.model,
+                    usage_details={
+                        "input_tokens": completion.usage.prompt_tokens,
+                        "output_tokens": completion.usage.completion_tokens,
+                        "total_tokens": completion.usage.total_tokens,
+                    },
+                )
             return completion
         except Exception as e:
             error_str = str(e).lower()
@@ -460,14 +461,15 @@ class AIService:
                     temperature=temperature,
                     max_tokens=max_output_tokens,
                 )
-            langfuse_client.update_current_generation(
-                model=response.model,
-                usage_details={
-                    "input_tokens": response.usage.prompt_tokens,
-                    "output_tokens": response.usage.completion_tokens,
-                    "total_tokens": response.usage.total_tokens,
-                }
-            )
+            if response.usage:
+                langfuse_client.update_current_generation(
+                    model=response.model,
+                    usage_details={
+                        "input_tokens": response.usage.prompt_tokens,
+                        "output_tokens": response.usage.completion_tokens,
+                        "total_tokens": response.usage.total_tokens,
+                    },
+                )
             return response
         except Exception as e:
             error_str = str(e).lower()

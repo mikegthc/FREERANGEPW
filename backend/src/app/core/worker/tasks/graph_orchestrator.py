@@ -328,6 +328,7 @@ async def process_brief_with_graph(ctx: Mapping[str, Any], document_id: int, for
         task_graph = TaskGraph(f"brief_{document_id}")
 
         # Import task processors
+        # not necessary local imports
         from src.app.core.worker.tasks.competitor_tasks import (
             process_competitors_for_graph_brief,
         )

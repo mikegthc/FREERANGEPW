@@ -18,7 +18,7 @@ from src.app.services.serp_service import SerpService
 
 from .constants import HTTP_TIMEOUT
 
-
+# consider removing
 async def sample_background_task(ctx: Worker, name: str) -> str:
     """Simple background task for testing."""
     return f"Hello, {name}!"

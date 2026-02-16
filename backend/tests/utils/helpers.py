@@ -1,7 +1,46 @@
 """Test helper functions."""
 
 import json
-from typing import Any, cast
+import random
+from typing import Any, TypedDict, cast
+
+from faker import Faker
+
+faker = Faker()
+
+
+SAMPLE_HEADINGS = [
+    "Introduction",
+    "What You Need to Know",
+    "Key Benefits",
+    "How It Works",
+    "Getting Started",
+    "Best Practices",
+    "Common Questions",
+    "Expert Tips",
+    "Conclusion",
+    "Related Topics",
+]
+
+# Sample paragraphs for generated content
+SAMPLE_PARAGRAPHS = [
+    "Understanding the fundamentals is crucial for making informed decisions. This comprehensive guide covers everything you need to know about the topic.",
+    "Our experts have analyzed the latest trends and compiled the most important information to help you succeed.",
+    "Whether you're a beginner or an experienced professional, these insights will help you optimize your approach.",
+    "Research shows that following these best practices can significantly improve your results.",
+    "Many people overlook these important factors, but they can make a substantial difference in outcomes.",
+    "The key to success lies in understanding the underlying principles and applying them consistently.",
+    "We've gathered insights from industry leaders to bring you the most up-to-date information available.",
+    "This step-by-step approach has helped thousands of people achieve their goals.",
+]
+
+
+class HTMLResult(TypedDict):
+    """TypedDict for HTML result structure."""
+
+    markdown: str
+    html: str
+    rawHtml: str
 
 
 def assert_response_success(response, expected_status: int = 200):
@@ -135,6 +174,86 @@ def create_mock_keyword_data(keywords: list[str]) -> list[dict[str, Any]]:
         )
 
     return data
+
+
+async def create_web_content(
+    title: str | None = None,
+    headings: list[str] | None = None,
+    paragraphs: list[str] | None = None,
+) -> HTMLResult:
+    """Create realistic web content including markdown and HTML."""
+
+    # Generate title from URL path
+    title = title or faker.sentence(nb_words=6)
+    headings = headings or random.sample(SAMPLE_HEADINGS, min(5, len(SAMPLE_HEADINGS)))
+    paragraphs = paragraphs or random.sample(
+        SAMPLE_PARAGRAPHS, min(6, len(SAMPLE_PARAGRAPHS))
+    )
+
+    # Generate markdown content
+    markdown = _generate_markdown_content(title, headings, paragraphs)
+
+    # Generate HTML content
+    html = _generate_html_content(title, markdown)
+
+    return {
+        "markdown": markdown,
+        "html": html,
+        "rawHtml": html,
+    }
+
+
+def _generate_markdown_content(
+    title: str, headings: list[str], paragraphs: list[str]
+) -> str:
+    """Generate realistic markdown content."""
+
+    content_parts = [f"# {title}\n"]
+
+    for i, heading in enumerate(headings):
+        content_parts.append(f"\n## {heading}\n")
+        if i < len(paragraphs):
+            content_parts.append(f"\n{paragraphs[i]}\n")
+
+        # Add a list to some sections
+        if random.random() > 0.5:
+            content_parts.append("\n")
+            for j in range(random.randint(3, 5)):
+                content_parts.append(f"- Point {j + 1} about {heading.lower()}\n")
+
+    # Add a FAQ section sometimes
+    if random.random() > 0.5:
+        content_parts.append("\n## Frequently Asked Questions\n")
+        content_parts.append(f"\n**Q: What is {title.lower()}?**\n")
+        content_parts.append(
+            f"A: {title} refers to the topic covered in this comprehensive guide.\n"
+        )
+
+    return "".join(content_parts)
+
+
+def _generate_html_content(title: str, markdown: str) -> str:
+    """Generate HTML content from markdown."""
+    # Simple markdown to HTML conversion for testing
+    html_content = markdown
+    html_content = html_content.replace("# ", "<h1>").replace("\n## ", "</h1>\n<h2>")
+    html_content = html_content.replace("**", "<strong>").replace("**", "</strong>")
+    html_content = html_content.replace("- ", "<li>").replace("\n<li>", "</li>\n<li>")
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{title}</title>
+    <meta name="description" content="Comprehensive guide to {title.lower()}">
+</head>
+<body>
+    <main>
+        {html_content}
+    </main>
+</body>
+</html>"""
 
 
 def truncate_tables(db_session, *table_names: str):

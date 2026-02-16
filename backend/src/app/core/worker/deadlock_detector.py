@@ -11,7 +11,7 @@ from src.app.core.worker.utils import enqueue_job_with_observability_meta
 from src.app.models.seo import Brief
 from src.app.utils import get_observation_meta
 
-
+# consider removing, not used
 class DeadlockDetector:
     """System to detect and resolve potential deadlocks in processing."""
 

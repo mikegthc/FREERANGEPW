@@ -48,7 +48,7 @@ class CompetitorAnalysisDocumentResponse(CompetitorAnalysisResponse, DocumentBas
 
 
 DocumentResponse = Annotated[
-    BriefDocumentResponse | ContentOptimizationDocumentResponse | KeywordAnalysisDocumentResponse | CompetitorAnalysisDocumentResponse, 
+    BriefDocumentResponse | ContentOptimizationDocumentResponse | KeywordAnalysisDocumentResponse | CompetitorAnalysisDocumentResponse,
     Field(discriminator="type")
 ]
 
