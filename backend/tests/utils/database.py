@@ -49,6 +49,7 @@ class TestDatabase:
         # Get the backend directory path
         backend_dir = Path(__file__).parent.parent.parent
         alembic_ini_path = backend_dir / "alembic.ini"
+        migrations_path = backend_dir / "migrations"
 
         # Create Alembic config
         alembic_cfg = Config(str(alembic_ini_path))
@@ -58,6 +59,11 @@ class TestDatabase:
         alembic_cfg.set_main_option("sqlalchemy.url", db_url)
 
         # Set environment variables for migration
+        alembic_cfg.set_section_option(
+            alembic_cfg.config_ini_section,
+            "script_location",
+            str(migrations_path),
+        )
         alembic_cfg.set_section_option(
             alembic_cfg.config_ini_section,
             "POSTGRES_SERVER",
